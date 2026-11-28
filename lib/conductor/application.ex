@@ -4,13 +4,16 @@ defmodule Conductor.Application do
   @moduledoc false
 
   use Application
-  use Conductor.Boundaries.Declare, top_level?: true, deps: [Conductor, ConductorWeb]
+
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, ConductorWeb]
 
   @impl true
   def start(_type, _args) do
     children = [
       ConductorWeb.Telemetry,
-      Conductor.Repo,
+      Conductor.Runtime.Storage.Repo,
       {Ecto.Migrator,
        repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
       {Oban, Application.fetch_env!(:conductor, Oban)},

@@ -1,7 +1,7 @@
 import Config
 
 # Configure your database
-config :conductor, Conductor.Repo,
+config :conductor, Conductor.Runtime.Storage.Repo,
   database: Path.expand("../conductor_dev.db", __DIR__),
   pool_size: 5,
   stacktrace: true,

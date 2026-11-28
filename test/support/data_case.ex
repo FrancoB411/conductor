@@ -18,7 +18,7 @@ defmodule Conductor.DataCase do
 
   using do
     quote do
-      alias Conductor.Repo
+      alias Conductor.Runtime.Storage.Repo
 
       import Ecto
       import Ecto.Changeset
@@ -36,7 +36,11 @@ defmodule Conductor.DataCase do
   Sets up the sandbox based on the test tags.
   """
   def setup_sandbox(tags) do
-    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(Conductor.Repo, shared: not tags[:async])
+    pid =
+      Ecto.Adapters.SQL.Sandbox.start_owner!(Conductor.Runtime.Storage.Repo,
+        shared: not tags[:async]
+      )
+
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
   end
 

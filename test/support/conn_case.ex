@@ -33,7 +33,11 @@ defmodule ConductorWeb.ConnCase do
 
   setup tags do
     # The same sandbox owner as Conductor.DataCase.setup_sandbox/1; the web part may not call the DataCase module.
-    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(Conductor.Repo, shared: not tags[:async])
+    pid =
+      Ecto.Adapters.SQL.Sandbox.start_owner!(Conductor.Runtime.Storage.Repo,
+        shared: not tags[:async]
+      )
+
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end

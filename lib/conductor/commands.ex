@@ -1,0 +1,13 @@
+defmodule Conductor.Commands do
+  @moduledoc """
+  One module for each Command. A Command acts on the OutsideWorld only through an Adapter
+  (guides/architecture/modules.md, section 3; guides/architecture/boundary.md, rule 5).
+
+  The Commands may call the Adapters and the Authorizer.
+  """
+
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Authorizer],
+    exports: []
+end

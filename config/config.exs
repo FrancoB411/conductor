@@ -8,12 +8,12 @@
 import Config
 
 config :conductor,
-  ecto_repos: [Conductor.Repo],
+  ecto_repos: [Conductor.Runtime.Storage.Repo],
   generators: [timestamp_type: :utc_datetime]
 
 # Background jobs: Oban keeps them in the app's SQLite database. No Pruner or Lifeline plugin yet.
 config :conductor, Oban,
-  repo: Conductor.Repo,
+  repo: Conductor.Runtime.Storage.Repo,
   engine: Oban.Engines.Lite,
   notifier: Oban.Notifiers.PG,
   queues: [default: 10],
