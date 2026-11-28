@@ -5,6 +5,7 @@ defmodule Conductor.ExampleClient do
   """
 
   @doc "Reads the Gitea version. Pass `plug:`/`req_options` from the test to wrap a cassette."
+  @spec version(String.t(), keyword()) :: String.t()
   def version(base_url, req_options \\ []) do
     [base_url: base_url, retry: false]
     |> Keyword.merge(req_options)

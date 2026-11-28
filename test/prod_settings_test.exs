@@ -22,23 +22,30 @@ defmodule ProdSettings do
   """
   def missing(runtime_path, names) do
     if File.exists?(runtime_path) do
-      keys = Enum.map(names, &elem(&1, 0))
-      saved = Map.new(keys, &{&1, System.get_env(&1)})
-
-      try do
-        Enum.each(keys, &System.put_env(&1, placeholder(&1)))
+      with_placeholders(Enum.map(names, &elem(&1, 0)), fn ->
         Config.Reader.read!(runtime_path, env: :prod)
         :ok
-      rescue
-        e -> {:error, Exception.message(e)}
-      after
-        Enum.each(saved, fn
-          {key, nil} -> System.delete_env(key)
-          {key, value} -> System.put_env(key, value)
-        end)
-      end
+      end)
     else
       :ok
+    end
+  end
+
+  # Runs `fun` with a placeholder in each env var of `keys`, gives `{:error, message}` when it raises, and restores
+  # each var after.
+  defp with_placeholders(keys, fun) do
+    saved = Map.new(keys, &{&1, System.get_env(&1)})
+
+    try do
+      Enum.each(keys, &System.put_env(&1, placeholder(&1)))
+      fun.()
+    rescue
+      e -> {:error, Exception.message(e)}
+    after
+      Enum.each(saved, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
     end
   end
 

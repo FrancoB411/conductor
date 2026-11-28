@@ -8,6 +8,9 @@ defmodule ConductorWeb do
       use ConductorWeb, :controller
       use ConductorWeb, :html
 
+  Each kind has its own `__using__/1` clause, so the call is by name, never built at run time
+  (guides/architecture/boundary.md, rules 1, 5 and 6; `Conductor.Check.NoDynamicCall`).
+
   The definitions below will be executed for every controller,
   component, etc, so keep them short and clean, focused
   on imports, uses and aliases.
@@ -29,9 +32,10 @@ defmodule ConductorWeb do
     ],
     exports: [Endpoint, Telemetry]
 
+  @spec static_paths() :: [String.t()]
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
 
-  def router do
+  defp router do
     quote do
       use Phoenix.Router, helpers: false
 
@@ -42,13 +46,13 @@ defmodule ConductorWeb do
     end
   end
 
-  def channel do
+  defp channel do
     quote do
       use Phoenix.Channel
     end
   end
 
-  def controller do
+  defp controller do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
 
@@ -60,7 +64,7 @@ defmodule ConductorWeb do
     end
   end
 
-  def live_view do
+  defp live_view do
     quote do
       use Phoenix.LiveView
 
@@ -68,7 +72,7 @@ defmodule ConductorWeb do
     end
   end
 
-  def live_component do
+  defp live_component do
     quote do
       use Phoenix.LiveComponent
 
@@ -76,7 +80,7 @@ defmodule ConductorWeb do
     end
   end
 
-  def html do
+  defp html do
     quote do
       use Phoenix.Component
 
@@ -108,7 +112,7 @@ defmodule ConductorWeb do
     end
   end
 
-  def verified_routes do
+  defp verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,
         endpoint: ConductorWeb.Endpoint,
@@ -118,9 +122,14 @@ defmodule ConductorWeb do
   end
 
   @doc """
-  When used, dispatch to the appropriate controller/live_view/etc.
+  When used, gives the block of the kind: `:router`, `:controller`, `:live_view`, `:live_component`, `:html`,
+  `:verified_routes` or `:channel`.
   """
-  defmacro __using__(which) when is_atom(which) do
-    apply(__MODULE__, which, [])
-  end
+  defmacro __using__(:router), do: router()
+  defmacro __using__(:controller), do: controller()
+  defmacro __using__(:live_view), do: live_view()
+  defmacro __using__(:live_component), do: live_component()
+  defmacro __using__(:html), do: html()
+  defmacro __using__(:verified_routes), do: verified_routes()
+  defmacro __using__(:channel), do: channel()
 end

@@ -6,3 +6,8 @@ ExUnit.start(capture_log: true)
 Mimic.copy(Req)
 
 Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)
+
+# The custom Credo checks (credo/checks/, .credo.exs) are not part of the app; their tests (test/credo/checks/) load
+# them here, once. In `mix precommit` the `credo` task has started Credo already, so the result is not matched.
+_started = Application.ensure_all_started(:credo)
+for file <- Enum.sort(Path.wildcard("credo/checks/*.ex")), do: Code.require_file(file)

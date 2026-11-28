@@ -123,6 +123,9 @@ jobs:
         run: mix format --check-formatted
       - if: steps.changes.outputs.code == 'true'
         run: mix compile --warnings-as-errors
+      # Fails on a compile-time loop between modules, and names it (conductor#5); the same command as `mix precommit`.
+      - if: steps.changes.outputs.code == 'true'
+        run: mix xref graph --format cycles --label compile-connected --fail-above 0
       - if: steps.changes.outputs.code == 'true'
         run: mix credo --strict
 

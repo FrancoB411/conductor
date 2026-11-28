@@ -119,6 +119,8 @@ defmodule Conductor.MixProject do
       # The one list of checks. The engineer runs it before each commit; a new gate goes here and nowhere else.
       precommit: [
         "compile --warnings-as-errors",
+        # Fails on a compile-time loop between modules, and names it (conductor#5).
+        "xref graph --format cycles --label compile-connected --fail-above 0",
         "format --check-formatted",
         "deps.unlock --check-unused",
         "credo --strict",
