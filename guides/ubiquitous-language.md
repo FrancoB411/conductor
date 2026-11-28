@@ -38,7 +38,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ### Roles
 
-- **Role** (Thing): The job of a person or an AI session. The Authorizer allows or refuses each Command, Query or webhook by the caller's Role.
+- **Account**, **Role**, **Scope** (Things): see [Security and Policy](architecture/security-and-policy.md#2-authentication-and-authorization).
 - **Owner** (Actor): Sets goals, starts Cards and approves sensitive changes.
 - **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data.
 - **Engineer** (Actor): An AI session that builds one Card in its own workspace.
