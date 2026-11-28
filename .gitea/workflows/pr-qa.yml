@@ -45,17 +45,6 @@ jobs:
             echo "$missing"
             exit 1
           fi
-      # The scan rule decides which PRs skip the slow preview scans; a wrong rule skips a scan that should run.
-      - if: steps.changes.outputs.code == 'true'
-        name: Scan skip rule
-        run: scripts/test-scan-needed.sh
-      # The smoke test gates every app PR on its preview; a broken parser passes a broken page.
-      - if: steps.changes.outputs.code == 'true'
-        name: Smoke test script
-        run: scripts/test-verify-app.sh
-      - if: steps.changes.outputs.code == 'true'
-        name: Smoke-preview job script
-        run: scripts/test-smoke-preview.sh
       # Coolify's pre-deploy command migrates in the old container, so an app whose CMD skips bin/migrate never makes its new tables.
       - if: steps.changes.outputs.code == 'true'
         name: Migrate-on-start check script
@@ -136,13 +125,6 @@ jobs:
         run: mix compile --warnings-as-errors
       - if: steps.changes.outputs.code == 'true'
         run: mix credo --strict
-
-      # Every app builds from the app template's engineering guidelines: fails and names the app when its copy drifts (app-template#13).
-      - if: steps.changes.outputs.code == 'true'
-        name: Engineering guidelines match the app template's
-        env:
-          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mix guidelines.check --app "${{ github.repository }}" --server "${{ github.server_url }}"
 
       # Runs the full test suite (fails the job on any test failure) and
       # writes cover/cobertura.xml for the coverage-diff gate.

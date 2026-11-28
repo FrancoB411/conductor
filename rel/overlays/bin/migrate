@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
 
-cd -P -- "\x24(dirname -- "\x240")"
+cd -P -- "$(dirname -- "$0")"
 exec ./conductor eval Conductor.Release.migrate
