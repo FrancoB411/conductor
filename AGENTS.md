@@ -1,7 +1,9 @@
-Read these two files first, in every session:
+Read these four files first, in every session:
 
 1. [`.claude/skills/writing-style-guide/SKILL.md`](.claude/skills/writing-style-guide/SKILL.md): how the Owner expects every agent to write, in chat, Cards and documentation.
 2. [`.claude/skills/card-writing-guide/SKILL.md`](.claude/skills/card-writing-guide/SKILL.md): how to write a Card body.
+3. [`docs/decisions/README.md`](docs/decisions/README.md): the decision log. Search it before a design choice; add a record after one.
+4. [`guides/architecture/changing-code.md`](guides/architecture/changing-code.md): how to change code (expand and contract). Read it before a change that crosses a deploy or an outside caller.
 
 # conductor
 
