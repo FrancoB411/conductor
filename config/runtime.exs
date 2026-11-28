@@ -48,7 +48,7 @@ if config_env() == :prod do
       For example: /etc/conductor/conductor.db
       """
 
-  config :conductor, Conductor.Repo,
+  config :conductor, Conductor.Runtime.Storage.Repo,
     database: database_path,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "5")
 

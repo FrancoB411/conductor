@@ -15,11 +15,18 @@ defmodule ConductorWeb do
   Do NOT define functions inside the quoted expressions
   below. Instead, define additional modules and import
   those modules here.
+
+  The pages (Displays) may call Inputs, Runtime and the Authorizer (guides/architecture/boundary.md, rule 7).
   """
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [Conductor],
+    deps: [
+      {Conductor, :compile},
+      Conductor.Inputs,
+      Conductor.Runtime,
+      Conductor.Authorizer
+    ],
     exports: [Endpoint, Telemetry]
 
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)

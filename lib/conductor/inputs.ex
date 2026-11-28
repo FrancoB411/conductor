@@ -1,0 +1,19 @@
+defmodule Conductor.Inputs do
+  @moduledoc """
+  The API and the Sensors: the only ways into Conductor (guides/architecture/modules.md, section 1).
+
+  Inputs may call Core, Runtime, the Adapters and the Authorizer. A pull Sensor reads the OutsideWorld only through
+  an Adapter (guides/architecture/boundary.md, rule 4).
+  """
+
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [
+      {Conductor, :compile},
+      Conductor.Core,
+      Conductor.Runtime,
+      Conductor.Adapters,
+      Conductor.Authorizer
+    ],
+    exports: []
+end

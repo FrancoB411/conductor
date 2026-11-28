@@ -5,4 +5,4 @@ ExUnit.start(capture_log: true)
 # Example: Mimic.copy(Req)
 Mimic.copy(Req)
 
-Ecto.Adapters.SQL.Sandbox.mode(Conductor.Repo, :manual)
+Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)
