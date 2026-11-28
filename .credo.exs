@@ -171,7 +171,8 @@
           #
           {Conductor.Check.NoDynamicCall, []},
           {Conductor.Check.NoMessageToOtherProcess, []},
-          {Conductor.Check.OnlyClockReadsTime, []}
+          {Conductor.Check.OnlyClockReadsTime, []},
+          {Conductor.Check.ScopeFirst, []}
         ],
         disabled: [
           #

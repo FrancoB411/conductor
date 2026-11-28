@@ -2,7 +2,7 @@ defmodule Conductor.Inputs do
   @moduledoc """
   The API and the Sensors: the only ways into Conductor (guides/architecture/modules.md, section 1).
 
-  Inputs may call Core, Runtime, the Adapters and the Authorizer. A pull Sensor reads the OutsideWorld only through
+  Inputs may call Core, Runtime, the Adapters, the Authorizer and the Scope. A pull Sensor reads the OutsideWorld only through
   an Adapter (guides/architecture/boundary.md, rule 4).
   """
 
@@ -13,7 +13,8 @@ defmodule Conductor.Inputs do
       Conductor.Core,
       Conductor.Runtime,
       Conductor.Adapters,
-      Conductor.Authorizer
+      Conductor.Authorizer,
+      Conductor.Scope
     ],
     exports: []
 end
