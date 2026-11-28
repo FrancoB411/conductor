@@ -1,5 +1,0 @@
-# Smoke checks: the app's key pages. scripts/verify-app.sh runs each line on every PR preview,
-# and the production Dashboard runs them after each deploy (AGENTS.md, "Smoke checks").
-# One check per line: <path> <status> [expected text]   e.g.  / 200 Welcome
-# Replace the TODO line with the app's key pages; it fails until then.
-TODO

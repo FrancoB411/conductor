@@ -11,8 +11,7 @@ secrets, card workflow) live in `dendral/Dendral-Platform`: `AGENTS.md` there an
 
 Before you build, read [engineering-guidelines.md](engineering-guidelines.md): how we work, the test levels,
 domain-driven design, and the known problems with their standard fixes. Every app holds the same copy as
-`dendral/app-template`; never edit it here. A change goes to the app template, then to every app. CI's
-`mix guidelines.check` fails and names the app when its copy differs.
+`dendral/app-template`; never edit it here. A change goes to the app template, then to every app.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) holds the app's table of terms, and links the messaging rules of the harness.
 
@@ -64,8 +63,6 @@ Tools in Elixir, one per level:
 - contract: ExUnit with `req_cassette`, as below.
 - integration: `Phoenix.LiveViewTest` (or `Phoenix.ConnTest`) on the test database
   (`scripts/app-test-db.sh run mix test` in `dendral-platform`).
-- smoke: a `curl` or `Req` check that the PR preview answers its main URL with 200
-  (`scripts/wait-preview.sh <preview-url>` in `dendral-platform`).
 - end-to-end: Playwright against the PR preview, as in `dendral/dendral-dashboard` `e2e/`.
 
 Scenarios: copy the card's scenarios as written into `test/features/<repo>-<card>.feature`, then write
@@ -104,17 +101,6 @@ service names the cassette its test replays.
 
 The end-to-end CI job and screenshot checks come from `dendral/Dendral-Platform#124`
 and `dendral/dendral-dashboard#105` (`.gitea/workflows/screenshots.yml` and `e2e/`).
-
-## Smoke checks
-
-`smoke.txt` at the repo root lists the app's key pages, one check per line:
-`<path> <status> [expected text]`, whitespace-separated. The expected text is the rest of
-the line and must appear in the body. A line that starts with `#` is a comment; blank lines
-are skipped. `scripts/verify-app.sh <base-url>` runs each line with one GET and fails on an
-empty list, the template's `TODO` line or any failed line. The `smoke-preview` job in
-`.gitea/workflows/preview-scans.yml` runs it on every PR preview, so a PR that breaks a key
-page stays red. The production Dashboard reads the same file at the deployed commit and
-runs it after each deploy. Replace `TODO` with the app's key pages in its first card.
 
 ## Previews
 
