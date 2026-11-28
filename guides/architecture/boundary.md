@@ -46,6 +46,7 @@ When more than one module writes to Storage, operators cannot trace which module
 Automated checks and system settings enforce each rule:
 
 - **Module calls (rules 1, 4, 5, and 9).** The `boundary` compiler fails the build when a module calls past its Boundary. The core exports only the modules that the API, Sensors, and Command modules need.
+- **Who may call whom (rules 3, 6, 7, and 13).** The `boundary` compiler fails the build when a page calls anything but the API and the EventBus (rule 7). A sub-boundary holds each of these parts, declared by the Card that builds it: the push Sensors, which only the API may call (rule 3); the StateKeeper, which may not call Commands or Adapters (rule 6); and the CheckSteps, which only the StateKeeper may call and which call no module (rule 13).
 - **Messages and dynamic calls (rules 1, 5, and 6).** Credo fails the build when a module sends a message directly to another module's process. Credo also fails the build when a module uses `apply/3` or builds a module name at run time.
 - **Time (rule 8).** Credo fails the build when any module outside the Clock Sensor reads the system clock (`harness#483`).
 - **One implementation (rule 12).** The `boundary` compiler fails the build when a module calls a function that an Actor does not export. The audit finds a second implementation inside one Actor.
