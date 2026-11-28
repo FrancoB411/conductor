@@ -61,7 +61,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
         - **While waiting for the result:** If the StateKeeper holds no Fact from that work yet, the `CheckStep` does not pass. The CommandPicker selects the Command that runs the work. Conductor does not record a `Fail` and writes no `"fix tried"` marker yet.
         - **How the result returns:** `ObanUniqueJob` runs that Command once. The Command posts the result on the Card or its pull request. The `GitHost` Sensor reads that post as a Fact and sends it to the StateKeeper. The `CheckStep` then evaluates that Fact.
         - **Validators and reviewers:** Validators and reviewers use the `Runner` template. A review `Runner` returns `Pass`, `Fail`, a `Score`, or both. Its module states which output it returns and states its `Threshold` when one applies. Prompt templates sit beside each module in `priv/check_steps/<check_step>/`.
-2. **CommandPicker (`core/command_picker.ex`):** On each Event from the EventBus, picks the next Commands. Events are its only input. Its only output is Commands sent to `ObanUniqueJob` (`runtime/jobs/`), which drops a repeat ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+2. **CommandPicker (`core/command_picker.ex`):** On each Event from the EventBus, picks the next Commands. Events are its only input. Its only output is Commands that the EventBus sends to `ObanUniqueJob` (`runtime/oban_unique_job.ex`), which drops a repeat ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
    - **Engineer feedback:** The CommandPicker is the only picker of Commands. On each Event, the CommandPicker picks one feedback Command (type a line, ask, or start the Transition). A Command types the line, `Clock` ticks measure the 5-minute wait, and the Engineer's reply returns as a Fact:
      1. **Immediate updates:** When a CheckStep on the Engineer's next Transition changes result, Conductor types one line into the Engineer's session. Conductor sends only changed results and groups simultaneous lines into one message.
      2. **Query access:** The Engineer can send a Query through the API at any time to read every CheckStep on its next Transition.
@@ -80,11 +80,12 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 Processes that run `Conductor.Core` and manage system state:
 
 1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every Query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
-2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to subscribed listeners.
+2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the Displays that subscribe, and to the CommandPicker. It sends each Command that the CommandPicker picks to ObanUniqueJob.
 3. **Telemetry (`runtime/telemetry/`):** Wraps Transitions, Commands, and Runners in `:telemetry` spans (skipping microsecond Observer checks) and sends duration and result records to the StateKeeper in one batch per `Clock` tick. Telemetry only records runs. The TimeBudgetSetter sets the Time budget of each action from these records.
 4. **Storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 5. **Deploy (`runtime/deploy/`):** Manages `Blue` and `Green` copies, the single-writer lock, the smoke test, and version switching ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy acts on the newest master commit, a Fact that the GitHost Sensor reads.
-6. **Jobs (`runtime/jobs/`):** Runs the `ObanUniqueJob` dispatcher and job runner to execute each Command once.
+6. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
+7. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)).
 
 ---
 

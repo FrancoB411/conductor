@@ -17,8 +17,9 @@ defmodule Conductor.Authorizer do
   alias Conductor.Authorizer.Policy
   alias Conductor.Scope
 
-  # Each action of the policy, mapped to its LetMe rule name (`:noop` to `:conductor_noop`). LetMe names a rule
-  # `<object>_<action>`, and the callers of the Authorizer name the action alone.
+  # Each action of the policy, mapped to its LetMe rule name (`:merge_pull_request` to
+  # `:conductor_merge_pull_request`). LetMe names a rule `<object>_<action>`, and the callers of the Authorizer name
+  # the action alone.
   # shortcut: one LetMe object, so each action name is unique; key the map by object and action when a second
   # object comes.
   @rules Map.new(Policy.list_rules(), &{&1.action, &1.name})

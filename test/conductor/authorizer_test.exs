@@ -18,21 +18,29 @@ defmodule Conductor.AuthorizerTest do
     end
   end
 
-  test "the Owner may do :noop" do
-    assert Authorizer.authorize(@owner, :noop) == :ok
-    assert Authorizer.authorize(@owner, :noop, %{card: 1}) == :ok
+  test "the Owner and the system Scope may merge a pull request" do
+    for scope <- [@owner, Scope.system()] do
+      assert Authorizer.authorize(scope, :merge_pull_request) == :ok
+      assert Authorizer.authorize(scope, :merge_pull_request, "conductor#1") == :ok
+    end
   end
 
-  test "every Role but the Owner is refused :noop" do
-    for scope <- [@tech_lead, @engineer, Scope.system()] do
-      assert Authorizer.authorize(scope, :noop) == {:error, :unauthorized}
+  test "the TechLead and an Engineer are refused the merge" do
+    for scope <- [@tech_lead, @engineer] do
+      assert Authorizer.authorize(scope, :merge_pull_request) == {:error, :unauthorized}
     end
+  end
+
+  test ":noop is gone from the policy" do
+    assert Authorizer.authorize(@owner, :noop) == {:error, :unauthorized}
   end
 
   test "a caller with no Scope cannot ask" do
     # The caller comes from a list, so the type checker does not refuse the call before it runs.
     for caller <- @not_scopes do
-      assert_raise FunctionClauseError, fn -> Authorizer.authorize(caller, :noop) end
+      assert_raise FunctionClauseError, fn ->
+        Authorizer.authorize(caller, :merge_pull_request)
+      end
     end
   end
 end

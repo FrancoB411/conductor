@@ -39,3 +39,6 @@ config :phoenix,
 
 # A test starts no queue: it runs the jobs of its own queue itself (Oban.Testing).
 config :conductor, Oban, queues: false, testing: :manual
+
+# The Git host the GitHost Adapter talks to: the in-memory test GitHost (test/support/fake_git_host.ex).
+config :conductor, :git_host, Conductor.FakeGitHost

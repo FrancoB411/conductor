@@ -45,7 +45,13 @@ defmodule Conductor.Features.Conductor12Test do
 
     # An action the policy does not name, for every Role; and each action of the policy, for every Role but the Owner.
     unnamed = for scope <- scopes, do: {scope, :not_an_action_of_the_policy}
-    named = for scope <- scopes, scope.role != :owner, action <- actions(), do: {scope, action}
+
+    named =
+      for scope <- scopes,
+          action <- actions(),
+          scope.role not in allowed_roles(action),
+          do: {scope, action}
+
     {:ok, %{asks: unnamed ++ named}}
   end
 
@@ -121,4 +127,14 @@ defmodule Conductor.Features.Conductor12Test do
   end
 
   defp actions, do: Enum.map(Policy.list_rules(), & &1.action)
+
+  # The Roles that an allow of the action's rule names (`allow role: :owner`), read from the rule's LetMe expression.
+  defp allowed_roles(action) do
+    rule = Enum.find(Policy.list_rules(), &(&1.action == action))
+    roles(rule.expression)
+  end
+
+  defp roles(%{fun: :role, args: args}), do: [List.last(args)]
+  defp roles(%{children: children}), do: Enum.flat_map(children, &roles/1)
+  defp roles(_expression), do: []
 end
