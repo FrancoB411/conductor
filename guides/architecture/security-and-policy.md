@@ -20,10 +20,15 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 
 ## 2. Authentication and Authorization
 
-A Role reaches Conductor only through the API. The API lets a request in only after the Authenticator proves who sent it. Each module that runs a Command asks the Authorizer whether the caller's Role may run it. Any module that needs a caller's Role asks the Authorizer.
+**Account, Role and Scope.**
+- **Account:** who sent a request, such as `dendral-tech-lead` or one Engineer's session.
+- **Role:** the job an Account holds: Owner, TechLead or Engineer. The policy names what each Role may do.
+- **Scope:** a struct that holds the Account and its Role for one request (Phoenix scopes). A Command that the CommandPicker selects runs with the system Scope.
+
+**How a request is checked.** An Account reaches Conductor only through the API. The Authenticator proves the Account and builds its Scope. Every Command and Query takes the Scope as its first argument and asks the Authorizer. The Authorizer asks its LetMe policy whether the Role may run it. A rule that needs more than the Role, such as "an Engineer changes only its own Card", also reads the Account or the Card. The policy allows the system Scope by the card rules.
 
 1. **The Authorizer denies by default.** It refuses an action unless a rule of its policy allows it. The API answers `403` to a refused request.
-2. **The Authenticator finds the caller from the kernel.** It reads the system user that owns the local connection and maps it to an account. The Authorizer maps each account to a Role.
+2. **The Authenticator finds the Account from the kernel.** It reads the system user that owns the local connection and maps it to an Account. The Authorizer maps each Account to a Role.
 3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
 5. **The Authorizer checks the grant.** When a Command of the TechLead needs a grant, the Authorizer sends a Query to the StateKeeper for a grant of the Owner for that Command and that Card.
