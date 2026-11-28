@@ -103,10 +103,10 @@ The only modules that communicate with external tools. Sensors read through Adap
 
 ### 8. `Conductor.Authorizer` (`lib/conductor/authorizer.ex`)
 
-The Authorizer authorizes. It holds the permissions as a LetMe policy, and answers whether a Scope may run an action. Any module may call it.
+The Authorizer decides whether a Scope may run an action. It holds the permissions as a LetMe policy. Any module may call it.
 
-1. **Scope first.** Every Command and Query takes the Scope of the Account that acts as its first argument, and asks the Authorizer with it. The Scope holds the Account and its Role. The CommandPicker acts with the system Scope, which has the Role system and no Account.
-2. **Deny by default.** The Authorizer refuses an action unless a rule of its policy allows it. An action that the policy does not name is refused for every Role. The Owner may do every action that the policy names.
+1. **Scope first.** Each Command and Query takes the Scope of the acting Account as its first argument. It asks the Authorizer with that Scope. The Scope holds the Account and its Role. The CommandPicker acts with the system Scope. The system Scope has the Role system and no Account.
+2. **Deny by default.** The Authorizer allows an action only when a rule of its policy allows it for the Role. The Owner may run every action that the policy names.
 
 ---
 
