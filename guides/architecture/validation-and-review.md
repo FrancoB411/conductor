@@ -46,12 +46,20 @@ For each semantic validation, Conductor saves a full run record: the inputs, the
 
 ## 4. Design Review
 
-After the Owner moves a Card into `Build`, Conductor runs a design review:
+**Purpose.** The `TechLead` and `Engineer` use design review to build a strong design before writing code. The reviewer acts like a senior `Engineer` and gives helpful advice. The reviewer does not act as a gatekeeper.
 
-1. Conductor builds the review instructions from the Card spec, the epic goals, and any findings of semantic validation.
-2. Conductor reviews the plan, and posts the review as a marker comment on the Card.
-3. Conductor gives each design review a Score. Conductor never records `Fail` for a design review, and no CheckStep waits for it, so a design review never stops the Card.
-4. The TechLead reads the review and records an answer (`answer-review`).
+**The bar.** Write a design that follows the industry standard and the language's idioms. Make the code simple, clear, easy to change, and easy to test. The reviewer approves a design that scores 8 out of 10 or higher, even when small flaws remain.
+
+**How reviewers tag each finding.** The reviewer gives each finding two tags:
+- **Severity:** Mark a bug, a conflict, or a major edge case as `blocking`. Mark all other findings as `advice`. The review passes when no finding has `blocking`.
+- **Origin:** Mark a finding as `design` when it improves the target design. Mark a finding as `completeness` when a caller, a reader, or an edge case is missing. Mark a finding as `self-made` when the last edit caused the issue.
+
+**How to answer a review.**
+1. Read the code and the `Card`. Improve the design instead of making quick patches just to pass the review.
+2. Post your reply in a decisions comment. A decisions comment does not start a new review.
+3. Edit the `Card` text only to rewrite a section from the target design.
+
+**How to keep the loop healthy.** Watch for fewer `self-made` findings in each round. When a round has mostly `self-made` findings, stop patching. Rewrite the section once from the target design, or send the remaining choices to the `Engineer` as decisions.
 
 ---
 
