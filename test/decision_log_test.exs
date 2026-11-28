@@ -24,6 +24,19 @@ defmodule Conductor.DecisionLogTest do
     assert Enum.all?(links, &File.regular?/1)
   end
 
+  # conductor#12: one record says why every Command and Query takes a Scope first and asks a LetMe policy.
+  test "one record names the Scope and Authorizer decision, its context and the alternatives" do
+    records =
+      for file <- Path.wildcard("docs/decisions/[0-9][0-9][0-9][0-9]-*.md"),
+          text = File.read!(file),
+          text =~ "Conductor.Scope" and text =~ "LetMe",
+          do: text
+
+    assert [record] = records
+    assert record =~ "## Context"
+    assert record =~ "## Alternatives"
+  end
+
   # The link targets of the numbered list at the top of AGENTS.md, before its first heading.
   defp read_first_links(agents) do
     [top | _] = String.split(agents, ~r/^#/m, parts: 2)
