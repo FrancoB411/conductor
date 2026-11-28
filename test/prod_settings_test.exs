@@ -1,0 +1,124 @@
+defmodule ProdSettings do
+  @moduledoc """
+  Checks config/prod-env.names against the code (dendral/Dendral-Platform#415).
+  Unit tests never load config/runtime.exs the way a release does, so a setting
+  production lacks shows only after a deploy; these checks show it in CI.
+  """
+
+  @doc "The listed names, each with its marks (`:compose`, `:coolify`)."
+  def names(path) do
+    for line <- File.read!(path) |> String.split("\n"),
+        [name | _] <- [String.split(line)],
+        not String.starts_with?(name, "#") do
+      marks = for mark <- ~w(compose coolify), line =~ ~r/#\s*#{mark}\b/, do: String.to_atom(mark)
+      {name, marks}
+    end
+  end
+
+  @doc """
+  Loads `runtime_path` for `:prod` with a placeholder for each listed name.
+  Returns `:ok`, or `{:error, message}` that names the setting runtime.exs needs.
+  No real value is ever used; the env is restored after.
+  """
+  def missing(runtime_path, names) do
+    if File.exists?(runtime_path) do
+      keys = Enum.map(names, &elem(&1, 0))
+      saved = Map.new(keys, &{&1, System.get_env(&1)})
+
+      try do
+        Enum.each(keys, &System.put_env(&1, placeholder(&1)))
+        Config.Reader.read!(runtime_path, env: :prod)
+        :ok
+      rescue
+        e -> {:error, Exception.message(e)}
+      after
+        Enum.each(saved, fn
+          {key, nil} -> System.delete_env(key)
+          {key, value} -> System.put_env(key, value)
+        end)
+      end
+    else
+      :ok
+    end
+  end
+
+  @doc "The listed names, not marked `# compose`, that no file under `dirs` reads as `\"NAME\"`."
+  def unused(names, dirs) do
+    text =
+      dirs
+      |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*")))
+      |> Enum.filter(&File.regular?/1)
+      |> Enum.map_join("\n", &File.read!/1)
+
+    for {name, marks} <- names,
+        :compose not in marks,
+        not String.contains?(text, ~s("#{name}")),
+        do: name
+  end
+
+  defp placeholder("SECRET_KEY_BASE"), do: String.duplicate("x", 64)
+  defp placeholder(name) when name in ~w(PORT POOL_SIZE), do: "1"
+
+  defp placeholder(name),
+    do: if(String.ends_with?(name, "_URL"), do: "ecto://u:p@localhost/db", else: "x")
+end
+
+defmodule ProdSettingsTest do
+  # Not async: the checks set and restore process-wide env vars.
+  use ExUnit.Case, async: false
+
+  @fixtures "test/fixtures/prod_settings"
+
+  describe "the app" do
+    setup do: %{names: ProdSettings.names("config/prod-env.names")}
+
+    test "config/runtime.exs gets every setting it needs from config/prod-env.names", %{
+      names: names
+    } do
+      assert ProdSettings.missing("config/runtime.exs", names) == :ok
+    end
+
+    test "config/prod-env.names lists no name the code does not read", %{names: names} do
+      assert ProdSettings.unused(names, ["config", "lib"]) == []
+    end
+  end
+
+  describe "the checks, on fixtures" do
+    test "pass when the list matches runtime.exs" do
+      names = ProdSettings.names("#{@fixtures}/match.names")
+      assert ProdSettings.missing("#{@fixtures}/runtime.exs", names) == :ok
+      assert ProdSettings.unused(names, [@fixtures]) == []
+    end
+
+    test "fail and name a setting runtime.exs needs that the list lacks" do
+      names = ProdSettings.names("#{@fixtures}/lacks.names")
+      assert {:error, message} = ProdSettings.missing("#{@fixtures}/runtime.exs", names)
+      assert message =~ "MISSING_NAME"
+    end
+
+    test "fail and name a listed name no file reads" do
+      names = ProdSettings.names("#{@fixtures}/unused.names")
+      assert ProdSettings.unused(names, [@fixtures]) == ["UNUSED_NAME"]
+    end
+
+    test "pass when runtime.exs is missing" do
+      assert ProdSettings.missing("#{@fixtures}/none.exs", []) == :ok
+    end
+
+    test "read the marks and skip comments" do
+      assert ProdSettings.names("#{@fixtures}/match.names") == [
+               {"DATABASE_URL", []},
+               {"SECRET_KEY_BASE", []},
+               {"MISSING_NAME", []},
+               {"GITEA_NETWORK", [:compose]}
+             ]
+    end
+
+    test "use placeholders and restore the env" do
+      System.delete_env("MISSING_NAME")
+      names = ProdSettings.names("#{@fixtures}/match.names")
+      assert ProdSettings.missing("#{@fixtures}/runtime.exs", names) == :ok
+      assert System.get_env("MISSING_NAME") == nil
+    end
+  end
+end

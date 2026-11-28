@@ -1,0 +1,177 @@
+name: PR QA
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
+# A new push to the same PR cancels its still-running/queued check rather
+# than letting it finish pointlessly — this runner has capacity 1 (single
+# concurrent job instance-wide), so a stale run just wastes a queue slot
+# every other PR/workflow is waiting behind. Confirmed live, 2026-09-23.
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          files=$(git diff --name-only origin/master...HEAD)
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Safety net for the concurrency convention above: this runner has
+      # capacity 1 (see terraform/gitea/README.md in dendral-platform), so
+      # a workflow file added later without `concurrency:` would silently
+      # go back to blocking every other PR/repo behind a stale run.
+      - if: steps.changes.outputs.code == 'true'
+        name: Every workflow must declare concurrency (cancel-in-progress)
+        run: |
+          missing=$(grep -L '^concurrency:' .gitea/workflows/*.yml || true)
+          if [ -n "$missing" ]; then
+            echo "Missing top-level 'concurrency:' key — see terraform/gitea/README.md (dendral-platform repo):"
+            echo "$missing"
+            exit 1
+          fi
+      # The scan rule decides which PRs skip the slow preview scans; a wrong rule skips a scan that should run.
+      - if: steps.changes.outputs.code == 'true'
+        name: Scan skip rule
+        run: scripts/test-scan-needed.sh
+      # The smoke test gates every app PR on its preview; a broken parser passes a broken page.
+      - if: steps.changes.outputs.code == 'true'
+        name: Smoke test script
+        run: scripts/test-verify-app.sh
+      - if: steps.changes.outputs.code == 'true'
+        name: Smoke-preview job script
+        run: scripts/test-smoke-preview.sh
+      # Coolify's pre-deploy command migrates in the old container, so an app whose CMD skips bin/migrate never makes its new tables.
+      - if: steps.changes.outputs.code == 'true'
+        name: Migrate-on-start check script
+        run: scripts/test-check-migrate-on-start.sh
+      - if: steps.changes.outputs.code == 'true'
+        name: The app migrates before it serves
+        run: scripts/check-migrate-on-start.sh
+
+  test:
+    runs-on: ubuntu-latest
+    # Same builder image as the Dockerfile, so CI and prod use identical
+    # Elixir/OTP. (erlef/setup-beam does not work on this runner: it reports
+    # ImageOS=ubuntu20 for the ubuntu-latest label and installs an OTP build
+    # that needs libcrypto.so.1.1.)
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: test
+    steps:
+      # Node is needed by the JS actions below; git and a compiler by deps;
+      # python3-pip by diff-cover (pure Python CLI, no server component).
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs python3-pip
+
+      # fetch-depth: 0 so the diff-cover step below can diff the PR's
+      # changed lines against origin/master.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          files=$(git diff --name-only origin/master...HEAD)
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+        name: Fill the template names
+        run: scripts/fill-template-names.sh
+
+      # Every PR run was compiling deps + the whole app from scratch — no
+      # cache existed at all, which is most of why a run could take
+      # 10+ minutes and spike CPU on this small, resource-constrained
+      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
+      # pressure while two PR-QA cards ran concurrently). Keyed on
+      # mix.lock so a dependency bump invalidates it; restore-keys falls
+      # back to the closest prior cache rather than starting fully cold.
+      # v3, matching this repo's existing artifact-action pinning (Gitea's
+      # cache/artifact API doesn't support the v4 protocol).
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix local.hex --force && mix local.rebar --force
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix deps.get
+
+      # Same checks as `mix precommit`, so a PR cannot merge unformatted or with warnings.
+      - if: steps.changes.outputs.code == 'true'
+        run: mix format --check-formatted
+      - if: steps.changes.outputs.code == 'true'
+        run: mix compile --warnings-as-errors
+      - if: steps.changes.outputs.code == 'true'
+        run: mix credo --strict
+
+      # Every app builds from the app template's engineering guidelines: fails and names the app when its copy drifts (app-template#13).
+      - if: steps.changes.outputs.code == 'true'
+        name: Engineering guidelines match the app template's
+        env:
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mix guidelines.check --app "${{ github.repository }}" --server "${{ github.server_url }}"
+
+      # Runs the full test suite (fails the job on any test failure) and
+      # writes cover/cobertura.xml for the coverage-diff gate.
+      - if: steps.changes.outputs.code == 'true'
+        run: mix coveralls.cobertura
+
+      # v3, not v4: Gitea's artifact API does not support upload-artifact v4.
+      - if: always() && steps.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v3
+        with:
+          name: coverage
+          path: cover/cobertura.xml
+
+      # Fails the check if any line the PR changed is left uncovered.
+      # --fail-under=100 is diff-cover's way of expressing "no new
+      # uncovered lines" (100% coverage on changed lines only, not the
+      # whole file) — the threshold dendral/Dendral-Platform#28 asked to
+      # start at. diff-cover has no native Gitea PR-comment integration,
+      # so the text/HTML report below is the surface: printed to the job
+      # log (visible on the failing check) and uploaded as an artifact
+      # for a closer look.
+      - if: steps.changes.outputs.code == 'true'
+        run: |
+          git fetch origin master
+          pip install --break-system-packages diff-cover
+          diff-cover cover/cobertura.xml --compare-branch=origin/master --fail-under=100 --format html:diff-cover-report.html
+
+      - if: always() && steps.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v3
+        with:
+          name: diff-cover-report
+          path: diff-cover-report.html

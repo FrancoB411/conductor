@@ -1,0 +1,43 @@
+defmodule Conductor.Application do
+  # See https://elixir.hexdocs.pm/Application.html
+  # for more information on OTP Applications
+  @moduledoc false
+
+  use Application
+  use Conductor.Boundaries.Declare, top_level?: true, deps: [Conductor, ConductorWeb]
+
+  @impl true
+  def start(_type, _args) do
+    children = [
+      ConductorWeb.Telemetry,
+      Conductor.Repo,
+      {Ecto.Migrator,
+       repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
+      {Oban, Application.fetch_env!(:conductor, Oban)},
+      {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
+      {Phoenix.PubSub, name: Conductor.PubSub},
+      # Start a worker by calling: Conductor.Worker.start_link(arg)
+      # {Conductor.Worker, arg},
+      # Start to serve requests, typically the last entry
+      ConductorWeb.Endpoint
+    ]
+
+    # See https://elixir.hexdocs.pm/Supervisor.html
+    # for other strategies and supported options
+    opts = [strategy: :one_for_one, name: Conductor.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+
+  # Tell Phoenix to update the endpoint configuration
+  # whenever the application is updated.
+  @impl true
+  def config_change(changed, _new, removed) do
+    ConductorWeb.Endpoint.config_change(changed, removed)
+    :ok
+  end
+
+  defp skip_migrations? do
+    # By default, sqlite migrations are run when using a release
+    System.get_env("RELEASE_NAME") == nil
+  end
+end

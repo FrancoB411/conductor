@@ -1,0 +1,80 @@
+name: Preview Link
+
+# Posts the PR's Coolify preview URL as a PR comment, so reviewing a PR
+# starts with one click (dendral/Dendral-Platform#50).
+
+on:
+  # opened/reopened only, no synchronize: QA runs when work is done, not on
+  # every push. To re-run, close and reopen the PR (dendral/Dendral-Platform#24,
+  # "CI trigger policy").
+  pull_request:
+    branches: [master]
+    types: [opened, reopened]
+
+# Single-capacity runner (dendral/Dendral-Platform#31, documented in
+# terraform/gitea/README.md) — a stale run must not hold the only
+# execution slot while a newer push to the same PR is waiting.
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview-link:
+    runs-on: ubuntu-latest
+    steps:
+      # Coolify's preview_url_template is "{{pr_id}}.{{domain}}"
+      # (dendral/Dendral-Platform#29). The domain lives in .preview-domain; a
+      # new app has none until its Coolify app exists (terraform/<service>/).
+      - uses: actions/checkout@v4
+      - name: Compute preview URL
+        id: preview
+        run: |
+          if [ -s .preview-domain ]; then
+            echo "url=https://${{ github.event.number }}.$(tr -d '[:space:]' < .preview-domain)" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=none (no .preview-domain file yet: the Coolify app does not exist)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # One comment per PR, found again by a hidden marker and edited on
+      # reopen, so a PR doesn't collect a comment per run.
+      - name: Post or update preview link comment
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}
+          PR: ${{ github.event.number }}
+          URL: ${{ steps.preview.outputs.url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          api, pr, url = os.environ["API"], os.environ["PR"], os.environ["URL"]
+          marker = "<!-- preview-link -->"
+          body = (
+              f"{marker}\n**Preview:** {url}\n\n"
+              f"Built from `{os.environ['SHA'][:7]}`. The preview can take a few "
+              "minutes to rebuild after a push."
+          )
+
+          def call(method, path, data=None):
+              req = urllib.request.Request(
+                  api + path,
+                  method=method,
+                  data=json.dumps(data).encode() if data is not None else None,
+                  headers={
+                      "Authorization": f"token {os.environ['TOKEN']}",
+                      "Content-Type": "application/json",
+                  },
+              )
+              with urllib.request.urlopen(req) as r:
+                  return json.load(r)
+
+          comments = call("GET", f"/issues/{pr}/comments?limit=100")
+          existing = next((c for c in comments if marker in c["body"]), None)
+          if existing:
+              call("PATCH", f"/issues/comments/{existing['id']}", {"body": body})
+              print(f"Updated comment {existing['id']}: {url}")
+          else:
+              created = call("POST", f"/issues/{pr}/comments", {"body": body})
+              print(f"Created comment {created['id']}: {url}")
+          PY

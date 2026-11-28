@@ -1,0 +1,5 @@
+# Every name runtime.exs reads.
+DATABASE_URL
+SECRET_KEY_BASE
+MISSING_NAME
+GITEA_NETWORK  # compose

@@ -1,0 +1,4 @@
+# The dev and test secret_key_base that mix phx.new writes in the first commit (70583ba). They sign only local
+# sessions; production reads SECRET_KEY_BASE in config/runtime.exs.
+70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/test.exs:generic-api-key:17
+70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/dev.exs:generic-api-key:23

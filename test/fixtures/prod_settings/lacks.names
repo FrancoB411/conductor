@@ -1,0 +1,3 @@
+# Lacks MISSING_NAME, which runtime.exs needs.
+DATABASE_URL
+SECRET_KEY_BASE

@@ -1,0 +1,55 @@
+name: Code Scan
+
+# Fails the PR on risky code (Sobelow: SQL injection, unsafe redirects,
+# unsafe deserialization) or a dependency with a known advisory
+# (mix deps.audit, mix hex.audit). Needs no preview and no database
+# (dendral/Dendral-Platform#183). Config and skip list: .sobelow-conf.
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-scan:
+    runs-on: ubuntu-latest
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: test
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs
+      - uses: actions/checkout@v4
+      # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
+      - name: Check the template file list
+        if: github.repository == 'dendral/app-template'
+        run: scripts/check-template-names.sh
+      - name: Fill the template names
+        if: github.repository == 'dendral/app-template'
+        run: scripts/fill-template-names.sh
+      - uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get
+      - name: Sobelow (fails on any finding; skips go in .sobelow-conf)
+        run: mix sobelow --config
+      - name: Dependency audit
+        run: mix deps.audit
+      # Hex's own advisory feed (EEF CNA). It caught Bandit and Decimal advisories
+      # that mix deps.audit missed (dendral/dendral-dashboard#145).
+      - name: Hex advisory audit
+        run: mix hex.audit
+      - name: Self-check (a known-bad SQL query must fail the scan)
+        run: scripts/code-scan-selfcheck.sh

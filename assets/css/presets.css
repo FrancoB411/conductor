@@ -1,0 +1,20 @@
+/*
+ * Design presets. Build with Tailwind (v4: `@import "tailwindcss";` first, `@reference` in app CSS).
+ * New components use these classes and the Tailwind scale. A missing preset is added
+ * here, never tuned per component. No arbitrary pixel values.
+ */
+@layer components {
+  /* Stat strip: groups of label, main number, bar, detail. */
+  .stat-row { @apply flex flex-wrap items-baseline gap-x-8 gap-y-3; }
+  .stat-group { @apply flex items-baseline gap-2; }
+  .stat-label { @apply text-xs font-medium uppercase tracking-wide text-neutral-500; }
+  .stat-value { @apply text-lg font-semibold text-neutral-900 dark:text-neutral-100; }
+  .stat-meter { @apply h-2 min-w-24 flex-1 self-center overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800; }
+  .stat-detail { @apply text-xs text-neutral-500; }
+
+  /* General. */
+  .page-section { @apply mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8; }
+  .card { @apply flex flex-col gap-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800; }
+  .heading { @apply text-xl font-semibold text-neutral-900 dark:text-neutral-100; }
+  .quiet-text { @apply text-sm text-neutral-500; }
+}
