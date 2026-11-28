@@ -10,6 +10,6 @@ defmodule Conductor.Core do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}, Conductor.Authorizer],
-    dirty_xrefs: [Conductor.Adapters.Proof],
+    dirty_xrefs: [Conductor.Adapters],
     exports: []
 end
