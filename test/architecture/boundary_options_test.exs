@@ -9,7 +9,9 @@ defmodule Conductor.Architecture.BoundaryOptionsTest do
   @options [
     {"dirty_xrefs", ~r/\bdirty_xrefs\b/},
     {"ignore?", ~r/\bignore\?/},
-    {"exports: :all", ~r/\bexports:\s*\{?\s*:all\b/}
+    {"exports: :all", ~r/\bexports:\s*\{?\s*:all\b/},
+    {"check: false", ~r/\b(in|out):\s*false\b/},
+    {"type: :relaxed", ~r/\btype:\s*:relaxed\b/}
   ]
 
   @doc "Gives the options of `@options` that `source` holds."
@@ -31,6 +33,9 @@ defmodule Conductor.Architecture.BoundaryOptionsTest do
     assert options_in("use Boundary, ignore?: true") == ["ignore?"]
     assert options_in("use Boundary, exports: :all") == ["exports: :all"]
     assert options_in("use Boundary, exports: {:all, except: [Foo]}") == ["exports: :all"]
+    assert options_in("use Boundary, check: [in: false]") == ["check: false"]
+    assert options_in("use Boundary, check: [out: false]") == ["check: false"]
+    assert options_in("use Boundary, type: :relaxed") == ["type: :relaxed"]
   end
 
   test "options_in/1 finds nothing in a boundary that keeps the check on" do
