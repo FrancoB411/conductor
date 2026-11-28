@@ -48,6 +48,5 @@ defmodule Conductor.Core.Lifecycle do
   # shortcut: the fingerprint of the merge is the pull request's newest commit, the Fingerprinter card hashes the Facts
   # each CheckStep reads
   defp fingerprint(nil, _facts), do: nil
-  defp fingerprint(_fix, %{pull_request: %{head: head}}), do: head
-  defp fingerprint(_fix, _facts), do: nil
+  defp fingerprint(_fix, facts), do: get_in(facts, [:pull_request, Access.key(:head)])
 end
