@@ -1,0 +1,87 @@
+# UI and Operations
+
+## 1. Purpose and Goals
+
+This document explains how Displays show live state to the Owner. It also explains how Conductor deploys new versions of itself and how CI runs automated checks.
+
+This design moves four goals forward:
+
+- **Legibility.** Displays show the Owner active Engineers, open tasks, and epic progress on one screen.
+- **Reliability.** Conductor runs new releases on a standby copy (`Blue` or `Green`) and passes a smoke test before serving traffic.
+- **Velocity.** The Owner adjusts runtime Settings on the Controls page without a code deploy.
+- **Reproducibility.** Automated CI checks enforce module boundaries and keep rules and code in sync.
+
+---
+
+## 2. Displays and the Progress Page
+
+Displays are screens that show Events to the Owner and send the Owner's Commands to the API ([Boundary](boundary.md#the-rules) rule 7).
+
+- **Displays load a snapshot after subscribing.** When the Owner opens a Display, the Display subscribes to the EventBus first. Next, the Display requests the current Card list from the StateKeeper. The Display drops any Event older than that snapshot so updates never arrive out of order.
+- **The Progress page shows three views (`/progress`):**
+  1. **Engineer lanes:** Conductor renders one **Lane card** for each active Engineer. Each Lane card shows the Card title, the Engineer status, the elapsed time, and the expected finish time.
+  2. **The TechLead's to-do list:** Conductor derives a pure list of **Items** from recorded Facts. Each Item names a Card that needs the TechLead (such as an open question, a failed validation, or a failed start) and shows when the wait began.
+  3. **Epic graphs:** For each open `Epic:` Card, Conductor draws a dependency graph of **Graph cards**. Each Graph card shows one status label: `Done`, `In progress`, `Ready`, `Not ready`, or `Unknown`.
+
+---
+
+## 3. Controls and Token Tracking
+
+Conductor tracks token costs and lets the Owner adjust runtime limits:
+
+- **The Owner changes Settings on the Controls page.** The Controls page sends the Owner's change of a runtime **Setting** (such as `max_running_cards` or `write_grant_max_min`) to the API as a Command. Conductor saves each Setting. Each reader reads the new value at its next pass, so Conductor does not restart.
+- **The TokenCounter tracks daily usage.** The TokenCounter Sensor reads model usage logs and sums **Token use** (fresh input tokens, cache-read tokens, and output tokens) for each **Eastern day**.
+- **Conductor marks incomplete history days.** At first startup, Conductor seeds past days from cached reports as **Filled days**. If log history is missing or incomplete for a date, Conductor marks that date as a **Partly counted day**.
+- **The TokenCounter reads Engineer usage.** The TokenCounter Sensor reads the usage of each active Engineer and sends it to the StateKeeper as a Fact. Conductor deduplicates each record with a unique **Use ID**.
+
+---
+
+## 4. Blue and Green Deploys and RollBack
+
+Conductor runs two copies on the host: **Blue** and **Green**. One copy holds the lock and serves the front door port ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy**.
+
+```mermaid
+flowchart TB
+  G[Green]
+  B[Blue]
+  DEP{Deploy}
+  ROL{RollBack}
+  P{Pass}
+  F{Fail}
+
+  G-->DEP
+  DEP-->B
+  B-->P
+  B-->F
+  F-->ROL
+  ROL-->G
+  P-->SRV[Blue takes the lock and serves port 4100]
+```
+
+1. **Conductor starts the new version on the standby copy.** When the GitHost Sensor records a new master commit, Conductor builds that commit in the free copy (`Blue` or `Green`) and starts it as the standby.
+2. **Conductor runs a smoke test.** Before taking traffic, the new copy checks that it started, that its web page answers, that it can read the GitHost, and that the model profile loads.
+3. **Conductor transfers the single-writer lock.** When the smoke test passes, the active copy finishes its current steps, releases the front door port and the lock, and stops. The new copy takes the lock, starts the StateKeeper, and serves the front door port.
+4. **Conductor recovers from failed self-updates.** When Conductor merges a Card that modifies Conductor itself, Conductor deploys the new version and runs the smoke test. If the smoke test fails, Conductor stops the new copy, keeps the active copy serving, marks the commit as failed, and tells the TechLead. If the new copy crashes after it takes traffic, Conductor runs **RollBack** to switch traffic back to the previous copy.
+
+---
+
+## 5. CI Checks and Code Boundaries
+
+Before GitHost allows a merge, CI runs automated checks to protect code structure and rule parity:
+
+- **Module boundaries (the `boundary` compiler):** The build fails on each crossing that [Boundary](boundary.md#how-conductor-keeps-the-rules) lists.
+- **Style and safety rules (Credo):** Custom Credo checks block unsafe patterns, such as a permission defined outside the policy, an API action with no permission, or a GitHost call inside the loop.
+- **Event publisher test:** A test fails the build when a module other than the StateKeeper publishes a Card Event ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+- **Shortcut tag validation:** CI checks every shortcut tag on every commit ([Validation and Review](validation-and-review.md#6-shortcut-tags)).
+- **Rule and term parity:** Tests verify that every term in `guides/ubiquitous-language.md` matches the diagrams and that every Transition module names only CheckStep modules that exist.
+
+---
+
+## 6. Under the Hood
+
+Developers working on the codebase find these parts in `lib/`, `priv/`, `credo/`, and `test/`:
+
+- **LiveViews and Displays:** `Progress` (`lib/conductor_web/live/`) renders the Progress page (`/progress`), Lane cards, the TechLead's to-do list, and Epic graphs. `HarnessWeb.ProgressPageBuilder` builds the page. `Harness.Card.ToDoListBuilder` derives the Items. `Harness.Card.Rules.label/1` gives each Graph card its status label. `Controls` (`lib/conductor_web/live/`) manages runtime Settings, and `Conductor.Config.Settings` saves them.
+- **Token tracking:** `Conductor.Inputs.Sensors.TokenCounter` is the TokenCounter of section 3. The StateKeeper records its Facts in `token_totals_by_day`.
+- **Deploy and RollBack:** `Conductor.Runtime.Deploy` manages the `Blue` and `Green` copies. `Harness.VersionSwitcher.Tester` runs the smoke test, and `Harness.VersionSwitcher.Lock` holds the lock.
+- **Compile-time and CI checks:** `lib/harness/boundaries.ex` defines module boundaries. Custom Credo checks live under `credo/checks/`. `test/harness/events/publisher_test.exs` guards Event publishing.

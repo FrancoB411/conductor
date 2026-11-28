@@ -1,0 +1,147 @@
+# Ubiquitous Language
+
+## Purpose
+
+This document defines the shared words for **Conductor**.
+
+The Owner, the AI agents, the documentation, the Cards and the code all use these exact words.
+
+When everyone uses the same words, people and AI agents avoid confusion.
+
+---
+
+## Rules
+
+1. **Use one word for each concept.** Give every concept one name. Do not invent synonyms. Different words make readers think there are two features. That confusion leads to duplicate code.
+2. **Name the Actor in every sentence.** Say who acts, what they act on, and the result. See the Actor-and-Thing rule in [`writing-style-guide`](../.claude/skills/writing-style-guide/SKILL.md).
+3. **Match the code to this list.** Name every module, function and fact after its term in this list. When you rename a term here, update the code to match.
+4. **Include every term of the design.** Add a word to this list when a guide or a diagram uses it as a name of a part or a thing of Conductor. A standard computer-science term needs no entry. Put lower-level details of one function in the code documentation, not here.
+5. **Flag missing words.** If a guide or a diagram uses a word that is not in this list, add `MISSING: <word>` to the list. The Owner defines the word or removes it from the guide or the diagram.
+
+---
+
+## Ubiquitous Language Terms
+
+### Conductor
+
+- **Target design** (Thing): What the code will be, as `guides/architecture/modules.md` and `boundary.md` describe it. Where today's code differs, the difference is a gap.
+- **Gap** (Thing): A difference between today's code and the target design. A test tagged `:gap` records it, and fails until a Card fixes the gap. `mix test` skips each gap test; `mix harness.gap_report` runs them, prints each failure and passes.
+- **Conductor** (Actor): The app that moves Cards from Draft to Done. It reads the OutsideWorld through its Sensors, takes Commands, Queries and webhooks through its API, and acts on the OutsideWorld with Commands.
+
+### Outside world
+
+- **OutsideWorld** (Thing): Everything that is not the Conductor: the Roles, the GitHost, the Clock, the AI Coding Tool, Coolify, Activepieces and the operating system.
+- **GitHost** (Actor): Stores the repos, Cards, pull requests, CI results and the Board, and reports changes to them.
+- **Board** (Thing): The project board in the GitHost. The Conductor moves each Card to the column of its Stage.
+- **Clock** (Actor): Gives the time. The Clock Sensor reads it.
+- **AI Coding Tool** (Actor): Runs one AI session, for example Claude Code, and sends its webhooks to the API, which hands them to the EngineerState Sensor.
+
+### Roles
+
+- **Role** (Thing): The job of a person or an AI session. The Authorizer allows or refuses each Command, Query or webhook by the caller's Role.
+- **Owner** (Actor): Sets goals, starts Cards and approves sensitive changes.
+- **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data.
+- **Engineer** (Actor): An AI session that builds one Card in its own workspace.
+
+### Boundary
+
+- **Boundary** (Thing): The only ways into and out of the Conductor: the API, the pull Sensors and the Commands. [Boundary](architecture/boundary.md#the-rules) states its rules.
+- **API** (Actor): Receives a Command or a Query from a Role, or a webhook from an outside system, and forwards authenticated messages to their receivers.
+- **Authenticator** (Actor): Proves who a caller is inside the API, and refuses a caller it cannot prove.
+- **Authorizer** (Actor): Answers whether a Role may run a Command or a Query. Any module may ask it.
+- **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
+- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, TokenCounter and Goals.
+- **Push Sensor** (Thing): A Sensor that sits behind the API, and receives only the webhooks that the API hands it: EngineerState.
+- **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
+- **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
+- **RootSecretKeeper** (Actor): Keeps the root secret in its file when no `SECRET_KEY_BASE` is set, so every token stays valid after a restart.
+- **TechLeadTokenWriter** (Actor): Writes a new TechLead token into the TechLead's home at start and once a day.
+- **EngineerUser** (Thing): The Linux user of an Engineer, and the list of those users. Every module that needs it reads it here.
+- **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)).
+- **EngineerState** (Actor): The push Sensor that receives the webhooks of the AI Coding Tool, only through the API.
+- **TokenCounter** (Actor): The Sensor that reads token use ([UI and Operations](architecture/ui-and-operations.md#3-controls-and-token-tracking)).
+
+### Messages
+
+- **Command** (Thing): A request to change something. A Role sends a Command through the API, or the CommandPicker picks one. The Authorizer or the StateKeeper can refuse it.
+- **Webhook** (Thing): An HTTP request that an outside system sends when something happens, for example the AI Coding Tool when an Engineer's turn ends. It enters only through the API.
+- **Query** (Thing): A request to read data. A Role sends a Query through the API, or a module sends a Query to the StateKeeper. The StateKeeper answers the Query and changes nothing. Never use "query" alone for an Ecto query.
+- **Fact** (Thing): One value about a Card, for example its newest commit. A Sensor sends each Fact, and the StateKeeper records it.
+- **Event** (Thing): The record that a Fact changed, for example `CiPassed`. The StateKeeper publishes and saves each Event with the Facts of its Card. No Actor can refuse an Event.
+
+### Core
+
+- **StateKeeper** (Actor): Receives every Fact and every allowed Command in one inbox, records the Facts of each Card, and publishes an Event when a Fact changes.
+- **Update** (Thing): One change that a Sensor sends to the StateKeeper.
+- **EventBus** (Actor): Sends each Event from the StateKeeper to its listeners ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
+- **Displays** (Actor): Show Events to the Owner, and send the Owner's Commands to the API.
+- **CommandPicker** (Actor): Picks the next Commands from each Event ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **ObanUniqueJob** (Actor): Runs each Command once for each fingerprint, and drops a repeat ([Signal Loop and State](architecture/loop-and-state.md#5-events-decisions-and-commands)).
+- **Dropped** (Thing): A repeat Command that ObanUniqueJob did not run.
+- **Rules** (Thing): The Stages, Transitions and CheckSteps of a Card's lifecycle, which the Rules module loads ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
+- **Settings** (Thing): The runtime values of the Conductor, such as the values that the Owner saves on the Controls page ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
+- **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a CheckStep evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Decision** (Thing): A CheckStep, or the pick of a Command with the Command's text.
+- **FactReader** (Actor): The one module through which a Decision written in Elixir reads the Facts of a Card. It gives each value, or `unknown` when no Sensor has reported the Fact, and it records each Fact name, value and version that the Decision read.
+- **Trace** (Thing): The record of one run of a Decision: the Facts it read, with their values and versions. The Decision's fingerprint is the hash of its Trace.
+- **Hand list** (Thing): A list of inputs that a person writes, such as `reads:` of a CheckStep, or `trigger:` with `leaves_out:` of a Command rule. A Hand list can miss an input; a Trace cannot.
+- **Helpers** (Thing): The pure shared functions of the core ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+
+### Runtime
+
+- **Storage** (Thing): The SQLite database, `Repo`, and state files ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
+- **Telemetry** (Actor): Measures how long each Transition, Command, and Runner takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
+- **Jobs** (Thing): The part of `Conductor.Runtime` (`runtime/jobs/`) that holds ObanUniqueJob.
+
+### Card lifecycle
+
+- **Card** (Thing): One piece of work. The TechLead writes it as a GitHost issue.
+- **Card spec** (Thing): The parts of a Card that the Conductor validates before an Engineer builds the Card ([Validation and Review](architecture/validation-and-review.md#2-card-validation)).
+- **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
+- **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
+- **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
+- **Irreversible** (Thing): The label on a Card whose change cannot be undone. The TechLead or the Owner sets it. The Owner approves the merge of such a Card ([Card Lifecycle](architecture/card-lifecycle.md#reviewtodone)).
+- **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, with one Check each ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Epic** (Thing): A Card that the Conductor does not move through the Stages. It states its goal as a Feature ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
+- **Epic test** (Thing): The feature test of an Epic's Scenarios, in the Epic's repo (`features/epics/<repo>-epic-<n>-<name>.feature` and `test/features/epics/<repo>_epic_<n>_<name>_test.exs`). Each step calls a check that already exists. It is a Gap test until every Scenario passes.
+
+### Checks
+
+- **Check** (Thing): A list of CheckSteps for one Transition, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **CheckStep** (Thing): One test of one or more Facts. The Conductor runs the test, and records Pass or Fail. For a review CheckStep, the Conductor can also record a Score.
+- **Pass** (Thing): The result of a CheckStep whose test holds.
+- **Fail** (Thing): The result of a CheckStep whose test does not hold while it has tries left.
+- **Out of budget** (Thing): The result of a CheckStep that still fails after all the tries of its Iteration budget ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
+- **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
+- **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
+- **Next Step** (Thing): The CheckStep after a Pass, or the next Stage after the last CheckStep gives Pass.
+- **Observer** (Thing): A CheckStep template whose pure function evaluates Facts that Sensors bring in ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Runner** (Thing): A CheckStep template for a check that needs outside work first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Iteration budget** (Thing): The number of fix tries that a CheckStep module allows ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
+- **Escalate** (Thing): The Command that asks the Owner for help, when a CheckStep gives Out of budget.
+
+### CheckSteps
+
+- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **LockedFilesUnchanged** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
+
+### Engineer status
+
+- **Waiting** (Thing): An Engineer whose turn ended while it waits on something: a shell command run through the wrapper, a subagent, or an Event.
+- **Delayed** (Thing): An Engineer whose turn ended while it waits on nothing, and whose Card is not closed.
+- **Wait** (Thing): The Conductor's record of one time an Engineer was Waiting.
+- **Delay** (Thing): The Conductor's record of one time an Engineer was Delayed, or of one action that ran past its time budget.
+- **Time budget** (Thing): 3 times the median of the last 20 runs of an action, as `Harness.TimeBudgetSetter` gives it.
+- **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
+- **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.
+
+### Conductor versions
+
+- **Blue** and **Green** (Thing): The two copies of the Conductor. The Conductor runs on one copy and installs the next version on the other copy ([UI and Operations](architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).
+- **Deploy** (Thing): The step in which the Conductor starts the new version on the other copy, including its smoke test.
+- **RollBack** (Thing): The step in which the Conductor switches back to the old copy when the new version fails.
+
+### Breaking changes
+
+- **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
+- **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
+- **Warning** (Thing): The result of a new CheckStep in its Expand Card, posted instead of a Fail ([Changing Code](architecture/changing-code.md#applying-expand-and-contract-to-new-checksteps)).

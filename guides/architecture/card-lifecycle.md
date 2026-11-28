@@ -1,0 +1,280 @@
+# Card Lifecycle
+
+## 1. Purpose and Goals
+
+This document explains how the Conductor moves a Card from an idea to merged code.
+
+This design moves three goals forward:
+
+- **Velocity.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
+- **Reliability.** The StateKeeper calculates every Stage from recorded Facts, so a restart never loses progress or makes the state drift.
+- **Legibility.** Every Card goes through four Stages and three Transitions.
+
+---
+
+## 2. Stages
+
+The Conductor tracks each piece of work as a Card on the GitHost. Every Card has one Stage:
+
+1. **Draft:** The Stage of a Card that the Owner has not moved to Build, or whose `DraftToBuild` Check does not pass.
+2. **Build:** The Stage in which a Card waits for an Engineer, and then the Engineer writes the code and opens a pull request.
+3. **Review:** The Stage in which the Conductor reviews the pull request.
+4. **Done:** The Stage of a Card after the Conductor merges its pull request.
+
+The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition whose Check does not pass.
+
+---
+
+## 3. Transitions and Checks
+
+Each Transition moves a Card one Stage forward. Because the Conductor calculates the Stage from Facts, a Card shows an earlier Stage when a Check that it passed no longer passes.
+
+Each Transition has one Check. A Check is a list of CheckSteps, from cheapest to most expensive. Conductor runs CheckSteps in order, cheapest first, so it receives feedback from a failed CheckStep as soon as possible.
+
+```mermaid
+flowchart LR
+  subgraph DRF[Draft]
+  end
+
+  subgraph DTB[DraftToBuild]
+    direction TB
+    DMB[MovedIntoBuild]
+    DNB[NoBlockers]
+    DSV[SpecValid]
+
+    DMB-->DNB
+    DNB-->DSV
+  end
+
+  DRF-->DTB
+
+  subgraph BLD[Build]
+  end
+
+  DTB-->BLD
+  
+  subgraph BTR[BuildToReview]
+    direction TB
+    BNB[NoBlockers]
+    BPR[PullRequestOpen]
+    BND[NotDraft]
+    BCM[CommitMatches]
+    BNC[NoConflicts]
+    BRN[ReviewNotFailed]
+    BET[EpicTestMatchesFeature]
+    BRC[RequiredChecksReported]
+    BCI[CIGreen]
+
+    BNB-->BPR
+    BPR-->BND
+    BND-->BCM
+    BCM-->BNC
+    BNC-->BRN
+    BRN-->BET
+    BET-->BRC
+    BRC-->BCI
+  end
+
+  subgraph REV[Review]
+  end
+
+
+  BLD-->BTR
+  BTR-->REV
+
+  subgraph RTD[ReviewToDone]
+    direction TB
+    NB[NoBlockers]
+    NH[NotHeld]
+    PO[PullRequestOpen]
+    CM[CommitMatches]
+    MC[MasterCurrent]
+    NS[NoShortcuts]
+    RC[RequiredChecksReported]
+    CI[CIGreen]
+    CR[CodeReviewPassed]
+    RV[Reversible]
+    LFU[LockedFilesUnchanged]
+
+    NB-->NH
+    NH-->PO
+    PO-->CM
+    CM-->MC
+    MC-->NS
+    NS-->RC
+    RC-->CI
+    CI-->CR
+    CR-->RV
+    RV-->LFU
+  end
+
+  REV-->RTD
+
+  subgraph DON[Done]
+  end
+
+  RTD-->DON
+```
+ The Conductor runs each CheckStep in order:
+
+- When a CheckStep gives **Pass**, the Conductor goes to the **Next Step**.
+- When every CheckStep of a Check gives **Pass**, the Conductor moves the Card to the next Stage.
+- When a CheckStep gives **Fail**, the Conductor stops the Check, and the CommandPicker picks the fix Command of that CheckStep.
+
+```mermaid
+flowchart TB
+  NX[Next Step]
+  subgraph CS[ ]
+    direction TB
+    CH[CheckStep]
+    P{Pass}
+    F{Fail}
+    FX[CommandPicker picks the fix]
+
+    CH-->P
+    CH-->F
+    F-->FX
+    FX-. via the Sensor and the StateKeeper .->CH
+  end
+  P-->NX
+```
+### DraftToBuild
+
+Moves a Card from `Draft` to `Build`.
+
+| Order | CheckStep | What the Conductor Verifies |
+| :--- | :--- | :--- |
+| 1 | `MovedIntoBuild` | The Owner moved the Card into the Build column. The move is the Owner's start approval. |
+| 2 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
+| 3 | `SpecValid` | The Conductor ran syntactic validation on the Card spec, and recorded Pass. |
+
+**File overlap is a warning.** When an Engineer of another Card in Build changed a file that this Card names, the Conductor posts a warning on the Card that names the other Card and the files. The warning never stops the Card.
+
+**Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
+
+**The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. `Building` and `Irreversible` are the only two labels.
+
+### BuildToReview
+
+Moves a Card from `Build` to `Review`.
+
+| Order | CheckStep | What the Conductor Verifies |
+| :--- | :--- | :--- |
+| 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
+| 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card, and nobody merged it yet. |
+| 3 | `NotDraft` | The Engineer removed `WIP:` from the pull request title. |
+| 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
+| 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. |
+| 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit. |
+| 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
+| 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
+| 9 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. The Card names each missing check. |
+
+### ReviewToDone
+
+Moves a Card from `Review` to `Done`.
+
+| Order | CheckStep | What the Conductor Verifies |
+| :--- | :--- | :--- |
+| 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
+| 2 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
+| 3 | `PullRequestOpen` | The Card has an open pull request that nobody merged yet. |
+| 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
+| 5 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
+| 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
+| 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
+| 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
+| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements. |
+| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner approved the newest commit. The TechLead or the Owner sets the label from what the Card changes. |
+| 11 | `LockedFilesUnchanged` | The Engineer changed no locked file, or the Owner approved the newest commit. |
+
+The Owner's attention is the most expensive cost, so the two CheckSteps whose fix is an act of the Owner come last.
+The Owner is asked only when no other CheckStep can still change the code: for a change to a locked
+file, the Conductor posts one approval request on the Card for the newest commit, with only the changes to the locked
+files. A new commit before then asks the Owner nothing.
+
+When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` CheckStep gives Fail. The Conductor then shows the Card in `Build` until that CheckStep passes again.
+
+### Epic done
+
+> An Epic is a Card that the Conductor does not move through the Stages. The Epic states its goal as a Feature, and
+> the Scenarios of that Feature are its definition of done. When a Card of the Epic merges, the Conductor reads the
+> Epic's Feature, and when every Scenario passes, the Conductor closes the Epic.
+
+The Feature is the `gherkin` fence under the Epic card's `### Epic` heading; syntactic validation fails each Card of
+an Epic whose Feature is not well formed. Every Engineer of a Card of the Epic gets the Feature in its first
+instructions. Its Scenarios run as the Epic test, a Gap test until every Scenario passes. The first Card of the Epic
+writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it. When a
+Card of the Epic merges and the Epic test on the merge commit matches the newest Feature and carries no `:gap` tag,
+the CommandPicker picks `close_epic`, which closes the Epic with one comment that names the merge.
+
+---
+
+## 4. Fixes, Iteration Budgets and Escalation
+
+When a CheckStep gives `Fail`, the CommandPicker picks its fix. A fix is one of these:
+
+- **A wait:** no Command, and no "fix tried" marker. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
+- **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
+- **An act by a Role:** a Role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
+
+Each CheckStep module names its **Iteration budget**: the number of fix tries it allows.
+
+1. When a CheckStep fails, the CommandPicker picks two Commands: the fix, and the MarkerWriter, which writes "fix tried" on the Card.
+2. The MarkerReader of the GitHost Sensor reads the Card, and passes that Fact on to the StateKeeper.
+3. The try count is the number of "fix tried" markers since the CheckStep last passed. The StateKeeper counts them from the Card, so a restart gives the same count.
+4. The StateKeeper calls the CheckStep again with the count. The CheckStep gives Pass, Fail with tries left, or Out of budget.
+5. On Out of budget, the CommandPicker picks **Escalate**: it asks the Owner for help and waits for the answer.
+
+```mermaid
+flowchart TB
+  CH[CheckStep]
+  P{Pass}
+  F{Fail}
+  OB{Out of budget}
+  FX[CommandPicker picks the fix and the MarkerWriter]
+  SEN[Sensor reads the Card]
+  SK[(StateKeeper)]
+  ESC[CommandPicker picks Escalate]
+  NX[Next Step]
+
+  CH-->P
+  CH-->F
+  CH-->OB
+  F-->FX
+  FX-.->SEN
+  SEN-->SK
+  SK-->|calls again|CH
+  OB-->ESC
+  P-->NX
+```
+
+### Run a CheckStep at Will
+
+A checkstep can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any CheckStep. The TechLead Role needs a grant from the Owner to do it.
+
+So the tech lead knows these commands are available, a list of Checkstep Commands loads at the start of every TechLead session.
+
+---
+
+## 5. Append-Only Marker Comments and Board Sync
+
+The Conductor stores the history of each Card on its GitHost issue:
+
+- **Append-only comments:** The Conductor writes start approvals, validation results, design review answers and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
+- **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
+- **Board sync:** The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. The Conductor moves a Card back to `Draft` when it reaches a budget. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated.
+
+---
+
+## 6. Under the Hood
+
+Developers who work on the codebase find these components in `lib/` and `priv/`:
+
+- **Rule definitions:** Each CheckStep is a module in `lifecycle/check_steps/` with its rule, its fix Command and its Iteration budget. Each Transition is a module in `lifecycle/transitions/` that lists the CheckSteps of its Check. Each Stage is a module in `lifecycle/stages/`. `Conductor.Config.Rules` loads and validates them.
+- **Stage walk:** `Conductor.Runtime.StateKeeper` runs the Check of each Transition in order, and gives the Card's Stage.
+- **Checks:** `Conductor.Runtime.StateKeeper` calls the CheckSteps of one Check in order, and stops at the first Fail. The CommandPicker picks that CheckStep's fix. The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+- **Fingerprints:** `Conductor.Core.Fingerprinter` builds the fingerprint of every CheckStep from the Facts it reads.
+- **Iteration budgets:** `Conductor.Runtime.StateKeeper` counts the "fix tried" markers of each CheckStep since it last passed. The CheckStep gives Out of budget when no try is left.
+- **Marker comments:** `Conductor.Inputs.Sensors.GitHost.MarkerReader` reads the marker comments, and `Conductor.Commands.MarkerWriter` posts them.
+- **Board sync:** `Harness.Commands.BoardColumnMatcher` moves each Card to the Board column of its calculated Stage.
