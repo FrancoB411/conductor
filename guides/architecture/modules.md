@@ -1,0 +1,118 @@
+# Modules
+
+This guide defines the target design of Conductor: every part, its single job, and the folder and module where it lives. Engineers move the codebase toward this design one Card at a time. The TechLead writes a gap test whenever current code differs from this design, then an Engineer changes the code until the gap test passes.
+
+This design moves three goals forward:
+
+- **Legibility.** A reader finds any part from its name and sees its job from its folder.
+- **Reliability.** The build fails when a module calls a part outside its Boundary ([Boundary](boundary.md#how-conductor-keeps-the-rules)).
+- **Reproducibility.** Modules in `Conductor.Core` contain only pure functions, so the StateKeeper calculates the same Stage from the same Facts after any restart or Deploy.
+
+Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the Roles, `Conductor.Adapters` face outside tools, `Conductor.Config` loads the lifecycle rules, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each group is one folder under `lib/conductor/` and one Boundary part.
+
+---
+
+### 1. `Conductor.Inputs` (`lib/conductor/inputs/`)
+
+1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a Query, and a webhook that an outside system pushes in.
+   - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
+2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments.
+   - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
+   - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
+   - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
+   - **TokenCounter (`sensors/token_counter.ex`):** Reads model usage logs ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
+   - **Goals (`sensors/goals.ex`):** Reads goal measurements.
+
+---
+
+### 2. `ConductorWeb` (`lib/conductor_web/`)
+
+The pages (Displays). `ConductorWeb` is its own boundary, apart from `Conductor.Commands`: a Display listens to the EventBus in `Conductor.Runtime`, and `Conductor.Runtime` runs the Commands. In one group, the two would make a dependency loop, and the Boundary compiler would fail the build.
+
+1. **Displays (`lib/conductor_web/live/`):** LiveView pages (`Progress`, `Controls`, `Goals`, `Costs`) that subscribe to the EventBus, update when Facts change, and send the Owner's Commands through the API ([Boundary](boundary.md#the-rules) rule 7). Static assets live in `priv/static/`.
+2. **Endpoint (the rest of `lib/conductor_web/`):** The endpoint, router and controllers serve the HTTP endpoints of the API and hold no business logic.
+
+---
+
+### 3. `Conductor.Commands` (`lib/conductor/commands/`)
+
+One module per Command, including `MarkerWriter`, the one module that posts marker comments ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). `ObanUniqueJob` runs every Command as Conductor's only path out to the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). A Command owns no files and no scripts; it calls an Adapter function, and the Adapter performs the work.
+
+---
+
+### 4. `Conductor.Config` (`lib/conductor/config/`)
+
+1. **Rules (`config/rules.ex`):** Loads the Stage, Transition and CheckStep modules of the lifecycle (`core/lifecycle/stages/`, `core/lifecycle/transitions/`, `core/lifecycle/check_steps/`). No rules file is left.
+2. **Settings (`config/settings/`):** Holds the runtime values that the Owner saves on the Controls page, model profile defaults, and the target repositories.
+
+---
+
+### 5. `Conductor.Core` (`lib/conductor/core/`)
+
+Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, and no telemetry calls.
+
+1. **Lifecycle (`core/lifecycle/`):**
+   - **Stages (`lifecycle/stages/`):** Defines the four Stages of a Card: `Draft`, `Build`, `Review`, and `Done` ([Card Lifecycle](card-lifecycle.md#2-stages)). A Card has no separate conditions: what it waits on is the pass and fail list of its next Transition's CheckSteps.
+   - **Transitions (`lifecycle/transitions/`):** Defines the three forward moves (`DraftToBuild`, `BuildToReview`, and `ReviewToDone`), one Check each. The StateKeeper walks them to find a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)).
+   - **CheckSteps (`lifecycle/check_steps/`):** Each CheckStep is one module in `core/lifecycle/check_steps/`. The module also names its fix Command and its Iteration budget ([Card Lifecycle](card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)). Only the StateKeeper calls a CheckStep ([Boundary](boundary.md#the-rules) rule 13). One module per CheckStep (such as `file_conflicts_clear.ex`). Each CheckStep exposes one pure function: it takes the Facts and the try count from the StateKeeper, and gives one of the results of [Card Lifecycle](card-lifecycle.md#3-transitions-and-checks). Each CheckStep uses one of two templates:
+     1. **Observer:** Evaluates Facts that Sensors bring in (such as CI status). The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)). Because `Clock` ticks are Facts, no Observer polls.
+     2. **Runner:** Handles a check that needs outside work first, such as running tests, calling an AI model, or scanning files. The `CheckStep` module itself does not run the external work.
+        - **While waiting for the result:** If the StateKeeper holds no Fact from that work yet, the `CheckStep` does not pass. The CommandPicker selects the Command that runs the work. Conductor does not record a `Fail` and writes no `"fix tried"` marker yet.
+        - **How the result returns:** `ObanUniqueJob` runs that Command once. The Command posts the result on the Card or its pull request. The `GitHost` Sensor reads that post as a Fact and sends it to the StateKeeper. The `CheckStep` then evaluates that Fact.
+        - **Validators and reviewers:** Validators and reviewers use the `Runner` template. A review `Runner` returns `Pass`, `Fail`, a `Score`, or both. Its module states which output it returns and states its `Threshold` when one applies. Prompt templates sit beside each module in `priv/check_steps/<check_step>/`.
+2. **CommandPicker (`core/command_picker.ex`):** On each Event from the EventBus, picks the next Commands. Events are its only input. Its only output is Commands sent to `ObanUniqueJob` (`runtime/jobs/`), which drops a repeat ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+   - **Engineer feedback:** The CommandPicker is the only picker of Commands. On each Event, the CommandPicker picks one feedback Command (type a line, ask, or start the Transition). A Command types the line, `Clock` ticks measure the 5-minute wait, and the Engineer's reply returns as a Fact:
+     1. **Immediate updates:** When a CheckStep on the Engineer's next Transition changes result, Conductor types one line into the Engineer's session. Conductor sends only changed results and groups simultaneous lines into one message.
+     2. **Query access:** The Engineer can send a Query through the API at any time to read every CheckStep on its next Transition.
+     3. **All green:** When every CheckStep passes and the Engineer finishes its turn, Conductor types: `"All checks of BuildToReview pass. If you are not done, say not yet. Otherwise I start the transition."` Conductor waits up to 5 minutes for the reply turn to end. If the Engineer replies `"not yet"`, Conductor keeps the Card in its Stage and records the reason. For any other reply or no reply, Conductor starts the Transition.
+     4. **Not green:** When the Engineer finishes its turn with a CheckStep still failing, the StateKeeper records a Delay. Conductor runs the [Wake Command](../ubiquitous-language.md#engineer-status).
+     5. **No mid-turn prompts:** Conductor never sends a prompt during an active turn, so it never interrupts running work.
+3. **Facts (`core/facts/`):** One module per kind of [Fact](../ubiquitous-language.md#messages). Open questions are also Facts (`facts/question.ex`).
+4. **Events (`core/events/`):** One module per kind of Event that the StateKeeper publishes ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a CheckStep evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made.
+6. **Helpers (`core/helpers/`):** Pure shared functions for Eastern time, Unix seconds, secret redaction, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
+
+---
+
+### 6. `Conductor.Runtime` (`lib/conductor/runtime/`)
+
+Processes that run `Conductor.Core` and manage system state:
+
+1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every Query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
+2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to subscribed listeners.
+3. **Telemetry (`runtime/telemetry/`):** Wraps Transitions, Commands, and Runners in `:telemetry` spans (skipping microsecond Observer checks) and sends duration and result records to the StateKeeper in one batch per `Clock` tick. Telemetry only records runs. The TimeBudgetSetter sets the Time budget of each action from these records.
+4. **Storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
+5. **Deploy (`runtime/deploy/`):** Manages `Blue` and `Green` copies, the single-writer lock, the smoke test, and version switching ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy acts on the newest master commit, a Fact that the GitHost Sensor reads.
+6. **Jobs (`runtime/jobs/`):** Runs the `ObanUniqueJob` dispatcher and job runner to execute each Command once.
+
+---
+
+### 7. `Conductor.Adapters` (`lib/conductor/adapters/`)
+
+The only modules that communicate with external tools. Sensors read through Adapters, and Commands act through Adapters ([Boundary](boundary.md#the-rules) rules 4 and 5). Each Adapter owns its tool-specific files under `priv/adapters/<adapter>/`, and no other module reads them. Adapters never call each other.
+
+1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here.
+2. **AI Coding Tool (`adapters/ai_coding_tool/`):** One Adapter per AI tool:
+   - **ClaudeCode (`ai_coding_tool/claude_code/`, files in `priv/adapters/claude_code/`):** Holds Engineer hook files, session start commands, model CLI commands, and login renewal.
+3. **Shell (`adapters/shell/`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
+4. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
+5. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
+
+---
+
+### 8. `Conductor.Authorizer` (`lib/conductor/authorizer.ex`)
+
+The Authorizer authorizes. It declares the permissions as a LetMe policy and answers `authorize`. Any module may call it.
+
+---
+
+### 9. Where the Rest Lives
+
+1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
+2. **`priv/`:** Shared data files, including retired words and database migrations. Adapter files live in `priv/adapters/`, and Runner prompts live in `priv/check_steps/`.
+3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
+4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
+5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, and lifecycle diagram parity.
+6. **`test/` and `features/`:** Unit tests and Gherkin scenarios for each Card.
+7. **`guides/`:** Source documentation files that build `/docs`.

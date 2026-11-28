@@ -1,0 +1,51 @@
+# Changing Code
+
+## How to Change Code
+
+Follow these steps in order whenever you change code:
+
+1. **Audit callers, Boundaries, and code patterns.** The TechLead maps every caller, module, file, line number, Boundary crossing, and code pattern that the change touches. The TechLead compares current code against [Modules](modules.md) and [Boundary](boundary.md). When current code contradicts the target design, the target design is the goal.
+2. **Design the code you want.** The Engineer writes down the target design for the change before editing code. The design follows [Modules](modules.md), the Actor-and-Thing rule, and the Ubiquitous Language.
+3. **Refactor to make the change easy.** The Engineer prepares existing modules and interfaces so the new behavior fits cleanly without mixing unrelated changes.
+4. **Expand and contract.** The Engineer changes code in one pull request for self-contained code changes, or splits work into two Cards when compatibility across a Deploy or an external caller requires it.
+5. **Update guides in the same PR.** The TechLead lists each guide line to change in the Card's docs update section while the Card is in `Draft`. The Engineer updates those lines in the same pull request as the code so `master` stays consistent, reviewers check exact lines rather than guessing, and repeated rules across guides stand out.
+
+---
+
+## When to Use Two Cards vs. One PR
+
+Test whether a change needs two Cards before splitting work:
+
+- **Use two Cards only when needed.** Split a change into two Cards only when the new version must read data that the old version saved (such as saved Facts, marker comments, fingerprints, queued Commands, or a `CheckStep` rule that judges open Cards), or when an external caller (such as an Engineer session or a `mix` task) updates outside the running Conductor copy.
+- **Use one PR for everything else.** For code-only changes, run expand, move, and contract commits in one pull request. The compiler checks every caller in one build, and one revert undoes the full change.
+- **Avoid extra two-Card cost.** Each extra Card repeats validation, design review, start approval, CI, and code review, and the second Card waits on the first.
+
+When two Cards are required:
+
+1. **Expand (First Card).** The Engineer adds the new schema, interface, or format and keeps support for the old one. Conductor writes new data in the new format while reading existing data in the old format. For an external caller, the Engineer keeps the old interface until external callers move. The Engineer marks temporary compatibility code with a **shortcut tag** ([Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags)) whose upgrade path names the Contract Card.
+2. **Contract (Second Card).** Once `ObanUniqueJob` and the StateKeeper hold no records in the old format and external callers use the new interface, the Engineer deletes the compatibility code and removes the shortcut tag. The TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts` only when the Engineer removes the shortcut tag from the repo. The Owner starts the Contract Card only after old records clear.
+
+---
+
+## Applying Expand and Contract to New CheckSteps
+
+Engineers apply this same pattern when they add a new `CheckStep` or tighten a validation rule:
+
+1. **Expand.** The Engineer adds the new rule so Conductor evaluates it and posts a warning instead of recording `Fail`. Open Cards continue moving while the TechLead updates them to meet the new rule.
+2. **Contract.** Once Conductor records zero warnings on open Cards, the Owner starts the Contract Card. The Engineer updates the `CheckStep` so Conductor records `Fail` when a Card does not meet the rule.
+
+---
+
+## Choosing the Check Tool at the Boundary
+
+Pick the check tool that matches the scope of the rule:
+
+- **Boundary definition (`boundary` file):** Guards calls between parts of Conductor. It answers whether one part may call another part at all (for example, blocking Commands from calling the StateKeeper).
+- **Credo checks:** Guard rules finer than a module call—rules about one function or one code pattern inside a file that the `boundary` file cannot express (such as `OnlyClockUpdatesTime` for `StateKeeper.update_time/1`, `OnlyClockReadsTime` for runtime clock reads, and `NoNowOption` for `:now` options).
+
+In one pull request, the Engineer adds the rule as a failure at once, so the compiler or Credo fails the build on every remaining crossing. The TechLead lists every crossing or pattern match of the rule in the audit of step 1 of [How to Change Code](#how-to-change-code).
+
+When two Cards are required, both tools follow the same two-step pattern: **Expand adds the rule as a warning (`exit_status: 0` in Credo); Contract makes it fail.**
+
+1. **Expand (First Card).** The Engineer adds the new path and adds the rule to the `boundary` file or Credo as a warning (`exit_status: 0` in Credo) so the build warns on remaining crossings.
+2. **Contract (Second Card).** The Engineer updates callers to the new path, verifies tests, deletes the old path, and switches the `boundary` rule or Credo check to fail the build. Because the rule stays in the `boundary` file or Credo check after cleanup, new crossings fail the build later.
