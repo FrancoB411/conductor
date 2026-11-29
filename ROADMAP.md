@@ -27,14 +27,18 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   The step's Card gives Conductor its own start command. The command starts or restarts Conductor alone, with no restart of the workspace.
   The Engineers keep running, because each runs in its own `tmux` session. So the Owner keeps what the harness can do today:
   swap the harness, swap the model and reset the connections, each with no restart of the workspace. No Card yet.
-- **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
-  the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
-  the Poller only calls Gitea. The move uses the start command of the step before. The harness moves with Conductor, so both run on one machine.
-  The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
-  replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
 - **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
   so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
-  The first start, of conductor#19, waited on that dialog until the TechLead answered it by hand.
+  The starts of conductor#19 and conductor#31 each waited on that dialog until it was answered by hand, so every new Card costs a hand step until this ships.
+- **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
+  the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
+  the Poller only calls Gitea. The move uses the start command of conductor#31. The harness moves with Conductor, so both run on one machine.
+  The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
+  replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
+- **Storage:** the StateKeeper saves its Facts (ADR 0003, shortcut), so a restart of Conductor forgets no walk.
+  It comes before Deploy: it gives most of what Blue and Green give, at a smaller cost. No Card yet.
+- **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
+  goes live with no gap and no restart by hand, as the harness does today. No Card yet.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.
@@ -55,12 +59,9 @@ The guides and the decision log name these later Cards. Each gets a place on the
 
 - The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
-- The Storage Card: the StateKeeper saves its Facts (ADR 0003, shortcut). Until then, a restart forgets every walk.
-  This Card comes before Deploy: it gives most of what Blue and Green give, at a smaller cost.
 - The Fingerprinter Card: replaces the merge fingerprint of the newest commit (ADR 0003, shortcut).
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - `mix_unused` fails the build, after the Owner and the TechLead read the hints that remain (ADR 0006).
-- Deploy: the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4).
 - The Controls page for runtime Settings (ui-and-operations.md).
