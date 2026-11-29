@@ -104,3 +104,4 @@ List only unresolved blockers.
 - Check `CI passing` before checking later items in `### Closing Checklist`.
 - Never close a Card without `Owner` approval.
 - Remove status labels when closing a Card.
+- **Guide changes:** before a Card changes a guide, read the repo's guide rules (`guides/README.md`) and the `writing-style-guide` skill, and follow them. A guide helps a reader understand how the system works; a module's API goes in its docs. In `### Implementation Plan`, state the idea of the guide change in plain words, not its exact text.
