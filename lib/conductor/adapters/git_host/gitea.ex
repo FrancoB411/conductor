@@ -31,14 +31,13 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # Halts with the column's title when the column holds the Card.
+  # Halts with the column's title when the column holds the Card, or with the error of the read.
   defp in_column(column, not_found, path, card, req_options) do
     {repo, number} = parse(card)
 
     case find("#{path}/#{column["id"]}/issues", [], &card_issue?(&1, repo, number), req_options) do
       {:ok, nil} -> {:cont, not_found}
-      {:ok, _issue} -> {:halt, {:ok, column["title"]}}
-      error -> {:halt, error}
+      read -> {:halt, with({:ok, _issue} <- read, do: {:ok, column["title"]})}
     end
   end
 
@@ -71,30 +70,32 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def merge(card, head, req_options \\ []) do
     {repo, _number} = parse(card)
 
-    with {:column, {:ok, _column}} <- {:column, column(card, req_options)},
-         {:ok, %{"number" => number}} <- open_pull(card, req_options) do
+    with {:ok, _column} <- in_project(card, req_options),
+         {:ok, number} <- open_pull(card, head, req_options) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/merge"
+      json = %{Do: "merge", head_commit_id: head}
+      response = Req.post!(req(:merge_token, req_options), url: path, json: json)
 
-      case Req.post(req(:merge_token, req_options),
-             url: path,
-             json: %{Do: "merge", head_commit_id: head}
-           ) do
-        {:ok, %{status: 200}} -> :ok
-        other -> {:error, {:not_merged, head, why(other)}}
-      end
-    else
-      {:column, {:error, :not_in_project}} -> {:error, {:not_in_project, setting(:project)}}
-      {:column, error} -> error
-      {:ok, nil} -> {:error, {:not_merged, head, "#{card} has no open pull request"}}
-      error -> error
+      # shortcut: no recorded answer of a merge that works (the reviewer token was not at hand), a cassette of the
+      # throwaway pull request from cassette-branch into cassette-master tests the 200
+      if response.status == 200, do: :ok, else: {:error, {:not_merged, head, why(response)}}
     end
   end
 
-  defp open_pull(card, req_options) do
-    case find_pull(card, req_options) do
-      {:ok, %{"state" => "open"} = pull} -> {:ok, pull}
-      {:ok, _merged_or_none} -> {:ok, nil}
-      error -> error
+  defp in_project(card, req_options) do
+    case column(card, req_options) do
+      {:error, :not_in_project} -> {:error, {:not_in_project, setting(:project)}}
+      read -> read
+    end
+  end
+
+  # The number of the Card's open pull request.
+  defp open_pull(card, head, req_options) do
+    with {:ok, pull} <- find_pull(card, req_options) do
+      case pull do
+        %{"state" => "open", "number" => number} -> {:ok, number}
+        _merged_or_none -> {:error, {:not_merged, head, "#{card} has no open pull request"}}
+      end
     end
   end
 
@@ -132,30 +133,29 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp project(path, req_options) do
     title = setting(:project)
 
-    case find(path, [state: "open"], &(&1["title"] == title), req_options) do
-      {:ok, %{"id" => id}} -> {:ok, id}
-      {:ok, nil} -> {:error, {:no_project, title}}
-      error -> error
-    end
+    with {:ok, project} <- find(path, [state: "open"], &(&1["title"] == title), req_options),
+         do: if(project, do: {:ok, project["id"]}, else: {:error, {:no_project, title}})
   end
 
-  # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
+  # The first item of a Gitea list that `match?` holds, page by page; nil after the last page. `page_size:` in
+  # `req_options` sets the page size (default #{@limit}).
   # shortcut: reads every page until a match, the Poller card may cache the project and its columns
   defp find(path, params, match?, req_options, page \\ 1) do
-    with {:ok, items} <- get(path, params ++ [limit: @limit, page: page], req_options) do
+    size = Keyword.get(req_options, :page_size, @limit)
+
+    with {:ok, items} <- get(path, params ++ [limit: size, page: page], req_options) do
       case Enum.find(items, match?) do
-        nil when length(items) < @limit -> {:ok, nil}
+        nil when length(items) < size -> {:ok, nil}
         nil -> find(path, params, match?, req_options, page + 1)
         item -> {:ok, item}
       end
     end
   end
 
+  # A Gitea answer other than 200 is an error that names it; no answer at all raises.
   defp get(path, params, req_options) do
-    case Req.get(req(:read_token, req_options), url: path, params: params) do
-      {:ok, %{status: 200, body: body}} -> {:ok, body}
-      other -> {:error, why(other)}
-    end
+    response = Req.get!(req(:read_token, req_options), url: path, params: params)
+    if response.status == 200, do: {:ok, response.body}, else: {:error, why(response)}
   end
 
   defp req(token, req_options) do
@@ -163,15 +163,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
     [base_url: setting(:url), retry: false, headers: headers]
     |> Keyword.merge(setting(:req_options) || [])
-    |> Keyword.merge(req_options)
+    |> Keyword.merge(Keyword.delete(req_options, :page_size))
     |> Req.new()
   end
 
-  defp why({:ok, %{status: status, body: %{"message" => message}}}),
-    do: "Gitea answered #{status}: #{message}"
-
-  defp why({:ok, %{status: status}}), do: "Gitea answered #{status}"
-  defp why({:error, exception}), do: "Gitea did not answer: #{Exception.message(exception)}"
+  defp why(response), do: "Gitea answered #{response.status}: #{inspect(response.body)}"
 
   defp parse(card) do
     [repo, number] = String.split(card, "#", parts: 2)
