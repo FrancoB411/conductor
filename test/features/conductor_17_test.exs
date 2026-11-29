@@ -86,7 +86,7 @@ defmodule Conductor.Features.Conductor17Test do
     assert {:error, {:not_merged, ^head, _why}} = result
     assert [{"POST", uri, body}] = Enum.filter(requests(cassette), &(elem(&1, 0) == "POST"))
     assert uri =~ ~r{/repos/dendral/conductor/pulls/\d+/merge\z}
-    assert Jason.decode!(body)["head_commit_id"] == head
+    assert body["head_commit_id"] == head
   end
 
   # Scenario: Conductor never merges a Card of another project

@@ -42,14 +42,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     [{"POST", _uri, body}] =
       Enum.filter(requests("gitea_merge_refused"), &(elem(&1, 0) == "POST"))
 
-    head = Jason.decode!(body)["head_commit_id"]
+    head = body["head_commit_id"]
 
     with_cassette("gitea_merge_refused", fn plug ->
       assert {:error, {:not_merged, ^head, "Gitea answered " <> _why}} =
                Gitea.merge("conductor#17", head, plug: plug)
     end)
 
-    assert Jason.decode!(body) == %{"Do" => "merge", "head_commit_id" => head}
+    assert body == %{"Do" => "merge", "head_commit_id" => head}
   end
 
   test "no cassette holds a token, an Authorization header or an email address other than the filter's" do

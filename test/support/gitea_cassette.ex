@@ -53,11 +53,11 @@ defmodule Conductor.GiteaCassette do
     end)
   end
 
-  @doc "The recorded requests of cassette `name`, each as `{method, uri, body}`."
-  @spec requests(String.t()) :: [{String.t(), String.t(), String.t()}]
+  @doc "The recorded requests of cassette `name`, each as `{method, uri, body}`: a JSON body as its map."
+  @spec requests(String.t()) :: [{String.t(), String.t(), map() | String.t() | nil}]
   def requests(name) do
     for %{"request" => request} <- read(name)["interactions"],
-        do: {request["method"], request["uri"], request["body"]}
+        do: {request["method"], request["uri"], request["body_json"] || request["body"]}
   end
 
   @doc "Cassette `name` as its JSON map."
