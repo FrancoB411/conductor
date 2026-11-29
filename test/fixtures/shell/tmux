@@ -1,11 +1,18 @@
 #!/bin/sh
 # A stand-in for tmux in the tests of Conductor.Adapters.Shell.Local (CI has no tmux). It writes each call to the
-# file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name per line.
+# file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name per line. When
+# FAKE_TMUX_SCREENS names a folder, new-session runs its command in its folder, and writes what the command shows to
+# the file of the session in that folder: the screen of the session.
 echo "$*" >> "$FAKE_TMUX_LOG"
 case "$1" in
   has-session)
     grep -qx "${3#=}" "$FAKE_TMUX_SESSIONS" 2>/dev/null || { echo "can't find session: ${3#=}"; exit 1; } ;;
   new-session)
     if grep -qx "$4" "$FAKE_TMUX_SESSIONS" 2>/dev/null; then echo "duplicate session: $4"; exit 1; fi
-    echo "$4" >> "$FAKE_TMUX_SESSIONS" ;;
+    echo "$4" >> "$FAKE_TMUX_SESSIONS"
+    if [ -n "$FAKE_TMUX_SCREENS" ]; then
+      session=$4 dir=$6
+      shift 6
+      (cd "$dir" && "$@") > "$FAKE_TMUX_SCREENS/$session" 2>&1
+    fi ;;
 esac

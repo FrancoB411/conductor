@@ -2,7 +2,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   @moduledoc """
   The Claude Code module of the Engineer Adapter builds its commands in Elixir and runs them
   (lib/conductor/adapters/engineer/claude_code.ex). The clone runs the real `git` on a repo in a temporary folder. CI
-  has no `tmux`, so a stand-in script (test/fixtures/shell/tmux) records each `tmux` call.
+  has no `tmux`, so a stand-in script (test/fixtures/shell/tmux) records each `tmux` call. The settings file of Claude
+  Code is a file in the temporary folder.
   """
 
   # Not async: the test changes the module's config, and puts the stand-in tmux first on the PATH of the whole VM.
@@ -20,7 +21,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     Application.put_env(:conductor, ClaudeCode,
       folder: Path.join(tmp, "engineers"),
-      repo_base: origin
+      repo_base: origin,
+      claude_settings: Path.join(tmp, "claude.json")
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
@@ -34,7 +36,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       System.delete_env("FAKE_TMUX_SESSIONS")
     end)
 
-    {:ok, %{dir: Path.join([tmp, "engineers", "conductor-7"]), origin: origin}}
+    {:ok,
+     %{
+       dir: Path.join([tmp, "engineers", "conductor-7"]),
+       origin: origin,
+       folder: Path.join(tmp, "engineers"),
+       settings: Path.join(tmp, "claude.json")
+     }}
   end
 
   test "the commands clone the Card's repo, then start claude in a session named for the Card", %{
@@ -55,6 +63,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
     assert config[:folder] == "/var/lib/conductor/engineers"
     assert config[:repo_base] == "ssh://git@dendral-git/dendral"
+    assert config[:claude_settings] == "~/.claude.json"
   end
 
   test "starts the Engineer once: the clone and the session, then running?/1 finds the session",
@@ -85,11 +94,72 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   } do
     Application.put_env(:conductor, ClaudeCode,
       folder: Path.join(tmp, "engineers"),
-      repo_base: Path.join(tmp, "none")
+      repo_base: Path.join(tmp, "none"),
+      claude_settings: Path.join(tmp, "claude.json")
     )
 
     assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7")
     assert out =~ "none"
     refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
+
+  test "the start trusts the Engineer folder in the settings file and keeps every other key", %{
+    settings: settings,
+    folder: folder
+  } do
+    other = %{
+      "projects" => %{folder => %{"allowedTools" => ["Bash"]}, "/home/a" => %{"x" => 1}},
+      "mcpServers" => %{"gitea" => %{"type" => "http"}},
+      "theme" => "dark"
+    }
+
+    File.write!(settings, Jason.encode!(other))
+    File.chmod!(settings, 0o640)
+
+    assert ClaudeCode.start("conductor#7") == :ok
+
+    assert Jason.decode!(File.read!(settings)) == %{
+             "projects" => %{
+               folder => %{"allowedTools" => ["Bash"], "hasTrustDialogAccepted" => true},
+               "/home/a" => %{"x" => 1}
+             },
+             "mcpServers" => %{"gitea" => %{"type" => "http"}},
+             "theme" => "dark",
+             "hasSeenAutoModeOutsideReadPrompt" => true
+           }
+
+    assert Bitwise.band(File.stat!(settings).mode, 0o777) == 0o640
+  end
+
+  test "with no settings file, the start writes one with only the two values, with mode 600", %{
+    settings: settings,
+    folder: folder
+  } do
+    assert ClaudeCode.start("conductor#7") == :ok
+
+    assert Jason.decode!(File.read!(settings)) == %{
+             "projects" => %{folder => %{"hasTrustDialogAccepted" => true}},
+             "hasSeenAutoModeOutsideReadPrompt" => true
+           }
+
+    assert Bitwise.band(File.stat!(settings).mode, 0o777) == 0o600
+  end
+
+  for {name, text} <- [
+        {"a JSON list", "[1, 2]"},
+        {"not JSON", "{oops"},
+        {"a projects that is not an object", ~s({"projects": []})}
+      ] do
+    test "a settings file that holds #{name} starts no session, and the error names the file", %{
+      settings: settings,
+      tmp_dir: tmp
+    } do
+      File.write!(settings, unquote(text))
+
+      assert {:error, {:claude_settings, ^settings, _reason}} = ClaudeCode.start("conductor#7")
+      assert File.read!(settings) == unquote(text)
+      refute File.exists?(Path.join(tmp, "tmux.log"))
+      refute File.exists?(Path.join([tmp, "engineers", "conductor-7"]))
+    end
   end
 end
