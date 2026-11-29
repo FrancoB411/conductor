@@ -28,6 +28,10 @@ config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "C
 # (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
 config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
 
+# The Owner merges each pull request by hand: Conductor picks no merge (conductor#20). Only the walking-skeleton test
+# of conductor#15 turns it on. shortcut: the merge stays off until card 6b adds the CheckStep Reversible.
+config :conductor, :auto_merge, false
+
 # The Shell Adapter: tmux sessions and git clones on Conductor's own machine.
 config :conductor, :shell, Conductor.Adapters.Shell.Local
 

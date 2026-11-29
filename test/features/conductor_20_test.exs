@@ -106,6 +106,8 @@ defmodule Conductor.Features.Conductor20Test do
 
   defthen ~r/^Conductor moves the Card into the Review column\z/, _, %{card: card} do
     assert FakeGitHost.column(card) == {:ok, "Review"}
+    # The Owner merges by hand until card 6b.
+    assert FakeGitHost.merges(card) == 0
   end
 
   # Scenario: A Card whose pull request merged moves to Done

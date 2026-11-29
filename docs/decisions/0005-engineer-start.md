@@ -22,7 +22,9 @@ The StateKeeper keeps its Facts in memory. After a restart, the walk of every Ca
 3. **The clone and the command.** The clone is `<folder>/<repo>-<n>`, from `<repo_base>/<repo>.git`. The session runs the configured Engineer command (`ENGINEER_COMMAND`) in the clone. A folder that holds a clone already stays as it is.
 4. **The `Building` label comes after the session, each time the Command runs.** A failed label add retries, and the retry starts no second Engineer. Conductor never reads the label.
 5. **The reconcile moves a Card forward only.** When the Stage of a Card is later than its column, the MoveCard Command moves the Card into the column of its Stage, once for each Stage (fingerprint `<card>:<stage>`).
-6. **Only production runs the reconcile** (`BOARD_POLLER_ENABLED=true`), so a preview or a dev copy of Conductor starts no Engineer.
+6. **A Card goes to Review only on green CI.** `BuildToReview` holds `PullRequestOpen` and `CIGreen`, so an open pull request whose CI is pending or failed keeps the Card in Build.
+7. **Conductor never merges in this card.** The Owner merges by hand until card 6b adds `Reversible`. The CommandPicker picks the merge only when config sets `:auto_merge`, which no environment variable sets; only the walking-skeleton test of conductor#15 turns it on.
+8. **Only production runs the reconcile** (`BOARD_POLLER_ENABLED=true`), so a preview or a dev copy of Conductor starts no Engineer.
 
 ## Alternatives
 

@@ -3,12 +3,14 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
 
   @behaviour Conductor.Core.Lifecycle.Transition
 
+  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
   alias Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen
 
   @impl true
   def from, do: :build
 
-  # shortcut: one CheckStep, the walking skeleton; each later card adds the CheckSteps of card-lifecycle.md
+  # A Card goes to Review only when CI passed on the newest commit of its pull request (conductor#20).
+  # shortcut: two CheckSteps, the walking skeleton; each later card adds the CheckSteps of card-lifecycle.md
   @impl true
-  def check_steps, do: [PullRequestOpen]
+  def check_steps, do: [PullRequestOpen, CIGreen]
 end

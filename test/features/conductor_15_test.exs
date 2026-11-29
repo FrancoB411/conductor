@@ -17,6 +17,11 @@ defmodule Conductor.Features.Conductor15Test do
     # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Shell.
     start_supervised!(Conductor.FakeShell)
 
+    # The walking skeleton proves the merge path. Conductor picks no merge in production until card 6b (conductor#20),
+    # so this test turns the merge on, and puts the config back after.
+    Application.put_env(:conductor, :auto_merge, true)
+    on_exit(fn -> Application.put_env(:conductor, :auto_merge, false) end)
+
     # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
     card = "conductor##{System.unique_integer([:positive])}"
     FakeGitHost.add_card(card)
@@ -49,7 +54,9 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defwhen ~r/^the Engineer opens a pull request for the Card\z/, _, %{card: card} do
+    # A Card goes to Review only when CI passed on its pull request (conductor#20).
     FakeGitHost.open_pull_request(card, "c0ffee1")
+    FakeGitHost.ci_passed(card)
     read(card)
     :ok
   end
@@ -83,10 +90,8 @@ defmodule Conductor.Features.Conductor15Test do
   # Scenario: Conductor merges once
 
   defgiven ~r/^a Card in Review whose CI passed\z/, _, %{card: card} do
-    in_review(card)
     EventBus.subscribe()
-    FakeGitHost.ci_passed(card)
-    read(card)
+    in_review(card)
     assert_receive {:event, %{card: ^card, fix: :merge_pull_request} = event}
     {:ok, %{event: event}}
   end
@@ -141,6 +146,7 @@ defmodule Conductor.Features.Conductor15Test do
   defp in_review(card) do
     in_build(card)
     FakeGitHost.open_pull_request(card, "c0ffee1")
+    FakeGitHost.ci_passed(card)
     read(card)
     assert StateKeeper.stage(card) == :review
   end
