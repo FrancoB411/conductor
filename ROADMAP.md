@@ -8,6 +8,11 @@ Each step depends on the one before it: it builds on it, not because they confli
 Links: the [design guides](guides/architecture/) say what Conductor becomes, and the [decision log](docs/decisions/) says why each step changed.
 When a decision changes a step or adds one, update this file in the same pull request.
 
+## The order rule
+
+Conductor serves four goals: speed, fewer bugs, legibility and reproducibility. Speed comes first.
+Speed gives spare bandwidth, and that bandwidth lets one Card in four always serve one of the other three goals.
+
 ## The path
 
 - [x] **Before:** `make new-app NAME=conductor` makes the app from `dendral/app-template`
@@ -38,10 +43,14 @@ When a decision changes a step or adds one, update this file in the same pull re
   The reviewer token: the harness already holds the reviewer's merge token as `harness_gitea_reviewer_token`, but Conductor reads only
   `GITEA_REVIEWER_TOKEN`, so the Engineer of conductor#19 stopped until the TechLead gave it the token by hand (Sun 2026-11-29 11:19 AM EST).
   This step makes `config/runtime.exs` read `harness_gitea_reviewer_token` when `GITEA_REVIEWER_TOKEN` is not set, so no Engineer waits on it.
-- [ ] **Conductor moves to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches the workstation
-  from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access: the Poller only
-  calls Gitea. The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
-  replaces ADR 0007 and names the workstation as Conductor's home. No Card yet.
+  The step's Card gives Conductor its own start command. The command starts or restarts Conductor alone, with no restart of the workspace.
+  The Engineers keep running, because each runs in its own `tmux` session. So the Owner keeps what the harness can do today:
+  swap the harness, swap the model and reset the connections, each with no restart of the workspace. No Card yet.
+- [ ] **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
+  the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
+  the Poller only calls Gitea. The move uses the start command of the step before. The harness moves with Conductor, so both run on one machine.
+  The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
+  replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
 - [ ] **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
   so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
   The first start, of conductor#19, waited on that dialog until the TechLead answered it by hand.
@@ -65,7 +74,10 @@ When a decision changes a step or adds one, update this file in the same pull re
 
 The guides and the decision log name these later Cards. Each gets a place on the path when its Card is filed.
 
+- The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
+  The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
 - The Storage Card: the StateKeeper saves its Facts (ADR 0003, shortcut). Until then, a restart forgets every walk.
+  This Card comes before Deploy: it gives most of what Blue and Green give, at a smaller cost.
 - The Fingerprinter Card: replaces the merge fingerprint of the newest commit (ADR 0003, shortcut).
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
