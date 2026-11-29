@@ -16,7 +16,7 @@ defmodule Conductor.Features.Conductor17Test do
 
   # The pull request of conductor#17 (this card) when the refused merge was recorded: CI ran at commit A, then the
   # Engineer pushed commit B.
-  @commit_a "COMMIT_A"
+  @commit_a "a754142665e90f7dceabcf4e2cc4ebeb267040cf"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
