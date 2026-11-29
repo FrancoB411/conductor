@@ -17,7 +17,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a Query, and a webhook that an outside system pushes in.
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments.
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments. A Card's pull request is the one whose body's first line is `Closes <repo>#<n>`.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
@@ -93,7 +93,7 @@ Processes that run `Conductor.Core` and manage system state:
 
 The only modules that communicate with external tools. Sensors read through Adapters, and Commands act through Adapters ([Boundary](boundary.md#the-rules) rules 4 and 5). Each Adapter owns its tool-specific files under `priv/adapters/<adapter>/`, and no other module reads them. Adapters never call each other.
 
-1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here.
+1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here. `git_host/gitea.ex` is the Gitea module. Its merge names the commit that CI checked (`head_commit_id`), so Gitea refuses the merge when the pull request has a newer commit.
 2. **AI Coding Tool (`adapters/ai_coding_tool/`):** One Adapter per AI tool:
    - **ClaudeCode (`ai_coding_tool/claude_code/`, files in `priv/adapters/claude_code/`):** Holds Engineer hook files, session start commands, model CLI commands, and login renewal.
 3. **Shell (`adapters/shell/`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.

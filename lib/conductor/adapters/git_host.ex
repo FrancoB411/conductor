@@ -4,7 +4,9 @@ defmodule Conductor.Adapters.GitHost do
   Card through it, and the MergePullRequest Command merges through it.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
-  (`config :conductor, :git_host`); the tests name the in-memory test GitHost.
+  (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
+  only the Cards of one Gitea project. The tests of card 4 name the in-memory test GitHost
+  (`test/support/fake_git_host.ex`).
   """
 
   @typedoc "A Card, named as `<repo>#<number>`."
@@ -19,26 +21,25 @@ defmodule Conductor.Adapters.GitHost do
         }
 
   @doc ~s(The Board column of the Card, such as `"Draft"` or `"Build"`.)
-  @callback column(card()) :: {:ok, String.t()}
+  @callback column(card()) :: {:ok, String.t()} | {:error, term()}
 
   @doc "The open or merged pull request of the Card, or nil when it has none."
-  @callback pull_request(card()) :: {:ok, pull_request() | nil}
+  @callback pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
 
   @doc "Merges the Card's pull request when its newest commit is still `head`."
   @callback merge(card(), head :: String.t()) :: :ok | {:error, term()}
 
   @doc "The Board column of the Card."
-  @spec column(card()) :: {:ok, String.t()}
+  @spec column(card()) :: {:ok, String.t()} | {:error, term()}
   def column(card), do: host().column(card)
 
   @doc "The pull request of the Card, or nil."
-  @spec pull_request(card()) :: {:ok, pull_request() | nil}
+  @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
 
   @doc "Merges the Card's pull request at `head`."
   @spec merge(card(), String.t()) :: :ok | {:error, term()}
   def merge(card, head), do: host().merge(card, head)
 
-  # shortcut: the test GitHost is the only Git host, the Gitea card adds the real one and names it in config
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end

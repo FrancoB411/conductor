@@ -1,0 +1,111 @@
+defmodule Conductor.Features.Conductor17Test do
+  # dendral/conductor#17: Conductor reads a real Card from its Gitea project and merges its pull request.
+  # Each step replays answers recorded once from the real Gitea (test/cassettes/gitea_*.json), with no network.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper is a named process, and each step names the Gitea module as the GitHost in the app's
+  # config (Conductor.GiteaCassette.with_gitea/2).
+  use Cabbage.Feature, async: false, file: "conductor-17.feature"
+
+  import Conductor.GiteaCassette, only: [with_gitea: 2, requests: 1]
+
+  alias Conductor.Commands.MergePullRequest
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Inputs.Sensors
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Scope
+
+  # The pull request of conductor#17 (this card) when the refused merge was recorded: CI ran at commit A, then the
+  # Engineer pushed commit B.
+  @commit_a "COMMIT_A"
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    :ok
+  end
+
+  # Scenario: Conductor reads the column of a Card
+
+  defgiven ~r/^a Card in the Build column of the Conductor project\z/, _, _ do
+    {:ok, %{card: "conductor#17", sensor: Sensors.Board, cassette: "gitea_column_build"}}
+  end
+
+  defwhen ~r/^a Sensor reads the Card\z/, _, %{card: card, sensor: sensor, cassette: cassette} do
+    :ok = with_gitea(cassette, fn -> sensor.read(card) end)
+    :ok
+  end
+
+  defthen ~r/^Conductor shows the column Build\z/, _, %{card: card} do
+    assert StateKeeper.facts(card).column == "Build"
+  end
+
+  # Scenario: Conductor reads the pull request of a Card
+
+  defgiven ~r/^a Card whose pull request says "Closes" the Card in its first line, and whose CI passed\z/,
+           _,
+           _ do
+    {:ok, %{card: "conductor#15", sensor: Sensors.GitHost, cassette: "gitea_pull_request_merged"}}
+  end
+
+  defthen ~r/^Conductor shows the pull request with its newest commit and the CI result success\z/,
+          _,
+          %{card: card} do
+    # conductor#15 was merged in pull request 16, whose body's first line is "Closes dendral/conductor#15".
+    assert %PullRequest{
+             number: 16,
+             head: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+             ci: "success",
+             merged: true
+           } = StateKeeper.facts(card).pull_request
+  end
+
+  # Scenario: A Card with no pull request
+
+  defgiven ~r/^a Card of the Conductor project with no pull request\z/, _, _ do
+    {:ok, %{card: "conductor#11", sensor: Sensors.GitHost, cassette: "gitea_pull_request_none"}}
+  end
+
+  defthen ~r/^Conductor shows that the Card has no pull request\z/, _, %{card: card} do
+    assert StateKeeper.facts(card).pull_request == %PullRequest{card: card}
+  end
+
+  # Scenario: Conductor merges at the commit that CI checked
+
+  defgiven ~r/^a Card whose pull request passed CI at commit A\z/, _, _ do
+    {:ok, %{card: "conductor#17", head: @commit_a, cassette: "gitea_merge_refused"}}
+  end
+
+  defwhen ~r/^the Engineer pushes commit B, and then the MergePullRequest Command runs for commit A\z/,
+          _,
+          %{card: card, head: head, cassette: cassette} do
+    {:ok, %{result: with_gitea(cassette, fn -> run_merge(card, head) end)}}
+  end
+
+  defthen ~r/^Gitea does not merge the pull request, and the Command returns an error that names the commit\z/,
+          _,
+          %{result: result, head: head, cassette: cassette} do
+    assert {:error, {:not_merged, ^head, _why}} = result
+    assert [{"POST", uri, body}] = Enum.filter(requests(cassette), &(elem(&1, 0) == "POST"))
+    assert uri =~ ~r{/repos/dendral/conductor/pulls/\d+/merge\z}
+    assert Jason.decode!(body)["head_commit_id"] == head
+  end
+
+  # Scenario: Conductor never merges a Card of another project
+
+  defgiven ~r/^a Card on the Cards board of the harness\z/, _, _ do
+    {:ok, %{card: "harness#564", cassette: "gitea_merge_other_project"}}
+  end
+
+  defwhen ~r/^the MergePullRequest Command runs for it\z/, _, %{card: card, cassette: cassette} do
+    {:ok, %{result: with_gitea(cassette, fn -> run_merge(card, "c0ffee1") end)}}
+  end
+
+  defthen ~r/^Conductor merges nothing, and the error names the project\z/, _, %{
+    result: result,
+    cassette: cassette
+  } do
+    assert result == {:error, {:not_in_project, "Conductor"}}
+    assert Enum.all?(requests(cassette), &(elem(&1, 0) == "GET"))
+  end
+
+  defp run_merge(card, head), do: MergePullRequest.run(Scope.system(), %{card: card, head: head})
+end

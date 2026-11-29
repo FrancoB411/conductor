@@ -1,0 +1,66 @@
+defmodule Conductor.GiteaCassette do
+  @moduledoc """
+  Replays a recorded real Gitea answer from `test/cassettes/` (AGENTS.md, "Testing"). The filters keep every token
+  out of the file: the `Authorization` header, cookies and any `token=` text. They also change each email address in
+  Gitea's answers to `user@example.com`, so no file holds personal data.
+
+  A test replays only, with no network: a request the cassette does not hold fails the test, so no test sends a merge
+  to the real Gitea by mistake. To record a cassette once, delete its file and run its test with
+  `RECORD_CASSETTES=1` and the Gitea tokens in the environment (`config/runtime.exs`), then check the file.
+  """
+
+  alias Conductor.Adapters.GitHost.Gitea
+
+  @doc "Runs `fun` with the plug of cassette `name`."
+  @spec with_cassette(String.t(), (term() -> result)) :: result when result: term()
+  def with_cassette(name, fun) do
+    ReqCassette.with_cassette(
+      name,
+      [
+        cassette_dir: "test/cassettes",
+        mode: if(System.get_env("RECORD_CASSETTES") == "1", do: :record, else: :replay),
+        # The token header differs between a recording and CI, so a request matches without it.
+        match_requests_on: [:method, :uri, :query, :body],
+        filter_request_headers: ["authorization", "x-api-key", "cookie"],
+        filter_response_headers: ["set-cookie"],
+        filter_sensitive_data: [
+          {~r/token=[\w-]+/, "token=<REDACTED>"},
+          {~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, "user@example.com"}
+        ]
+      ],
+      fun
+    )
+  end
+
+  @doc """
+  Runs `fun` with the Gitea module as the GitHost Adapter, and the plug of cassette `name` in its requests. It changes
+  the app's config, so only a test module with `async: false` calls it; it puts the old config back after.
+  """
+  @spec with_gitea(String.t(), (-> result)) :: result when result: term()
+  def with_gitea(name, fun) do
+    with_cassette(name, fn plug ->
+      host = Application.fetch_env!(:conductor, :git_host)
+      config = Application.get_env(:conductor, Gitea, [])
+      Application.put_env(:conductor, :git_host, Gitea)
+      Application.put_env(:conductor, Gitea, Keyword.put(config, :req_options, plug: plug))
+
+      try do
+        fun.()
+      after
+        Application.put_env(:conductor, :git_host, host)
+        Application.put_env(:conductor, Gitea, config)
+      end
+    end)
+  end
+
+  @doc "The recorded requests of cassette `name`, each as `{method, uri, body}`."
+  @spec requests(String.t()) :: [{String.t(), String.t(), String.t()}]
+  def requests(name) do
+    for %{"request" => request} <- read(name)["interactions"],
+        do: {request["method"], request["uri"], request["body"]}
+  end
+
+  @doc "Cassette `name` as its JSON map."
+  @spec read(String.t()) :: map()
+  def read(name), do: "test/cassettes/#{name}.json" |> File.read!() |> Jason.decode!()
+end

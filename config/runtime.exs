@@ -23,6 +23,13 @@ end
 config :conductor, ConductorWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
+# reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md).
+config :conductor, Conductor.Adapters.GitHost.Gitea,
+  url: System.get_env("GITEA_URL", "http://127.0.0.1:3000"),
+  read_token: System.get_env("GITEA_TOKEN"),
+  merge_token: System.get_env("GITEA_REVIEWER_TOKEN")
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :conductor, ConductorWeb.Endpoint,
