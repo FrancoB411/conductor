@@ -13,6 +13,7 @@ defmodule Conductor.MixProject do
       deps: deps(),
       aliases: aliases(),
       docs: docs(),
+      unused: unused(),
       test_coverage: [tool: ExCoveralls],
       # Fixture .exs files are data for the tests, not tests.
       test_ignore_filters: [&String.starts_with?(&1, "test/fixtures/")]
@@ -34,7 +35,39 @@ defmodule Conductor.MixProject do
   # The boundary compiler checks the map of the app (lib/conductor/boundaries.ex). It is a dev and test dependency,
   # so the production build does not run it.
   defp compilers(:prod), do: [:phoenix_live_view] ++ Mix.compilers()
-  defp compilers(_env), do: [:boundary, :phoenix_live_view] ++ Mix.compilers()
+
+  # mix_unused warns on a public function that nothing in lib/ calls (conductor#23). It runs first, as its docs say.
+  defp compilers(_env), do: [:unused, :boundary, :phoenix_live_view] ++ Mix.compilers()
+
+  # mix_unused shows a hint, never a failure, for each public function that nothing calls (conductor#23;
+  # docs/decisions/0006-code-simple-checks.md). It does not see calls from HEEx templates, from the router or from
+  # a supervisor, so it leaves out the names that Phoenix, Ecto and Swoosh generate or call by name.
+  defp unused do
+    [
+      severity: :hint,
+      ignore: [
+        # `use` and the compiler make these, such as __using__/1, __components__/0 and __phoenix_verify_routes__/1.
+        {:_, ~r/^__.+__\??$/, :_},
+        # A supervisor calls child_spec/1 by name.
+        {:_, :child_spec, 1},
+        # Ecto, Swoosh and Gettext make each function of these modules.
+        Conductor.Runtime.Storage.Repo,
+        Conductor.Mailer,
+        ConductorWeb.Gettext,
+        # Phoenix makes the router pipelines and the endpoint functions, and calls static_paths/0 and metrics/0.
+        ConductorWeb.Router,
+        ConductorWeb.Endpoint,
+        {ConductorWeb, :static_paths, 0},
+        {ConductorWeb.Telemetry, :metrics, 0},
+        # The router calls each controller action, and Phoenix calls each view and template by name.
+        {~r/^ConductorWeb\..*Controller$/, :_, 2},
+        ~r/^ConductorWeb\..*(HTML|JSON)$/,
+        # HEEx templates call these component functions.
+        ConductorWeb.CoreComponents,
+        ConductorWeb.Layouts
+      ]
+    ]
+  end
 
   defp deps do
     [
@@ -101,7 +134,9 @@ defmodule Conductor.MixProject do
       # Each part of the app calls only the parts it may. Its `use Boundary` macro is compiled into each part through
       # Conductor.Boundaries.Declare, so every env compiles; runtime: false keeps it out of the release, and the
       # compiler runs in dev and test only.
-      {:boundary, "== 0.12.0", only: [:dev, :test], runtime: false}
+      {:boundary, "== 0.12.0", only: [:dev, :test], runtime: false},
+      # Warns on a public function that nothing in lib/ calls (guides/architecture/changing-code.md).
+      {:mix_unused, "~> 0.4.1", only: [:dev, :test], runtime: false}
     ]
   end
 
