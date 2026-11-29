@@ -28,6 +28,11 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec stage(String.t()) :: Lifecycle.stage()
   def stage(card), do: GenServer.call(__MODULE__, {:stage, card})
 
+  @doc "The Facts of `card`, by kind (`:column`, `:pull_request`): an empty map for a Card with no Facts yet."
+  # shortcut: the tests read the Facts here, the API card adds the Card Query that takes a Scope first
+  @spec facts(String.t()) :: Lifecycle.facts()
+  def facts(card), do: GenServer.call(__MODULE__, {:facts, card})
+
   @impl true
   # shortcut: the Facts live in memory, the Storage card saves them and rebuilds them after a restart
   def init(cards), do: {:ok, cards}
@@ -47,6 +52,9 @@ defmodule Conductor.Runtime.StateKeeper do
     stage = if walk = get_in(cards, [card, :walk]), do: walk.stage, else: :draft
     {:reply, stage, cards}
   end
+
+  def handle_call({:facts, card}, _from, cards),
+    do: {:reply, get_in(cards, [card, :facts]) || %{}, cards}
 
   defp kind(%Column{}), do: :column
   defp kind(%PullRequest{}), do: :pull_request

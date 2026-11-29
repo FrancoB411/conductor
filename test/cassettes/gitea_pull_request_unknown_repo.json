@@ -1,0 +1,48 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-11-29T04:51:52.578395Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1&state=open",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/nosuchrepo/pulls"
+      },
+      "response": {
+        "body_json": {
+          "message": "not found",
+          "url": "http://127.0.0.1:3000/api/swagger"
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "65"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 04:51:52 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 404
+      }
+    }
+  ],
+  "version": "2.0"
+}

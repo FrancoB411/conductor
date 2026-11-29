@@ -19,6 +19,11 @@ config :conductor, Oban,
   queues: [default: 10],
   plugins: false
 
+# The Git host the GitHost Adapter talks to: the Gitea module, which reads and merges only the Cards of the one
+# project named by its title (docs/decisions/0004-gitea-adapter.md). config/runtime.exs sets its URL and tokens.
+config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
+config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "Conductor"
+
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
   url: [host: "localhost"],
