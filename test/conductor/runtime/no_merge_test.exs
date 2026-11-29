@@ -4,7 +4,7 @@ defmodule Conductor.Runtime.NoMergeTest do
   green pull request.
   """
 
-  # Not async: the StateKeeper, the test GitHost and the test Shell are named processes, and ObanUniqueJob writes to
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
   # the shared sandbox.
   use ExUnit.Case, async: false
 
@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.NoMergeTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
-    start_supervised!(Conductor.FakeShell)
+    start_supervised!(Conductor.FakeEngineer)
     :ok
   end
 

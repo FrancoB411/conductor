@@ -32,13 +32,13 @@ config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
 # of conductor#15 turns it on. shortcut: the merge stays off until card 6b adds the CheckStep Reversible.
 config :conductor, :auto_merge, false
 
-# The Shell Adapter: tmux sessions and git clones on Conductor's own machine.
-config :conductor, :shell, Conductor.Adapters.Shell.Local
+# The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
+# Elixir, so config names the module only.
+config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
-# The Engineer of a Card: its clone in <folder>/<repo>-<n>, and the Engineer command that its tmux session runs.
-# config/runtime.exs sets the folder and the command from ENGINEER_FOLDER and ENGINEER_COMMAND.
-config :conductor, Conductor.Commands.StartEngineer,
-  folder: "engineers",
+# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git.
+config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  folder: "/var/lib/conductor/engineers",
   repo_base: "ssh://git@dendral-git/dendral"
 
 # Configure the endpoint

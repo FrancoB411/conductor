@@ -1,74 +1,47 @@
 defmodule Conductor.Commands.StartEngineerTest do
-  @moduledoc "StartEngineer starts the configured Engineer command once for each Card (lib/conductor/commands/start_engineer.ex)."
+  @moduledoc "StartEngineer starts one Engineer for each Card through the Engineer Adapter (lib/conductor/commands/start_engineer.ex)."
 
-  # Not async: the test GitHost and the test Shell are named processes, and one test changes the app's config.
+  # Not async: the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
   alias Conductor.Commands.StartEngineer
+  alias Conductor.FakeEngineer
   alias Conductor.FakeGitHost
-  alias Conductor.FakeShell
   alias Conductor.Scope
-
-  @config Application.compile_env(:conductor, StartEngineer)
 
   setup do
     start_supervised!(FakeGitHost)
-    start_supervised!(FakeShell)
+    start_supervised!(FakeEngineer)
     FakeGitHost.add_card("conductor#7")
-    on_exit(fn -> Application.put_env(:conductor, StartEngineer, @config) end)
     :ok
   end
 
-  test "starts the Engineer command of the config in the Card's clone, then adds the Building label" do
-    Application.put_env(
-      :conductor,
-      StartEngineer,
-      Keyword.put(@config, :command, "any-engineer --go")
-    )
-
+  test "starts the Engineer of the Card through the Adapter in config, then adds the Building label" do
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-
-    assert FakeShell.clones() == [
-             {"ssh://git@dendral-git/dendral/conductor.git", "/engineers/conductor-7"}
-           ]
-
-    assert FakeShell.sessions() == %{
-             "card-conductor-7" => {"/engineers/conductor-7", "any-engineer --go"}
-           }
-
+    assert FakeEngineer.starts() == ["conductor#7"]
     assert FakeGitHost.labels("conductor#7") == ["Building"]
   end
 
-  test "starts nothing when the Card's session runs, and still adds the label" do
-    FakeShell.start_session("card-conductor-7", "/elsewhere", "running")
+  test "starts nothing when an Engineer runs on the Card, and still adds the label" do
+    FakeEngineer.start("conductor#7")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-
-    assert FakeShell.clones() == []
-    assert FakeShell.sessions() == %{"card-conductor-7" => {"/elsewhere", "running"}}
+    assert FakeEngineer.starts() == ["conductor#7"]
     assert FakeGitHost.labels("conductor#7") == ["Building"]
-  end
-
-  test "with no Engineer command in config, it clones nothing and starts nothing" do
-    Application.put_env(:conductor, StartEngineer, Keyword.delete(@config, :command))
-
-    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) ==
-             {:error, :no_engineer_command}
-
-    assert FakeShell.clones() == []
-    assert FakeGitHost.labels("conductor#7") == []
   end
 
   test "an Engineer's Scope may not start an Engineer" do
     engineer = Scope.for_account("engineer-1", :engineer)
     assert StartEngineer.run(engineer, %{card: "conductor#7"}) == {:error, :unauthorized}
-    assert FakeShell.sessions() == %{}
+    assert FakeEngineer.starts() == []
   end
 
-  test "no file of the Commands names an AI tool, so any Engineer command runs" do
+  test "no file of the Commands names an AI tool: the Engineer Adapter's module in config knows the tool" do
     for file <- Path.wildcard("lib/conductor/commands/**/*.ex") do
       refute File.read!(file) =~ ~r/claude|anthropic|codex|openai|gemini|copilot|aider|cursor/i,
              file
     end
+
+    assert Application.fetch_env!(:conductor, :engineer) == Conductor.FakeEngineer
   end
 end

@@ -43,9 +43,5 @@ config :conductor, Oban, queues: false, testing: :manual
 # The Git host the GitHost Adapter talks to: the in-memory test GitHost (test/support/fake_git_host.ex).
 config :conductor, :git_host, Conductor.FakeGitHost
 
-# The Shell Adapter: the test Shell, which records each clone and session (test/support/fake_shell.ex).
-config :conductor, :shell, Conductor.FakeShell
-
-config :conductor, Conductor.Commands.StartEngineer,
-  folder: "/engineers",
-  command: "engineer --test"
+# The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
+config :conductor, :engineer, Conductor.FakeEngineer

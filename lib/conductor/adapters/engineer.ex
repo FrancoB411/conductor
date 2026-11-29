@@ -1,0 +1,29 @@
+defmodule Conductor.Adapters.Engineer do
+  @moduledoc """
+  Starts the Engineer of a Card (guides/architecture/modules.md, section 7). The StartEngineer Command acts through it.
+
+  Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
+  Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
+  config names the module in use (`config :conductor, :engineer`): `Conductor.Adapters.Engineer.ClaudeCode`
+  (`engineer/claude_code.ex`). The tests name the test Engineer (`test/support/fake_engineer.ex`).
+  """
+
+  @typedoc "A Card, named as `<repo>#<number>`."
+  @type card :: String.t()
+
+  @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
+  @callback running?(card()) :: boolean()
+
+  @doc "Starts the Engineer of the Card in the Card's own clone."
+  @callback start(card()) :: :ok | {:error, term()}
+
+  @doc "True when an Engineer runs on `card`."
+  @spec running?(card()) :: boolean()
+  def running?(card), do: engineer().running?(card)
+
+  @doc "Starts the Engineer of `card` in its clone."
+  @spec start(card()) :: :ok | {:error, term()}
+  def start(card), do: engineer().start(card)
+
+  defp engineer, do: Application.fetch_env!(:conductor, :engineer)
+end

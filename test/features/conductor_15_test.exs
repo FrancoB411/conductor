@@ -14,8 +14,9 @@ defmodule Conductor.Features.Conductor15Test do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
-    # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Shell.
-    start_supervised!(Conductor.FakeShell)
+
+    # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Engineer.
+    start_supervised!(Conductor.FakeEngineer)
 
     # The walking skeleton proves the merge path. Conductor picks no merge in production until card 6b (conductor#20),
     # so this test turns the merge on, and puts the config back after.

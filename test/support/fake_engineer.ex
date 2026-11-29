@@ -1,0 +1,29 @@
+defmodule Conductor.FakeEngineer do
+  @moduledoc """
+  The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and runs nothing. The tests
+  name it as the Engineer Adapter in config/test.exs, so the StartEngineer Command acts on it as it would on a tool.
+  """
+
+  # Its own top-level boundary: a test Engineer implements the Engineer Adapter, and nothing else calls it.
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Adapters],
+    exports: []
+
+  use Agent
+
+  @behaviour Conductor.Adapters.Engineer
+
+  @spec start_link(term()) :: Agent.on_start()
+  def start_link(_arg), do: Agent.start_link(fn -> [] end, name: __MODULE__)
+
+  @doc "Each Card whose Engineer started, in order."
+  @spec starts() :: [String.t()]
+  def starts, do: Agent.get(__MODULE__, &Enum.reverse/1)
+
+  @impl true
+  def running?(card), do: Agent.get(__MODULE__, &(card in &1))
+
+  @impl true
+  def start(card), do: Agent.update(__MODULE__, &[card | &1])
+end
