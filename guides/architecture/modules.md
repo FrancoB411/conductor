@@ -85,7 +85,7 @@ Processes that run `Conductor.Core` and manage system state:
 4. **Storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 5. **Deploy (`runtime/deploy/`):** Manages `Blue` and `Green` copies, the single-writer lock, the smoke test, and version switching ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy acts on the newest master commit, a Fact that the GitHost Sensor reads.
 6. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
-7. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)).
+7. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). The app's Poller runs the board reconcile (`Board.read_all/0`) every 10 seconds, and once at the start of Conductor. The reconcile reads the Cards of the Build and Review columns and their pull requests. Only production enables it (`BOARD_POLLER_ENABLED=true`).
 
 ---
 
@@ -96,7 +96,7 @@ The only modules that communicate with external tools. Sensors read through Adap
 1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here. `git_host/gitea.ex` is the Gitea module. Its merge names the commit that CI checked (`head_commit_id`), so Gitea refuses the merge when the pull request has a newer commit.
 2. **AI Coding Tool (`adapters/ai_coding_tool/`):** One Adapter per AI tool:
    - **ClaudeCode (`ai_coding_tool/claude_code/`, files in `priv/adapters/claude_code/`):** Holds Engineer hook files, session start commands, model CLI commands, and login renewal.
-3. **Shell (`adapters/shell/`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
+3. **Shell (`adapters/shell/`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers. `shell/local.ex` runs on Conductor's own machine: `session?/1`, `clone/2` and `start_session/3`, with which the StartEngineer Command starts the Engineer of a Card.
 4. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
 5. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
 

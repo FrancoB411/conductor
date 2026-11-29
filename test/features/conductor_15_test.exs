@@ -14,6 +14,8 @@ defmodule Conductor.Features.Conductor15Test do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
+    # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Shell.
+    start_supervised!(Conductor.FakeShell)
 
     # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
     card = "conductor##{System.unique_integer([:positive])}"

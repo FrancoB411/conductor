@@ -30,6 +30,20 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   read_token: System.get_env("GITEA_TOKEN"),
   merge_token: System.get_env("GITEA_REVIEWER_TOKEN")
 
+# The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no
+# Board and start no Engineer (AGENTS.md, "Previews").
+config :conductor, Conductor.Runtime.Poller,
+  enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
+
+# The folder of the Engineers' clones, and the Engineer command each Engineer's tmux session runs. Unset, they keep
+# the values of config/config.exs and config/test.exs.
+config :conductor,
+       Conductor.Commands.StartEngineer,
+       Enum.reject(
+         [folder: System.get_env("ENGINEER_FOLDER"), command: System.get_env("ENGINEER_COMMAND")],
+         &is_nil(elem(&1, 1))
+       )
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :conductor, ConductorWeb.Endpoint,

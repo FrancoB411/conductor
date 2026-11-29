@@ -24,6 +24,19 @@ config :conductor, Oban,
 config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
 config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "Conductor"
 
+# The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
+# (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
+config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
+
+# The Shell Adapter: tmux sessions and git clones on Conductor's own machine.
+config :conductor, :shell, Conductor.Adapters.Shell.Local
+
+# The Engineer of a Card: its clone in <folder>/<repo>-<n>, and the Engineer command that its tmux session runs.
+# config/runtime.exs sets the folder and the command from ENGINEER_FOLDER and ENGINEER_COMMAND.
+config :conductor, Conductor.Commands.StartEngineer,
+  folder: "engineers",
+  repo_base: "ssh://git@dendral-git/dendral"
+
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
   url: [host: "localhost"],

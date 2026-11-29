@@ -1,5 +1,8 @@
 defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen do
-  @moduledoc "Passes when the Card has a pull request. The Engineer opens it, so no Command fixes it."
+  @moduledoc """
+  Passes when the Card has a pull request. The Engineer opens it, so the fix Command starts the Card's Engineer
+  (`:start_engineer`), which starts nothing when the Engineer runs already.
+  """
 
   @behaviour Conductor.Core.Lifecycle.CheckStep
 
@@ -8,5 +11,5 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen do
   def check(_facts), do: :fail
 
   @impl true
-  def fix, do: nil
+  def fix, do: :start_engineer
 end

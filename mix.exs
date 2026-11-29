@@ -74,6 +74,8 @@ defmodule Conductor.MixProject do
       {:let_me, "~> 3.0"},
       # Keeps background work as jobs in the app's SQLite database (config/runtime.exs, the oban_jobs migration).
       {:oban, "~> 2.24"},
+      # Periodic runs each poll loop at an interval, and skips a tick while the last run still goes (Conductor.Runtime.Poller).
+      {:parent, "~> 0.13"},
       # Cabbage reads the scenarios with it; test only, so it never reaches production (test/features/app-template-11.feature).
       {:gherkin, "~> 2.0", only: :test},
       {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},

@@ -2,6 +2,12 @@ defmodule Conductor.Core.CommandPicker do
   @moduledoc """
   Picks the next Commands from each Event (guides/architecture/modules.md, section 5). The Event is its only input, and
   the Commands are its only output; the EventBus hands them to ObanUniqueJob, which drops a repeat.
+
+  One Event gives up to two Commands:
+  - the fix Command that the Event names, when it has a fingerprint (`:merge_pull_request`, `:start_engineer`);
+  - `:move_card`, when the Card's Stage is later than its Board column. Its fingerprint is `<card>:<stage>`, so a Card
+    moves into the column of each Stage once. The move goes forward only, never back
+    (guides/architecture/card-lifecycle.md, "Board sync").
   """
 
   alias Conductor.Core.Events.CardChanged
@@ -9,11 +15,44 @@ defmodule Conductor.Core.CommandPicker do
   @typedoc "A picked Command: its name, its Card and the fingerprint by which ObanUniqueJob drops a repeat."
   @type command :: %{command: atom(), card: String.t(), fingerprint: String.t()}
 
-  @doc "The Commands for `event`: the fix Command that the Event names, when it has a fingerprint."
-  @spec pick(CardChanged.t()) :: [command()]
-  def pick(%CardChanged{fix: :merge_pull_request, fingerprint: head} = event)
-      when is_binary(head),
-      do: [%{command: :merge_pull_request, card: event.card, fingerprint: head}]
+  @fixes [:merge_pull_request, :start_engineer]
 
-  def pick(%CardChanged{}), do: []
+  # The Board column of each Stage, in the order of the Stages.
+  @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
+
+  @doc "The Commands for `event`: its fix Command when it has a fingerprint, and the move to the column of its Stage."
+  @spec pick(CardChanged.t()) :: [command()]
+  def pick(%CardChanged{} = event), do: fix(event) ++ move(event)
+
+  @doc ~s{The column that the move with `fingerprint`, `<card>:<stage>`, moves its Card into, such as `"Review"`.}
+  @spec move_column(String.t()) :: String.t()
+  def move_column(fingerprint) do
+    stage = fingerprint |> String.split(":") |> List.last()
+
+    Enum.find_value(@columns, fn {name, column} ->
+      if Atom.to_string(name) == stage, do: column
+    end)
+  end
+
+  defp fix(%CardChanged{fix: fix, fingerprint: fingerprint} = event)
+       when fix in @fixes and is_binary(fingerprint),
+       do: [%{command: fix, card: event.card, fingerprint: fingerprint}]
+
+  defp fix(%CardChanged{}), do: []
+
+  defp move(%CardChanged{card: card, stage: stage, column: column}) do
+    if later?(stage, column),
+      do: [%{command: :move_card, card: card, fingerprint: "#{card}:#{stage}"}],
+      else: []
+  end
+
+  # True when `stage` comes after `column`; false for a column of no Stage, or one the Board Sensor has not read.
+  defp later?(stage, column) do
+    order = Keyword.keys(@columns)
+
+    case Enum.find_index(@columns, &(elem(&1, 1) == column)) do
+      nil -> false
+      index -> Enum.find_index(order, &(&1 == stage)) > index
+    end
+  end
 end

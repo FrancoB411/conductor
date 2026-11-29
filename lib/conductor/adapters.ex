@@ -9,5 +9,5 @@ defmodule Conductor.Adapters do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}, Conductor.Authorizer, Conductor.Scope],
-    exports: [GitHost]
+    exports: [GitHost, Shell]
 end

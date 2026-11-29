@@ -41,9 +41,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, fact}, _from, cards) do
     %{facts: facts, walk: before} = Map.get(cards, fact.card, %{facts: %{}, walk: nil})
     facts = Map.put(facts, kind(fact), fact_value(fact))
-    walk = Lifecycle.walk(facts)
+    walk = Lifecycle.walk(fact.card, facts)
 
-    if walk != before, do: EventBus.publish(struct!(CardChanged, Map.put(walk, :card, fact.card)))
+    if walk != before,
+      do:
+        EventBus.publish(
+          struct!(CardChanged, Map.merge(walk, %{card: fact.card, column: facts[:column]}))
+        )
 
     {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk})}
   end

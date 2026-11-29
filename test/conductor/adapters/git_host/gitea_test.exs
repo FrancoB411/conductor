@@ -78,6 +78,65 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert body == %{"Do" => "merge", "head_commit_id" => head}
   end
 
+  # dendral/conductor#20: the board reconcile lists the Cards of a column, labels a Card and moves it. The label and
+  # the move were recorded on conductor#21, a throwaway issue on the Conductor board, which was taken off the board and
+  # closed after the recording.
+
+  test "lists the Cards of one column of the Conductor project" do
+    with_cassette("gitea_cards_in_build", fn plug ->
+      assert Gitea.cards_in("Build", plug: plug) == {:ok, ["conductor#20"]}
+    end)
+  end
+
+  test "lists a column page by page, with the Cards of each repo of the org" do
+    with_cassette("gitea_cards_in_done_pages", fn plug ->
+      assert {:ok, cards} = Gitea.cards_in("Done", plug: plug, page_size: 2)
+      assert "conductor#17" in cards and "app-template#23" in cards
+      assert length(cards) == 9
+    end)
+  end
+
+  test "a column the Conductor project does not have is an error that names it" do
+    with_cassette("gitea_cards_in_build", fn plug ->
+      assert Gitea.cards_in("Ready", plug: plug) == {:error, {:no_column, "Ready"}}
+    end)
+  end
+
+  test "adds the Building label to a Card by the label's name" do
+    with_cassette("gitea_add_label", fn plug ->
+      assert Gitea.add_label("conductor#21", "Building", plug: plug) == :ok
+    end)
+
+    assert [{"POST", uri, %{"labels" => ["Building"]}}] = requests("gitea_add_label")
+    assert uri =~ ~r{/repos/dendral/conductor/issues/21/labels\z}
+  end
+
+  test "moves a Card into a column by the global id of its issue" do
+    with_cassette("gitea_move", fn plug ->
+      assert Gitea.move("conductor#21", "Build", plug: plug) == :ok
+    end)
+
+    assert [{"POST", uri, %{"column_id" => 22}}] =
+             Enum.filter(requests("gitea_move"), &(elem(&1, 0) == "POST"))
+
+    assert uri =~ ~r{/orgs/dendral/projects/5/issues/2305/move\z}
+  end
+
+  test "sends no move for a Card in the column already" do
+    with_cassette("gitea_move_same_column", fn plug ->
+      assert Gitea.move("conductor#20", "Build", plug: plug) == :ok
+    end)
+
+    assert Enum.all?(requests("gitea_move_same_column"), &(elem(&1, 0) == "GET"))
+  end
+
+  test "moves nothing for a Card of another project, and the error names the project" do
+    with_cassette("gitea_merge_other_project", fn plug ->
+      assert Gitea.move("harness#564", "Done", plug: plug) ==
+               {:error, {:not_in_project, "Conductor"}}
+    end)
+  end
+
   test "no cassette holds a token, an Authorization header or an email address other than the filter's" do
     for path <- Path.wildcard("test/cassettes/*.json") do
       name = Path.basename(path, ".json")

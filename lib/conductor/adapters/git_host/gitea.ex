@@ -5,9 +5,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (docs/decisions/0004-gitea-adapter.md).
 
   A Card is `<repo>#<number>`, an issue of a repo of the org in config. A Gitea issue holds no project field, so
-  `column/1` finds the Card from the project side: the project, its columns, then the issues of each column.
+  `column/1` finds the Card from the project side: the project, its columns, then the issues of each column. `cards_in/1`
+  lists the issues of one column, and `move/2` moves an issue by its global id (not its number in the repo).
 
-  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads),
+  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
+  the label and the move),
   `merge_token` (the merge: only the reviewer and the Owner may merge) and `req_options` (the tests pass a cassette
   plug). Each function also takes `req_options` last.
   """
@@ -20,24 +22,101 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
   @spec column(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def column(card, req_options \\ []) do
-    project_path = "/api/v1/orgs/#{setting(:org)}/projects"
+    with {:ok, board} <- board(req_options),
+         {:ok, column, _issue} <- locate(board, card, req_options),
+         do: {:ok, column["title"]}
+  end
 
-    with {:ok, project} <- project(project_path, req_options),
-         path = "#{project_path}/#{project}/columns",
-         {:ok, columns} <- get(path, [limit: @limit], req_options) do
-      columns
-      |> Enum.sort_by(&{&1["sorting"], &1["id"]})
-      |> Enum.reduce_while({:error, :not_in_project}, &in_column(&1, &2, path, card, req_options))
+  @impl true
+  @doc "The Cards in the column titled `title` of the Board project, as `<repo>#<number>`, in the column's order."
+  @spec cards_in(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def cards_in(title, req_options \\ []) do
+    org = setting(:org)
+
+    with {:ok, board} <- board(req_options),
+         {:ok, column} <- column_titled(board, title),
+         {:ok, issues} <- all(issues_path(board, column), req_options) do
+      {:ok,
+       for(
+         %{"repository" => %{"full_name" => full_name}, "number" => number} <- issues,
+         [^org, repo] <- [String.split(full_name, "/", parts: 2)],
+         do: "#{repo}##{number}"
+       )}
     end
   end
 
-  # Halts with the column's title when the column holds the Card, or with the error of the read.
-  defp in_column(column, not_found, path, card, req_options) do
+  @impl true
+  @doc "Adds the label named `label` to the Card's issue (Gitea takes a label's name in place of its id)."
+  @spec add_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def add_label(card, label, req_options \\ []) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/labels"
+    response = Req.post!(req(:read_token, req_options), url: path, json: %{labels: [label]})
+    if response.status == 200, do: :ok, else: {:error, why(response)}
+  end
+
+  @impl true
+  @doc """
+  Moves the Card into the column titled `title` of the Board project. It reads the Card's column first: it moves
+  nothing for a Card in no column of the project, and sends no move for a Card in that column already.
+  """
+  @spec move(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def move(card, title, req_options \\ []) do
+    with {:ok, board} <- board(req_options),
+         {:ok, to} <- column_titled(board, title),
+         {:ok, from, issue} <- in_board(board, card, req_options) do
+      if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to, req_options)
+    end
+  end
+
+  defp send_move(board, issue, to, req_options) do
+    path = "#{board.path}/issues/#{issue["id"]}/move"
+    response = Req.post!(req(:read_token, req_options), url: path, json: %{column_id: to["id"]})
+    if response.status == 204, do: :ok, else: {:error, why(response)}
+  end
+
+  # The Board project: its id, the path of its API, and its columns in the Board's order.
+  defp board(req_options) do
+    projects = "/api/v1/orgs/#{setting(:org)}/projects"
+
+    with {:ok, project} <- project(projects, req_options),
+         path = "#{projects}/#{project}",
+         {:ok, columns} <- get("#{path}/columns", [limit: @limit], req_options),
+         do: {:ok, %{path: path, columns: Enum.sort_by(columns, &{&1["sorting"], &1["id"]})}}
+  end
+
+  defp column_titled(board, title) do
+    case Enum.find(board.columns, &(&1["title"] == title)) do
+      nil -> {:error, {:no_column, title}}
+      column -> {:ok, column}
+    end
+  end
+
+  defp issues_path(board, column), do: "#{board.path}/columns/#{column["id"]}/issues"
+
+  # The column that holds the Card and the Card's issue, or `{:error, :not_in_project}`.
+  defp locate(board, card, req_options),
+    do:
+      Enum.reduce_while(
+        board.columns,
+        {:error, :not_in_project},
+        &in_column(&1, &2, board, card, req_options)
+      )
+
+  # Halts with the column and the issue when the column holds the Card, or with the error of the read.
+  defp in_column(column, not_found, board, card, req_options) do
     {repo, number} = parse(card)
 
-    case find("#{path}/#{column["id"]}/issues", [], &card_issue?(&1, repo, number), req_options) do
+    case find(issues_path(board, column), [], &card_issue?(&1, repo, number), req_options) do
       {:ok, nil} -> {:cont, not_found}
-      read -> {:halt, with({:ok, _issue} <- read, do: {:ok, column["title"]})}
+      read -> {:halt, with({:ok, issue} <- read, do: {:ok, column, issue})}
+    end
+  end
+
+  defp in_board(board, card, req_options) do
+    case locate(board, card, req_options) do
+      {:error, :not_in_project} -> {:error, {:not_in_project, setting(:project)}}
+      found -> found
     end
   end
 
@@ -70,7 +149,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def merge(card, head, req_options \\ []) do
     {repo, _number} = parse(card)
 
-    with {:ok, _column} <- in_project(card, req_options),
+    with {:ok, _column, _issue} <- in_project(card, req_options),
          {:ok, number} <- open_pull(card, head, req_options) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/merge"
       json = %{Do: "merge", head_commit_id: head}
@@ -83,10 +162,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   defp in_project(card, req_options) do
-    case column(card, req_options) do
-      {:error, :not_in_project} -> {:error, {:not_in_project, setting(:project)}}
-      read -> read
-    end
+    with {:ok, board} <- board(req_options), do: in_board(board, card, req_options)
   end
 
   # The number of the Card's open pull request.
@@ -151,6 +227,19 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       end
     end
   end
+
+  # Every item of a Gitea list, page by page.
+  defp all(path, req_options, page \\ 1) do
+    size = Keyword.get(req_options, :page_size, @limit)
+
+    with {:ok, items} <- get(path, [limit: size, page: page], req_options),
+         {:ok, rest} <- rest(items, size, path, req_options, page),
+         do: {:ok, items ++ rest}
+  end
+
+  # The items of the pages after a full page; none after a page that is not full.
+  defp rest(items, size, _path, _req_options, _page) when length(items) < size, do: {:ok, []}
+  defp rest(_items, _size, path, req_options, page), do: all(path, req_options, page + 1)
 
   # A Gitea answer other than 200 is an error that names it; no answer at all raises.
   defp get(path, params, req_options) do

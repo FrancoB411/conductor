@@ -1,7 +1,7 @@
 defmodule Conductor.FakeGitHost do
   @moduledoc """
-  The test GitHost: an in-memory Adapter (an `Agent`) that holds each Card's column and its pull request, and counts
-  each merge. The tests name it as the GitHost Adapter in config/test.exs, so the Sensors read it and the Commands act
+  The test GitHost: an in-memory Adapter (an `Agent`) that holds each Card's column, its labels and its pull request,
+  counts each merge and records each move. The tests name it as the GitHost Adapter in config/test.exs, so the Sensors read it and the Commands act
   on it as they would on Gitea.
   """
 
@@ -24,12 +24,24 @@ defmodule Conductor.FakeGitHost do
     do:
       Agent.update(
         __MODULE__,
-        &Map.put(&1, card, %{column: "Draft", pull_request: nil, merges: 0})
+        &Map.put(&1, card, %{column: "Draft", pull_request: nil, merges: 0, labels: [], moves: []})
       )
 
-  @doc "The Owner moves the Card into `column`."
-  @spec move(String.t(), String.t()) :: :ok
-  def move(card, column), do: change(card, &%{&1 | column: column})
+  @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
+  @impl true
+  def move(card, column), do: change(card, &%{&1 | column: column, moves: [column | &1.moves]})
+
+  @doc "The columns the Card moved into, in order."
+  @spec moves(String.t()) :: [String.t()]
+  def moves(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].moves))
+
+  @doc "The Owner merges the Card's pull request."
+  @spec owner_merges(String.t()) :: :ok
+  def owner_merges(card), do: change(card, &put_in(&1, [:pull_request, :merged], true))
+
+  @doc "The labels of the Card."
+  @spec labels(String.t()) :: [String.t()]
+  def labels(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].labels))
 
   @doc "The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet."
   @spec open_pull_request(String.t(), String.t()) :: :ok
@@ -64,6 +76,16 @@ defmodule Conductor.FakeGitHost do
       end
     end)
   end
+
+  @impl true
+  def cards_in(column) do
+    cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
+    {:ok, Enum.sort(cards)}
+  end
+
+  @impl true
+  def add_label(card, label),
+    do: change(card, &%{&1 | labels: Enum.uniq([label | &1.labels])})
 
   defp change(card, fun), do: Agent.update(__MODULE__, &Map.update!(&1, card, fun))
 end

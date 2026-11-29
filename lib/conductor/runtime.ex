@@ -17,5 +17,5 @@ defmodule Conductor.Runtime do
       Conductor.Authorizer,
       Conductor.Scope
     ],
-    exports: [StateKeeper, EventBus]
+    exports: [StateKeeper, EventBus, Poller]
 end

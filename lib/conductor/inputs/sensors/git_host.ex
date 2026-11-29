@@ -9,7 +9,6 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   alias Conductor.Runtime.StateKeeper
 
   @doc "Reads the pull request of `card` and sends it to the StateKeeper."
-  # shortcut: the test calls read/1, the Timers cards run each Sensor at an interval
   @spec read(String.t()) :: :ok
   def read(card) do
     {:ok, pull_request} = GitHost.pull_request(card)
