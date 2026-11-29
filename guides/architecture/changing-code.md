@@ -12,6 +12,24 @@ Follow these steps in order whenever you change code:
 
 ---
 
+## How Conductor Keeps the Code Simple
+
+The Owner reviews every pull request for its design. Three checks find code that makes the design harder to read, so the Owner does not have to find it by eye. `mix precommit` runs the three checks. CI runs them on each push. The [decision record](../../docs/decisions/0006-code-simple-checks.md) tells why each check works as it does.
+
+### Copied Code
+
+Credo's `DuplicatedCode` check finds a block of code that is the same in two places. A block counts when it has 40 or more nodes of code. Copied code makes the design harder to read. The reader must compare the two copies, and a fix to one copy often misses the other. When the check finds a copy, the build fails and names both places. The Engineer moves the block into one function. Then both places call that function.
+
+### A Module With Too Many Jobs
+
+Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It also leaves out 4 modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Phoenix writes most of these modules, and their job is to use many modules.
+
+### Code That Nothing Calls
+
+The `mix_unused` compiler finds a public function that no other code calls. It runs in `mix compile`. Code that nothing calls makes the design harder to read, because the reader spends time on it and thinks that it has a job. For each such function, the build shows a `hint:` line with the function, its file and its line. The Engineer deletes the function. When only its own module calls it, the Engineer makes it private. For now, the compiler shows hints only and never fails the build. It does not see the calls from HEEx templates, from the router or from a supervisor, so some hints are false. The `unused` list in `mix.exs` leaves out the names that Phoenix, Ecto and Swoosh make or call by name. A later Card makes the compiler fail the build, after the Owner and the TechLead read the hints that remain. This is the first of the two steps in [Choosing the Check Tool at the Boundary](#choosing-the-check-tool-at-the-boundary): a warning first, a failure later.
+
+---
+
 ## When to Use Two Cards vs. One PR
 
 Test whether a change needs two Cards before splitting work:

@@ -83,6 +83,8 @@
           #
           # shortcut: AliasUsage is off, the generated code and the tests call nested modules in full; turn it on once the app's own code outgrows them
           {Credo.Check.Design.AliasUsage, false},
+          # Copied code fails the build (conductor#23; guides/architecture/changing-code.md).
+          {Credo.Check.Design.DuplicatedCode, []},
           {Credo.Check.Design.TagFIXME, []},
           # You can also customize the exit_status of each check.
           # If you don't want TODO comments to cause `mix credo` to fail, just
@@ -131,6 +133,21 @@
           {Credo.Check.Refactor.LongQuoteBlocks, []},
           {Credo.Check.Refactor.MapJoin, []},
           {Credo.Check.Refactor.MatchInCondition, []},
+          # A module with more than 10 dependencies fails the build (conductor#23). The tests and the 4 modules that only
+          # wire the app together are left out by path (docs/decisions/0006-code-simple-checks.md).
+          {Credo.Check.Refactor.ModuleDependencies,
+           [
+             max_deps: 10,
+             files: %{
+               excluded: [
+                 "test/",
+                 "lib/conductor/application.ex",
+                 "lib/conductor_web.ex",
+                 "lib/conductor_web/endpoint.ex",
+                 "lib/conductor_web/components/core_components.ex"
+               ]
+             }
+           ]},
           {Credo.Check.Refactor.NegatedConditionsInUnless, []},
           {Credo.Check.Refactor.NegatedConditionsWithElse, []},
           {Credo.Check.Refactor.Nesting, [max_nesting: 2]},
@@ -185,7 +202,6 @@
           #
           {Credo.Check.Consistency.MultiAliasImportRequireUse, []},
           {Credo.Check.Consistency.UnusedVariableNames, []},
-          {Credo.Check.Design.DuplicatedCode, []},
           {Credo.Check.Design.SkipTestWithoutComment, []},
           {Credo.Check.Readability.AliasAs, []},
           {Credo.Check.Readability.BlockPipe, []},
@@ -205,7 +221,6 @@
           {Credo.Check.Refactor.FilterReject, []},
           {Credo.Check.Refactor.IoPuts, []},
           {Credo.Check.Refactor.MapMap, []},
-          {Credo.Check.Refactor.ModuleDependencies, []},
           {Credo.Check.Refactor.NegatedIsNil, []},
           {Credo.Check.Refactor.PassAsyncInTestCases, []},
           {Credo.Check.Refactor.PipeChainStart, []},
