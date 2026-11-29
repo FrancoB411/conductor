@@ -1,0 +1,56 @@
+defmodule Conductor.Runtime.StateKeeper do
+  @moduledoc """
+  Records every Fact of each Card and calculates its Stage (guides/architecture/loop-and-state.md, section 4). When a
+  Fact changes the walk of a Card's Transitions, the StateKeeper publishes one `CardChanged` Event on the EventBus.
+  It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
+  """
+
+  use GenServer
+
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Runtime.EventBus
+
+  @typedoc "A Fact that a Sensor sends."
+  @type fact :: Column.t() | PullRequest.t()
+
+  @spec start_link(term()) :: GenServer.on_start()
+  def start_link(_arg), do: GenServer.start_link(__MODULE__, %{}, name: __MODULE__)
+
+  @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
+  @spec update(fact()) :: :ok
+  def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
+
+  @doc "The Stage of `card`: `:draft` for a Card with no Facts yet."
+  # shortcut: the tests read the Stage here, the API card adds the Card Query that takes a Scope first
+  @spec stage(String.t()) :: Lifecycle.stage()
+  def stage(card), do: GenServer.call(__MODULE__, {:stage, card})
+
+  @impl true
+  # shortcut: the Facts live in memory, the Storage card saves them and rebuilds them after a restart
+  def init(cards), do: {:ok, cards}
+
+  @impl true
+  def handle_call({:update, fact}, _from, cards) do
+    %{facts: facts, walk: before} = Map.get(cards, fact.card, %{facts: %{}, walk: nil})
+    facts = Map.put(facts, kind(fact), fact_value(fact))
+    walk = Lifecycle.walk(facts)
+
+    if walk != before, do: EventBus.publish(struct!(CardChanged, Map.put(walk, :card, fact.card)))
+
+    {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk})}
+  end
+
+  def handle_call({:stage, card}, _from, cards) do
+    stage = if walk = get_in(cards, [card, :walk]), do: walk.stage, else: :draft
+    {:reply, stage, cards}
+  end
+
+  defp kind(%Column{}), do: :column
+  defp kind(%PullRequest{}), do: :pull_request
+
+  defp fact_value(%Column{column: column}), do: column
+  defp fact_value(%PullRequest{} = pull_request), do: pull_request
+end

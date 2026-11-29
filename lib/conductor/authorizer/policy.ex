@@ -3,17 +3,17 @@ defmodule Conductor.Authorizer.Policy do
   The one policy of Conductor: which Role may do which action (LetMe; guides/architecture/security-and-policy.md,
   section 2). LetMe denies each action that no `allow` of its rule allows. Only `Conductor.Authorizer` calls it.
 
-  It starts with one rule: the Owner may do every action. `:noop` is the only action, so the Owner rule and the deny
-  can be tested; Card 4 (the loop) adds the real actions with its Commands, removes `:noop`, and gives the system Scope
-  the actions the CommandPicker runs.
+  The Owner may do every action. The system Scope, with which the CommandPicker's Commands run, may do the actions
+  of those Commands.
   """
 
   use LetMe.Policy, check_module: Conductor.Authorizer.Policy.Checks
 
   object :conductor do
-    # The Owner may do every action: each new action goes in this list, and gets its other rules in its own block.
-    action [:noop] do
+    # The merge of a Card's pull request: the fix Command of the CheckStep PullRequestMerged.
+    action :merge_pull_request do
       allow role: :owner
+      allow role: :system
     end
   end
 end

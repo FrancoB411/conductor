@@ -1,0 +1,29 @@
+defmodule Conductor.Runtime.ObanUniqueJob do
+  @moduledoc """
+  Runs each Command once, as Conductor's only path out to the OutsideWorld (guides/architecture/boundary.md, rule 5).
+  Oban keeps each Command as a job in SQLite, unique by Card, Command and fingerprint, so a Command picked again for
+  the same fingerprint is dropped (guides/architecture/loop-and-state.md, section 5). Each Command runs with the system
+  Scope.
+  """
+
+  use Oban.Worker,
+    queue: :default,
+    unique: [period: :infinity, keys: [:card, :command, :fingerprint]]
+
+  alias Conductor.Commands.MergePullRequest
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Scope
+
+  @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
+  @spec enqueue(CommandPicker.command()) :: :ok
+  def enqueue(%{command: command, card: card, fingerprint: fingerprint}) do
+    {:ok, _job} = Oban.insert(new(%{command: command, card: card, fingerprint: fingerprint}))
+    :ok
+  end
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{
+        args: %{"command" => "merge_pull_request", "card" => card, "fingerprint" => head}
+      }),
+      do: MergePullRequest.run(Scope.system(), %{card: card, head: head})
+end
