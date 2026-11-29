@@ -33,7 +33,15 @@ When a decision changes a step or adds one, update this file in the same pull re
 - [ ] **The reconcile runs:** Conductor runs with `BOARD_POLLER_ENABLED=true`, `GITEA_URL`, `GITEA_TOKEN`, `GITEA_REVIEWER_TOKEN`,
   and `tmux`, `git` and `claude` where it runs (ADR 0004 and ADR 0005, Consequences). Card 6a is built, but no copy of Conductor runs it yet,
   so the next Card still needs a hand start. One copy only runs the reconcile at a time: the guard of ADR 0005 is a local `tmux` session.
-  No Card yet. Since Sun 2026-11-29 10:46 AM EST, the TechLead's own copy runs it on the laptop, with the Engineer folder set by hand.
+  No Card yet. Since Sun 2026-11-29 10:46 AM EST, the TechLead's own copy runs it on the laptop, with the Engineer folder set by hand
+  ([ADR 0007](docs/decisions/0007-temporary-tech-lead-copy-runs-the-poller.md), temporary).
+  The reviewer token: the harness already holds the reviewer's merge token as `harness_gitea_reviewer_token`, but Conductor reads only
+  `GITEA_REVIEWER_TOKEN`, so the Engineer of conductor#19 stopped until the TechLead gave it the token by hand (Sun 2026-11-29 11:19 AM EST).
+  This step makes `config/runtime.exs` read `harness_gitea_reviewer_token` when `GITEA_REVIEWER_TOKEN` is not set, so no Engineer waits on it.
+- [ ] **Conductor moves to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches the workstation
+  from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access: the Poller only
+  calls Gitea. The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
+  replaces ADR 0007 and names the workstation as Conductor's home. No Card yet.
 - [ ] **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
   so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
   The first start, of conductor#19, waited on that dialog until the TechLead answered it by hand.
