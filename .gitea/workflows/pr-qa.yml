@@ -52,6 +52,10 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: The app migrates before it serves
         run: scripts/check-migrate-on-start.sh
+      # The start command of conductor#31 restarts the tmux session conductor only, and refuses with no read token.
+      - if: steps.changes.outputs.code == 'true'
+        name: Start command check script
+        run: scripts/test-start.sh
 
   test:
     runs-on: ubuntu-latest

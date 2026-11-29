@@ -89,6 +89,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ### Runtime
 
+- **Poller** (Actor): Runs the board reconcile every 10 s, only where `BOARD_POLLER_ENABLED=true`. One copy of Conductor only runs it at a time.
+- **Start command** (Thing): `make start`. It starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on, and stops no other session ([ADR 0008](../docs/decisions/0008-start-command.md)).
 - **Storage** (Thing): The SQLite database, `Repo`, and state files ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **Telemetry** (Actor): Measures how long each Transition, Command, and Runner takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 

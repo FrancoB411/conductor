@@ -2,7 +2,7 @@
 
 **Date:** Sun 2026-11-29
 
-**Status:** temporary. It replaces item 8 of [0005](0005-engineer-start.md) ("Only production runs the reconcile") until Conductor has its own start command and a permanent home. Then a new record replaces this one.
+**Status:** temporary. It replaces item 8 of [0005](0005-engineer-start.md) ("Only production runs the reconcile") until Conductor has its own start command and a permanent home. Then a new record replaces this one. [0008](0008-start-command.md) replaces the hand start of item 1 and the hand folder step of item 3 with `make start`.
 
 ## Context
 
