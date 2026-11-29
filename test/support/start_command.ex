@@ -69,11 +69,12 @@ defmodule Conductor.StartCommand do
     {out, 0} =
       System.cmd("env", ["-i", "bash", "-c", ~s(. "$0" && env -0), run_dir(ctx) <> ".env"])
 
-    for pair <- String.split(out, <<0>>, trim: true),
-        [name, value] = String.split(pair, "=", parts: 2),
-        name in @names,
-        into: %{},
-        do: {name, value}
+    # A pipeline, not a `for` with a match among its filters: `cover` cannot compile that `for` again.
+    out
+    |> String.split(<<0>>, trim: true)
+    |> Enum.map(&(&1 |> String.split("=", parts: 2) |> List.to_tuple()))
+    |> Map.new()
+    |> Map.take(@names)
   end
 
   @doc "The app config of config/config.exs and config/runtime.exs, as Conductor loads them with the env vars `env`."
