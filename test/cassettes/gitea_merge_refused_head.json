@@ -1,7 +1,7 @@
 {
   "interactions": [
     {
-      "recorded_at": "2026-11-29T04:47:44.390670Z",
+      "recorded_at": "2026-11-29T16:19:44.290834Z",
       "request": {
         "body": "",
         "body_type": "text",
@@ -50,9 +50,9 @@
             "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
             "id": 5,
             "is_closed": false,
-            "num_closed_issues": 8,
-            "num_issues": 11,
-            "num_open_issues": 3,
+            "num_closed_issues": 11,
+            "num_issues": 16,
+            "num_open_issues": 5,
             "owner_id": 3,
             "repo_id": 0,
             "state": "open",
@@ -95,8 +95,8 @@
             "html_url": "http://127.0.0.1:3000/dendral/-/projects/4",
             "id": 4,
             "is_closed": false,
-            "num_closed_issues": 102,
-            "num_issues": 112,
+            "num_closed_issues": 107,
+            "num_issues": 117,
             "num_open_issues": 10,
             "owner_id": 3,
             "repo_id": 0,
@@ -119,7 +119,7 @@
             "application/json;charset=utf-8"
           ],
           "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
+            "Sun, 29 Nov 2026 16:19:44 GMT"
           ],
           "transfer-encoding": [
             "chunked"
@@ -138,7 +138,7 @@
       }
     },
     {
-      "recorded_at": "2026-11-29T04:47:44.493858Z",
+      "recorded_at": "2026-11-29T16:19:44.380263Z",
       "request": {
         "body": "",
         "body_type": "text",
@@ -310,7 +310,7 @@
             "application/json;charset=utf-8"
           ],
           "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
+            "Sun, 29 Nov 2026 16:19:44 GMT"
           ],
           "transfer-encoding": [
             "chunked"
@@ -329,7 +329,7 @@
       }
     },
     {
-      "recorded_at": "2026-11-29T04:47:44.609415Z",
+      "recorded_at": "2026-11-29T16:19:44.489507Z",
       "request": {
         "body": "",
         "body_type": "text",
@@ -555,70 +555,23 @@
               "visibility": "public",
               "website": ""
             }
-          }
-        ],
-        "body_type": "json",
-        "headers": {
-          "access-control-expose-headers": [
-            "X-Total-Count"
-          ],
-          "cache-control": [
-            "max-age=0, private, must-revalidate"
-          ],
-          "content-type": [
-            "application/json;charset=utf-8"
-          ],
-          "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
-          ],
-          "transfer-encoding": [
-            "chunked"
-          ],
-          "x-content-type-options": [
-            "nosniff"
-          ],
-          "x-frame-options": [
-            "SAMEORIGIN"
-          ],
-          "x-total-count": [
-            "2"
-          ]
-        },
-        "status": 200
-      }
-    },
-    {
-      "recorded_at": "2026-11-29T04:47:44.695179Z",
-      "request": {
-        "body": "",
-        "body_type": "text",
-        "headers": {
-          "user-agent": [
-            "req/0.7.5"
-          ]
-        },
-        "method": "GET",
-        "query_string": "limit=50&page=1",
-        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/22/issues"
-      },
-      "response": {
-        "body_json": [
+          },
           {
             "assets": [],
             "assignee": null,
             "assignees": null,
-            "body": "Filed by the tech lead, Sat 2026-11-28, on the owner's go in the tech lead chat (\"Ok so write card 5. I think we are on the same page\"). Card 5 of the Conductor plan (https://claude.ai/artifact/UhqGhzpHfUDRZMcDKgaKTC), after the walking skeleton (conductor#15, merged). Design doc: https://claude.ai/artifact/4e23KtoihtYiDqLstGe6t8.\n\n### Now We Can\nThe `Owner` sees Conductor read a real Card of the `Conductor` project in Gitea: its column and its pull request. Conductor merges the pull request of that Card when the `MergePullRequest` Command runs, and never a Card of another project.\n\n### Why It Matters\nCard 4 built the whole loop against an in-memory test GitHost. Conductor still cannot see a single real Card. This card connects the loop to Gitea, so the Poller (card 6) can then move real Cards. The project limit keeps Conductor off the harness's `Cards` board, where the harness merges.\n\n### Story\n```gherkin\nFeature: Conductor reads and merges a real Card of its Gitea project\n  As the Owner\n  So that the Conductor loop works on real Cards, and only on its own\n  I want Conductor to read a Card's column and pull request from Gitea, and merge it\n\n  Scenario: Conductor reads the column of a Card\n    Given a Card in the Build column of the Conductor project\n    When a Sensor reads the Card\n    Then Conductor shows the column Build\n\n  Scenario: Conductor reads the pull request of a Card\n    Given a Card whose pull request says \"Closes\" the Card in its first line, and whose CI passed\n    When a Sensor reads the Card\n    Then Conductor shows the pull request with its newest commit and the CI result success\n\n  Scenario: A Card with no pull request\n    Given a Card of the Conductor project with no pull request\n    When a Sensor reads the Card\n    Then Conductor shows that the Card has no pull request\n\n  Scenario: Conductor merges at the commit that CI checked\n    Given a Card whose pull request passed CI at commit A\n    When the Engineer pushes commit B, and then the MergePullRequest Command runs for commit A\n    Then Gitea does not merge the pull request, and the Command returns an error that names the commit\n\n  Scenario: Conductor never merges a Card of another project\n    Given a Card on the Cards board of the harness\n    When the MergePullRequest Command runs for it\n    Then Conductor merges nothing, and the error names the project\n```\n\n### Runs Repeatedly\nNothing runs repeatedly. A Sensor reads Gitea only when a test calls it. The Poller (card 6) reads at an interval.\n\n### What It Is\nA Gitea module behind the GitHost Adapter behaviour of card 4, which reads one Gitea project by name and merges only its Cards. Its tests replay recorded real Gitea answers.\n\n### Audit\n- **Searched:** conductor `origin/master` after card 4: `lib/conductor/adapters/git_host.ex`, `test/support/fake_git_host.ex`, `lib/conductor/inputs/sensors/`, `lib/conductor/commands/merge_pull_request.ex`, `config/`, `mix.exs`, `AGENTS.md` (Testing); harness `lib/harness/git_host/gitea.ex` (`board_column/2`, `card_pulls/3`), harness `config/runtime.exs`.\n- **Found:** the behaviour has three callbacks: `column/1`, `pull_request/1` (number, head, ci, merged), `merge/2` (merges only at `head`). Only `config/test.exs` names a Git host. A `# shortcut:` tag in `git_host.ex` names this card as its upgrade path. `req` and `req_cassette` are in `mix.exs`, and `AGENTS.md` requires a recorded real answer for every Gitea read. `config/prod-env.names` has no Gitea name yet. The harness reads with `GITEA_TOKEN` and merges with the reviewer's token (only the reviewer and the Owner may merge).\n- **Reuse:** the harness reads a board the same way: the project by its title, then each column's issues (`/orgs/<org>/projects/<id>/columns/<id>/issues`), and finds a Card's pull request by the first line `Closes <repo>#<n>`. Conductor makes the same Gitea calls in its own module (no shared code between the apps).\n- **Changes the design:** a Gitea issue holds no project field, so Conductor finds a Card's column from the project side. The merge first reads the Card's column, so a Card in no column of the `Conductor` project is never merged.\n- **Owner decisions (2026-11-28):** (1) no new account and no new token: Conductor reuses the role tokens of the harness, `GITEA_TOKEN` for reads and the reviewer's token for the merge. (2) No test environment and no new repo: each Gitea call is recorded once in this repo. The reads use the real `Conductor` project. The refused merge uses an open pull request with a wrong commit, which changes nothing. The merge that works uses a throwaway pull request from `cassette-branch` into `cassette-master`, both made from master and never master itself, and the Engineer then deletes both branches. (3) The config names the project by its title, `Conductor`.\n- **Gaps:** no Gitea answer is recorded yet. The Engineer records the cassettes as decision 2 says.\n\n### Success Criteria\n**User-facing:**\n- Given a test Card in the Build column of the `Conductor` project, when the Board Sensor reads it, then Conductor shows Build. Test: scenario.\n- Given a Card with a pull request whose CI passed, when the GitHost Sensor reads it, then the pull request Fact holds its number, newest commit and `ci: \"success\"`. Test: scenario.\n- Given a Card on the harness `Cards` board, when the `MergePullRequest` Command runs for it, then Gitea merges nothing and the error names the project. Test: scenario.\n\n**Code/technical:**\n- Given a pull request whose newest commit is not `head`, when `merge/2` runs, then Gitea refuses the merge (the merge call carries `head_commit_id`) and `merge/2` returns an error. Test: contract.\n- Given a Gitea answer, when a test replays it, then it comes from a cassette in `test/cassettes/` recorded against the real Gitea, with the token filtered out. Test: contract.\n- `mix precommit` passes, and the `# shortcut:` tag of `git_host.ex` is gone.\n\n### Implementation Plan\n**Test first:**\n- `test/features/conductor-17.feature` and `test/features/conductor_17_test.exs`: the five scenarios, on recorded real Gitea answers.\n- `test/cassettes/gitea_*.json`: one cassette per Gitea call, recorded once as decision 2 says.\n\n**The Adapter:**\n- `lib/conductor/adapters/git_host/gitea.ex` (`modules.md` section 7: each Git host is one module in `adapters/git_host/`): `@behaviour Conductor.Adapters.GitHost`, with `Req`.\n  - `column/1`: reads the project named in config, its columns, and the issues of each column; returns the column that holds the Card, or `{:error, :not_in_project}`.\n  - `pull_request/1`: the pull request whose body's first line is `Closes <repo>#<n>` (open first, then merged); its head commit, its merged state, and the combined CI status of the head (`/repos/<o>/<r>/commits/<sha>/status`).\n  - `merge/2`: calls `column/1` first and stops on `:not_in_project`; then `POST /repos/<o>/<r>/pulls/<n>/merge` with `Do: \"merge\"` and `head_commit_id: head`, with the reviewer's token.\n- `lib/conductor/adapters/git_host.ex`: remove the `# shortcut:` tag; the moduledoc names the Gitea module.\n\n**The config:**\n- `config/config.exs`: `config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea`, and the project title `Conductor`.\n- `config/runtime.exs`: the Gitea URL from `GITEA_URL`, the read token from `GITEA_TOKEN`, and the merge token from `GITEA_REVIEWER_TOKEN`.\n- `config/prod-env.names`: add `GITEA_URL`, `GITEA_TOKEN` and `GITEA_REVIEWER_TOKEN` (names only).\n- `config/test.exs` keeps the test GitHost for card 4's tests.\n\n**The guides (each line to change, in this PR):**\n- `guides/architecture/modules.md` section 7, item 1 (GitHost): add \"`git_host/gitea.ex` is the Gitea module. Its merge names the commit that CI checked (`head_commit_id`), so Gitea refuses the merge when the pull request has a newer commit.\"\n- `guides/architecture/modules.md` section 2, item 2 (the GitHost Sensor): add \"A Card's pull request is the one whose body's first line is `Closes <repo>#<n>`.\"\n- `guides/architecture/card-lifecycle.md` section 5, Board sync: add \"The Board is one Gitea project, named by its title in config (`Conductor`). Conductor reads and acts only on the Cards in its columns; a Card on another project's board is not Conductor's.\"\n- `docs/decisions/0004-gitea-adapter.md`: the project limit and the reuse of the role tokens.\n\n### Out of Scope\n- The Poller, which reads at an interval -> card 6.\n- The `Reversible` Check and the label scope names -> card 6.\n- The Gitea tokens in production (Terraform and Coolify) -> a Dendral-Platform card, before card 6 runs in production.\n- Moving a Card between columns -> a later card.\n- Reading many projects -> a later card, if ever.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "body": "Filed by the tech lead, Sun 2026-11-29, on the owner's go in the tech lead chat (\"We can lower the limit based on your guidance\"). Follows conductor#23.\n\n### Now We Can\nThe `Owner` reviews a pull request that cannot hold a copied short function, because the build fails on copied code down to a 3-line pipe, not only on large blocks.\n\n### Why It Matters\nconductor#23 turned on `DuplicatedCode` with Credo's default mass 40. A copied short function in this code measures mass 21 to 31, so the build lets every one of them through, and the `Owner` must still find them by eye. The `TechLead` measured the code at mass 15 to 40: mass 20 catches these copies and finds nothing today, so the lower limit costs no false alarm.\n\n### Story\n```gherkin\nFeature: The build fails on a copied short function\n  As the Owner\n  So that each pull request I review has one copy of each piece of logic\n  I want the copied code check to catch a short function, not only a large block\n\n  Scenario: A copied 3-line pipe fails the build\n    Given a pull request that copies a 3-line pipe function from one module into another\n    When the Engineer runs mix precommit\n    Then the build fails and names both places\n\n  Scenario: Master passes the lower limit\n    Given master with this pull request\n    When the Engineer runs mix credo --strict\n    Then it reports 0 issues\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nThe copied code check of conductor#23 with its limit set to mass 20, and the guide and decision record changed to say the new limit and why.\n\n### Audit\n- **Searched:** `.credo.exs` on `origin/master` 5b91306: `{Credo.Check.Design.DuplicatedCode, []}` (defaults: `mass_threshold` 40, `nodes_threshold` 2), `test/` is in the scan. In a scratch clone, `mix credo --strict --only DuplicatedCode` was run at `mass_threshold` 40, 35, 30, 25, 20 and 15. Copies of `lib/` functions were measured in scratch modules.\n- **Found:** 0 issues at 40 down to 20, in `lib/` and `test/`. At 15: 6 issues, all one pair of the usual check-test pipeline (`test/credo/checks/no_dynamic_call_test.exs:35` and `test/credo/checks/no_message_to_other_process_test.exs:35`, mass 16 to 18), noise. A copied function measures: one-line `def` 10, 3-line pipe 21, `MergePullRequest.run/2` 26, `ExampleClient.version/2` 31.\n- **Changes the design:** none. Mass 20 is the lowest limit with no noise; a one-line `def` (mass 10) stays out of scope.\n- **Gaps:** none.\n\n### Success Criteria\n**User-facing:**\n- Given a test fixture that copies a 3-line pipe function (mass about 21) into a second module, when Credo runs, then `DuplicatedCode` reports one issue that names both files. Test: unit.\n- Given `guides/architecture/changing-code.md`, when the `Owner` reads the copied code paragraph of \"How Conductor Keeps the Code Simple\", then it says the check catches a copy of mass 20 or more, about a 3-line function. Test: unit.\n\n**Code/technical:**\n- Given `origin/master` with this pull request, when `mix credo --strict` runs, then it reports 0 issues. Test: contract.\n- `mix precommit` passes.\n\n### Implementation Plan\n**Test first:** `test/credo/code_simple_test.exs`: change the `DuplicatedCode` fixture to a copied 3-line pipe function and run the check with the params of `.credo.exs`, so the test fails while the limit is 40.\n\n**The check:** `.credo.exs`: `{Credo.Check.Design.DuplicatedCode, [mass_threshold: 20]}`, with a one-line comment: catches a copied 3-line function; 15 flags the usual test pipeline.\n\n**The guide:** `guides/architecture/changing-code.md`, section \"How Conductor Keeps the Code Simple\": the copied code paragraph says in plain words how small a copy the check catches. Follow `guides/README.md` and the `writing-style-guide` skill.\n\n**The decision:** `docs/decisions/0006-code-simple-checks.md`: add the limit 20, the measurement above and why not 15.\n\n### Out of Scope\n- A copied one-line function (mass about 10) -> not planned: below 20, the check flags ordinary test pipelines.\n- `mix_unused` fails the build -> the later `mix_unused` card of conductor#23.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
             "closed_at": null,
             "comments": 0,
-            "content_version": 1,
-            "created_at": "2026-11-29T01:32:18Z",
+            "content_version": 0,
+            "created_at": "2026-11-29T15:31:03Z",
             "due_date": null,
-            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/17",
-            "id": 2295,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/25",
+            "id": 2319,
             "is_locked": false,
             "labels": [],
             "milestone": null,
-            "number": 17,
+            "number": 25,
             "original_author": "",
             "original_author_id": 0,
             "pin_order": 0,
@@ -679,9 +632,115 @@
             },
             "state": "open",
             "time_estimate": 0,
-            "title": "Conductor reads a real Card from its Gitea project and merges its pull request",
-            "updated_at": "2026-11-29T01:36:00Z",
-            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/17",
+            "title": "The build fails on a copied short function, not only on a large copied block",
+            "updated_at": "2026-11-29T15:31:03Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/25",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the TechLead, Sun 2026-11-29, on the Owner's request in the TechLead chat. The Owner dragged card 19 into Build at 10:52 AM EST: Conductor started its Engineer, and Claude Code stopped on its folder trust dialog until the TechLead answered it by hand.\n\n### Now We Can\nThe `Owner` drags a Card into Build, and its Engineer starts work on the Card with no dialog on its screen and no hand step by the `TechLead`.\n\n### Why It Matters\nClaude Code asks \"Do you trust this folder?\" the first time it runs in a folder, and nobody watches an Engineer's session. So each new Engineer waits on that dialog, and the Card stops, which is the hand step that card 20 removed. The harness had the same gap and solved it; this Card takes the same answer.\n\n### Story\n```gherkin\nFeature: A new Engineer starts its work with no dialog on its screen\n  As the Owner\n  So that a Card I drag into Build never waits on a hand step\n  I want Conductor to accept Claude Code's one-time dialogs before it starts the Engineer\n\n  Scenario: A new Engineer starts with no trust dialog\n    Given the Engineer folder that Claude Code does not trust yet\n    When the Owner drags a Card into Build\n    Then the Engineer's session shows the Card's first prompt at work, and no trust dialog\n\n  Scenario: A second Engineer starts with no trust dialog\n    Given the Engineer folder that Claude Code trusts\n    When the Owner drags a second Card into Build\n    Then its Engineer starts with no trust dialog, and Conductor changes no Claude Code setting\n\n  Scenario: Conductor keeps every other Claude Code setting\n    Given a Claude Code settings file with other projects, MCP servers and a login\n    When Conductor starts an Engineer\n    Then the file holds the same values as before, plus the trust of the Engineer folder\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nThe ClaudeCode module of the Engineer Adapter marks the Engineer folder as trusted in Claude Code's settings file, and marks the one-time \"read outside the working directories\" dialog as seen, before it starts each session. Claude Code trusts every folder under a trusted folder, so one entry covers every clone.\n\n### Audit\n- **Searched:** harness `origin/master` 888e299: `priv/scripts/session-user.sh` lines 451-465 and `priv/scripts/session-user-lib.sh` lines 195-202; `claude --help` (2.1.302); conductor `origin/master` 5b91306: `lib/conductor/adapters/engineer.ex`, `engineer/claude_code.ex`, `docs/decisions/0005-engineer-start.md`, `guides/architecture/modules.md` section 7, `card-lifecycle.md` \"Which Card gets an Engineer\".\n- **Found:** the harness writes a new `~/.claude.json` for each card's own Linux user at each start, with `projects.<clone>.hasTrustDialogAccepted: true` and `hasSeenAutoModeOutsideReadPrompt: true` (harness#581: that second dialog held each session about 15 minutes). Claude Code has no CLI flag or settings key that skips the trust dialog. A test on Sun 2026-11-29: with one folder trusted, `claude` in a child folder and in a grandchild folder showed no dialog.\n- **Changes the design:** Conductor's Engineers run as the Linux user of Conductor, not as a user of their own, so Conductor must not write a new settings file: that would delete the user's other projects, servers and login. ClaudeCode adds the two values to the file and keeps the rest.\n- **Gaps:** a Claude Code session that runs as the same user can save its own copy of the file and drop the new entry. ClaudeCode checks the entry before each start, so the next start adds it again.\n\n### Success Criteria\n**User-facing:**\n- Given an untrusted Engineer folder, when the Owner drags a Card into Build, then the Engineer's session shows no trust dialog within 30 s. Test: scenario (a fake `claude` that prints the dialog when the settings file does not trust its folder or a parent of it).\n- Given a trusted Engineer folder, when ClaudeCode starts a second Engineer, then the settings file is byte for byte the same as before. Test: scenario.\n\n**Code/technical:**\n- Given a settings file with other keys, when ClaudeCode marks the folder, then every other key keeps its value. Test: unit.\n- Given no settings file, when ClaudeCode marks the folder, then it writes a file with only the two values, with mode 600. Test: unit.\n- Given a settings file that is not a JSON object, when ClaudeCode starts an Engineer, then it starts no session and returns an error that names the file. Test: unit.\n- `mix precommit` passes.\n\n### Implementation Plan\n**Test first:** `test/features/conductor-<n>.feature` and `test/features/conductor_<n>_test.exs`: the three scenarios.\n\n**The trust:**\n- `lib/conductor/adapters/engineer/claude_code.ex`: `start/1` runs a new step before the session: read the settings file, add `projects.<folder>.hasTrustDialogAccepted: true` and `hasSeenAutoModeOutsideReadPrompt: true` when either is missing, and write the file through a temporary file and a rename. A new config value, `claude_settings`, names the file, with the default `~/.claude.json`, so the tests use a file of their own.\n- `config/config.exs`: the `claude_settings` default.\n- `test/conductor/adapters/engineer/claude_code_test.exs`: the unit tests.\n\n**The design:**\n- `docs/decisions/0008-engineer-folder-trust.md`: a new record. Conductor trusts the Engineer folder once, not each clone, and adds to the settings file, never replaces it, because the Engineers share Conductor's Linux user. It names the harness solution (a new file for each card user) as the way to go when each Card gets its own Linux user.\n- `guides/architecture/modules.md` section 7, ClaudeCode: ClaudeCode accepts Claude Code's one-time dialogs before it starts a session.\n- `guides/ubiquitous-language.md`: add **Engineer folder** (Thing): the folder that holds the clone of each Card.\n\n### Out of Scope\n- An environment value for the Engineer folder, so Conductor runs with no root -> the roadmap step \"The reconcile runs\" (`ROADMAP.md`).\n- One Linux user for each Card, as the harness and `card-lifecycle.md` \"Board sync\" describe -> a later Card.\n- The login of an Engineer's Claude Code -> a later Card.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 1,
+            "created_at": "2026-11-29T15:57:54Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/27",
+            "id": 2321,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 27,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "A new Engineer starts its work with no Claude Code dialog on its screen",
+            "updated_at": "2026-11-29T15:58:45Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/27",
             "user": {
               "active": true,
               "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
@@ -722,7 +781,216 @@
             "application/json;charset=utf-8"
           ],
           "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
+            "Sun, 29 Nov 2026 16:19:44 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "4"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-11-29T16:19:44.594488Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/22/issues"
+      },
+      "response": {
+        "body_json": [],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "2"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 16:19:44 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "0"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-11-29T16:19:44.690306Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/23/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Sun 2026-11-29, after conductor#17 merged (PR 18). It closes the one gap of conductor#17: its merge was not recorded against the real Gitea.\n\n### Now We Can\nThe `Owner` sees proof that Conductor's merge works against the real Gitea: one merge at the commit that CI checked succeeds, and one merge at an older commit is refused by Gitea's head check.\n\n### Why It Matters\nconductor#17 recorded every read, but not the merge. Its engineer had only the read token, so Gitea refused the test merge with 405 \"User not allowed to merge PR\" before it checked the commit. The success branch of `merge/2` has no recorded answer and keeps a `# shortcut:` tag. Card 6b will merge real Cards on this code.\n\n### Story\n```gherkin\nFeature: Conductor's merge is proven against the real Gitea\n  As the Owner\n  So that Conductor merges only the commit that CI checked\n  I want one recorded merge that works and one that Gitea refuses for a newer commit\n\n  Scenario: Conductor merges at the commit that CI checked\n    Given a pull request of a Card in the Conductor project, whose newest commit is A\n    When the MergePullRequest Command runs for commit A\n    Then Gitea merges the pull request\n\n  Scenario: Gitea refuses a merge at an older commit\n    Given a pull request of a Card in the Conductor project, whose newest commit is B\n    When the MergePullRequest Command runs for commit A\n    Then Gitea does not merge the pull request, and the Command returns an error that names commit A\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nTwo cassettes recorded once against the real Gitea with the reviewer's token, and the removal of the shortcut tag on the success branch of the merge.\n\n### Audit\n- **Found:** conductor#17's report: the refused merge was recorded with the read token (405, before the head check); the working merge is not recorded; `cassette-branch` and `cassette-master` were never made. `lib/conductor/adapters/git_host/gitea.ex` has a `# shortcut:` tag on the 200 branch of `merge/2`.\n- **Changes the design:** None. Owner decision 2 of conductor#17 still holds.\n- **Gaps:** `GITEA_REVIEWER_TOKEN` must be in the `Engineer`'s environment. The `Owner` puts it there; the `Engineer` never reads secret files.\n\n### Success Criteria (Definition of Done)\n**User-facing:**\n- Given a throwaway pull request from `cassette-branch` into `cassette-master`, when `merge/2` runs at its newest commit with the reviewer's token, then Gitea answers 200 and the cassette holds that answer. Test: scenario.\n- Given a pull request with a newer commit, when `merge/2` runs at the older commit, then Gitea refuses it for the head check (not 405 \"User not allowed to merge PR\") and the error names the commit. Test: scenario.\n\n**Code/technical:**\n- The `# shortcut:` tag on the 200 branch of `merge/2` is gone, and both cassettes have the token and emails filtered out. Test: contract.\n- `cassette-branch` and `cassette-master` are deleted after the recording, and master is never a target. `mix precommit` passes.\n\n### Implementation Plan\n- `test/cassettes/gitea_merge_ok.json` and `test/cassettes/gitea_merge_refused_head.json`: record with `RECORD_CASSETTES=1` and `GITEA_REVIEWER_TOKEN`; replace the old refused-merge cassette.\n- Make `cassette-branch` and `cassette-master` from master, open the throwaway pull request, record, then delete both branches.\n- `test/features/conductor_17_test.exs`: the two scenarios replay the new cassettes.\n- `lib/conductor/adapters/git_host/gitea.ex`: remove the `# shortcut:` tag of the 200 branch of `merge/2`.\n\n### How It Is Monitored\nThe contract test fails when a cassette holds a token or is missing.\n\n### Explicitly Out of Scope\n- The merge of real Cards by Conductor -> card 6b.\n\n### Open Questions\nNone.\n\n### Four Goals\n- **Fewer bugs:** the merge path is tested on a real answer. Expect: none\n- **Faster iteration:** none Expect: none\n- **Easier to read:** none Expect: none\n- **Reproducible:** both merge answers replay in every test run. Expect: none\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-11-29T05:01:54Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/19",
+            "id": 2301,
+            "is_locked": false,
+            "labels": [
+              {
+                "color": "2f81f7",
+                "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+                "exclusive": false,
+                "id": 279,
+                "is_archived": false,
+                "name": "Building",
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+              }
+            ],
+            "milestone": null,
+            "number": 19,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Conductor's merge is proven against the real Gitea: one merge at the checked commit, one refused at a newer commit",
+            "updated_at": "2026-11-29T15:58:15Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/19",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 16:19:44 GMT"
           ],
           "transfer-encoding": [
             "chunked"
@@ -741,7 +1009,7 @@
       }
     },
     {
-      "recorded_at": "2026-11-29T04:47:44.781214Z",
+      "recorded_at": "2026-11-29T16:19:44.804768Z",
       "request": {
         "body": "",
         "body_type": "text",
@@ -769,14 +1037,286 @@
             "review_comments": 0,
             "assignees": null,
             "is_locked": false,
-            "diff_url": "http://127.0.0.1:3000/dendral/conductor/pulls/18.diff",
+            "diff_url": "http://127.0.0.1:3000/dendral/conductor/pulls/28.diff",
             "requested_reviewers": null,
-            "updated_at": "2026-11-29T04:47:30Z",
+            "updated_at": "2026-11-29T15:58:10Z",
             "content_version": 0,
-            "id": 930,
+            "id": 938,
             "due_date": null,
-            "number": 18,
-            "merge_base": "9da63d71ae17251ca91f8e7898857533d9917f17",
+            "number": 28,
+            "merge_base": "5b91306cad1709ab0126284d3db9ed6b6948b4d7",
+            "pin_order": 0,
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            },
+            "comments": 0,
+            "base": {
+              "label": "cassette-master",
+              "ref": "cassette-master",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 5,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 15,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/conductor",
+                "original_url": "",
+                "template": false,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-11-29T15:58:34Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 2,
+                "default_update_style": "merge",
+                "name": "conductor",
+                "id": 28,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 847,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/conductor",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-11-28T05:32:13Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+              },
+              "repo_id": 28,
+              "sha": "5b91306cad1709ab0126284d3db9ed6b6948b4d7"
+            },
+            "url": "http://127.0.0.1:3000/dendral/conductor/pulls/28",
+            "milestone": null,
+            "closed_at": null,
+            "labels": [],
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/pulls/28",
+            "state": "open",
+            "body": "Closes conductor#19\n\nThrowaway pull request. The Engineer of conductor#19 records two merge answers on it: one refused at an older commit, and one that merges at the newest commit. Its target is `cassette-master`, never `master`. The Engineer deletes `cassette-branch` and `cassette-master` after the recording.",
+            "title": "Throwaway: the merge cassettes of conductor#19 (never merge into master)",
+            "patch_url": "http://127.0.0.1:3000/dendral/conductor/pulls/28.patch",
+            "head": {
+              "label": "cassette-branch",
+              "ref": "cassette-branch",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 5,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 15,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/conductor",
+                "original_url": "",
+                "template": false,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-11-29T15:58:34Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 2,
+                "default_update_style": "merge",
+                "name": "conductor",
+                "id": 28,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 847,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/conductor",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-11-28T05:32:13Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+              },
+              "repo_id": 28,
+              "sha": "5205e8906b63c4551aeb9e66f3b859d61f3328dc"
+            },
+            "created_at": "2026-11-29T15:57:57Z"
+          },
+          {
+            "draft": false,
+            "merged_at": null,
+            "merged": false,
+            "allow_maintainer_edit": true,
+            "merge_commit_sha": null,
+            "merged_by": null,
+            "requested_reviewers_teams": null,
+            "assignee": null,
+            "mergeable": true,
+            "review_comments": 0,
+            "assignees": null,
+            "is_locked": false,
+            "diff_url": "http://127.0.0.1:3000/dendral/conductor/pulls/26.diff",
+            "requested_reviewers": null,
+            "updated_at": "2026-11-29T15:58:34Z",
+            "content_version": 0,
+            "id": 937,
+            "due_date": null,
+            "number": 26,
+            "merge_base": "5b91306cad1709ab0126284d3db9ed6b6948b4d7",
             "pin_order": 0,
             "user": {
               "active": true,
@@ -810,11 +1350,11 @@
               "ref": "master",
               "repo": {
                 "has_packages": true,
-                "open_issues_count": 3,
+                "open_issues_count": 5,
                 "watchers_count": 4,
                 "mirror_interval": "",
                 "projects_mode": "all",
-                "branch_count": 10,
+                "branch_count": 15,
                 "allow_fast_forward_only_merge": true,
                 "has_wiki": true,
                 "mirror": false,
@@ -829,11 +1369,11 @@
                 "object_format_name": "sha1",
                 "link": "",
                 "archived_at": "1970-01-01T00:00:00Z",
-                "updated_at": "2026-11-29T04:47:18Z",
+                "updated_at": "2026-11-29T15:58:34Z",
                 "has_releases": true,
                 "has_actions": true,
                 "description": "",
-                "open_pr_counter": 1,
+                "open_pr_counter": 2,
                 "default_update_style": "merge",
                 "name": "conductor",
                 "id": 28,
@@ -849,7 +1389,7 @@
                 "allow_merge_commits": true,
                 "has_issues": true,
                 "has_code": true,
-                "size": 516,
+                "size": 847,
                 "owner": {
                   "active": false,
                   "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
@@ -909,27 +1449,27 @@
                 "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
               },
               "repo_id": 28,
-              "sha": "9da63d71ae17251ca91f8e7898857533d9917f17"
+              "sha": "5b91306cad1709ab0126284d3db9ed6b6948b4d7"
             },
-            "url": "http://127.0.0.1:3000/dendral/conductor/pulls/18",
+            "url": "http://127.0.0.1:3000/dendral/conductor/pulls/26",
             "milestone": null,
             "closed_at": null,
             "labels": [],
-            "html_url": "http://127.0.0.1:3000/dendral/conductor/pulls/18",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/pulls/26",
             "state": "open",
-            "body": "Closes conductor#17\n\n## What this changes\n\n- `lib/conductor/adapters/git_host/gitea.ex`: the Gitea module of the GitHost Adapter. `column/1` reads the `Conductor` project, its columns and the issues of each column. `pull_request/1` finds the pull request whose first line is `Closes <repo>#<n>` (open first, then merged) and the CI result of its head. `merge/2` reads the column first, merges nothing for a Card of another project, and sends `head_commit_id` with the reviewer's token.\n- `lib/conductor/adapters/git_host.ex`: the `# shortcut:` tag is gone; the moduledoc names the Gitea module.\n- `lib/conductor/runtime/state_keeper.ex`: `facts/1`, so the scenarios read the Facts (tagged shortcut, as `stage/1`).\n- Config: `config.exs` names the Gitea module and the project `Conductor`; `runtime.exs` reads `GITEA_URL`, `GITEA_TOKEN`, `GITEA_REVIEWER_TOKEN`; `prod-env.names` lists them; `test.exs` keeps the test GitHost.\n- Guides: `modules.md` sections 1 and 7, `card-lifecycle.md` section 5 (Board sync). Decision `docs/decisions/0004-gitea-adapter.md`.\n\n## Tests\n\n- Scenarios: `test/features/conductor-17.feature`, `test/features/conductor_17_test.exs`.\n- Contract: `test/conductor/adapters/git_host/gitea_test.exs`.\n- Cassettes (recorded once against the real Gitea; Authorization header, tokens and email addresses filtered): `test/cassettes/gitea_column_build.json`, `gitea_pull_request_merged.json`, `gitea_pull_request_none.json`, `gitea_merge_other_project.json`, `gitea_merge_refused.json`.\n- `test/support/gitea_cassette.ex`: the tests replay only (`mode: :replay`), so no test sends a request to the real Gitea. `RECORD_CASSETTES=1` records.\n\n## Gap\n\nThe reviewer token (`GITEA_REVIEWER_TOKEN`) was not in the Engineer's environment.\n- The working merge (`cassette-branch` into `cassette-master`) is not recorded.\n- The refused merge was recorded with the read token on this pull request, at commit A (`a754142`) while the head was commit B. Gitea refused it with 405 (\"User not allowed to merge PR\"), before its head check. The recorded call carries `head_commit_id`. A recording with the reviewer token shows the refusal of the head check.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01QtgYSJMdMHJFraPLT3qVzf\n",
-            "title": "Conductor reads a real Card from its Gitea project and merges its pull request",
-            "patch_url": "http://127.0.0.1:3000/dendral/conductor/pulls/18.patch",
+            "body": "Text-only: yes. Writes to production: none. Closes no card: the owner decided that the roadmap is a file, not a Card.\n\nConductor's roadmap moves from the Claude doc of card 1 into `ROADMAP.md`, so the order of the Cards lives in the repo with the design and the decisions. Each step has its Card and its live status (read from Gitea, Sun 2026-11-29).\n\n### Mismatches between the old list and the design\n- ADR 0004 and 0005 need Conductor to run with `BOARD_POLLER_ENABLED=true`, the Gitea tokens, and `tmux`, `git` and `claude`. The list had no such step, so conductor#20 is built but runs nowhere. Added as \"The reconcile runs\".\n- Card 6 was split by what happened: 6a (conductor#20, merged) and 6b (`Reversible`, label scopes, automatic merge). 6b needs conductor#19, which the list did not have.\n- ADR 0005 decision 4 moves webhooks to Card 7. Card 7 now says so.\n- conductor#11 says \"after the walking skeleton, with the Engineer adapter card\"; the list put it after Card 7. Kept after Card 7: its overrides arrive through the API.\n- conductor#13 says \"with the Engineer adapter\"; it needs to know when WIP comes off, which only the EngineerState Sensor (Card 8) gives. Kept after Card 8.\n- Not on the list: the Storage Card and the Fingerprinter Card (ADR 0003 shortcuts), `SpecValid` and `NoBlockers`, the `Building` label removal, the Engineer limit, `mix_unused` as a failure (ADR 0006), Deploy and the Controls page. Listed under \"Not placed yet\".\n\n### The next step\n**The reconcile runs.** conductor#20 is built, but no copy of Conductor runs it, so every next Card still needs a hand start. Turned on, its first Card (conductor#19) both proves the merge and tests conductor#20 end to end, and 6b builds on a reconcile that runs.\n\nThe mass-20 `DuplicatedCode` change (conductor#25) piggybacks on conductor#19, the next Conductor Card, if the owner says go. conductor#19 and conductor#25 are not changed here.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01QtgYSJMdMHJFraPLT3qVzf\n",
+            "title": "Conductor's roadmap lives in the repo, in one file: the order of its Cards and the next step",
+            "patch_url": "http://127.0.0.1:3000/dendral/conductor/pulls/26.patch",
             "head": {
-              "label": "card17-gitea-adapter",
-              "ref": "card17-gitea-adapter",
+              "label": "docs/roadmap",
+              "ref": "docs/roadmap",
               "repo": {
                 "has_packages": true,
-                "open_issues_count": 3,
+                "open_issues_count": 5,
                 "watchers_count": 4,
                 "mirror_interval": "",
                 "projects_mode": "all",
-                "branch_count": 10,
+                "branch_count": 15,
                 "allow_fast_forward_only_merge": true,
                 "has_wiki": true,
                 "mirror": false,
@@ -944,11 +1484,11 @@
                 "object_format_name": "sha1",
                 "link": "",
                 "archived_at": "1970-01-01T00:00:00Z",
-                "updated_at": "2026-11-29T04:47:18Z",
+                "updated_at": "2026-11-29T15:58:34Z",
                 "has_releases": true,
                 "has_actions": true,
                 "description": "",
-                "open_pr_counter": 1,
+                "open_pr_counter": 2,
                 "default_update_style": "merge",
                 "name": "conductor",
                 "id": 28,
@@ -964,7 +1504,7 @@
                 "allow_merge_commits": true,
                 "has_issues": true,
                 "has_code": true,
-                "size": 516,
+                "size": 847,
                 "owner": {
                   "active": false,
                   "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
@@ -1024,9 +1564,9 @@
                 "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
               },
               "repo_id": 28,
-              "sha": "e0b22af3ff95cf5e2157682b461112a48de424b6"
+              "sha": "6cbf0587c1d363829fcedc61392ffb95529e8c8c"
             },
-            "created_at": "2026-11-29T04:47:30Z"
+            "created_at": "2026-11-29T15:42:37Z"
           }
         ],
         "body_type": "json",
@@ -1041,7 +1581,7 @@
             "application/json;charset=utf-8"
           ],
           "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
+            "Sun, 29 Nov 2026 16:19:44 GMT"
           ],
           "transfer-encoding": [
             "chunked"
@@ -1053,18 +1593,18 @@
             "SAMEORIGIN"
           ],
           "x-total-count": [
-            "1"
+            "2"
           ]
         },
         "status": 200
       }
     },
     {
-      "recorded_at": "2026-11-29T04:47:44.876148Z",
+      "recorded_at": "2026-11-29T16:19:45.000332Z",
       "request": {
         "body_json": {
           "Do": "merge",
-          "head_commit_id": "a754142665e90f7dceabcf4e2cc4ebeb267040cf"
+          "head_commit_id": "38a5192f982212e484690d5bd62198d082f2393a"
         },
         "body_type": "json",
         "headers": {
@@ -1080,11 +1620,11 @@
         },
         "method": "POST",
         "query_string": "",
-        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/18/merge"
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/28/merge"
       },
       "response": {
         "body_json": {
-          "message": "User not allowed to merge PR",
+          "message": "head out of date",
           "url": "http://127.0.0.1:3000/api/swagger"
         },
         "body_type": "json",
@@ -1093,13 +1633,13 @@
             "max-age=0, private, must-revalidate"
           ],
           "content-length": [
-            "84"
+            "72"
           ],
           "content-type": [
             "application/json;charset=utf-8"
           ],
           "date": [
-            "Sun, 29 Nov 2026 04:47:44 GMT"
+            "Sun, 29 Nov 2026 16:19:44 GMT"
           ],
           "x-content-type-options": [
             "nosniff"
@@ -1108,7 +1648,7 @@
             "SAMEORIGIN"
           ]
         },
-        "status": 405
+        "status": 409
       }
     }
   ],

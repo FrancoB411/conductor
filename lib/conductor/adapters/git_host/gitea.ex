@@ -155,8 +155,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       json = %{Do: "merge", head_commit_id: head}
       response = Req.post!(req(:merge_token, req_options), url: path, json: json)
 
-      # shortcut: no recorded answer of a merge that works (the reviewer token was not at hand), a cassette of the
-      # throwaway pull request from cassette-branch into cassette-master tests the 200
       if response.status == 200, do: :ok, else: {:error, {:not_merged, head, why(response)}}
     end
   end
