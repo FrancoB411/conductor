@@ -5,6 +5,26 @@ Read these four files first, in every session:
 3. [`docs/decisions/README.md`](docs/decisions/README.md): the decision log. Search it before a design choice; add a record after one.
 4. [`guides/architecture/changing-code.md`](guides/architecture/changing-code.md): how to change code (expand and contract). Read it before a change that crosses a deploy or an outside caller.
 
+## Where each thing lives
+
+Conductor keeps its work in four places. Each place answers one question.
+Read a place before you answer its question. Write the answer in that place only.
+
+1. [ROADMAP.md](ROADMAP.md) tells you which Card comes next.
+   - The TechLead reads it to pick the next Card.
+   - The TechLead adds or moves a step when a decision changes the order.
+   - The Engineer deletes the step of its Card in the Card's pull request.
+2. [The Cards](http://127.0.0.1:3000/dendral/conductor/issues) tell you what one step builds, and if it is done.
+   - The TechLead writes a Card for each step.
+   - The Engineer reads its Card before it builds, and records its work on the Card.
+   - The Owner moves the Card on the Board.
+3. [The guides](guides/architecture/) tell you what Conductor becomes, the Target design.
+   - The TechLead and the Engineer read the guides before they design a step.
+   - The TechLead changes a guide when a decision changes the Target design.
+4. [The decision log](docs/decisions/) tells you why we chose a design.
+   - The TechLead and the Engineer search the decision log before they make a design choice.
+   - The TechLead or the Engineer adds a decision record after a design choice.
+
 # conductor
 
 Rules for every session in this repo. The platform rules (Terraform, Coolify,
