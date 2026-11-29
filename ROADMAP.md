@@ -35,8 +35,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 - **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
   so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
   The first start, of conductor#19, waited on that dialog until the TechLead answered it by hand.
-- **Card 6a.1, the merge proven against the real Gitea:** one merge at the checked commit, one refused at a newer commit
-  ([conductor#19](http://127.0.0.1:3000/dendral/conductor/issues/19), open). The first Card that the reconcile starts, so it also tests Card 6a.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.
