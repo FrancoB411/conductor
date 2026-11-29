@@ -60,10 +60,12 @@ defmodule Conductor.Features.Conductor31Test do
 
   defgiven ~r/^Conductor runs, and two Engineers run in their tmux sessions\z/, _, ctx do
     File.write!(ctx.sessions, "card-conductor-1\nconductor\ncard-harness-2\n")
-    # The harness stands in as one OS process of the same user.
+
+    # The harness stands in as one OS process of the same user. The CI image has no kill program, so the tests use
+    # the kill of sh.
     harness = Port.open({:spawn_executable, System.find_executable("sleep")}, args: ["600"])
     {:os_pid, pid} = Port.info(harness, :os_pid)
-    on_exit(fn -> System.cmd("kill", ["#{pid}"]) end)
+    on_exit(fn -> System.cmd("sh", ["-c", "kill #{pid}"]) end)
     {:ok, %{harness: pid}}
   end
 
@@ -82,7 +84,7 @@ defmodule Conductor.Features.Conductor31Test do
     assert Enum.sort(StartCommand.lines(ctx.sessions)) ==
              ["card-conductor-1", "card-harness-2", "conductor"]
 
-    assert {_out, 0} = System.cmd("kill", ["-0", "#{harness}"])
+    assert {_out, 0} = System.cmd("sh", ["-c", "kill -0 #{harness}"])
   end
 
   # Scenario: Conductor reads the harness's tokens itself
