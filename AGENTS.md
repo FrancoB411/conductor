@@ -51,7 +51,7 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 ## Start
 
 - `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
-  ([ADR 0008](docs/decisions/0008-start-command.md)). It stops no Engineer session and not the harness.
+  ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness.
 - Run it only on the machine that runs the Poller. Run `tmux ls` first: a second machine with the Poller on
   starts a second Engineer on each Card.
 
