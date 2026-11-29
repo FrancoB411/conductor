@@ -33,7 +33,10 @@ When a decision changes a step or adds one, update this file in the same pull re
 - [ ] **The reconcile runs:** Conductor runs with `BOARD_POLLER_ENABLED=true`, `GITEA_URL`, `GITEA_TOKEN`, `GITEA_REVIEWER_TOKEN`,
   and `tmux`, `git` and `claude` where it runs (ADR 0004 and ADR 0005, Consequences). Card 6a is built, but no copy of Conductor runs it yet,
   so the next Card still needs a hand start. One copy only runs the reconcile at a time: the guard of ADR 0005 is a local `tmux` session.
-  No Card yet.
+  No Card yet. Since Sun 2026-11-29 10:46 AM EST, the TechLead's own copy runs it on the laptop, with the Engineer folder set by hand.
+- [ ] **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
+  so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
+  The first start, of conductor#19, waited on that dialog until the TechLead answered it by hand.
 - [ ] **Card 6a.1, the merge proven against the real Gitea:** one merge at the checked commit, one refused at a newer commit
   ([conductor#19](http://127.0.0.1:3000/dendral/conductor/issues/19), open). The first Card that the reconcile starts, so it also tests Card 6a.
 - [ ] **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
