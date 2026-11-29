@@ -1,3 +1,10 @@
+Read these four files first, in every session:
+
+1. [`.claude/skills/writing-style-guide/SKILL.md`](.claude/skills/writing-style-guide/SKILL.md): how the Owner expects every agent to write, in chat, Cards and documentation.
+2. [`.claude/skills/card-writing-guide/SKILL.md`](.claude/skills/card-writing-guide/SKILL.md): how to write a Card body.
+3. [`docs/decisions/README.md`](docs/decisions/README.md): the decision log. Search it before a design choice; add a record after one.
+4. [`guides/architecture/changing-code.md`](guides/architecture/changing-code.md): how to change code (expand and contract). Read it before a change that crosses a deploy or an outside caller.
+
 ## Where each thing lives
 
 Conductor keeps its work in four places. Each place answers one question.
@@ -17,13 +24,6 @@ Read a place before you answer its question. Write the answer in that place only
 4. [The decision log](docs/decisions/) tells you why we chose a design.
    - The TechLead and the Engineer search the decision log before they make a design choice.
    - The TechLead or the Engineer adds a decision record after a design choice.
-
-Read these four files first, in every session:
-
-1. [`.claude/skills/writing-style-guide/SKILL.md`](.claude/skills/writing-style-guide/SKILL.md): how the Owner expects every agent to write, in chat, Cards and documentation.
-2. [`.claude/skills/card-writing-guide/SKILL.md`](.claude/skills/card-writing-guide/SKILL.md): how to write a Card body.
-3. [`docs/decisions/README.md`](docs/decisions/README.md): the decision log. Search it before a design choice; add a record after one.
-4. [`guides/architecture/changing-code.md`](guides/architecture/changing-code.md): how to change code (expand and contract). Read it before a change that crosses a deploy or an outside caller.
 
 # conductor
 
