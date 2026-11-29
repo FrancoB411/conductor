@@ -152,6 +152,8 @@ Moves a Card from `Draft` to `Build`.
 
 **Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
 
+Until the Engineer limit is built, every Card in `Build` gets an Engineer. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md)).
+
 **The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. `Building` and `Irreversible` are the only two labels.
 
 ### BuildToReview
@@ -263,7 +265,7 @@ The Conductor stores the history of each Card on its GitHost issue:
 
 - **Append-only comments:** The Conductor writes start approvals, validation results, design review answers and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
-- **Board sync:** The Board is one Gitea project, named by its title in config (`Conductor`). Conductor reads and acts only on the Cards in its columns; a Card on another project's board is not Conductor's. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. The Conductor moves a Card back to `Draft` when it reaches a budget. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated.
+- **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. The Conductor moves a Card back to `Draft` when it reaches a budget. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
 
 ---
 

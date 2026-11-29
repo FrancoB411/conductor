@@ -7,24 +7,29 @@ defmodule Conductor.Application do
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Runtime]
+    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Runtime, Conductor.Inputs]
+
+  alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.Poller
 
   @impl true
   def start(_type, _args) do
-    children = [
-      ConductorWeb.Telemetry,
-      Conductor.Runtime.Storage.Repo,
-      {Ecto.Migrator,
-       repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
-      {Oban, Application.fetch_env!(:conductor, Oban)},
-      {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: Conductor.PubSub},
-      Conductor.Runtime.StateKeeper,
-      # Start a worker by calling: Conductor.Worker.start_link(arg)
-      # {Conductor.Worker, arg},
-      # Start to serve requests, typically the last entry
-      ConductorWeb.Endpoint
-    ]
+    children =
+      [
+        ConductorWeb.Telemetry,
+        Conductor.Runtime.Storage.Repo,
+        {Ecto.Migrator,
+         repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
+        {Oban, Application.fetch_env!(:conductor, Oban)},
+        {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
+        {Phoenix.PubSub, name: Conductor.PubSub},
+        Conductor.Runtime.StateKeeper
+      ] ++
+        Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, [])) ++
+        [
+          # Start to serve requests, typically the last entry
+          ConductorWeb.Endpoint
+        ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options

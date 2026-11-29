@@ -24,6 +24,23 @@ config :conductor, Oban,
 config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
 config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "Conductor"
 
+# The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
+# (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
+config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
+
+# The Owner merges each pull request by hand: Conductor picks no merge (conductor#20). Only the walking-skeleton test
+# of conductor#15 turns it on. shortcut: the merge stays off until card 6b adds the CheckStep Reversible.
+config :conductor, :auto_merge, false
+
+# The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
+# Elixir, so config names the module only.
+config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
+
+# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git.
+config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  folder: "/var/lib/conductor/engineers",
+  repo_base: "ssh://git@dendral-git/dendral"
+
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
   url: [host: "localhost"],

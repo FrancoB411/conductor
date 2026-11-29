@@ -1,0 +1,967 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-11-29T05:28:05.367038Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1&state=open",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects"
+      },
+      "response": {
+        "body_json": [
+          {
+            "card_type": "images_and_text",
+            "created_at": "2026-11-28T04:32:02Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "creator_id": 2,
+            "description": "",
+            "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+            "id": 5,
+            "is_closed": false,
+            "num_closed_issues": 9,
+            "num_issues": 14,
+            "num_open_issues": 5,
+            "owner_id": 3,
+            "repo_id": 0,
+            "state": "open",
+            "template_type": "none",
+            "title": "Conductor",
+            "type": "organization",
+            "updated_at": "2026-11-28T04:32:02Z"
+          },
+          {
+            "card_type": "text_only",
+            "created_at": "2026-11-15T16:50:54Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "creator_id": 2,
+            "description": "The order of work for every Dendral repo. Each card is one unit of work, from any repo of the dendral organization (the harness, the platform and the products). The harness starts the top card of Ready when an engineer slot is free, and moves each card through the stages as it is built. Franco sets the order by dragging cards. Columns: Draft, Ready, Build, Review, Finished.",
+            "html_url": "http://127.0.0.1:3000/dendral/-/projects/4",
+            "id": 4,
+            "is_closed": false,
+            "num_closed_issues": 102,
+            "num_issues": 112,
+            "num_open_issues": 10,
+            "owner_id": 3,
+            "repo_id": 0,
+            "state": "open",
+            "template_type": "none",
+            "title": "Cards",
+            "type": "organization",
+            "updated_at": "2026-11-15T18:59:49Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 05:28:05 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "2"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-11-29T05:28:05.459791Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns"
+      },
+      "response": {
+        "body_json": [
+          {
+            "color": "#fbca04",
+            "created_at": "2026-11-28T04:32:35Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "default": true,
+            "id": 21,
+            "project_id": 5,
+            "sorting": 1,
+            "title": "Draft",
+            "updated_at": "2026-11-28T05:45:51Z"
+          },
+          {
+            "color": "#009800",
+            "created_at": "2026-11-28T04:32:47Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "default": false,
+            "id": 22,
+            "project_id": 5,
+            "sorting": 2,
+            "title": "Build",
+            "updated_at": "2026-11-28T04:32:55Z"
+          },
+          {
+            "color": "#0052cc",
+            "created_at": "2026-11-28T04:33:11Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "default": false,
+            "id": 23,
+            "project_id": 5,
+            "sorting": 3,
+            "title": "Review",
+            "updated_at": "2026-11-28T04:33:11Z"
+          },
+          {
+            "color": "#e11d21",
+            "created_at": "2026-11-28T04:33:20Z",
+            "creator": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+              "created": "2026-08-14T00:47:17Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/franco",
+              "id": 2,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "franco",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "franco",
+              "visibility": "public",
+              "website": ""
+            },
+            "default": false,
+            "id": 24,
+            "project_id": 5,
+            "sorting": 4,
+            "title": "Done",
+            "updated_at": "2026-11-28T04:37:27Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 05:28:05 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "4"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-11-29T05:28:05.549243Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/21/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Sat 2026-11-28 about 12:20 PM EST. Moved from app-template#27 on the owner's word (\"move card 27\"): most apps run no Engineer, so the tool policy is Conductor's own design. Changed about 12:25 PM EST on the owner's word: the policy covers the TechLead and the Engineer, and the Owner can grant a text override to either. The design card of the tool policy. Conductor builds it after the walking skeleton, with the Engineer adapter card; its rules live in the Authorizer policy that Card 3 (Scopes) creates. harness#601 applies it to the harness, rewritten from this design, once the harness's expand-and-contract cycles are closed.\n\n### Now We Can\nA reader finds in one guide how Conductor decides which commands the TechLead and an Engineer may run, what a refused command says, and how the Owner overrides a refusal in plain text. The rule is a policy rule like any other, and each refusal names the tool that does the job.\n\n### Why It Matters\nOn Sat 2026-11-28 the tech lead ran a raw `git push origin master` three times. A deny rule refused it each time, and nothing named `scripts/push-note.sh`, the allowed tool for that push. The tool was named only in a skill the session never loaded. The owner's design: each tool states which raw commands it replaces, so a refusal redirects to the tool. The TechLead hits these limits as often as an Engineer, so one policy covers both Roles. Some refusals are right in general and wrong once; the Owner then grants an override in text, and the grant is a fact Conductor records, not a settings edit. The harness keeps these limits in a shell list (`SESSION_BOT_DENY`), apart from its permission policy. Conductor has no list yet, so the design costs least now.\n\n### Story\n```gherkin\nFeature: One policy says what the TechLead and an Engineer may run, where a refused command goes, and how the Owner overrides it\n  As the owner\n  So that a session uses the right tool the first time, the rules of what a session may do live in one place, and I can lift one refusal in plain words when I need to\n  I want the guide to define the tool policy and the Owner's override once\n\n  Scenario: The guide defines the tool policy\n    Given the conductor repo after this card\n    When a reader opens guides/architecture/tool-policy.md\n    Then it says that a refused command is a rule of the Authorizer policy for the TechLead or the Engineer Role, that each rule names the tool that replaces the command and a one-line redirect, how the AI Coding Tool adapter turns the policy into the tool's settings and hook, and what the hook sends to Conductor\n\n  Scenario: The guide defines the Owner's override\n    Given the conductor repo after this card\n    When a reader opens guides/architecture/tool-policy.md\n    Then it says how the Owner grants an override in text, what one grant covers, when it ends, and where Conductor records it\n\n  Scenario: The decision is recorded\n    Given the conductor repo after this card\n    When a reader opens docs/decisions/\n    Then one record says why the tool policy and its override are part of the Authorizer policy, with the alternatives it weighed\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\n1. **The guide**, `guides/architecture/tool-policy.md`, for the owner's review, linked from section 2 of `guides/architecture/security-and-policy.md`:\n   - **The rule.** A command that the TechLead or an Engineer may not run is a deny rule of the Authorizer policy (LetMe), for that Role. Each deny rule names `use`: the tool that does the job and how to call it, or why the command is refused when no tool does it. The tool itself is an allow rule of the same policy. No second list exists.\n   - **The adapter.** The AI Coding Tool adapter (ClaudeCode today) turns the policy into the coding tool's settings for each session, TechLead or Engineer: its allow and deny rules, and one hook before each tool call. The deny rules stay in the settings, so a broken hook still refuses the command. Another coding tool gets another adapter and the same policy.\n   - **The hook.** Before each command, the hook sends it to Conductor's API with the session's token. The Authenticator builds the Scope, and the Authorizer answers allow, or deny with the `use` line. The hook prints the `use` line as the refusal reason.\n   - **The Owner's override.** The Owner lifts a refusal in plain text, for example \"the tech lead may push the vault to master once\". Conductor records the grant as a fact: the Account it covers, the rule it lifts, the Card or the count it is for, and when it ends. The Authorizer reads the grant: a rule with a live grant answers allow, and the use of the grant is recorded. Only the Owner Role may grant. The settings deny rule of a granted command is the one gap: the adapter writes no deny rule for a command that has a live grant, and writes it again when the grant ends. (This follows the grant of harness#578, `pull_request_approve_locked_files_on_grant`.)\n   - **The events.** The same hook call is a session event Conductor records (a tool call started). A process that crashes sends no hook, so the exit event and the token counts come from the session's wrapper, not from the hook.\n2. **The decision record**, `docs/decisions/000N-tool-policy.md`: the context above, the decision, and the alternatives weighed: a separate manifest file (harness#601 as filed), a list in the skills, a settings edit for an override, and the policy rule with a recorded grant (chosen).\n\n### Success Criteria (Definition of Done)\n- The guide reads as in What It Is item 1, and the owner approves it in the code review. Test: unit (a test reads the guide's five headings)\n- One decision record names the tool policy, its override, its context and the alternatives. Test: unit\n- CI passes. Test: unit\n\n### Implementation Plan\n1. Write the guide from What It Is item 1, and link it from section 2 of `security-and-policy.md`.\n2. Write the decision record.\n\n### How It Is Monitored\nNot monitored: the guide is read by sessions and the reviewers.\n\n### Explicitly Out of Scope\n- Building the rules, the hook and the grant: the Engineer adapter card, after the walking skeleton.\n- Building it in harness: harness#601, rewritten from this guide.\n- The session wrapper (exit events, token counts): its own design.\n\n### Open Questions\nNone.\n\n### Four Goals\n- **Faster iteration:** a session uses the right tool the first time, and an override needs one line from the Owner. Expect: none\n- **Fewer bugs:** no refused command without a redirect. Expect: none\n- **Easier to read:** the rules of what a session may run, and every override, live in one policy. Expect: none\n- **Reproducible:** the design is written once. Expect: none\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 1,
+            "created_at": "2026-11-28T16:51:59Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/11",
+            "id": 2282,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 11,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Conductor holds one policy that says which commands the TechLead and an Engineer may run, which tool replaces a refused one, and how the Owner overrides it",
+            "updated_at": "2026-11-28T16:53:26Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/11",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Sat 2026-11-28 about 12:45 PM EST, as a stub on the owner's word in the tech lead chat: \"I think this is a prompt to the engineer that says: Hey were there any decisions that you made along the way ...? If so write them down now before you take WIP off the PR. And then submit the PR for review.\" Changed about 12:50 PM EST on the owner's word: the Engineer confirms on the card, even when it made no decision, so an auditor can check it later; none of this breaks the card flow. Changed about 12:55 PM EST: the prompt comes each time WIP comes off, because a review that sends the pull request back can lead to a new decision. Changed about 1:00 PM EST, the owner's wording: \"if you have made any recent design changes that are meaningfully different than what is already in the design doc and card, remember to update them then take the WIP off and submit the PR.\" The prompt never asks the Engineer to find a decision; it reminds it to bring the written design up to date. The design review and the owner shape the rest before it starts. Built with the Engineer adapter, after the walking skeleton; the harness gets it after its expand-and-contract cycles close.\n\n### Now We Can\nEach time an Engineer hands its pull request to review, it brings the written design up to date with what it built: the card, the design doc and the decision log. It confirms on the card what it updated, or that nothing changed. An auditor reads the confirmations later and checks them against the code.\n\n### Why It Matters\nThe design changes while a card is built, and a review that sends the pull request back can change it again. The card and the design doc say only what was known before. The Engineer knows best what changed at the moment it takes WIP off, which is the moment it hands the work to review. The Engineer is running then, so a reminder in its chat costs almost nothing. It must not push the Engineer to invent a decision: it asks only about changes that differ in a way that matters from what is written.\n\nThe trap to avoid (the design review loop of Sat 2026-11-28): a step that starts another step on each change. This prompt is a reminder, not a gate: it blocks nothing and starts no review, no check and no other prompt. It repeats only because the Engineer takes WIP off again, never because of the prompt or the confirmation.\n\n### Story\n```gherkin\nFeature: The Engineer is reminded to bring the written design up to date each time it takes WIP off\n  As the owner\n  So that the card, the design doc and the decision log say what was really built, review fixes included, and an auditor can check what the Engineer said\n  I want Conductor to remind the Engineer, each time it takes WIP off, to update them for any design change that differs in a way that matters, and to confirm on the card\n\n  Scenario: The Engineer is reminded when it takes WIP off\n    Given an Engineer whose card's pull request is WIP\n    When the Engineer takes the step to take WIP off\n    Then Conductor puts the reminder in its chat: if you made recent design changes that differ in a way that matters from the design doc and the card, update them, and the decision log, then confirm on the card, take WIP off and submit the pull request for review\n\n  Scenario: The Engineer is reminded again after a review sends the work back\n    Given a pull request that the review sent back, and that the Engineer made WIP again\n    When the Engineer takes WIP off again\n    Then Conductor puts the reminder in its chat again\n\n  Scenario: The Engineer confirms what it updated\n    Given an Engineer that updated the card, the design doc or the decision log since the last hand-off\n    When it answers the reminder\n    Then the card gets one comment that names each update\n\n  Scenario: The Engineer confirms that the design did not change\n    Given an Engineer whose design did not change in a way that matters since the last hand-off\n    When it answers the reminder\n    Then the card gets one comment that says the written design still matches the code\n\n  Scenario: The reminder breaks no card flow\n    Given an Engineer that answered the reminder, or did not\n    When the card moves on\n    Then it moves as it would with no reminder, and the reminder and the confirmation start no review, check or other prompt\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nA stub, open for the design review:\n1. **The reminder text** lives in `priv/prompts/` (one file per prompt, as the harness plans in harness#483). It starts from the owner's wording: \"If you have made any recent design changes that are meaningfully different than what is already in the design doc and card, remember to update them, then take the WIP off and submit the PR.\" It adds the decision log and the confirmation, and one line on why: a later reader finds why the code is the way it is; an auditor checks the confirmation against the code.\n2. **The moment.** Conductor puts the reminder in the Engineer's chat at each of its steps that take WIP off, the moment the pull request goes to review. Where that step lives (a hook on the command that marks the pull request ready, or the Engineer adapter) is for the design review.\n3. **The confirmation.** The Engineer posts one comment on the card for each hand-off: what it updated since the last one, or that the written design still matches the code. Conductor reads nothing from it to decide a Stage; it is a record for the auditor.\n\n### Explicitly Out of Scope\n- A gate that refuses a card with no update or no confirmation: the owner chose a reminder, not a gate.\n- The auditor's check itself, and what the code review checks in a decision record.\n- The harness: after its expand-and-contract cycles close.\n\n### Open Questions\n- The exact wording of the reminder: the owner.\n- The step it hooks into: the design review.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 3,
+            "created_at": "2026-11-28T17:01:58Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/13",
+            "id": 2284,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 13,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date",
+            "updated_at": "2026-11-28T17:14:04Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/13",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Sun 2026-11-29, after conductor#17 merged (PR 18). It closes the one gap of conductor#17: its merge was not recorded against the real Gitea.\n\n### Now We Can\nThe `Owner` sees proof that Conductor's merge works against the real Gitea: one merge at the commit that CI checked succeeds, and one merge at an older commit is refused by Gitea's head check.\n\n### Why It Matters\nconductor#17 recorded every read, but not the merge. Its engineer had only the read token, so Gitea refused the test merge with 405 \"User not allowed to merge PR\" before it checked the commit. The success branch of `merge/2` has no recorded answer and keeps a `# shortcut:` tag. Card 6b will merge real Cards on this code.\n\n### Story\n```gherkin\nFeature: Conductor's merge is proven against the real Gitea\n  As the Owner\n  So that Conductor merges only the commit that CI checked\n  I want one recorded merge that works and one that Gitea refuses for a newer commit\n\n  Scenario: Conductor merges at the commit that CI checked\n    Given a pull request of a Card in the Conductor project, whose newest commit is A\n    When the MergePullRequest Command runs for commit A\n    Then Gitea merges the pull request\n\n  Scenario: Gitea refuses a merge at an older commit\n    Given a pull request of a Card in the Conductor project, whose newest commit is B\n    When the MergePullRequest Command runs for commit A\n    Then Gitea does not merge the pull request, and the Command returns an error that names commit A\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nTwo cassettes recorded once against the real Gitea with the reviewer's token, and the removal of the shortcut tag on the success branch of the merge.\n\n### Audit\n- **Found:** conductor#17's report: the refused merge was recorded with the read token (405, before the head check); the working merge is not recorded; `cassette-branch` and `cassette-master` were never made. `lib/conductor/adapters/git_host/gitea.ex` has a `# shortcut:` tag on the 200 branch of `merge/2`.\n- **Changes the design:** None. Owner decision 2 of conductor#17 still holds.\n- **Gaps:** `GITEA_REVIEWER_TOKEN` must be in the `Engineer`'s environment. The `Owner` puts it there; the `Engineer` never reads secret files.\n\n### Success Criteria (Definition of Done)\n**User-facing:**\n- Given a throwaway pull request from `cassette-branch` into `cassette-master`, when `merge/2` runs at its newest commit with the reviewer's token, then Gitea answers 200 and the cassette holds that answer. Test: scenario.\n- Given a pull request with a newer commit, when `merge/2` runs at the older commit, then Gitea refuses it for the head check (not 405 \"User not allowed to merge PR\") and the error names the commit. Test: scenario.\n\n**Code/technical:**\n- The `# shortcut:` tag on the 200 branch of `merge/2` is gone, and both cassettes have the token and emails filtered out. Test: contract.\n- `cassette-branch` and `cassette-master` are deleted after the recording, and master is never a target. `mix precommit` passes.\n\n### Implementation Plan\n- `test/cassettes/gitea_merge_ok.json` and `test/cassettes/gitea_merge_refused_head.json`: record with `RECORD_CASSETTES=1` and `GITEA_REVIEWER_TOKEN`; replace the old refused-merge cassette.\n- Make `cassette-branch` and `cassette-master` from master, open the throwaway pull request, record, then delete both branches.\n- `test/features/conductor_17_test.exs`: the two scenarios replay the new cassettes.\n- `lib/conductor/adapters/git_host/gitea.ex`: remove the `# shortcut:` tag of the 200 branch of `merge/2`.\n\n### How It Is Monitored\nThe contract test fails when a cassette holds a token or is missing.\n\n### Explicitly Out of Scope\n- The merge of real Cards by Conductor -> card 6b.\n\n### Open Questions\nNone.\n\n### Four Goals\n- **Fewer bugs:** the merge path is tested on a real answer. Expect: none\n- **Faster iteration:** none Expect: none\n- **Easier to read:** none Expect: none\n- **Reproducible:** both merge answers replay in every test run. Expect: none\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-11-29T05:01:54Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/19",
+            "id": 2301,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 19,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Conductor's merge is proven against the real Gitea: one merge at the checked commit, one refused at a newer commit",
+            "updated_at": "2026-11-29T05:01:55Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/19",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 05:28:05 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "3"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-11-29T05:28:05.654312Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/22/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Sun 2026-11-29, on the owner's go in the tech lead chat. The owner approved the four scenarios: the first two (\"it seems ok to me\"), then the two column moves, which he added to the same reconcile. It replaces the old card 6a: the owner chose the Engineer start for leverage, because the tech lead's hand start is the step that stalled Cards (conductor#17 waited about 3 hours for an Engineer on Sat 2026-11-28).\n\n### Now We Can\nThe `Owner` drags a Card into Build on the `Conductor` board, and within 10 seconds an Engineer runs on it in its own clone, with no step by the `TechLead`. Conductor then moves the Card to Review when its pull request passes CI, and to Done when the `Owner` merges it.\n\n### Why It Matters\nToday the `TechLead` starts each Engineer by hand, and when it forgets, the Card stops. Conductor exists to keep work moving without such a step. This card removes the first hand step of the lifecycle, makes the board show each Card's real Stage, and gives the later cards (the Engineer wrapper) a running Engineer to act on.\n\n### Story\n```gherkin\nFeature: Conductor moves a Card on the board's data\n  As the Owner\n  So that a Card I start never waits on a hand step, and the board shows where it is\n  I want Conductor to start an Engineer when I drag a Card into Build, and to move the Card on its pull request\n\n  Scenario: The owner's drag into Build starts an Engineer\n    Given a valid Card in the Draft column of the Conductor project\n    When the Owner drags the Card into the Build column\n    Then within 10 seconds Conductor starts one Engineer on the Card in its own clone\n    And the Card gets the Building label\n\n  Scenario: A Card in Build gets one Engineer only\n    Given a Card in Build with a running Engineer\n    When Conductor restarts and reads the board again\n    Then Conductor starts no second Engineer on the Card\n\n  Scenario: A Card whose pull request passed CI moves to Review\n    Given a Card in Build whose pull request says \"Closes\" the Card and whose CI passed\n    When Conductor reads the board\n    Then Conductor moves the Card into the Review column\n\n  Scenario: A Card whose pull request merged moves to Done\n    Given a Card in Review whose pull request the Owner merged\n    When Conductor reads the board\n    Then Conductor moves the Card into the Done column\n```\n\n### Runs Repeatedly\n- **Job:** the Poller runs the board reconcile every 10 seconds, and on Conductor's start. It reads the Cards of the Build and Review columns, and the pull request and CI of each.\n- **Bound:** one run at a time (`Periodic` skips a tick while the last run still goes). One run is about 5 Gitea calls plus about 3 for each Card in Build or Review (a board read took 0.9 s and one pull request with its CI 0.3 s, measured Sat 2026-11-28). A run of an unchanged board stores nothing and publishes no Event, because the StateKeeper publishes only when a Fact changes a Card's walk. After 30 days (259,200 runs) the stored state is still one Column Fact and one PullRequest Fact for each Card. A move changes the Card's column, so the next run reads the same Stage and moves nothing.\n- **Scenario:** A Card in Build gets one Engineer only; A Card whose pull request merged moves to Done.\n\n### What It Is\nA reconcile that reads the Cards of the Build and Review columns and their pull requests on a timer, a `StartEngineer` Command that makes the Card's clone and starts the configured Engineer command in a named session there once, and a `MoveCard` Command that moves a Card to the column of its Stage.\n\n### Audit\n- **Searched:** conductor `origin/master`: `guides/architecture/card-lifecycle.md` (DraftToBuild, \"Which Card gets an Engineer\", the Building label, Board sync), `guides/architecture/modules.md` (sections 1, 6 item 7, 7), `lib/conductor/adapters/git_host.ex` and `git_host/gitea.ex`, `lib/conductor/inputs/sensors/board.ex`, `lib/conductor/core/lifecycle.ex`, `core/command_picker.ex`, `runtime/state_keeper.ex`, `runtime/event_bus.ex`, `config/`, `mix.exs`, `test/cassettes/`.\n- **Found:** `DraftToBuild` has only `MovedIntoBuild` (a `# shortcut:` tag); `NoBlockers` and `SpecValid` are not built. `Board.read/1` reads one Card when a test calls it (a `# shortcut:` tag names the Timers cards). `column/1` finds one Card; no call lists the Cards of a column, and no call moves a Card. `BuildToReview` (`PullRequestOpen`, `CiGreen`) and `ReviewToDone` (`PullRequestMerged`) exist, so the walk already gives the Stage that a move needs. The StateKeeper is in memory, so after a restart every Card's walk is new and publishes again. The CommandPicker picks a Command only when its fingerprint is a string. No Shell or AI Coding Tool Adapter exists yet. `mix.exs` has no `parent` dependency.\n- **Owner decisions (Sat/Sun 2026-11-28/29):** (1) The trigger is the Owner's drag into Build; the Conductor board has no Ready column. (2) A reconcile function reads the board and makes each Card agree with it, on Conductor's start and on a timer every 10 seconds. (3) The timer is `Conductor.Runtime.Poller` on the `Periodic` library (the `parent` package), the design harness#605 built (PR 606) and `modules.md` section 6 item 7 names. (4) Webhooks come later, with the API and Authenticator card. (5) The Engineer command is a config value, so Conductor stays agent-agnostic; one clone for each Card under a configured folder.\n- **Changes the design:** scenario 2 cannot read the Building label (the guide forbids it) or a process registry (it dies with Conductor). The `StartEngineer` Command asks the Shell Adapter whether the Card's named `tmux` session exists, and starts nothing when it does. A `tmux` session outlives a Conductor restart, and one call answers it; `modules.md` section 7 already names `tmux` in the Shell Adapter.\n- **Gaps:** `SpecValid` is not built, so \"a valid Card\" means a Card that passes the CheckSteps built today (`MovedIntoBuild`). No Gitea answer for the column list, the label or the move is recorded yet; the Engineer records them as card 17 did.\n\n### Success Criteria\n**User-facing:**\n- Given a Card that the Owner moved into Build, when the reconcile runs, then a clone of the Card's repo is in `<engineer folder>/<repo>-<n>`, a `tmux` session named `card-<repo>-<n>` runs the configured Engineer command in it, and the Card has the `Building` label. Test: scenario.\n- Given a Card in Build whose session runs, when Conductor starts again and the reconcile runs, then the Shell Adapter starts no second session and makes no second clone. Test: scenario.\n- Given a Card in Build whose pull request closes it and whose CI is `success`, when the reconcile runs, then the Card is in the Review column. Test: scenario.\n- Given a Card in Review whose pull request is merged, when the reconcile runs, then the Card is in the Done column, and a second run moves nothing. Test: scenario.\n\n**Code/technical:**\n- Given the Poller with interval 10,000 ms, when a run takes longer than the interval, then the next tick is skipped, not stacked. Test: unit.\n- Given a board read or a move, when the GitHost lists the Cards of a column or moves a Card, then the answer comes from a cassette in `test/cassettes/` recorded against the real Gitea, with the token filtered out. Test: contract.\n- Given the Engineer command in config, when `StartEngineer` runs, then it starts that command and no name of an AI tool is in `lib/conductor/commands/`. Test: unit.\n- `mix precommit` passes, and the `# shortcut:` tag of `Board.read/1` is gone.\n\n### Implementation Plan\n**Test first:** `test/features/conductor-20.feature` and `test/features/conductor_20_test.exs`: the four scenarios; the Shell Adapter is a test double that records each clone and session.\n\n**The reconcile:**\n- `lib/conductor/runtime/poller.ex`: `Conductor.Runtime.Poller` on `Periodic` (add `{:parent, ...}` to `mix.exs`); started in `application.ex` with the job `Board.read_all/0` and the interval from config (10,000 ms), and an immediate first run.\n- `lib/conductor/inputs/sensors/board.ex`: `read_all/0` lists the Cards of the Build and Review columns and sends each one's `Column` Fact, and calls the GitHost Sensor for each one's `PullRequest` Fact; remove the `# shortcut:` tag.\n- `lib/conductor/adapters/git_host.ex` and `git_host/gitea.ex`: add `cards_in/1` (the Cards of one column), `add_label/2`, and `move/2` (`POST /orgs/<org>/projects/<id>/columns/<col>/issues/<issue id>/move`), each with its cassette.\n\n**The start:**\n- `lib/conductor/core/lifecycle/check_steps/pull_request_open.ex`: its fix is `:start_engineer`; `lifecycle.ex` gives that fix the fingerprint `<card>:start_engineer`.\n- `lib/conductor/core/command_picker.ex`: picks `:start_engineer`.\n- `lib/conductor/commands/start_engineer.ex`: asks the Shell Adapter for the session; when none runs, clones, starts the session with the configured command, and adds the `Building` label through the GitHost.\n- `lib/conductor/adapters/shell.ex` and `adapters/shell/`: `session?/1`, `clone/2`, `start_session/3`.\n- `config/config.exs` and `config/runtime.exs`: the engineer folder, the Engineer command, the Poller interval; `config/prod-env.names` gets any new names (names only).\n\n**The moves:**\n- `lib/conductor/core/command_picker.ex`: picks `:move_card` when the walk's Stage is later than the Card's column, with the fingerprint `<card>:<stage>`.\n- `lib/conductor/commands/move_card.ex`: moves the Card to the column of its Stage through `GitHost.move/2`.\n\n**The guides:** `modules.md` section 6 item 7: the Poller runs the board reconcile; `card-lifecycle.md` \"Which Card gets an Engineer\": until the Engineer limit card, every Card in Build gets an Engineer; Board sync: the reconcile moves a Card forward to the column of its Stage, never back; `docs/decisions/0005-engineer-start.md`: the `tmux` session as the one-Engineer guard.\n\n### Out of Scope\n- The Engineer wrapper (records every command, later blocks system calls) -> a later card picked by ROI.\n- A move back to Build or Draft (a new commit, a failed CI, a budget) -> a later card.\n- `Reversible`, the label scopes and the automatic merge -> card 6b.\n- The webhook trigger -> the API and Authenticator card.\n- An Engineer limit and its queue -> a later card.\n- `SpecValid` and `NoBlockers` -> a later card.\n- The removal of the `Building` label when an Engineer stops, and the Owner's withdraw to Draft -> a later card.\n- The merge cassettes -> conductor#19.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 1,
+            "created_at": "2026-11-29T05:13:51Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/20",
+            "id": 2303,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 20,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Conductor moves a Card on the board's data: the drag into Build starts an Engineer, green CI and the merge move the Card",
+            "updated_at": "2026-11-29T05:27:13Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/20",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "The Engineer of dendral/conductor#20 records the label and the move of the Gitea module on this issue, then takes it off the board and closes it. No work.",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-11-29T05:27:13Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/21",
+            "id": 2305,
+            "is_locked": false,
+            "labels": [
+              {
+                "color": "2f81f7",
+                "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+                "exclusive": false,
+                "id": 279,
+                "is_archived": false,
+                "name": "Building",
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+              }
+            ],
+            "milestone": null,
+            "number": 21,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Throwaway issue for the Gitea cassettes of conductor#20",
+            "updated_at": "2026-11-29T05:27:59Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/21",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 05:28:05 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "2"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

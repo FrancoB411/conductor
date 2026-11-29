@@ -1,7 +1,8 @@
 defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
-  Card through it, and the MergePullRequest Command merges through it.
+  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
+  MoveCard Command moves a Card through it.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
@@ -29,6 +30,15 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Merges the Card's pull request when its newest commit is still `head`."
   @callback merge(card(), head :: String.t()) :: :ok | {:error, term()}
 
+  @doc ~s(The Cards in one column of the Board, such as `"Build"`.)
+  @callback cards_in(column :: String.t()) :: {:ok, [card()]} | {:error, term()}
+
+  @doc "Adds the label named `label` to the Card."
+  @callback add_label(card(), label :: String.t()) :: :ok | {:error, term()}
+
+  @doc "Moves the Card into the Board column named `column`."
+  @callback move(card(), column :: String.t()) :: :ok | {:error, term()}
+
   @doc "The Board column of the Card."
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}
   def column(card), do: host().column(card)
@@ -40,6 +50,18 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Merges the Card's pull request at `head`."
   @spec merge(card(), String.t()) :: :ok | {:error, term()}
   def merge(card, head), do: host().merge(card, head)
+
+  @doc "The Cards in `column`."
+  @spec cards_in(String.t()) :: {:ok, [card()]} | {:error, term()}
+  def cards_in(column), do: host().cards_in(column)
+
+  @doc "Adds `label` to the Card."
+  @spec add_label(card(), String.t()) :: :ok | {:error, term()}
+  def add_label(card, label), do: host().add_label(card, label)
+
+  @doc "Moves the Card into `column`."
+  @spec move(card(), String.t()) :: :ok | {:error, term()}
+  def move(card, column), do: host().move(card, column)
 
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end

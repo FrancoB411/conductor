@@ -6,7 +6,7 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
-  test "an Event that names the merge as its fix gives one merge Command" do
+  test "an Event that names the merge as its fix gives one merge Command, only when the merge is on" do
     event = %CardChanged{
       card: "c#1",
       stage: :review,
@@ -14,17 +14,89 @@ defmodule Conductor.Core.CommandPickerTest do
       fingerprint: "abc"
     }
 
-    assert CommandPicker.pick(event) == [
+    assert CommandPicker.pick(event, merge?: true) == [
              %{command: :merge_pull_request, card: "c#1", fingerprint: "abc"}
            ]
 
-    assert CommandPicker.pick(event) == CommandPicker.pick(event)
+    assert CommandPicker.pick(event, merge?: true) == CommandPicker.pick(event, merge?: true)
+
+    # The Owner merges by hand until card 6b: by default no merge is picked.
+    assert CommandPicker.pick(event) == []
   end
 
   test "an Event with no fix, or with no fingerprint, gives no Command" do
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build}) == []
 
-    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, fix: :merge_pull_request}) ==
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, fix: :merge_pull_request},
+             merge?: true
+           ) ==
              []
+  end
+
+  test "an Event whose fix starts the Engineer gives one start Command, with the Card's fingerprint" do
+    event = %CardChanged{
+      card: "c#1",
+      stage: :build,
+      fix: :start_engineer,
+      fingerprint: "c#1:start_engineer",
+      column: "Build"
+    }
+
+    assert CommandPicker.pick(event) == [
+             %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
+           ]
+  end
+
+  test "a Stage later than the Card's column gives a move to the column of the Stage, never a move back" do
+    review = %CardChanged{card: "c#1", stage: :review, column: "Build"}
+
+    assert CommandPicker.pick(review) == [
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:review"}
+           ]
+
+    done = %CardChanged{card: "c#1", stage: :done, column: "Review"}
+
+    assert CommandPicker.pick(done) == [
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:done"}
+           ]
+
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, column: "Review"}) == []
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build, column: "Review"}) == []
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :done, column: "Backlog"}) == []
+  end
+
+  test "a green pull request in Build gives the move to Review and no merge" do
+    event = %CardChanged{
+      card: "c#1",
+      stage: :review,
+      fix: :merge_pull_request,
+      fingerprint: "abc",
+      column: "Build"
+    }
+
+    assert CommandPicker.pick(event) == [
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:review"}
+           ]
+  end
+
+  test "the move's fingerprint names the column it moves the Card into" do
+    assert CommandPicker.move_column("conductor#20:review") == "Review"
+    assert CommandPicker.move_column("conductor#20:done") == "Done"
+  end
+
+  test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do
+    for ci <- ["pending", "failure"] do
+      pull_request = %Conductor.Core.Facts.PullRequest{
+        card: "c#1",
+        number: 1,
+        head: "abc",
+        ci: ci
+      }
+
+      walk = Conductor.Core.Lifecycle.walk("c#1", %{column: "Build", pull_request: pull_request})
+      event = struct!(CardChanged, Map.merge(walk, %{card: "c#1", column: "Build"}))
+
+      assert CommandPicker.pick(event) == [], ci
+    end
   end
 end

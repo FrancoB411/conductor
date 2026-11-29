@@ -30,6 +30,11 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   read_token: System.get_env("GITEA_TOKEN"),
   merge_token: System.get_env("GITEA_REVIEWER_TOKEN")
 
+# The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no
+# Board and start no Engineer (AGENTS.md, "Previews").
+config :conductor, Conductor.Runtime.Poller,
+  enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :conductor, ConductorWeb.Endpoint,

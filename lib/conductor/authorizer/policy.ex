@@ -15,5 +15,17 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :owner
       allow role: :system
     end
+
+    # The start of a Card's Engineer: the fix Command of the CheckStep PullRequestOpen.
+    action :start_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The move of a Card into the Board column of its Stage.
+    action :move_card do
+      allow role: :owner
+      allow role: :system
+    end
   end
 end

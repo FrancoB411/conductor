@@ -1,0 +1,65 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-11-29T05:27:53.329931Z",
+      "request": {
+        "body_json": {
+          "labels": [
+            "Building"
+          ]
+        },
+        "body_type": "json",
+        "headers": {
+          "accept": [
+            "application/json"
+          ],
+          "content-type": [
+            "application/json"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "POST",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/21/labels"
+      },
+      "response": {
+        "body_json": [
+          {
+            "color": "2f81f7",
+            "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+            "exclusive": false,
+            "id": 279,
+            "is_archived": false,
+            "name": "Building",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "249"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 29 Nov 2026 05:27:53 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
