@@ -14,9 +14,9 @@ defmodule Conductor.Features.Conductor17Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
 
-  # The pull request of conductor#17 (this card) when the refused merge was recorded: CI ran at commit A, then the
-  # Engineer pushed commit B.
-  @commit_a "a754142665e90f7dceabcf4e2cc4ebeb267040cf"
+  # Commit A of throwaway pull request 28 of conductor#19, from cassette-branch into cassette-master: the Engineer of
+  # conductor#19 pushed commit B after it, then recorded the merge at A with the reviewer's token.
+  @commit_a "38a5192f982212e484690d5bd62198d082f2393a"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -71,7 +71,7 @@ defmodule Conductor.Features.Conductor17Test do
   # Scenario: Conductor merges at the commit that CI checked
 
   defgiven ~r/^a Card whose pull request passed CI at commit A\z/, _, _ do
-    {:ok, %{card: "conductor#17", head: @commit_a, cassette: "gitea_merge_refused"}}
+    {:ok, %{card: "conductor#19", head: @commit_a, cassette: "gitea_merge_refused_head"}}
   end
 
   defwhen ~r/^the Engineer pushes commit B, and then the MergePullRequest Command runs for commit A\z/,

@@ -64,18 +64,38 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert Enum.all?(requests("gitea_merge_no_open_pull"), &(elem(&1, 0) == "GET"))
   end
 
-  test "the merge names the commit that CI checked, and Gitea's refusal is an error that names it" do
-    [{"POST", _uri, body}] =
-      Enum.filter(requests("gitea_merge_refused"), &(elem(&1, 0) == "POST"))
+  # dendral/conductor#19: both merges were recorded with the reviewer's token on throwaway pull request 28, from
+  # cassette-branch into cassette-master: first at the older commit A, then at the newest commit B.
 
-    head = body["head_commit_id"]
-
-    with_cassette("gitea_merge_refused", fn plug ->
-      assert {:error, {:not_merged, ^head, "Gitea answered 405: " <> _why}} =
-               Gitea.merge("conductor#17", head, plug: plug)
+  test "the merge at the newest commit merges the pull request" do
+    with_cassette("gitea_merge_ok", fn plug ->
+      assert Gitea.merge("conductor#19", "5205e8906b63c4551aeb9e66f3b859d61f3328dc", plug: plug) ==
+               :ok
     end)
 
-    assert body == %{"Do" => "merge", "head_commit_id" => head}
+    assert [{"POST", uri, body}] =
+             Enum.filter(requests("gitea_merge_ok"), &(elem(&1, 0) == "POST"))
+
+    assert uri =~ ~r{/repos/dendral/conductor/pulls/28/merge\z}
+
+    assert body == %{
+             "Do" => "merge",
+             "head_commit_id" => "5205e8906b63c4551aeb9e66f3b859d61f3328dc"
+           }
+  end
+
+  test "Gitea refuses the merge at an older commit for the head check, and the error names the commit" do
+    head = "38a5192f982212e484690d5bd62198d082f2393a"
+
+    with_cassette("gitea_merge_refused_head", fn plug ->
+      assert {:error, {:not_merged, ^head, "Gitea answered 409: " <> why}} =
+               Gitea.merge("conductor#19", head, plug: plug)
+
+      assert why =~ "head out of date"
+    end)
+
+    assert [{"POST", _uri, %{"head_commit_id" => ^head}}] =
+             Enum.filter(requests("gitea_merge_refused_head"), &(elem(&1, 0) == "POST"))
   end
 
   # dendral/conductor#20: the board reconcile lists the Cards of a column, labels a Card and moves it. The label and
