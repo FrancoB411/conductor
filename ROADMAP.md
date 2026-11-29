@@ -6,7 +6,7 @@ A Card's pull request deletes its own step from this file. Built steps live in t
 
 Each step depends on the one before it: it builds on it, not because they conflict.
 
-Links: the [design guides](guides/architecture/) say what Conductor becomes, and the [decision log](docs/decisions/) says why each step changed.
+[AGENTS.md, "Where each thing lives"](AGENTS.md#where-each-thing-lives) tells you where the Cards, the guides and the decision log are.
 When a decision changes a step or adds one, update this file in the same pull request.
 
 ## The order rule
