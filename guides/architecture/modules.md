@@ -17,7 +17,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a Query, and a webhook that an outside system pushes in.
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments. A Card's pull request is the one whose body's first line is `Closes <repo>#<n>`.
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments. A Card's pull request is the one that names the Card in its first line.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
@@ -85,7 +85,7 @@ Processes that run `Conductor.Core` and manage system state:
 4. **Storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 5. **Deploy (`runtime/deploy/`):** Manages `Blue` and `Green` copies, the single-writer lock, the smoke test, and version switching ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy acts on the newest master commit, a Fact that the GitHost Sensor reads.
 6. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
-7. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). The app's Poller runs the board reconcile (`Board.read_all/0`) every 10 seconds, and once at the start of Conductor. The reconcile reads the Cards of the Build and Review columns and their pull requests. Only production enables it (`BOARD_POLLER_ENABLED=true`).
+7. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). The Conductor uses it to read the Board: once when the Conductor starts, and then at an interval. Only the production copy of the Conductor reads the Board, so no other copy acts on a Card.
 
 ---
 
@@ -93,9 +93,9 @@ Processes that run `Conductor.Core` and manage system state:
 
 The only modules that communicate with external tools. Sensors read through Adapters, and Commands act through Adapters ([Boundary](boundary.md#the-rules) rules 4 and 5). Each Adapter owns its tool-specific files under `priv/adapters/<adapter>/`, and no other module reads them. Adapters never call each other.
 
-1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here. `git_host/gitea.ex` is the Gitea module. Its merge names the commit that CI checked (`head_commit_id`), so Gitea refuses the merge when the pull request has a newer commit.
-2. **Engineer (`adapters/engineer.ex`, `adapters/engineer/`):** Starts the Engineer of a Card. One module per AI Coding Tool implements the behaviour (`running?/1`, `start/1`), and the config names the module only (`config :conductor, :engineer`). Each module builds every command it runs in Elixir: no shell script, and no command string in config or in the environment. The StartEngineer Command acts through it, and names no tool.
-   - **ClaudeCode (`engineer/claude_code.ex`, files in `priv/adapters/claude_code/`):** Clones the Card's repo into `<folder>/<repo>-<n>` and starts `claude` there in the `tmux` session `card-<repo>-<n>`. Later Cards add its hook files, model CLI commands and login renewal.
+1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here; Gitea is the first. A merge names the commit that CI checked, so the Git host refuses the merge when the pull request has a newer commit.
+2. **Engineer (`adapters/engineer/`):** Starts the Engineer of a Card. Each AI Coding Tool is one module here, and the config names the one in use. Each module builds its commands in its own code, so no shell script or command string lives outside the repo. The Commands name no tool, so a new tool needs only a new module.
+   - **ClaudeCode (`engineer/claude_code.ex`, files in `priv/adapters/claude_code/`):** Starts Claude Code in the Card's own clone. Later Cards add its hook files, model CLI commands and login renewal.
 3. **Shell (`adapters/shell/`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
 5. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
