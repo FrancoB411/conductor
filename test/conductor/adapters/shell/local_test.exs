@@ -4,7 +4,7 @@ defmodule Conductor.Adapters.Shell.LocalTest do
   repo in a temporary folder. CI has no `tmux`, so a stand-in script (test/fixtures/shell/tmux) records each call.
   """
 
-  # Not async: the test names the stand-in tmux in the app's config and in the environment.
+  # Not async: the test puts the stand-in tmux first on the PATH of the whole VM.
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Shell.Local
@@ -12,13 +12,13 @@ defmodule Conductor.Adapters.Shell.LocalTest do
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp} do
-    config = Application.get_env(:conductor, Local, [])
-    Application.put_env(:conductor, Local, tmux: Path.expand("test/fixtures/shell/tmux"))
+    path = System.get_env("PATH")
+    System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
     System.put_env("FAKE_TMUX_LOG", Path.join(tmp, "tmux.log"))
     System.put_env("FAKE_TMUX_SESSIONS", Path.join(tmp, "sessions"))
 
     on_exit(fn ->
-      Application.put_env(:conductor, Local, config)
+      System.put_env("PATH", path)
       System.delete_env("FAKE_TMUX_LOG")
       System.delete_env("FAKE_TMUX_SESSIONS")
     end)
@@ -56,7 +56,7 @@ defmodule Conductor.Adapters.Shell.LocalTest do
     assert File.read!(Path.join(tmp, "tmux.log")) =~
              "new-session -d -s card-conductor-7 -c #{tmp} engineer --go"
 
-    assert {:error, {_tmux, 1, "duplicate session: card-conductor-7"}} =
+    assert {:error, {"tmux", 1, "duplicate session: card-conductor-7"}} =
              Local.start_session("card-conductor-7", tmp, "engineer --go")
   end
 
