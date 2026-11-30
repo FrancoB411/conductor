@@ -1,7 +1,8 @@
-defmodule Conductor.ClaudeCodeEngineer do
+defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   @moduledoc """
-  Runs the real Claude Code Engineer (lib/conductor/adapters/engineer/claude_code.ex) in a temporary folder, for the
-  feature tests of conductor#27 and conductor#44.
+  The test setup of the Claude Code Engineer Adapter (lib/conductor/adapters/engineer/claude_code.ex): it runs the
+  real adapter in a temporary folder, for the feature tests of conductor#27 and conductor#44. The Owner's board
+  actions are in test/support/board_actions.ex.
 
   The clone runs the real `git` on a repo in the temporary folder. CI has no `tmux` and no `claude`, so two stand-in
   scripts take their place (test/fixtures/shell): the tmux records each call, runs the claude in the clone and keeps
@@ -10,17 +11,17 @@ defmodule Conductor.ClaudeCodeEngineer do
   of the whole VM.
   """
 
-  # Its own top-level boundary: only the feature tests call it.
+  # Its own top-level boundary, outside the boundary of the Adapters: it is test-only, and only the feature tests
+  # call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.FakeGitHost, Conductor.Inputs],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.FakeGitHost],
     exports: []
 
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   alias Conductor.Adapters.Engineer.ClaudeCode
   alias Conductor.FakeGitHost
-  alias Conductor.Inputs.Sensors.Board
 
   @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_CLAUDE_SETTINGS)
 
@@ -74,14 +75,5 @@ defmodule Conductor.ClaudeCodeEngineer do
       System.put_env("PATH", path)
       Enum.each(@envs, &System.delete_env/1)
     end)
-  end
-
-  @doc "Moves `card` into Build on the test GitHost, runs the board reconcile, and runs each Command it picks."
-  def drag_into_build(card) do
-    FakeGitHost.move(card, "Build")
-    :ok = Board.read_all()
-    # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
-    Oban.drain_queue(queue: :default)
-    :ok
   end
 end

@@ -1,5 +1,5 @@
 #!/usr/bin/env elixir
-# A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_engineer.ex). Like Claude Code,
+# A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_test_setup.ex). Like Claude Code,
 # it shows the trust dialog when the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json) trusts
 # neither its folder nor a parent of it, and the read-outside dialog until the file marks it seen. Else it shows its
 # first prompt at work: the last argument, after the flags --name and --remote-control.

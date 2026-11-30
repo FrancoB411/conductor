@@ -1,16 +1,16 @@
 defmodule Conductor.Features.Conductor27Test do
   # dendral/conductor#27: a new Engineer starts its work with no Claude Code dialog on its screen.
   # Each step runs the board reconcile on the test GitHost (test/support/fake_git_host.ex) with the real Claude Code
-  # Engineer and its stand-ins (test/support/claude_code_engineer.ex).
+  # Engineer and its stand-ins (test/support/claude_code_test_setup.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
   # and the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-27.feature"
 
-  import Conductor.ClaudeCodeEngineer, only: [drag_into_build: 1]
+  import Conductor.BoardActions, only: [drag_into_build: 1]
 
   alias Conductor.Adapters.Engineer
-  alias Conductor.ClaudeCodeEngineer
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.FakeGitHost
 
   @moduletag :tmp_dir
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor27Test do
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
-    {:ok, ClaudeCodeEngineer.setup(tmp)}
+    {:ok, TestSetup.setup(tmp)}
   end
 
   # Scenario: A new Engineer starts with no trust dialog

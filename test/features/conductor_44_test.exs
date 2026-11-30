@@ -1,14 +1,16 @@
 defmodule Conductor.Features.Conductor44Test do
   # dendral/conductor#44: each Engineer shows in the Owner's sidebar, because Conductor starts it with Remote Control.
-  # Each step runs the real Claude Code Engineer and its stand-ins (test/support/claude_code_engineer.ex). The stand-in
+  # Each step runs the real Claude Code Engineer and its stand-ins (test/support/claude_code_test_setup.ex). The stand-in
   # tmux records each call, so a Then reads the claude command from its log.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
   # and the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-44.feature"
 
+  import Conductor.BoardActions, only: [drag_into_build: 1]
+
   alias Conductor.Adapters.Engineer
-  alias Conductor.ClaudeCodeEngineer
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.FakeGitHost
 
   @moduletag :tmp_dir
@@ -16,7 +18,7 @@ defmodule Conductor.Features.Conductor44Test do
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
-    {:ok, ClaudeCodeEngineer.setup(tmp)}
+    {:ok, TestSetup.setup(tmp)}
   end
 
   # Scenario: A new Engineer starts with Remote Control
@@ -28,7 +30,7 @@ defmodule Conductor.Features.Conductor44Test do
   end
 
   defwhen ~r/^the Owner drags the Card into Build\z/, _, %{card: card} do
-    ClaudeCodeEngineer.drag_into_build(card)
+    drag_into_build(card)
   end
 
   defthen ~r/^Conductor starts claude with the name card-<repo>-<n> and Remote Control named card-<repo>-<n>\z/,
