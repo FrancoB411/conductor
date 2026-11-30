@@ -24,8 +24,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   the Poller only calls Gitea. The move uses the start command of conductor#31, `make start` ([ADR 0009](docs/decisions/0009-start-command.md)). The harness moves with Conductor, so both run on one machine.
   The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
   replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
-- **Storage:** the StateKeeper saves its Facts (ADR 0003, shortcut), so a restart of Conductor forgets no walk.
-  It comes before Deploy: it gives most of what Blue and Green give, at a smaller cost. No Card yet.
 - **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
   goes live with no gap and no restart by hand, as the harness does today. No Card yet.
 - **Every prompt in one folder:** each prompt that Conductor sends is one file in `priv/prompts/` (ADR 0008), so the Owner edits it in one place
@@ -33,7 +31,7 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   which changes the first prompt.
 - **The step back:** when CI fails on a second commit of a Card's pull request, Conductor clears the Engineer's session and gives it
   its first prompt again, so it reads AGENTS.md and the Card with a fresh mind ([conductor#33](http://127.0.0.1:3000/dendral/conductor/issues/33), open).
-  It comes after Storage, so a restart does not forget the count of failed commits.
+  The StateKeeper saves the Facts of each open Card (conductor#37), so the count of failed commits is a Fact, and a restart does not forget it.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.

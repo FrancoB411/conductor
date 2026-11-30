@@ -1,0 +1,39 @@
+defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
+  @moduledoc """
+  Only the StateKeeper calls `Repo` and reads or writes the `card_states` table (guides/architecture/boundary.md,
+  rule 11). The `boundary` compiler keeps every module outside Runtime from `Repo`; this test keeps the other modules
+  of Runtime from it, and names each file that breaks the rule.
+  """
+
+  use ExUnit.Case, async: true
+
+  # The StateKeeper, the schema of its table, and the Repo itself. The application starts the Repo, and names it
+  # only as a child; Oban reads it from config, not from a file of lib/.
+  @allowed [
+    "lib/conductor/runtime/state_keeper.ex",
+    "lib/conductor/runtime/storage/card_state.ex",
+    "lib/conductor/runtime/storage/repo.ex",
+    "lib/conductor/application.ex"
+  ]
+
+  @doc "True when `source` calls `Repo`, or names the `card_states` table or its schema."
+  def stores?(source), do: source =~ ~r/\bRepo\.\w|\bCardState\b|card_states/
+
+  test "no module but the StateKeeper calls Repo or names the card_states table" do
+    breaks =
+      for file <- Path.wildcard("lib/**/*.{ex,exs}"),
+          file not in @allowed,
+          stores?(File.read!(file)),
+          do: file
+
+    assert breaks == [],
+           "Only the StateKeeper may store, and these files do:\n" <> Enum.join(breaks, "\n")
+  end
+
+  test "stores?/1 finds a call of Repo and a use of the table" do
+    assert stores?("Repo.all(Foo)")
+    assert stores?("alias Conductor.Runtime.Storage.CardState")
+    assert stores?(~s|from(s in "card_states")|)
+    refute stores?("alias Conductor.Runtime.StateKeeper")
+  end
+end
