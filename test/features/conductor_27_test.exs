@@ -1,71 +1,24 @@
 defmodule Conductor.Features.Conductor27Test do
   # dendral/conductor#27: a new Engineer starts its work with no Claude Code dialog on its screen.
   # Each step runs the board reconcile on the test GitHost (test/support/fake_git_host.ex) with the real Claude Code
-  # Engineer. The clone runs the real `git` on a repo in a temporary folder. CI has no `tmux` and no `claude`, so two
-  # stand-in scripts take their place (test/fixtures/shell): the tmux runs the claude in the clone and keeps what it
-  # shows, and the claude shows the dialogs of Claude Code when the settings file has not accepted them.
+  # Engineer and its stand-ins (test/support/claude_code_engineer.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
   # and the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-27.feature"
 
+  import Conductor.ClaudeCodeEngineer, only: [drag_into_build: 1]
+
   alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.ClaudeCodeEngineer
   alias Conductor.FakeGitHost
-  alias Conductor.Inputs.Sensors.Board
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeGitHost)
-
-    engineer = Application.fetch_env!(:conductor, :engineer)
-    config = Application.fetch_env!(:conductor, ClaudeCode)
-    path = System.get_env("PATH")
-    origin = Path.join(tmp, "origin")
-    folder = Path.join(tmp, "engineers")
-    settings = Path.join(tmp, "claude.json")
-    screens = Path.join(tmp, "screens")
-    File.mkdir_p!(screens)
-    {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(origin, "conductor.git")])
-
-    Application.put_env(:conductor, :engineer, ClaudeCode)
-
-    Application.put_env(:conductor, ClaudeCode,
-      folder: folder,
-      repo_base: origin,
-      claude_settings: settings
-    )
-
-    System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
-    System.put_env("FAKE_TMUX_LOG", Path.join(tmp, "tmux.log"))
-    System.put_env("FAKE_TMUX_SESSIONS", Path.join(tmp, "sessions"))
-    System.put_env("FAKE_TMUX_SCREENS", screens)
-    System.put_env("FAKE_CLAUDE_SETTINGS", settings)
-
-    on_exit(fn ->
-      Application.put_env(:conductor, :engineer, engineer)
-      Application.put_env(:conductor, ClaudeCode, config)
-      System.put_env("PATH", path)
-
-      Enum.each(
-        ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_CLAUDE_SETTINGS),
-        &System.delete_env/1
-      )
-    end)
-
-    # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
-    number = System.unique_integer([:positive])
-    FakeGitHost.add_card("conductor##{number}")
-
-    {:ok,
-     %{
-       card: "conductor##{number}",
-       folder: folder,
-       settings: settings,
-       screen: Path.join(screens, "card-conductor-#{number}")
-     }}
+    {:ok, ClaudeCodeEngineer.setup(tmp)}
   end
 
   # Scenario: A new Engineer starts with no trust dialog
@@ -159,14 +112,6 @@ defmodule Conductor.Features.Conductor27Test do
       |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)
 
     assert Jason.decode!(File.read!(settings)) == expected
-  end
-
-  defp drag_into_build(card) do
-    FakeGitHost.move(card, "Build")
-    :ok = Board.read_all()
-    # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
-    Oban.drain_queue(queue: :default)
-    :ok
   end
 
   # The fake tmux runs the fake claude to its end before new-session returns, so the screen is final at once; the

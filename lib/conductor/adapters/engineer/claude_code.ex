@@ -6,6 +6,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `tmux` session, `card-<repo>-<n>`, that runs `claude` in the clone with the Card as its first prompt. The session is
   the guard: `running?/1` asks `tmux` for it, and a session outlives a Conductor restart.
 
+  `claude` starts with Remote Control, and its session and its Remote Control both have the name of the `tmux` session,
+  so the Owner sees each Engineer in the sidebar of the Claude desktop app (docs/decisions/0013-engineer-remote-control.md).
+
   `commands/1` builds every command as a program and its argument list, with no shell, so no part of a Card's name
   runs as a command. `git` makes the parent folders of the clone, and a folder that holds a clone already stays as it
   is, so an Engineer's work in it is never lost.
@@ -55,8 +58,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     dir = Path.join(setting(:folder), "#{repo}-#{number}")
     clone = {:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}
 
+    name = session(card)
+
     session =
-      {:tmux, ["new-session", "-d", "-s", session(card), "-c", dir, "claude", prompt(card)]}
+      {:tmux,
+       ["new-session", "-d", "-s", name, "-c", dir] ++
+         ["claude", "--name", name, "--remote-control", name, prompt(card)]}
 
     if File.dir?(Path.join(dir, ".git")), do: [session], else: [clone, session]
   end

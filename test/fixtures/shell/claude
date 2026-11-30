@@ -1,8 +1,8 @@
 #!/usr/bin/env elixir
-# A stand-in for claude in the tests of the Claude Code Engineer (test/features/conductor_27_test.exs). Like Claude Code,
+# A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_engineer.ex). Like Claude Code,
 # it shows the trust dialog when the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json) trusts
 # neither its folder nor a parent of it, and the read-outside dialog until the file marks it seen. Else it shows its
-# first prompt at work.
+# first prompt at work: the last argument, after the flags --name and --remote-control.
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)
@@ -17,5 +17,5 @@ dirs = for n <- 1..length(parts), do: Path.join(Enum.take(parts, n))
 cond do
   not Enum.any?(dirs, trusted?) -> IO.puts("Do you trust the files in this folder? #{cwd}")
   settings["hasSeenAutoModeOutsideReadPrompt"] != true -> IO.puts("Allow this read outside the working directories?")
-  true -> IO.puts("Working on: #{List.first(System.argv())}")
+  true -> IO.puts("Working on: #{List.last(System.argv())}")
 end
