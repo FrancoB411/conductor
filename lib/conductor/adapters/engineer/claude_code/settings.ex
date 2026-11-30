@@ -19,6 +19,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
+  # The path comes from the app's config, never from a Card or a user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_settings(path) do
     with {:ok, text} <- File.read(path),
          {:ok, settings} <- Jason.decode(text),
@@ -47,6 +49,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   defp accepted(_settings, _folder, path), do: settings_error(path, :not_a_settings_object)
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_settings(path, settings, mode) do
     temporary = path <> ".conductor"
 

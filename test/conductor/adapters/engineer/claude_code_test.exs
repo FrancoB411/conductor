@@ -162,4 +162,17 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       refute File.exists?(Path.join([tmp, "engineers", "conductor-7"]))
     end
   end
+
+  test "a settings file that cannot be written starts no session, and the error names the file",
+       %{
+         settings: settings,
+         tmp_dir: tmp
+       } do
+    # A folder at the path of the temporary file stops the write, even for root.
+    File.mkdir_p!(settings <> ".conductor")
+
+    assert {:error, {:claude_settings, ^settings, :eisdir}} = ClaudeCode.start("conductor#7")
+    refute File.exists?(settings)
+    refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
 end
