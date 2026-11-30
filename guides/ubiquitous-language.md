@@ -56,6 +56,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
 - **RootSecretKeeper** (Actor): Keeps the root secret in its file when no `SECRET_KEY_BASE` is set, so every token stays valid after a restart.
 - **TechLeadTokenWriter** (Actor): Writes a new TechLead token into the TechLead's home at start and once a day.
+- **Engineer folder** (Thing): The folder that holds the clone of each Card. Claude Code trusts it, so it trusts every clone under it.
 - **EngineerUser** (Thing): The Linux user of an Engineer, and the list of those users. Every module that needs it reads it here.
 - **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)).
 - **EngineerState** (Actor): The push Sensor that receives the webhooks of the AI Coding Tool, only through the API.

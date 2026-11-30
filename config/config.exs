@@ -36,10 +36,12 @@ config :conductor, :auto_merge, false
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
-# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git.
+# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git. claude_settings is the settings
+# file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
-  repo_base: "ssh://git@dendral-git/dendral"
+  repo_base: "ssh://git@dendral-git/dendral",
+  claude_settings: "~/.claude.json"
 
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
