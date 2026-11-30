@@ -1,4 +1,4 @@
-# 0010: The StateKeeper Saves the Facts of Each Open Card in SQLite
+# 0011: The StateKeeper Saves the Facts of Each Open Card in SQLite
 
 **Date:** Mon 2026-11-30
 

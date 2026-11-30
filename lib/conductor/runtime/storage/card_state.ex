@@ -1,6 +1,6 @@
 defmodule Conductor.Runtime.Storage.CardState do
   @moduledoc """
-  The saved Facts of one open Card, one row of the `card_states` table (docs/decisions/0010-facts-in-sqlite.md). The
+  The saved Facts of one open Card, one row of the `card_states` table (docs/decisions/0011-facts-in-sqlite.md). The
   StateKeeper writes the row when the Card's Facts change, deletes it when the Card reaches Done, and reads every row
   when it starts. Only the StateKeeper calls `Repo` for this table (guides/architecture/boundary.md, rule 11).
 

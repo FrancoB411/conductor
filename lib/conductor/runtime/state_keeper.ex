@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.StateKeeper do
   It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
-  publishes no Event for a Card whose Facts did not change (docs/decisions/0010-facts-in-sqlite.md).
+  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
   """
 
   use GenServer
