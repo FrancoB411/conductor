@@ -48,6 +48,13 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 - A green, revertible PR merges without waiting. An irreversible change waits for Franco.
 - Production data is read-only to every script and session. Only the running app writes there.
 
+## Start
+
+- `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
+  ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness.
+- Run it only on the machine that runs the Poller. Run `tmux ls` first: a second machine with the Poller on
+  starts a second Engineer on each Card.
+
 ## Secrets
 
 - Never print, log or commit a secret. Read it from the environment.

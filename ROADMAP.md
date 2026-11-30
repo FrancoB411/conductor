@@ -16,23 +16,12 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **The reconcile runs:** Conductor runs with `BOARD_POLLER_ENABLED=true`, `GITEA_URL`, `GITEA_TOKEN`, `GITEA_REVIEWER_TOKEN`,
-  and `tmux`, `git` and `claude` where it runs (ADR 0004 and ADR 0005, Consequences). Card 6a is built, but no copy of Conductor runs it yet,
-  so the next Card still needs a hand start. One copy only runs the reconcile at a time: the guard of ADR 0005 is a local `tmux` session.
-  No Card yet. Since Sun 2026-11-29 10:46 AM EST, the TechLead's own copy runs it on the laptop, with the Engineer folder set by hand
-  ([ADR 0007](docs/decisions/0007-temporary-tech-lead-copy-runs-the-poller.md), temporary).
-  The reviewer token: the harness already holds the reviewer's merge token as `harness_gitea_reviewer_token`, but Conductor reads only
-  `GITEA_REVIEWER_TOKEN`, so the Engineer of conductor#19 stopped until the TechLead gave it the token by hand (Sun 2026-11-29 11:19 AM EST).
-  This step makes `config/runtime.exs` read `harness_gitea_reviewer_token` when `GITEA_REVIEWER_TOKEN` is not set, so no Engineer waits on it.
-  The step's Card gives Conductor its own start command. The command starts or restarts Conductor alone, with no restart of the workspace.
-  The Engineers keep running, because each runs in its own `tmux` session. So the Owner keeps what the harness can do today:
-  swap the harness, swap the model and reset the connections, each with no restart of the workspace. No Card yet.
 - **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
   so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
   The starts of conductor#19 and conductor#31 each waited on that dialog until it was answered by hand, so every new Card costs a hand step until this ships.
 - **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
   the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
-  the Poller only calls Gitea. The move uses the start command of conductor#31. The harness moves with Conductor, so both run on one machine.
+  the Poller only calls Gitea. The move uses the start command of conductor#31, `make start` ([ADR 0009](docs/decisions/0009-start-command.md)). The harness moves with Conductor, so both run on one machine.
   The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
   replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
 - **Storage:** the StateKeeper saves its Facts (ADR 0003, shortcut), so a restart of Conductor forgets no walk.

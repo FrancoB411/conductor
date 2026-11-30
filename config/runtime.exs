@@ -25,10 +25,18 @@ config :conductor, ConductorWeb.Endpoint,
 
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
 # reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md).
+# With no GITEA_ token set, each token is the harness's, by the name of the harness's session file (conductor#31).
 config :conductor, Conductor.Adapters.GitHost.Gitea,
   url: System.get_env("GITEA_URL", "http://127.0.0.1:3000"),
-  read_token: System.get_env("GITEA_TOKEN"),
-  merge_token: System.get_env("GITEA_REVIEWER_TOKEN")
+  read_token: System.get_env("GITEA_TOKEN") || System.get_env("harness_gitea_tech_lead_token"),
+  merge_token:
+    System.get_env("GITEA_REVIEWER_TOKEN") || System.get_env("harness_gitea_reviewer_token")
+
+# The start command (scripts/start.sh) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
+# the folder of config/config.exs stays.
+if engineer_folder = System.get_env("ENGINEER_FOLDER") do
+  config :conductor, Conductor.Adapters.Engineer.ClaudeCode, folder: engineer_folder
+end
 
 # The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no
 # Board and start no Engineer (AGENTS.md, "Previews").

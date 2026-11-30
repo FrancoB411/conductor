@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for mix in the tests of scripts/start.sh: a real build of the run copy takes minutes. It writes the
+# folder and the arguments of each call to the file FAKE_MIX_LOG.
+echo "$PWD $*" >> "$FAKE_MIX_LOG"

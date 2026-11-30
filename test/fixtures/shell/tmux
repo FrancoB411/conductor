@@ -1,6 +1,7 @@
 #!/bin/sh
-# A stand-in for tmux in the tests of Conductor.Adapters.Shell.Local (CI has no tmux). It writes each call to the
-# file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name per line.
+# A stand-in for tmux in the tests of Conductor.Adapters.Shell.Local and of scripts/start.sh (CI has no tmux). It
+# writes each call to the file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name
+# per line.
 echo "$*" >> "$FAKE_TMUX_LOG"
 case "$1" in
   has-session)
@@ -8,4 +9,8 @@ case "$1" in
   new-session)
     if grep -qx "$4" "$FAKE_TMUX_SESSIONS" 2>/dev/null; then echo "duplicate session: $4"; exit 1; fi
     echo "$4" >> "$FAKE_TMUX_SESSIONS" ;;
+  kill-session)
+    grep -qx "${3#=}" "$FAKE_TMUX_SESSIONS" 2>/dev/null || { echo "can't find session: ${3#=}"; exit 1; }
+    grep -vx "${3#=}" "$FAKE_TMUX_SESSIONS" > "$FAKE_TMUX_SESSIONS.new"
+    mv "$FAKE_TMUX_SESSIONS.new" "$FAKE_TMUX_SESSIONS" ;;
 esac
