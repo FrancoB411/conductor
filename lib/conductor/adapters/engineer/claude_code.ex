@@ -10,11 +10,16 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   runs as a command. `git` makes the parent folders of the clone, and a folder that holds a clone already stays as it
   is, so an Engineer's work in it is never lost.
 
-  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder` and `repo_base`, with fixed defaults
-  in config/config.exs.
+  Before each start, `start/1` accepts Claude Code's one-time dialogs in its settings file
+  (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session.
+
+  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base` and `claude_settings`,
+  with fixed defaults in config/config.exs.
   """
 
   @behaviour Conductor.Adapters.Engineer
+
+  alias Conductor.Adapters.Engineer.ClaudeCode.Settings
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
   @type command :: {:git | :tmux, [String.t()]}
@@ -26,15 +31,21 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     do: match?({:ok, _out}, run({:tmux, ["has-session", "-t", "=" <> session(card)]}))
 
   @impl true
-  @doc "Runs the commands of `commands/1` in order, and stops at the first that fails."
+  @doc """
+  Accepts Claude Code's one-time dialogs, then runs the commands of `commands/1` in order, and stops at the first that
+  fails. A settings file that it cannot read or write starts no command.
+  """
   @spec start(String.t()) :: :ok | {:error, term()}
   def start(card) do
-    Enum.reduce_while(commands(card), :ok, fn command, :ok ->
-      case run(command) do
-        {:ok, _out} -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    with :ok <- Settings.accept_dialogs(Path.expand(setting(:claude_settings)), setting(:folder)),
+         do: Enum.reduce_while(commands(card), :ok, &run_next/2)
+  end
+
+  defp run_next(command, :ok) do
+    case run(command) do
+      {:ok, _out} -> {:cont, :ok}
+      error -> {:halt, error}
+    end
   end
 
   @doc "The commands that start the Engineer of `card`: the clone, unless the folder holds one, then the session."

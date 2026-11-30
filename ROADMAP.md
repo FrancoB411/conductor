@@ -16,9 +16,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **The Engineer starts with no dialog:** Conductor marks the Engineer folder as trusted in Claude Code's settings before each start,
-  so a new Engineer does not wait on the trust dialog ([conductor#27](http://127.0.0.1:3000/dendral/conductor/issues/27), open).
-  The starts of conductor#19 and conductor#31 each waited on that dialog until it was answered by hand, so every new Card costs a hand step until this ships.
 - **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
   the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
   the Poller only calls Gitea. The move uses the start command of conductor#31, `make start` ([ADR 0009](docs/decisions/0009-start-command.md)). The harness moves with Conductor, so both run on one machine.
