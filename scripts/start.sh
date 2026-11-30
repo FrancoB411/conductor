@@ -5,11 +5,12 @@
 #  2. It refuses, and names the variable, when no read token is set. It prints names only, never values.
 #  3. It updates the run copy, ~/conductor-run, a clean clone, to origin/master, builds it, and migrates its database,
 #     so the StateKeeper finds its card_states table (dendral/conductor#37). Conductor runs in dev, where the app
-#     itself runs no migration.
+#     itself runs no migration. The build, each tmux call and Conductor run in the Nix devShell of the run copy, so
+#     the run copy's flake.lock picks Elixir, Erlang and tmux, not the caller's PATH or clone (dendral/conductor#39).
 #  4. It stops the tmux session conductor only, never the tmux server, so each Engineer session (card-<repo>-<n>)
 #     and the harness keep running. It waits until the old Conductor exits, so two Pollers never run at once.
 #  5. It starts Conductor in a new tmux session conductor, with the Poller on.
-# A refusal, a failed build or a failed migration leaves the running Conductor as it is.
+# A refusal, a devShell that does not build, a failed build or a failed migration leaves the running Conductor as it is.
 # Env: CONDUCTOR_REPO (default ssh://git@dendral-git/dendral/conductor.git), PORT (default 4010),
 #      ENGINEER_FOLDER (default ~/conductor-engineers).
 set -euo pipefail
@@ -40,7 +41,20 @@ git -C "$run" remote set-url origin "$repo"
 git -C "$run" fetch --quiet origin master
 git -C "$run" checkout --quiet --force --detach origin/master
 git -C "$run" clean --quiet -fd
-(cd "$run" && mix deps.get && mix compile && mix ecto.migrate)
+
+# shortcut: PATH fallback with no Nix, removed when every machine that runs Conductor has Nix for every user.
+if command -v nix > /dev/null; then
+  dev=(nix --extra-experimental-features 'nix-command flakes' develop "$run" --command)
+  if ! "${dev[@]}" true; then
+    echo "start: the Nix devShell of $run (its flake.lock at origin/master) does not build. Conductor does not start." >&2
+    exit 1
+  fi
+else
+  echo "start: warning: nix is not on PATH, so Conductor builds and runs with the mix and tmux of PATH, not the tools that its Nix flake.lock pins." >&2
+  dev=()
+fi
+in_dev() { "${dev[@]}" "$@"; }
+(cd "$run" && in_dev bash -c 'mix deps.get && mix compile && mix ecto.migrate')
 
 # A new tmux session gets the env of the tmux server, not of this shell. So the session reads this file first, then
 # deletes it. Only the user reads it (umask 077).
@@ -51,9 +65,9 @@ done
 env_file=$run.env
 (umask 077 && declare -px "${names[@]}" > "$env_file")
 
-if tmux has-session -t =conductor 2>/dev/null; then
-  old=$(tmux list-panes -t =conductor -F '#{pane_pid}')
-  tmux kill-session -t =conductor
+if in_dev tmux has-session -t =conductor 2>/dev/null; then
+  old=$(in_dev tmux list-panes -t =conductor -F '#{pane_pid}')
+  in_dev tmux kill-session -t =conductor
   for pid in $old; do
     for _ in $(seq 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
     if kill -0 "$pid" 2>/dev/null; then
@@ -63,6 +77,7 @@ if tmux has-session -t =conductor 2>/dev/null; then
     fi
   done
 fi
-tmux new-session -d -s conductor -c "$run" bash -c '. "$0" && rm -f "$0" && exec iex -S mix phx.server' "$env_file"
+in_dev tmux new-session -d -s conductor -c "$run" bash -c '. "$0" && rm -f "$0" && exec "$@"' "$env_file" \
+  "${dev[@]}" iex -S mix phx.server
 echo "start: Conductor runs at $(git -C "$run" rev-parse --short HEAD) of master in the tmux session conductor, port $PORT."
 echo "start: to see it, run: tmux attach -t conductor"

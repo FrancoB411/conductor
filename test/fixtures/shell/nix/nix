@@ -1,0 +1,14 @@
+#!/bin/sh
+# A stand-in for nix in the tests of scripts/start.sh: a real devShell downloads Elixir and Erlang. It writes the
+# arguments of each call to the file FAKE_NIX_LOG. `nix ... develop <flake> --command <command>` runs the command with
+# the folders of FAKE_NIX_SHELL_PATH first on PATH: the tools of the devShell. With FAKE_NIX_FAIL set, it fails as a
+# devShell that does not build.
+echo "$*" >> "${FAKE_NIX_LOG:-/dev/null}"
+if [ -n "$FAKE_NIX_FAIL" ]; then
+  echo "error: builder for '/nix/store/00000000000000000000000000000000-nix-shell-env.drv' failed with exit code 1" >&2
+  exit 1
+fi
+while [ $# -gt 0 ] && [ "$1" != --command ]; do shift; done
+[ $# -gt 1 ] || { echo "nix stand-in: no --command" >&2; exit 1; }
+shift
+PATH=${FAKE_NIX_SHELL_PATH:+$FAKE_NIX_SHELL_PATH:}$PATH exec "$@"

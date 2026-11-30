@@ -52,8 +52,11 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 
 - `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
   ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness.
-- Run it only on the machine that runs the Poller. Run `tmux ls` first: a second machine with the Poller on
-  starts a second Engineer on each Card.
+- Run it only on the workstation, the machine that runs the Poller
+  ([ADR 0012](docs/decisions/0012-workstation-home-with-nix.md)). Run `tmux ls` first: a second machine with the
+  Poller on starts a second Engineer on each Card.
+- `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` picks Elixir,
+  Erlang and tmux. With no `nix` on `PATH`, it warns once and uses the `mix` and `tmux` of `PATH`.
 
 ## Secrets
 

@@ -16,11 +16,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **Conductor and the harness move to the workstation:** the Owner sets up Tailscale on the workstation and the laptop, so the Owner reaches
-  the workstation from any network, and the Engineers run their tests in parallel on the faster machine. Conductor itself needs no inbound access:
-  the Poller only calls Gitea. The move uses the start command of conductor#31, `make start` ([ADR 0009](docs/decisions/0009-start-command.md)). The harness moves with Conductor, so both run on one machine.
-  The TechLead stops the laptop copy when the workstation copy starts, so one copy only runs the reconcile. A new decision record
-  replaces ADR 0007 and names the workstation as the home of Conductor and the harness. No Card yet.
 - **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
   goes live with no gap and no restart by hand, as the harness does today. No Card yet.
 - **Every prompt in one folder:** each prompt that Conductor sends is one file in `priv/prompts/` (ADR 0008), so the Owner edits it in one place

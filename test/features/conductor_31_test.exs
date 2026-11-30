@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor31Test do
 
     assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
     assert new =~ "new-session -d -s conductor -c #{run} "
-    assert new =~ "exec iex -S mix phx.server"
+    assert new =~ "iex -S mix phx.server"
     assert StartCommand.lines(ctx.sessions) == ["conductor"]
 
     env = StartCommand.conductor_env(ctx)
