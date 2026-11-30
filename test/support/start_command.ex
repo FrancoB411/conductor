@@ -3,8 +3,9 @@ defmodule Conductor.StartCommand do
   Runs the start command (scripts/start.sh) in a temporary home, for the tests of conductor#31.
 
   The home holds its own session file and run copy, and the remote of master is a local bare repo with one commit.
-  The stand-in `tmux` (test/fixtures/shell/tmux) records each call, and the stand-in `mix`
-  (test/fixtures/shell/build/mix) records each build, so no real Conductor starts and no real session stops.
+  The stand-in `tmux` (test/fixtures/shell/tmux) records each call, the stand-in `mix`
+  (test/fixtures/shell/build/mix) records each build, and the stand-in `nix` (test/fixtures/shell/nix/nix) records
+  each devShell, so no real Conductor starts, no real session stops and no real devShell downloads its tools.
   """
 
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token
@@ -24,10 +25,12 @@ defmodule Conductor.StartCommand do
     %{
       home: Path.join(tmp, "home"),
       origin: origin,
+      work: work,
       master: String.trim(git!(["-C", work, "rev-parse", "HEAD"])),
       tmux_log: Path.join(tmp, "tmux.log"),
       sessions: Path.join(tmp, "sessions"),
-      mix_log: Path.join(tmp, "mix.log")
+      mix_log: Path.join(tmp, "mix.log"),
+      nix_log: Path.join(tmp, "nix.log")
     }
     |> tap(&File.mkdir_p!(&1.home))
   end
@@ -40,25 +43,51 @@ defmodule Conductor.StartCommand do
     File.chmod!(path, 0o600)
   end
 
-  @doc "Runs `make start` with the env vars of `env` and every GITEA_ and token name unset: `{output, exit code}`."
-  def run(ctx, env \\ []) do
-    fixtures = Path.expand("test/fixtures/shell")
-    unset = Enum.map(@names, &{&1, nil})
+  @doc """
+  Runs `make start` in the folder `dir` with the env vars of `env` and every GITEA_ and token name unset:
+  `{output, exit code}`. The stand-ins come first on PATH, the stand-in `nix` too, so no test runs a real devShell.
+  """
+  def run(ctx, env \\ [], dir \\ File.cwd!()) do
+    unset = Map.new(@names, &{&1, nil})
 
-    System.cmd("make", ["--no-print-directory", "start"],
+    defaults = %{
+      "HOME" => ctx.home,
+      "PATH" => Enum.join(stand_ins() ++ ["#{fixtures()}/nix", System.get_env("PATH")], ":"),
+      "CONDUCTOR_REPO" => ctx.origin,
+      "FAKE_TMUX_LOG" => ctx.tmux_log,
+      "FAKE_TMUX_SESSIONS" => ctx.sessions,
+      "FAKE_MIX_LOG" => ctx.mix_log,
+      "FAKE_NIX_LOG" => ctx.nix_log
+    }
+
+    System.cmd("make", ["--no-print-directory", "-C", dir, "start"],
       stderr_to_stdout: true,
-      env:
-        unset ++
-          [
-            {"HOME", ctx.home},
-            {"PATH", "#{fixtures}:#{fixtures}/build:" <> System.get_env("PATH")},
-            {"CONDUCTOR_REPO", ctx.origin},
-            {"FAKE_TMUX_LOG", ctx.tmux_log},
-            {"FAKE_TMUX_SESSIONS", ctx.sessions},
-            {"FAKE_MIX_LOG", ctx.mix_log}
-          ] ++ env
+      env: unset |> Map.merge(defaults) |> Map.merge(Map.new(env)) |> Enum.to_list()
     )
   end
+
+  @doc "The folders of the stand-in `tmux` and `mix`."
+  def stand_ins, do: [fixtures(), "#{fixtures()}/build"]
+
+  @doc "The folder of the stand-in `nix`."
+  def stand_in_nix, do: "#{fixtures()}/nix"
+
+  @doc """
+  The PATH of a machine with the base tools of the start command and git only: a folder of links to them, next to the
+  home. It holds no Elixir, no tmux and no nix.
+  """
+  def machine_path(%{home: home}) do
+    bin = Path.join(Path.dirname(home), "bin")
+    File.mkdir_p!(bin)
+
+    for program <- ~w(bash env sh git mkdir seq sleep rm grep mv cat true),
+        not File.exists?(Path.join(bin, program)),
+        do: File.ln_s!(System.find_executable(program), Path.join(bin, program))
+
+    bin
+  end
+
+  defp fixtures, do: Path.expand("test/fixtures/shell")
 
   @doc "The run copy of the start command in `home`."
   def run_dir(%{home: home}), do: Path.join(home, "conductor-run")

@@ -18,3 +18,4 @@ npm-debug.log
 /assets/node_modules/
 *.db
 *.db-*
+.direnv/
