@@ -1,7 +1,7 @@
 defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   @moduledoc """
   Accepts Claude Code's two one-time dialogs in its settings file (`~/.claude.json`) before ClaudeCode starts an
-  Engineer, because nobody answers a dialog in an Engineer's session (docs/decisions/0009-engineer-folder-trust.md).
+  Engineer, because nobody answers a dialog in an Engineer's session (docs/decisions/0010-engineer-folder-trust.md).
 
   It trusts the Engineer folder (`projects.<folder>.hasTrustDialogAccepted`), which covers every clone under it, and
   marks the "read outside the working directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). The Engineers run
