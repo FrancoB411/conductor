@@ -3,11 +3,13 @@
 # start.sh - starts or restarts Conductor with one command, `make start` (dendral/conductor#31).
 #  1. It reads the harness's session file, ~/.config/dendral/session.env, when the file is there.
 #  2. It refuses, and names the variable, when no read token is set. It prints names only, never values.
-#  3. It updates the run copy, ~/conductor-run, a clean clone, to origin/master, and builds it.
+#  3. It updates the run copy, ~/conductor-run, a clean clone, to origin/master, builds it, and migrates its database,
+#     so the StateKeeper finds its card_states table (dendral/conductor#37). Conductor runs in dev, where the app
+#     itself runs no migration.
 #  4. It stops the tmux session conductor only, never the tmux server, so each Engineer session (card-<repo>-<n>)
 #     and the harness keep running. It waits until the old Conductor exits, so two Pollers never run at once.
 #  5. It starts Conductor in a new tmux session conductor, with the Poller on.
-# A refusal or a failed build leaves the running Conductor as it is.
+# A refusal, a failed build or a failed migration leaves the running Conductor as it is.
 # Env: CONDUCTOR_REPO (default ssh://git@dendral-git/dendral/conductor.git), PORT (default 4010),
 #      ENGINEER_FOLDER (default ~/conductor-engineers).
 set -euo pipefail
@@ -38,7 +40,7 @@ git -C "$run" remote set-url origin "$repo"
 git -C "$run" fetch --quiet origin master
 git -C "$run" checkout --quiet --force --detach origin/master
 git -C "$run" clean --quiet -fd
-(cd "$run" && mix deps.get && mix compile)
+(cd "$run" && mix deps.get && mix compile && mix ecto.migrate)
 
 # A new tmux session gets the env of the tmux server, not of this shell. So the session reads this file first, then
 # deletes it. Only the user reads it (umask 077).

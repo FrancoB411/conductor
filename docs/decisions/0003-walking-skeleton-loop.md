@@ -28,3 +28,4 @@ The guides named one part two ways: "Jobs" (`runtime/jobs/`) and ObanUniqueJob.
 
 - Every later card runs the Draft to Done scenario, so a card that breaks one part of the loop fails CI.
 - Two shortcuts stay, each tagged in the code: the fingerprint of the merge is the pull request's newest commit (the Fingerprinter card replaces it), and the StateKeeper keeps its Facts in memory (the Storage card saves them).
+- Closed: the StateKeeper saves its Facts since [0011](0011-facts-in-sqlite.md). The shortcut of the fingerprint stays.

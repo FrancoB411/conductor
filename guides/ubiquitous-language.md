@@ -81,6 +81,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Dropped** (Thing): A repeat Command that ObanUniqueJob did not run.
 - **Rules** (Thing): The Stages, Transitions and CheckSteps of a Card's lifecycle, which the Rules module loads ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
 - **Settings** (Thing): The runtime values of the Conductor, such as the values that the Owner saves on the Controls page ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
+- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input. Today it is the Card for the start of an Engineer, and the newest commit of the pull request for the other fixes.
 - **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a CheckStep evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Decision** (Thing): A CheckStep, or the pick of a Command with the Command's text.
 - **FactReader** (Actor): The one module through which a Decision written in Elixir reads the Facts of a Card. It gives each value, or `unknown` when no Sensor has reported the Fact, and it records each Fact name, value and version that the Decision read.
@@ -104,6 +105,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Irreversible** (Thing): The label on a Card whose change cannot be undone. The TechLead or the Owner sets it. The Owner approves the merge of such a Card ([Card Lifecycle](architecture/card-lifecycle.md#reviewtodone)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, with one Check each ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the CheckStep that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
 - **Epic** (Thing): A Card that the Conductor does not move through the Stages. It states its goal as a Feature ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
 - **Epic test** (Thing): The feature test of an Epic's Scenarios, in the Epic's repo (`features/epics/<repo>-epic-<n>-<name>.feature` and `test/features/epics/<repo>_epic_<n>_<name>_test.exs`). Each step calls a check that already exists. It is a Gap test until every Scenario passes.
 

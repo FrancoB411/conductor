@@ -44,7 +44,12 @@ defmodule Conductor.Features.Conductor31Test do
 
     assert {head, 0} = System.cmd("git", ["-C", run, "rev-parse", "HEAD"])
     assert String.trim(head) == ctx.master
-    assert StartCommand.lines(ctx.mix_log) == ["#{run} deps.get", "#{run} compile"]
+
+    assert StartCommand.lines(ctx.mix_log) == [
+             "#{run} deps.get",
+             "#{run} compile",
+             "#{run} ecto.migrate"
+           ]
 
     assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
     assert new =~ "new-session -d -s conductor -c #{run} "

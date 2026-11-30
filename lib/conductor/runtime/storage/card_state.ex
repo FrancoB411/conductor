@@ -1,0 +1,48 @@
+defmodule Conductor.Runtime.Storage.CardState do
+  @moduledoc """
+  The saved Facts of one open Card, one row of the `card_states` table (docs/decisions/0011-facts-in-sqlite.md). The
+  StateKeeper writes the row when the Card's Facts change, deletes it when the Card reaches Done, and reads every row
+  when it starts. Only the StateKeeper calls `Repo` for this table (guides/architecture/boundary.md, rule 11).
+
+  The row holds the Facts only, never the walk: the StateKeeper computes the walk from the Facts again.
+  """
+
+  use Ecto.Schema
+
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
+
+  @type t :: %__MODULE__{card: String.t(), facts: map()}
+
+  @primary_key {:card, :string, autogenerate: false}
+  schema "card_states" do
+    field :facts, :map
+    timestamps(type: :utc_datetime, inserted_at: false)
+  end
+
+  @doc "The row that saves `facts` of `card`."
+  @spec new(String.t(), Lifecycle.facts()) :: t()
+  def new(card, facts), do: %__MODULE__{card: card, facts: Map.new(facts, &saved/1)}
+
+  @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
+  @spec facts(t()) :: Lifecycle.facts()
+  def facts(%__MODULE__{card: card, facts: saved}), do: Map.new(saved, &read(card, &1))
+
+  defp saved({:column, column}), do: {"column", column}
+
+  defp saved({:pull_request, %PullRequest{} = pull_request}),
+    do: {"pull_request", pull_request |> Map.from_struct() |> Map.delete(:card)}
+
+  defp read(_card, {"column", column}), do: {:column, column}
+
+  defp read(card, {"pull_request", saved}) do
+    {:pull_request,
+     %PullRequest{
+       card: card,
+       number: saved["number"],
+       head: saved["head"],
+       ci: saved["ci"],
+       merged: saved["merged"]
+     }}
+  end
+end

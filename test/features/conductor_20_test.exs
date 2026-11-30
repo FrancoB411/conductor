@@ -75,7 +75,7 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defwhen ~r/^Conductor restarts and reads the board again\z/, _, _ do
-    # The StateKeeper holds its Facts in memory, so after the restart the walk of every Card is new and publishes again.
+    # The StateKeeper reads its saved Facts back (conductor#37), so the restart publishes no Event for this Card.
     :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.Supervisor, StateKeeper)
     reconcile()
