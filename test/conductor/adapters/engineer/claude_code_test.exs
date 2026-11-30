@@ -52,7 +52,20 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     assert [
              {:git, ["clone", "--quiet", clone_url, ^dir]},
              {:tmux,
-              ["new-session", "-d", "-s", "card-conductor-7", "-c", ^dir, "claude", prompt]}
+              [
+                "new-session",
+                "-d",
+                "-s",
+                "card-conductor-7",
+                "-c",
+                ^dir,
+                "claude",
+                "--name",
+                "card-conductor-7",
+                "--remote-control",
+                "card-conductor-7",
+                prompt
+              ]}
            ] = ClaudeCode.commands("conductor#7")
 
     assert clone_url == "#{origin}/conductor.git"
@@ -75,7 +88,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     refute ClaudeCode.running?("conductor#77")
 
     log = File.read!(Path.join(tmp, "tmux.log"))
-    assert log =~ "new-session -d -s card-conductor-7 -c #{dir} claude"
+
+    assert log =~
+             "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
+               "--remote-control card-conductor-7 You are the Engineer of Card conductor#7."
+
     assert log =~ "has-session -t =card-conductor-77"
   end
 
