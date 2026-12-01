@@ -18,6 +18,9 @@ defmodule Conductor.Start do
   @source_env ["bash", "-c", ~S(. "$0" && rm -f "$0" && exec "$@")]
   @step_ms 500
 
+  # Each path comes from the env of `make start` on the workstation (HOME, ENGINEER_FOLDER), never from a Card or a
+  # user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   @doc "Starts or restarts Conductor in the `tmux` session `conductor`: `:ok`, or `{:error, reason}` after it says it."
   @spec run(keyword()) :: :ok | {:error, String.t()}
   def run(opts) do
@@ -57,10 +60,16 @@ defmodule Conductor.Start do
     })
   end
 
+  # The program and its arguments are fixed strings of this module (tmux, git), never text of a Card or a user, so
+  # Sobelow's command injection finding does not apply. The tests replace both real effects; the real start on the
+  # workstation is their smoke test.
+  # sobelow_skip ["CI.System"]
   defp defaults do
     %{
+      # coveralls-ignore-start
       cmd: &System.cmd(&1, &2, stderr_to_stdout: true),
       migrate: fn -> Mix.Task.run("ecto.migrate", []) end,
+      # coveralls-ignore-stop
       say: &IO.puts/1,
       wait_ms: 15_000,
       alive?: &File.exists?("/proc/#{&1}")
@@ -88,6 +97,8 @@ defmodule Conductor.Start do
     end
   end
 
+  # The path is the run copy's, from HOME, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
       ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED) ++

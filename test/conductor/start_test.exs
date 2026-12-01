@@ -154,6 +154,23 @@ defmodule Conductor.StartTest do
     end
   end
 
+  describe "the new session" do
+    test "exceptions: a tmux that does not start the session gives an error with its output, and no env file",
+         %{tmp_dir: tmp} do
+      cmd = fn
+        "tmux", ["has-session" | _] -> {"", 1}
+        "tmux", ["new-session" | _] -> {"no server\n", 1}
+        _, _ -> {"", 0}
+      end
+
+      assert {:error, "tmux did not start the session conductor: no server"} =
+               start(tmp, cmd: cmd)
+
+      assert "start: tmux did not start the session conductor: no server" in said()
+      refute File.exists?(tmp <> "/conductor-run.env")
+    end
+  end
+
   describe "the Mix task" do
     test "loads the config only, so it never starts Conductor and its Poller" do
       assert Mix.Task.requirements(Mix.Tasks.Conductor.Start) == ["app.config"]
