@@ -64,35 +64,68 @@ defmodule Conductor.Architecture.NoTestHelpersInLibTest do
              Enum.join(Enum.sort(fixed), "\n")
   end
 
-  # shortcut: this uses MixUnused.Exports, Filter, Analyze and the manifest of its compiler, which mix_unused does not
-  # document as public, so a new version of mix_unused (pinned "~> 0.4.1") can break this test; the upgrade path is a
-  # check of our own on the call data of the Elixir compiler tracer. The manifest keeps the calls of a module that
-  # was deleted until a clean build, so on a dirty build a deleted caller can hide one function.
+  # shortcut: this uses MixUnused.Filter, Analyze and the manifest of its compiler, which mix_unused does not document
+  # as public, so a new version of mix_unused (pinned "~> 0.4.1") can break this test; the upgrade path is a check of
+  # our own on the call data of the Elixir compiler tracer. The manifest keeps the calls of a module that was deleted
+  # until a clean build, so on a dirty build a deleted caller can hide one function.
   defp lib_hints do
     config = MixUnused.Config.build([], Keyword.get(Mix.Project.config(), :unused, []))
     [manifest] = Mix.Tasks.Compile.Unused.manifests()
     {_version, calls} = manifest |> File.read!() |> :erlang.binary_to_term()
 
-    lib_calls = Map.filter(calls, fn {caller, _calls} -> in_lib?(source(caller)) end)
+    lib =
+      for module <- Application.spec(:conductor, :modules), in_lib?(source(module)), do: module
 
     functions =
-      :conductor
-      |> MixUnused.Exports.application()
-      |> Map.filter(fn {_mfa, meta} -> in_lib?(meta.file) end)
+      lib
+      |> Enum.flat_map(&exports/1)
+      |> Map.new()
       |> MixUnused.Filter.reject_matching(config.ignore)
 
-    MixUnused.Analyze.analyze(config.checks, lib_calls, functions, config)
+    MixUnused.Analyze.analyze(config.checks, Map.take(calls, lib), functions, config)
+  end
+
+  # The public functions of `module`, with no callback of its behaviours, as MixUnused.Exports gives them. The test
+  # reads the .beam file of the build: `mix coveralls` in CI loads a cover copy, which has no file for :code.which/1.
+  defp exports(module) do
+    {:docs_v1, _anno, _language, _format, _module_doc, _meta, docs} =
+      Code.fetch_docs(to_string(beam(module)))
+
+    callbacks = callbacks(module)
+    file = source(module)
+
+    for {{:function, name, arity}, anno, [signature | _], _doc, meta} <- docs,
+        {name, arity} != {:__struct__, 1},
+        {name, arity} not in callbacks,
+        do: {{module, name, arity}, meta(signature, file, anno, meta)}
+  end
+
+  defp meta(signature, file, anno, doc_meta),
+    do: %MixUnused.Meta{
+      signature: signature,
+      file: file,
+      line: :erl_anno.line(anno),
+      doc_meta: doc_meta
+    }
+
+  defp callbacks(module) do
+    {:ok, {^module, [attributes: attributes]}} = :beam_lib.chunks(beam(module), [:attributes])
+
+    attributes
+    |> Keyword.get_values(:behaviour)
+    |> List.flatten()
+    |> Enum.flat_map(& &1.behaviour_info(:callbacks))
   end
 
   defp source(module) do
-    case Code.ensure_loaded(module) do
-      {:module, _module} ->
-        module.module_info(:compile) |> Keyword.get(:source, ~c"") |> to_string()
-
-      _not_loaded ->
-        ""
+    case :beam_lib.chunks(beam(module), [:compile_info]) do
+      {:ok, {^module, [compile_info: info]}} -> info |> Keyword.get(:source, ~c"") |> to_string()
+      _no_beam -> ""
     end
   end
+
+  defp beam(module),
+    do: String.to_charlist(Path.join(Mix.Project.compile_path(), "#{module}.beam"))
 
   defp in_lib?(file), do: String.starts_with?(Path.relative_to_cwd(file), "lib/")
 
