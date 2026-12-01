@@ -15,6 +15,8 @@ defmodule Conductor.Prompts do
 
   @slots ~w(card)a
   @slot ~r/\{\{(\w+)\}\}/
+  # A prompt name is lower-case words, split by `/`: it has no `..` and no leading `/`, so it stays in the folder.
+  @name ~r/\A[a-z0-9_]+(\/[a-z0-9_]+)*\z/
 
   @typedoc "The name of a slot that the module knows."
   @type slot :: :card
@@ -22,22 +24,21 @@ defmodule Conductor.Prompts do
   @doc """
   The text of the prompt `name` (its path in the folder, with no `.md`), with each slot filled from `values`.
 
-  Raises `ArgumentError` when the file holds a slot that `values` has no value for.
+  Raises `ArgumentError` when `name` is not a prompt name, such as `engineer/first`, or when the file holds a slot that
+  `values` has no value for.
   """
   @spec fill(String.t(), [{slot(), String.t()}], Path.t()) :: String.t()
   def fill(name, values, folder \\ folder()) do
-    path = Path.join(folder, name <> ".md")
-
-    path
-    |> File.read!()
+    folder
+    |> read!(name)
     |> String.trim()
-    |> then(&Regex.replace(@slot, &1, fn whole, slot -> value(values, slot, whole, path) end))
+    |> then(&Regex.replace(@slot, &1, fn whole, slot -> value(values, slot, whole, name) end))
   end
 
-  defp value(values, slot, whole, path) do
+  defp value(values, slot, whole, name) do
     case Enum.find(values, fn {key, _value} -> to_string(key) == slot end) do
       {_key, value} -> value
-      nil -> raise ArgumentError, "#{path}: no value for the slot #{whole}"
+      nil -> raise ArgumentError, "#{name}.md: no value for the slot #{whole}"
     end
   end
 
@@ -48,14 +49,28 @@ defmodule Conductor.Prompts do
 
     unknown =
       for path <- Path.wildcard(Path.join(folder, "**/*.md")),
-          [whole, slot] <- Regex.scan(@slot, File.read!(path)),
+          file = Path.relative_to(path, folder),
+          [whole, slot] <- Regex.scan(@slot, read!(folder, Path.rootname(file))),
           slot not in known,
           uniq: true,
-          do: "#{Path.relative_to(path, folder)}: #{whole}"
+          do: "#{file}: #{whole}"
 
     case unknown do
       [] -> :ok
       _ -> {:error, "prompt slots the prompt module does not know: #{Enum.join(unknown, ", ")}"}
+    end
+  end
+
+  # The only file read of the module. It builds the path from a prompt name only: lower-case words split by `/`, which
+  # `Path.safe_relative/2` keeps inside `folder`. Any other name, such as `../x` or `/etc/passwd`, raises. Sobelow flags
+  # each `File.read!` with a path that is not a fixed string, and cannot see this check, so the skip names this read only.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read!(folder, name) do
+    with true <- Regex.match?(@name, name),
+         {:ok, file} <- Path.safe_relative(name <> ".md", folder) do
+      File.read!(Path.join(folder, file))
+    else
+      _not_a_name -> raise ArgumentError, "#{inspect(name)} is not a prompt name"
     end
   end
 

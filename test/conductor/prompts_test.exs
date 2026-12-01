@@ -47,6 +47,24 @@ defmodule Conductor.PromptsTest do
       end
     end
 
+    test "refuses a name that leaves the prompt folder", %{tmp_dir: tmp} do
+      File.mkdir_p!(Path.join(tmp, "prompts"))
+      File.write!(Path.join(tmp, "secret.md"), "a file outside the prompt folder\n")
+
+      for name <- [
+            "../x",
+            "../secret",
+            "/etc/passwd",
+            "engineer/../../secret",
+            "Engineer First",
+            ""
+          ] do
+        assert_raise ArgumentError, ~r/not a prompt name/, fn ->
+          Prompts.fill(name, [], Path.join(tmp, "prompts"))
+        end
+      end
+    end
+
     test "the Engineer's first prompt names the Card" do
       assert Prompts.fill("engineer/first", card: "conductor#7") =~
                "You are the Engineer of Card conductor#7."
