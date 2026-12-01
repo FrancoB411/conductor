@@ -38,18 +38,11 @@ defmodule Conductor.Features.Conductor31Test do
 
   defthen ~r/^the tmux session conductor runs Conductor at the newest commit of master, with its Poller on\z/,
           _,
-          %{code: code, out: out} = ctx do
-    assert code == 0, out
-    run = StartCommand.run_dir(ctx)
+          ctx do
+    run = StartCommand.assert_built(ctx)
 
     assert {head, 0} = System.cmd("git", ["-C", run, "rev-parse", "HEAD"])
     assert String.trim(head) == ctx.master
-
-    assert StartCommand.lines(ctx.mix_log) == [
-             "#{run} deps.get",
-             "#{run} compile",
-             "#{run} ecto.migrate"
-           ]
 
     assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
     assert new =~ "new-session -d -s conductor -c #{run} "

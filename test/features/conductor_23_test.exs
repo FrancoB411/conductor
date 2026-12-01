@@ -4,8 +4,6 @@ defmodule Conductor.Features.Conductor23Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-23.feature"
 
-  import Credo.Test.Case, only: [to_source_file: 2, run_check: 3]
-
   alias Conductor.CodeSimple
   alias Credo.Check.Design.DuplicatedCode
   alias Credo.Check.Refactor.ModuleDependencies
@@ -20,18 +18,11 @@ defmodule Conductor.Features.Conductor23Test do
 
   # The credo step of mix precommit: an issue of a check in the enabled list fails `mix credo --strict`.
   defwhen ~r/^the Engineer runs mix precommit\z/, _, %{check: check, sources: sources} do
-    issues =
-      sources
-      |> Enum.map(fn {source, file} -> to_source_file(source, file) end)
-      |> run_check(check, CodeSimple.credo_params(check))
-
-    {:ok, %{issues: issues}}
+    {:ok, %{issues: CodeSimple.check_issues(check, sources)}}
   end
 
   defthen ~r/^the build fails and names both places\z/, _, %{issues: issues} do
-    assert [issue] = Enum.filter(issues, &(&1.filename == "lib/conductor/copy.ex"))
-    assert issue.message =~ "lib/conductor/original.ex:2"
-    assert issue.line_no == 2
+    CodeSimple.assert_names_both_places(issues)
   end
 
   # Scenario: A module with too many jobs fails the build
