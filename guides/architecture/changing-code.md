@@ -28,6 +28,8 @@ Credo's `ModuleDependencies` check counts the other modules that a module uses. 
 
 The `mix_unused` compiler finds a public function that no other code calls. It runs in `mix compile`. Code that nothing calls makes the design harder to read, because the reader spends time on it and thinks that it has a job. For each such function, the build shows a `hint:` line with the function, its file and its line. The Engineer deletes the function. When only its own module calls it, the Engineer makes it private. For now, the compiler shows hints only and never fails the build. It does not see the calls from HEEx templates, from the router or from a supervisor, so some hints are false. The `unused` list in `mix.exs` leaves out the names that Phoenix, Ecto and Swoosh make or call by name. A later Card makes the compiler fail the build, after the Owner and the TechLead read the hints that remain. This is the first of the two steps in [Choosing the Check Tool at the Boundary](#choosing-the-check-tool-at-the-boundary): a warning first, a failure later.
 
+For test helpers in `lib/`, read [engineering-guidelines.md](../../engineering-guidelines.md), section 1, and [ADR 0016](../../docs/decisions/0016-no-test-helpers-in-lib.md).
+
 ---
 
 ## When to Use Two Cards vs. One PR

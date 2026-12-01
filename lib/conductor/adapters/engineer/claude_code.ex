@@ -3,13 +3,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   The Engineer module of Claude Code (guides/architecture/modules.md, section 7; docs/decisions/0005-engineer-start.md).
 
   The Card `<repo>#<n>` gets one clone, `<folder>/<repo>-<n>`, cloned from `<repo_base>/<repo>.git`, and one detached
-  `tmux` session, `card-<repo>-<n>`, that runs `claude` in the clone with the Card as its first prompt. The session is
+  `tmux` session, `card-<repo>-<n>`, that runs `claude` in the clone with its first prompt, the text of
+  `priv/prompts/engineer/first.md` with the Card filled in (docs/decisions/0008-prompts-in-one-folder.md). The session is
   the guard: `running?/1` asks `tmux` for it, and a session outlives a Conductor restart.
 
   `claude` starts with Remote Control, and its session and its Remote Control both have the name of the `tmux` session,
   so the Owner sees each Engineer in the sidebar of the Claude desktop app (docs/decisions/0013-engineer-remote-control.md).
 
-  `commands/1` builds every command as a program and its argument list, with no shell, so no part of a Card's name
+  The module builds every command as a program and its argument list, with no shell, so no part of a Card's name
   runs as a command. `git` makes the parent folders of the clone, and a folder that holds a clone already stays as it
   is, so an Engineer's work in it is never lost.
 
@@ -24,6 +25,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
+  alias Conductor.Prompts
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
   @type command :: {:git | :tmux, [String.t()]}
@@ -36,8 +38,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   @impl true
   @doc """
-  Accepts Claude Code's one-time dialogs, then runs the commands of `commands/1` in order, and stops at the first that
-  fails. A settings file that it cannot read or write starts no command.
+  Accepts Claude Code's one-time dialogs, then runs the commands that start the Engineer of `card` in order, and stops
+  at the first that fails: the clone, unless the folder holds one, then the session. A settings file that it cannot read
+  or write starts no command.
   """
   @spec start(String.t()) :: :ok | {:error, term()}
   def start(card) do
@@ -53,9 +56,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     end
   end
 
-  @doc "The commands that start the Engineer of `card`: the clone, unless the folder holds one, then the session."
+  # Only start/1 calls it. The tests read the commands from the log of the stand-in tmux and from the clone
+  # (docs/decisions/0016-no-test-helpers-in-lib.md).
   @spec commands(String.t()) :: [command()]
-  def commands(card) do
+  defp commands(card) do
     {repo, _number} = parse(card)
     dir = dir(card)
     clone = {:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}
@@ -76,10 +80,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     Path.join(setting(:folder), "#{repo}-#{number}")
   end
 
-  defp prompt(card),
-    do:
-      "You are the Engineer of Card #{card}. Read the Card in full, read AGENTS.md, and build the Card " <>
-        "test first. Open its pull request when the work is done."
+  defp prompt(card), do: Prompts.fill("engineer/first", card: card)
 
   defp session(card) do
     {repo, number} = parse(card)

@@ -45,31 +45,23 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
      }}
   end
 
-  test "the commands clone the Card's repo, then start claude in a session named for the Card", %{
+  test "the start clones the Card's repo, then starts claude in a session named for the Card", %{
     dir: dir,
-    origin: origin
+    origin: origin,
+    tmp_dir: tmp
   } do
-    assert [
-             {:git, ["clone", "--quiet", clone_url, ^dir]},
-             {:tmux,
-              [
-                "new-session",
-                "-d",
-                "-s",
-                "card-conductor-7",
-                "-c",
-                ^dir,
-                "claude",
-                "--name",
-                "card-conductor-7",
-                "--remote-control",
-                "card-conductor-7",
-                prompt
-              ]}
-           ] = ClaudeCode.commands("conductor#7")
+    assert ClaudeCode.start("conductor#7") == :ok
 
-    assert clone_url == "#{origin}/conductor.git"
-    assert prompt =~ "conductor#7"
+    assert {"#{origin}/conductor.git\n", 0} ==
+             System.cmd("git", ["-C", dir, "remote", "get-url", "origin"])
+
+    assert [session] = String.split(File.read!(Path.join(tmp, "tmux.log")), "\n", trim: true)
+
+    assert session =~
+             "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
+               "--remote-control card-conductor-7 "
+
+    assert session =~ "conductor#7."
   end
 
   test "the default clone folder and repo come from config/config.exs, with no environment value" do
@@ -96,13 +88,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     assert log =~ "has-session -t =card-conductor-77"
   end
 
-  test "a folder that holds a clone stays as it is: the commands only start the session", %{
-    dir: dir
+  test "a folder that holds a clone stays as it is: the start only starts the session", %{
+    dir: dir,
+    tmp_dir: tmp
   } do
     assert ClaudeCode.start("conductor#7") == :ok
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
+    # The session ends, so the stand-in tmux starts it again.
+    File.write!(Path.join(tmp, "sessions"), "")
+    File.rm!(Path.join(tmp, "tmux.log"))
 
-    assert [{:tmux, ["new-session" | _args]}] = ClaudeCode.commands("conductor#7")
+    assert ClaudeCode.start("conductor#7") == :ok
+    assert File.read!(Path.join(tmp, "tmux.log")) =~ ~r/\Anew-session -d -s card-conductor-7 /
     assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
   end
 

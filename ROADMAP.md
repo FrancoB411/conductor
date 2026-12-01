@@ -18,9 +18,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 - **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
   goes live with no gap and no restart by hand, as the harness does today. No Card yet.
-- **Every prompt in one folder:** each prompt that Conductor sends is one file in `priv/prompts/` (ADR 0008), so the Owner edits it in one place
-  and two prompt changes never touch the same file ([conductor#34](http://127.0.0.1:3000/dendral/conductor/issues/34), open). It comes before the step back,
-  which changes the first prompt.
 - **The step back:** when CI fails on a second commit of a Card's pull request, Conductor clears the Engineer's session and gives it
   its first prompt again, so it reads AGENTS.md and the Card with a fresh mind ([conductor#33](http://127.0.0.1:3000/dendral/conductor/issues/33), open).
   The StateKeeper saves the Facts of each open Card (conductor#37), so the count of failed commits is a Fact, and a restart does not forget it.
