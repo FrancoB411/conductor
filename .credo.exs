@@ -84,7 +84,8 @@
           # shortcut: AliasUsage is off, the generated code and the tests call nested modules in full; turn it on once the app's own code outgrows them
           {Credo.Check.Design.AliasUsage, false},
           # Copied code fails the build (conductor#23; guides/architecture/changing-code.md).
-          {Credo.Check.Design.DuplicatedCode, []},
+          # Mass 20 catches a copied 3-line function; 15 flags the usual check-test pipeline (conductor#25, ADR 0006).
+          {Credo.Check.Design.DuplicatedCode, [mass_threshold: 20]},
           {Credo.Check.Design.TagFIXME, []},
           # You can also customize the exit_status of each check.
           # If you don't want TODO comments to cause `mix credo` to fail, just

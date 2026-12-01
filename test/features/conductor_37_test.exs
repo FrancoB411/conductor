@@ -8,6 +8,7 @@ defmodule Conductor.Features.Conductor37Test do
   # ObanUniqueJob write to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-37.feature"
 
+  alias Conductor.BoardActions
   alias Conductor.FakeEngineer
   alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
@@ -17,13 +18,7 @@ defmodule Conductor.Features.Conductor37Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
-    start_supervised!(FakeEngineer)
-
-    # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
-    number = System.unique_integer([:positive])
-    FakeGitHost.add_card("conductor##{number}")
-    {:ok, %{card: "conductor##{number}"}}
+    BoardActions.start_board()
   end
 
   # Scenario: The StateKeeper knows each Card after a restart
