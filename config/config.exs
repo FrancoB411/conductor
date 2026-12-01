@@ -38,7 +38,7 @@ config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git. claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
-# keys_pause is the wait in milliseconds between two keys that the step back types into a session.
+# keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session.
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   repo_base: "ssh://git@dendral-git/dendral",

@@ -100,13 +100,13 @@ defmodule Conductor.Core.CommandPickerTest do
     end
   end
 
-  describe "the step back" do
-    test "CI failed on one commit only: no step back" do
+  describe "the Fresh Start" do
+    test "CI failed on one commit only: no Fresh Start" do
       event = %CardChanged{card: "c#1", stage: :build, column: "Build", failed_commits: ["a"]}
       assert CommandPicker.pick(event) == []
     end
 
-    test "CI failed on a second commit: one step back, named for the newest failed commit" do
+    test "CI failed on a second commit: one Fresh Start, named for the newest failed commit" do
       event = %CardChanged{
         card: "c#1",
         stage: :build,
@@ -114,19 +114,19 @@ defmodule Conductor.Core.CommandPickerTest do
         failed_commits: ["a", "b"]
       }
 
-      step_back = %{command: :step_back, card: "c#1", fingerprint: "c#1:step-back:b"}
+      fresh_start = %{command: :fresh_start, card: "c#1", fingerprint: "c#1:fresh-start:b"}
 
-      assert CommandPicker.pick(event) == [step_back]
+      assert CommandPicker.pick(event) == [fresh_start]
 
       # The same failed commit, read again, gives the same fingerprint, so ObanUniqueJob drops the repeat.
-      assert CommandPicker.pick(event) == [step_back]
+      assert CommandPicker.pick(event) == [fresh_start]
 
       assert CommandPicker.pick(%{event | failed_commits: ["a", "b", "c"]}) == [
-               %{step_back | fingerprint: "c#1:step-back:c"}
+               %{fresh_start | fingerprint: "c#1:fresh-start:c"}
              ]
     end
 
-    test "a Card past Build gives no step back" do
+    test "a Card past Build gives no Fresh Start" do
       for stage <- [:review, :done] do
         event = %CardChanged{
           card: "c#1",
@@ -135,7 +135,7 @@ defmodule Conductor.Core.CommandPickerTest do
           failed_commits: ["a", "b"]
         }
 
-        assert for(%{command: :step_back} = command <- CommandPicker.pick(event), do: command) ==
+        assert for(%{command: :fresh_start} = command <- CommandPicker.pick(event), do: command) ==
                  []
       end
     end

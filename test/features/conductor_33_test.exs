@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor33Test do
-  # dendral/conductor#33: an Engineer that fails twice steps back. When CI fails on a second commit of a Card's pull
-  # request, Conductor clears the Engineer's session and gives it its first prompt again.
+  # dendral/conductor#33: an Engineer that fails twice gets a Fresh Start. When CI fails on a second commit of a Card's
+  # pull request, Conductor clears the Engineer's session and gives it its first prompt again.
   # Each step runs the real reconcile, the real Commands and the real Claude Code Engineer with its stand-ins
   # (test/support/claude_code_test_setup.ex). The stand-in tmux records each call, so a Then reads the keys that
   # Conductor typed into the Engineer's session from its log.

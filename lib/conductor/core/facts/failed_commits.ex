@@ -1,8 +1,8 @@
 defmodule Conductor.Core.Facts.FailedCommits do
   @moduledoc """
   The commits of a Card's pull request on which CI failed, oldest first (conductor#33). The StateKeeper records it from
-  each `PullRequest` Fact, and the CommandPicker picks the StepBack from it (guides/architecture/card-lifecycle.md,
-  "The step back"). A commit counts once, however many reconciles read its failure. A new pull request starts the list
+  each `PullRequest` Fact, and the CommandPicker picks the FreshStart from it (guides/architecture/card-lifecycle.md,
+  "The Fresh Start"). A commit counts once, however many reconciles read its failure. A new pull request starts the list
   again, so the list holds the commits of one pull request only.
   """
 

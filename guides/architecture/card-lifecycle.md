@@ -251,16 +251,16 @@ flowchart TB
   P-->NX
 ```
 
-### The Step Back
+### The Fresh Start
 
-When CI fails on one commit of a Card's pull request, the Engineer fixes it, as `CIGreen` says. When CI fails on a second commit of the same pull request, the Engineer steps back to the full context:
+When CI fails on one commit of a Card's pull request, the Engineer fixes it, as `CIGreen` says. When CI fails on a second commit of the same pull request, the Engineer gets a Fresh Start from the full context:
 
-1. The StateKeeper records the `FailedCommits` of each Card from its pull request: each commit on which CI failed, once, however many reconciles read the failure.
-2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the walk does not change.
-3. When the Card is in Build and CI failed on two or more commits, the CommandPicker picks the **StepBack**. Its fingerprint names the newest failed commit, so the Engineer steps back once for each failed commit after the first.
-4. The StepBack stops the Engineer's turn, clears its session and gives it its first prompt again. The first prompt tells it that its branch and pull request may hold its earlier work, so the Engineer reads AGENTS.md and the Card again and goes on from its own work.
+1. The StateKeeper records the `FailedCommits` of each Card from its pull request: each commit on which CI failed, once, however many times the GitHost Sensor reads the failure.
+2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the Walk does not change.
+3. When the Card is in Build and CI failed on two or more commits, the CommandPicker picks the **Fresh Start**. Its fingerprint names the newest failed commit, so the Engineer gets one Fresh Start for each failed commit after the first.
+4. The Engineer Adapter stops the Engineer's turn, clears its session and gives it its first prompt again. The first prompt tells it that its branch and pull request may hold its earlier work, so the Engineer reads AGENTS.md and the Card again and goes on from its own work.
 
-The StepBack is not an iteration budget: it counts failed commits, not fix tries, and it never escalates. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-step-back.md)).
+The Fresh Start is not an Iteration budget. The StateKeeper counts failed commits, not fix tries. The CommandPicker never picks Escalate. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
 
 ### Run a CheckStep at Will
 

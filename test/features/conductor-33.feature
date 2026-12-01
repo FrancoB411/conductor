@@ -1,4 +1,4 @@
-Feature: An Engineer steps back after a second failure
+Feature: An Engineer gets a Fresh Start after a second failure
   As the Owner
   So that an Engineer that fails twice starts again from the full context, not from its narrow focus
   I want Conductor to clear the Engineer's session and give it its first prompt again

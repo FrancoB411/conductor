@@ -1,6 +1,6 @@
 defmodule Conductor.FakeEngineer do
   @moduledoc """
-  The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and each step back, and runs nothing. The tests
+  The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and each Fresh Start, and runs nothing. The tests
   name it as the Engineer Adapter in config/test.exs, so the StartEngineer Command acts on it as it would on a tool.
   """
 
@@ -17,12 +17,12 @@ defmodule Conductor.FakeEngineer do
   @spec start_link(term()) :: Agent.on_start()
   def start_link(_arg), do: Agent.start_link(fn -> [] end, name: __MODULE__)
 
-  @doc "Each Card whose Engineer stepped back, in order."
-  @spec step_backs() :: [String.t()]
-  def step_backs,
+  @doc "Each Card whose Engineer got a Fresh Start, in order."
+  @spec fresh_starts() :: [String.t()]
+  def fresh_starts,
     do:
       Agent.get(__MODULE__, fn events ->
-        for {:step_back, card} <- Enum.reverse(events), do: card
+        for {:fresh_start, card} <- Enum.reverse(events), do: card
       end)
 
   @doc "Each Card whose Engineer started, in order."
@@ -40,5 +40,5 @@ defmodule Conductor.FakeEngineer do
   def start(card), do: Agent.update(__MODULE__, &[card | &1])
 
   @impl true
-  def step_back(card), do: Agent.update(__MODULE__, &[{:step_back, card} | &1])
+  def fresh_start(card), do: Agent.update(__MODULE__, &[{:fresh_start, card} | &1])
 end

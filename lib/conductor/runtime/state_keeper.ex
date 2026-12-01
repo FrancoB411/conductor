@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.StateKeeper do
   It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
 
   From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed. When CI fails
-  on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the StepBack
+  on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the FreshStart
   (conductor#33).
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart

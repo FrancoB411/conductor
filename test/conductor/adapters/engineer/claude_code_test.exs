@@ -192,13 +192,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
 
-  describe "the step back (conductor#33)" do
+  describe "the Fresh Start (conductor#33)" do
     test "types Escape, /clear and the first prompt into the Card's session, each Enter as its own key",
          %{
            tmp_dir: tmp
          } do
       prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
-      assert ClaudeCode.step_back("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7") == :ok
 
       assert File.read!(Path.join(tmp, "tmux.log")) ==
                """
@@ -210,7 +210,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
                """
     end
 
-    test "the start and the step back give the same first prompt", %{tmp_dir: tmp} do
+    test "the start and the Fresh Start give the same first prompt", %{tmp_dir: tmp} do
       prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
       log = Path.join(tmp, "tmux.log")
 
@@ -218,7 +218,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert String.ends_with?(File.read!(log), " " <> prompt <> "\n")
 
       File.rm!(log)
-      assert ClaudeCode.step_back("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7") == :ok
       assert File.read!(log) =~ "-l " <> prompt <> "\n"
     end
 
@@ -236,7 +236,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
 
     test "runs the keys in order on the session", %{tmp_dir: tmp} do
-      assert ClaudeCode.step_back("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7") == :ok
 
       keys =
         tmp

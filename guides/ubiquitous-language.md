@@ -123,7 +123,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Runner** (Thing): A CheckStep template for a check that needs outside work first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Iteration budget** (Thing): The number of fix tries that a CheckStep module allows ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
 - **Escalate** (Thing): The Command that asks the Owner for help, when a CheckStep gives Out of budget.
-- **StepBack** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, when CI fails on a second commit of the Card's pull request ([Card Lifecycle](architecture/card-lifecycle.md#the-step-back)).
+- **Fresh Start** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
 ### CheckSteps

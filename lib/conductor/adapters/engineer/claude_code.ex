@@ -18,7 +18,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session. It trusts the clone,
   not the Engineer folder: Claude Code looks for trust only up to the git root, and each clone is a git root.
 
-  `step_back/1` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
+  `fresh_start/1` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
   `/clear`, then the first prompt again, with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
@@ -56,13 +56,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   @impl true
   @doc "Types Escape, `/clear` and the first prompt into the session of `card`, and stops at the first key that fails."
-  @spec step_back(String.t()) :: :ok | {:error, term()}
-  def step_back(card), do: Runner.run_all(step_back_keys(card), setting(:keys_pause))
+  @spec fresh_start(String.t()) :: :ok | {:error, term()}
+  def fresh_start(card), do: Runner.run_all(fresh_start_keys(card), setting(:keys_pause))
 
-  # The `tmux send-keys` commands of the step back of `card`, in order. Only step_back/1 calls it; the tests read the
-  # keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
-  @spec step_back_keys(String.t()) :: [command()]
-  defp step_back_keys(card) do
+  # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/1 calls it; the tests read
+  # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
+  @spec fresh_start_keys(String.t()) :: [command()]
+  defp fresh_start_keys(card) do
     target = "=" <> session(card) <> ":"
 
     for keys <- [["Escape"], ["-l", "/clear"], ["Enter"], ["-l", prompt(card)], ["Enter"]],

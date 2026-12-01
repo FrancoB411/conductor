@@ -22,8 +22,8 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The step back of a Card's Engineer: CI failed on a second commit of the Card's pull request.
-    action :step_back do
+    # The Fresh Start of a Card's Engineer: CI failed on a second commit of the Card's pull request.
+    action :fresh_start do
       allow role: :owner
       allow role: :system
     end
