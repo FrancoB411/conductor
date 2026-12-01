@@ -82,14 +82,16 @@ defmodule Conductor.Features.Conductor33Test do
     {:ok, %{prompt: prompt}}
   end
 
-  defthen ~r/^the prompt tells it that its branch and pull request may hold its earlier work, and to start from them\z/,
+  defthen ~r/^the prompt tells it to read AGENTS.md and the Card before the code, and to judge the work of its branch and pull request against the Card\z/,
           _,
           %{card: card, prompt: prompt} do
     [_repo, number] = String.split(card, "#")
     assert prompt =~ "branch */#{number}-*"
     assert prompt =~ "pull request that closes #{card}"
-    assert prompt =~ "earlier work"
-    assert prompt =~ "start from them"
+    assert prompt =~ "First read AGENTS.md, then the Card in full"
+    assert prompt =~ "Only then look at the code."
+    assert prompt =~ "Judge that work against the Card"
+    refute prompt =~ "start from"
     :ok
   end
 

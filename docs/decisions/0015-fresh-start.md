@@ -28,8 +28,11 @@ StateKeeper published no Event for a second failed commit.
    ClaudeCode sends text as literal keys (`-l`) and sends Enter as a separate key. It waits `keys_pause` (500 ms)
    before each key after the first, as the harness does when it types into a session. Escape stops a running turn, so
    `/clear` reaches an empty input line.
-6. **The first prompt gets one sentence:** a branch `*/<n>-*` and a pull request that closes the Card may hold the
-   Engineer's earlier work, and it starts from them. ClaudeCode fills the new slot `{{number}}` of the first prompt.
+6. **The first prompt puts the intentions before the code.** The Engineer reads AGENTS.md first, then the Card in full:
+   its story, its scenarios and its Definition of Done. Only then does the Engineer look at the code. A branch
+   `*/<n>-*` and a pull request that closes the Card may hold earlier work. The Engineer judges that work against the
+   Card: it keeps what serves the Card and changes what does not. ClaudeCode fills the new slot `{{number}}` of the
+   first prompt.
 
 ## Alternatives
 

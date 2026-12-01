@@ -16,4 +16,4 @@ Feature: An Engineer gets a Fresh Start after a second failure
   Scenario: The Engineer goes on from its own work
     Given an Engineer whose session Conductor cleared
     When the Engineer reads its first prompt
-    Then the prompt tells it that its branch and pull request may hold its earlier work, and to start from them
+    Then the prompt tells it to read AGENTS.md and the Card before the code, and to judge the work of its branch and pull request against the Card

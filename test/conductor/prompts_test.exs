@@ -97,7 +97,7 @@ defmodule Conductor.PromptsTest do
     } do
       write_module(tmp, """
       defmodule Conductor.Copied do
-        def text, do: "Read the Card in full, read AGENTS.md"
+        def text, do: "Judge that work against the Card: keep what serves the Card"
       end
       """)
 

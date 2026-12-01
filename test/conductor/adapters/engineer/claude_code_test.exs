@@ -230,9 +230,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       log = File.read!(Path.join(tmp, "tmux.log"))
 
       assert log =~
-               "A branch */7-* and a pull request that closes conductor#7 may hold your earlier work"
+               "A branch */7-* and a pull request that closes conductor#7 may hold earlier work"
 
-      assert log =~ "start from them"
+      assert log =~
+               "Judge that work against the Card: keep what serves the Card, and change what does not."
     end
 
     test "runs the keys in order on the session", %{tmp_dir: tmp} do
