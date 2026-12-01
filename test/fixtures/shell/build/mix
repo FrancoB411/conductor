@@ -1,4 +1,13 @@
 #!/bin/sh
 # A stand-in for mix in the tests of scripts/start.sh: a real build of the run copy takes minutes. It writes the
-# folder and the arguments of each call to the file FAKE_MIX_LOG.
+# folder and the arguments of each call to the file FAKE_MIX_LOG. For `mix conductor.start`, it writes the env vars
+# that start.sh gives the Mix task to the file FAKE_MIX_ENV (NUL-separated), so a test runs Conductor.Start with them.
+# With FAKE_MIX_FAIL set, `mix conductor.start` fails as a run copy that does not compile.
 echo "$PWD $*" >> "$FAKE_MIX_LOG"
+if [ "$1" = conductor.start ]; then
+  if [ -n "$FAKE_MIX_FAIL" ]; then
+    echo "** (CompileError) lib/conductor.ex:1: undefined function broken/0" >&2
+    exit 1
+  fi
+  [ -z "$FAKE_MIX_ENV" ] || env -0 > "$FAKE_MIX_ENV"
+fi

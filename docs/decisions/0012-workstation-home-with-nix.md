@@ -2,7 +2,7 @@
 
 **Date:** Mon 2026-11-30
 
-**Status:** accepted. It replaces [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). Item 2 of 0007 stays as item 2 below: one copy only runs the Poller.
+**Status:** accepted. [0017](0017-start-logic-in-a-mix-task.md) moves the code of item 4 into the Mix task `conductor.start`; the decision stays. It replaces [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). Item 2 of 0007 stays as item 2 below: one copy only runs the Poller.
 
 ## Context
 
