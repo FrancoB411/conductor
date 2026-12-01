@@ -20,7 +20,7 @@ defmodule Conductor.Commands.MoveCardTest do
   end
 
   test "an Engineer's Scope may not move a Card" do
-    engineer = Scope.for_account("engineer-1", :engineer)
+    engineer = %Scope{account: "engineer-1", role: :engineer}
 
     assert MoveCard.run(engineer, %{card: "conductor#7", column: "Done"}) ==
              {:error, :unauthorized}

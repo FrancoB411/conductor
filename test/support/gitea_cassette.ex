@@ -33,8 +33,21 @@ defmodule Conductor.GiteaCassette do
   end
 
   @doc """
-  Runs `fun` with the Gitea module as the GitHost Adapter, and the plug of cassette `name` in its requests. It changes
-  the app's config, so only a test module with `async: false` calls it; it puts the old config back after.
+  Runs `fun` with the plug of cassette `name` as the Req.Test stub of the Gitea module (config/test.exs). The stub
+  holds for the calling process and the processes it starts, so an async test can call it.
+  """
+  @spec with_gitea_stub(String.t(), (-> result)) :: result when result: term()
+  def with_gitea_stub(name, fun) do
+    with_cassette(name, fn plug ->
+      Req.Test.stub(Gitea, plug)
+      fun.()
+    end)
+  end
+
+  @doc """
+  Runs `fun` with the Gitea module as the GitHost Adapter, and the plug of cassette `name` in its requests from any
+  process, such as the job of a Command. It changes the app's config, so only a test module with `async: false` calls
+  it; it puts the old config back after.
   """
   @spec with_gitea(String.t(), (-> result)) :: result when result: term()
   def with_gitea(name, fun) do
@@ -51,6 +64,22 @@ defmodule Conductor.GiteaCassette do
         Application.put_env(:conductor, Gitea, config)
       end
     end)
+  end
+
+  @doc """
+  Runs `fun` with `size` as the page size of the Gitea module. It changes the app's config, so only a test module with
+  `async: false` calls it; it puts the old config back after.
+  """
+  @spec with_page_size(pos_integer(), (-> result)) :: result when result: term()
+  def with_page_size(size, fun) do
+    config = Application.get_env(:conductor, Gitea, [])
+    Application.put_env(:conductor, Gitea, Keyword.put(config, :page_size, size))
+
+    try do
+      fun.()
+    after
+      Application.put_env(:conductor, Gitea, config)
+    end
   end
 
   @doc "The recorded requests of cassette `name`, each as `{method, uri, body}`: a JSON body as its map."

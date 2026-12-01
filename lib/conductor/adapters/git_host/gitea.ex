@@ -10,8 +10,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label and the move),
-  `merge_token` (the merge: only the reviewer and the Owner may merge) and `req_options` (the tests pass a cassette
-  plug). Each function also takes `req_options` last.
+  `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
+  request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
+  50 when it is not set).
   """
 
   @behaviour Conductor.Adapters.GitHost
@@ -20,22 +21,22 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
-  @spec column(String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
-  def column(card, req_options \\ []) do
-    with {:ok, board} <- board(req_options),
-         {:ok, column, _issue} <- locate(board, card, req_options),
+  @spec column(String.t()) :: {:ok, String.t()} | {:error, term()}
+  def column(card) do
+    with {:ok, board} <- board(),
+         {:ok, column, _issue} <- locate(board, card),
          do: {:ok, column["title"]}
   end
 
   @impl true
   @doc "The Cards in the column titled `title` of the Board project, as `<repo>#<number>`, in the column's order."
-  @spec cards_in(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
-  def cards_in(title, req_options \\ []) do
+  @spec cards_in(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def cards_in(title) do
     org = setting(:org)
 
-    with {:ok, board} <- board(req_options),
+    with {:ok, board} <- board(),
          {:ok, column} <- column_titled(board, title),
-         {:ok, issues} <- all(issues_path(board, column), req_options) do
+         {:ok, issues} <- all(issues_path(board, column)) do
       {:ok,
        for(
          %{"repository" => %{"full_name" => full_name}, "number" => number} <- issues,
@@ -47,11 +48,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc "Adds the label named `label` to the Card's issue (Gitea takes a label's name in place of its id)."
-  @spec add_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
-  def add_label(card, label, req_options \\ []) do
+  @spec add_label(String.t(), String.t()) :: :ok | {:error, term()}
+  def add_label(card, label) do
     {repo, number} = parse(card)
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/labels"
-    response = Req.post!(req(:read_token, req_options), url: path, json: %{labels: [label]})
+    response = Req.post!(req(:read_token), url: path, json: %{labels: [label]})
     if response.status == 200, do: :ok, else: {:error, why(response)}
   end
 
@@ -60,28 +61,28 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Moves the Card into the column titled `title` of the Board project. It reads the Card's column first: it moves
   nothing for a Card in no column of the project, and sends no move for a Card in that column already.
   """
-  @spec move(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
-  def move(card, title, req_options \\ []) do
-    with {:ok, board} <- board(req_options),
+  @spec move(String.t(), String.t()) :: :ok | {:error, term()}
+  def move(card, title) do
+    with {:ok, board} <- board(),
          {:ok, to} <- column_titled(board, title),
-         {:ok, from, issue} <- in_board(board, card, req_options) do
-      if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to, req_options)
+         {:ok, from, issue} <- in_board(board, card) do
+      if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
     end
   end
 
-  defp send_move(board, issue, to, req_options) do
+  defp send_move(board, issue, to) do
     path = "#{board.path}/issues/#{issue["id"]}/move"
-    response = Req.post!(req(:read_token, req_options), url: path, json: %{column_id: to["id"]})
+    response = Req.post!(req(:read_token), url: path, json: %{column_id: to["id"]})
     if response.status == 204, do: :ok, else: {:error, why(response)}
   end
 
   # The Board project: its id, the path of its API, and its columns in the Board's order.
-  defp board(req_options) do
+  defp board do
     projects = "/api/v1/orgs/#{setting(:org)}/projects"
 
-    with {:ok, project} <- project(projects, req_options),
+    with {:ok, project} <- project(projects),
          path = "#{projects}/#{project}",
-         {:ok, columns} <- get("#{path}/columns", [limit: @limit], req_options),
+         {:ok, columns} <- get("#{path}/columns", limit: @limit),
          do: {:ok, %{path: path, columns: Enum.sort_by(columns, &{&1["sorting"], &1["id"]})}}
   end
 
@@ -95,26 +96,26 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp issues_path(board, column), do: "#{board.path}/columns/#{column["id"]}/issues"
 
   # The column that holds the Card and the Card's issue, or `{:error, :not_in_project}`.
-  defp locate(board, card, req_options),
+  defp locate(board, card),
     do:
       Enum.reduce_while(
         board.columns,
         {:error, :not_in_project},
-        &in_column(&1, &2, board, card, req_options)
+        &in_column(&1, &2, board, card)
       )
 
   # Halts with the column and the issue when the column holds the Card, or with the error of the read.
-  defp in_column(column, not_found, board, card, req_options) do
+  defp in_column(column, not_found, board, card) do
     {repo, number} = parse(card)
 
-    case find(issues_path(board, column), [], &card_issue?(&1, repo, number), req_options) do
+    case find(issues_path(board, column), [], &card_issue?(&1, repo, number)) do
       {:ok, nil} -> {:cont, not_found}
       read -> {:halt, with({:ok, issue} <- read, do: {:ok, column, issue})}
     end
   end
 
-  defp in_board(board, card, req_options) do
-    case locate(board, card, req_options) do
+  defp in_board(board, card) do
+    case locate(board, card) do
       {:error, :not_in_project} -> {:error, {:not_in_project, setting(:project)}}
       found -> found
     end
@@ -125,15 +126,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   The pull request of the Card: the one whose body's first line is `Closes <repo>#<n>` (or `Closes <org>/<repo>#<n>`),
   open first, then merged, with the combined CI result of its newest commit. nil when the Card has none.
   """
-  @spec pull_request(String.t(), keyword()) ::
+  @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
-  def pull_request(card, req_options \\ []) do
+  def pull_request(card) do
     {repo, _number} = parse(card)
 
-    with {:ok, pull} when pull != nil <- find_pull(card, req_options),
+    with {:ok, pull} when pull != nil <- find_pull(card),
          sha = pull["head"]["sha"],
          {:ok, status} <-
-           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", [], req_options) do
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []) do
       {:ok,
        %{number: pull["number"], head: sha, ci: status["state"], merged: pull["merged"] == true}}
     end
@@ -145,27 +146,27 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   for a Card in no column of the Board project. The call names `head` (`head_commit_id`), so Gitea refuses the merge
   when the pull request has a newer commit.
   """
-  @spec merge(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
-  def merge(card, head, req_options \\ []) do
+  @spec merge(String.t(), String.t()) :: :ok | {:error, term()}
+  def merge(card, head) do
     {repo, _number} = parse(card)
 
-    with {:ok, _column, _issue} <- in_project(card, req_options),
-         {:ok, number} <- open_pull(card, head, req_options) do
+    with {:ok, _column, _issue} <- in_project(card),
+         {:ok, number} <- open_pull(card, head) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/merge"
       json = %{Do: "merge", head_commit_id: head}
-      response = Req.post!(req(:merge_token, req_options), url: path, json: json)
+      response = Req.post!(req(:merge_token), url: path, json: json)
 
       if response.status == 200, do: :ok, else: {:error, {:not_merged, head, why(response)}}
     end
   end
 
-  defp in_project(card, req_options) do
-    with {:ok, board} <- board(req_options), do: in_board(board, card, req_options)
+  defp in_project(card) do
+    with {:ok, board} <- board(), do: in_board(board, card)
   end
 
   # The number of the Card's open pull request.
-  defp open_pull(card, head, req_options) do
-    with {:ok, pull} <- find_pull(card, req_options) do
+  defp open_pull(card, head) do
+    with {:ok, pull} <- find_pull(card) do
       case pull do
         %{"state" => "open", "number" => number} -> {:ok, number}
         _merged_or_none -> {:error, {:not_merged, head, "#{card} has no open pull request"}}
@@ -173,14 +174,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  defp find_pull(card, req_options) do
+  defp find_pull(card) do
     {repo, _number} = parse(card)
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
     closes = closes(card)
 
-    case find(path, [state: "open"], closes, req_options) do
+    case find(path, [state: "open"], closes) do
       {:ok, nil} ->
-        find(path, [state: "closed"], &(closes.(&1) and &1["merged"] == true), req_options)
+        find(path, [state: "closed"], &(closes.(&1) and &1["merged"] == true))
 
       found ->
         found
@@ -204,55 +205,55 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       issue["number"] == number and
         get_in(issue, ["repository", "full_name"]) == "#{setting(:org)}/#{repo}"
 
-  defp project(path, req_options) do
+  defp project(path) do
     title = setting(:project)
 
-    with {:ok, project} <- find(path, [state: "open"], &(&1["title"] == title), req_options),
+    with {:ok, project} <- find(path, [state: "open"], &(&1["title"] == title)),
          do: if(project, do: {:ok, project["id"]}, else: {:error, {:no_project, title}})
   end
 
-  # The first item of a Gitea list that `match?` holds, page by page; nil after the last page. `page_size:` in
-  # `req_options` sets the page size (default #{@limit}).
+  # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
   # shortcut: reads every page until a match, the Poller card may cache the project and its columns
-  defp find(path, params, match?, req_options, page \\ 1) do
-    size = Keyword.get(req_options, :page_size, @limit)
+  defp find(path, params, match?, page \\ 1) do
+    size = page_size()
 
-    with {:ok, items} <- get(path, params ++ [limit: size, page: page], req_options) do
+    with {:ok, items} <- get(path, params ++ [limit: size, page: page]) do
       case Enum.find(items, match?) do
         nil when length(items) < size -> {:ok, nil}
-        nil -> find(path, params, match?, req_options, page + 1)
+        nil -> find(path, params, match?, page + 1)
         item -> {:ok, item}
       end
     end
   end
 
   # Every item of a Gitea list, page by page.
-  defp all(path, req_options, page \\ 1) do
-    size = Keyword.get(req_options, :page_size, @limit)
+  defp all(path, page \\ 1) do
+    size = page_size()
 
-    with {:ok, items} <- get(path, [limit: size, page: page], req_options),
-         {:ok, rest} <- rest(items, size, path, req_options, page),
+    with {:ok, items} <- get(path, limit: size, page: page),
+         {:ok, rest} <- rest(items, size, path, page),
          do: {:ok, items ++ rest}
   end
 
   # The items of the pages after a full page; none after a page that is not full.
-  defp rest(items, size, _path, _req_options, _page) when length(items) < size, do: {:ok, []}
-  defp rest(_items, _size, path, req_options, page), do: all(path, req_options, page + 1)
+  defp rest(items, size, _path, _page) when length(items) < size, do: {:ok, []}
+  defp rest(_items, _size, path, page), do: all(path, page + 1)
 
   # A Gitea answer other than 200 is an error that names it; no answer at all raises.
-  defp get(path, params, req_options) do
-    response = Req.get!(req(:read_token, req_options), url: path, params: params)
+  defp get(path, params) do
+    response = Req.get!(req(:read_token), url: path, params: params)
     if response.status == 200, do: {:ok, response.body}, else: {:error, why(response)}
   end
 
-  defp req(token, req_options) do
+  defp req(token) do
     headers = if key = setting(token), do: [authorization: "token #{key}"], else: []
 
     [base_url: setting(:url), retry: false, headers: headers]
     |> Keyword.merge(setting(:req_options) || [])
-    |> Keyword.merge(Keyword.delete(req_options, :page_size))
     |> Req.new()
   end
+
+  defp page_size, do: setting(:page_size) || @limit
 
   defp why(response), do: "Gitea answered #{response.status}: #{inspect(response.body)}"
 

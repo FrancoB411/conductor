@@ -28,42 +28,65 @@ defmodule Conductor.MixProject do
     [mod: {Conductor.Application, []}, extra_applications: [:logger, :runtime_tools]]
   end
 
-  # test/support holds code the tests share, such as the feature-file check (test/support/features.ex).
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
-  defp elixirc_paths(_env), do: ["lib"]
+  # test/support holds code the tests share, such as the feature-file check (test/support/features.ex). Public, so the
+  # test of conductor#56 reads the folders that the dev compile of `mix precommit` compiles.
+  @doc false
+  def elixirc_paths(:test), do: ["lib", "test/support"]
+  def elixirc_paths(_env), do: ["lib"]
 
   # The boundary compiler checks the map of the app (lib/conductor/boundaries.ex). It is a dev and test dependency,
   # so the production build does not run it.
-  defp compilers(:prod), do: [:phoenix_live_view] ++ Mix.compilers()
+  # mix_unused fails the build on a public function of lib/ that no code of lib/ calls (conductor#56). It runs first, as
+  # its docs say, and in dev only: in test, a call from test/support/ would count, and the helpers of test/support/
+  # would count as unused. `mix precommit` and CI compile in dev for it. Public, so the test of conductor#56 reads it.
+  @doc false
+  def compilers(:prod), do: [:phoenix_live_view] ++ Mix.compilers()
+  def compilers(:test), do: [:boundary, :phoenix_live_view] ++ Mix.compilers()
+  def compilers(_env), do: [:unused, :boundary, :phoenix_live_view] ++ Mix.compilers()
 
-  # mix_unused warns on a public function that nothing in lib/ calls (conductor#23). It runs first, as its docs say.
-  defp compilers(_env), do: [:unused, :boundary, :phoenix_live_view] ++ Mix.compilers()
-
-  # mix_unused shows a hint, never a failure, for each public function that nothing calls (conductor#23;
-  # docs/decisions/0006-code-simple-checks.md). It does not see calls from HEEx templates, from the router or from
-  # a supervisor, so it leaves out the names that Phoenix, Ecto and Swoosh generate or call by name.
+  # mix_unused gives a warning for each public function of lib/ that no code of lib/ calls, and `mix compile
+  # --warnings-as-errors` fails on it (docs/decisions/0019-unused-code-fails-the-build.md). The list holds only the
+  # entry points that code outside lib/ calls, and the names that Phoenix, Ecto, Swoosh and Gettext make or call by
+  # name. Each line has its reason in the comment above it; test/features/conductor_56_test.exs checks it.
   defp unused do
     [
-      severity: :hint,
+      severity: :warning,
       ignore: [
         # `use` and the compiler make these, such as __using__/1, __components__/0 and __phoenix_verify_routes__/1.
         {:_, ~r/^__.+__\??$/, :_},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
-        # Ecto, Swoosh and Gettext make each function of these modules.
+        # The supervisor of the app calls it, through child_spec/1.
+        {Conductor.Runtime.StateKeeper, :start_link, 1},
+        # The supervisor of the app calls it, through child_spec/1.
+        {ConductorWeb.Telemetry, :start_link, 1},
+        # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
+        {Conductor.Release, :migrate, 0},
+        # An operator runs it with bin/conductor eval.
+        {Conductor.Release, :rollback, 2},
+        # LetMe calls it by name for each `allow role:` of Conductor.Authorizer.Policy.
+        {Conductor.Authorizer.Policy.Checks, :role, 3},
+        # Ecto makes each function of the Repo.
         Conductor.Runtime.Storage.Repo,
+        # Swoosh makes each function of the Mailer.
         Conductor.Mailer,
+        # Gettext makes each function of the Gettext backend.
         ConductorWeb.Gettext,
-        # Phoenix makes the router pipelines and the endpoint functions, and calls static_paths/0 and metrics/0.
+        # Phoenix makes the router pipelines and calls them by name.
         ConductorWeb.Router,
+        # Phoenix makes the endpoint functions and calls them by name.
         ConductorWeb.Endpoint,
+        # The `plug Plug.Static` macro of the endpoint and the `~p` routes call it, and mix_unused sees neither call.
         {ConductorWeb, :static_paths, 0},
+        # LiveDashboard calls metrics/0 by name.
         {ConductorWeb.Telemetry, :metrics, 0},
-        # The router calls each controller action, and Phoenix calls each view and template by name.
+        # The router calls each controller action by name.
         {~r/^ConductorWeb\..*Controller$/, :_, 2},
+        # Phoenix calls each view and template by name.
         ~r/^ConductorWeb\..*(HTML|JSON)$/,
         # HEEx templates call these component functions.
         ConductorWeb.CoreComponents,
+        # HEEx templates call these layout functions.
         ConductorWeb.Layouts
       ]
     ]
@@ -135,7 +158,7 @@ defmodule Conductor.MixProject do
       # Conductor.Boundaries.Declare, so every env compiles; runtime: false keeps it out of the release, and the
       # compiler runs in dev and test only.
       {:boundary, "== 0.12.0", only: [:dev, :test], runtime: false},
-      # Warns on a public function that nothing in lib/ calls (guides/architecture/changing-code.md).
+      # Fails the build on a public function that nothing in lib/ calls (guides/architecture/changing-code.md).
       {:mix_unused, "~> 0.4.1", only: [:dev, :test], runtime: false}
     ]
   end
@@ -156,6 +179,8 @@ defmodule Conductor.MixProject do
       # The one list of checks. The engineer runs it before each commit; a new gate goes here and nowhere else.
       precommit: [
         "compile --warnings-as-errors",
+        # Fails on a public function of lib/ that no code of lib/ calls: mix_unused runs in dev only (conductor#56).
+        "cmd env MIX_ENV=dev mix compile --warnings-as-errors",
         # Fails on a compile-time loop between modules, and names it (conductor#5).
         "xref graph --format cycles --label compile-connected --fail-above 0",
         "format --check-formatted",

@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
+  alias Conductor.StateKeeperReads
 
   setup do
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
@@ -42,7 +43,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
         merged: true
       })
 
-    assert StateKeeper.stage(card) == :done
+    assert StateKeeperReads.stage(card) == :done
     refute Repo.get(CardState, card)
   end
 
@@ -50,7 +51,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
     test "the same failed commit read on many reconciles publishes one Event", %{card: card} do
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
       :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
-      EventBus.subscribe()
+      StateKeeperReads.subscribe_to_events()
 
       # A new commit while CI runs changes no walk and no failed commit: no Event.
       :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "pending"})
@@ -70,7 +71,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
     } do
       pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure"}
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      refute Map.has_key?(StateKeeper.facts(card), :failed_commits)
+      refute Map.has_key?(StateKeeperReads.facts(card), :failed_commits)
 
       :ok = StateKeeper.update(pull_request)
 

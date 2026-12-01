@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor12Test do
   end
 
   defwhen ~r/^Conductor builds its Scope\z/, _, %{account: account, role: role} do
-    {:ok, %{scope: Scope.for_account(account, role)}}
+    {:ok, %{scope: %Scope{account: account, role: role}}}
   end
 
   defthen ~r/^the Scope holds the Account and the Role\z/, _, %{scope: scope} do
@@ -41,7 +41,7 @@ defmodule Conductor.Features.Conductor12Test do
   # Scenario: The Authorizer denies an action that no rule allows
 
   defgiven ~r/^any Scope and an action that no rule of the policy allows for its Role\z/, _, _ do
-    scopes = [Scope.system() | Enum.map(@roles, &Scope.for_account("account-#{&1}", &1))]
+    scopes = [Scope.system() | Enum.map(@roles, &%Scope{account: "account-#{&1}", role: &1})]
 
     # An action the policy does not name, for every Role; and each action of the policy, for every Role but the Owner.
     unnamed = for scope <- scopes, do: {scope, :not_an_action_of_the_policy}
@@ -68,7 +68,7 @@ defmodule Conductor.Features.Conductor12Test do
   # Scenario: The Owner may do every action
 
   defgiven ~r/^the Owner's Scope and any action of the policy\z/, _, _ do
-    owner = Scope.for_account("dendral-owner", :owner)
+    owner = %Scope{account: "dendral-owner", role: :owner}
     {:ok, %{asks: for(action <- actions(), do: {owner, action})}}
   end
 

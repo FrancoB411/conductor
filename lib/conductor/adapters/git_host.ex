@@ -39,10 +39,6 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Moves the Card into the Board column named `column`."
   @callback move(card(), column :: String.t()) :: :ok | {:error, term()}
 
-  @doc "The Board column of the Card."
-  @spec column(card()) :: {:ok, String.t()} | {:error, term()}
-  def column(card), do: host().column(card)
-
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)

@@ -6,9 +6,9 @@ defmodule Conductor.AuthorizerTest do
   alias Conductor.Authorizer
   alias Conductor.Scope
 
-  @owner Scope.for_account("dendral-owner", :owner)
-  @tech_lead Scope.for_account("dendral-tech-lead", :tech_lead)
-  @engineer Scope.for_account("engineer-1", :engineer)
+  @owner %Scope{account: "dendral-owner", role: :owner}
+  @tech_lead %Scope{account: "dendral-tech-lead", role: :tech_lead}
+  @engineer %Scope{account: "engineer-1", role: :engineer}
   @not_scopes [%{role: :owner}, :owner]
 
   test "an action the policy does not name is refused for every Scope" do

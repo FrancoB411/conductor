@@ -28,7 +28,7 @@ defmodule Conductor.Commands.FreshStartTest do
 
   test "an Engineer's Scope may not give an Engineer a Fresh Start" do
     FakeEngineer.start("conductor#7")
-    engineer = Scope.for_account("engineer-1", :engineer)
+    engineer = %Scope{account: "engineer-1", role: :engineer}
 
     assert FreshStart.run(engineer, %{card: "conductor#7"}) == {:error, :unauthorized}
     assert FakeEngineer.fresh_starts() == []

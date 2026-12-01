@@ -5,11 +5,13 @@ defmodule Conductor.Features.Conductor15Test do
   use Cabbage.Feature, async: false, file: "conductor-15.feature"
 
   alias Conductor.Authorizer
+  alias Conductor.BoardActions
   alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+  alias Conductor.StateKeeperReads
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -33,7 +35,7 @@ defmodule Conductor.Features.Conductor15Test do
 
   defgiven ~r/^a Card in Draft on the test GitHost\z/, _, %{card: card} do
     read(card)
-    assert StateKeeper.stage(card) == :draft
+    assert StateKeeperReads.stage(card) == :draft
     :ok
   end
 
@@ -44,7 +46,7 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defthen ~r/^Conductor shows the Card in Build\z/, _, %{card: card} do
-    assert StateKeeper.stage(card) == :build
+    assert StateKeeperReads.stage(card) == :build
   end
 
   # Scenario: The Engineer opens a pull request
@@ -63,7 +65,7 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defthen ~r/^Conductor shows the Card in Review\z/, _, %{card: card} do
-    assert StateKeeper.stage(card) == :review
+    assert StateKeeperReads.stage(card) == :review
   end
 
   # Scenario: Conductor merges a green pull request
@@ -85,13 +87,13 @@ defmodule Conductor.Features.Conductor15Test do
     card: card
   } do
     assert FakeGitHost.merges(card) == 1
-    assert StateKeeper.stage(card) == :done
+    assert StateKeeperReads.stage(card) == :done
   end
 
   # Scenario: Conductor merges once
 
   defgiven ~r/^a Card in Review whose CI passed\z/, _, %{card: card} do
-    EventBus.subscribe()
+    StateKeeperReads.subscribe_to_events()
     in_review(card)
     assert_receive {:event, %{card: ^card, fix: :merge_pull_request} = event}
     {:ok, %{event: event}}
@@ -119,8 +121,8 @@ defmodule Conductor.Features.Conductor15Test do
           %{action: action} do
     scopes = [
       Scope.system(),
-      Scope.for_account("dendral-owner", :owner),
-      Scope.for_account("engineer-1", :engineer)
+      %Scope{account: "dendral-owner", role: :owner},
+      %Scope{account: "engineer-1", role: :engineer}
     ]
 
     {:ok, %{answers: Enum.map(scopes, &Authorizer.authorize(&1, action))}}
@@ -134,14 +136,14 @@ defmodule Conductor.Features.Conductor15Test do
 
   # The test asks each Sensor to read one time; a loop that reads at an interval comes with the Timers cards.
   defp read(card) do
-    :ok = Sensors.Board.read(card)
+    :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
   end
 
   defp in_build(card) do
     FakeGitHost.move(card, "Build")
     read(card)
-    assert StateKeeper.stage(card) == :build
+    assert StateKeeperReads.stage(card) == :build
   end
 
   defp in_review(card) do
@@ -149,7 +151,7 @@ defmodule Conductor.Features.Conductor15Test do
     FakeGitHost.open_pull_request(card, "c0ffee1")
     FakeGitHost.ci_passed(card)
     read(card)
-    assert StateKeeper.stage(card) == :review
+    assert StateKeeperReads.stage(card) == :review
   end
 
   # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).

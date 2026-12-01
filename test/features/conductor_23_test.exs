@@ -59,6 +59,5 @@ defmodule Conductor.Features.Conductor23Test do
     assert [hint] = hints
     assert hint.message == "Conductor.Lonely.lonely/0 is unused"
     assert {hint.file, hint.position} == {"lib/conductor/lonely.ex", 3}
-    refute CodeSimple.unused_fails?(CodeSimple.unused_config())
   end
 end

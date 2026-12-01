@@ -1,6 +1,6 @@
 defmodule Conductor.Inputs.Sensors.Board do
   @moduledoc """
-  Reads the Owner's moves on the Board (guides/architecture/modules.md, section 1): the column of a Card, which it
+  Reads the Owner's moves on the Board (guides/architecture/modules.md, section 1): the column of each Card, which it
   sends to the StateKeeper as a `Column` Fact. It reads through the GitHost Adapter and changes nothing.
 
   `read_all/0` is the board reconcile, which the Poller runs (guides/architecture/loop-and-state.md, section 6).
@@ -13,13 +13,6 @@ defmodule Conductor.Inputs.Sensors.Board do
 
   # The columns whose Cards the reconcile reads: a Card in Draft waits for the Owner, and a Card in Done is finished.
   @columns ["Build", "Review"]
-
-  @doc "Reads the column of `card` and sends it to the StateKeeper."
-  @spec read(String.t()) :: :ok
-  def read(card) do
-    {:ok, column} = GitHost.column(card)
-    StateKeeper.update(%Column{card: card, column: column})
-  end
 
   @doc """
   Reads each Card of the Build and Review columns: the GitHost Sensor reads its pull request, then the Card's `Column`

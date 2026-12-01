@@ -5,7 +5,8 @@ defmodule Conductor.PromptsTest do
   does not know (test/support/prompt_slots.ex), and on prompt text in a module of lib/ (test/support/prompt_text.ex).
   """
 
-  use ExUnit.Case, async: true
+  # Not async: a test of fill/2 sets the prompt folder in the app's config (PromptSlots.with_folder/2).
+  use ExUnit.Case, async: false
 
   alias Conductor.Prompts
   alias Conductor.PromptSlots
@@ -27,7 +28,7 @@ defmodule Conductor.PromptsTest do
     end
   end
 
-  describe "fill/3" do
+  describe "fill/2" do
     test "gives the text of the file with each slot filled", %{tmp_dir: tmp} do
       File.mkdir_p!(Path.join(tmp, "engineer"))
 
@@ -36,7 +37,9 @@ defmodule Conductor.PromptsTest do
         "You build {{card}}.\nThen {{card}} is done.\n"
       )
 
-      assert Prompts.fill("engineer/first", [card: "conductor#7"], tmp) ==
+      assert PromptSlots.with_folder(tmp, fn ->
+               Prompts.fill("engineer/first", card: "conductor#7")
+             end) ==
                "You build conductor#7.\nThen conductor#7 is done."
     end
 
@@ -44,7 +47,7 @@ defmodule Conductor.PromptsTest do
       File.write!(Path.join(tmp, "first.md"), "You build {{card}}.\n")
 
       assert_raise ArgumentError, ~r/first.md.*\{\{card\}\}/, fn ->
-        Prompts.fill("first", [], tmp)
+        PromptSlots.with_folder(tmp, fn -> Prompts.fill("first", []) end)
       end
     end
 
@@ -59,7 +62,9 @@ defmodule Conductor.PromptsTest do
       assert_raise ArgumentError,
                    "first.md: slots that Conductor does not fill: {{branch}}, {{repo}}",
                    fn ->
-                     Prompts.fill("first", [card: "conductor#7"], tmp)
+                     PromptSlots.with_folder(tmp, fn ->
+                       Prompts.fill("first", card: "conductor#7")
+                     end)
                    end
     end
 
@@ -76,7 +81,7 @@ defmodule Conductor.PromptsTest do
             ""
           ] do
         assert_raise ArgumentError, ~r/not a prompt name/, fn ->
-          Prompts.fill(name, [], Path.join(tmp, "prompts"))
+          PromptSlots.with_folder(Path.join(tmp, "prompts"), fn -> Prompts.fill(name, []) end)
         end
       end
     end

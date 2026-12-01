@@ -7,13 +7,11 @@ defmodule Conductor.Boundaries.Declare do
 
   defmacro __using__(opts), do: expansion(Code.ensure_loaded?(Boundary), opts)
 
-  @doc false
-  @spec expansion(boolean(), keyword()) :: Macro.t()
-  def expansion(true, opts) do
+  defp expansion(true, opts) do
     quote do
       use Boundary, unquote(opts)
     end
   end
 
-  def expansion(false, _opts), do: nil
+  defp expansion(false, _opts), do: nil
 end

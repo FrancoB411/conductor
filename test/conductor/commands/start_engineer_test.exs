@@ -31,7 +31,7 @@ defmodule Conductor.Commands.StartEngineerTest do
   end
 
   test "an Engineer's Scope may not start an Engineer" do
-    engineer = Scope.for_account("engineer-1", :engineer)
+    engineer = %Scope{account: "engineer-1", role: :engineer}
     assert StartEngineer.run(engineer, %{card: "conductor#7"}) == {:error, :unauthorized}
     assert FakeEngineer.starts() == []
   end
