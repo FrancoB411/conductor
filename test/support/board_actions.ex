@@ -8,14 +8,23 @@ defmodule Conductor.BoardActions do
   # Its own top-level boundary: only the feature tests call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.FakeEngineer, Conductor.FakeGitHost, Conductor.Inputs],
+    deps: [
+      {Conductor, :compile},
+      Conductor.Core,
+      Conductor.FakeEngineer,
+      Conductor.FakeGitHost,
+      Conductor.Inputs,
+      Conductor.Runtime
+    ],
     exports: []
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Conductor.Core.Facts.Column
   alias Conductor.FakeEngineer
   alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.StateKeeper
 
   @doc """
   Starts the test GitHost and the test Engineer for a feature test, and adds a new Card in Draft. Each scenario gets
@@ -42,5 +51,15 @@ defmodule Conductor.BoardActions do
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
     Oban.drain_queue(queue: :default)
     :ok
+  end
+
+  @doc """
+  Reads the column of one Card from the GitHost that config names, and sends it to the StateKeeper as a `Column` Fact.
+  The Board Sensor of lib/ reads the columns of the Board only (`Board.read_all/0`); the tests read one Card in any
+  column.
+  """
+  def read_column(card) do
+    {:ok, column} = Application.fetch_env!(:conductor, :git_host).column(card)
+    StateKeeper.update(%Column{card: card, column: column})
   end
 end

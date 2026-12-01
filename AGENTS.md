@@ -117,7 +117,8 @@ tests stay `async: true`). Do not use ExVCR: it mocks through `meck`, which is g
   `filter_request_headers: ["authorization", "x-api-key", "cookie"]`,
   `filter_response_headers: ["set-cookie"]`, and
   `filter_sensitive_data: [{~r/token=[\w-]+/, "token=<REDACTED>"}]`.
-- Example: `test/example_client_test.exs` with `test/cassettes/gitea_version.json`.
+- Example: `test/support/gitea_cassette.ex`, which `test/conductor/adapters/git_host/gitea_test.exs` uses. The test
+  stubs the cassette plug with `Req.Test`, so the test stays `async: true`.
 
 Code that reads an outside API or service (Gitea, Coolify, Stripe, any HTTP response
 we parse) is tested against a recorded real response, never sample data written from

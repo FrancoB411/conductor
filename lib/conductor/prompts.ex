@@ -4,8 +4,8 @@ defmodule Conductor.Prompts do
   docs/decisions/0008-prompts-in-one-folder.md).
 
   Each prompt is one Markdown file in `priv/prompts/`, named by who gets it and when: `engineer/first.md` is the first
-  prompt of an Engineer. A prompt holds named slots, such as `{{card}}`, and `fill/3` puts the caller's values in them.
-  The module knows a fixed list of slots, and `fill/3` refuses a file with a slot that is not in that list. A test fills
+  prompt of an Engineer. A prompt holds named slots, such as `{{card}}`, and `fill/2` puts the caller's values in them.
+  The module knows a fixed list of slots, and `fill/2` refuses a file with a slot that is not in that list. A test fills
   each prompt file (test/support/prompt_slots.ex), so the test finds a wrong slot before a session gets it.
 
   The folder is `priv/prompts/` of the app, or the `folder` of `config :conductor, Conductor.Prompts` when it is set.
@@ -27,9 +27,9 @@ defmodule Conductor.Prompts do
   Raises `ArgumentError` when `name` is not a prompt name, such as `engineer/first`, when the file holds a slot that the
   module does not know, or when the file holds a slot that `values` has no value for.
   """
-  @spec fill(String.t(), [{slot(), String.t()}], Path.t()) :: String.t()
-  def fill(name, values, folder \\ folder()) do
-    text = folder |> read!(name) |> String.trim()
+  @spec fill(String.t(), [{slot(), String.t()}]) :: String.t()
+  def fill(name, values) do
+    text = folder() |> read!(name) |> String.trim()
     known = Enum.map(@slots, &to_string/1)
 
     case for [whole, slot] <- Regex.scan(@slot, text), slot not in known, uniq: true, do: whole do

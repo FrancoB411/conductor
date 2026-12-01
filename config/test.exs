@@ -43,6 +43,11 @@ config :conductor, Oban, queues: false, testing: :manual
 # The Git host the GitHost Adapter talks to: the in-memory test GitHost (test/support/fake_git_host.ex).
 config :conductor, :git_host, Conductor.FakeGitHost
 
+# Each request of the Gitea module goes to Req.Test, which replays the cassette that the test stubs for its own process
+# (Conductor.GiteaCassette), so the contract tests stay async. A test reaches no real Gitea.
+config :conductor, Conductor.Adapters.GitHost.Gitea,
+  req_options: [plug: {Req.Test, Conductor.Adapters.GitHost.Gitea}]
+
 # The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
 config :conductor, :engineer, Conductor.FakeEngineer
 

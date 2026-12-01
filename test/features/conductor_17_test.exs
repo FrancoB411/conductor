@@ -8,11 +8,13 @@ defmodule Conductor.Features.Conductor17Test do
 
   import Conductor.GiteaCassette, only: [with_gitea: 2, requests: 1]
 
+  alias Conductor.BoardActions
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+  alias Conductor.StateKeeperReads
 
   # Commit A of throwaway pull request 28 of conductor#19, from cassette-branch into cassette-master: the Engineer of
   # conductor#19 pushed commit B after it, then recorded the merge at A with the reviewer's token.
@@ -26,16 +28,17 @@ defmodule Conductor.Features.Conductor17Test do
   # Scenario: Conductor reads the column of a Card
 
   defgiven ~r/^a Card in the Build column of the Conductor project\z/, _, _ do
-    {:ok, %{card: "conductor#17", sensor: Sensors.Board, cassette: "gitea_column_build"}}
+    {:ok,
+     %{card: "conductor#17", sensor: &BoardActions.read_column/1, cassette: "gitea_column_build"}}
   end
 
   defwhen ~r/^a Sensor reads the Card\z/, _, %{card: card, sensor: sensor, cassette: cassette} do
-    :ok = with_gitea(cassette, fn -> sensor.read(card) end)
+    :ok = with_gitea(cassette, fn -> sensor.(card) end)
     :ok
   end
 
   defthen ~r/^Conductor shows the column Build\z/, _, %{card: card} do
-    assert StateKeeper.facts(card).column == "Build"
+    assert StateKeeperReads.facts(card).column == "Build"
   end
 
   # Scenario: Conductor reads the pull request of a Card
@@ -43,7 +46,12 @@ defmodule Conductor.Features.Conductor17Test do
   defgiven ~r/^a Card whose pull request says "Closes" the Card in its first line, and whose CI passed\z/,
            _,
            _ do
-    {:ok, %{card: "conductor#15", sensor: Sensors.GitHost, cassette: "gitea_pull_request_merged"}}
+    {:ok,
+     %{
+       card: "conductor#15",
+       sensor: &Sensors.GitHost.read/1,
+       cassette: "gitea_pull_request_merged"
+     }}
   end
 
   defthen ~r/^Conductor shows the pull request with its newest commit and the CI result success\z/,
@@ -55,17 +63,18 @@ defmodule Conductor.Features.Conductor17Test do
              head: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",
              ci: "success",
              merged: true
-           } = StateKeeper.facts(card).pull_request
+           } = StateKeeperReads.facts(card).pull_request
   end
 
   # Scenario: A Card with no pull request
 
   defgiven ~r/^a Card of the Conductor project with no pull request\z/, _, _ do
-    {:ok, %{card: "conductor#11", sensor: Sensors.GitHost, cassette: "gitea_pull_request_none"}}
+    {:ok,
+     %{card: "conductor#11", sensor: &Sensors.GitHost.read/1, cassette: "gitea_pull_request_none"}}
   end
 
   defthen ~r/^Conductor shows that the Card has no pull request\z/, _, %{card: card} do
-    assert StateKeeper.facts(card).pull_request == %PullRequest{card: card}
+    assert StateKeeperReads.facts(card).pull_request == %PullRequest{card: card}
   end
 
   # Scenario: Conductor merges at the commit that CI checked

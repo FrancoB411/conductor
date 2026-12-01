@@ -28,16 +28,6 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec update(Facts.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
-  @doc "The Stage of `card`: `:draft` for a Card with no Facts yet."
-  # shortcut: the tests read the Stage here, the API card adds the Card Query that takes a Scope first
-  @spec stage(String.t()) :: Lifecycle.stage()
-  def stage(card), do: GenServer.call(__MODULE__, {:stage, card})
-
-  @doc "The Facts of `card`, by kind (`:column`, `:pull_request`): an empty map for a Card with no Facts yet."
-  # shortcut: the tests read the Facts here, the API card adds the Card Query that takes a Scope first
-  @spec facts(String.t()) :: Lifecycle.facts()
-  def facts(card), do: GenServer.call(__MODULE__, {:facts, card})
-
   @impl true
   def init(nil) do
     cards =
@@ -72,14 +62,6 @@ defmodule Conductor.Runtime.StateKeeper do
 
     {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk})}
   end
-
-  def handle_call({:stage, card}, _from, cards) do
-    stage = if walk = get_in(cards, [card, :walk]), do: walk.stage, else: :draft
-    {:reply, stage, cards}
-  end
-
-  def handle_call({:facts, card}, _from, cards),
-    do: {:reply, get_in(cards, [card, :facts]) || %{}, cards}
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
   # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.

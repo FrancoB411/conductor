@@ -127,6 +127,10 @@ jobs:
         run: mix format --check-formatted
       - if: steps.changes.outputs.code == 'true'
         run: mix compile --warnings-as-errors
+      # Fails on a public function of lib/ that no code of lib/ calls: mix_unused runs in dev only (conductor#56), the
+      # same command as `mix precommit`.
+      - if: steps.changes.outputs.code == 'true'
+        run: env MIX_ENV=dev mix compile --warnings-as-errors
       # Fails on a compile-time loop between modules, and names it (conductor#5); the same command as `mix precommit`.
       - if: steps.changes.outputs.code == 'true'
         run: mix xref graph --format cycles --label compile-connected --fail-above 0

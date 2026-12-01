@@ -92,14 +92,87 @@ defmodule Conductor.CodeSimple do
   end
 
   @doc "The diagnostics that the mix_unused compiler shows for `exports`, when nothing calls them."
-  def unused_hints(exports) do
+  def unused_hints(exports), do: unused_hints(exports, %{})
+
+  defp unused_hints(exports, calls) do
     config = unused_config()
 
     exports
     |> Map.new()
     |> MixUnused.Filter.reject_matching(config.ignore)
-    |> then(&MixUnused.Analyze.analyze(config.checks, %{}, &1, config))
+    |> then(&MixUnused.Analyze.analyze(config.checks, calls, &1, config))
   end
+
+  @doc "The step of `mix precommit` and of CI that compiles `lib/` alone with the mix_unused compiler (conductor#56)."
+  def unused_compile, do: "env MIX_ENV=dev mix compile --warnings-as-errors"
+
+  @doc "The shell commands of the `precommit` alias of mix.exs, each `cmd` step with no `cmd`."
+  def precommit_steps do
+    for "cmd " <> command <- Mix.Project.config()[:aliases][:precommit], do: command
+  end
+
+  @doc "The commands of the `run:` steps of the CI workflow."
+  def ci_steps do
+    for [_line, command] <-
+          Regex.scan(~r/^\s*run: (.+)$/m, File.read!(".gitea/workflows/pr-qa.yml")),
+        do: String.trim(command)
+  end
+
+  @doc """
+  What the dev compile of `unused_compile/0` gives for `exports` with `calls`, each `{caller, file, mfa}`: `:ok`, or
+  `{:error, hints}`. The dev compile compiles only the folders of `elixirc_paths(:dev)` of mix.exs, so it sees no call
+  from a file outside them, and it runs mix_unused only when `compilers(:dev)` lists it.
+  """
+  def unused_result(exports, calls) do
+    hints =
+      if :unused in Conductor.MixProject.compilers(:dev),
+        do: unused_hints(exports, dev_calls(calls)),
+        else: []
+
+    if hints != [] and unused_fails?(unused_config()), do: {:error, hints}, else: :ok
+  end
+
+  # The calls that the dev compile sees, by caller module, as the mix_unused tracer records them.
+  defp dev_calls(calls) do
+    paths = Conductor.MixProject.elixirc_paths(:dev)
+
+    calls
+    |> Enum.filter(fn {_caller, file, _mfa} ->
+      Enum.any?(paths, &String.starts_with?(file, &1 <> "/"))
+    end)
+    |> Enum.group_by(&elem(&1, 0), fn {_caller, _file, mfa} -> {mfa, %{caller: {:run, 0}}} end)
+  end
+
+  @doc "Runs the dev compile of `unused_compile/0` in `dir`, and gives its output and exit status."
+  def run_unused_compile(dir) do
+    ["env", "MIX_ENV=dev", "mix" | args] = String.split(unused_compile())
+    System.cmd("mix", args, cd: dir, env: [{"MIX_ENV", "dev"}], stderr_to_stdout: true)
+  end
+
+  @doc """
+  Each line of the `ignore:` list of `unused/0` in mix.exs, as `{entry, reason}`: the reason is the comment on the lines
+  right above the entry, or nil when the line above is no comment.
+  """
+  def unused_list do
+    [_before, rest] = String.split(File.read!("mix.exs"), "defp unused do", parts: 2)
+    [_before, list] = String.split(rest, "ignore: [", parts: 2)
+    [list, _after] = String.split(list, ~r/^\s*\]$/m, parts: 2)
+
+    list
+    |> String.split("\n", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.chunk_while([], &reason_chunk/2, &{:cont, &1})
+    |> Enum.filter(&match?({_entry, _reason}, &1))
+  end
+
+  defp reason_chunk("#" <> comment, comments), do: {:cont, [String.trim(comment) | comments]}
+
+  defp reason_chunk(entry, []), do: {:cont, {String.trim_trailing(entry, ","), nil}, []}
+
+  defp reason_chunk(entry, comments),
+    do:
+      {:cont, {String.trim_trailing(entry, ","), comments |> Enum.reverse() |> Enum.join(" ")},
+       []}
 
   @doc "True when mix_unused fails the build on its messages (the same rule as `Mix.Tasks.Compile.Unused`)."
   def unused_fails?(config) do

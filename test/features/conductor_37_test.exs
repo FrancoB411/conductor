@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor37Test do
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
+  alias Conductor.StateKeeperReads
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -25,7 +26,7 @@ defmodule Conductor.Features.Conductor37Test do
 
   defgiven ~r/^a Card in Review with an open pull request whose CI passed\z/, _, %{card: card} do
     in_review(card)
-    {:ok, %{facts: StateKeeper.facts(card)}}
+    {:ok, %{facts: StateKeeperReads.facts(card)}}
   end
 
   defwhen ~r/^Conductor restarts\z/, _, _ do
@@ -37,8 +38,8 @@ defmodule Conductor.Features.Conductor37Test do
   defthen ~r/^the StateKeeper gives the Card's Facts and Stage before the next reconcile\z/,
           _,
           %{card: card, facts: facts} do
-    assert StateKeeper.facts(card) == facts
-    assert StateKeeper.stage(card) == :review
+    assert StateKeeperReads.facts(card) == facts
+    assert StateKeeperReads.stage(card) == :review
   end
 
   # Scenario: A restart publishes no Event for a Card that did not change
@@ -54,7 +55,7 @@ defmodule Conductor.Features.Conductor37Test do
   defwhen ~r/^Conductor restarts and the next reconcile reads the same Facts\z/, _, _ do
     stop()
     start()
-    EventBus.subscribe()
+    StateKeeperReads.subscribe_to_events()
     :ok = Board.read_all()
     :ok
   end
@@ -81,7 +82,7 @@ defmodule Conductor.Features.Conductor37Test do
   end
 
   defwhen ~r/^the next reconcile reads the new commit\z/, _, _ do
-    EventBus.subscribe()
+    StateKeeperReads.subscribe_to_events()
     :ok = Board.read_all()
     :ok
   end
@@ -110,9 +111,9 @@ defmodule Conductor.Features.Conductor37Test do
   defthen ~r/^the StateKeeper starts empty and records each Card at the next reconcile, as today\z/,
           _,
           %{card: card} do
-    assert StateKeeper.facts(card) == %{}
+    assert StateKeeperReads.facts(card) == %{}
     reconcile()
-    assert StateKeeper.facts(card).column == "Review"
+    assert StateKeeperReads.facts(card).column == "Review"
   end
 
   defp in_review(card) do
@@ -120,7 +121,7 @@ defmodule Conductor.Features.Conductor37Test do
     FakeGitHost.open_pull_request(card, "c0ffee1")
     FakeGitHost.ci_passed(card)
     :ok = Board.read_all()
-    assert StateKeeper.stage(card) == :review
+    assert StateKeeperReads.stage(card) == :review
   end
 
   defp stop, do: :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)

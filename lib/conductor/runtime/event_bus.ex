@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.EventBus do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Runtime.ObanUniqueJob
 
+  # The tests subscribe to it too (test/support/state_keeper_reads.ex).
   @topic "events"
 
   @doc "Delivers `event` to the subscribers, and hands the Commands the CommandPicker picks from it to ObanUniqueJob."
@@ -16,10 +17,6 @@ defmodule Conductor.Runtime.EventBus do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     Enum.each(CommandPicker.pick(event, merge?: merge?()), &ObanUniqueJob.enqueue/1)
   end
-
-  @doc "Subscribes the calling process to every Event; each one arrives as `{:event, event}`."
-  @spec subscribe() :: :ok | {:error, term()}
-  def subscribe, do: Phoenix.PubSub.subscribe(Conductor.PubSub, @topic)
 
   # The Owner merges by hand: Conductor picks no merge unless config sets `:auto_merge` (config/config.exs). No
   # environment variable sets it, so production never merges, whatever BOARD_POLLER_ENABLED says.

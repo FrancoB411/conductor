@@ -5,15 +5,14 @@ defmodule Conductor.Boundaries.Declare do
   module of the map compiles in every env.
   """
 
-  defmacro __using__(opts), do: expansion(Code.ensure_loaded?(Boundary), opts)
-
-  @doc false
-  @spec expansion(boolean(), keyword()) :: Macro.t()
-  def expansion(true, opts) do
-    quote do
-      use Boundary, unquote(opts)
+  # The compiler picks one `__using__/1` when it compiles this module, so each build holds only the macro it runs.
+  if Code.ensure_loaded?(Boundary) do
+    defmacro __using__(opts) do
+      quote do
+        use Boundary, unquote(opts)
+      end
     end
+  else
+    defmacro __using__(_opts), do: nil
   end
-
-  def expansion(false, _opts), do: nil
 end

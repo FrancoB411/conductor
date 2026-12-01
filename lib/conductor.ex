@@ -1,6 +1,6 @@
 defmodule Conductor do
   @moduledoc """
-  The root boundary. It holds the modules from the app template (`Mailer`, `Release`, `ExampleClient`) until a Card
+  The root boundary. It holds the modules from the app template (`Mailer`, `Release`) until a Card
   moves each of them into its group.
 
   The root boundary also exports `Boundaries.Declare`, the macro with which each group of

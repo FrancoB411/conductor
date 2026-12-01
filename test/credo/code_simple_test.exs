@@ -37,12 +37,14 @@ defmodule Conductor.CodeSimpleTest do
     |> refute_issues()
   end
 
-  test "mix_unused shows a hint and never fails the build, also with --warnings-as-errors" do
+  # dendral/conductor#56: the dev compile of mix precommit and CI fails on code that nothing calls.
+  test "mix_unused runs in dev only, and fails the build with --warnings-as-errors" do
     config = CodeSimple.unused_config()
 
-    assert :unused in Mix.Project.config()[:compilers]
-    assert config.severity == :hint
-    refute CodeSimple.unused_fails?(config)
+    assert :unused in Conductor.MixProject.compilers(:dev)
+    refute :unused in Mix.Project.config()[:compilers]
+    assert config.severity == :warning
+    assert CodeSimple.unused_fails?(config)
   end
 
   # Contract: the real compiled app, read as the mix_unused compiler reads it.

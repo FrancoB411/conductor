@@ -42,5 +42,4 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
-- `mix_unused` fails the build, after the Owner and the TechLead read the hints that remain (ADR 0006).
 - The Controls page for runtime Settings (ui-and-operations.md).
