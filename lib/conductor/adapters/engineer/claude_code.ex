@@ -13,8 +13,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   runs as a command. `git` makes the parent folders of the clone, and a folder that holds a clone already stays as it
   is, so an Engineer's work in it is never lost.
 
-  Before each start, `start/1` accepts Claude Code's one-time dialogs in its settings file
-  (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session.
+  Before each start, `start/1` accepts Claude Code's one-time dialogs for the clone in its settings file
+  (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session. It trusts the clone,
+  not the Engineer folder: Claude Code looks for trust only up to the git root, and each clone is a git root.
 
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base` and `claude_settings`,
   with fixed defaults in config/config.exs.
@@ -40,7 +41,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   """
   @spec start(String.t()) :: :ok | {:error, term()}
   def start(card) do
-    with :ok <- Settings.accept_dialogs(Path.expand(setting(:claude_settings)), setting(:folder)),
+    with :ok <-
+           Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
          do: Enum.reduce_while(commands(card), :ok, &run_next/2)
   end
 
@@ -54,8 +56,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @doc "The commands that start the Engineer of `card`: the clone, unless the folder holds one, then the session."
   @spec commands(String.t()) :: [command()]
   def commands(card) do
-    {repo, number} = parse(card)
-    dir = Path.join(setting(:folder), "#{repo}-#{number}")
+    {repo, _number} = parse(card)
+    dir = dir(card)
     clone = {:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}
 
     name = session(card)
@@ -66,6 +68,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          ["claude", "--name", name, "--remote-control", name, prompt(card)]}
 
     if File.dir?(Path.join(dir, ".git")), do: [session], else: [clone, session]
+  end
+
+  # The clone of the Card: `<folder>/<repo>-<n>`.
+  defp dir(card) do
+    {repo, number} = parse(card)
+    Path.join(setting(:folder), "#{repo}-#{number}")
   end
 
   defp prompt(card),
