@@ -60,7 +60,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
      2. **Runner:** Handles a check that needs outside work first, such as running tests, calling an AI model, or scanning files. The `CheckStep` module itself does not run the external work.
         - **While waiting for the result:** If the StateKeeper holds no Fact from that work yet, the `CheckStep` does not pass. The CommandPicker selects the Command that runs the work. Conductor does not record a `Fail` and writes no `"fix tried"` marker yet.
         - **How the result returns:** `ObanUniqueJob` runs that Command once. The Command posts the result on the Card or its pull request. The `GitHost` Sensor reads that post as a Fact and sends it to the StateKeeper. The `CheckStep` then evaluates that Fact.
-        - **Validators and reviewers:** Validators and reviewers use the `Runner` template. A review `Runner` returns `Pass`, `Fail`, a `Score`, or both. Its module states which output it returns and states its `Threshold` when one applies. Prompt templates sit beside each module in `priv/check_steps/<check_step>/`.
+        - **Validators and reviewers:** Validators and reviewers use the `Runner` template. A review `Runner` returns `Pass`, `Fail`, a `Score`, or both. Its module states which output it returns and states its `Threshold` when one applies. Their prompts live in `priv/prompts/` ([section 9](#9-conductorprompts-libconductorpromptsex-files-in-privprompts)).
 2. **CommandPicker (`core/command_picker.ex`):** On each Event from the EventBus, picks the next Commands. Events are its only input. Its only output is Commands that the EventBus sends to `ObanUniqueJob` (`runtime/oban_unique_job.ex`), which drops a repeat ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
    - **Engineer feedback:** The CommandPicker is the only picker of Commands. On each Event, the CommandPicker picks one feedback Command (type a line, ask, or start the Transition). A Command types the line, `Clock` ticks measure the 5-minute wait, and the Engineer's reply returns as a Fact:
      1. **Immediate updates:** When a CheckStep on the Engineer's next Transition changes result, Conductor types one line into the Engineer's session. Conductor sends only changed results and groups simultaneous lines into one message.
@@ -111,10 +111,23 @@ The Authorizer decides whether a Scope may run an action. It holds the permissio
 
 ---
 
-### 9. Where the Rest Lives
+### 9. `Conductor.Prompts` (`lib/conductor/prompts.ex`, files in `priv/prompts/`)
+
+Every text that Conductor sends to a session lives in `priv/prompts/`, so the Owner edits any prompt in one folder ([ADR 0008](../../docs/decisions/0008-prompts-in-one-folder.md)).
+
+1. **One file for each prompt.** The path of a file names who gets the prompt and when: `engineer/first.md` is the first prompt of an Engineer. A change to one prompt changes one file, so two Cards that change two prompts never edit the same file.
+2. **Named slots.** A prompt is plain Markdown with slots such as `{{card}}`. The prompt module fills the slots with the values of the caller. The module knows a fixed list of slots, and a test fails on a file with a slot that is not in the list.
+3. **No prompt text in `lib/`.** A module asks the prompt module for a prompt by its name, and holds no text of its own. A test fails, and names the module, when a module of `lib/` holds the text of a prompt file or sends a sentence of its own to `claude` or `tmux send-keys`.
+4. **A prompt points to AGENTS.md.** A prompt tells the session to read AGENTS.md for how to work and write, and does not copy those rules.
+
+Any group may call the prompt module. It calls no other part of Conductor.
+
+---
+
+### 10. Where the Rest Lives
 
 1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
-2. **`priv/`:** Shared data files, including retired words and database migrations. Adapter files live in `priv/adapters/`, and Runner prompts live in `priv/check_steps/`.
+2. **`priv/`:** Shared data files, including retired words and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
 5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, and lifecycle diagram parity.

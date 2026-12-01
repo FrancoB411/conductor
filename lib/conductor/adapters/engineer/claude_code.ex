@@ -3,7 +3,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   The Engineer module of Claude Code (guides/architecture/modules.md, section 7; docs/decisions/0005-engineer-start.md).
 
   The Card `<repo>#<n>` gets one clone, `<folder>/<repo>-<n>`, cloned from `<repo_base>/<repo>.git`, and one detached
-  `tmux` session, `card-<repo>-<n>`, that runs `claude` in the clone with the Card as its first prompt. The session is
+  `tmux` session, `card-<repo>-<n>`, that runs `claude` in the clone with its first prompt, the text of
+  `priv/prompts/engineer/first.md` with the Card filled in (docs/decisions/0008-prompts-in-one-folder.md). The session is
   the guard: `running?/1` asks `tmux` for it, and a session outlives a Conductor restart.
 
   `claude` starts with Remote Control, and its session and its Remote Control both have the name of the `tmux` session,
@@ -24,6 +25,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
+  alias Conductor.Prompts
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
   @type command :: {:git | :tmux, [String.t()]}
@@ -76,10 +78,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     Path.join(setting(:folder), "#{repo}-#{number}")
   end
 
-  defp prompt(card),
-    do:
-      "You are the Engineer of Card #{card}. Read the Card in full, read AGENTS.md, and build the Card " <>
-        "test first. Open its pull request when the work is done."
+  defp prompt(card), do: Prompts.fill("engineer/first", card: card)
 
   defp session(card) do
     {repo, number} = parse(card)
