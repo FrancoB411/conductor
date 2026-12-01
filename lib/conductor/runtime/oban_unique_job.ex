@@ -10,6 +10,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
     queue: :default,
     unique: [period: :infinity, keys: [:card, :command, :fingerprint]]
 
+  alias Conductor.Commands.FreshStart
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.StartEngineer
@@ -31,6 +32,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   def perform(%Oban.Job{args: %{"command" => "start_engineer", "card" => card}}),
     do: StartEngineer.run(Scope.system(), %{card: card})
+
+  def perform(%Oban.Job{args: %{"command" => "fresh_start", "card" => card}}),
+    do: FreshStart.run(Scope.system(), %{card: card})
 
   def perform(%Oban.Job{
         args: %{"command" => "move_card", "card" => card, "fingerprint" => fingerprint}

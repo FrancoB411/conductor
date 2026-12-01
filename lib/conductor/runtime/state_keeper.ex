@@ -4,6 +4,10 @@ defmodule Conductor.Runtime.StateKeeper do
   Fact changes the walk of a Card's Transitions, the StateKeeper publishes one `CardChanged` Event on the EventBus.
   It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
 
+  From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed. When CI fails
+  on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the FreshStart
+  (conductor#33).
+
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
   """
@@ -11,21 +15,17 @@ defmodule Conductor.Runtime.StateKeeper do
   use GenServer
 
   alias Conductor.Core.Events.CardChanged
-  alias Conductor.Core.Facts.Column
-  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
 
-  @typedoc "A Fact that a Sensor sends."
-  @type fact :: Column.t() | PullRequest.t()
-
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
-  @spec update(fact()) :: :ok
+  @spec update(Facts.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc "The Stage of `card`: `:draft` for a Card with no Facts yet."
@@ -52,15 +52,22 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def handle_call({:update, fact}, _from, cards) do
     %{facts: saved, walk: before} = Map.get(cards, fact.card, %{facts: %{}, walk: nil})
-    facts = Map.put(saved, kind(fact), fact_value(fact))
+    facts = Facts.put(saved, fact)
     walk = Lifecycle.walk(fact.card, facts)
 
     if facts != saved, do: save(fact.card, facts, walk)
 
-    if walk != before,
+    if walk != before or Facts.failed_commits(facts) != Facts.failed_commits(saved),
       do:
         EventBus.publish(
-          struct!(CardChanged, Map.merge(walk, %{card: fact.card, column: facts[:column]}))
+          struct!(
+            CardChanged,
+            Map.merge(walk, %{
+              card: fact.card,
+              column: facts[:column],
+              failed_commits: Facts.failed_commits(facts)
+            })
+          )
         )
 
     {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk})}
@@ -85,10 +92,4 @@ defmodule Conductor.Runtime.StateKeeper do
         on_conflict: {:replace, [:facts, :updated_at]},
         conflict_target: :card
       )
-
-  defp kind(%Column{}), do: :column
-  defp kind(%PullRequest{}), do: :pull_request
-
-  defp fact_value(%Column{column: column}), do: column
-  defp fact_value(%PullRequest{} = pull_request), do: pull_request
 end

@@ -10,14 +10,10 @@ defmodule Conductor.CodeSimpleTest do
   alias Credo.Check.Design.DuplicatedCode
   alias Credo.Check.Refactor.ModuleDependencies
 
-  test "copied code gives one issue on the copy that names both files" do
-    CodeSimple.copied_sources()
-    |> Enum.map(fn {source, file} -> to_source_file(source, file) end)
-    |> run_check(DuplicatedCode, CodeSimple.credo_params(DuplicatedCode))
-    |> assert_issues(fn issues ->
-      assert [issue] = Enum.filter(issues, &(&1.filename == "lib/conductor/copy.ex"))
-      assert issue.message =~ "lib/conductor/original.ex"
-    end)
+  test "a copied 3-line function gives one issue on the copy that names both files" do
+    DuplicatedCode
+    |> CodeSimple.check_issues(CodeSimple.copied_sources())
+    |> CodeSimple.assert_names_both_places()
   end
 
   test "a module in lib/conductor/ with 11 dependencies gives one issue" do
@@ -80,14 +76,26 @@ defmodule Conductor.CodeSimpleTest do
       String.ends_with?(inspect(module), ["Controller", "HTML", "JSON"])
   end
 
+  defp guide_section(heading, level) do
+    "guides/architecture/changing-code.md"
+    |> File.read!()
+    |> String.split("#{level} #{heading}\n")
+    |> Enum.at(1, "")
+    |> String.split(~r/^#{level} /m)
+    |> hd()
+  end
+
+  test "the copied code paragraph says the limit of .credo.exs: a copied 3-line function" do
+    paragraph = guide_section("Copied Code", "###")
+    mass = CodeSimple.credo_params(DuplicatedCode)[:mass_threshold]
+
+    assert mass == 20
+    assert paragraph =~ "mass of #{mass} or more"
+    assert paragraph =~ "3-line function"
+  end
+
   test "the guide section names the three checks" do
-    section =
-      "guides/architecture/changing-code.md"
-      |> File.read!()
-      |> String.split("## How Conductor Keeps the Code Simple\n")
-      |> Enum.at(1, "")
-      |> String.split(~r/^## /m)
-      |> hd()
+    section = guide_section("How Conductor Keeps the Code Simple", "##")
 
     titles = Regex.scan(~r/^### (.+)$/m, section, capture: :all_but_first) |> List.flatten()
 

@@ -8,15 +8,36 @@ defmodule Conductor.BoardActions do
   # Its own top-level boundary: only the feature tests call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.FakeGitHost, Conductor.Inputs],
+    deps: [{Conductor, :compile}, Conductor.FakeEngineer, Conductor.FakeGitHost, Conductor.Inputs],
     exports: []
 
+  import ExUnit.Callbacks, only: [start_supervised!: 1]
+
+  alias Conductor.FakeEngineer
   alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
+
+  @doc """
+  Starts the test GitHost and the test Engineer for a feature test, and adds a new Card in Draft. Each scenario gets
+  its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
+  """
+  def start_board do
+    start_supervised!(FakeGitHost)
+    start_supervised!(FakeEngineer)
+
+    card = "conductor##{System.unique_integer([:positive])}"
+    FakeGitHost.add_card(card)
+    {:ok, %{card: card}}
+  end
 
   @doc "Moves `card` into Build on the test GitHost, runs the board reconcile, and runs each Command it picks."
   def drag_into_build(card) do
     FakeGitHost.move(card, "Build")
+    reconcile()
+  end
+
+  @doc "Runs the board reconcile, as one tick of the Poller does, and runs each Command it picks."
+  def reconcile do
     :ok = Board.read_all()
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
     Oban.drain_queue(queue: :default)

@@ -1,6 +1,7 @@
 defmodule Conductor.Adapters.Engineer do
   @moduledoc """
-  Starts the Engineer of a Card (guides/architecture/modules.md, section 7). The StartEngineer Command acts through it.
+  Starts the Engineer of a Card, and gives it a Fresh Start (guides/architecture/modules.md, section 7). The StartEngineer
+  and FreshStart Commands act through it.
 
   Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
@@ -17,6 +18,9 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Starts the Engineer of the Card in the Card's own clone."
   @callback start(card()) :: :ok | {:error, term()}
 
+  @doc "Clears the session of the Card's running Engineer, then gives it its first prompt again."
+  @callback fresh_start(card()) :: :ok | {:error, term()}
+
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
   def running?(card), do: engineer().running?(card)
@@ -24,6 +28,10 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Starts the Engineer of `card` in its clone."
   @spec start(card()) :: :ok | {:error, term()}
   def start(card), do: engineer().start(card)
+
+  @doc "Clears the session of the Engineer of `card`, and gives it its first prompt again."
+  @spec fresh_start(card()) :: :ok | {:error, term()}
+  def fresh_start(card), do: engineer().fresh_start(card)
 
   defp engineer, do: Application.fetch_env!(:conductor, :engineer)
 end

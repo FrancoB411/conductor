@@ -8,7 +8,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
   use Conductor.DataCase, async: false
 
   alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
 
@@ -42,5 +44,41 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
     assert StateKeeper.stage(card) == :done
     refute Repo.get(CardState, card)
+  end
+
+  describe "the failed commits (conductor#33)" do
+    test "the same failed commit read on many reconciles publishes one Event", %{card: card} do
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
+      EventBus.subscribe()
+
+      # A new commit while CI runs changes no walk and no failed commit: no Event.
+      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "pending"})
+      refute_received {:event, %{card: ^card}}
+
+      for _tick <- 1..3,
+          do:
+            :ok =
+              StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "failure"})
+
+      assert_received {:event, %{card: ^card, failed_commits: ["a", "b"]}}
+      refute_received {:event, %{card: ^card}}
+    end
+
+    test "the failed commits are saved in the Card's row; a Card with none has no such Fact", %{
+      card: card
+    } do
+      pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure"}
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      refute Map.has_key?(StateKeeper.facts(card), :failed_commits)
+
+      :ok = StateKeeper.update(pull_request)
+
+      assert CardState.facts(Repo.get!(CardState, card)) == %{
+               column: "Build",
+               pull_request: pull_request,
+               failed_commits: %FailedCommits{number: 7, heads: ["a"]}
+             }
+    end
   end
 end

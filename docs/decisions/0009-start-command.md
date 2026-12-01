@@ -2,7 +2,7 @@
 
 **Date:** Sun 2026-11-29
 
-**Status:** accepted. [0017](0017-start-logic-in-a-mix-task.md) moves the code of items 2 to 5 into the Mix task `conductor.start`; the decisions stay. It replaces the hand start of item 1 and the hand folder step of item 3 of [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). The rest of 0007 stays: one copy on the Owner's laptop runs the Poller, for now.
+**Status:** accepted. [0018](0018-start-logic-in-a-mix-task.md) moves the code of items 2 to 5 into the Mix task `conductor.start`; the decisions stay. It replaces the hand start of item 1 and the hand folder step of item 3 of [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). The rest of 0007 stays: one copy on the Owner's laptop runs the Poller, for now.
 
 ## Context
 

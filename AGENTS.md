@@ -58,7 +58,7 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 - `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` picks Elixir,
   Erlang and tmux. With no `nix` on `PATH`, it warns once and uses the `mix` and `tmux` of `PATH`.
 - `make start` runs `scripts/start.sh`, which runs `mix conductor.start` in the devShell of the run copy
-  ([ADR 0017](docs/decisions/0017-start-logic-in-a-mix-task.md)). The start logic is Elixir code in `Conductor.Start`.
+  ([ADR 0018](docs/decisions/0018-start-logic-in-a-mix-task.md)). The start logic is Elixir code in `Conductor.Start`.
   `start.sh` holds only the bootstrap: the session file, the read-token refusal, the update of the run copy and the
   devShell.
 

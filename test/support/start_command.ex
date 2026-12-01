@@ -11,6 +11,8 @@ defmodule Conductor.StartCommand do
   real devShell downloads its tools.
   """
 
+  import ExUnit.Assertions, only: [assert: 1, assert: 2]
+
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token
             ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT)
 
@@ -146,6 +148,23 @@ defmodule Conductor.StartCommand do
   end
 
   defp fixtures, do: Path.expand("test/fixtures/shell")
+
+  @doc """
+  Asserts that the start command exited 0, and that the run copy ran `mix deps.get`, `mix conductor.start` and its
+  `ecto.migrate`, in order. Returns the run copy.
+  """
+  def assert_built(%{code: code, out: out} = ctx) do
+    assert code == 0, out
+    run = run_dir(ctx)
+
+    assert lines(ctx.mix_log) == [
+             "#{run} deps.get",
+             "#{run} conductor.start",
+             "#{run} ecto.migrate"
+           ]
+
+    run
+  end
 
   @doc "The run copy of the start command in `home`."
   def run_dir(%{home: home}), do: Path.join(home, "conductor-run")

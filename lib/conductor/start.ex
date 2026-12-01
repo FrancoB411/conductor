@@ -1,6 +1,6 @@
 defmodule Conductor.Start do
   @moduledoc """
-  The logic of `make start` (ADR 0009, 0012 and 0017). `mix conductor.start` runs `run/1` in the run copy, in its
+  The logic of `make start` (ADR 0009, 0012 and 0018). `mix conductor.start` runs `run/1` in the run copy, in its
   devShell. `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
   session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
   session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,

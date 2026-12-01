@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Revertible: yes - it restarts the tmux session conductor only, and writes to no production data.
 # start.sh - the bootstrap of `make start` (dendral/conductor#31, #39, #43). The start logic is Elixir code: the Mix task
-# conductor.start (lib/conductor/start.ex, ADR 0017). This script does only what must come before that code runs:
+# conductor.start (lib/conductor/start.ex, ADR 0018). This script does only what must come before that code runs:
 #  1. It reads the harness's session file, ~/.config/dendral/session.env, when the file is there. The file uses Bash
 #     quoting, so a shell reads it.
 #  2. It refuses, and names the variable, when no read token is set. It prints names only, never values. A refusal

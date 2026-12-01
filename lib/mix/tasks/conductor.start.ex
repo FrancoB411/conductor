@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.Conductor.Start do
   @shortdoc "Starts or restarts Conductor in the tmux session conductor"
   @moduledoc """
-  The start of Conductor (conductor#43, ADR 0017): `Conductor.Start.run/1`. It takes no arguments: the run copy, the
+  The start of Conductor (conductor#43, ADR 0018): `Conductor.Start.run/1`. It takes no arguments: the run copy, the
   port and the Engineer folder come from the env vars that `scripts/start.sh` gives it.
 
       mix conductor.start

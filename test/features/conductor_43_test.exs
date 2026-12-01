@@ -70,13 +70,7 @@ defmodule Conductor.Features.Conductor43Test do
 
   defthen ~r/^the Mix task starts Conductor in the tmux session conductor\z/, _, ctx do
     %{result: :ok, said: said} = StartCommand.start(ctx)
-    run = StartCommand.run_dir(ctx)
-
-    assert StartCommand.lines(ctx.mix_log) == [
-             "#{run} deps.get",
-             "#{run} conductor.start",
-             "#{run} ecto.migrate"
-           ]
+    run = StartCommand.assert_built(ctx)
 
     assert StartCommand.lines(ctx.sessions) == ["conductor"]
     assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))

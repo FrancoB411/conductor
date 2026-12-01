@@ -33,22 +33,16 @@ defmodule Conductor.Features.Conductor39Test do
     {:ok, %{env: env}}
   end
 
-  defwhen ~r/^the TechLead runs make start in a clean clone of Conductor\z/, _, ctx do
+  # The same step for both phrasings: ctx.dir is the clone the TechLead runs make start in.
+  defwhen ~r/^the TechLead runs make start( in a clean clone of Conductor)?\z/, _, ctx do
     {:ok, StartCommand.make_start(ctx, ctx.env, ctx.dir)}
   end
 
   defthen ~r/^Conductor runs in the tmux session conductor with the Elixir and Erlang of the run copy's flake.lock\z/,
           _,
-          %{code: code, out: out} = ctx do
-    assert code == 0, out
-    run = StartCommand.run_dir(ctx)
-
+          ctx do
     # The stand-in mix and tmux are on PATH inside the devShell only: the build ran in the devShell.
-    assert StartCommand.lines(ctx.mix_log) == [
-             "#{run} deps.get",
-             "#{run} conductor.start",
-             "#{run} ecto.migrate"
-           ]
+    run = StartCommand.assert_built(ctx)
 
     assert StartCommand.lines(ctx.sessions) == ["conductor"]
 
@@ -75,10 +69,6 @@ defmodule Conductor.Features.Conductor39Test do
     git!(["-C", ctx.work, "push", "--quiet", "origin", "master"])
     git!(["-C", ctx.work, "reset", "--quiet", "--hard", "HEAD~1"])
     {:ok, %{dir: ctx.work}}
-  end
-
-  defwhen ~r/^the TechLead runs make start\z/, _, ctx do
-    {:ok, StartCommand.make_start(ctx, ctx.env, ctx.dir)}
   end
 
   defthen ~r/^make start builds and starts Conductor in the devShell of the run copy at origin\/master\z/,
@@ -132,15 +122,8 @@ defmodule Conductor.Features.Conductor39Test do
 
   defthen ~r/^make start starts Conductor with the tools on PATH\z/,
           _,
-          %{code: code, out: out} = ctx do
-    assert code == 0, out
-    run = StartCommand.run_dir(ctx)
-
-    assert StartCommand.lines(ctx.mix_log) == [
-             "#{run} deps.get",
-             "#{run} conductor.start",
-             "#{run} ecto.migrate"
-           ]
+          ctx do
+    StartCommand.assert_built(ctx)
 
     assert StartCommand.lines(ctx.nix_log) == []
 

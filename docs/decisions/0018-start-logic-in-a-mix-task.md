@@ -1,4 +1,4 @@
-# 0017: The Start Logic of Conductor Is the Mix Task `conductor.start`, and `start.sh` Keeps Only the Bootstrap
+# 0018: The Start Logic of Conductor Is the Mix Task `conductor.start`, and `start.sh` Keeps Only the Bootstrap
 
 **Date:** Tue 2026-12-01
 
