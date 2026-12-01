@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor34Test do
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.FakeGitHost
   alias Conductor.Prompts
+  alias Conductor.PromptSlots
   alias Conductor.PromptText
 
   @moduletag :tmp_dir
@@ -79,7 +80,7 @@ defmodule Conductor.Features.Conductor34Test do
       "Review the pull request {{pull_request}} of {{card}}.\n"
     )
 
-    {:ok, %{check: fn -> Prompts.check(prompts) end}}
+    {:ok, %{check: fn -> PromptSlots.check(prompts) end}}
   end
 
   # Scenario: Prompt text in the code fails the tests

@@ -116,7 +116,7 @@ The Authorizer decides whether a Scope may run an action. It holds the permissio
 The Owner edits every prompt that Conductor sends in one folder, `priv/prompts/` ([ADR 0008](../../docs/decisions/0008-prompts-in-one-folder.md)).
 
 1. **One file for each prompt.** The path of the file tells the reader who gets the prompt and when. For example, Conductor sends `engineer/first.md` to an Engineer when the Engineer starts a Card. When two Cards change two different prompts, the two Engineers edit two different files, so their pull requests do not conflict.
-2. **Slots.** A prompt file is plain Markdown. It can hold slots, such as `{{card}}`. `Conductor.Prompts` replaces each slot with a value that the calling module gives. `Conductor.Prompts` knows a fixed list of slots. A test fails when a prompt file holds a slot that is not on the list.
+2. **Slots.** A prompt file is plain Markdown. It can hold slots, such as `{{card}}`. `Conductor.Prompts` replaces each slot with a value that the calling module gives. `Conductor.Prompts` knows a fixed list of slots, and refuses to fill a slot that is not on the list. A test fills each prompt file, and fails when a prompt file holds a slot that is not on the list. The test helper lives in `test/support/`, not in `lib/` ([ADR 0016](../../docs/decisions/0016-no-test-helpers-in-lib.md)).
 3. **No prompt text in `lib/`.** A module gets a prompt from `Conductor.Prompts` by the name of the prompt. The module holds no prompt text of its own. A test fails, and names the module, when a module in `lib/` holds text from a prompt file, or sends its own sentence to `claude` or `tmux send-keys`.
 4. **Prompts point to AGENTS.md.** A prompt tells the Engineer to read AGENTS.md for how to work and how to write. The prompt does not copy those rules.
 
@@ -130,6 +130,6 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 2. **`priv/`:** Shared data files, including retired words and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
-5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, and lifecycle diagram parity.
+5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, lifecycle diagram parity, and public functions in `lib/` that only tests call.
 6. **`test/` and `features/`:** Unit tests and Gherkin scenarios for each Card.
 7. **`guides/`:** Source documentation files that build `/docs`.

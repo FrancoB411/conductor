@@ -108,6 +108,12 @@ asserts. A missing step fails at compile. See each scenario fail before you writ
 - The template's own example is `app-template-11.feature`, named for the template card on purpose. A new
   app deletes it and `app_template_11_test.exs` when its first card adds its own feature file.
 
+Test helpers: production code in `lib/` holds no test helpers ([ADR 0016](docs/decisions/0016-no-test-helpers-in-lib.md)).
+- Put code that only tests call in `test/support/`. `mix.exs` compiles that folder only for tests.
+- Make a function private when only its own module calls it. Test it through the public function that calls it.
+- `test/architecture/no_test_helpers_in_lib_test.exs` fails, and names the function, when a public function in `lib/`
+  has no caller in another module of `lib/`.
+
 Record and replay: `req_cassette` (already in `mix.exs`, `only: :test`; it plugs into Req, so
 tests stay `async: true`). Do not use ExVCR: it mocks through `meck`, which is global.
 - Cassettes: `test/cassettes/`.

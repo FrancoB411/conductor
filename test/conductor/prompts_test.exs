@@ -2,27 +2,28 @@ defmodule Conductor.PromptsTest do
   @moduledoc """
   Every prompt that Conductor sends is one file in priv/prompts/ (lib/conductor/prompts.ex;
   docs/decisions/0008-prompts-in-one-folder.md). These tests fail on a prompt file with a slot that the prompt module
-  does not know, and on prompt text in a module of lib/ (test/support/prompt_text.ex).
+  does not know (test/support/prompt_slots.ex), and on prompt text in a module of lib/ (test/support/prompt_text.ex).
   """
 
   use ExUnit.Case, async: true
 
   alias Conductor.Prompts
+  alias Conductor.PromptSlots
   alias Conductor.PromptText
 
   @moduletag :tmp_dir
 
   describe "the prompt files" do
     test "use only the slots that the prompt module knows" do
-      assert Prompts.check() == :ok
+      assert PromptSlots.check() == :ok
     end
 
     test "a file with an unknown slot fails, with the file and the slot named", %{tmp_dir: tmp} do
       File.mkdir_p!(Path.join(tmp, "engineer"))
       File.write!(Path.join(tmp, "engineer/first.md"), "Card {{card}}, branch {{branch}}.\n")
 
-      assert {:error, message} = Prompts.check(tmp)
-      assert message =~ "engineer/first.md: {{branch}}"
+      assert {:error, message} = PromptSlots.check(tmp)
+      assert message =~ "engineer/first.md: slots that Conductor does not fill: {{branch}}"
     end
   end
 
@@ -45,6 +46,21 @@ defmodule Conductor.PromptsTest do
       assert_raise ArgumentError, ~r/first.md.*\{\{card\}\}/, fn ->
         Prompts.fill("first", [], tmp)
       end
+    end
+
+    test "refuses a file with a slot that the module does not know, and names each such slot", %{
+      tmp_dir: tmp
+    } do
+      File.write!(
+        Path.join(tmp, "first.md"),
+        "{{card}} on {{branch}} in {{repo}} and {{branch}}.\n"
+      )
+
+      assert_raise ArgumentError,
+                   "first.md: slots that Conductor does not fill: {{branch}}, {{repo}}",
+                   fn ->
+                     Prompts.fill("first", [card: "conductor#7"], tmp)
+                   end
     end
 
     test "refuses a name that leaves the prompt folder", %{tmp_dir: tmp} do

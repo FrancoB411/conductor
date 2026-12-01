@@ -5,8 +5,8 @@ defmodule Conductor.Prompts do
 
   Each prompt is one Markdown file in `priv/prompts/`, named by who gets it and when: `engineer/first.md` is the first
   prompt of an Engineer. A prompt holds named slots, such as `{{card}}`, and `fill/3` puts the caller's values in them.
-  The module knows a fixed list of slots, and `check/1` fails on a file with a slot that is not in that list, so a test
-  finds a wrong slot before a session gets it.
+  The module knows a fixed list of slots, and `fill/3` refuses a file with a slot that is not in that list. A test fills
+  each prompt file (test/support/prompt_slots.ex), so the test finds a wrong slot before a session gets it.
 
   The folder is `priv/prompts/` of the app, or the `folder` of `config :conductor, Conductor.Prompts` when it is set.
   """
@@ -24,40 +24,28 @@ defmodule Conductor.Prompts do
   @doc """
   The text of the prompt `name` (its path in the folder, with no `.md`), with each slot filled from `values`.
 
-  Raises `ArgumentError` when `name` is not a prompt name, such as `engineer/first`, or when the file holds a slot that
-  `values` has no value for.
+  Raises `ArgumentError` when `name` is not a prompt name, such as `engineer/first`, when the file holds a slot that the
+  module does not know, or when the file holds a slot that `values` has no value for.
   """
   @spec fill(String.t(), [{slot(), String.t()}], Path.t()) :: String.t()
   def fill(name, values, folder \\ folder()) do
-    folder
-    |> read!(name)
-    |> String.trim()
-    |> then(&Regex.replace(@slot, &1, fn whole, slot -> value(values, slot, whole, name) end))
+    text = folder |> read!(name) |> String.trim()
+    known = Enum.map(@slots, &to_string/1)
+
+    case for [whole, slot] <- Regex.scan(@slot, text), slot not in known, uniq: true, do: whole do
+      [] ->
+        Regex.replace(@slot, text, fn whole, slot -> value(values, slot, whole, name) end)
+
+      unknown ->
+        raise ArgumentError,
+              "#{name}.md: slots that Conductor does not fill: #{Enum.join(unknown, ", ")}"
+    end
   end
 
   defp value(values, slot, whole, name) do
     case Enum.find(values, fn {key, _value} -> to_string(key) == slot end) do
       {_key, value} -> value
       nil -> raise ArgumentError, "#{name}.md: no value for the slot #{whole}"
-    end
-  end
-
-  @doc "`:ok`, or `{:error, message}` that names each prompt file in `folder` and each slot of it that the module does not know."
-  @spec check(Path.t()) :: :ok | {:error, String.t()}
-  def check(folder \\ folder()) do
-    known = Enum.map(@slots, &to_string/1)
-
-    unknown =
-      for path <- Path.wildcard(Path.join(folder, "**/*.md")),
-          file = Path.relative_to(path, folder),
-          [whole, slot] <- Regex.scan(@slot, read!(folder, Path.rootname(file))),
-          slot not in known,
-          uniq: true,
-          do: "#{file}: #{whole}"
-
-    case unknown do
-      [] -> :ok
-      _ -> {:error, "prompt slots the prompt module does not know: #{Enum.join(unknown, ", ")}"}
     end
   end
 
