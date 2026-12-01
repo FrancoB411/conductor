@@ -1,0 +1,36 @@
+defmodule Conductor.Commands.FreshStartTest do
+  @moduledoc "FreshStart gives a running Engineer a Fresh Start through the Engineer Adapter (lib/conductor/commands/fresh_start.ex)."
+
+  # Not async: the test Engineer is a named process.
+  use ExUnit.Case, async: false
+
+  alias Conductor.Commands.FreshStart
+  alias Conductor.FakeEngineer
+  alias Conductor.Scope
+
+  setup do
+    start_supervised!(FakeEngineer)
+    :ok
+  end
+
+  test "gives the running Engineer of the Card a Fresh Start" do
+    FakeEngineer.start("conductor#7")
+
+    assert FreshStart.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert FakeEngineer.fresh_starts() == ["conductor#7"]
+    assert FakeEngineer.starts() == ["conductor#7"]
+  end
+
+  test "fails with no Engineer running on the Card, so ObanUniqueJob tries it again" do
+    assert FreshStart.run(Scope.system(), %{card: "conductor#7"}) == {:error, :not_running}
+    assert FakeEngineer.fresh_starts() == []
+  end
+
+  test "an Engineer's Scope may not give an Engineer a Fresh Start" do
+    FakeEngineer.start("conductor#7")
+    engineer = Scope.for_account("engineer-1", :engineer)
+
+    assert FreshStart.run(engineer, %{card: "conductor#7"}) == {:error, :unauthorized}
+    assert FakeEngineer.fresh_starts() == []
+  end
+end

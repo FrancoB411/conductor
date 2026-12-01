@@ -2,8 +2,9 @@ defmodule Conductor.Core.Events.CardChanged do
   @moduledoc """
   The Event the StateKeeper publishes when the walk of a Card's Transitions gives a new result
   (guides/architecture/loop-and-state.md, section 5). It holds the Card's Stage, the fix Command of the CheckStep that
-  stops the Card (nil when none does, or when that CheckStep has no fix), the fingerprint of that fix's input, and the
-  Board column of the Card (nil before the Board Sensor reads it).
+  stops the Card (nil when none does, or when that CheckStep has no fix), the fingerprint of that fix's input, the
+  Board column of the Card (nil before the Board Sensor reads it), and the commits of its pull request on which CI
+  failed, oldest first. The StateKeeper publishes it too when CI fails on a new commit, with no change of the walk.
   """
 
   alias Conductor.Core.Lifecycle
@@ -13,9 +14,10 @@ defmodule Conductor.Core.Events.CardChanged do
           stage: Lifecycle.stage(),
           fix: atom() | nil,
           fingerprint: String.t() | nil,
-          column: String.t() | nil
+          column: String.t() | nil,
+          failed_commits: [String.t()]
         }
 
   @enforce_keys [:card, :stage]
-  defstruct [:card, :stage, :fix, :fingerprint, :column]
+  defstruct [:card, :stage, :fix, :fingerprint, :column, failed_commits: []]
 end

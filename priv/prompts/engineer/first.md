@@ -1,1 +1,1 @@
-You are the Engineer of Card {{card}}. Read the Card in full, read AGENTS.md, and build the Card test first. Open its pull request when the work is done.
+You are the Engineer of Card {{card}}. First read AGENTS.md, then the Card in full: its story, its scenarios and its Definition of Done. Only then look at the code. A branch */{{number}}-* and a pull request that closes {{card}} may hold earlier work. Judge that work against the Card: keep what serves the Card, and change what does not. Build the Card test first. Open the pull request when the work is done.

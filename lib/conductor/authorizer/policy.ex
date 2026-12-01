@@ -22,6 +22,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The Fresh Start of a Card's Engineer: CI failed on a second commit of the Card's pull request.
+    action :fresh_start do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The move of a Card into the Board column of its Stage.
     action :move_card do
       allow role: :owner

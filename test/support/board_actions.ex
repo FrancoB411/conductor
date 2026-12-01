@@ -33,6 +33,11 @@ defmodule Conductor.BoardActions do
   @doc "Moves `card` into Build on the test GitHost, runs the board reconcile, and runs each Command it picks."
   def drag_into_build(card) do
     FakeGitHost.move(card, "Build")
+    reconcile()
+  end
+
+  @doc "Runs the board reconcile, as one tick of the Poller does, and runs each Command it picks."
+  def reconcile do
     :ok = Board.read_all()
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
     Oban.drain_queue(queue: :default)

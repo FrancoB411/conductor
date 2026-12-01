@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   use Ecto.Schema
 
+  alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
 
@@ -33,7 +34,13 @@ defmodule Conductor.Runtime.Storage.CardState do
   defp saved({:pull_request, %PullRequest{} = pull_request}),
     do: {"pull_request", pull_request |> Map.from_struct() |> Map.delete(:card)}
 
+  defp saved({:failed_commits, %FailedCommits{} = failed}),
+    do: {"failed_commits", Map.from_struct(failed)}
+
   defp read(_card, {"column", column}), do: {:column, column}
+
+  defp read(_card, {"failed_commits", saved}),
+    do: {:failed_commits, %FailedCommits{number: saved["number"], heads: saved["heads"]}}
 
   defp read(card, {"pull_request", saved}) do
     {:pull_request,
