@@ -1,6 +1,7 @@
 defmodule Conductor.Features.Conductor39Test do
   # dendral/conductor#39: make start takes Elixir, Erlang and tmux from the Nix devShell of the run copy's flake.lock.
-  # Each step runs the real `make start` in a temporary home (test/support/start_command.ex). The stand-in nix
+  # Each step runs the real `make start` in a temporary home (test/support/start_command.ex), then the logic of the Mix
+  # task conductor.start with the env vars that make start gave it (conductor#43). The stand-in nix
   # (test/fixtures/shell/nix/nix) puts the stand-in tmux and mix on PATH inside its devShell only, so a step proves
   # which tools came from the devShell. The real devShell is the smoke check of scripts/test-start.sh.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -34,8 +35,7 @@ defmodule Conductor.Features.Conductor39Test do
 
   # The same step for both phrasings: ctx.dir is the clone the TechLead runs make start in.
   defwhen ~r/^the TechLead runs make start( in a clean clone of Conductor)?\z/, _, ctx do
-    {out, code} = StartCommand.run(ctx, ctx.env, ctx.dir)
-    {:ok, %{out: out, code: code}}
+    {:ok, StartCommand.make_start(ctx, ctx.env, ctx.dir)}
   end
 
   defthen ~r/^Conductor runs in the tmux session conductor with the Elixir and Erlang of the run copy's flake.lock\z/,

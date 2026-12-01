@@ -1,11 +1,14 @@
 defmodule Conductor.StartCommand do
   @moduledoc """
-  Runs the start command (scripts/start.sh) in a temporary home, for the tests of conductor#31.
+  Runs the start command in a temporary home, for the tests of conductor#31, conductor#39 and conductor#43.
 
+  The start command has two parts. `run/3` runs `make start` (scripts/start.sh, the bootstrap), and `start/2` runs
+  `Conductor.Start.run/1`, the logic of `mix conductor.start`, with the env vars that the bootstrap gave the Mix task.
   The home holds its own session file and run copy, and the remote of master is a local bare repo with one commit.
   The stand-in `tmux` (test/fixtures/shell/tmux) records each call, the stand-in `mix`
-  (test/fixtures/shell/build/mix) records each build, and the stand-in `nix` (test/fixtures/shell/nix/nix) records
-  each devShell, so no real Conductor starts, no real session stops and no real devShell downloads its tools.
+  (test/fixtures/shell/build/mix) records each build and saves the env vars of `mix conductor.start`, and the stand-in
+  `nix` (test/fixtures/shell/nix/nix) records each devShell, so no real Conductor starts, no real session stops and no
+  real devShell downloads its tools.
   """
 
   import ExUnit.Assertions, only: [assert: 1, assert: 2]
@@ -32,6 +35,8 @@ defmodule Conductor.StartCommand do
       tmux_log: Path.join(tmp, "tmux.log"),
       sessions: Path.join(tmp, "sessions"),
       mix_log: Path.join(tmp, "mix.log"),
+      mix_env: Path.join(tmp, "mix.env"),
+      panes: Path.join(tmp, "panes"),
       nix_log: Path.join(tmp, "nix.log")
     }
     |> tap(&File.mkdir_p!(&1.home))
@@ -59,6 +64,7 @@ defmodule Conductor.StartCommand do
       "FAKE_TMUX_LOG" => ctx.tmux_log,
       "FAKE_TMUX_SESSIONS" => ctx.sessions,
       "FAKE_MIX_LOG" => ctx.mix_log,
+      "FAKE_MIX_ENV" => ctx.mix_env,
       "FAKE_NIX_LOG" => ctx.nix_log
     }
 
@@ -66,6 +72,58 @@ defmodule Conductor.StartCommand do
       stderr_to_stdout: true,
       env: unset |> Map.merge(defaults) |> Map.merge(Map.new(env)) |> Enum.to_list()
     )
+  end
+
+  @doc """
+  Runs `make start` (`run/3`), then, when it passes, the Mix task's logic (`start/2`): `%{out, code, started}`, with
+  `started` nil when `make start` fails.
+  """
+  def make_start(ctx, env \\ [], dir \\ File.cwd!()) do
+    {out, code} = run(ctx, env, dir)
+    %{out: out, code: code, started: if(code == 0, do: start(ctx))}
+  end
+
+  @doc """
+  Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
+  the stand-in `mix`, the stand-in `tmux`, and a migration that writes `<run copy> ecto.migrate` to the mix log.
+  `opts` replace the options of the run, such as `:wait_ms` or `:env`. It gives `%{result, said, calls}`: the result,
+  each line the run said, and each command it ran, as `[program | args]`.
+  """
+  def start(ctx, opts \\ []) do
+    test = self()
+
+    tmux_env = [
+      {"FAKE_TMUX_LOG", ctx.tmux_log},
+      {"FAKE_TMUX_SESSIONS", ctx.sessions},
+      {"FAKE_TMUX_PANES", ctx.panes}
+    ]
+
+    cmd = fn program, args ->
+      send(test, {:start_cmd, [program | args]})
+
+      case program do
+        "tmux" -> System.cmd("#{fixtures()}/tmux", args, env: tmux_env, stderr_to_stdout: true)
+        _ -> System.cmd(program, args, stderr_to_stdout: true)
+      end
+    end
+
+    defaults = [
+      env: env_of(File.read!(ctx.mix_env)),
+      cmd: cmd,
+      migrate: fn -> File.write!(ctx.mix_log, "#{run_dir(ctx)} ecto.migrate\n", [:append]) end,
+      say: &send(test, {:start_said, &1})
+    ]
+
+    result = Conductor.Start.run(Keyword.merge(defaults, opts))
+    %{result: result, said: received(:start_said), calls: received(:start_cmd)}
+  end
+
+  defp received(tag) do
+    receive do
+      {^tag, item} -> [item | received(tag)]
+    after
+      0 -> []
+    end
   end
 
   @doc "The folders of the stand-in `tmux` and `mix`."
@@ -92,13 +150,19 @@ defmodule Conductor.StartCommand do
   defp fixtures, do: Path.expand("test/fixtures/shell")
 
   @doc """
-  Asserts that the start command exited 0 and built the run copy: `mix deps.get`, `compile` and `ecto.migrate`, in
-  order. Returns the run copy.
+  Asserts that the start command exited 0, and that the run copy ran `mix deps.get`, `mix conductor.start` and its
+  `ecto.migrate`, in order. Returns the run copy.
   """
   def assert_built(%{code: code, out: out} = ctx) do
     assert code == 0, out
     run = run_dir(ctx)
-    assert lines(ctx.mix_log) == ["#{run} deps.get", "#{run} compile", "#{run} ecto.migrate"]
+
+    assert lines(ctx.mix_log) == [
+             "#{run} deps.get",
+             "#{run} conductor.start",
+             "#{run} ecto.migrate"
+           ]
+
     run
   end
 
@@ -111,12 +175,16 @@ defmodule Conductor.StartCommand do
     {out, 0} =
       System.cmd("env", ["-i", "bash", "-c", ~s(. "$0" && env -0), run_dir(ctx) <> ".env"])
 
-    # A pipeline, not a `for` with a match among its filters: `cover` cannot compile that `for` again.
+    out |> env_of() |> Map.take(@names)
+  end
+
+  # The env vars of the output of `env -0`, as a map.
+  # A pipeline, not a `for` with a match among its filters: `cover` cannot compile that `for` again.
+  defp env_of(out) do
     out
     |> String.split(<<0>>, trim: true)
     |> Enum.map(&(&1 |> String.split("=", parts: 2) |> List.to_tuple()))
     |> Map.new()
-    |> Map.take(@names)
   end
 
   @doc "The app config of config/config.exs and config/runtime.exs, as Conductor loads them with the env vars `env`."

@@ -1,8 +1,9 @@
 defmodule Conductor.Features.Conductor31Test do
   # dendral/conductor#31: Conductor starts or restarts with one command, and each Engineer and the harness keep running.
   # Each step runs the real `make start` in a temporary home (test/support/start_command.ex), with the stand-in tmux and
-  # mix on its PATH, so no real Conductor starts and no real session stops. The real start on the laptop is the smoke
-  # test of the Card.
+  # mix on its PATH, then the logic of the Mix task conductor.start (Conductor.Start.run/1) with the env vars that
+  # make start gave it (conductor#43). So no real Conductor starts and no real session stops. The real start on the
+  # workstation is the smoke test of the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: scenario 3 and 4 load config/runtime.exs with process-wide env vars, and scenario 4 changes the config
   # of the Engineer Adapter.
@@ -32,8 +33,7 @@ defmodule Conductor.Features.Conductor31Test do
   end
 
   defwhen ~r/^the Owner runs the start command\z/, _, ctx do
-    {out, code} = StartCommand.run(ctx)
-    {:ok, %{out: out, code: code}}
+    {:ok, StartCommand.make_start(ctx)}
   end
 
   defthen ~r/^the tmux session conductor runs Conductor at the newest commit of master, with its Poller on\z/,
@@ -69,8 +69,9 @@ defmodule Conductor.Features.Conductor31Test do
 
   defthen ~r/^a new Conductor runs, and both Engineer sessions and the harness still run\z/,
           _,
-          %{code: code, out: out, harness: harness} = ctx do
+          %{code: code, out: out, started: started, harness: harness} = ctx do
     assert code == 0, out
+    assert started.result == :ok
     log = StartCommand.lines(ctx.tmux_log)
 
     # The command stops the session conductor only, and never the tmux server.
@@ -114,7 +115,7 @@ defmodule Conductor.Features.Conductor31Test do
   # Scenario: Conductor starts Engineers in the folder from its environment
 
   defgiven ~r/^the start command sets the Engineer folder to a folder the user owns\z/, _, ctx do
-    {out, 0} = StartCommand.run(ctx)
+    %{code: 0, out: out} = StartCommand.make_start(ctx)
     folder = StartCommand.conductor_env(ctx)["ENGINEER_FOLDER"]
     assert folder == Path.join(ctx.home, "conductor-engineers"), out
     assert {:ok, %File.Stat{type: :directory, access: :read_write}} = File.stat(folder)

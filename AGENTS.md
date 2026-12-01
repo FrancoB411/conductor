@@ -57,6 +57,8 @@ domain-driven design, and the known problems with their standard fixes. Every ap
   Poller on starts a second Engineer on each Card.
 - `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` picks Elixir,
   Erlang and tmux. With no `nix` on `PATH`, it warns once and uses the `mix` and `tmux` of `PATH`.
+- Change the start of Conductor in `Conductor.Start` (Elixir), not in `scripts/start.sh`, which keeps only the
+  bootstrap ([ADR 0018](docs/decisions/0018-start-logic-in-a-mix-task.md)).
 
 ## Secrets
 

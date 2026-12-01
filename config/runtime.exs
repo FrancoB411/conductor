@@ -32,7 +32,7 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   merge_token:
     System.get_env("GITEA_REVIEWER_TOKEN") || System.get_env("harness_gitea_reviewer_token")
 
-# The start command (scripts/start.sh) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
+# The start command (mix conductor.start, lib/conductor/start.ex) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
 # the folder of config/config.exs stays.
 if engineer_folder = System.get_env("ENGINEER_FOLDER") do
   config :conductor, Conductor.Adapters.Engineer.ClaudeCode, folder: engineer_folder

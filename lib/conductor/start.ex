@@ -1,0 +1,157 @@
+defmodule Conductor.Start do
+  @moduledoc """
+  The logic of `make start` (ADR 0009, 0012 and 0018). `mix conductor.start` runs `run/1` in the run copy, in its
+  devShell. `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
+  session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
+  session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,
+  and starts the new session. It stops at the first error.
+
+  Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
+  `~/conductor-run`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
+  `:wait_ms` (default 15 000) and `:alive?` (default: `/proc/<pid>` exists; the CI image has no `kill` program).
+  """
+
+  @tokens ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
+  @no_merge "start: warning: GITEA_REVIEWER_TOKEN and harness_gitea_reviewer_token are not set. Conductor cannot merge."
+  @nix ["--extra-experimental-features", "nix-command flakes", "develop"]
+  # The new session reads the env file, deletes it, and runs the rest of its arguments.
+  @source_env ["bash", "-c", ~S(. "$0" && rm -f "$0" && exec "$@")]
+  @step_ms 500
+
+  # Each path comes from the env of `make start` on the workstation (HOME, ENGINEER_FOLDER), never from a Card or a
+  # user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  @doc "Starts or restarts Conductor in the `tmux` session `conductor`: `:ok`, or `{:error, reason}` after it says it."
+  @spec run(keyword()) :: :ok | {:error, String.t()}
+  def run(opts) do
+    o = options(opts)
+
+    if blank?(o.env["GITEA_REVIEWER_TOKEN"]) and blank?(o.env["harness_gitea_reviewer_token"]),
+      do: o.say.(@no_merge)
+
+    File.mkdir_p!(o.env["ENGINEER_FOLDER"])
+    o.migrate.()
+    write_env_file(o)
+
+    with :ok <- stop(o), :ok <- new_session(o) do
+      {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
+      at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
+      o.say.("start: Conductor runs at #{at}.")
+      o.say.("start: to see it, run: tmux attach -t conductor")
+      :ok
+    else
+      {:error, reason} = error ->
+        File.rm(o.env_file)
+        o.say.("start: " <> reason)
+        error
+    end
+  end
+
+  defp options(opts) do
+    o = Map.merge(defaults(), Map.new(opts))
+    env = Map.get_lazy(o, :env, &System.get_env/0)
+    run = Map.get(o, :run, Path.join(env["HOME"], "conductor-run"))
+
+    Map.merge(o, %{
+      env: conductor_env(env),
+      run: run,
+      env_file: run <> ".env",
+      dev: dev_shell(env["PATH"], run)
+    })
+  end
+
+  # The program and its arguments are fixed strings of this module (tmux, git), never text of a Card or a user, so
+  # Sobelow's command injection finding does not apply. The tests replace both real effects; the real start on the
+  # workstation is their smoke test.
+  # sobelow_skip ["CI.System"]
+  defp defaults do
+    %{
+      # coveralls-ignore-start
+      cmd: &System.cmd(&1, &2, stderr_to_stdout: true),
+      migrate: fn -> Mix.Task.run("ecto.migrate", []) end,
+      # coveralls-ignore-stop
+      say: &IO.puts/1,
+      wait_ms: 15_000,
+      alive?: &File.exists?("/proc/#{&1}")
+    }
+  end
+
+  # The env vars of the new Conductor: the default port and Engineer folder, and the Poller on.
+  defp conductor_env(env) do
+    folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
+
+    Map.merge(env, %{
+      "PORT" => env["PORT"] || "4010",
+      "ENGINEER_FOLDER" => folder,
+      "BOARD_POLLER_ENABLED" => "true"
+    })
+  end
+
+  defp blank?(value), do: value in [nil, ""]
+
+  # shortcut: PATH fallback with no Nix, removed when every machine that runs Conductor has Nix for every user.
+  defp dev_shell(path, run) do
+    case :os.find_executable(~c"nix", String.to_charlist(path || "")) do
+      false -> []
+      nix -> [to_string(nix) | @nix] ++ [run, "--command"]
+    end
+  end
+
+  # The path is the run copy's, from HOME, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_env_file(o) do
+    names =
+      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED) ++
+        Enum.reject(@tokens, &blank?(o.env[&1]))
+
+    File.write!(o.env_file, "")
+    File.chmod!(o.env_file, 0o600)
+
+    File.write!(
+      o.env_file,
+      Enum.map_join(names, &"export #{&1}='#{String.replace(o.env[&1], "'", ~S('\''))}'\n")
+    )
+  end
+
+  defp stop(o) do
+    case o.cmd.("tmux", ~w(has-session -t =conductor)) do
+      {_, 0} ->
+        {panes, 0} = o.cmd.("tmux", ~w(list-panes -t =conductor -F) ++ ["\#{pane_pid}"])
+        {_, 0} = o.cmd.("tmux", ~w(kill-session -t =conductor))
+
+        panes
+        |> String.split()
+        |> Stream.map(&wait(o, &1, o.wait_ms))
+        |> Enum.find(:ok, &(&1 != :ok))
+
+      _none ->
+        :ok
+    end
+  end
+
+  defp wait(o, pid, left) do
+    cond do
+      not o.alive?.(pid) ->
+        :ok
+
+      left <= 0 ->
+        secs = div(o.wait_ms, 1000)
+
+        {:error,
+         "the old Conductor (process #{pid}) still runs #{secs} s after its session stopped. Conductor does not start."}
+
+      true ->
+        Process.sleep(min(@step_ms, left))
+        wait(o, pid, left - @step_ms)
+    end
+  end
+
+  defp new_session(o) do
+    args = ~w(new-session -d -s conductor -c) ++ [o.run | @source_env] ++ [o.env_file | o.dev]
+
+    case o.cmd.("tmux", args ++ ~w(iex -S mix phx.server)) do
+      {_, 0} -> :ok
+      {out, _} -> {:error, "tmux did not start the session conductor: #{String.trim(out)}"}
+    end
+  end
+end
