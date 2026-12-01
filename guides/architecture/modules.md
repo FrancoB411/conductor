@@ -113,14 +113,14 @@ The Authorizer decides whether a Scope may run an action. It holds the permissio
 
 ### 9. `Conductor.Prompts` (`lib/conductor/prompts.ex`, files in `priv/prompts/`)
 
-Every text that Conductor sends to a session lives in `priv/prompts/`, so the Owner edits any prompt in one folder ([ADR 0008](../../docs/decisions/0008-prompts-in-one-folder.md)).
+The Owner edits every prompt that Conductor sends in one folder, `priv/prompts/` ([ADR 0008](../../docs/decisions/0008-prompts-in-one-folder.md)).
 
-1. **One file for each prompt.** The path of a file names who gets the prompt and when: `engineer/first.md` is the first prompt of an Engineer. A change to one prompt changes one file, so two Cards that change two prompts never edit the same file.
-2. **Named slots.** A prompt is plain Markdown with slots such as `{{card}}`. The prompt module fills the slots with the values of the caller. The module knows a fixed list of slots, and a test fails on a file with a slot that is not in the list.
-3. **No prompt text in `lib/`.** A module asks the prompt module for a prompt by its name, and holds no text of its own. A test fails, and names the module, when a module of `lib/` holds the text of a prompt file or sends a sentence of its own to `claude` or `tmux send-keys`.
-4. **A prompt points to AGENTS.md.** A prompt tells the session to read AGENTS.md for how to work and write, and does not copy those rules.
+1. **One file for each prompt.** The path of the file tells the reader who gets the prompt and when. For example, Conductor sends `engineer/first.md` to an Engineer when the Engineer starts a Card. When two Cards change two different prompts, the two Engineers edit two different files, so their pull requests do not conflict.
+2. **Slots.** A prompt file is plain Markdown. It can hold slots, such as `{{card}}`. `Conductor.Prompts` replaces each slot with a value that the calling module gives. `Conductor.Prompts` knows a fixed list of slots. A test fails when a prompt file holds a slot that is not on the list.
+3. **No prompt text in `lib/`.** A module gets a prompt from `Conductor.Prompts` by the name of the prompt. The module holds no prompt text of its own. A test fails, and names the module, when a module in `lib/` holds text from a prompt file, or sends its own sentence to `claude` or `tmux send-keys`.
+4. **Prompts point to AGENTS.md.** A prompt tells the Engineer to read AGENTS.md for how to work and how to write. The prompt does not copy those rules.
 
-Any group may call the prompt module. It calls no other part of Conductor.
+Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls no other module in Conductor.
 
 ---
 
