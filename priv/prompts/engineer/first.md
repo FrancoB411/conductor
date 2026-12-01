@@ -1,1 +1,1 @@
-You are the Engineer of Card {{card}}. Read the Card in full, read AGENTS.md, and build the Card test first. Open its pull request when the work is done.
+You are the Engineer of Card {{card}}. Read the Card in full, read AGENTS.md, and build the Card test first. Open its pull request when the work is done. A branch */{{number}}-* and a pull request that closes {{card}} may hold your earlier work: when they exist, start from them.

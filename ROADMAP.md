@@ -18,9 +18,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 - **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
   goes live with no gap and no restart by hand, as the harness does today. No Card yet.
-- **The step back:** when CI fails on a second commit of a Card's pull request, Conductor clears the Engineer's session and gives it
-  its first prompt again, so it reads AGENTS.md and the Card with a fresh mind ([conductor#33](http://127.0.0.1:3000/dendral/conductor/issues/33), open).
-  The StateKeeper saves the Facts of each open Card (conductor#37), so the count of failed commits is a Fact, and a restart does not forget it.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.

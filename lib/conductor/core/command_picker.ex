@@ -3,9 +3,12 @@ defmodule Conductor.Core.CommandPicker do
   Picks the next Commands from each Event (guides/architecture/modules.md, section 5). The Event is its only input, and
   the Commands are its only output; the EventBus hands them to ObanUniqueJob, which drops a repeat.
 
-  One Event gives up to two Commands:
+  One Event gives up to three Commands:
   - the fix Command that the Event names, when it has a fingerprint (`:start_engineer`, and `:merge_pull_request` only
     when the caller passes `merge?: true`);
+  - `:step_back`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
+    fingerprint is `<card>:step-back:<commit>`, with the newest failed commit, so the Engineer steps back once for
+    each failed commit after the first (guides/architecture/card-lifecycle.md, "The step back");
   - `:move_card`, when the Card's Stage is later than its Board column. Its fingerprint is `<card>:<stage>`, so a Card
     moves into the column of each Stage once. The move goes forward only, never back
     (guides/architecture/card-lifecycle.md, "Board sync").
@@ -22,7 +25,7 @@ defmodule Conductor.Core.CommandPicker do
   @doc "The Commands for `event`: its fix Command when it has a fingerprint, and the move to the column of its Stage."
   @spec pick(CardChanged.t(), keyword()) :: [command()]
   def pick(%CardChanged{} = event, opts \\ []),
-    do: fix(event, Keyword.get(opts, :merge?, false)) ++ move(event)
+    do: fix(event, Keyword.get(opts, :merge?, false)) ++ step_back(event) ++ move(event)
 
   @doc ~s{The column that the move with `fingerprint`, `<card>:<stage>`, moves its Card into, such as `"Review"`.}
   @spec move_column(String.t()) :: String.t()
@@ -40,6 +43,17 @@ defmodule Conductor.Core.CommandPicker do
        do: [%{command: fix, card: event.card, fingerprint: fingerprint}]
 
   defp fix(%CardChanged{}, _merge?), do: []
+
+  defp step_back(%CardChanged{
+         card: card,
+         stage: :build,
+         failed_commits: [_first, _second | _] = failed
+       }),
+       do: [
+         %{command: :step_back, card: card, fingerprint: "#{card}:step-back:#{List.last(failed)}"}
+       ]
+
+  defp step_back(%CardChanged{}), do: []
 
   defp move(%CardChanged{card: card, stage: stage, column: column}) do
     if later?(stage, column),

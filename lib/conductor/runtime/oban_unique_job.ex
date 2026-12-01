@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.StartEngineer
+  alias Conductor.Commands.StepBack
   alias Conductor.Core.CommandPicker
   alias Conductor.Scope
 
@@ -31,6 +32,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   def perform(%Oban.Job{args: %{"command" => "start_engineer", "card" => card}}),
     do: StartEngineer.run(Scope.system(), %{card: card})
+
+  def perform(%Oban.Job{args: %{"command" => "step_back", "card" => card}}),
+    do: StepBack.run(Scope.system(), %{card: card})
 
   def perform(%Oban.Job{
         args: %{"command" => "move_card", "card" => card, "fingerprint" => fingerprint}

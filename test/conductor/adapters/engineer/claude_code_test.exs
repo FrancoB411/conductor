@@ -10,6 +10,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Prompts
 
   @moduletag :tmp_dir
 
@@ -22,7 +23,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     Application.put_env(:conductor, ClaudeCode,
       folder: Path.join(tmp, "engineers"),
       repo_base: origin,
-      claude_settings: Path.join(tmp, "claude.json")
+      claude_settings: Path.join(tmp, "claude.json"),
+      keys_pause: 0
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
@@ -188,5 +190,71 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     assert {:error, {:claude_settings, ^settings, :eisdir}} = ClaudeCode.start("conductor#7")
     refute File.exists?(settings)
     refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
+
+  describe "the step back (conductor#33)" do
+    test "types Escape, /clear and the first prompt into the Card's session, each Enter as its own key",
+         %{
+           tmp_dir: tmp
+         } do
+      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
+      assert ClaudeCode.step_back("conductor#7") == :ok
+
+      assert File.read!(Path.join(tmp, "tmux.log")) ==
+               """
+               send-keys -t =card-conductor-7: Escape
+               send-keys -t =card-conductor-7: -l /clear
+               send-keys -t =card-conductor-7: Enter
+               send-keys -t =card-conductor-7: -l #{prompt}
+               send-keys -t =card-conductor-7: Enter
+               """
+    end
+
+    test "the start and the step back give the same first prompt", %{tmp_dir: tmp} do
+      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
+      log = Path.join(tmp, "tmux.log")
+
+      assert ClaudeCode.start("conductor#7") == :ok
+      assert String.ends_with?(File.read!(log), " " <> prompt <> "\n")
+
+      File.rm!(log)
+      assert ClaudeCode.step_back("conductor#7") == :ok
+      assert File.read!(log) =~ "-l " <> prompt <> "\n"
+    end
+
+    test "the first prompt names the Card's branch and pull request as the place of earlier work",
+         %{
+           tmp_dir: tmp
+         } do
+      assert ClaudeCode.start("conductor#7") == :ok
+      log = File.read!(Path.join(tmp, "tmux.log"))
+
+      assert log =~
+               "A branch */7-* and a pull request that closes conductor#7 may hold your earlier work"
+
+      assert log =~ "start from them"
+    end
+
+    test "runs the keys in order on the session", %{tmp_dir: tmp} do
+      assert ClaudeCode.step_back("conductor#7") == :ok
+
+      keys =
+        tmp
+        |> Path.join("tmux.log")
+        |> File.read!()
+        |> String.split("\n", trim: true)
+
+      assert [
+               "send-keys -t =card-conductor-7: Escape",
+               "send-keys -t =card-conductor-7: -l /clear" | _
+             ] = keys
+
+      assert length(keys) == 5
+    end
+
+    test "the default pause between two keys is half a second" do
+      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      assert config[:keys_pause] == 500
+    end
   end
 end

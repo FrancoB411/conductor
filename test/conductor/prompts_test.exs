@@ -82,7 +82,7 @@ defmodule Conductor.PromptsTest do
     end
 
     test "the Engineer's first prompt names the Card" do
-      assert Prompts.fill("engineer/first", card: "conductor#7") =~
+      assert Prompts.fill("engineer/first", card: "conductor#7", number: "7") =~
                "You are the Engineer of Card conductor#7."
     end
   end

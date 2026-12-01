@@ -18,23 +18,28 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session. It trusts the clone,
   not the Engineer folder: Claude Code looks for trust only up to the git root, and each clone is a git root.
 
-  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base` and `claude_settings`,
-  with fixed defaults in config/config.exs.
+  `step_back/1` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
+  `/clear`, then the first prompt again, with a pause of `keys_pause` milliseconds before each key after the first
+  (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
+
+  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
+  `keys_pause`, with fixed defaults in config/config.exs.
   """
 
   @behaviour Conductor.Adapters.Engineer
 
+  alias Conductor.Adapters.Engineer.ClaudeCode.Runner
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Prompts
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
-  @type command :: {:git | :tmux, [String.t()]}
+  @type command :: Runner.command()
 
   @impl true
   @doc "True when `tmux` has a session named exactly `card-<repo>-<n>`."
   @spec running?(String.t()) :: boolean()
   def running?(card),
-    do: match?({:ok, _out}, run({:tmux, ["has-session", "-t", "=" <> session(card)]}))
+    do: match?({:ok, _out}, Runner.run({:tmux, ["has-session", "-t", "=" <> session(card)]}))
 
   @impl true
   @doc """
@@ -46,14 +51,22 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   def start(card) do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
-         do: Enum.reduce_while(commands(card), :ok, &run_next/2)
+         do: Runner.run_all(commands(card))
   end
 
-  defp run_next(command, :ok) do
-    case run(command) do
-      {:ok, _out} -> {:cont, :ok}
-      error -> {:halt, error}
-    end
+  @impl true
+  @doc "Types Escape, `/clear` and the first prompt into the session of `card`, and stops at the first key that fails."
+  @spec step_back(String.t()) :: :ok | {:error, term()}
+  def step_back(card), do: Runner.run_all(step_back_keys(card), setting(:keys_pause))
+
+  # The `tmux send-keys` commands of the step back of `card`, in order. Only step_back/1 calls it; the tests read the
+  # keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
+  @spec step_back_keys(String.t()) :: [command()]
+  defp step_back_keys(card) do
+    target = "=" <> session(card) <> ":"
+
+    for keys <- [["Escape"], ["-l", "/clear"], ["Enter"], ["-l", prompt(card)], ["Enter"]],
+        do: {:tmux, ["send-keys", "-t", target | keys]}
   end
 
   # Only start/1 calls it. The tests read the commands from the log of the stand-in tmux and from the clone
@@ -80,7 +93,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     Path.join(setting(:folder), "#{repo}-#{number}")
   end
 
-  defp prompt(card), do: Prompts.fill("engineer/first", card: card)
+  defp prompt(card) do
+    {_repo, number} = parse(card)
+    Prompts.fill("engineer/first", card: card, number: number)
+  end
 
   defp session(card) do
     {repo, number} = parse(card)
@@ -91,13 +107,6 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     [repo, number] = String.split(card, "#", parts: 2)
     {repo, number}
   end
-
-  # The output of the command, or an error that names its program, its exit code and its output.
-  defp run({:git, args}), do: result(:git, System.cmd("git", args, stderr_to_stdout: true))
-  defp run({:tmux, args}), do: result(:tmux, System.cmd("tmux", args, stderr_to_stdout: true))
-
-  defp result(_program, {out, 0}), do: {:ok, out}
-  defp result(program, {out, code}), do: {:error, {program, code, String.trim(out)}}
 
   defp setting(key), do: :conductor |> Application.get_env(__MODULE__, []) |> Keyword.fetch!(key)
 end

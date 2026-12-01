@@ -58,7 +58,15 @@ defmodule Conductor.Features.Conductor34Test do
   defthen ~r/^the Engineer's first prompt is the text of that file, with the Card filled in\z/,
           _,
           %{card: card, first: first, tmux_log: log} do
-    prompt = first |> File.read!() |> String.trim() |> String.replace("{{card}}", card)
+    [_repo, number] = String.split(card, "#")
+
+    prompt =
+      first
+      |> File.read!()
+      |> String.trim()
+      |> String.replace("{{card}}", card)
+      |> String.replace("{{number}}", number)
+
     session = "card-" <> String.replace(card, "#", "-")
 
     # The stand-in tmux logs its arguments joined by spaces, and the prompt is the last argument of claude.

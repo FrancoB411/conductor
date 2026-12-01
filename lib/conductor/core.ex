@@ -10,5 +10,13 @@ defmodule Conductor.Core do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}],
-    exports: [CommandPicker, Lifecycle, Events.CardChanged, Facts.Column, Facts.PullRequest]
+    exports: [
+      CommandPicker,
+      Lifecycle,
+      Events.CardChanged,
+      Facts,
+      Facts.Column,
+      Facts.FailedCommits,
+      Facts.PullRequest
+    ]
 end

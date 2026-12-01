@@ -45,7 +45,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     Application.put_env(:conductor, ClaudeCode,
       folder: folder,
       repo_base: origin,
-      claude_settings: settings
+      claude_settings: settings,
+      keys_pause: 0
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> System.get_env("PATH"))

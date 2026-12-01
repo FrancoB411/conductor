@@ -53,6 +53,19 @@ defmodule Conductor.FakeGitHost do
   @spec ci_passed(String.t()) :: :ok
   def ci_passed(card), do: change(card, &put_in(&1, [:pull_request, :ci], "success"))
 
+  @doc "CI fails on the newest commit of the Card's pull request."
+  @spec ci_failed(String.t()) :: :ok
+  def ci_failed(card), do: change(card, &put_in(&1, [:pull_request, :ci], "failure"))
+
+  @doc "The Engineer pushes `head` as the newest commit of the Card's pull request. CI has not reported on it yet."
+  @spec push(String.t(), String.t()) :: :ok
+  def push(card, head),
+    do:
+      change(
+        card,
+        &update_in(&1, [:pull_request], fn pull -> %{pull | head: head, ci: "pending"} end)
+      )
+
   @doc "How many times the Card's pull request was merged."
   @spec merges(String.t()) :: non_neg_integer()
   def merges(card), do: Agent.get(__MODULE__, &get_in(&1, [card, :merges]))
