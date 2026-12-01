@@ -6,6 +6,10 @@ defmodule Conductor.CodeSimple do
   Each test runs a check with the settings in `.credo.exs` or `mix.exs`, so a change to those settings changes the test.
   """
 
+  import Credo.Test.Case, only: [to_source_file: 2, run_check: 3]
+  import ExUnit.Assertions, only: [assert: 1, assert_received: 1]
+
+  alias Credo.CLI.Output.Shell
   alias MixUnused.Meta
 
   @doc "The settings of `check` in the `enabled:` list of `.credo.exs`."
@@ -15,7 +19,35 @@ defmodule Conductor.CodeSimple do
     params
   end
 
-  @doc "A module in lib/conductor/ and a second module that copies its function body."
+  @doc "The issues of `check`, with its settings in `.credo.exs`, on `sources` (a list of `{source, file}`)."
+  def check_issues(check, sources) do
+    sources
+    |> Enum.map(fn {source, file} -> to_source_file(source, file) end)
+    |> run_check(check, credo_params(check))
+  end
+
+  @doc "Asserts that `issues` hold one issue on the copy of `copied_sources/0`, and that it names the original."
+  def assert_names_both_places(issues) do
+    assert [issue] = Enum.filter(issues, &(&1.filename == "lib/conductor/copy.ex"))
+    assert issue.message =~ "lib/conductor/original.ex:2"
+    assert issue.line_no == 2
+  end
+
+  @doc "The issues that `mix credo` with `argv` and the settings of `.credo.exs` finds in the repo."
+  def credo_issues(argv) do
+    # Credo prints its report from its own output process, so the test log gets it unless Credo suppresses it.
+    Shell.suppress_output(fn ->
+      send(self(), {:credo, Credo.run(argv ++ ["--mute-exit-status"])})
+    end)
+
+    assert_received {:credo, exec}
+    Credo.Execution.get_issues(exec)
+  end
+
+  @doc """
+  A module in lib/conductor/ and a second module that copies its function: a 3-line pipe of mass 22 (conductor#25).
+  The default mass of `DuplicatedCode`, 40, does not catch it.
+  """
   def copied_sources do
     [
       {copy_of_body("Conductor.Original"), "lib/conductor/original.ex"},
@@ -26,13 +58,14 @@ defmodule Conductor.CodeSimple do
   defp copy_of_body(module) do
     """
     defmodule #{module} do
-      def total(cards) do
+      def ready(cards) do
         cards
-        |> Enum.filter(fn card -> card.column == "Build" and card.pull_request != nil end)
-        |> Enum.map(fn card -> {card.id, card.pull_request.number, card.pull_request.ci} end)
-        |> Enum.sort_by(fn {id, number, _ci} -> {number, id} end)
-        |> Enum.reduce(%{}, fn {id, number, ci}, acc -> Map.put(acc, id, {number, ci}) end)
+        |> Enum.filter(&(&1.column == "Build"))
+        |> Enum.map(& &1.id)
       end
+
+      # A function of its own, so that only the function above is a copy, not the whole body of the module.
+      def name, do: #{inspect(module)}
     end
     """
   end
