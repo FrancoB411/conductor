@@ -4,6 +4,9 @@
 
 **Status:** accepted. The TechLead chose it in conductor#27.
 
+**Mon 2026-11-30:** decision 1 failed: Claude Code looks for trust only up to the git root, and each clone is a git
+root. [0014](0014-engineer-clone-trust.md) replaces decision 1 (conductor#42).
+
 ## Context
 
 Claude Code asks "Do you trust this folder?" the first time it runs in a folder. In auto mode it also asks once before

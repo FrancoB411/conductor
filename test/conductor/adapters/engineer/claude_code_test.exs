@@ -120,12 +120,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
 
-  test "the start trusts the Engineer folder in the settings file and keeps every other key", %{
+  test "the start trusts the Card's clone in the settings file and keeps every other key", %{
     settings: settings,
-    folder: folder
+    dir: dir
   } do
     other = %{
-      "projects" => %{folder => %{"allowedTools" => ["Bash"]}, "/home/a" => %{"x" => 1}},
+      "projects" => %{dir => %{"allowedTools" => ["Bash"]}, "/home/a" => %{"x" => 1}},
       "mcpServers" => %{"gitea" => %{"type" => "http"}},
       "theme" => "dark"
     }
@@ -137,7 +137,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{
-               folder => %{"allowedTools" => ["Bash"], "hasTrustDialogAccepted" => true},
+               dir => %{"allowedTools" => ["Bash"], "hasTrustDialogAccepted" => true},
                "/home/a" => %{"x" => 1}
              },
              "mcpServers" => %{"gitea" => %{"type" => "http"}},
@@ -150,12 +150,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
   test "with no settings file, the start writes one with only the two values, with mode 600", %{
     settings: settings,
-    folder: folder
+    dir: dir
   } do
     assert ClaudeCode.start("conductor#7") == :ok
 
     assert Jason.decode!(File.read!(settings)) == %{
-             "projects" => %{folder => %{"hasTrustDialogAccepted" => true}},
+             "projects" => %{dir => %{"hasTrustDialogAccepted" => true}},
              "hasSeenAutoModeOutsideReadPrompt" => true
            }
 

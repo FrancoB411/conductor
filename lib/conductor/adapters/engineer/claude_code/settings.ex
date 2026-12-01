@@ -3,18 +3,20 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   Accepts Claude Code's two one-time dialogs in its settings file (`~/.claude.json`) before ClaudeCode starts an
   Engineer, because nobody answers a dialog in an Engineer's session (docs/decisions/0010-engineer-folder-trust.md).
 
-  It trusts the Engineer folder (`projects.<folder>.hasTrustDialogAccepted`), which covers every clone under it, and
-  marks the "read outside the working directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). The Engineers run
-  as the Linux user of Conductor, so it adds the two values to that user's file and keeps every other value. It writes
-  the file only when a value is missing, through a temporary file and a rename, so a crash never leaves half a file. A
-  new file gets mode 600: it holds the login of Claude Code once Claude Code writes it.
+  It trusts the Engineer's clone (`projects.<dir>.hasTrustDialogAccepted`), and marks the "read outside the working
+  directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). The entry covers the clone only: Claude Code 2.1.302
+  looks for trust from its folder up to the git root of that folder, and stops there, so a trusted folder above the
+  clone does not count. The folder of the clone need not exist yet. The Engineers run as the Linux user of Conductor,
+  so it adds the two values to that user's file and keeps every other value. It writes the file only when a value is
+  missing, through a temporary file and a rename, so a crash never leaves half a file. A new file gets mode 600: it
+  holds the login of Claude Code once Claude Code writes it.
   """
 
-  @doc "Trusts `folder` and marks the read dialog seen in the settings file at `path`, unless the file has both."
+  @doc "Trusts the clone `dir` and marks the read dialog seen in the settings file at `path`, unless the file has both."
   @spec accept_dialogs(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
-  def accept_dialogs(path, folder) do
+  def accept_dialogs(path, dir) do
     with {:ok, settings, mode} <- read_settings(path),
-         {:ok, accepted} <- accepted(settings, folder, path) do
+         {:ok, accepted} <- accepted(settings, dir, path) do
       if accepted == settings, do: :ok, else: write_settings(path, accepted, mode)
     end
   end
@@ -32,22 +34,22 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
-  # A file, its `projects` or the folder's entry that is not a JSON object is not Claude Code's: it stays as it is.
-  defp accepted(%{} = settings, folder, path) do
+  # A file, its `projects` or the clone's entry that is not a JSON object is not Claude Code's: it stays as it is.
+  defp accepted(%{} = settings, dir, path) do
     with %{} = projects <- Map.get(settings, "projects", %{}),
-         %{} = project <- Map.get(projects, folder, %{}) do
+         %{} = project <- Map.get(projects, dir, %{}) do
       project = Map.put(project, "hasTrustDialogAccepted", true)
 
       {:ok,
        settings
-       |> Map.put("projects", Map.put(projects, folder, project))
+       |> Map.put("projects", Map.put(projects, dir, project))
        |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)}
     else
       _other -> settings_error(path, :not_a_settings_object)
     end
   end
 
-  defp accepted(_settings, _folder, path), do: settings_error(path, :not_a_settings_object)
+  defp accepted(_settings, _dir, path), do: settings_error(path, :not_a_settings_object)
 
   # sobelow_skip ["Traversal.FileModule"]
   defp write_settings(path, settings, mode) do

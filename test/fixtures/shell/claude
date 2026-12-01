@@ -1,8 +1,11 @@
 #!/usr/bin/env elixir
-# A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_test_setup.ex). Like Claude Code,
-# it shows the trust dialog when the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json) trusts
-# neither its folder nor a parent of it, and the read-outside dialog until the file marks it seen. Else it shows its
-# first prompt at work: the last argument, after the flags --name and --remote-control.
+# A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_test_setup.ex). It copies
+# Claude Code 2.1.302: it looks for trust in the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json)
+# from its folder up to the nearest folder that holds .git, that folder included, and stops there. A trusted folder
+# above the git root does not count. With no trust it shows the trust dialog, and it shows the read-outside dialog
+# until the file marks it seen. Else it shows its first prompt at work: the last argument, after the flags --name and
+# --remote-control. When Claude Code changes its version, check this rule with scripts/test-claude-trust.sh (it passed
+# on 2.1.316 too).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)
@@ -12,7 +15,14 @@ settings =
 trusted? = fn dir -> get_in(settings, ["projects", dir, "hasTrustDialogAccepted"]) == true end
 cwd = File.cwd!()
 parts = Path.split(cwd)
-dirs = for n <- 1..length(parts), do: Path.join(Enum.take(parts, n))
+up = for n <- length(parts)..1//-1, do: Path.join(Enum.take(parts, n))
+
+# The folders from the cwd up to its git root; with no git root, up to /.
+dirs =
+  case Enum.find_index(up, &File.exists?(Path.join(&1, ".git"))) do
+    nil -> up
+    root -> Enum.take(up, root + 1)
+  end
 
 cond do
   not Enum.any?(dirs, trusted?) -> IO.puts("Do you trust the files in this folder? #{cwd}")

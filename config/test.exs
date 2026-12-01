@@ -45,3 +45,8 @@ config :conductor, :git_host, Conductor.FakeGitHost
 
 # The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
 config :conductor, :engineer, Conductor.FakeEngineer
+
+# The settings file of Claude Code for a test that starts the Claude Code Engineer with the default config: a file in
+# the build folder, never the real ~/.claude.json of the user who runs the tests (conductor#42).
+config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  claude_settings: Path.expand("../_build/test/claude.json", __DIR__)

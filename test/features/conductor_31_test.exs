@@ -139,10 +139,13 @@ defmodule Conductor.Features.Conductor31Test do
 
     started = StartCommand.config(StartCommand.conductor_env(ctx))[ClaudeCode]
 
+    # The settings file of Claude Code is the file in the scenario's temporary home, never the real ~/.claude.json.
     Application.put_env(
       :conductor,
       ClaudeCode,
-      Keyword.put(started, :repo_base, Path.dirname(ctx.origin))
+      started
+      |> Keyword.put(:repo_base, Path.dirname(ctx.origin))
+      |> Keyword.put(:claude_settings, Path.join(ctx.home, ".claude.json"))
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
@@ -154,10 +157,14 @@ defmodule Conductor.Features.Conductor31Test do
 
   defthen ~r/^the Engineer's clone is in that folder, with no setting typed in iex\z/, _, %{
     start: start,
-    folder: folder
+    folder: folder,
+    home: home
   } do
     assert start == :ok
     assert File.dir?(Path.join([folder, "conductor-31", ".git"]))
+
+    projects = Jason.decode!(File.read!(Path.join(home, ".claude.json")))["projects"]
+    assert projects[Path.join(folder, "conductor-31")]["hasTrustDialogAccepted"] == true
   end
 
   # Scenario: The start command refuses with no token

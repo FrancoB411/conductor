@@ -35,6 +35,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     folder = Path.join(tmp, "engineers")
     settings = Path.join(tmp, "claude.json")
     screens = Path.join(tmp, "screens")
+    tmux_log = Path.join(tmp, "tmux.log")
+    sessions = Path.join(tmp, "sessions")
     File.mkdir_p!(screens)
     {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(origin, "conductor.git")])
 
@@ -47,7 +49,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> System.get_env("PATH"))
-    values = [Path.join(tmp, "tmux.log"), Path.join(tmp, "sessions"), screens, settings]
+    values = [tmux_log, sessions, screens, settings]
     Enum.each(Enum.zip(@envs, values), fn {name, value} -> System.put_env(name, value) end)
 
     number = System.unique_integer([:positive])
@@ -58,7 +60,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
       origin: origin,
       folder: folder,
       settings: settings,
-      tmux_log: Path.join(tmp, "tmux.log"),
+      sessions: sessions,
+      tmux_log: tmux_log,
       screen: Path.join(screens, "card-conductor-#{number}")
     }
   end
