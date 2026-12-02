@@ -15,27 +15,16 @@ flowchart LR
   n40["#40 Blue/Green deploy on each merge"]
   n46["#46 Landing page on port 4010"]
   n49["#49 A failed check tries to pass; stop only for a person's decision"]
-  n51["#51 Decision records view (gated)"]
   n52["#52 Landing page: why leave Claude working"]
   n53["#53 Record each Card stop and its cause"]
-  n54["#54 Checks on the pull request; old words out"]
   n55["#55 One shared guides repo"]
   n57["#57 Engineer works from the latest Card state"]
-  n58["#58 End the Engineer when its Card is done"]
-  n59["#59 Action log with reasons"]
   n68["#68 TechLead restarts when its context fills"]
-  n70["#70 Risk Check ranks the Ready Cards"]
   n72["#72 Tool policy with refusals and grants"]
   n73["#73 Conductor redraws ROADMAP-GRAPH.md"]
-  n75["#75 One module for every tmux call"]
-  n77["#77 GitHost Adapter adds a Card to a Board column"]
   n78["#78 Communication follows the style guide"]
-  n79["#79 ObanUniqueJob runs only the new move Command"]
   n81["#81 Each AI session gets its context at each start"]
   n83["#83 Each Card shows its activity; a Delay alerts the Owner"]
-  n84["#84 The Owner approves only the move into Build and the merge"]
-  n86["#86 Agents name a Card by number and Title"]
-  n88["#88 The test level tag guides, not gates"]
   dp738["Dendral-Platform#738 TechLead start loads the newest hand-off"]
   s6b["6b Automatic merge (no Card)"]
   c7["C7 API with the Authenticator (no Card)"]
@@ -63,8 +52,24 @@ flowchart LR
   s6b --> n73
 
   classDef ready stroke-width:4px
-  class n40,n46,n51,n53,n54,n55,n58,n59,n70,n75,n77,n79,n84,n86,n88,dp738,c7,s6b ready
+  class n40,n46,n53,n55,dp738,c7,s6b ready
 ```
+
+## Cards with no edge
+
+These open Cards wait on nothing and block nothing, so the graph leaves them out. Each one can go into Build now.
+
+- #51 Decision records view (gated)
+- #54 Checks on the pull request; old words out
+- #58 End the Engineer when its Card is done
+- #59 Action log with reasons
+- #70 Risk Check ranks the Ready Cards
+- #75 One module for every tmux call
+- #77 GitHost Adapter adds a Card to a Board column
+- #79 ObanUniqueJob runs only the new move Command
+- #84 The Owner approves only the move into Build and the merge
+- #86 Agents name a Card by number and Title
+- #88 The test level tag guides, not gates
 
 Dendral-Platform#738 is a Card of another repo. It is open, and conductor#81 waits on it in Gitea.
 
