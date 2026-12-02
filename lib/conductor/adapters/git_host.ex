@@ -1,8 +1,8 @@
 defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
-  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
-  MoveCard Command moves a Card through it.
+  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label, the
+  MoveCard Command moves a Card and the ReportChange Command writes a comment through it.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
@@ -21,6 +21,19 @@ defmodule Conductor.Adapters.GitHost do
           merged: boolean()
         }
 
+  @typedoc "The text of a Card (the body of its issue) and the names of its labels."
+  @type card_text :: %{body: String.t(), labels: [String.t()]}
+
+  @doc "The text and the label names of the Card."
+  @callback card(card()) :: {:ok, card_text()} | {:error, term()}
+
+  @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."
+  @callback changed_files(card(), number :: pos_integer()) ::
+              {:ok, [String.t()]} | {:error, term()}
+
+  @doc "Writes a comment with the text `body` on the Card."
+  @callback add_comment(card(), body :: String.t()) :: :ok | {:error, term()}
+
   @doc ~s(The Board column of the Card, such as `"Draft"` or `"Build"`.)
   @callback column(card()) :: {:ok, String.t()} | {:error, term()}
 
@@ -38,6 +51,18 @@ defmodule Conductor.Adapters.GitHost do
 
   @doc "Moves the Card into the Board column named `column`."
   @callback move(card(), column :: String.t()) :: :ok | {:error, term()}
+
+  @doc "The text and the label names of the Card."
+  @spec card(card()) :: {:ok, card_text()} | {:error, term()}
+  def card(card), do: host().card(card)
+
+  @doc "The paths of the files that pull request `number` of the Card's repo changes."
+  @spec changed_files(card(), pos_integer()) :: {:ok, [String.t()]} | {:error, term()}
+  def changed_files(card, number), do: host().changed_files(card, number)
+
+  @doc "Writes the comment `body` on the Card."
+  @spec add_comment(card(), String.t()) :: :ok | {:error, term()}
+  def add_comment(card, body), do: host().add_comment(card, body)
 
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}

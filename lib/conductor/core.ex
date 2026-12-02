@@ -10,14 +10,7 @@ defmodule Conductor.Core do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}],
-    exports: [
-      CommandNames,
-      CommandPicker,
-      Lifecycle,
-      Events.CardChanged,
-      Facts,
-      Facts.Column,
-      Facts.FailedCommits,
-      Facts.PullRequest
-    ]
+    # The Events and the Facts are structs that pass between the groups, so Core exports each of them (Boundary's mass
+    # export, as for Ecto schemas).
+    exports: [CommandNames, CommandPicker, Lifecycle, Approval, {Events, :all}, {Facts, :all}]
 end

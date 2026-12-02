@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label and the move),
-  `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
+  the comment, `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
   50 when it is not set).
   """
@@ -54,6 +54,38 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/labels"
     response = Req.post!(req(:read_token), url: path, json: %{labels: [label]})
     if response.status == 200, do: :ok, else: {:error, why(response)}
+  end
+
+  @impl true
+  @doc "The text of the Card's issue and the names of its labels."
+  @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
+  def card(card) do
+    {repo, number} = parse(card)
+
+    with {:ok, issue} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}", []),
+         do:
+           {:ok,
+            %{body: issue["body"] || "", labels: Enum.map(issue["labels"] || [], & &1["name"])}}
+  end
+
+  @impl true
+  @doc "The paths of the files that pull request `number` of the Card's repo changes, page by page."
+  @spec changed_files(String.t(), pos_integer()) :: {:ok, [String.t()]} | {:error, term()}
+  def changed_files(card, number) do
+    {repo, _number} = parse(card)
+
+    with {:ok, files} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/files"),
+         do: {:ok, Enum.map(files, & &1["filename"])}
+  end
+
+  @impl true
+  @doc "Writes a comment with the text `body` on the Card's issue."
+  @spec add_comment(String.t(), String.t()) :: :ok | {:error, term()}
+  def add_comment(card, body) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/comments"
+    response = Req.post!(req(:read_token), url: path, json: %{body: body})
+    if response.status == 201, do: :ok, else: {:error, why(response)}
   end
 
   @impl true

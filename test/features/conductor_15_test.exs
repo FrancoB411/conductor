@@ -20,11 +20,6 @@ defmodule Conductor.Features.Conductor15Test do
     # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Engineer.
     start_supervised!(Conductor.FakeEngineer)
 
-    # The walking skeleton proves the merge path. Conductor picks no merge in production until card 6b (conductor#20),
-    # so this test turns the merge on, and puts the config back after.
-    Application.put_env(:conductor, :auto_merge, true)
-    on_exit(fn -> Application.put_env(:conductor, :auto_merge, false) end)
-
     # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
     card = "conductor##{System.unique_integer([:positive])}"
     Fake.add_card(card)

@@ -26,7 +26,7 @@ Before an Engineer builds a Card, Conductor validates the **Card spec**. The Car
 - **Conductor blocks on syntactic validation.** Conductor records Pass for the `SpecValid` CheckStep of [`DraftToBuild`](card-lifecycle.md#drafttobuild) when Conductor records Pass for syntactic validation.
 - **Conductor warns on semantic validation.** When Conductor records Fail for semantic validation, Conductor posts the findings as a comment for the TechLead. Conductor then runs the next CheckStep.
 - **Conductor sends failures to the TechLead.** When Conductor records Fail for a Card in `Draft`, `Build`, or `Review`, the [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the Card as an Item.
-- **Conductor validates each edit before Conductor saves the edit.** The TechLead updates the Card text with the `edit-card` Command. Conductor validates the draft, and reminds the TechLead to update the whole Card the same way. When the Owner gives a time-limited grant, the TechLead saves an urgent edit at once.
+- **Conductor validates each edit before Conductor saves the edit.** The TechLead updates the Card text with the `edit-card` Command. Conductor validates the draft, and reminds the TechLead to update the whole Card the same way. The TechLead saves an edit with no grant from the Owner. When the TechLead edits the Story after the Owner's move into Build, Conductor writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 
 ---
 

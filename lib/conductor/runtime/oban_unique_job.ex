@@ -44,6 +44,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:move_card, %{"card" => card, "column" => column}),
     do: %{card: card, column: column}
 
+  defp params(:report_change, %{"card" => card, "text" => text}),
+    do: %{card: card, text: text}
+
   # shortcut: old-form move Card Commands, removed by conductor#79
   defp params(:move_card, %{"card" => card, "fingerprint" => fingerprint}),
     do: %{card: card, column: old_form_column(fingerprint)}

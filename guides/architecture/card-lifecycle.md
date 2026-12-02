@@ -96,7 +96,6 @@ flowchart LR
     CI[CIGreen]
     CR[CodeReviewPassed]
     RV[Reversible]
-    LFU[LockedFilesUnchanged]
 
     NB-->NH
     NH-->PO
@@ -107,7 +106,6 @@ flowchart LR
     RC-->CI
     CI-->CR
     CR-->RV
-    RV-->LFU
   end
 
   REV-->RTD
@@ -140,13 +138,30 @@ flowchart TB
   end
   P-->NX
 ```
+### The Owner's Two Approvals
+
+The Owner approves a Card in two places only:
+
+1. **The move into Build.** The Owner moves the Card from `Draft` into `Build`. The move approves the Card as it stands: its text, its `Irreversible` label or the lack of it, and the locked files that its text names. For a reversible Card, the move also approves the merge, so the Conductor merges the Card when its checks pass.
+2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `Irreversible` label. The Card waits in `Review`, and the Owner merges it.
+
+The Conductor asks the Owner for no other approval. It asks for no approval of a commit, and for no grant to edit or check a Card.
+
+**A change after the move.** The Conductor keeps a copy of the Card's text and label from the move. When one of these inputs changes after the move, the Conductor writes one comment on the Card that names the change. The Card goes on. The Owner can stop the Card with a move back to `Draft`. These changes go on the Card:
+
+- The Story of the Card changes.
+- The `Irreversible` label comes onto the Card, or goes off it. A Card that gets the label waits on the Owner's merge.
+- The pull request changes a locked file that the Card's text did not name at the move.
+
+**Example.** The Owner moves a reversible Card into `Build`. The Conductor starts an Engineer. The Engineer opens a pull request, and CI passes. The Conductor merges the pull request and moves the Card into `Done`. The Conductor asks the Owner nothing.
+
 ### DraftToBuild
 
 Moves a Card from `Draft` to `Build`.
 
 | Order | CheckStep | What the Conductor Verifies |
 | :--- | :--- | :--- |
-| 1 | `MovedIntoBuild` | The Owner moved the Card into the Build column. The move is the Owner's start approval. |
+| 1 | `MovedIntoBuild` | The Owner moved the Card into the Build column. The move approves the Card's text, label and locked files as they stand ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 | 2 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
 | 3 | `SpecValid` | The Conductor ran syntactic validation on the Card spec, and recorded Pass. |
 
@@ -190,13 +205,9 @@ Moves a Card from `Review` to `Done`.
 | 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
 | 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
 | 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements. |
-| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner approved the newest commit. The TechLead or the Owner sets the label from what the Card changes. |
-| 11 | `LockedFilesUnchanged` | The Engineer changed no locked file, or the Owner approved the newest commit. |
+| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request. An Irreversible Card waits here for the Owner's merge. The TechLead or the Owner sets the label before the move into Build. |
 
-The Owner's attention is the most expensive cost, so the two CheckSteps whose fix is an act of the Owner come last.
-The Owner is asked only when no other CheckStep can still change the code: for a change to a locked
-file, the Conductor posts one approval request on the Card for the newest commit, with only the changes to the locked
-files. A new commit before then asks the Owner nothing.
+The Owner's attention is the most expensive cost, so `Reversible`, the one CheckStep that waits on the Owner, comes last. The Owner merges an Irreversible Card only when no other CheckStep can still change the code. The Conductor compares the Card with the move, and asks for no approval of a commit ([The Owner's Two Approvals](#the-owners-two-approvals)).
 
 When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` CheckStep gives Fail. The Conductor then shows the Card in `Build` until that CheckStep passes again.
 
@@ -277,7 +288,7 @@ The Fresh Start is not an Iteration budget. The StateKeeper counts failed commit
 
 ### Run a CheckStep at Will
 
-A checkstep can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any CheckStep. The TechLead Role needs a grant from the Owner to do it.
+A checkstep can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any CheckStep.
 
 So the tech lead knows these commands are available, a list of Checkstep Commands loads at the start of every TechLead session.
 
@@ -287,7 +298,7 @@ So the tech lead knows these commands are available, a list of Checkstep Command
 
 The Conductor stores the history of each Card on its GitHost issue:
 
-- **Append-only comments:** The Conductor writes start approvals, validation results, design review answers and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
+- **Append-only comments:** The Conductor writes validation results, design review answers, the changes after the move and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
 - **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. The Conductor moves a Card back to `Draft` when it reaches a budget. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
 

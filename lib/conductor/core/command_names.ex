@@ -1,12 +1,19 @@
 defmodule Conductor.Core.CommandNames do
   @moduledoc """
   The one list of Command names (conductor#64). The CommandPicker picks a Command only by a name of this list, and
-  ObanUniqueJob runs the Command module of each name, and fails to compile when its map of Command modules does not
-  hold exactly these names. A new Command adds its name here, its module in `lib/conductor/commands/`, and that module
-  to the map of ObanUniqueJob.
+  ObanUniqueJob runs the Command module of each name through `Conductor.Runtime.CommandModules`, which fails to
+  compile when its map of Command modules does not hold exactly these names. A new Command adds its name here, its
+  module in `lib/conductor/commands/`, and that module to the map of CommandModules.
   """
 
-  @names [:start_engineer, :merge_pull_request, :tell_engineer, :fresh_start, :move_card]
+  @names [
+    :start_engineer,
+    :merge_pull_request,
+    :tell_engineer,
+    :fresh_start,
+    :move_card,
+    :report_change
+  ]
 
   @doc "The name of each Command."
   @spec all() :: [atom()]

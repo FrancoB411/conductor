@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.NoMergeTest do
   @moduledoc """
-  The Owner merges by hand until card 6b (conductor#20): the board reconcile and the Commands it picks never merge a
-  green pull request.
+  The Owner merges an Irreversible Card (conductor#84): the board reconcile and the Commands it picks never merge the
+  green pull request of a Card with the Irreversible label.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
@@ -18,9 +18,10 @@ defmodule Conductor.Runtime.NoMergeTest do
     :ok
   end
 
-  test "a green pull request of a Card in Review is not merged" do
+  test "a green pull request of an Irreversible Card in Review is not merged" do
     card = "conductor##{System.unique_integer([:positive])}"
     Fake.add_card(card)
+    Fake.add_label(card, "Irreversible")
     Fake.move(card, "Review")
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)

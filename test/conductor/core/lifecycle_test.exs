@@ -3,6 +3,7 @@ defmodule Conductor.Core.LifecycleTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
 
@@ -11,6 +12,8 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged
 
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
+  # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
+  @reversible %Card{card: "c#1", labels: ["Building"]}
 
   # The walk of `facts` with no saved result.
   defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
@@ -39,7 +42,7 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     green = %{@open | ci: "success"}
-    facts = %{column: "Build", pull_request: green}
+    facts = %{column: "Build", card: @reversible, pull_request: green}
 
     assert walk(facts) == %{
              stage: :review,
@@ -48,6 +51,23 @@ defmodule Conductor.Core.LifecycleTest do
            }
 
     assert walk(%{column: "Build", pull_request: %{green | merged: true}}).stage == :done
+  end
+
+  # conductor#84: the CheckStep Reversible stops an Irreversible Card before the merge, with no fix: Conductor waits
+  # on the Owner's merge, and the Owner's merge passes it.
+  test "an Irreversible Card with green CI waits in Review on the Owner's merge" do
+    green = %{@open | ci: "success"}
+    irreversible = %{@reversible | labels: ["Building", "Irreversible"]}
+
+    assert walk(%{column: "Review", card: irreversible, pull_request: green}) ==
+             %{stage: :review, fix: nil, fingerprint: nil}
+
+    assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
+             :done
+
+    # Conductor never merges a Card whose label it has not read.
+    assert walk(%{column: "Review", pull_request: green}) ==
+             %{stage: :review, fix: nil, fingerprint: nil}
   end
 
   test "the same Facts always give the same Stage" do
@@ -98,7 +118,7 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     test "Boundaries: the merge fingerprint changes with any Fact of the pull request, also when its newest commit does not" do
-      green = %{column: "Review", pull_request: %{@open | ci: "success"}}
+      green = %{column: "Review", card: @reversible, pull_request: %{@open | ci: "success"}}
       {merge, _results} = Lifecycle.walk("c#1", green, %{})
       reopened = %{green | pull_request: %{green.pull_request | number: 2}}
       {merge_again, _results} = Lifecycle.walk("c#1", reopened, %{})

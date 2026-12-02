@@ -5,7 +5,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
   The state of one test org: the org and Board names of the Gitea Adapter's config, the next issue id, each
-  repository with its Cards (issues), pull requests and CI results, and the failures on demand.
+  repository with its Cards (issues, each with its text, labels and comments), pull requests (each with the files it
+  changes) and CI results, and the failures on demand.
   """
 
   # The ids of the real Board (test/cassettes), so a twin answer reads like a real one.
@@ -34,7 +35,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       )
 
     number = state.repos[repo].next + 1
-    issue = %{id: state.next_id, number: number, column: "Draft", labels: []}
+
+    issue = %{
+      id: state.next_id,
+      number: number,
+      column: "Draft",
+      labels: [],
+      body: "",
+      comments: []
+    }
 
     state =
       state
@@ -52,12 +61,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:repos, repo, :issues, number, :column], column)
   end
 
-  @doc "The state with a new open pull request whose body closes the Card, at `head`. It has the next number."
-  @spec open_pull(map(), String.t(), String.t()) :: map()
-  def open_pull(state, card, head) do
+  @doc "The state with the Card's text `body`."
+  @spec put_body(map(), String.t(), String.t()) :: map()
+  def put_body(state, card, body) do
+    {repo, number} = parse(card)
+    put_in(state, [:repos, repo, :issues, number, :body], body)
+  end
+
+  @doc "The state with the label `name` on the Card."
+  @spec put_label(map(), String.t(), String.t()) :: map()
+  def put_label(state, card, name) do
+    {repo, number} = parse(card)
+    update_in(state, [:repos, repo, :issues, number, :labels], &Enum.uniq(&1 ++ [name]))
+  end
+
+  @doc """
+  The state with a new open pull request whose body closes the Card, at `head`, that changes `files`. It has the next
+  number.
+  """
+  @spec open_pull(map(), String.t(), String.t(), [String.t()]) :: map()
+  def open_pull(state, card, head, files \\ []) do
     {repo, _number} = parse(card)
     number = state.repos[repo].next + 1
-    pull = %{number: number, card: card, head: head, state: "open", merged: false}
+    pull = %{number: number, card: card, head: head, state: "open", merged: false, files: files}
 
     state
     |> put_in([:repos, repo, :next], number)
@@ -176,6 +202,36 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
+    case r.issues[String.to_integer(n)] do
+      nil -> {@not_found, state}
+      issue -> {{200, Map.put(issue_json(state, repo, issue), "body", issue.body)}, state}
+    end
+  end
+
+  defp repo_answer(state, :comments, repo, r, %{"number" => n, "body" => body}) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        comments = issue.comments ++ [body]
+        state = put_in(state, [:repos, repo, :issues, issue.number, :comments], comments)
+        {{201, %{"id" => length(comments), "body" => body}}, state}
+    end
+  end
+
+  defp repo_answer(state, :pull_files, _repo, r, %{"number" => n} = params) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      pull ->
+        {{200, page(Enum.map(pull.files, &%{"filename" => &1, "status" => "modified"}), params)},
+         state}
+    end
+  end
+
   defp repo_answer(state, :pulls, repo, r, params) do
     pulls =
       r.pulls
@@ -256,6 +312,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "number" => issue.number,
       "state" => "open",
       "title" => "Card #{issue.number} of #{repo}",
+      "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       "repository" => %{
         "name" => repo,
         "owner" => state.org,

@@ -31,7 +31,7 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 2. **The Authenticator finds the Account from the kernel.** It reads the system user that owns the local connection and maps it to an Account. The Authorizer maps each Account to a Role.
 3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
-5. **The Authorizer checks the grant.** When a Command of the TechLead needs a grant, the Authorizer sends a Query to the StateKeeper for a grant of the Owner for that Command and that Card.
+5. **The Authorizer checks the grant.** When the tool policy refuses a command, the Authorizer sends a Query to the StateKeeper for a live grant of the Owner for that command.
 6. **The Authorizer checks each command of a session.** The same policy says which commands the TechLead and an Engineer may run, and names the tool that replaces each refused command. The Owner lifts one refusal with a grant. [The Tool Policy](tool-policy.md) explains the rules, the hook and the override.
 
 ---
@@ -62,11 +62,12 @@ Conductor runs one working copy at a time:
 
 The Owner alone does these steps:
 
-- The Owner starts a Card, by moving it to Build on the Board ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
-- The Owner approves the newest commit of a pull request that changes a locked file. The permissions file lists the locked files.
+- The Owner approves a Card by moving it to Build on the Board, and merges an Irreversible Card. These are the Owner's only two approvals of a Card ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 - The Owner makes each grant.
 
-**Grants:** Some Commands of the TechLead need a grant from the Owner, for example `move-to-ready`, `reset-step` and an urgent `edit-card` save. A grant is the Owner's one-time yes for one Command on one Card. The Owner makes the grant in the Owner's own terminal, for the exact change the Owner saw. The TechLead can ask for a grant, and only the Owner can make one. A grant lasts a fixed number of minutes (`write_grant_max_min`). The StateKeeper keeps each grant as a Fact of its Card.
+**Locked files:** A Card names each locked file that it changes before the Owner's move into Build, and the move approves the change. When the pull request changes a locked file that the Card did not name, Conductor writes the change on the Card, and the Card goes on.
+
+**Grants:** A grant lifts one refusal of the [tool policy](tool-policy.md). A grant is the Owner's one-time yes for one command. The Owner makes the grant in the Owner's own terminal. The TechLead can ask for a grant, and only the Owner can make one. A grant lasts a fixed number of minutes (`write_grant_max_min`). A grant never approves a Card: only the move into Build and the merge do.
 
 ---
 
@@ -75,6 +76,6 @@ The Owner alone does these steps:
 Developers working on the codebase find these parts in `lib/`:
 
 - **Authenticator and Authorizer:** `Conductor.Inputs.API.Authenticator` proves who each caller is. `Conductor.Authorizer` maps accounts to Roles, and Roles to allowed Commands and Queries.
-- **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant. `Harness.Card.DraftValidator` asks `Conductor.Authorizer.Grant` for a grant before it saves a draft that failed validation.
+- **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant.
 - **Tokens:** `Conductor.Inputs.API.Authenticator.TokenSigner` signs and checks the Engineer token and the TechLead token with `Phoenix.Token`.
 - **The lock:** `Harness.VersionSwitcher.Lock` holds the lock file and the lock port.
