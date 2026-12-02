@@ -15,8 +15,11 @@ defmodule Conductor.MixProject do
       docs: docs(),
       unused: unused(),
       test_coverage: [tool: ExCoveralls],
-      # Fixture .exs files are data for the tests, not tests.
-      test_ignore_filters: [&String.starts_with?(&1, "test/fixtures/")]
+      # Fixture .exs files are data for the tests, not tests; test/laws/support/ holds the laws and their Lean lemmas.
+      test_ignore_filters: [
+        &String.starts_with?(&1, "test/fixtures/"),
+        &String.starts_with?(&1, "test/laws/support/")
+      ]
     ]
   end
 
@@ -32,6 +35,9 @@ defmodule Conductor.MixProject do
   # test of conductor#56 reads the folders that the dev compile of `mix precommit` compiles.
   @doc false
   def elixirc_paths(:test), do: ["lib", "test/support"]
+
+  # The laws env (conductor#64, ADR 0023) is the test env with Lynx, and the laws module and its Lean lemmas.
+  def elixirc_paths(:laws), do: ["lib", "test/support", "test/laws/support"]
   def elixirc_paths(_env), do: ["lib"]
 
   # The boundary compiler checks the map of the app (lib/conductor/boundaries.ex). It is a dev and test dependency,
@@ -41,7 +47,10 @@ defmodule Conductor.MixProject do
   # would count as unused. `mix precommit` and CI compile in dev for it. Public, so the test of conductor#56 reads it.
   @doc false
   def compilers(:prod), do: [:phoenix_live_view] ++ Mix.compilers()
-  def compilers(:test), do: [:boundary, :phoenix_live_view] ++ Mix.compilers()
+
+  def compilers(env) when env in [:test, :laws],
+    do: [:boundary, :phoenix_live_view] ++ Mix.compilers()
+
   def compilers(_env), do: [:unused, :boundary, :phoenix_live_view] ++ Mix.compilers()
 
   # mix_unused gives a warning for each public function of lib/ that no code of lib/ calls, and `mix compile
@@ -54,6 +63,12 @@ defmodule Conductor.MixProject do
       ignore: [
         # `use` and the compiler make these, such as __using__/1, __components__/0 and __phoenix_verify_routes__/1.
         {:_, ~r/^__.+__\??$/, :_},
+        # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.
+        {Conductor.Core.CommandNames, :all, 0},
+        # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
+        {Conductor.Core.CommandNames, :name!, 1},
+        # shortcut: no caller until conductor#79, which reads it and removes it with the old form of the move Command.
+        {Conductor.Runtime.StateKeeper, :old_form_moves, 0},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
         # The supervisor of the app calls it, through child_spec/1.
@@ -133,33 +148,36 @@ defmodule Conductor.MixProject do
       # Periodic runs each poll loop at an interval, and skips a tick while the last run still goes (Conductor.Runtime.Poller).
       {:parent, "~> 0.13"},
       # Cabbage reads the scenarios with it; test only, so it never reaches production (test/features/app-template-11.feature).
-      {:gherkin, "~> 2.0", only: :test},
-      {:ex_doc, "~> 0.40", only: [:dev, :test], runtime: false},
-      {:lazy_html, ">= 0.1.0", only: :test},
+      {:gherkin, "~> 2.0", only: [:test, :laws]},
+      {:ex_doc, "~> 0.40", only: [:dev, :test, :laws], runtime: false},
+      {:lazy_html, ">= 0.1.0", only: [:test, :laws]},
       # Record and replay for code that calls an outside service (AGENTS.md, "Testing").
-      {:req_cassette, "~> 0.6", only: :test},
-      {:excoveralls, "~> 0.18", only: :test},
+      {:req_cassette, "~> 0.6", only: [:test, :laws]},
+      {:excoveralls, "~> 0.18", only: [:test, :laws]},
       # Property tests.
-      {:stream_data, "~> 1.1", only: :test},
+      {:stream_data, "~> 1.1", only: [:test, :laws]},
       # Runs each card's scenarios (test/features/*.feature) as ExUnit tests (AGENTS.md, "Testing").
       # shortcut: Cabbage 0.4.1 is little maintained and warns that ExUnit.Case.register_test/4 is deprecated;
       # fork or replace it if an Elixir or OTP upgrade breaks it
-      {:cabbage, "~> 0.4", only: :test},
+      {:cabbage, "~> 0.4", only: [:test, :laws]},
+      # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). Only in the laws env: its compile
+      # builds Lean with `lake`, which only the Nix devShell has (ADR 0023).
+      {:lynx, "~> 0.2", only: :laws},
       # Builds test data with the app's factory module (test/support/factory.ex; engineering-guidelines.md, "Test data").
-      {:ex_machina, "~> 2.8", only: :test},
+      {:ex_machina, "~> 2.8", only: [:test, :laws]},
       # Replaces a module's function in a test; test/test_helper.exs lists the modules to copy.
-      {:mimic, "~> 2.0", only: :test},
+      {:mimic, "~> 2.0", only: [:test, :laws]},
       # Code security scan and dependency audit (code-scan workflow, scripts/code-scan-selfcheck.sh).
-      {:sobelow, "~> 0.13", only: [:dev, :test], runtime: false},
-      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.13", only: [:dev, :test, :laws], runtime: false},
+      {:mix_audit, "~> 2.1", only: [:dev, :test, :laws], runtime: false},
       # Credo's standard checks on every PR (`mix precommit`; .credo.exs).
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test, :laws], runtime: false},
       # Each part of the app calls only the parts it may. Its `use Boundary` macro is compiled into each part through
       # Conductor.Boundaries.Declare, so every env compiles; runtime: false keeps it out of the release, and the
       # compiler runs in dev and test only.
-      {:boundary, "== 0.12.0", only: [:dev, :test], runtime: false},
+      {:boundary, "== 0.12.0", only: [:dev, :test, :laws], runtime: false},
       # Fails the build on a public function that nothing in lib/ calls (guides/architecture/changing-code.md).
-      {:mix_unused, "~> 0.4.1", only: [:dev, :test], runtime: false}
+      {:mix_unused, "~> 0.4.1", only: [:dev, :test, :laws], runtime: false}
     ]
   end
 

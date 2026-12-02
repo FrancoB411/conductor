@@ -1,0 +1,380 @@
+module
+
+public import Lynx
+public import Elixir.Conductor.Laws.CommandPicker
+
+/-!
+The lemmas of the CommandPicker's laws (conductor#64). Lynx checks this module after it translates the CommandPicker
+and `test/laws/support/command_picker_laws.ex`, and before the laws, whose proofs use these lemmas.
+
+Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a
+lemma fails:
+- `Common`: Lynx terms and the helpers of the laws module; no CommandPicker function. Every law.
+- `Picker`: CommandPicker functions that several laws read. Every law.
+- `NoMergeWithoutPermission`, `AtMostOneCommandOfEachKind`, `MoveCarriesItsColumn`: one law each.
+
+Most proofs evaluate the translated code with `simp` after a case split on the inputs: the four Stages, the shape of
+the failed commits, and whether a fingerprint is `nil` or a binary.
+-/
+
+@[expose] public section
+
+open Elixir.Conductor.Laws.CommandPicker (
+  «event/4» «pull_request/4» «binaries?/1» «stage?/1» «nil_or_binary?/1» «no_merge?/1» «unique_kinds?/1»
+  «kind_in?/2» «no_merge_without_permission:requires/7» «no_merge_without_permission:ensures/7»
+  «at_most_one_command_of_each_kind:requires/8» «at_most_one_command_of_each_kind:ensures/8»
+  «move_carries_its_column:requires/3» «move_carries_its_column:ensures/3» «moves_carry?/2»)
+open Elixir.Conductor.Core.CommandPicker (
+  «pick/1» «pick/2» «fix/2» «fresh_start/1» «move/1» «later?/2» «stage_rank/1» «column_rank/1»)
+
+namespace Common
+
+/-- The Event map of laws 1 and 2, as `pull_request(event(...), ...)` returns it: `maps:update/3` puts each new
+pair in front of the old one. -/
+def ev (card stage fix fp column head failed : Lynx.Term) : Lynx.Term :=
+  .map [(.atom "failed_commits", failed), (.atom "head", head), (.atom "column", column),
+    (.atom "fingerprint", fp), (.atom "fix", fix), (.atom "stage", stage), (.atom "card", card),
+    (.atom "head", .atom "nil"), (.atom "failed_commits", .nil), (.atom "column", .atom "nil"),
+    (.atom "__struct__", .atom "Elixir.Conductor.Core.Events.CardChanged")]
+
+/-- A Command whose `command` key is `name`. -/
+def kind (x : Lynx.Term) (name : String) : Prop :=
+  Lynx.Term.getMapKeys [.atom "command"] x = [.atom name]
+
+theorem ev_struct (card stage fix fp column head failed : Lynx.Term) :
+    Lynx.Term.getMapKeys [.atom "__struct__"] (ev card stage fix fp column head failed) =
+      [.atom "Elixir.Conductor.Core.Events.CardChanged"] := by
+  simp [ev, Lynx.Term.getMapKeys]
+
+/-- The Event of laws 1 and 2 is `ev`. -/
+theorem law_event (card stage fix fp column head failed : Lynx.Term)
+    (k : Lynx.Term → Except Lynx.Exception Lynx.Term) :
+    (do
+      let e ← «event/4» card stage fix fp
+      let e ← «pull_request/4» e column head failed
+      k e) = k (ev card stage fix fp column head failed) := by
+  have h : («event/4» card stage fix fp >>= fun e => «pull_request/4» e column head failed) =
+      .ok (ev card stage fix fp column head failed) := by
+    simp [«event/4», «pull_request/4», Erlang.maps.«update/3», ev, Erlang.erlang.«is_map/1»]
+  simp only [«event/4»] at h ⊢
+  simp only [pure, Except.pure, bind, Except.bind] at h ⊢
+  rw [h]
+
+theorem andAlso_true {l r : Except Lynx.Exception Lynx.Term} {b : Bool}
+    (h : Lynx.Except.andAlso l r b = .ok Lynx.Term.true) : l = .ok Lynx.Term.true ∧ r = .ok Lynx.Term.true := by
+  cases l with
+  | error e => simp [Lynx.Except.andAlso, bind, Except.bind] at h
+  | ok v =>
+    simp only [Lynx.Except.andAlso, bind, Except.bind] at h
+    split at h <;> simp_all
+
+/-- A binary, as `is_binary/1` accepts it: a whole number of bytes. -/
+theorem binary_cases {t : Lynx.Term} (h : Erlang.erlang.«is_binary/1» t = .ok Lynx.Term.true) :
+    ∃ bytes, t = .bitstring bytes 0 (Lynx.Term.Bitstring.valid_aligned bytes) := by
+  cases t <;> simp [Erlang.erlang.«is_binary/1»] at h
+  rename_i bytes last v
+  rcases last with ⟨_ | n, hn⟩
+  · exact ⟨bytes, rfl⟩
+  · simp at h
+
+theorem aligned (bytes : ByteArray) : (if bytes = ByteArray.empty then 0 else bytes.size * 8) % 8 = 0 := by
+  split <;> simp
+
+theorem atom_cases {t : Lynx.Term} (h : Erlang.erlang.«is_atom/1» t = .ok Lynx.Term.true) : ∃ a, t = .atom a := by
+  cases t <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
+
+theorem boolean_cases {t : Lynx.Term} (h : Erlang.erlang.«is_boolean/1» t = .ok Lynx.Term.true) :
+    t = .atom "true" ∨ t = .atom "false" := by
+  cases t <;> simp [Erlang.erlang.«is_boolean/1»] at h ⊢
+  rename_i a; by_cases h1 : a = "true" <;> by_cases h2 : a = "false" <;> simp_all
+
+theorem stage_cases (stage : Lynx.Term) (h : «stage?/1» stage = .ok Lynx.Term.true) :
+    stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done" := by
+  cases stage <;> simp [«stage?/1»] at h ⊢
+  rename_i a
+  by_cases h1 : a = "draft" <;> by_cases h2 : a = "build" <;> by_cases h3 : a = "review" <;> simp_all
+
+theorem nil_or_binary {t : Lynx.Term} (h : «nil_or_binary?/1» t = .ok Lynx.Term.true) :
+    t = .atom "nil" ∨ Erlang.erlang.«is_binary/1» t = .ok Lynx.Term.true := by
+  unfold «nil_or_binary?/1» at h
+  by_cases hn : t = .atom "nil"
+  · exact Or.inl hn
+  · right
+    cases t <;> simp_all [Lynx.Except.orElse, Erlang.erlang.«==/2», Erlang.erlang.«is_binary/1», bind, Except.bind]
+
+theorem binaries_cons {x t : Lynx.Term} (h : «binaries?/1» (.cons x t) = .ok Lynx.Term.true) :
+    Erlang.erlang.«is_binary/1» x = .ok Lynx.Term.true ∧ «binaries?/1» t = .ok Lynx.Term.true := by
+  rw [«binaries?/1»] at h
+  cases hx : Erlang.erlang.«is_binary/1» x <;> simp_all [Lynx.Except.andAlso, bind, Except.bind]
+  rename_i v; split at h <;> simp_all
+
+theorem binaries_length (t : Lynx.Term) (h : «binaries?/1» t = .ok Lynx.Term.true) :
+    ∃ n : Int, Erlang.erlang.«length/1» t = .ok (.integer n) := by
+  induction t with
+  | nil => exact ⟨0, rfl⟩
+  | cons x xs _ ih =>
+    obtain ⟨n, hn⟩ := ih (binaries_cons h).2
+    exact ⟨n + 1, by simp [Erlang.erlang.«length/1», hn]⟩
+  | _ => simp [«binaries?/1»] at h
+
+/-- `List.last/2` of a list of binaries gives its default for the empty list, and a binary otherwise. The second part
+states the same for each list one element longer, which the clause for three or more elements needs. -/
+theorem last_binary (t : Lynx.Term) (h : «binaries?/1» t = .ok Lynx.Term.true) :
+    (∀ d, ∃ b, Elixir.List.«last/2» t d = .ok b ∧ (t = .nil ∨ Erlang.erlang.«is_binary/1» b = .ok Lynx.Term.true)) ∧
+    (∀ x d, Erlang.erlang.«is_binary/1» x = .ok Lynx.Term.true →
+      ∃ b, Elixir.List.«last/2» (.cons x t) d = .ok b ∧ Erlang.erlang.«is_binary/1» b = .ok Lynx.Term.true) := by
+  induction t with
+  | nil => exact ⟨fun d => ⟨d, rfl, Or.inl rfl⟩, fun x d hx => ⟨x, rfl, hx⟩⟩
+  | cons y u _ ih =>
+    obtain ⟨hy, hu⟩ := binaries_cons h
+    obtain ⟨ih1, ih2⟩ := ih hu
+    refine ⟨fun d => ?_, fun x d _ => ?_⟩
+    · obtain ⟨b, hb, hbin⟩ := ih2 y d hy
+      exact ⟨b, hb, Or.inr hbin⟩
+    · cases u with
+      | nil => exact ⟨y, rfl, hy⟩
+      | cons z w =>
+        obtain ⟨b, hb, hbin⟩ := ih1 d
+        refine ⟨b, hb, ?_⟩
+        rcases hbin with h0 | h0
+        · cases h0
+        · exact h0
+      | _ => simp [«binaries?/1»] at hu
+  | _ => simp [«binaries?/1»] at h
+
+/-- What the `requires:` of laws 1 and 2 gives. -/
+theorem event_facts {card stage fix fp column head failed : Lynx.Term}
+    (h : Lynx.Except.andAlso (Elixir.Conductor.Laws.CommandPicker.«event?/4» card stage fix fp)
+      (Elixir.Conductor.Laws.CommandPicker.«pull_request?/3» column head failed) true = .ok Lynx.Term.true) :
+    Erlang.erlang.«is_binary/1» card = .ok Lynx.Term.true ∧
+    (stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done") ∧
+    (∃ a, fix = .atom a) ∧
+    (fp = .atom "nil" ∨ Erlang.erlang.«is_binary/1» fp = .ok Lynx.Term.true) ∧
+    «binaries?/1» failed = .ok Lynx.Term.true := by
+  obtain ⟨he, hp⟩ := andAlso_true h
+  obtain ⟨he, hfp⟩ := andAlso_true he
+  obtain ⟨he, hfix⟩ := andAlso_true he
+  obtain ⟨hc, hs⟩ := andAlso_true he
+  exact ⟨hc, stage_cases stage hs, atom_cases hfix, nil_or_binary hfp, (andAlso_true hp).2⟩
+
+end Common
+
+namespace Picker
+open Common
+
+theorem stage_rank_cases (s : Lynx.Term) :
+    («stage_rank/1» s = .ok (.atom "nil")) ∨ ∃ n : Int, «stage_rank/1» s = .ok (.integer n) := by
+  unfold «stage_rank/1»; split <;> simp
+
+theorem column_rank_cases (c : Lynx.Term) :
+    («column_rank/1» c = .ok (.atom "nil")) ∨ ∃ n : Int, «column_rank/1» c = .ok (.integer n) := by
+  unfold «column_rank/1»; split <;> simp
+
+/-- `later?/2` gives `true` or `false` for every Stage and column. -/
+theorem later_bool (s c : Lynx.Term) :
+    «later?/2» s c = .ok Lynx.Term.true ∨ «later?/2» s c = .ok Lynx.Term.false := by
+  unfold «later?/2»
+  rcases stage_rank_cases s with h1 | ⟨n, h1⟩ <;> rcases column_rank_cases c with h2 | ⟨m, h2⟩ <;>
+    simp [h1, h2, Erlang.erlang.«is_integer/1»]
+  omega
+
+/-- `pick/2` of an Event: the fix Command, the Fresh Start and the move, in this order. -/
+theorem pick_ev (E opts : Lynx.Term)
+    (hE : Lynx.Term.getMapKeys [.atom "__struct__"] E = [.atom "Elixir.Conductor.Core.Events.CardChanged"]) :
+    «pick/2» E opts = (do
+      let m ← Elixir.Keyword.«get/3» opts (.atom "merge?") (.atom "false")
+      let f ← «fix/2» E m
+      let r ← «fresh_start/1» E
+      let mv ← «move/1» E
+      let x ← Erlang.erlang.«++/2» r mv
+      Erlang.erlang.«++/2» f x) := by
+  unfold «pick/2»
+  simp only [hE]
+
+/-- The text ":fresh-start:" as one integer segment is a bitstring. -/
+theorem fresh_start_text : ∃ bytes last valid,
+    Lynx.Term.Bitstring.integerSegment (.integer 4626939193460441966569743086650) (.integer 104) 1 false =
+      .ok (.bitstring bytes last valid) := ⟨_, _, _, rfl⟩
+
+/-- `fresh_start/1` gives no Command, or one Fresh Start. -/
+theorem fresh_cases (card stage fix fp column head failed : Lynx.Term)
+    (hc : Erlang.erlang.«is_binary/1» card = .ok Lynx.Term.true)
+    (hs : stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done")
+    (hb : «binaries?/1» failed = .ok Lynx.Term.true) :
+    «fresh_start/1» (ev card stage fix fp column head failed) = .ok .nil ∨
+    (∃ x, «fresh_start/1» (ev card stage fix fp column head failed) = .ok (.list [x]) ∧ kind x "fresh_start") := by
+  obtain ⟨bytes, rfl⟩ := binary_cases hc
+  cases failed with
+  | cons a r =>
+    cases r with
+    | cons b w =>
+      have hw := (binaries_cons (binaries_cons hb).2).2
+      obtain ⟨lb, hlb, hlbin⟩ := (last_binary w hw).2 b (.atom "nil") (binaries_cons (binaries_cons hb).2).1
+      obtain ⟨lbytes, rfl⟩ := binary_cases hlbin
+      have hlast : Elixir.List.«last/1» (.cons a (.cons b w)) =
+          .ok (.bitstring lbytes 0 (Lynx.Term.Bitstring.valid_aligned lbytes)) := hlb
+      obtain ⟨tbytes, tlast, tvalid, htext⟩ := fresh_start_text
+      rcases hs with rfl | rfl | rfl | rfl <;>
+      simp [«fresh_start/1», ev, Lynx.Term.getMapKeys, hlast, kind, aligned, htext,
+        Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
+        Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
+    | _ => rcases hs with rfl | rfl | rfl | rfl <;> simp [«fresh_start/1», ev, Lynx.Term.getMapKeys]
+  | _ => rcases hs with rfl | rfl | rfl | rfl <;> simp [«fresh_start/1», ev, Lynx.Term.getMapKeys]
+
+/-- `move/1` gives no Command, or one move. -/
+theorem move_cases (card stage fix fp column head failed : Lynx.Term)
+    (hc : Erlang.erlang.«is_binary/1» card = .ok Lynx.Term.true)
+    (hs : stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done") :
+    «move/1» (ev card stage fix fp column head failed) = .ok .nil ∨
+    (∃ x, «move/1» (ev card stage fix fp column head failed) = .ok (.list [x]) ∧ kind x "move_card") := by
+  obtain ⟨bytes, rfl⟩ := binary_cases hc
+  rcases later_bool stage column with hl | hl <;>
+  rcases hs with rfl | rfl | rfl | rfl <;>
+  simp [«move/1», ev, Lynx.Term.getMapKeys, hl, kind, aligned, Erlang.erlang.«atom_to_binary/1»,
+    Erlang.erlang.«atom_to_binary/2», Elixir.Conductor.Core.CommandPicker.«column_of/1»,
+    Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append, Lynx.Term.Bitstring.integerSegment,
+    Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
+
+end Picker
+
+namespace NoMergeWithoutPermission
+open Common Picker
+
+/-- With `merge?` false, `fix/2` gives no Command, or one that is not the merge. -/
+theorem fix_cases (card stage fp column head failed : Lynx.Term) (a : String)
+    (hfp : fp = .atom "nil" ∨ Erlang.erlang.«is_binary/1» fp = .ok Lynx.Term.true)
+    (hlen : ∃ n : Int, Erlang.erlang.«length/1» failed = .ok (.integer n)) :
+    «fix/2» (ev card stage (.atom a) fp column head failed) (.atom "false") = .ok .nil ∨
+    (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) (.atom "false") = .ok (.list [x]) ∧
+      (kind x "start_engineer" ∨ kind x "tell_engineer")) := by
+  obtain ⟨n, hn⟩ := hlen
+  rcases hfp with rfl | hfp
+  · by_cases h1 : a = "start_engineer" <;> by_cases h2 : a = "merge_pull_request" <;>
+      by_cases h3 : a = "tell_engineer" <;>
+      simp_all [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1»]
+  · obtain ⟨bytes, rfl⟩ := binary_cases hfp
+    by_cases h1 : a = "start_engineer" <;> by_cases h2 : a = "merge_pull_request" <;>
+      by_cases h3 : a = "tell_engineer" <;> by_cases h4 : n < 2 <;>
+      simp_all [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1»]
+
+theorem no_merge_nil : «no_merge?/1» .nil = .ok Lynx.Term.true := rfl
+
+theorem no_merge_cons (x r : Lynx.Term) :
+    «no_merge?/1» (.cons x r) =
+      match Lynx.Term.getMapKeys [.atom "command"] x with
+      | [.atom "merge_pull_request"] => .ok Lynx.Term.false
+      | _ => «no_merge?/1» r := by
+  conv => lhs; unfold «no_merge?/1»
+  split <;> simp_all <;> rfl
+
+theorem proof (card stage fix fp column head failed : Lynx.Term)
+    (requires : «no_merge_without_permission:requires/7» card stage fix fp column head failed = .ok Lynx.Term.true) :
+    «no_merge_without_permission:ensures/7» card stage fix fp column head failed = .ok Lynx.Term.true := by
+  obtain ⟨hc, hs, ⟨a, rfl⟩, hfp, hb⟩ := event_facts requires
+  have hf := fix_cases card stage fp column head failed a hfp (binaries_length failed hb)
+  have hr := fresh_cases card stage (.atom a) fp column head failed hc hs hb
+  have hm := move_cases card stage (.atom a) fp column head failed hc hs
+  have hE := ev_struct card stage (.atom a) fp column head failed
+  rw [«no_merge_without_permission:ensures/7», law_event, pick_ev _ _ hE]
+  generalize ev card stage (.atom a) fp column head failed = E at *
+  rcases hf with hf | ⟨x, hf, hx | hx⟩
+  all_goals
+    rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
+    simp [hf, hr, hm, Elixir.Keyword.«get/3», Erlang.erlang.«is_list/1», Erlang.erlang.«is_atom/1»,
+      Erlang.lists.«keyfind/3», Erlang.erlang.«++/2»] <;>
+    (try simp only [kind] at *) <;>
+    simp [no_merge_nil, no_merge_cons, *]
+
+end NoMergeWithoutPermission
+
+namespace AtMostOneCommandOfEachKind
+open Common Picker
+
+/-- `fix/2` gives no Command, or one Command: the start of the Engineer, the tell, or the merge. -/
+theorem fix_cases (card stage fp column head failed m : Lynx.Term) (a : String)
+    (hm : m = .atom "true" ∨ m = .atom "false")
+    (hfp : fp = .atom "nil" ∨ Erlang.erlang.«is_binary/1» fp = .ok Lynx.Term.true)
+    (hlen : ∃ n : Int, Erlang.erlang.«length/1» failed = .ok (.integer n)) :
+    «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok .nil ∨
+    (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok (.list [x]) ∧
+      (kind x "start_engineer" ∨ kind x "tell_engineer" ∨ kind x "merge_pull_request")) := by
+  obtain ⟨n, hn⟩ := hlen
+  rcases hfp with rfl | hfp
+  · rcases hm with rfl | rfl <;>
+    by_cases h1 : a = "start_engineer" <;> by_cases h2 : a = "merge_pull_request" <;>
+      by_cases h3 : a = "tell_engineer" <;>
+      simp_all [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1»]
+  · obtain ⟨bytes, rfl⟩ := binary_cases hfp
+    rcases hm with rfl | rfl <;>
+    by_cases h1 : a = "start_engineer" <;> by_cases h2 : a = "merge_pull_request" <;>
+      by_cases h3 : a = "tell_engineer" <;> by_cases h4 : n < 2 <;>
+      simp_all [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1»]
+
+theorem kind_in_nil (k : Lynx.Term) : «kind_in?/2» k .nil = .ok Lynx.Term.false := rfl
+
+theorem kind_in_cons (x r : Lynx.Term) (c k : String) (hx : kind x c) :
+    «kind_in?/2» (.atom k) (.cons x r) = if c = k then .ok Lynx.Term.true else «kind_in?/2» (.atom k) r := by
+  unfold kind at hx
+  conv => lhs; unfold «kind_in?/2»
+  by_cases h : c = k <;> simp [hx, h, Erlang.erlang.«=:=/2»] <;> rfl
+
+theorem unique_kinds_nil : «unique_kinds?/1» .nil = .ok Lynx.Term.true := rfl
+
+theorem unique_kinds_cons (x r : Lynx.Term) (c : String) (hx : kind x c) :
+    «unique_kinds?/1» (.cons x r) = (do
+      let b ← «kind_in?/2» (.atom c) r
+      match b with
+      | .atom "true" => .ok Lynx.Term.false
+      | .atom "false" => «unique_kinds?/1» r
+      | _ => .error (.error (.atom "badarg"))) := by
+  unfold kind at hx
+  conv => lhs; unfold «unique_kinds?/1»
+  simp [hx]
+  rfl
+
+theorem proof (card stage fix fp column head failed merge : Lynx.Term)
+    (requires : «at_most_one_command_of_each_kind:requires/8» card stage fix fp column head failed merge =
+      .ok Lynx.Term.true) :
+    «at_most_one_command_of_each_kind:ensures/8» card stage fix fp column head failed merge = .ok Lynx.Term.true := by
+  obtain ⟨hev, hmerge⟩ := andAlso_true requires
+  obtain ⟨hc, hs, ⟨a, rfl⟩, hfp, hb⟩ := event_facts hev
+  have hf := fix_cases card stage fp column head failed merge a (boolean_cases hmerge) hfp (binaries_length failed hb)
+  have hr := fresh_cases card stage (.atom a) fp column head failed hc hs hb
+  have hm := move_cases card stage (.atom a) fp column head failed hc hs
+  have hE := ev_struct card stage (.atom a) fp column head failed
+  rw [«at_most_one_command_of_each_kind:ensures/8», law_event, pick_ev _ _ hE]
+  generalize ev card stage (.atom a) fp column head failed = E at *
+  have hget : Elixir.Keyword.«get/3» (Lynx.Term.list [Lynx.Term.tuple #[Lynx.Term.atom "merge?", merge]])
+      (.atom "merge?") (.atom "false") = .ok merge := by
+    simp [Elixir.Keyword.«get/3», Erlang.erlang.«is_list/1», Erlang.erlang.«is_atom/1», Erlang.lists.«keyfind/3»]
+  rcases hf with hf | ⟨x, hf, hx | hx | hx⟩ <;>
+  rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
+  simp [hget, hf, hr, hm, Erlang.erlang.«++/2», Erlang.erlang.«length/1»,
+    Elixir.Conductor.Laws.CommandPicker.«one_of_each_kind?/1», unique_kinds_nil, kind_in_nil] <;>
+  (try simp only [unique_kinds_cons _ _ _ hx, kind_in_cons _ _ _ _ hx]) <;>
+  (try simp only [unique_kinds_cons _ _ _ hy, kind_in_cons _ _ _ _ hy]) <;>
+  (try simp only [unique_kinds_cons _ _ _ hz, kind_in_cons _ _ _ _ hz]) <;>
+  simp [unique_kinds_nil, kind_in_nil]
+
+end AtMostOneCommandOfEachKind
+
+namespace MoveCarriesItsColumn
+open Common Picker
+
+theorem proof (card stage column : Lynx.Term)
+    (requires : «move_carries_its_column:requires/3» card stage column = .ok Lynx.Term.true) :
+    «move_carries_its_column:ensures/3» card stage column = .ok Lynx.Term.true := by
+  have hs := (andAlso_true (andAlso_true requires).1).2
+  have hc := (andAlso_true (andAlso_true requires).1).1
+  obtain ⟨bytes, rfl⟩ := binary_cases hc
+  rcases later_bool stage column with hl | hl <;>
+  rcases stage_cases stage hs with rfl | rfl | rfl | rfl <;>
+  simp [«move_carries_its_column:ensures/3», «pick/1», «pick/2», Elixir.Keyword.«get/3», «fix/2»,
+    Erlang.erlang.«is_list/1», Erlang.erlang.«is_atom/1», Erlang.lists.«keyfind/3»,
+    «fresh_start/1», «move/1», hl, Erlang.erlang.«atom_to_binary/1», Erlang.erlang.«atom_to_binary/2»,
+    Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append, Lynx.Term.Bitstring.integerSegment,
+    Lynx.Term.Bitstring.bitSize, Erlang.erlang.«++/2», aligned, Lynx.Term.Bitstring.ofBits, Except.bind,
+    «moves_carry?/2», Elixir.Conductor.Laws.CommandPicker.«column_of/1»,
+    Elixir.Conductor.Core.CommandPicker.«column_of/1», Lynx.Term.getMapKeys]
+
+end MoveCarriesItsColumn

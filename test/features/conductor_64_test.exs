@@ -1,0 +1,190 @@
+defmodule Conductor.Features.Conductor64Test do
+  @moduledoc """
+  The scenarios of conductor#64. The laws job runs the four scenarios tagged `@laws`: Lean checks the proof of each
+  law for every Event (`MIX_ENV=laws mix test --only laws`, in `nix develop`). The default `mix test` runs the scenario of the
+  Command names, on the test database.
+  """
+
+  # Not async: ObanUniqueJob writes to the shared sandbox.
+  use Cabbage.Feature, async: false, file: "conductor-64.feature"
+  use Mimic
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Conductor.Core.CommandNames
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Scope
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    {:ok, card: "conductor##{System.unique_integer([:positive])}"}
+  end
+
+  defgiven ~r/^any CardChanged Event\z/, _vars, state do
+    # The law holds for this Event too: before conductor#64 its text said "at most two", and this Event gives three.
+    assert Conductor.Laws.holds?(:at_most_one_command_of_each_kind, [
+             state.card,
+             :build,
+             :start_engineer,
+             "#{state.card}:start_engineer",
+             "Draft",
+             nil,
+             ["c0ffee1", "c0ffee2"],
+             false
+           ])
+
+    {:ok, state}
+  end
+
+  defwhen ~r/^the CommandPicker picks with merge\? false\z/, _vars, state do
+    {:ok, Map.put(state, :law, :no_merge_without_permission)}
+  end
+
+  defwhen ~r/^the CommandPicker picks\z/, _vars, state do
+    {:ok, Map.put(state, :law, :at_most_one_command_of_each_kind)}
+  end
+
+  defthen ~r/^no picked Command is merge_pull_request\z/, _vars, state do
+    assert state.law == :no_merge_without_permission
+    assert Conductor.Laws.verify() == :ok
+  end
+
+  defthen ~r/^it picks at most three Commands, and no two of the same kind\z/, _vars, state do
+    assert state.law == :at_most_one_command_of_each_kind
+    assert Conductor.Laws.verify() == :ok
+  end
+
+  defgiven ~r/^any Card and any Stage of the four\z/, _vars, state do
+    {:ok, state}
+  end
+
+  defwhen ~r/^the CommandPicker picks a move_card Command\z/, _vars, state do
+    [move] = CommandPicker.pick(%CardChanged{card: state.card, stage: :review, column: "Build"})
+    {:ok, Map.put(state, :move, move)}
+  end
+
+  defthen ~r/^the Command carries the column of that Stage as its own value, and no module reads the column out of the fingerprint\z/,
+          _vars,
+          state do
+    assert Conductor.Laws.verify() == :ok
+    assert state.move.column == "Review"
+    refute function_exported?(CommandPicker, :move_column, 1)
+
+    # ObanUniqueJob moves the Card into the column that the job carries, whatever its fingerprint says.
+    expect(Conductor.Commands.MoveCard, :run, fn %Scope{}, params ->
+      send(self(), {:moved, params})
+      :ok
+    end)
+
+    job = %{
+      "command" => "move_card",
+      "card" => state.card,
+      "fingerprint" => "#{state.card}:review",
+      "column" => "Build"
+    }
+
+    assert ObanUniqueJob.perform(%Oban.Job{args: job}) == :ok
+    assert_received {:moved, %{card: card, column: "Build"}}
+    assert card == state.card
+  end
+
+  defgiven ~r/^each Command that the CommandPicker can pick\z/, _vars, %{card: card} = state do
+    commands =
+      CommandPicker.pick(%CardChanged{
+        card: card,
+        stage: :build,
+        fix: :start_engineer,
+        fingerprint: "#{card}:start"
+      }) ++
+        CommandPicker.pick(
+          %CardChanged{
+            card: card,
+            stage: :review,
+            fix: :merge_pull_request,
+            fingerprint: "abc",
+            head: "abc",
+            column: "Review"
+          },
+          merge?: true
+        ) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :build,
+          fix: :tell_engineer,
+          fingerprint: "c0ffee1",
+          failed_commits: ["c0ffee1"],
+          column: "Build"
+        }) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :build,
+          failed_commits: ["a", "b"],
+          column: "Build"
+        }) ++
+        CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"})
+
+    {:ok, Map.put(state, :commands, commands)}
+  end
+
+  defwhen ~r/^ObanUniqueJob keeps it as a job and reads the job back\z/, _vars, state do
+    Enum.each(state.commands, &ObanUniqueJob.enqueue/1)
+
+    jobs =
+      Repo.all(
+        from(job in Oban.Job,
+          where: fragment("json_extract(?, '$.card')", job.args) == ^state.card,
+          order_by: job.id
+        )
+      )
+
+    {:ok, Map.put(state, :jobs, jobs)}
+  end
+
+  defthen ~r/^ObanUniqueJob runs the Command module of that name, and both modules read the names from one list\z/,
+          _vars,
+          state do
+    # Both modules read the names from one list: the CommandPicker picks each name of it, and no other.
+    assert state.commands |> Enum.map(& &1.command) |> Enum.sort() ==
+             Enum.sort(CommandNames.all())
+
+    assert length(state.jobs) == length(CommandNames.all())
+
+    for job <- state.jobs do
+      name = String.to_existing_atom(job.args["command"])
+      module = Module.concat(Conductor.Commands, Macro.camelize(Atom.to_string(name)))
+
+      expect(module, :run, fn %Scope{}, %{card: card} ->
+        send(self(), {:ran, name, card})
+        :ok
+      end)
+
+      assert ObanUniqueJob.perform(job) == :ok
+      assert_received {:ran, ^name, card}
+      assert card == state.card
+    end
+  end
+
+  defgiven ~r/^a change to the CommandPicker that breaks one law\z/, _vars, state do
+    # The merge clause matches any `merge?`, so the CommandPicker merges without the caller's permission.
+    {:ok,
+     Map.put(
+       state,
+       :change,
+       {"head: head},\n         true\n       )", "head: head},\n         _merge?\n       )"}
+     )}
+  end
+
+  defwhen ~r/^CI runs\z/, _vars, state do
+    {old, new} = state.change
+    {:ok, Map.put(state, :result, Conductor.Laws.verify_broken(old, new))}
+  end
+
+  defthen ~r/^the laws job fails and names the law\z/, _vars, state do
+    assert {:error, failed} = state.result
+    assert Map.keys(failed) == [:no_merge_without_permission]
+    assert Conductor.Laws.message(failed) =~ "law no_merge_without_permission failed"
+  end
+end

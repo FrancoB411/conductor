@@ -1,0 +1,129 @@
+defmodule Conductor.Laws.CommandPicker do
+  @moduledoc """
+  The laws of the CommandPicker (conductor#64). Lynx states each law as a Lean theorem: for every input that
+  `requires:` accepts, `expects:` returns `true`. Lean checks the proof of each theorem. The laws job of CI verifies
+  them with `Conductor.Laws.verify/0` (`MIX_ENV=laws mix test --only laws`).
+
+  `requires:` accepts every Event as the StateKeeper makes it: the types of `t:Conductor.Core.Events.CardChanged.t/0`,
+  with a Stage of the four. Each law is also a function: it returns `true` for an input where the law holds, and it
+  raises where it does not.
+  """
+
+  # Its own top-level boundary: only the laws tests call it.
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Core],
+    exports: []
+
+  use Lynx.Laws
+
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+
+  law(no_merge_without_permission(card, stage, fix, fingerprint, column, head, failed_commits),
+    requires:
+      event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits),
+    expects:
+      no_merge?(
+        CommandPicker.pick(
+          card |> event(stage, fix, fingerprint) |> pull_request(column, head, failed_commits),
+          merge?: false
+        )
+      ),
+    proof: ~LEAN"""
+    exact NoMergeWithoutPermission.proof card stage fix fingerprint column head failed_commits requires
+    """
+  )
+
+  law(
+    at_most_one_command_of_each_kind(
+      card,
+      stage,
+      fix,
+      fingerprint,
+      column,
+      head,
+      failed_commits,
+      merge
+    ),
+    requires:
+      event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits) and
+        is_boolean(merge),
+    expects:
+      one_of_each_kind?(
+        CommandPicker.pick(
+          card |> event(stage, fix, fingerprint) |> pull_request(column, head, failed_commits),
+          merge?: merge
+        )
+      ),
+    proof: ~LEAN"""
+    exact AtMostOneCommandOfEachKind.proof card stage fix fingerprint column head failed_commits merge requires
+    """
+  )
+
+  law(move_carries_its_column(card, stage, column),
+    requires: is_binary(card) and stage?(stage) and column?(column),
+    expects:
+      moves_carry?(
+        CommandPicker.pick(%CardChanged{card: card, stage: stage, column: column}),
+        column_of(stage)
+      ),
+    proof: ~LEAN"""
+    exact MoveCarriesItsColumn.proof card stage column requires
+    """
+  )
+
+  # An Event as the StateKeeper makes it, in two parts: the Card's walk, and its Board column and pull request.
+  defp event?(card, stage, fix, fingerprint),
+    do: is_binary(card) and stage?(stage) and is_atom(fix) and nil_or_binary?(fingerprint)
+
+  defp pull_request?(column, head, failed_commits),
+    do: column?(column) and nil_or_binary?(head) and binaries?(failed_commits)
+
+  defp event(card, stage, fix, fingerprint),
+    do: %CardChanged{card: card, stage: stage, fix: fix, fingerprint: fingerprint}
+
+  defp pull_request(event, column, head, failed_commits),
+    do: %{event | column: column, head: head, failed_commits: failed_commits}
+
+  defp stage?(stage), do: stage in [:draft, :build, :review, :done]
+
+  defp column?(column), do: nil_or_binary?(column)
+
+  defp nil_or_binary?(value), do: is_nil(value) or is_binary(value)
+
+  defp binaries?([]), do: true
+  defp binaries?([head | tail]), do: is_binary(head) and binaries?(tail)
+  defp binaries?(_other), do: false
+
+  # True when no Command of `commands` is the merge.
+  defp no_merge?([]), do: true
+  defp no_merge?([%{command: :merge_pull_request} | _rest]), do: false
+  defp no_merge?([_command | rest]), do: no_merge?(rest)
+
+  # True when `commands` holds at most three Commands, and no two of the same kind.
+  defp one_of_each_kind?(commands), do: length(commands) <= 3 and unique_kinds?(commands)
+
+  defp unique_kinds?([]), do: true
+
+  defp unique_kinds?([%{command: kind} | rest]),
+    do: not kind_in?(kind, rest) and unique_kinds?(rest)
+
+  defp kind_in?(_kind, []), do: false
+  defp kind_in?(kind, [%{command: kind} | _rest]), do: true
+  defp kind_in?(kind, [_command | rest]), do: kind_in?(kind, rest)
+
+  # True when each move_card Command of `commands` carries `column` as its own value.
+  defp moves_carry?([], _column), do: true
+
+  defp moves_carry?([%{command: :move_card, column: carried} | rest], column),
+    do: carried == column and moves_carry?(rest, column)
+
+  defp moves_carry?([%{command: :move_card} | _rest], _column), do: false
+  defp moves_carry?([_command | rest], column), do: moves_carry?(rest, column)
+
+  defp column_of(:draft), do: "Draft"
+  defp column_of(:build), do: "Build"
+  defp column_of(:review), do: "Review"
+  defp column_of(:done), do: "Done"
+end

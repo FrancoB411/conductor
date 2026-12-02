@@ -1,8 +1,14 @@
 # capture_log: Cabbage logs each step; the log shows only for a failed test.
-ExUnit.start(capture_log: true)
+# exclude: the laws of conductor#64 need Lean; the laws job runs them with `MIX_ENV=laws mix test --only laws`.
+ExUnit.start(capture_log: true, exclude: [:laws])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)
+Mimic.copy(Conductor.Commands.FreshStart)
+Mimic.copy(Conductor.Commands.MergePullRequest)
+Mimic.copy(Conductor.Commands.MoveCard)
+Mimic.copy(Conductor.Commands.StartEngineer)
+Mimic.copy(Conductor.Commands.TellEngineer)
 Mimic.copy(Req)
 
 # The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/adapters/git_host/gitea/twin.ex, conductor#63).

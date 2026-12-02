@@ -11,23 +11,38 @@ defmodule Conductor.Core.CommandPicker do
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
-  - `:move_card`, when the Card's Stage is later than its Board column. Its fingerprint is `<card>:<stage>`, so a Card
-    moves into the column of each Stage once. The move goes forward only, never back
-    (guides/architecture/card-lifecycle.md, "Board sync").
+  - `:move_card`, when the Card's Stage is later than its Board column. It carries the column of the Stage
+    (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
+    forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
+
+  Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
+  `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
+  (conductor#64). Lynx translates each function that `pick/2` calls into Lean, so the code avoids three things: a dot
+  access such as `event.card`, which Elixir compiles to a call into its compiler; an interpolation such as `"\#{card}"`,
+  which calls the String.Chars protocol; and `Enum`, whose clause for any Enumerable brings every Enumerable of the app.
   """
 
+  alias Conductor.Core.CommandNames
   alias Conductor.Core.Events.CardChanged
 
   @typedoc """
-  A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, and for the merge, the
-  commit it merges.
+  A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
+  commit it merges, and for the move the column it moves the Card into.
   """
   @type command :: %{
           required(:command) => atom(),
           required(:card) => String.t(),
           required(:fingerprint) => String.t(),
-          optional(:head) => String.t()
+          optional(:head) => String.t(),
+          optional(:column) => String.t()
         }
+
+  # The Command names this module picks, each read from the one list when the module compiles.
+  @start_engineer CommandNames.name!(:start_engineer)
+  @merge_pull_request CommandNames.name!(:merge_pull_request)
+  @tell_engineer CommandNames.name!(:tell_engineer)
+  @fresh_start CommandNames.name!(:fresh_start)
+  @move_card CommandNames.name!(:move_card)
 
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
@@ -37,38 +52,29 @@ defmodule Conductor.Core.CommandPicker do
   def pick(%CardChanged{} = event, opts \\ []),
     do: fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
 
-  @doc ~s{The column that the move with `fingerprint`, `<card>:<stage>`, moves its Card into, such as `"Review"`.}
-  @spec move_column(String.t()) :: String.t()
-  def move_column(fingerprint) do
-    stage = fingerprint |> String.split(":") |> List.last()
-
-    Enum.find_value(@columns, fn {name, column} ->
-      if Atom.to_string(name) == stage, do: column
-    end)
-  end
-
-  defp fix(%CardChanged{fix: :start_engineer, fingerprint: fingerprint} = event, _merge?)
+  defp fix(%CardChanged{card: card, fix: :start_engineer, fingerprint: fingerprint}, _merge?)
        when is_binary(fingerprint),
-       do: [%{command: :start_engineer, card: event.card, fingerprint: fingerprint}]
+       do: [%{command: @start_engineer, card: card, fingerprint: fingerprint}]
 
-  defp fix(%CardChanged{fix: :merge_pull_request, fingerprint: fingerprint} = event, true)
+  defp fix(
+         %CardChanged{card: card, fix: :merge_pull_request, fingerprint: fingerprint, head: head},
+         true
+       )
        when is_binary(fingerprint),
-       do: [
-         %{
-           command: :merge_pull_request,
-           card: event.card,
-           fingerprint: fingerprint,
-           head: event.head
-         }
-       ]
+       do: [%{command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}]
 
   # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
   defp fix(
-         %CardChanged{fix: :tell_engineer, fingerprint: commit, failed_commits: failed} = event,
+         %CardChanged{
+           card: card,
+           fix: :tell_engineer,
+           fingerprint: commit,
+           failed_commits: failed
+         },
          _merge?
        )
        when is_binary(commit) and length(failed) < 2,
-       do: [%{command: :tell_engineer, card: event.card, fingerprint: commit}]
+       do: [%{command: @tell_engineer, card: card, fingerprint: commit}]
 
   defp fix(%CardChanged{}, _merge?), do: []
 
@@ -79,9 +85,9 @@ defmodule Conductor.Core.CommandPicker do
        }),
        do: [
          %{
-           command: :fresh_start,
+           command: @fresh_start,
            card: card,
-           fingerprint: "#{card}:fresh-start:#{List.last(failed)}"
+           fingerprint: card <> ":fresh-start:" <> List.last(failed)
          }
        ]
 
@@ -89,17 +95,40 @@ defmodule Conductor.Core.CommandPicker do
 
   defp move(%CardChanged{card: card, stage: stage, column: column}) do
     if later?(stage, column),
-      do: [%{command: :move_card, card: card, fingerprint: "#{card}:#{stage}"}],
+      do: [
+        %{
+          command: @move_card,
+          card: card,
+          fingerprint: card <> ":" <> Atom.to_string(stage),
+          column: column_of(stage)
+        }
+      ],
       else: []
   end
 
-  # True when `stage` comes after `column`; false for a column of no Stage, or one the Board Sensor has not read.
+  # True when `stage` comes after `column`; false for a column of no Stage, or one the Board Sensor has not read, and
+  # for a Stage that is not one of the four.
   defp later?(stage, column) do
-    order = Keyword.keys(@columns)
+    case {stage_rank(stage), column_rank(column)} do
+      {stage_rank, column_rank} when is_integer(stage_rank) and is_integer(column_rank) ->
+        stage_rank > column_rank
 
-    case Enum.find_index(@columns, &(elem(&1, 1) == column)) do
-      nil -> false
-      index -> Enum.find_index(order, &(&1 == stage)) > index
+      _no_rank ->
+        false
     end
   end
+
+  # The column of each Stage, and the place of each Stage and of each column in the order of the Stages: one function
+  # clause for each, made from @columns.
+  for {stage, column} <- @columns, do: defp(column_of(unquote(stage)), do: unquote(column))
+
+  for {{stage, _column}, rank} <- Enum.with_index(@columns),
+      do: defp(stage_rank(unquote(stage)), do: unquote(rank))
+
+  defp stage_rank(_stage), do: nil
+
+  for {{_stage, column}, rank} <- Enum.with_index(@columns),
+      do: defp(column_rank(unquote(column)), do: unquote(rank))
+
+  defp column_rank(_column), do: nil
 end

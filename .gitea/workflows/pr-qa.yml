@@ -168,3 +168,61 @@ jobs:
         with:
           name: diff-cover-report
           path: diff-cover-report.html
+
+  # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
+  # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
+  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
+  laws:
+    runs-on: ubuntu-latest
+    # The image of the job test, with Nix installed in it: the runner starts a container with /bin/sleep, which the
+    # nixos/nix image lacks.
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: laws
+    steps:
+      # Node runs the JS actions below; curl and xz the Nix installer.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git curl xz-utils ca-certificates nodejs
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          files=$(git diff --name-only origin/master...HEAD)
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Nix in a container: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+
+      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, and the Lean of lean-toolchain in ~/.elan.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+            ~/.elan
+          key: ${{ runner.os }}-laws-${{ hashFiles('mix.lock', 'flake.lock', 'lean-toolchain') }}
+          restore-keys: |
+            ${{ runner.os }}-laws-
+
+      - if: steps.changes.outputs.code == 'true'
+        run: >-
+          nix develop --command bash -c
+          "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test --only laws --timeout 600000"

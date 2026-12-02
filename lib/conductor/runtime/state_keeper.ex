@@ -17,6 +17,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   use GenServer
 
+  import Ecto.Query, only: [from: 2]
+
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
@@ -26,6 +28,26 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  @doc """
+  The number of move Card Commands that ObanUniqueJob keeps in the old form and has not run yet: kept before
+  conductor#64, with the column only in the fingerprint. The StateKeeper reads it from Oban's jobs table, as the
+  store's only reader (guides/architecture/boundary.md, rule 11). When it is 0, conductor#79 removes the old form.
+  """
+  # shortcut: old-form move Card Commands, removed by conductor#79
+  @spec old_form_moves() :: non_neg_integer()
+  def old_form_moves do
+    Repo.one(
+      from(job in "oban_jobs",
+        where:
+          job.worker == "Conductor.Runtime.ObanUniqueJob" and
+            job.state not in ["completed", "discarded", "cancelled"] and
+            fragment("json_extract(?, '$.command') = 'move_card'", job.args) and
+            fragment("json_extract(?, '$.column') IS NULL", job.args),
+        select: count()
+      )
+    )
+  end
 
   @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
   @spec update(Facts.fact()) :: :ok
