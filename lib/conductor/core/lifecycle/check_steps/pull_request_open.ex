@@ -6,6 +6,10 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen do
 
   @behaviour Conductor.Core.Lifecycle.CheckStep
 
+  # The pull request and its number.
+  @impl true
+  def facts, do: [:pull_request]
+
   @impl true
   def check(%{pull_request: %{number: number}}) when is_integer(number), do: :pass
   def check(_facts), do: :fail

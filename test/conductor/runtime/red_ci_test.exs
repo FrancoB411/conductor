@@ -36,7 +36,7 @@ defmodule Conductor.Runtime.RedCITest do
       ci: "failure"
     }
 
-    walk = Lifecycle.walk(card, %{column: "Build", pull_request: pull_request})
+    {walk, _results} = Lifecycle.walk(card, %{column: "Build", pull_request: pull_request}, %{})
 
     event =
       struct!(

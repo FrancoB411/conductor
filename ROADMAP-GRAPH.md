@@ -25,7 +25,6 @@ flowchart LR
   n66["#66 Tell the Engineer once on red CI (in progress)"]
   n68["#68 TechLead restarts when its context fills"]
   n70["#70 Risk Check ranks the Ready Cards"]
-  n71["#71 Fingerprinter re-runs Checks on Fact change"]
   n72["#72 Tool policy with refusals and grants"]
   n73["#73 Conductor redraws ROADMAP-GRAPH.md"]
   s6b["6b Automatic merge (no Card)"]
@@ -42,18 +41,14 @@ flowchart LR
   n66 --> n57
   n57 --> n49
   n53 --> n49
-  n71 --> n70
   n40 --> n73
-  n71 --> n73
   n63 --> s6b
   n64 --> s6b
-  n71 --> s6b
   c7 --> c8
   c7 --> n72
   c7 --> n68
   c8 --> n68
   c8 --> c9
-  n71 --> after
   s6b --> after
   s6b --> n58
   c8 --> n57
@@ -66,8 +61,8 @@ Layer 0 can start now. A node in layer k waits only on nodes in lower layers.
 
 | Layer | Nodes |
 |---|---|
-| 0 | #40, #46, #51 (gated), #53, #54, #55, #59, #63, #64, #66 (in progress), #71, C7 |
-| 1 | #52, #70, #72, 6b, C8 |
+| 0 | #40, #46, #51 (gated), #53, #54, #55, #59, #63, #64, #66 (in progress), #70, C7 |
+| 1 | #52, #72, 6b, C8 |
 | 2 | #13, #57, #58, #68, #73, C9, After |
 | 3 | #49 |
 

@@ -4,9 +4,11 @@ defmodule Conductor.Core.Lifecycle do
   is the Stage before the first Transition whose Check does not pass, and `done` when all three pass. The CheckStep
   that stops the walk names its fix Command (section 4).
 
-  The StateKeeper calls `walk/2`; a pure function, so the same Card and Facts always give the same result.
+  The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
+  result.
   """
 
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
@@ -24,33 +26,68 @@ defmodule Conductor.Core.Lifecycle do
   @typedoc "The result of a walk: the Stage, the fix Command of the CheckStep that stops it, and that fix's fingerprint."
   @type result :: %{stage: stage(), fix: atom() | nil, fingerprint: String.t() | nil}
 
+  @typedoc "The saved result of each CheckStep, by module, with the fingerprint of the Facts it read."
+  @type results :: %{module() => %{fingerprint: String.t(), result: :pass | :fail}}
+
   @transitions [DraftToBuild, BuildToReview, ReviewToDone]
 
-  @doc "The Stage of `card` with `facts`, and the fix Command of the first CheckStep that does not pass."
-  @spec walk(String.t(), facts()) :: result()
-  def walk(card, facts) do
-    Enum.find_value(
-      @transitions,
-      %{stage: :done, fix: nil, fingerprint: nil},
-      &stopped_at(&1, card, facts)
-    )
+  @doc """
+  The Stage of `card` with `facts`, the fix Command of the first CheckStep that does not pass, and the saved results.
+
+  For each CheckStep it walks, it reuses the result in `saved` while the fingerprint of the Facts the CheckStep reads
+  stays the same, and runs the CheckStep again when it changes (conductor#71). The results it gives hold `saved` with
+  the result of each CheckStep it walked, so they hold at most one result for each CheckStep.
+  """
+  @spec walk(String.t(), facts(), results()) :: {result(), results()}
+  def walk(card, facts, saved) do
+    Enum.reduce_while(@transitions, {%{stage: :done, fix: nil, fingerprint: nil}, saved}, fn
+      transition, {done, results} ->
+        case first_fail(transition.check_steps(), facts, results) do
+          {nil, results} ->
+            {:cont, {done, results}}
+
+          {{step, fingerprint}, results} ->
+            fix = step.fix()
+
+            stop = %{
+              stage: transition.from(),
+              fix: fix,
+              fingerprint: fingerprint(fix, card, facts, fingerprint)
+            }
+
+            {:halt, {stop, results}}
+        end
+    end)
   end
 
-  defp stopped_at(transition, card, facts) do
-    case Enum.find(transition.check_steps(), &(&1.check(facts) == :fail)) do
-      nil ->
-        nil
+  # The first of `steps` that does not pass, with its fingerprint (nil when all pass), and the results with each step
+  # it ran or reused.
+  defp first_fail(steps, facts, results) do
+    Enum.reduce_while(steps, {nil, results}, fn step, {nil, results} ->
+      fingerprint = Fingerprinter.fingerprint(step, facts)
 
-      step ->
-        fix = step.fix()
-        %{stage: transition.from(), fix: fix, fingerprint: fingerprint(fix, card, facts)}
-    end
+      result =
+        case results do
+          %{^step => %{fingerprint: ^fingerprint, result: saved}} -> saved
+          _changed -> step.check(facts)
+        end
+
+      results = Map.put(results, step, %{fingerprint: fingerprint, result: result})
+
+      if result == :pass,
+        do: {:cont, {nil, results}},
+        else: {:halt, {{step, fingerprint}, results}}
+    end)
   end
 
-  # The Engineer starts once for each Card, so the fingerprint of its start is the Card's name.
-  # shortcut: the fingerprint of the merge is the pull request's newest commit, the Fingerprinter card hashes the Facts
-  # each CheckStep reads
-  defp fingerprint(nil, _card, _facts), do: nil
-  defp fingerprint(:start_engineer, card, _facts), do: "#{card}:start_engineer"
-  defp fingerprint(_fix, _card, facts), do: get_in(facts, [:pull_request, Access.key(:head)])
+  # The Engineer starts once for each Card, so the fingerprint of its start is the Card's name. The Engineer hears of a
+  # red CI once for each commit, so the fingerprint of the tell is the newest commit, which TellEngineer names
+  # (conductor#66). Every other fix Command runs once for each fingerprint of the Facts that its CheckStep reads.
+  defp fingerprint(nil, _card, _facts, _fingerprint), do: nil
+  defp fingerprint(:start_engineer, card, _facts, _fingerprint), do: "#{card}:start_engineer"
+
+  defp fingerprint(:tell_engineer, _card, facts, _fingerprint),
+    do: get_in(facts, [:pull_request, Access.key(:head)])
+
+  defp fingerprint(_fix, _card, _facts, fingerprint), do: fingerprint
 end

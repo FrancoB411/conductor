@@ -6,6 +6,10 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged do
 
   @behaviour Conductor.Core.Lifecycle.CheckStep
 
+  # The pull request, its newest commit and its merge.
+  @impl true
+  def facts, do: [:pull_request]
+
   @impl true
   def check(%{pull_request: %{merged: true}}), do: :pass
   def check(_facts), do: :fail
