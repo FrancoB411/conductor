@@ -81,7 +81,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Dropped** (Thing): A repeat Command that ObanUniqueJob did not run.
 - **Rules** (Thing): The Stages, Transitions and CheckSteps of a Card's lifecycle, which the Rules module loads ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
 - **Settings** (Thing): The runtime values of the Conductor, such as the values that the Owner saves on the Controls page ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
-- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input. The Fingerprinter makes it from every Fact that the CheckStep of the fix reads. The start of an Engineer is the exception: its fingerprint is the Card, so the Engineer starts once for each Card.
+- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input. The Fingerprinter makes it from every Fact that the CheckStep of the fix reads. Two fixes are the exceptions. The fingerprint of the start of an Engineer is the Card, so the Engineer starts once for each Card. The fingerprint of the tell of a red CI is the newest commit, so the Engineer hears once for each red commit.
 - **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a CheckStep evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Decision** (Thing): A CheckStep, or the pick of a Command with the Command's text.
 - **FactReader** (Actor): The one module through which a Decision written in Elixir reads the Facts of a Card. It gives each value, or `unknown` when no Sensor has reported the Fact, and it records each Fact name, value and version that the Decision read.
@@ -124,11 +124,12 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Iteration budget** (Thing): The number of fix tries that a CheckStep module allows ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
 - **Escalate** (Thing): The Command that asks the Owner for help, when a CheckStep gives Out of budget.
 - **Fresh Start** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
+- **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
 ### CheckSteps
 
-- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **LockedFilesUnchanged** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
+- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **LockedFilesUnchanged** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
 
 ### Engineer status
 

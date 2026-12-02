@@ -24,14 +24,16 @@ The merge job read its fingerprint as the commit to merge, so the fingerprint ca
 3. **The walk reuses a saved result while its fingerprint stays the same.** `Lifecycle.walk/3` takes the saved
    results, runs a CheckStep only when its fingerprint changed, and gives the new results back. The StateKeeper keeps
    them in memory, one for each CheckStep of a Card.
-4. **The fix fingerprint is the fingerprint of the CheckStep that stops the walk.** The start of an Engineer keeps
-   `<card>:start_engineer`, so the Engineer starts once for each Card.
+4. **The fix fingerprint is the fingerprint of the CheckStep that stops the walk.** Two fix Commands keep their own
+   fingerprint. The start of an Engineer keeps `<card>:start_engineer`, so the Engineer starts once for each Card. The
+   tell of a red CI (`:tell_engineer`, conductor#66) keeps the newest commit, so the Engineer hears once for each red
+   commit, and the Command names that commit.
 5. **The merge names its commit in its own argument, `head`.** The `CardChanged` Event carries the newest commit, and
    the CommandPicker puts it in the merge Command. The fingerprint carries no data.
 6. **One pull request, not two Cards.** `changing-code.md` asks for an Expand and a Contract Card when the new version
    reads data that the old version saved. The new hash reads no saved fingerprint: production never merges
    (`:auto_merge` is off, and no setting turns it on), so no saved merge job exists. The start fingerprint does not
-   change, so saved start jobs stay valid.
+   change, and neither does the fingerprint of the tell of a red CI, so saved start and tell jobs stay valid.
 7. **A fitness test checks the lists.** `test/architecture/fingerprint_lists_test.exs` fails, and names the module,
    when a CheckStep of `lib/` names no Facts, or gives a different result when the walk keeps only the Facts it names.
 

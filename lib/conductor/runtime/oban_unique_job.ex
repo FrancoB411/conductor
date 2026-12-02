@@ -14,6 +14,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.StartEngineer
+  alias Conductor.Commands.TellEngineer
   alias Conductor.Core.CommandPicker
   alias Conductor.Scope
 
@@ -35,6 +36,11 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   def perform(%Oban.Job{args: %{"command" => "fresh_start", "card" => card}}),
     do: FreshStart.run(Scope.system(), %{card: card})
+
+  def perform(%Oban.Job{
+        args: %{"command" => "tell_engineer", "card" => card, "fingerprint" => commit}
+      }),
+      do: TellEngineer.run(Scope.system(), %{card: card, commit: commit})
 
   def perform(%Oban.Job{
         args: %{"command" => "move_card", "card" => card, "fingerprint" => fingerprint}

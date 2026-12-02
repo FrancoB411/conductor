@@ -52,7 +52,7 @@ defmodule Conductor.Core.Lifecycle do
             stop = %{
               stage: transition.from(),
               fix: fix,
-              fingerprint: fingerprint(fix, card, fingerprint)
+              fingerprint: fingerprint(fix, card, facts, fingerprint)
             }
 
             {:halt, {stop, results}}
@@ -80,9 +80,14 @@ defmodule Conductor.Core.Lifecycle do
     end)
   end
 
-  # The Engineer starts once for each Card, so the fingerprint of its start is the Card's name. Every other fix
-  # Command runs once for each fingerprint of the Facts that its CheckStep reads.
-  defp fingerprint(nil, _card, _fingerprint), do: nil
-  defp fingerprint(:start_engineer, card, _fingerprint), do: "#{card}:start_engineer"
-  defp fingerprint(_fix, _card, fingerprint), do: fingerprint
+  # The Engineer starts once for each Card, so the fingerprint of its start is the Card's name. The Engineer hears of a
+  # red CI once for each commit, so the fingerprint of the tell is the newest commit, which TellEngineer names
+  # (conductor#66). Every other fix Command runs once for each fingerprint of the Facts that its CheckStep reads.
+  defp fingerprint(nil, _card, _facts, _fingerprint), do: nil
+  defp fingerprint(:start_engineer, card, _facts, _fingerprint), do: "#{card}:start_engineer"
+
+  defp fingerprint(:tell_engineer, _card, facts, _fingerprint),
+    do: get_in(facts, [:pull_request, Access.key(:head)])
+
+  defp fingerprint(_fix, _card, _facts, fingerprint), do: fingerprint
 end

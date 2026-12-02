@@ -258,4 +258,31 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert config[:keys_pause] == 500
     end
   end
+
+  describe "the prompt of a red CI (conductor#66)" do
+    test "types the prompt that names the red commit, then Enter, with no Escape and no /clear",
+         %{
+           tmp_dir: tmp
+         } do
+      prompt =
+        Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
+
+      assert ClaudeCode.tell("conductor#7", "c0ffee1") == :ok
+
+      assert File.read!(Path.join(tmp, "tmux.log")) ==
+               """
+               send-keys -t =card-conductor-7: -l #{prompt}
+               send-keys -t =card-conductor-7: Enter
+               """
+    end
+
+    test "the prompt names the commit and the Card, and says to skip it after a newer push" do
+      prompt =
+        Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
+
+      assert prompt =~ "commit c0ffee1"
+      assert prompt =~ "closes conductor#7"
+      assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
+    end
+  end
 end

@@ -20,6 +20,10 @@ defmodule Conductor.StateKeeperReads do
     if walk = get_in(:sys.get_state(@state_keeper), [card, :walk]), do: walk.stage, else: :draft
   end
 
+  @doc "The last walk of `card`: its Stage, fix and fingerprint (lib/conductor/core/lifecycle.ex); nil before any Fact."
+  @spec walk(String.t()) :: map() | nil
+  def walk(card), do: get_in(:sys.get_state(@state_keeper), [card, :walk])
+
   @doc "The Facts of `card`, by kind (`:column`, `:pull_request`): an empty map for a Card with no Facts yet."
   @spec facts(String.t()) :: map()
   def facts(card), do: get_in(:sys.get_state(@state_keeper), [card, :facts]) || %{}

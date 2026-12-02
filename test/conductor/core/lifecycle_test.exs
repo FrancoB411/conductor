@@ -24,14 +24,19 @@ defmodule Conductor.Core.LifecycleTest do
 
     assert walk(%{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage == :build
 
-    # An open pull request whose CI has not passed keeps the Card in Build (conductor#20).
+    # An open pull request whose CI runs keeps the Card in Build, with no fix: the walk stops at CIEnded (conductor#66).
     assert walk(%{column: "Build", pull_request: @open}) == %{
              stage: :build,
              fix: nil,
              fingerprint: nil
            }
 
-    assert walk(%{column: "Build", pull_request: %{@open | ci: "failure"}}).stage == :build
+    # A red CI stops the walk at CIGreen, whose fix tells the Engineer about the newest commit (conductor#66). Its
+    # fingerprint stays the commit, so the Engineer hears once for each red commit (docs/decisions/0021-fingerprinter.md).
+    for red <- ["failure", "error"] do
+      assert walk(%{column: "Build", pull_request: %{@open | ci: red}}) ==
+               %{stage: :build, fix: :tell_engineer, fingerprint: "abc"}
+    end
 
     green = %{@open | ci: "success"}
     facts = %{column: "Build", pull_request: green}
@@ -51,8 +56,11 @@ defmodule Conductor.Core.LifecycleTest do
   end
 
   describe "the saved results (conductor#71)" do
+    # CI ended red: the walk passes CIEnded and stops at CIGreen.
+    @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+
     test "Zero: with no saved result, the walk runs each CheckStep it reaches and saves its result" do
-      facts = %{column: "Build", pull_request: @open}
+      facts = %{column: "Build", pull_request: @red}
       {_walk, results} = Lifecycle.walk("c#1", facts, %{})
 
       assert results[CIGreen] == %{
@@ -65,18 +73,18 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     test "One: the walk reuses a saved result while its fingerprint stays the same" do
-      facts = %{column: "Build", pull_request: @open}
+      facts = %{column: "Build", pull_request: @red}
 
       saved = %{
         CIGreen => %{fingerprint: Fingerprinter.fingerprint(CIGreen, facts), result: :pass}
       }
 
-      # CI is pending, so a new run of CIGreen fails; the saved Pass moves the Card on.
+      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the Card on.
       assert {%{stage: :review}, ^saved} = Lifecycle.walk("c#1", facts, saved) |> keep(CIGreen)
     end
 
     test "Many: a change of a Fact the CheckStep reads runs it again; a change of another Fact does not" do
-      facts = %{column: "Build", pull_request: @open}
+      facts = %{column: "Build", pull_request: @red}
       {_walk, saved} = Lifecycle.walk("c#1", facts, %{})
 
       {walk, results} = Lifecycle.walk("c#1", %{facts | column: "Review"}, saved)

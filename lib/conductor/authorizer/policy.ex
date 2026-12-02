@@ -28,6 +28,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The prompt to a Card's Engineer that CI ended red: the fix Command of the CheckStep CIGreen.
+    action :tell_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The move of a Card into the Board column of its Stage.
     action :move_card do
       allow role: :owner

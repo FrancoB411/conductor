@@ -86,7 +86,10 @@ defmodule Conductor.Core.CommandPickerTest do
   end
 
   test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do
-    for ci <- ["pending", "failure"] do
+    for {ci, commands} <- [
+          {"pending", []},
+          {"failure", [%{command: :tell_engineer, card: "c#1", fingerprint: "abc"}]}
+        ] do
       pull_request = %Conductor.Core.Facts.PullRequest{
         card: "c#1",
         number: 1,
@@ -99,7 +102,44 @@ defmodule Conductor.Core.CommandPickerTest do
 
       event = struct!(CardChanged, Map.merge(walk, %{card: "c#1", column: "Build"}))
 
-      assert CommandPicker.pick(event) == [], ci
+      assert CommandPicker.pick(event) == commands, ci
+    end
+  end
+
+  describe "the prompt of a red CI (conductor#66)" do
+    test "a first red commit gives one TellEngineer, with the commit as its fingerprint" do
+      event = %CardChanged{
+        card: "c#1",
+        stage: :build,
+        fix: :tell_engineer,
+        fingerprint: "a",
+        column: "Build",
+        failed_commits: ["a"]
+      }
+
+      assert CommandPicker.pick(event) == [
+               %{command: :tell_engineer, card: "c#1", fingerprint: "a"}
+             ]
+    end
+
+    test "a second red commit gives the Fresh Start and no TellEngineer" do
+      event = %CardChanged{
+        card: "c#1",
+        stage: :build,
+        fix: :tell_engineer,
+        fingerprint: "b",
+        column: "Build",
+        failed_commits: ["a", "b"]
+      }
+
+      assert CommandPicker.pick(event) == [
+               %{command: :fresh_start, card: "c#1", fingerprint: "c#1:fresh-start:b"}
+             ]
+    end
+
+    test "a TellEngineer with no commit gives no Command" do
+      event = %CardChanged{card: "c#1", stage: :build, fix: :tell_engineer, column: "Build"}
+      assert CommandPicker.pick(event) == []
     end
   end
 
