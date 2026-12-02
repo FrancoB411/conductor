@@ -1,4 +1,4 @@
-# 0021: The Tests Drive the Real Gitea Adapter Through One Gitea Twin
+# 0022: The Tests Drive the Real Gitea Adapter Through One Gitea Twin
 
 **Date:** Wed 2026-12-02
 

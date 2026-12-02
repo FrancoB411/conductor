@@ -1,6 +1,6 @@
 defmodule Conductor.GiteaTwin.Contract do
   @moduledoc """
-  Keeps the Gitea twin the same as the real Gitea (the verified fake of docs/decisions/0021-gitea-twin.md). For each
+  Keeps the Gitea twin the same as the real Gitea (the verified fake of docs/decisions/0022-gitea-twin.md). For each
   recorded real Gitea answer in `test/cassettes`, it sends the same call to a seeded twin, and compares the two answers:
   the status, and the type of each field that the Gitea Adapter reads. A recorded call that the twin does not know,
   or an answer that differs, is a difference that names the cassette, so CI fails when the twin drifts from Gitea.

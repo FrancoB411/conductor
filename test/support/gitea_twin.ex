@@ -1,7 +1,7 @@
 defmodule Conductor.GiteaTwin do
   @moduledoc """
   The Gitea twin: a stateful copy of the Gitea routes that the Gitea Adapter calls, for the tests (conductor#63,
-  docs/decisions/0021-gitea-twin.md). `start/0` starts it once for the whole suite (test/test_helper.exs): Bandit serves
+  docs/decisions/0022-gitea-twin.md). `start/0` starts it once for the whole suite (test/test_helper.exs): Bandit serves
   `Conductor.GiteaTwin.Router` on a free local port, and the app's config points the Gitea Adapter's `url` at it. So the
   real Gitea Adapter sends real HTTP, and every process (a test, the StateKeeper, a Command's job) reaches the twin with
   no setup.
