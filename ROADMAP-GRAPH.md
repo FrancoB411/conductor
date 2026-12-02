@@ -3,9 +3,9 @@ Drawn by hand on Wed 2026-12-02, 5:15 PM EST, from the Gitea dependencies, until
 # Roadmap Graph
 
 An arrow `A --> B` means B waits on A.
-Each edge is a Gitea issue dependency between two open Cards. The Card prose gives no edge.
+An edge between two Cards is a Gitea issue dependency. An edge from a step with no Card (6b, C7, C8, C9, After) comes from [ROADMAP.md](ROADMAP.md), because Gitea holds dependencies between issues only.
 A closed Card has no node, and its edges go.
-A green node waits on no open Card (layer 0): it can go into Build now.
+A node with a thick border waits on nothing open (layer 0): it can go into Build now.
 The graph, layers, cycles and longest chain come from Erlang's `:digraph` and `:digraph_utils` (topsort, cyclic strong components).
 The design of this file: [conductor#73](http://127.0.0.1:3000/dendral/conductor/issues/73).
 
@@ -37,6 +37,11 @@ flowchart LR
   n86["#86 Agents name a Card by number and Title"]
   n88["#88 The test level tag guides, not gates"]
   dp738["Dendral-Platform#738 TechLead start loads the newest hand-off"]
+  s6b["6b Automatic merge (no Card)"]
+  c7["C7 API with the Authenticator (no Card)"]
+  c8["C8 EngineerState Sensor (no Card)"]
+  c9["C9 Lane view (no Card)"]
+  after["After: check lists (no Card)"]
 
   n72 --> n13
   n57 --> n49
@@ -46,22 +51,33 @@ flowchart LR
   n53 --> n57
   n40 --> n73
   dp738 --> n81
+  n55 --> n78
+  n72 --> n83
+  c7 --> c8
+  c7 --> n72
+  c7 --> n68
+  c8 --> n68
+  c8 --> c9
+  c8 --> n57
+  s6b --> after
+  s6b --> n73
 
-  classDef ready fill:#d4f7d4,stroke:#2e7d32,stroke-width:2px
-  class n40,n46,n51,n53,n54,n55,n58,n59,n68,n70,n72,n75,n77,n78,n79,n83,n84,n86,n88,dp738 ready
+  classDef ready stroke-width:4px
+  class n40,n46,n51,n53,n54,n55,n58,n59,n70,n75,n77,n79,n84,n86,n88,dp738,c7,s6b ready
 ```
 
 Dendral-Platform#738 is a Card of another repo. It is open, and conductor#81 waits on it in Gitea.
 
 ## Layers
 
-Layer 0 waits on no open Card. A node in layer k waits only on nodes in lower layers.
+Layer 0 waits on nothing open. A node in layer k waits only on nodes in lower layers.
 
 | Layer | Nodes |
 |---|---|
-| 0 | #40, #46, #51 (gated), #53, #54, #55, #58, #59, #68, #70, #72, #75, #77, #78, #79, #83, #84, #86, #88, Dendral-Platform#738 |
-| 1 | #13, #52, #57, #73, #81 |
-| 2 | #49 |
+| 0 | #40, #46, #51 (gated), #53, #54, #55, #58, #59, #70, #75, #77, #79, #84, #86, #88, Dendral-Platform#738, 6b, C7 |
+| 1 | #52, #72, #73, #78, #81, C8, After |
+| 2 | #13, #57, #68, #83, C9 |
+| 3 | #49 |
 
 ## Cycles
 
@@ -69,12 +85,12 @@ The graph has no cycle.
 
 ## Longest chain
 
-#72 → #57 → #49 (three Cards).
-#53 → #57 → #49 is as long.
+C7 → C8 → #57 → #49 (four steps).
+C7 → #72 → #57 → #49 is as long.
 
 ## Steps with no Card
 
-These steps of [ROADMAP.md](ROADMAP.md) have no Card, so they have no Gitea dependency and no node in the graph.
+These steps of [ROADMAP.md](ROADMAP.md) have no Card yet. They are nodes in the graph, with the edges that ROADMAP.md gives.
 
 - 6b: the automatic merge.
 - C7: the API with the Authenticator.
