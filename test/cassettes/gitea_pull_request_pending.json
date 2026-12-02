@@ -1,0 +1,533 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-02T00:06:42.349045Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1&state=open",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls"
+      },
+      "response": {
+        "body_json": [
+          {
+            "draft": false,
+            "merged_at": null,
+            "merged": false,
+            "allow_maintainer_edit": true,
+            "merge_commit_sha": null,
+            "merged_by": null,
+            "requested_reviewers_teams": null,
+            "assignee": null,
+            "mergeable": true,
+            "review_comments": 0,
+            "assignees": null,
+            "is_locked": false,
+            "diff_url": "http://127.0.0.1:3000/dendral/conductor/pulls/67.diff",
+            "requested_reviewers": null,
+            "updated_at": "2026-12-02T00:06:36Z",
+            "content_version": 0,
+            "id": 984,
+            "due_date": null,
+            "number": 67,
+            "merge_base": "b813d8fe4d85c4079dbe8561e764ba386c57339c",
+            "pin_order": 0,
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            },
+            "comments": 0,
+            "base": {
+              "label": "master",
+              "ref": "master",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 15,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 14,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/conductor",
+                "original_url": "",
+                "template": false,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-12-02T00:06:25Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 1,
+                "default_update_style": "merge",
+                "name": "conductor",
+                "id": 28,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 1840,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/conductor",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-11-28T05:32:13Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+              },
+              "repo_id": 28,
+              "sha": "4cfe92c7af7caaffacdc81ffba7100e14ad365d2"
+            },
+            "url": "http://127.0.0.1:3000/dendral/conductor/pulls/67",
+            "milestone": null,
+            "closed_at": null,
+            "labels": [],
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/pulls/67",
+            "state": "open",
+            "body": "Closes dendral/conductor#66\n\n### What it does\n- The new CheckStep `CIEnded` comes before `CIGreen` in BuildToReview. It passes on `success`, `failure` and `error`. It has no fix, so Conductor waits while CI runs.\n- `CIGreen` gets the fix `:tell_engineer`. Its fingerprint is the head commit, so ObanUniqueJob keeps one prompt for each red commit.\n- The CommandPicker picks TellEngineer only while fewer than two commits failed. From the second red commit, the Fresh Start replaces it.\n- The new Command `TellEngineer` copies the FreshStart path: the Authorizer (action `:tell_engineer`), a running Engineer or a retry.\n- The Engineer Adapter gets the callback `tell/2`. ClaudeCode types the prompt of `priv/prompts/engineer/ci_red.md` and Enter, with no Escape and no `/clear`. The prompt names the red commit and says to skip it after a newer push. `Prompts` knows the new slot `commit`.\n\n### Tests (one per level that the Card names)\n- scenario: `test/features/conductor-66.feature`, `conductor_66_test.exs`. I saw three scenarios fail before the code. The first scenario passed before the code only because `CIGreen` had no fix; it now guards `CIEnded`.\n- unit: `test/conductor/core/ci_ended_test.exs` (each CI state), `claude_code_test.exs` (the keys: the prompt and Enter, no Escape, no clear), `tell_engineer_test.exs`, `command_picker_test.exs`, `lifecycle_test.exs`.\n- contract: `gitea_test.exs` replays the cassette `test/cassettes/gitea_pull_request_pending.json`: a read-only call on this pull request while its CI ran. See the note below.\n- integration: `test/conductor/runtime/red_ci_test.exs`, 100 publishes of one red commit keep one TellEngineer job in SQLite.\n- end-to-end: the same file. The Poller loop on the walking skeleton gives one prompt, and a green commit moves the Card to Review.\n\n### Old tests that state the old behaviour\n- `conductor-33.feature`, scenario 1: \"Conductor sends nothing to the Engineer\" is now \"Conductor does not clear the Engineer's session\". A first red commit now gets the prompt of a red CI, and still no Fresh Start. Scenario 2 reads the last five keys.\n- `state_keeper_test.exs`: a push while CI runs now changes the walk (it stops at `CIEnded`), so the StateKeeper publishes an Event.\n- `command_picker_test.exs`: a red CI now gives TellEngineer, and still no move.\n\n### Docs\n- `guides/architecture/card-lifecycle.md`: `CIEnded` in the BuildToReview table and chart, and a new section \"Red CI\".\n- `guides/architecture/modules.md`: the Engineer Adapter line.\n- `guides/ubiquitous-language.md`: TellEngineer and CIEnded.\n- `docs/decisions/0020-tell-engineer-on-red-ci.md`.\n\n`make precommit` passes locally, and diff-cover gives 100% on the changed lines of `lib/`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01QtgYSHir1pykoEPyUP5jeN",
+            "title": "When CI ends red on a Card, Conductor tells its Engineer once, so the Card never sits idle on a red CI",
+            "patch_url": "http://127.0.0.1:3000/dendral/conductor/pulls/67.patch",
+            "head": {
+              "label": "feature/66-tell-engineer-on-red-ci",
+              "ref": "feature/66-tell-engineer-on-red-ci",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 15,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 14,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/conductor",
+                "original_url": "",
+                "template": false,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-12-02T00:06:25Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 1,
+                "default_update_style": "merge",
+                "name": "conductor",
+                "id": 28,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 1840,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/conductor",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-11-28T05:32:13Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+              },
+              "repo_id": 28,
+              "sha": "06050374715379cd3a6e8e09c27a14e65671b4dc"
+            },
+            "created_at": "2026-12-02T00:06:36Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 00:06:42 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-02T00:06:42.425769Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/06050374715379cd3a6e8e09c27a14e65671b4dc/status"
+      },
+      "response": {
+        "body_json": {
+          "commit_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/06050374715379cd3a6e8e09c27a14e65671b4dc",
+          "repository": {
+            "has_packages": true,
+            "open_issues_count": 15,
+            "watchers_count": 4,
+            "mirror_interval": "",
+            "projects_mode": "all",
+            "branch_count": 14,
+            "allow_fast_forward_only_merge": true,
+            "has_wiki": true,
+            "mirror": false,
+            "full_name": "dendral/conductor",
+            "original_url": "",
+            "template": false,
+            "has_projects": true,
+            "autodetect_manual_merge": false,
+            "website": "",
+            "empty": false,
+            "internal": false,
+            "object_format_name": "sha1",
+            "link": "",
+            "archived_at": "1970-01-01T00:00:00Z",
+            "updated_at": "2026-12-02T00:06:25Z",
+            "has_releases": true,
+            "has_actions": true,
+            "description": "",
+            "open_pr_counter": 1,
+            "default_update_style": "merge",
+            "name": "conductor",
+            "id": 28,
+            "private": true,
+            "allow_rebase": true,
+            "allow_rebase_explicit": true,
+            "allow_squash_merge": true,
+            "default_branch": "master",
+            "avatar_url": "",
+            "mirror_updated": "0001-01-01T00:00:00Z",
+            "topics": [],
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+            "allow_merge_commits": true,
+            "has_issues": true,
+            "has_code": true,
+            "size": 1840,
+            "owner": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+              "created": "2026-08-20T04:21:40Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral",
+              "id": 3,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "Organization",
+              "username": "dendral",
+              "visibility": "public",
+              "website": ""
+            },
+            "allow_manual_merge": false,
+            "allow_rebase_update": true,
+            "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+            "permissions": {
+              "admin": false,
+              "pull": true,
+              "push": true
+            },
+            "default_delete_branch_after_merge": false,
+            "stars_count": 0,
+            "allow_merge_update": true,
+            "language": "",
+            "fork": false,
+            "release_counter": 0,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor",
+            "forks_count": 0,
+            "default_merge_style": "merge",
+            "internal_tracker": {
+              "allow_only_contributors_to_track_time": true,
+              "enable_issue_dependencies": true,
+              "enable_time_tracker": true
+            },
+            "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+            "has_pull_requests": true,
+            "default_allow_maintainer_edit": true,
+            "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+            "ignore_whitespace_conflicts": false,
+            "archived": false,
+            "licenses": [],
+            "created_at": "2026-11-28T05:32:13Z",
+            "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+          },
+          "sha": "06050374715379cd3a6e8e09c27a14e65671b4dc",
+          "state": "pending",
+          "statuses": [
+            {
+              "context": "Secret Scan / secret-scan (pull_request)",
+              "created_at": "2026-12-02T00:06:37Z",
+              "creator": null,
+              "description": "Waiting to run",
+              "id": 5,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/16259/jobs/19516",
+              "updated_at": "2026-12-02T00:06:37Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/06050374715379cd3a6e8e09c27a14e65671b4dc"
+            },
+            {
+              "context": "Code Scan / code-scan (pull_request)",
+              "created_at": "2026-12-02T00:06:39Z",
+              "creator": null,
+              "description": "In progress",
+              "id": 6,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/16256/jobs/19512",
+              "updated_at": "2026-12-02T00:06:39Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/06050374715379cd3a6e8e09c27a14e65671b4dc"
+            },
+            {
+              "context": "PR current / pr-current (pull_request)",
+              "created_at": "2026-12-02T00:06:39Z",
+              "creator": null,
+              "description": "In progress",
+              "id": 7,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/16257/jobs/19513",
+              "updated_at": "2026-12-02T00:06:39Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/06050374715379cd3a6e8e09c27a14e65671b4dc"
+            },
+            {
+              "context": "PR QA / lint-workflows (pull_request)",
+              "created_at": "2026-12-02T00:06:40Z",
+              "creator": null,
+              "description": "In progress",
+              "id": 8,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/16258/jobs/19514",
+              "updated_at": "2026-12-02T00:06:40Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/06050374715379cd3a6e8e09c27a14e65671b4dc"
+            },
+            {
+              "context": "PR QA / test (pull_request)",
+              "created_at": "2026-12-02T00:06:40Z",
+              "creator": null,
+              "description": "In progress",
+              "id": 9,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/16258/jobs/19515",
+              "updated_at": "2026-12-02T00:06:40Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/06050374715379cd3a6e8e09c27a14e65671b4dc"
+            }
+          ],
+          "total_count": 5,
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/06050374715379cd3a6e8e09c27a14e65671b4dc/status"
+        },
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 00:06:42 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "5"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
