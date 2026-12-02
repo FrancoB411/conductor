@@ -80,9 +80,9 @@ defmodule Conductor.Core.Lifecycle do
     end)
   end
 
-  # The Engineer starts once for each Card, so the fingerprint of its start is the Card's name. The Engineer hears of a
-  # red CI once for each commit, so the fingerprint of the tell is the newest commit, which TellEngineer names
-  # (conductor#66). Every other fix Command runs once for each fingerprint of the Facts that its CheckStep reads.
+  # StartEngineer starts the Engineer once for each Card, so its fingerprint is the Card's name. TellEngineer tells the
+  # Engineer once for each red commit, so its fingerprint is the newest commit, which TellEngineer names (conductor#66).
+  # ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts that its CheckStep reads.
   defp fingerprint(nil, _card, _facts, _fingerprint), do: nil
   defp fingerprint(:start_engineer, card, _facts, _fingerprint), do: "#{card}:start_engineer"
 
