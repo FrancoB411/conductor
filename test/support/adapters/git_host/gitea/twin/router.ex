@@ -34,8 +34,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "orgs", org, "projects", project, "columns", column, "issues"], "GET"),
     do: {:column_issues, %{"org" => org, "project" => project, "column" => column}}
 
+  defp match(
+         ["api", "v1", "orgs", org, "projects", project, "columns", column, "issues", issue],
+         "POST"
+       ),
+       do: {:add, %{"org" => org, "project" => project, "column" => column, "issue" => issue}}
+
   defp match(["api", "v1", "orgs", org, "projects", project, "issues", issue, "move"], "POST"),
     do: {:move, %{"org" => org, "project" => project, "issue" => issue}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number], "GET"),
+    do: {:issue, %{"org" => org, "repo" => repo, "number" => number}}
 
   defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
     do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}

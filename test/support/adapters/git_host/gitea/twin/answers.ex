@@ -4,11 +4,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `answer/3` gives `{{status, json}, new_state}` for one call, in the shape the recorded real answers of
   `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
-  The state of one test org: the org and Board names of the Gitea Adapter's config, the next issue id, each
-  repository with its Cards (issues), pull requests and CI results, and the failures on demand.
+  The state of one test org: the org and Board names of the Gitea Adapter's config, the ids and titles of the Board's
+  columns, the next issue id, each repository with its Cards (issues), pull requests and CI results, and the failures
+  on demand. A Card in no column of the Board has the column nil.
   """
 
-  # The ids of the real Board (test/cassettes), so a twin answer reads like a real one.
+  # The ids of the real Board (test/cassettes), so a twin answer reads like a real one. A test org can renumber them.
   @project_id 5
   @columns [{21, "Draft"}, {22, "Build"}, {23, "Review"}, {24, "Done"}]
   @not_found {404, %{"message" => "not found"}}
@@ -19,6 +20,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: %{
       org: Keyword.fetch!(config, :org),
       project: Keyword.fetch!(config, :project),
+      columns: @columns,
       next_id: 1000,
       repos: %{},
       faults: %{}
@@ -45,8 +47,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {"#{repo}##{number}", state}
   end
 
-  @doc "The state with the Card in the column titled `column`."
-  @spec put_column(map(), String.t(), String.t()) :: map()
+  @doc "The state with the Board's columns renumbered: the same titles, with the ids `first`, `first + 1` and on."
+  @spec renumber_columns(map(), pos_integer()) :: map()
+  def renumber_columns(state, first),
+    do: %{
+      state
+      | columns: Enum.with_index(@columns, fn {_id, title}, i -> {first + i, title} end)
+    }
+
+  @doc "The state with the Card in the column titled `column`, or in no column of the Board for nil."
+  @spec put_column(map(), String.t(), String.t() | nil) :: map()
   def put_column(state, card, column) do
     {repo, number} = parse(card)
     put_in(state, [:repos, repo, :issues, number, :column], column)
@@ -94,7 +104,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc "The repository that a call of `route` with `params` is about, or nil for a call about the whole Board."
   @spec repo_of(map(), atom(), map()) :: String.t() | nil
-  def repo_of(state, :move, %{"issue" => id}),
+  def repo_of(state, route, %{"issue" => id}) when route in [:move, :add],
     do: Enum.find_value(state.repos, fn {repo, r} -> issue_by_id(r, id) && repo end)
 
   def repo_of(_state, _route, params), do: params["repo"]
@@ -131,7 +141,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: {{200, page([project(state)], params)}, state}
 
   defp org_answer(state, route, %{"project" => project} = params)
-       when route in [:columns, :column_issues, :move] do
+       when route in [:columns, :column_issues, :move, :add] do
     if project == "#{@project_id}",
       do: board_answer(state, route, params),
       else: {@not_found, state}
@@ -145,22 +155,40 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   defp board_answer(state, :columns, params),
-    do: {{200, page(Enum.map(Enum.with_index(@columns, 1), &column_json/1), params)}, state}
+    do: {{200, page(Enum.map(Enum.with_index(state.columns, 1), &column_json/1), params)}, state}
 
   defp board_answer(state, :column_issues, %{"column" => column} = params) do
-    case List.keyfind(@columns, String.to_integer(column), 0) do
+    case List.keyfind(state.columns, String.to_integer(column), 0) do
       nil -> {@not_found, state}
       {_id, title} -> {{200, page(issues_in(state, title), params)}, state}
     end
   end
 
   defp board_answer(state, :move, %{"issue" => id, "column_id" => column_id}) do
-    with {_id, title} <- List.keyfind(@columns, column_id, 0),
+    with {_id, title} <- List.keyfind(state.columns, column_id, 0),
          repo when repo != nil <- repo_of(state, :move, %{"issue" => id}) do
       %{number: number} = issue_by_id(state.repos[repo], id)
       {{204, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
     else
       nil -> {@not_found, state}
+    end
+  end
+
+  # Gitea puts the issue in the column; the add answers 201 with no body.
+  defp board_answer(state, :add, %{"issue" => id, "column" => column}) do
+    with {_id, title} <- List.keyfind(state.columns, String.to_integer(column), 0),
+         repo when repo != nil <- repo_of(state, :add, %{"issue" => id}) do
+      %{number: number} = issue_by_id(state.repos[repo], id)
+      {{201, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
+    else
+      nil -> {@not_found, state}
+    end
+  end
+
+  defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
+    case r.issues[String.to_integer(n)] do
+      nil -> {@not_found, state}
+      issue -> {{200, issue_json(state, repo, issue)}, state}
     end
   end
 
