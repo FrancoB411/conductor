@@ -73,7 +73,17 @@ defmodule Conductor.Core.FingerprinterTest do
     refute hash.(["a", "b"]) == hash.(["b", "a"])
   end
 
-  test "no shortcut of the merge fingerprint stays in lib/ (ADR 0003)" do
+  test "Interfaces: a Fact that holds a date or a time gives a hash, and a new time gives a new hash" do
+    hash = &Fingerprinter.fingerprint(CardTextCheckStep, %{card_text: &1})
+    at = ~U[2026-12-02 16:33:19.123456Z]
+
+    for value <- [at, DateTime.to_naive(at), DateTime.to_date(at), DateTime.to_time(at)],
+        do: assert(hash.(%{at: value}) =~ ~r/\Av1:/)
+
+    refute hash.(%{at: at}) == hash.(%{at: DateTime.add(at, 1)})
+  end
+
+  test "no shortcut of the fingerprint of MergePullRequest stays in lib/ (ADR 0003)" do
     for file <- Path.wildcard("lib/**/*.{ex,exs}"),
         do: refute(File.read!(file) =~ "shortcut: the fingerprint", file)
   end

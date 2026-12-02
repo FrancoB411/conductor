@@ -22,7 +22,7 @@ flowchart LR
   n59["#59 Action log with reasons"]
   n63["#63 Stateful Gitea twin in tests"]
   n64["#64 CommandPicker laws with Lynx"]
-  n66["#66 Tell the Engineer once on red CI (in progress)"]
+  n66["#66 Tell the Engineer once on red CI (merged)"]
   n68["#68 TechLead restarts when its context fills"]
   n70["#70 Risk Check ranks the Ready Cards"]
   n72["#72 Tool policy with refusals and grants"]
@@ -61,7 +61,7 @@ Layer 0 can start now. A node in layer k waits only on nodes in lower layers.
 
 | Layer | Nodes |
 |---|---|
-| 0 | #40, #46, #51 (gated), #53, #54, #55, #59, #63, #64, #66 (in progress), #70, C7 |
+| 0 | #40, #46, #51 (gated), #53, #54, #55, #59, #63, #64, #66 (merged), #70, C7 |
 | 1 | #52, #72, 6b, C8 |
 | 2 | #13, #57, #58, #68, #73, C9, After |
 | 3 | #49 |

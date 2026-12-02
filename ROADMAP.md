@@ -30,8 +30,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 - **The tool policy:** each command of the TechLead or an Engineer passes the Authorizer policy before it runs; a refusal names its tool,
   and the Owner lifts one with a grant (ADR 0020) ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72), open). It needs the API of Card 7.
 - **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
-- **The TechLead's restart:** the TechLead session restarts from its hand-off when its context fills, not on a clock.
-  The clear and the first prompt use the step back of conductor#33 ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68), open).
 - **Card 8.1, the design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
@@ -43,6 +41,8 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 The guides and the decision log name these later Cards. Each gets a place on the path when its Card is filed.
 
+- The TechLead's restart ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68)): the TechLead session restarts from its hand-off when its
+  context fills, not on a clock. Deprioritized: Claude Code compacts at 400k tokens. Revisit when the Owner swaps the model provider.
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).

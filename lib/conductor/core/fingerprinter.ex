@@ -6,7 +6,8 @@ defmodule Conductor.Core.Fingerprinter do
   line removed. It hashes the bytes with SHA-256, and gives `v1:<hex>`.
 
   The same Facts always give the same fingerprint, and a change of any named Fact gives a new one. A Fact the CheckStep
-  does not name never changes it. The StateKeeper decides when it compares fingerprints (Lifecycle.walk/3).
+  does not name never changes it. `Lifecycle.walk/3` compares the fingerprints, and the StateKeeper keeps the saved
+  results.
   """
 
   @doc "The fingerprint, `v1:<hex>`, of the Facts in `facts` that `check_step` names."
@@ -16,6 +17,10 @@ defmodule Conductor.Core.Fingerprinter do
     json = Jason.encode!([inspect(check_step) | named])
     "v1:" <> Base.encode16(:crypto.hash(:sha256, json), case: :lower)
   end
+
+  # A date or a time (Date, Time, NaiveDateTime, DateTime: each has a calendar) holds a tuple, which JSON cannot hold,
+  # so the Fingerprinter writes it as its text.
+  defp canonical(%_{calendar: _} = value), do: to_string(value)
 
   defp canonical(%_{} = struct), do: struct |> Map.from_struct() |> canonical()
 
