@@ -1,0 +1,152 @@
+defmodule Conductor.GiteaTwin.Contract do
+  @moduledoc """
+  Keeps the Gitea twin the same as the real Gitea (the verified fake of docs/decisions/0021-gitea-twin.md). For each
+  recorded real Gitea answer in `test/cassettes`, it sends the same call to a seeded twin, and compares the two answers:
+  the status, and the type of each field that the Gitea Adapter reads. A recorded call that the twin does not know,
+  or an answer that differs, is a difference that names the cassette, so CI fails when the twin drifts from Gitea.
+  """
+
+  alias Conductor.GiteaCassette
+  alias Conductor.GiteaTwin
+  alias Conductor.GiteaTwin.Answers
+  alias Conductor.GiteaTwin.Router
+
+  # The fields of each answer that the Gitea Adapter reads (lib/conductor/adapters/git_host/gitea.ex). In a list, the
+  # fields of its first item. An error answer: its message.
+  @reads %{
+    projects: [["id"], ["title"]],
+    columns: [["id"], ["title"], ["sorting"]],
+    column_issues: [["id"], ["number"], ["repository", "full_name"]],
+    pulls: [["number"], ["body"], ["state"], ["merged"], ["head", "sha"]],
+    status: [["state"]],
+    labels: [],
+    move: [],
+    merge: []
+  }
+
+  @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
+  @spec recorded() :: [map()]
+  def recorded do
+    for path <- Enum.sort(Path.wildcard("test/cassettes/gitea_*.json")),
+        name = Path.basename(path, ".json"),
+        %{"request" => request, "response" => response} <-
+          GiteaCassette.read(name)["interactions"] do
+      uri = URI.parse(request["uri"])
+
+      %{
+        cassette: name,
+        call: "#{request["method"]} #{uri.path}",
+        route: Router.route(request["method"], uri.path),
+        query: URI.decode_query(uri.query || ""),
+        status: response["status"],
+        body: response["body_json"]
+      }
+    end
+  end
+
+  @doc """
+  The twin's answer to the same call as `recorded`, on a new test repository seeded so the call finds its Card, pull
+  request and CI result: `{status, body}`, or nil when the twin does not know the call.
+  """
+  @spec ask_twin(map()) :: {pos_integer(), term()} | nil
+  def ask_twin(%{route: nil}), do: nil
+  def ask_twin(%{route: {route, _params}} = recorded), do: send_call(route, recorded, seed())
+
+  @doc "The differences between the recorded real answer and the twin's answer; [] when they match."
+  @spec differences(map(), {pos_integer(), term()} | nil) :: [String.t()]
+  def differences(recorded, nil),
+    do: ["#{recorded.cassette}: the twin has no route for #{recorded.call}"]
+
+  def differences(%{status: status} = recorded, {twin_status, _body}) when status != twin_status,
+    do: ["#{recorded.cassette}: #{recorded.call} answered #{status}, the twin #{twin_status}"]
+
+  def differences(%{status: status} = recorded, {_status, body}) when status >= 400,
+    do: field_differences(recorded, [["message"]], recorded.body, body)
+
+  def differences(%{route: {route, _params}} = recorded, {_status, body}),
+    do: field_differences(recorded, @reads[route], first(recorded.body), first(body))
+
+  defp field_differences(_recorded, _fields, nil, _twin), do: []
+
+  defp field_differences(recorded, _fields, _real, nil),
+    do: ["#{recorded.cassette}: #{recorded.call}: the twin answered no item"]
+
+  defp field_differences(recorded, fields, real, twin) do
+    for field <- fields,
+        type(get_in(real, field)) != type(get_in(twin, field)),
+        do:
+          "#{recorded.cassette}: #{recorded.call}: #{Enum.join(field, ".")} is " <>
+            "#{type(get_in(real, field))} in Gitea, #{type(get_in(twin, field))} in the twin"
+  end
+
+  defp first([item | _rest]), do: item
+  defp first([]), do: nil
+  defp first(other), do: other
+
+  defp type(value) when is_binary(value), do: :string
+  defp type(value) when is_integer(value), do: :integer
+  defp type(value) when is_boolean(value), do: :boolean
+  defp type(nil), do: nil
+  defp type(value) when is_map(value), do: :map
+  defp type(value) when is_list(value), do: :list
+
+  # A test repository with one Card on the Board and its open pull request, with green CI.
+  defp seed do
+    repo = GiteaTwin.new_repo()
+    card = GiteaTwin.add_card(repo)
+    GiteaTwin.open_pull_request(card, "c0ffee1")
+    GiteaTwin.ci(card, "success")
+    %{repo: repo, card: card, issue: issue_id(card), pull: GiteaTwin.pull_request(card).number}
+  end
+
+  defp send_call(:projects, recorded, _seed), do: get(org_path("/projects"), recorded.query)
+
+  defp send_call(:columns, recorded, _seed),
+    do: get(org_path("/projects/5/columns"), recorded.query)
+
+  defp send_call(:column_issues, recorded, _seed),
+    do: get(org_path("/projects/5/columns/21/issues"), recorded.query)
+
+  defp send_call(:move, _recorded, seed),
+    do: post(org_path("/projects/5/issues/#{seed.issue}/move"), %{column_id: 22})
+
+  defp send_call(:labels, _recorded, seed),
+    do: post(repo_path(seed.repo, "/issues/1/labels"), %{labels: ["Building"]})
+
+  # The recorded 404 is a call about a repository that does not exist.
+  defp send_call(:pulls, %{status: 404} = recorded, _seed),
+    do: get(repo_path("nosuchrepo", "/pulls"), recorded.query)
+
+  defp send_call(:pulls, recorded, seed) do
+    if recorded.query["state"] == "closed", do: GiteaTwin.owner_merges(seed.card)
+    get(repo_path(seed.repo, "/pulls"), recorded.query)
+  end
+
+  defp send_call(:status, _recorded, seed),
+    do: get(repo_path(seed.repo, "/commits/c0ffee1/status"), %{})
+
+  # The recorded 409 is a merge at a commit that is no longer the newest.
+  defp send_call(:merge, %{status: 409}, seed),
+    do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("0ld"))
+
+  defp send_call(:merge, _recorded, seed),
+    do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))
+
+  defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
+
+  defp get(path, query),
+    do: answer(Req.get!(GiteaTwin.url() <> path, params: query, retry: false))
+
+  defp post(path, json), do: answer(Req.post!(GiteaTwin.url() <> path, json: json, retry: false))
+
+  defp answer(%Req.Response{status: status, body: body}), do: {status, body}
+
+  defp org_path(path), do: "/api/v1/orgs/#{org()}#{path}"
+  defp repo_path(repo, path), do: "/api/v1/repos/#{org()}/#{repo}#{path}"
+
+  defp org, do: Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea)[:org]
+
+  defp issue_id(card) do
+    GiteaTwin.update(&{Answers.issue(&1, card).id, &1})
+  end
+end

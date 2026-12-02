@@ -5,6 +5,9 @@ ExUnit.start(capture_log: true)
 # Example: Mimic.copy(Req)
 Mimic.copy(Req)
 
+# The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/gitea_twin.ex, conductor#63).
+:ok = Conductor.GiteaTwin.start()
+
 Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)
 
 # The custom Credo checks (credo/checks/, .credo.exs) are not part of the app; their tests (test/credo/checks/) load

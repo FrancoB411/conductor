@@ -10,6 +10,7 @@ defmodule Conductor.GiteaCassette do
   """
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.GiteaTwin.Route
 
   @doc "Runs `fun` with the plug of cassette `name`."
   @spec with_cassette(String.t(), (term() -> result)) :: result when result: term()
@@ -33,14 +34,15 @@ defmodule Conductor.GiteaCassette do
   end
 
   @doc """
-  Runs `fun` with the plug of cassette `name` as the Req.Test stub of the Gitea module (config/test.exs). The stub
-  holds for the calling process and the processes it starts, so an async test can call it.
+  Runs `fun` with the plug of cassette `name` as the Req.Test stub of the Gitea module. The requests of the calling
+  process and the processes it starts go to the stub, not to the Gitea twin (`Conductor.GiteaTwin.Route`), so an
+  async test can call it.
   """
   @spec with_gitea_stub(String.t(), (-> result)) :: result when result: term()
   def with_gitea_stub(name, fun) do
     with_cassette(name, fn plug ->
       Req.Test.stub(Gitea, plug)
-      fun.()
+      Route.cassette(fun)
     end)
   end
 
@@ -55,7 +57,14 @@ defmodule Conductor.GiteaCassette do
       host = Application.fetch_env!(:conductor, :git_host)
       config = Application.get_env(:conductor, Gitea, [])
       Application.put_env(:conductor, :git_host, Gitea)
-      Application.put_env(:conductor, Gitea, Keyword.put(config, :req_options, plug: plug))
+      # The cassette holds the real Gitea's url, not the Gitea twin's (Conductor.GiteaTwin).
+      real_url = Application.fetch_env!(:conductor, Conductor.GiteaTwin)[:gitea_url]
+
+      Application.put_env(
+        :conductor,
+        Gitea,
+        Keyword.merge(config, req_options: [plug: plug], url: real_url)
+      )
 
       try do
         fun.()

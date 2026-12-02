@@ -120,6 +120,11 @@ tests stay `async: true`). Do not use ExVCR: it mocks through `meck`, which is g
 - Example: `test/support/gitea_cassette.ex`, which `test/conductor/adapters/git_host/gitea_test.exs` uses. The test
   stubs the cassette plug with `Req.Test`, so the test stays `async: true`.
 
+Gitea twin: every other test that calls the Gitea Adapter reaches the Gitea twin over HTTP, with no setup
+(`test/support/gitea_twin.ex`, [ADR 0021](docs/decisions/0021-gitea-twin.md)). Each test makes its own test
+repository with `GiteaTwin.new_repo/0`. A new Gitea call of the Adapter adds its cassette and its twin route in the
+same pull request; scenario 3 of `test/features/conductor-63.feature` fails when the twin answers differently.
+
 Code that reads an outside API or service (Gitea, Coolify, Stripe, any HTTP response
 we parse) is tested against a recorded real response, never sample data written from
 docs. That is the contract level: use the record-and-replay library named above.
