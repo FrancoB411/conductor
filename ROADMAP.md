@@ -23,6 +23,8 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.
   The Authorizer of Card 3 stays the gate. Webhooks replace the 10 s reconcile here (ADR 0005, decision 4). No Card yet.
 - **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
+- **The TechLead's restart:** the TechLead session restarts from its hand-off when its context fills, not on a clock.
+  The clear and the first prompt use the step back of conductor#33 ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68), open).
 - **Card 8.1, the design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
