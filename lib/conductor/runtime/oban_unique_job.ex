@@ -19,14 +19,14 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
   @spec enqueue(CommandPicker.command()) :: :ok
-  def enqueue(%{command: command, card: card, fingerprint: fingerprint}) do
-    {:ok, _job} = Oban.insert(new(%{command: command, card: card, fingerprint: fingerprint}))
+  def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
+    {:ok, _job} = Oban.insert(new(command))
     :ok
   end
 
   @impl Oban.Worker
   def perform(%Oban.Job{
-        args: %{"command" => "merge_pull_request", "card" => card, "fingerprint" => head}
+        args: %{"command" => "merge_pull_request", "card" => card, "head" => head}
       }),
       do: MergePullRequest.run(Scope.system(), %{card: card, head: head})
 

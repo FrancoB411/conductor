@@ -5,7 +5,8 @@ defmodule Conductor.Core.CommandPicker do
 
   One Event gives up to three Commands:
   - the fix Command that the Event names, when it has a fingerprint (`:start_engineer`, and `:merge_pull_request` only
-    when the caller passes `merge?: true`);
+    when the caller passes `merge?: true`). The merge names the newest commit of the pull request (`:head`), so the
+    GitHost merges the commit that CI checked;
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
@@ -16,8 +17,16 @@ defmodule Conductor.Core.CommandPicker do
 
   alias Conductor.Core.Events.CardChanged
 
-  @typedoc "A picked Command: its name, its Card and the fingerprint by which ObanUniqueJob drops a repeat."
-  @type command :: %{command: atom(), card: String.t(), fingerprint: String.t()}
+  @typedoc """
+  A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, and for the merge, the
+  commit it merges.
+  """
+  @type command :: %{
+          required(:command) => atom(),
+          required(:card) => String.t(),
+          required(:fingerprint) => String.t(),
+          optional(:head) => String.t()
+        }
 
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
@@ -37,10 +46,20 @@ defmodule Conductor.Core.CommandPicker do
     end)
   end
 
-  defp fix(%CardChanged{fix: fix, fingerprint: fingerprint} = event, merge?)
-       when is_binary(fingerprint) and
-              (fix == :start_engineer or (fix == :merge_pull_request and merge?)),
-       do: [%{command: fix, card: event.card, fingerprint: fingerprint}]
+  defp fix(%CardChanged{fix: :start_engineer, fingerprint: fingerprint} = event, _merge?)
+       when is_binary(fingerprint),
+       do: [%{command: :start_engineer, card: event.card, fingerprint: fingerprint}]
+
+  defp fix(%CardChanged{fix: :merge_pull_request, fingerprint: fingerprint} = event, true)
+       when is_binary(fingerprint),
+       do: [
+         %{
+           command: :merge_pull_request,
+           card: event.card,
+           fingerprint: fingerprint,
+           head: event.head
+         }
+       ]
 
   defp fix(%CardChanged{}, _merge?), do: []
 

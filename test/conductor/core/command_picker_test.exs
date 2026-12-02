@@ -6,16 +6,17 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
-  test "an Event that names the merge as its fix gives one merge Command, only when the merge is on" do
+  test "an Event that names the merge as its fix gives one merge Command of its newest commit, only when the merge is on" do
     event = %CardChanged{
       card: "c#1",
       stage: :review,
       fix: :merge_pull_request,
-      fingerprint: "abc"
+      fingerprint: "v1:abc",
+      head: "c0ffee1"
     }
 
     assert CommandPicker.pick(event, merge?: true) == [
-             %{command: :merge_pull_request, card: "c#1", fingerprint: "abc"}
+             %{command: :merge_pull_request, card: "c#1", fingerprint: "v1:abc", head: "c0ffee1"}
            ]
 
     assert CommandPicker.pick(event, merge?: true) == CommandPicker.pick(event, merge?: true)
@@ -93,7 +94,9 @@ defmodule Conductor.Core.CommandPickerTest do
         ci: ci
       }
 
-      walk = Conductor.Core.Lifecycle.walk("c#1", %{column: "Build", pull_request: pull_request})
+      {walk, _results} =
+        Conductor.Core.Lifecycle.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
+
       event = struct!(CardChanged, Map.merge(walk, %{card: "c#1", column: "Build"}))
 
       assert CommandPicker.pick(event) == [], ci
