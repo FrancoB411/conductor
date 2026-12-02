@@ -37,6 +37,19 @@ defmodule Conductor.DecisionLogTest do
     assert record =~ "## Alternatives"
   end
 
+  # conductor#11: one record says why the tool policy and the Owner's override are rules of the Authorizer policy.
+  test "one record names the tool policy, its override, its context and the alternatives" do
+    records =
+      for file <- Path.wildcard("docs/decisions/[0-9][0-9][0-9][0-9]-*.md"),
+          text = File.read!(file),
+          text =~ ~r/tool policy/i and text =~ ~r/override/i,
+          do: text
+
+    assert [record] = records
+    assert record =~ "## Context"
+    assert record =~ "## Alternatives"
+  end
+
   # The link targets of the numbered list at the top of AGENTS.md, before its first heading.
   defp read_first_links(agents) do
     [top | _] = String.split(agents, ~r/^#/m, parts: 2)
