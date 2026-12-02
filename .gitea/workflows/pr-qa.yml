@@ -171,7 +171,7 @@ jobs:
 
   # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
   # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
-  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0022).
+  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
   laws:
     runs-on: ubuntu-latest
     # The image of the job test, with Nix installed in it: the runner starts a container with /bin/sleep, which the

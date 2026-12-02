@@ -26,7 +26,7 @@ The Conductor moves information in one direction. Information enters at the [Bou
 2. **A Role sends a Command or a Query, or the AI Coding Tool sends a webhook.** The API receives it, and the Authenticator proves who sent it. The API sends an authenticated Command to the StateKeeper, which records it as a Fact and publishes an Event, so the CommandPicker picks it; hands each authenticated webhook to the EngineerState Sensor, and sends the reply to the caller.
 3. **The StateKeeper records the Facts.** The StateKeeper calculates the Stage of each Card, and publishes an Event when a Fact changes.
 4. **The EventBus delivers the Event.** The EventBus sends the Event to the Displays and the CommandPicker.
-5. **The CommandPicker picks Commands.** The CommandPicker reads the Event and picks the next Commands from the rules. Each Command carries every value that its Command module needs, such as the column of a move. Lean checks the laws of the CommandPicker in CI, for every Event ([ADR 0022](../../docs/decisions/0022-commandpicker-laws-with-lynx.md)).
+5. **The CommandPicker picks Commands.** The CommandPicker reads the Event and picks the next Commands from the rules. Each Command carries every value that its Command module needs, such as the column of a move.
 6. **ObanUniqueJob runs each Command.** ObanUniqueJob runs the Command on the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). One list holds the name of each Command. The CommandPicker picks only the names of that list, and ObanUniqueJob runs the Command module of each name.
 
 ObanUniqueJob does not report the result of a Command to the StateKeeper. A Sensor sees the change when it reads the OutsideWorld again.

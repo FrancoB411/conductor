@@ -36,7 +36,7 @@ defmodule Conductor.MixProject do
   @doc false
   def elixirc_paths(:test), do: ["lib", "test/support"]
 
-  # The laws env (conductor#64, ADR 0022) is the test env with Lynx, and the laws module and its Lean lemmas.
+  # The laws env (conductor#64, ADR 0023) is the test env with Lynx, and the laws module and its Lean lemmas.
   def elixirc_paths(:laws), do: ["lib", "test/support", "test/laws/support"]
   def elixirc_paths(_env), do: ["lib"]
 
@@ -159,7 +159,7 @@ defmodule Conductor.MixProject do
       # fork or replace it if an Elixir or OTP upgrade breaks it
       {:cabbage, "~> 0.4", only: [:test, :laws]},
       # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). Only in the laws env: its compile
-      # builds Lean with `lake`, which only the Nix devShell has (ADR 0022).
+      # builds Lean with `lake`, which only the Nix devShell has (ADR 0023).
       {:lynx, "~> 0.2", only: :laws},
       # Builds test data with the app's factory module (test/support/factory.ex; engineering-guidelines.md, "Test data").
       {:ex_machina, "~> 2.8", only: [:test, :laws]},

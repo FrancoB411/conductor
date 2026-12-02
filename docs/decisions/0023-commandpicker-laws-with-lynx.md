@@ -1,4 +1,4 @@
-# 0022: Lean Checks the Laws of the CommandPicker for Every Event, Through Lynx
+# 0023: Lean Checks the Laws of the CommandPicker for Every Event, Through Lynx
 
 **Date:** Wed 2026-12-02
 
@@ -30,7 +30,7 @@ Commands. The Owner changed the law ("already doing its job! Excellent.").
 4. **The laws have their own Mix env, `laws`.** The compile of Lynx builds Lean with `lake`, so only the env `laws`
    has Lynx, and only it compiles `test/laws/support/`; `config/laws.exs` imports `test.exs`. The jobs `test` and
    `code-scan` stay free of Lean. `test/test_helper.exs` excludes the tag `:laws`, and `MIX_ENV=laws mix test --only
-   laws --timeout 600000` runs the laws; the first run downloads Lean.
+   laws --timeout 600000` in `nix develop` runs the laws, as the CI job `laws` does; the first run downloads Lean.
 5. **The CommandPicker stays inside what Lynx translates.** It takes the Card by a pattern, not `event.card` (Elixir
    compiles a dot access to a call into its compiler). It joins a fingerprint with `<>`, not `"#{...}"` (the String.Chars
    protocol brings every implementation of the app). It ranks the Stages with function clauses, not `Enum` (the clause

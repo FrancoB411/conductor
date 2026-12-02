@@ -91,11 +91,6 @@ tests, few end-to-end tests):
 | A deploy, start or config change | smoke | The PR preview starts and answers its main URL. |
 | A real user flow | end-to-end | A browser does the user's steps on the PR preview and gets the result. |
 
-The laws of the CommandPicker are a test level of their own (conductor#64, ADR 0022): Lean checks a proof that each
-law holds for every Event. `mix test` leaves them out. Run them in `nix develop` with
-`MIX_ENV=laws mix test --only laws --timeout 600000`; the CI job `laws` runs the same command. Only the `laws` env
-has Lynx, because its compile builds Lean.
-
 Tools in Elixir, one per level:
 - scenario: Cabbage (`test/features/`), as below.
 - unit: ExUnit (`test/`, `async: true`).

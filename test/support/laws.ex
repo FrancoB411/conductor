@@ -3,7 +3,7 @@ defmodule Conductor.Laws do
   Verifies the laws of the CommandPicker with Lynx and Lean (conductor#64), and names each law whose proof fails.
 
   The laws are in `Conductor.Laws.CommandPicker`; the lemmas their proofs use are in the Lean module
-  `test/laws/support/lean/CommandPickerLemmas.lean`. Both compile only in the laws env, which has Lynx (ADR 0022). This
+  `test/laws/support/lean/CommandPickerLemmas.lean`. Both compile only in the laws env, which has Lynx (ADR 0023). This
   module compiles in the test env too, so the feature test of conductor#64 compiles there, and calls Lynx and the laws
   only when a test tagged `:laws` runs. Each namespace of that module names the laws that rest on its
   lemmas, so a failed lemma names those laws. `broken/2` compiles a copy of the CommandPicker with one change, so a
