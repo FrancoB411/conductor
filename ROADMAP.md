@@ -22,10 +22,14 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before Card 6b, so the flow that merges is tested.
 - **The CommandPicker's laws:** CI proves with Lynx that no Command merges without the caller's permission, for every Event
   ([conductor#64](http://127.0.0.1:3000/dendral/conductor/issues/64), open, a trial). Before Card 6b, so the automatic merge cannot break that law.
+- **The Fingerprinter:** each Check runs again when any Fact it reads changes; it replaces the merge fingerprint of the newest commit
+  (ADR 0003, shortcut) ([conductor#71](http://127.0.0.1:3000/dendral/conductor/issues/71), open). Before Card 6b, because its `Reversible` Check reads the Owner's approval, which changes with no new commit.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.
   The Authorizer of Card 3 stays the gate. Webhooks replace the 10 s reconcile here (ADR 0005, decision 4). No Card yet.
+- **The tool policy:** each command of the TechLead or an Engineer passes the Authorizer policy before it runs; a refusal names its tool,
+  and the Owner lifts one with a grant (ADR 0020) ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72), open). It needs the API of Card 7.
 - **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
 - **The TechLead's restart:** the TechLead session restarts from its hand-off when its context fills, not on a clock.
   The clear and the first prompt use the step back of conductor#33 ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68), open).
@@ -33,8 +37,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
-- **The Fingerprinter:** each Check runs again when any Fact it reads changes; it replaces the merge fingerprint of the newest commit
-  (ADR 0003, shortcut) ([conductor#71](http://127.0.0.1:3000/dendral/conductor/issues/71), open). Before the check lists, so no saved result stands on inputs it did not see.
 - **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
   then real checks, one at a time.
 - **The risk Check:** a risk Check scores each Card when it moves into Build, and its Score picks the check list; the Ready Cards are ranked by payback
