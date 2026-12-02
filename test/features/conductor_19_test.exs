@@ -5,10 +5,10 @@ defmodule Conductor.Features.Conductor19Test do
   # deleted both branches after.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: each step names the Gitea module as the GitHost in the app's config
-  # (Conductor.GiteaCassette.with_gitea/2).
+  # (Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea/2).
   use Cabbage.Feature, async: false, file: "conductor-19.feature"
 
-  import Conductor.GiteaCassette, only: [with_gitea: 2, read: 1]
+  import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2, read: 1]
 
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Scope

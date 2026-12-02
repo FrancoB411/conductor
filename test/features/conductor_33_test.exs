@@ -12,13 +12,13 @@ defmodule Conductor.Features.Conductor33Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     {:ok, TestSetup.setup(tmp)}
   end
 
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor33Test do
   end
 
   defwhen ~r/^CI fails on the pull request's newest commit\z/, _, %{card: card} do
-    FakeGitHost.ci_failed(card)
+    Fake.ci_failed(card)
     reconcile()
   end
 
@@ -100,20 +100,20 @@ defmodule Conductor.Features.Conductor33Test do
   # The Owner drags the Card into Build, so Conductor starts its Engineer; the Engineer opens the pull request.
   defp open_pull_request(card) do
     drag_into_build(card)
-    FakeGitHost.open_pull_request(card, "commit-1")
+    Fake.open_pull_request(card, "commit-1")
     reconcile()
   end
 
   defp fail_once(card) do
-    FakeGitHost.ci_failed(card)
+    Fake.ci_failed(card)
     reconcile()
   end
 
   # The Engineer pushes a newer commit; the reconcile reads it while CI runs, then reads its failure.
   defp fail_on_newer_commit(card) do
-    FakeGitHost.push(card, "commit-2")
+    Fake.push(card, "commit-2")
     reconcile()
-    FakeGitHost.ci_failed(card)
+    Fake.ci_failed(card)
     reconcile()
   end
 

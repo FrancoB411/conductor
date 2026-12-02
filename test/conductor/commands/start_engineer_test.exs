@@ -4,22 +4,22 @@ defmodule Conductor.Commands.StartEngineerTest do
   # Not async: the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.StartEngineer
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.Scope
 
   setup do
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
-    FakeGitHost.add_card("conductor#7")
+    Fake.add_card("conductor#7")
     :ok
   end
 
   test "starts the Engineer of the Card through the Adapter in config, then adds the Building label" do
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert FakeEngineer.starts() == ["conductor#7"]
-    assert FakeGitHost.labels("conductor#7") == ["Building"]
+    assert Fake.labels("conductor#7") == ["Building"]
   end
 
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
@@ -27,7 +27,7 @@ defmodule Conductor.Commands.StartEngineerTest do
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert FakeEngineer.starts() == ["conductor#7"]
-    assert FakeGitHost.labels("conductor#7") == ["Building"]
+    assert Fake.labels("conductor#7") == ["Building"]
   end
 
   test "an Engineer's Scope may not start an Engineer" do

@@ -8,9 +8,9 @@ defmodule Conductor.Features.Conductor37Test do
   # ObanUniqueJob write to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-37.feature"
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -46,7 +46,7 @@ defmodule Conductor.Features.Conductor37Test do
 
   defgiven ~r/^a Card whose Facts did not change while Conductor was down\z/, _, %{card: card} do
     # A Card in Build with no pull request: its walk picks the start of an Engineer, which the reconcile runs.
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     reconcile()
     assert FakeEngineer.starts() == [card]
     :ok
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor37Test do
            %{card: card} do
     in_review(card)
     stop()
-    FakeGitHost.open_pull_request(card, "c0ffee2")
+    Fake.open_pull_request(card, "c0ffee2")
     start()
     :ok
   end
@@ -99,7 +99,7 @@ defmodule Conductor.Features.Conductor37Test do
     stop()
     Repo.delete_all("card_states")
     # A Card in a column that the Board Sensor reads.
-    FakeGitHost.move(card, "Review")
+    Fake.move(card, "Review")
     :ok
   end
 
@@ -117,9 +117,9 @@ defmodule Conductor.Features.Conductor37Test do
   end
 
   defp in_review(card) do
-    FakeGitHost.move(card, "Review")
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
+    Fake.move(card, "Review")
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :review
   end

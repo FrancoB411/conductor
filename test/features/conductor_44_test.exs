@@ -11,13 +11,13 @@ defmodule Conductor.Features.Conductor44Test do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     {:ok, TestSetup.setup(tmp)}
   end
 

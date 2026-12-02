@@ -1,10 +1,11 @@
 defmodule Conductor.Adapters.GitHost.GiteaTest do
   # dendral/conductor#17: the Gitea module reads recorded real Gitea answers (test/cassettes/gitea_*.json) correctly.
-  # Contract level: CI replays each cassette with no network (Conductor.GiteaCassette). The page tests, which change the
-  # page size in the app's config, are in gitea_pages_test.exs.
+  # Contract level: CI replays each cassette with no network (Conductor.Adapters.GitHost.Gitea.Cassette). The page
+  # tests, which change the page size in the app's config, are in gitea_pages_test.exs.
   use ExUnit.Case, async: true
 
-  import Conductor.GiteaCassette, only: [with_gitea_stub: 2, requests: 1, read: 1]
+  import Conductor.Adapters.GitHost.Gitea.Cassette,
+    only: [with_gitea_stub: 2, requests: 1, read: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Core.Lifecycle.CheckSteps.CIEnded

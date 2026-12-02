@@ -1,0 +1,282 @@
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
+  @moduledoc """
+  The Gitea answers of the twin (`Conductor.Adapters.GitHost.Gitea.Twin`), on its state: one map that the twin's Agent holds. Each
+  `answer/3` gives `{{status, json}, new_state}` for one call, in the shape the recorded real answers of
+  `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
+
+  The state of one test org: the org and Board names of the Gitea Adapter's config, the next issue id, each
+  repository with its Cards (issues), pull requests and CI results, and the failures on demand.
+  """
+
+  # The ids of the real Board (test/cassettes), so a twin answer reads like a real one.
+  @project_id 5
+  @columns [{21, "Draft"}, {22, "Build"}, {23, "Review"}, {24, "Done"}]
+  @not_found {404, %{"message" => "not found"}}
+
+  @doc "The state of a new twin, for the org and Board project of the Gitea Adapter's config."
+  @spec new(keyword()) :: map()
+  def new(config),
+    do: %{
+      org: Keyword.fetch!(config, :org),
+      project: Keyword.fetch!(config, :project),
+      next_id: 1000,
+      repos: %{},
+      faults: %{}
+    }
+
+  @doc "A new Card in Draft in `repo`, which the first Card makes: `{card, new_state}`."
+  @spec add_card(map(), String.t()) :: {String.t(), map()}
+  def add_card(state, repo) do
+    state =
+      update_in(
+        state.repos,
+        &Map.put_new(&1, repo, %{next: 0, issues: %{}, pulls: %{}, statuses: %{}})
+      )
+
+    number = state.repos[repo].next + 1
+    issue = %{id: state.next_id, number: number, column: "Draft", labels: []}
+
+    state =
+      state
+      |> Map.update!(:next_id, &(&1 + 1))
+      |> put_in([:repos, repo, :next], number)
+      |> put_in([:repos, repo, :issues, number], issue)
+
+    {"#{repo}##{number}", state}
+  end
+
+  @doc "The state with the Card in the column titled `column`."
+  @spec put_column(map(), String.t(), String.t()) :: map()
+  def put_column(state, card, column) do
+    {repo, number} = parse(card)
+    put_in(state, [:repos, repo, :issues, number, :column], column)
+  end
+
+  @doc "The state with a new open pull request whose body closes the Card, at `head`. It has the next number."
+  @spec open_pull(map(), String.t(), String.t()) :: map()
+  def open_pull(state, card, head) do
+    {repo, _number} = parse(card)
+    number = state.repos[repo].next + 1
+    pull = %{number: number, card: card, head: head, state: "open", merged: false}
+
+    state
+    |> put_in([:repos, repo, :next], number)
+    |> put_in([:repos, repo, :pulls, number], pull)
+  end
+
+  @doc "The state with CI result `ci` on the newest commit of the Card's newest pull request."
+  @spec put_ci(map(), String.t(), String.t()) :: map()
+  def put_ci(state, card, ci) do
+    {repo, _number} = parse(card)
+    put_in(state, [:repos, repo, :statuses, newest_pull(state, card).head], ci)
+  end
+
+  @doc "The state with the Card's newest pull request merged."
+  @spec merge_newest(map(), String.t()) :: map()
+  def merge_newest(state, card) do
+    {repo, _number} = parse(card)
+    update_in(state, [:repos, repo, :pulls, newest_pull(state, card).number], &merged/1)
+  end
+
+  @doc "The state with one failure on demand for the next call of `route` about the Card."
+  @spec put_fault(map(), String.t(), atom(), term()) :: map()
+  def put_fault(state, card, route, kind) do
+    {repo, _number} = parse(card)
+    put_in(state, [:faults, {repo, route}], kind)
+  end
+
+  @doc "The failure on demand for this call of `route` in `repo`, removed from the state: `{kind | nil, new_state}`."
+  @spec pop_fault(map(), String.t() | nil, atom()) :: {term(), map()}
+  def pop_fault(state, repo, route) do
+    {kind, faults} = Map.pop(state.faults, {repo, route})
+    {kind, %{state | faults: faults}}
+  end
+
+  @doc "The repository that a call of `route` with `params` is about, or nil for a call about the whole Board."
+  @spec repo_of(map(), atom(), map()) :: String.t() | nil
+  def repo_of(state, :move, %{"issue" => id}),
+    do: Enum.find_value(state.repos, fn {repo, r} -> issue_by_id(r, id) && repo end)
+
+  def repo_of(_state, _route, params), do: params["repo"]
+
+  @doc "The Card's issue."
+  @spec issue(map(), String.t()) :: map()
+  def issue(state, card) do
+    {repo, number} = parse(card)
+    state.repos[repo].issues[number]
+  end
+
+  @doc "The Card's newest pull request, or nil."
+  @spec newest_pull(map(), String.t()) :: map() | nil
+  def newest_pull(state, card) do
+    {repo, _number} = parse(card)
+
+    state.repos[repo].pulls
+    |> Map.values()
+    |> Enum.filter(&(&1.card == card))
+    |> Enum.max_by(& &1.number, fn -> nil end)
+  end
+
+  @doc """
+  The answer to one call: `route` and the `params` of its path (`Conductor.Adapters.GitHost.Gitea.Twin.Router.route/2`), with its
+  query and JSON body merged into `params`. Gives `{{status, json}, new_state}`.
+  """
+  @spec answer(map(), atom(), map()) :: {{pos_integer(), term()}, map()}
+  def answer(state, route, %{"org" => org} = params) when org == state.org,
+    do: org_answer(state, route, params)
+
+  def answer(state, _route, _params), do: {@not_found, state}
+
+  defp org_answer(state, :projects, params),
+    do: {{200, page([project(state)], params)}, state}
+
+  defp org_answer(state, route, %{"project" => project} = params)
+       when route in [:columns, :column_issues, :move] do
+    if project == "#{@project_id}",
+      do: board_answer(state, route, params),
+      else: {@not_found, state}
+  end
+
+  defp org_answer(state, route, %{"repo" => repo} = params) do
+    case state.repos[repo] do
+      nil -> {@not_found, state}
+      r -> repo_answer(state, route, repo, r, params)
+    end
+  end
+
+  defp board_answer(state, :columns, params),
+    do: {{200, page(Enum.map(Enum.with_index(@columns, 1), &column_json/1), params)}, state}
+
+  defp board_answer(state, :column_issues, %{"column" => column} = params) do
+    case List.keyfind(@columns, String.to_integer(column), 0) do
+      nil -> {@not_found, state}
+      {_id, title} -> {{200, page(issues_in(state, title), params)}, state}
+    end
+  end
+
+  defp board_answer(state, :move, %{"issue" => id, "column_id" => column_id}) do
+    with {_id, title} <- List.keyfind(@columns, column_id, 0),
+         repo when repo != nil <- repo_of(state, :move, %{"issue" => id}) do
+      %{number: number} = issue_by_id(state.repos[repo], id)
+      {{204, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
+    else
+      nil -> {@not_found, state}
+    end
+  end
+
+  defp repo_answer(state, :labels, repo, r, %{"number" => n, "labels" => names}) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        labels = Enum.uniq(issue.labels ++ names)
+        state = put_in(state, [:repos, repo, :issues, issue.number, :labels], labels)
+        {{200, Enum.map(labels, &label_json(state, repo, &1))}, state}
+    end
+  end
+
+  defp repo_answer(state, :pulls, repo, r, params) do
+    pulls =
+      r.pulls
+      |> Map.values()
+      |> Enum.filter(&(&1.state == Map.get(params, "state", "open")))
+      |> Enum.sort_by(& &1.number, :desc)
+
+    {{200, page(Enum.map(pulls, &pull_json(state, repo, &1)), params)}, state}
+  end
+
+  defp repo_answer(state, :status, _repo, r, %{"sha" => sha}) do
+    ci = Map.get(r.statuses, sha, "")
+    count = if ci == "", do: 0, else: 1
+    {{200, %{"state" => ci, "sha" => sha, "total_count" => count}}, state}
+  end
+
+  # Gitea's merge form requires its merge style in `Do`.
+  defp repo_answer(state, :merge, _repo, _r, params) when not is_map_key(params, "Do"),
+    do: {{422, %{"message" => "[Do]: Required"}}, state}
+
+  defp repo_answer(state, :merge, repo, r, %{"number" => n} = params) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      %{state: "open"} = pull ->
+        # Gitea refuses a merge at a commit that is no longer the newest (the head check).
+        if pull.head == params["head_commit_id"],
+          do: {{200, ""}, put_in(state, [:repos, repo, :pulls, pull.number], merged(pull))},
+          else: {{409, %{"message" => "head out of date"}}, state}
+
+      _closed ->
+        {{405, %{"message" => "The PR is closed"}}, state}
+    end
+  end
+
+  defp merged(pull), do: %{pull | state: "closed", merged: true}
+
+  defp issues_in(state, title) do
+    for {repo, r} <- state.repos,
+        issue <- Map.values(r.issues),
+        issue.column == title do
+      issue_json(state, repo, issue)
+    end
+    |> Enum.sort_by(& &1["id"])
+  end
+
+  defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
+
+  # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
+  defp page(items, params) do
+    limit = params |> Map.get("limit", "50") |> String.to_integer()
+    page = params |> Map.get("page", "1") |> String.to_integer()
+    Enum.slice(items, (page - 1) * limit, limit)
+  end
+
+  defp project(state),
+    do: %{
+      "id" => @project_id,
+      "title" => state.project,
+      "state" => "open",
+      "is_closed" => false,
+      "type" => "organization"
+    }
+
+  defp column_json({{id, title}, sorting}),
+    do: %{
+      "id" => id,
+      "title" => title,
+      "sorting" => sorting,
+      "project_id" => @project_id,
+      "default" => sorting == 1
+    }
+
+  defp issue_json(state, repo, issue),
+    do: %{
+      "id" => issue.id,
+      "number" => issue.number,
+      "state" => "open",
+      "title" => "Card #{issue.number} of #{repo}",
+      "repository" => %{
+        "name" => repo,
+        "owner" => state.org,
+        "full_name" => "#{state.org}/#{repo}"
+      }
+    }
+
+  defp label_json(state, repo, name),
+    do: %{"name" => name, "url" => "/api/v1/repos/#{state.org}/#{repo}/labels/#{name}"}
+
+  defp pull_json(state, repo, pull),
+    do: %{
+      "number" => pull.number,
+      "state" => pull.state,
+      "merged" => pull.merged,
+      "body" => "Closes #{state.org}/#{pull.card}\n\nThe Engineer's pull request.",
+      "head" => %{"sha" => pull.head, "ref" => "feature/#{repo}"}
+    }
+
+  defp parse(card) do
+    [repo, number] = String.split(card, "#", parts: 2)
+    {repo, String.to_integer(number)}
+  end
+end

@@ -1,4 +1,4 @@
-defmodule Conductor.FakeGitHost do
+defmodule Conductor.Adapters.GitHost.Fake do
   @moduledoc """
   The test GitHost: an in-memory Adapter (an `Agent`) that holds each Card's column, its labels and its pull request,
   counts each merge and records each move. The tests name it as the GitHost Adapter in config/test.exs, so the Sensors read it and the Commands act

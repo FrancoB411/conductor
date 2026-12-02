@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor20Test do
   # dendral/conductor#20: Conductor moves a Card on the board's data: the drag into Build starts an Engineer, green CI
   # and the merge move the Card.
-  # Each step runs the board reconcile on the test GitHost (test/support/fake_git_host.ex) and the test Engineer
+  # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
   # (test/support/fake_engineer.ex), then runs the Commands it picked. The Gitea answers of the same calls are contract
   # tests on recorded cassettes (test/conductor/adapters/git_host/gitea_test.exs); the clone and the tmux session of the
   # Claude Code Engineer are unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
@@ -10,9 +10,9 @@ defmodule Conductor.Features.Conductor20Test do
   # the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-20.feature"
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Poller
   alias Conductor.Runtime.StateKeeper
@@ -38,7 +38,7 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defwhen ~r/^the Owner drags the Card into the Build column\z/, _, %{card: card} do
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     :ok
   end
 
@@ -57,13 +57,13 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defthen ~r/^the Card gets the Building label\z/, _, %{card: card} do
-    assert FakeGitHost.labels(card) == ["Building"]
+    assert Fake.labels(card) == ["Building"]
   end
 
   # Scenario: A Card in Build gets one Engineer only
 
   defgiven ~r/^a Card in Build with a running Engineer\z/, _, %{card: card} do
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     reconcile()
     assert FakeEngineer.starts() == [card]
     :ok
@@ -86,9 +86,9 @@ defmodule Conductor.Features.Conductor20Test do
   defgiven ~r/^a Card in Build whose pull request says "Closes" the Card and whose CI passed\z/,
            _,
            %{card: card} do
-    FakeGitHost.move(card, "Build")
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
+    Fake.move(card, "Build")
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
     :ok
   end
 
@@ -98,29 +98,29 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defthen ~r/^Conductor moves the Card into the Review column\z/, _, %{card: card} do
-    assert FakeGitHost.column(card) == {:ok, "Review"}
+    assert Fake.column(card) == {:ok, "Review"}
     # The Owner merges by hand until card 6b.
-    assert FakeGitHost.merges(card) == 0
+    assert Fake.merges(card) == 0
   end
 
   # Scenario: A Card whose pull request merged moves to Done
 
   defgiven ~r/^a Card in Review whose pull request the Owner merged\z/, _, %{card: card} do
-    FakeGitHost.move(card, "Review")
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
-    FakeGitHost.owner_merges(card)
+    Fake.move(card, "Review")
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
+    Fake.owner_merges(card)
     :ok
   end
 
   defthen ~r/^Conductor moves the Card into the Done column\z/, _, %{card: card} do
-    assert FakeGitHost.column(card) == {:ok, "Done"}
-    assert FakeGitHost.merges(card) == 0
+    assert Fake.column(card) == {:ok, "Done"}
+    assert Fake.merges(card) == 0
 
     # A second run reads the same Stage, and moves nothing.
-    moves = FakeGitHost.moves(card)
+    moves = Fake.moves(card)
     reconcile()
-    assert FakeGitHost.moves(card) == moves
+    assert Fake.moves(card) == moves
     assert List.last(moves) == "Done"
   end
 
