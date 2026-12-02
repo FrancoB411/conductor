@@ -1,0 +1,153 @@
+defmodule Conductor.Laws do
+  @moduledoc """
+  Verifies the laws of the CommandPicker with Lynx and Lean (conductor#64), and names each law whose proof fails.
+
+  The laws are in `Conductor.Laws.CommandPicker`; the lemmas their proofs use are in the Lean module
+  `test/support/laws/lean/CommandPickerLemmas.lean`. Each namespace of that module names the laws that rest on its
+  lemmas, so a failed lemma names those laws. `broken/2` compiles a copy of the CommandPicker with one change, so a
+  test can show that a broken law fails.
+
+  Lynx needs Elan and the Lean of `lean-toolchain` on `PATH`: run `nix develop`, then `mix test --only laws`.
+  """
+
+  # Its own top-level boundary: only the laws tests call it.
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Laws.CommandPicker],
+    exports: []
+
+  @laws [
+    :no_merge_without_permission,
+    :at_most_one_command_of_each_kind,
+    :move_carries_its_column
+  ]
+
+  # The laws that rest on the lemmas of each namespace of the Lean module.
+  @namespaces %{
+    "Common" => @laws,
+    "Picker" => @laws,
+    "NoMergeWithoutPermission" => [:no_merge_without_permission],
+    "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
+    "MoveCarriesItsColumn" => [:move_carries_its_column]
+  }
+
+  @lemmas Path.expand("laws/lean", __DIR__)
+  @command_picker Path.expand("../../lib/conductor/core/command_picker.ex", __DIR__)
+
+  @doc "The name of each law."
+  @spec all() :: [atom()]
+  def all, do: @laws
+
+  @doc """
+  Verifies the laws against the CommandPicker. Returns `:ok`, or `{:error, failed}`: each law whose proof fails, with
+  Lean's messages.
+  """
+  @spec verify() :: :ok | {:error, %{atom() => [String.t()]}}
+  def verify do
+    [Conductor.Laws.CommandPicker]
+    |> Lynx.Laws.verify(postlude: @lemmas)
+    |> failed()
+    |> case do
+      failed when failed == %{} -> :ok
+      failed -> {:error, failed}
+    end
+  end
+
+  # The script of the second VM of verify_broken/2: it compiles the broken copy, loads it from a BEAM file in place of
+  # the CommandPicker, so Lynx reads that file, and prints the result of verify/0.
+  @script ~S"""
+  path = System.fetch_env!("CONDUCTOR_LAWS_BROKEN")
+  Code.put_compiler_option(:ignore_module_conflict, true)
+  [{module, beam}] = Code.compile_file(path)
+  beam_path = Path.rootname(path) <> ".beam"
+  File.write!(beam_path, beam)
+  :code.purge(module)
+  {:module, ^module} = :code.load_binary(module, String.to_charlist(beam_path), beam)
+  IO.puts("LAWS:" <> Base.encode64(:erlang.term_to_binary(Conductor.Laws.verify())))
+  """
+
+  @doc """
+  Verifies the laws against a copy of the CommandPicker in which `new` replaces `old`, which must occur once. A second
+  VM (`mix run`) compiles and loads the copy, so the CommandPicker of the tests stays as it is.
+  """
+  @spec verify_broken(String.t(), String.t()) :: :ok | {:error, %{atom() => [String.t()]}}
+  def verify_broken(old, new) do
+    source = File.read!(@command_picker)
+    [_before, _after] = String.split(source, old)
+    dir = Path.join(System.tmp_dir!(), "conductor-laws-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    file = Path.join(dir, "command_picker.ex")
+    File.write!(file, String.replace(source, old, new))
+
+    {output, _status} =
+      System.cmd("mix", ["run", "--no-start", "--no-compile", "--no-deps-check", "-e", @script],
+        env: [{"MIX_ENV", "test"}, {"CONDUCTOR_LAWS_BROKEN", file}],
+        stderr_to_stdout: true
+      )
+
+    File.rm_rf!(dir)
+
+    case Regex.run(~r/^LAWS:(\S+)$/m, output) do
+      [_line, result] -> result |> Base.decode64!() |> :erlang.binary_to_term()
+      nil -> raise "the second VM gave no result:\n" <> output
+    end
+  end
+
+  @doc "A text that names each law of `failed`, and the first Lean message of each."
+  @spec message(%{atom() => [String.t()]}) :: String.t()
+  def message(failed) do
+    Enum.map_join(failed, "\n", fn {law, [first | _]} -> "law #{law} failed: #{first}" end)
+  end
+
+  # The laws that each failed report names. An error in the lemmas names the laws of the namespace that holds its
+  # line; an error in a law's theorem names that law; any other error names every law. Lynx skips the laws when a
+  # lemma fails, so a skipped report names no law.
+  defp failed(reports) do
+    for %{status: :error} = report <- reports,
+        diagnostic <- errors(report),
+        law <- laws(report.module, diagnostic),
+        reduce: %{} do
+      failed -> Map.update(failed, law, [diagnostic.message], &(&1 ++ [diagnostic.message]))
+    end
+  end
+
+  defp errors(%{diagnostics: diagnostics} = report) do
+    case Enum.filter(diagnostics, &(&1.severity == :error)) do
+      [] -> [%{declaration: nil, message: "#{report.module} did not verify"}]
+      errors -> errors
+    end
+  end
+
+  defp laws("CommandPickerLemmas", %{line: line}) do
+    case Enum.take_while(namespaces(), fn {start, _name} -> start <= line end) do
+      [] -> @laws
+      before -> Map.fetch!(@namespaces, before |> List.last() |> elem(1))
+    end
+  end
+
+  defp laws(_module, %{declaration: declaration}) when is_binary(declaration) do
+    law =
+      declaration
+      |> String.split(".")
+      |> List.last()
+      |> String.trim("«")
+      |> String.split("/")
+      |> hd()
+
+    if law in Enum.map(@laws, &Atom.to_string/1), do: [String.to_existing_atom(law)], else: @laws
+  end
+
+  defp laws(_module, _diagnostic), do: @laws
+
+  # The line on which each namespace of the lemmas starts, in order.
+  defp namespaces do
+    for {line, number} <-
+          @lemmas
+          |> Path.join("CommandPickerLemmas.lean")
+          |> File.read!()
+          |> String.split("\n")
+          |> Enum.with_index(1),
+        [_, name] <- [Regex.run(~r/^namespace (\w+)/, line)],
+        do: {number, name}
+  end
+end

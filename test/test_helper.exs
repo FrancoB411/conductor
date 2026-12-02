@@ -1,8 +1,14 @@
 # capture_log: Cabbage logs each step; the log shows only for a failed test.
-ExUnit.start(capture_log: true)
+# exclude: the laws of conductor#64 need Lean; the laws job runs them with `mix test --only laws`.
+ExUnit.start(capture_log: true, exclude: [:laws])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)
+Mimic.copy(Conductor.Commands.FreshStart)
+Mimic.copy(Conductor.Commands.MergePullRequest)
+Mimic.copy(Conductor.Commands.MoveCard)
+Mimic.copy(Conductor.Commands.StartEngineer)
+Mimic.copy(Conductor.Commands.TellEngineer)
 Mimic.copy(Req)
 
 Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)

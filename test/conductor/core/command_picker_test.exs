@@ -52,13 +52,13 @@ defmodule Conductor.Core.CommandPickerTest do
     review = %CardChanged{card: "c#1", stage: :review, column: "Build"}
 
     assert CommandPicker.pick(review) == [
-             %{command: :move_card, card: "c#1", fingerprint: "c#1:review"}
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:review", column: "Review"}
            ]
 
     done = %CardChanged{card: "c#1", stage: :done, column: "Review"}
 
     assert CommandPicker.pick(done) == [
-             %{command: :move_card, card: "c#1", fingerprint: "c#1:done"}
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:done", column: "Done"}
            ]
 
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, column: "Review"}) == []
@@ -76,13 +76,12 @@ defmodule Conductor.Core.CommandPickerTest do
     }
 
     assert CommandPicker.pick(event) == [
-             %{command: :move_card, card: "c#1", fingerprint: "c#1:review"}
+             %{command: :move_card, card: "c#1", fingerprint: "c#1:review", column: "Review"}
            ]
   end
 
-  test "the move's fingerprint names the column it moves the Card into" do
-    assert CommandPicker.move_column("conductor#20:review") == "Review"
-    assert CommandPicker.move_column("conductor#20:done") == "Done"
+  test "a Stage that is not one of the four gives no move" do
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :unknown, column: "Draft"}) == []
   end
 
   test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do

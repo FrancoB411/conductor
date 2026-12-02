@@ -4,18 +4,19 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   Oban keeps each Command as a job in SQLite, unique by Card, Command and fingerprint, so a Command picked again for
   the same fingerprint is dropped (guides/architecture/loop-and-state.md, section 5). Each Command runs with the system
   Scope.
+
+  Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
+  for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
+  `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64).
   """
 
   use Oban.Worker,
     queue: :default,
     unique: [period: :infinity, keys: [:card, :command, :fingerprint]]
 
-  alias Conductor.Commands.FreshStart
-  alias Conductor.Commands.MergePullRequest
-  alias Conductor.Commands.MoveCard
-  alias Conductor.Commands.StartEngineer
-  alias Conductor.Commands.TellEngineer
+  alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
+  alias Conductor.Runtime.CommandModules
   alias Conductor.Scope
 
   @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
@@ -26,25 +27,37 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   end
 
   @impl Oban.Worker
-  def perform(%Oban.Job{
-        args: %{"command" => "merge_pull_request", "card" => card, "head" => head}
-      }),
-      do: MergePullRequest.run(Scope.system(), %{card: card, head: head})
+  def perform(job)
 
-  def perform(%Oban.Job{args: %{"command" => "start_engineer", "card" => card}}),
-    do: StartEngineer.run(Scope.system(), %{card: card})
+  for name <- CommandNames.all() do
+    def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args}),
+      do: CommandModules.run(unquote(name), Scope.system(), params(unquote(name), args))
+  end
 
-  def perform(%Oban.Job{args: %{"command" => "fresh_start", "card" => card}}),
-    do: FreshStart.run(Scope.system(), %{card: card})
+  # The params of each Command module's run/2, from the job's args.
+  defp params(:merge_pull_request, %{"card" => card, "head" => head}),
+    do: %{card: card, head: head}
 
-  def perform(%Oban.Job{
-        args: %{"command" => "tell_engineer", "card" => card, "fingerprint" => commit}
-      }),
-      do: TellEngineer.run(Scope.system(), %{card: card, commit: commit})
+  defp params(:tell_engineer, %{"card" => card, "fingerprint" => commit}),
+    do: %{card: card, commit: commit}
 
-  def perform(%Oban.Job{
-        args: %{"command" => "move_card", "card" => card, "fingerprint" => fingerprint}
-      }),
-      do:
-        MoveCard.run(Scope.system(), %{card: card, column: CommandPicker.move_column(fingerprint)})
+  defp params(:move_card, %{"card" => card, "column" => column}),
+    do: %{card: card, column: column}
+
+  # shortcut: old-form move Card Commands, removed by conductor#79
+  defp params(:move_card, %{"card" => card, "fingerprint" => fingerprint}),
+    do: %{card: card, column: old_form_column(fingerprint)}
+
+  defp params(_name, %{"card" => card}), do: %{card: card}
+
+  # The column of an old-form move: the Stage after the last colon of its fingerprint `<card>:<stage>`.
+  # shortcut: old-form move Card Commands, removed by conductor#79
+  defp old_form_column(fingerprint) do
+    case fingerprint |> String.split(":") |> List.last() do
+      "draft" -> "Draft"
+      "build" -> "Build"
+      "review" -> "Review"
+      "done" -> "Done"
+    end
+  end
 end

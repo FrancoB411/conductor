@@ -54,6 +54,10 @@ defmodule Conductor.MixProject do
       ignore: [
         # `use` and the compiler make these, such as __using__/1, __components__/0 and __phoenix_verify_routes__/1.
         {:_, ~r/^__.+__\??$/, :_},
+        # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.
+        {Conductor.Core.CommandNames, :all, 0},
+        # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
+        {Conductor.Core.CommandNames, :name!, 1},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
         # The supervisor of the app calls it, through child_spec/1.
@@ -145,6 +149,8 @@ defmodule Conductor.MixProject do
       # shortcut: Cabbage 0.4.1 is little maintained and warns that ExUnit.Case.register_test/4 is deprecated;
       # fork or replace it if an Elixir or OTP upgrade breaks it
       {:cabbage, "~> 0.4", only: :test},
+      # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). It needs Elan on PATH.
+      {:lynx, "~> 0.2", only: :test},
       # Builds test data with the app's factory module (test/support/factory.ex; engineering-guidelines.md, "Test data").
       {:ex_machina, "~> 2.8", only: :test},
       # Replaces a module's function in a test; test/test_helper.exs lists the modules to copy.

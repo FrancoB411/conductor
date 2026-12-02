@@ -168,3 +168,52 @@ jobs:
         with:
           name: diff-cover-report
           path: diff-cover-report.html
+
+  # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
+  # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
+  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain.
+  laws:
+    runs-on: ubuntu-latest
+    container:
+      image: nixos/nix:2.24.10
+    env:
+      MIX_ENV: test
+      NIX_CONFIG: experimental-features = nix-command flakes
+    steps:
+      # Node runs the JS actions below; git and grep run the step "Code changed?".
+      - run: nix profile install nixpkgs#nodejs nixpkgs#git nixpkgs#gnugrep
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      - name: Code changed?
+        id: changes
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git fetch -q origin master
+          files=$(git diff --name-only origin/master...HEAD)
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # deps and _build as in the job test; ~/.elan keeps the Lean of lean-toolchain, and deps/lynx/Lean/.lake the
+      # Lean build of Lynx.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+            ~/.elan
+          key: ${{ runner.os }}-laws-${{ hashFiles('mix.lock', 'flake.lock', 'lean-toolchain') }}
+          restore-keys: |
+            ${{ runner.os }}-laws-
+
+      - if: steps.changes.outputs.code == 'true'
+        run: >-
+          nix develop --command bash -c
+          "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test --only laws --timeout 600000"

@@ -11,6 +11,7 @@ defmodule Conductor.Core do
     top_level?: true,
     deps: [{Conductor, :compile}],
     exports: [
+      CommandNames,
       CommandPicker,
       Lifecycle,
       Events.CardChanged,
