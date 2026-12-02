@@ -14,19 +14,20 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.StartEngineer
+  alias Conductor.Commands.TellEngineer
   alias Conductor.Core.CommandPicker
   alias Conductor.Scope
 
   @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
   @spec enqueue(CommandPicker.command()) :: :ok
-  def enqueue(%{command: command, card: card, fingerprint: fingerprint}) do
-    {:ok, _job} = Oban.insert(new(%{command: command, card: card, fingerprint: fingerprint}))
+  def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
+    {:ok, _job} = Oban.insert(new(command))
     :ok
   end
 
   @impl Oban.Worker
   def perform(%Oban.Job{
-        args: %{"command" => "merge_pull_request", "card" => card, "fingerprint" => head}
+        args: %{"command" => "merge_pull_request", "card" => card, "head" => head}
       }),
       do: MergePullRequest.run(Scope.system(), %{card: card, head: head})
 
@@ -35,6 +36,11 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   def perform(%Oban.Job{args: %{"command" => "fresh_start", "card" => card}}),
     do: FreshStart.run(Scope.system(), %{card: card})
+
+  def perform(%Oban.Job{
+        args: %{"command" => "tell_engineer", "card" => card, "fingerprint" => commit}
+      }),
+      do: TellEngineer.run(Scope.system(), %{card: card, commit: commit})
 
   def perform(%Oban.Job{
         args: %{"command" => "move_card", "card" => card, "fingerprint" => fingerprint}

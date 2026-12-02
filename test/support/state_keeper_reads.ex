@@ -20,9 +20,29 @@ defmodule Conductor.StateKeeperReads do
     if walk = get_in(:sys.get_state(@state_keeper), [card, :walk]), do: walk.stage, else: :draft
   end
 
+  @doc "The last walk of `card`: its Stage, fix and fingerprint (lib/conductor/core/lifecycle.ex); nil before any Fact."
+  @spec walk(String.t()) :: map() | nil
+  def walk(card), do: get_in(:sys.get_state(@state_keeper), [card, :walk])
+
   @doc "The Facts of `card`, by kind (`:column`, `:pull_request`): an empty map for a Card with no Facts yet."
   @spec facts(String.t()) :: map()
   def facts(card), do: get_in(:sys.get_state(@state_keeper), [card, :facts]) || %{}
+
+  @doc "The saved result of each CheckStep of `card`, by module: its fingerprint and its result (conductor#71)."
+  @spec results(String.t()) :: map()
+  def results(card), do: get_in(:sys.get_state(@state_keeper), [card, :results]) || %{}
+
+  @doc """
+  Puts `result` in place of the saved result of `step` for `card`, and keeps its fingerprint. A pure CheckStep gives
+  the same result each time it runs, so only a changed saved result tells a reuse from a new run.
+  """
+  @spec replace_result(String.t(), module(), :pass | :fail) :: :ok
+  def replace_result(card, step, result) do
+    _state =
+      :sys.replace_state(@state_keeper, &put_in(&1, [card, :results, step, :result], result))
+
+    :ok
+  end
 
   @doc "Subscribes the calling process to every Event of the EventBus; each one arrives as `{:event, event}`."
   @spec subscribe_to_events() :: :ok | {:error, term()}

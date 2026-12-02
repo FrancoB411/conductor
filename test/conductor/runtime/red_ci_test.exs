@@ -1,0 +1,93 @@
+defmodule Conductor.Runtime.RedCITest do
+  @moduledoc """
+  A red CI on a Card's pull request gives its Engineer one prompt (conductor#66): ObanUniqueJob keeps one TellEngineer
+  job for one red commit, however many walks publish it, and the loop of the walking skeleton tells the Engineer once,
+  then moves the Card to Review after a green commit.
+  """
+
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
+  # the shared sandbox.
+  use ExUnit.Case, async: false
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Lifecycle
+  alias Conductor.FakeEngineer
+  alias Conductor.FakeGitHost
+  alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.Poller
+  alias Conductor.Runtime.Storage.Repo
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    start_supervised!(FakeGitHost)
+    start_supervised!(FakeEngineer)
+    {:ok, card: "conductor##{System.unique_integer([:positive])}"}
+  end
+
+  # Integration: the CommandPicker and ObanUniqueJob on the test database.
+  test "one red commit published by 100 walks gives one TellEngineer job", %{card: card} do
+    pull_request = %Conductor.Core.Facts.PullRequest{
+      card: card,
+      number: 1,
+      head: "c0ffee1",
+      ci: "failure"
+    }
+
+    {walk, _results} = Lifecycle.walk(card, %{column: "Build", pull_request: pull_request}, %{})
+
+    event =
+      struct!(
+        CardChanged,
+        Map.merge(walk, %{card: card, column: "Build", failed_commits: ["c0ffee1"]})
+      )
+
+    for _walk <- 1..100, do: :ok = EventBus.publish(event)
+
+    assert Repo.all(
+             from(job in Oban.Job,
+               where: fragment("json_extract(?, '$.command')", job.args) == "tell_engineer",
+               select: job.args
+             )
+           ) == [%{"card" => card, "command" => "tell_engineer", "fingerprint" => "c0ffee1"}]
+  end
+
+  # End-to-end on the walking skeleton: the Poller's loop, the test GitHost and the test Engineer.
+  test "the loop tells the Engineer once about a red CI, and a green commit moves the Card to Review",
+       %{
+         card: card
+       } do
+    every = Application.fetch_env!(:conductor, Poller)[:every]
+
+    start_supervised!(
+      Poller.child_spec(run: &Board.read_all/0, every: every, mode: :manual, name: __MODULE__)
+    )
+
+    FakeGitHost.add_card(card)
+    FakeGitHost.move(card, "Build")
+    tick()
+    FakeGitHost.open_pull_request(card, "commit-1")
+    FakeGitHost.ci_failed(card)
+    tick()
+    tick()
+
+    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+
+    FakeGitHost.push(card, "commit-2")
+    tick()
+    FakeGitHost.ci_passed(card)
+    tick()
+
+    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeEngineer.fresh_starts() == []
+    assert FakeGitHost.column(card) == {:ok, "Review"}
+  end
+
+  # One tick of the Poller, then the Commands it picked (Oban runs no queue in the tests: config/test.exs).
+  defp tick do
+    assert Periodic.Test.sync_tick(__MODULE__) == {:ok, :normal}
+    Oban.drain_queue(queue: :default)
+  end
+end

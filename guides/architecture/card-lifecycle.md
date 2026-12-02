@@ -63,6 +63,7 @@ flowchart LR
     BRN[ReviewNotFailed]
     BET[EpicTestMatchesFeature]
     BRC[RequiredChecksReported]
+    BCE[CIEnded]
     BCI[CIGreen]
 
     BNB-->BPR
@@ -72,7 +73,8 @@ flowchart LR
     BNC-->BRN
     BRN-->BET
     BET-->BRC
-    BRC-->BCI
+    BRC-->BCE
+    BCE-->BCI
   end
 
   subgraph REV[Review]
@@ -170,7 +172,8 @@ Moves a Card from `Build` to `Review`.
 | 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit. |
 | 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
 | 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
-| 9 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. The Card names each missing check. |
+| 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
+| 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
 
 ### ReviewToDone
 
@@ -251,9 +254,19 @@ flowchart TB
   P-->NX
 ```
 
+### Red CI
+
+When CI ends red on a commit of a Card's pull request, the Conductor tells the Card's Engineer once, so the Card never waits for a human to notice:
+
+1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
+2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
+3. The Engineer Adapter types a prompt into the Engineer's session. The prompt names the red commit, and tells the Engineer to read the failed checks, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
+4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.
+5. The CommandPicker picks TellEngineer only while CI failed on fewer than two commits. From the second red commit, the Fresh Start replaces it, so the Engineer never gets both for one Event.
+
 ### The Fresh Start
 
-When CI fails on one commit of a Card's pull request, the Engineer fixes it, as `CIGreen` says. When CI fails on a second commit of the same pull request, the Engineer gets a Fresh Start from the full context:
+When CI fails on one commit of a Card's pull request, the Engineer fixes it, as [Red CI](#red-ci) says. When CI fails on a second commit of the same pull request, the Engineer gets a Fresh Start from the full context:
 
 1. The StateKeeper records the `FailedCommits` of each Card from its pull request: each commit on which CI failed, once, however many times the GitHost Sensor reads the failure.
 2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the Walk does not change.

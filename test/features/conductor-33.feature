@@ -6,7 +6,7 @@ Feature: An Engineer gets a Fresh Start after a second failure
   Scenario: CI fails once
     Given a Card's pull request whose CI passed or never ran
     When CI fails on the pull request's newest commit
-    Then Conductor sends nothing to the Engineer
+    Then Conductor does not clear the Engineer's session
 
   Scenario: CI fails a second time
     Given CI failed on one commit of a Card's pull request

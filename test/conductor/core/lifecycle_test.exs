@@ -6,39 +6,112 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
 
+  alias Conductor.Core.Fingerprinter
+  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
+  alias Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged
+
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
 
-  test "each set of Facts gives its Stage and the fix of the CheckStep that stops it" do
-    assert Lifecycle.walk("c#1", %{}) == %{stage: :draft, fix: nil, fingerprint: nil}
-    assert Lifecycle.walk("c#1", %{column: "Draft"}).stage == :draft
+  # The walk of `facts` with no saved result.
+  defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
 
-    assert Lifecycle.walk("c#1", %{column: "Build"}) ==
+  test "each set of Facts gives its Stage and the fix of the CheckStep that stops it" do
+    assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil}
+    assert walk(%{column: "Draft"}).stage == :draft
+
+    assert walk(%{column: "Build"}) ==
              %{stage: :build, fix: :start_engineer, fingerprint: "c#1:start_engineer"}
 
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage ==
-             :build
+    assert walk(%{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage == :build
 
-    # An open pull request whose CI has not passed keeps the Card in Build (conductor#20).
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: @open}) == %{
+    # An open pull request whose CI runs keeps the Card in Build, with no fix: the walk stops at CIEnded (conductor#66).
+    assert walk(%{column: "Build", pull_request: @open}) == %{
              stage: :build,
              fix: nil,
              fingerprint: nil
            }
 
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %{@open | ci: "failure"}}).stage ==
-             :build
+    # A red CI stops the walk at CIGreen, whose fix tells the Engineer about the newest commit (conductor#66). Its
+    # fingerprint stays the commit, so the Engineer hears once for each red commit (docs/decisions/0021-fingerprinter.md).
+    for red <- ["failure", "error"] do
+      assert walk(%{column: "Build", pull_request: %{@open | ci: red}}) ==
+               %{stage: :build, fix: :tell_engineer, fingerprint: "abc"}
+    end
 
     green = %{@open | ci: "success"}
+    facts = %{column: "Build", pull_request: green}
 
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: green}) ==
-             %{stage: :review, fix: :merge_pull_request, fingerprint: "abc"}
+    assert walk(facts) == %{
+             stage: :review,
+             fix: :merge_pull_request,
+             fingerprint: Fingerprinter.fingerprint(PullRequestMerged, facts)
+           }
 
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %{green | merged: true}}).stage ==
-             :done
+    assert walk(%{column: "Build", pull_request: %{green | merged: true}}).stage == :done
   end
 
   test "the same Facts always give the same Stage" do
     facts = %{column: "Build", pull_request: %{@open | ci: "success"}}
-    assert Lifecycle.walk("c#1", facts) == Lifecycle.walk("c#1", facts)
+    assert Lifecycle.walk("c#1", facts, %{}) == Lifecycle.walk("c#1", facts, %{})
   end
+
+  describe "the saved results (conductor#71)" do
+    # CI ended red: the walk passes CIEnded and stops at CIGreen.
+    @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+
+    test "Zero: with no saved result, the walk runs each CheckStep it reaches and saves its result" do
+      facts = %{column: "Build", pull_request: @red}
+      {_walk, results} = Lifecycle.walk("c#1", facts, %{})
+
+      assert results[CIGreen] == %{
+               fingerprint: Fingerprinter.fingerprint(CIGreen, facts),
+               result: :fail
+             }
+
+      # The walk stops at CIGreen, so it never reaches PullRequestMerged.
+      refute Map.has_key?(results, PullRequestMerged)
+    end
+
+    test "One: the walk reuses a saved result while its fingerprint stays the same" do
+      facts = %{column: "Build", pull_request: @red}
+
+      saved = %{
+        CIGreen => %{fingerprint: Fingerprinter.fingerprint(CIGreen, facts), result: :pass}
+      }
+
+      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the Card on.
+      assert {%{stage: :review}, ^saved} = Lifecycle.walk("c#1", facts, saved) |> keep(CIGreen)
+    end
+
+    test "Many: a change of a Fact the CheckStep reads runs it again; a change of another Fact does not" do
+      facts = %{column: "Build", pull_request: @red}
+      {_walk, saved} = Lifecycle.walk("c#1", facts, %{})
+
+      {walk, results} = Lifecycle.walk("c#1", %{facts | column: "Review"}, saved)
+      assert walk.stage == :build
+      assert results[CIGreen] == saved[CIGreen]
+
+      green = %{facts | pull_request: %{@open | ci: "success"}}
+      {_walk, results} = Lifecycle.walk("c#1", green, saved)
+      assert %{result: :pass} = results[CIGreen]
+      refute results[CIGreen].fingerprint == saved[CIGreen].fingerprint
+    end
+
+    test "Boundaries: the merge fingerprint changes with any Fact of the pull request, also when its newest commit does not" do
+      green = %{column: "Review", pull_request: %{@open | ci: "success"}}
+      {merge, _results} = Lifecycle.walk("c#1", green, %{})
+      reopened = %{green | pull_request: %{green.pull_request | number: 2}}
+      {merge_again, _results} = Lifecycle.walk("c#1", reopened, %{})
+
+      assert merge.fix == :merge_pull_request
+      assert merge_again.fix == :merge_pull_request
+      refute merge.fingerprint == merge_again.fingerprint
+      # PullRequestMerged does not read the Board column, so a move keeps the merge fingerprint.
+      {moved, _results} = Lifecycle.walk("c#1", %{green | column: "Build"}, %{})
+      assert moved.fingerprint == merge.fingerprint
+    end
+  end
+
+  # The walk and its results, with only the saved result of `step`.
+  defp keep({walk, results}, step), do: {walk, Map.take(results, [step])}
 end

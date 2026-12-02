@@ -1,0 +1,1 @@
+CI ended red on commit {{commit}} of the pull request that closes {{card}}. If you pushed a newer commit after {{commit}}, skip this prompt. Otherwise read the failed checks of the pull request, find the cause, fix it, run `make precommit`, and push. CI runs again on your push.

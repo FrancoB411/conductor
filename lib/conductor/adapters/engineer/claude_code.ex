@@ -22,6 +22,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `/clear`, then the first prompt again, with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
+  `tell/2` types the prompt of a red CI, `priv/prompts/engineer/ci_red.md` with the Card and the commit filled in, then
+  Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
+  and a busy Engineer reads the prompt after its turn.
+
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
   `keys_pause`, with fixed defaults in config/config.exs.
   """
@@ -59,14 +63,26 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @spec fresh_start(String.t()) :: :ok | {:error, term()}
   def fresh_start(card), do: Runner.run_all(fresh_start_keys(card), setting(:keys_pause))
 
+  @impl true
+  @doc "Types the prompt of a red CI on `commit`, then Enter, into the session of `card`."
+  @spec tell(String.t(), String.t()) :: :ok | {:error, term()}
+  def tell(card, commit) do
+    {_repo, number} = parse(card)
+    text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
+    Runner.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
+  end
+
   # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/1 calls it; the tests read
   # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
   @spec fresh_start_keys(String.t()) :: [command()]
   defp fresh_start_keys(card) do
-    target = "=" <> session(card) <> ":"
+    send_keys(card, [["Escape"], ["-l", "/clear"], ["Enter"], ["-l", prompt(card)], ["Enter"]])
+  end
 
-    for keys <- [["Escape"], ["-l", "/clear"], ["Enter"], ["-l", prompt(card)], ["Enter"]],
-        do: {:tmux, ["send-keys", "-t", target | keys]}
+  # One `tmux send-keys` command into the session of `card` for each list of keys, in order.
+  defp send_keys(card, keys_list) do
+    target = "=" <> session(card) <> ":"
+    for keys <- keys_list, do: {:tmux, ["send-keys", "-t", target | keys]}
   end
 
   # Only start/1 calls it. The tests read the commands from the log of the stand-in tmux and from the clone

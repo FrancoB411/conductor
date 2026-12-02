@@ -3,6 +3,10 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.MovedIntoBuild do
 
   @behaviour Conductor.Core.Lifecycle.CheckStep
 
+  # The Board column.
+  @impl true
+  def facts, do: [:column]
+
   @impl true
   def check(%{column: column}) when column in ["Build", "Review", "Done"], do: :pass
   def check(_facts), do: :fail

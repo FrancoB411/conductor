@@ -8,6 +8,9 @@ defmodule Conductor.Runtime.StateKeeper do
   on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the FreshStart
   (conductor#33).
 
+  It keeps the saved result of each CheckStep of a Card in memory, with the fingerprint of the Facts the CheckStep
+  read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each CheckStep again.
+
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
   """
@@ -33,7 +36,8 @@ defmodule Conductor.Runtime.StateKeeper do
     cards =
       Map.new(Repo.all(CardState), fn state ->
         facts = CardState.facts(state)
-        {state.card, %{facts: facts, walk: Lifecycle.walk(state.card, facts)}}
+        {walk, results} = Lifecycle.walk(state.card, facts, %{})
+        {state.card, %{facts: facts, walk: walk, results: results}}
       end)
 
     {:ok, cards}
@@ -41,27 +45,31 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @impl true
   def handle_call({:update, fact}, _from, cards) do
-    %{facts: saved, walk: before} = Map.get(cards, fact.card, %{facts: %{}, walk: nil})
+    %{facts: saved, walk: before, results: results} =
+      Map.get(cards, fact.card, %{facts: %{}, walk: nil, results: %{}})
+
     facts = Facts.put(saved, fact)
-    walk = Lifecycle.walk(fact.card, facts)
+    {walk, results} = Lifecycle.walk(fact.card, facts, results)
 
     if facts != saved, do: save(fact.card, facts, walk)
 
     if walk != before or Facts.failed_commits(facts) != Facts.failed_commits(saved),
-      do:
-        EventBus.publish(
-          struct!(
-            CardChanged,
-            Map.merge(walk, %{
-              card: fact.card,
-              column: facts[:column],
-              failed_commits: Facts.failed_commits(facts)
-            })
-          )
-        )
+      do: EventBus.publish(card_changed(fact.card, facts, walk))
 
-    {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk})}
+    {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk, results: results})}
   end
+
+  defp card_changed(card, facts, walk),
+    do:
+      struct!(
+        CardChanged,
+        Map.merge(walk, %{
+          card: card,
+          column: facts[:column],
+          head: get_in(facts, [:pull_request, Access.key(:head)]),
+          failed_commits: Facts.failed_commits(facts)
+        })
+      )
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
   # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.
