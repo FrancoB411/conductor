@@ -103,16 +103,19 @@ defmodule Conductor.Core.Approval do
 
   defp locked_file_changes(_approved, nil), do: []
 
+  # Erlang's cover cannot instrument `file in @locked_files` outside a guard: the expansion of `in` on a literal list
+  # gives "variable unsafe in case", and the CI coverage step fails. Enum.member?/2 gives the same answer.
   defp locked_file_changes(approved, pull_request) do
-    for file <- pull_request.files,
-        file in @locked_files,
-        not String.contains?(approved.body, file),
-        do:
-          change(
-            :locked_file,
-            "locked_file:" <> file,
-            "The pull request of this Card changes the locked file `#{file}`, which the Card did not name at the move."
-          )
+    pull_request.files
+    |> Enum.filter(&Enum.member?(@locked_files, &1))
+    |> Enum.reject(&String.contains?(approved.body, &1))
+    |> Enum.map(
+      &change(
+        :locked_file,
+        "locked_file:" <> &1,
+        "The pull request of this Card changes the locked file `#{&1}`, which the Card did not name at the move."
+      )
+    )
   end
 
   defp change(input, key, what),
