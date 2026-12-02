@@ -9,6 +9,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   alias Conductor.Adapters.GitHost.Gitea.Cassette
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Adapters.GitHost.Gitea.Twin.Router
 
   # The fields of each answer that the Gitea Adapter reads (lib/conductor/adapters/git_host/gitea.ex). In a list, the
@@ -45,7 +46,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   end
 
   @doc """
-  The twin's answer to the same call as `recorded`, on a new test repository seeded so the call finds its Card, pull
+  The twin's answer to the same call as `recorded`, on a new test org seeded so the call finds its Card, pull
   request and CI result: `{status, body}`, or nil when the twin does not know the call.
   """
   @spec ask_twin(map()) :: {pos_integer(), term()} | nil
@@ -90,13 +91,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp type(value) when is_map(value), do: :map
   defp type(value) when is_list(value), do: :list
 
-  # A test repository with one Card on the Board and its open pull request, with green CI.
+  # A new test org with one Card on its Board and its open pull request, with green CI.
   defp seed do
-    repo = Twin.new_repo()
-    card = Twin.add_card(repo)
+    Twin.new_org()
+    card = Twin.add_card()
     Twin.open_pull_request(card, "c0ffee1")
     Twin.ci(card, "success")
-    %{repo: repo, card: card, issue: issue_id(card), pull: Twin.pull_request(card).number}
+    %{repo: "conductor", card: card, issue: issue_id(card), pull: Twin.pull_request(card).number}
   end
 
   defp send_call(:projects, recorded, _seed), do: get(org_path("/projects"), recorded.query)
@@ -134,10 +135,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
 
-  defp get(path, query),
-    do: answer(Req.get!(Twin.url() <> path, params: query, retry: false))
+  # The calls name the test org that seed/0 made, as the Gitea Adapter's calls do (Twin.Route).
+  defp get(path, query), do: send_twin(:get, path, params: query)
+  defp post(path, json), do: send_twin(:post, path, json: json)
 
-  defp post(path, json), do: answer(Req.post!(Twin.url() <> path, json: json, retry: false))
+  defp send_twin(method, path, options) do
+    options =
+      [method: method, url: Twin.url() <> path, headers: Route.headers(), retry: false] ++ options
+
+    answer(Req.request!(options))
+  end
 
   defp answer(%Req.Response{status: status, body: body}), do: {status, body}
 
@@ -147,6 +154,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp org, do: Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea)[:org]
 
   defp issue_id(card) do
-    Twin.update(&{Answers.issue(&1, card).id, &1})
+    Twin.update(Route.test_org(), &{Answers.issue(&1, card).id, &1})
   end
 end

@@ -15,6 +15,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
 
   @parsers Plug.Parsers.init(parsers: [:json], pass: ["*/*"], json_decoder: Jason)
 
@@ -63,7 +64,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
       {route, params} ->
         params = params |> Map.merge(conn.query_params) |> Map.merge(conn.body_params)
-        reply(conn, Twin.update(&answer(&1, route, params)))
+        reply(conn, Twin.update(Route.org_of(conn), &answer(&1, route, params)))
     end
   end
 

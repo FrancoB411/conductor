@@ -24,12 +24,15 @@ changed.
 2. **The twin is test code.** It lives in `test/support/adapters/git_host/gitea/twin.ex` and `test/support/adapters/git_host/gitea/twin/`
    ([ADR 0016](0016-no-test-helpers-in-lib.md)). It answers only the Gitea routes that the Gitea Adapter calls. A new
    Gitea call of the Adapter adds its route to the twin in the same pull request.
-3. **Each test makes its own test repository.** The Cards, pull requests and CI results of a test live under its own
-   repository, so tests run at the same time and never share data.
-4. **One org and one Board for all tests.** The Owner's design gave each Board test its own org. The Gitea Adapter
-   reads its org from the app's config, which every test shares, so an org per test would make each Board test
-   `async: false`. Each Card call of the Adapter names its own repository or its own issue id, so a shared Board
-   keeps the tests apart. Only `cards_in/1` lists the Cards of every test; a test reads its own Cards.
+3. **Each test makes its own test org** (`Twin.new_org/0`), as the Owner's design says. The org has its own Board
+   project with the four columns, and its own repositories, Cards, pull requests and CI results. So tests run at the
+   same time, `async: true`, and never share data, also on the Board.
+4. **The Gitea Adapter does not change.** It keeps its one org from the app's config, which every test shares. The
+   twin answers each test org under that org's name. `Twin.Route` runs in the process that sends the request, so it
+   names the test org of that process (or of the test that started it) in the header `x-gitea-twin-org`. The Ecto
+   sandbox ties a test's database data to its process in the same way. A request with no test org, such as one of
+   the Poller, gets one shared org that no test writes to. A test org that the twin does not hold answers 404 and
+   names it.
 5. **A verified fake.** `Conductor.Adapters.GitHost.Gitea.Twin.Contract` sends each recorded real call of `test/cassettes` to a seeded
    twin, and compares the status and the type of each field that the Gitea Adapter reads. Scenario 3 of conductor#63
    fails on a difference, and names the cassette.
@@ -43,6 +46,11 @@ changed.
 9. **`Conductor.Adapters.GitHost.Fake` stays.** The tests that use it keep it. A later Card moves them to the twin and deletes it.
 
 ## Alternatives
+
+- **One org and one Board for all tests, with a test repository per test** (the first version of this record).
+  Rejected by the Owner: tests would share the Board, and `cards_in/1` would list the Cards of every test.
+- **The org taken from the Card, such as `<org>/<repo>#<n>`.** Rejected: it changes the Gitea Adapter in `lib/` for
+  a form of Card that only the tests use (ADR 0016), and `cards_in/1` names no Card.
 
 - **A Plug router behind `Req.Test`, with state in one Agent per test** (comment 45028). Rejected by the Owner: each
   process that is not the test process needs `Req.Test.allow/3`, and no real HTTP runs.

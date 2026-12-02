@@ -6,10 +6,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   real Gitea Adapter sends real HTTP, and every process (a test, the StateKeeper, a Command's job) reaches the twin with
   no setup.
 
-  The twin holds one org (the Gitea Adapter's `org`) with one Board project (its `project`) and the four columns of the
-  Board. Each test makes its own test repository with `new_repo/0`: its Cards, pull requests and CI results live under
-  that repository only, so tests run at the same time and never share data. A test repository is test data in memory,
-  not a code repository.
+  Each test makes its own test org with `new_org/0`: its own Board project, with the four columns of the Board, and
+  its own repositories, Cards, pull requests and CI results. So tests run at the same time and never share data. A
+  test org is test data in memory, not a real org. The Gitea Adapter keeps its one org from config: the twin answers
+  each test org under that org's name. `Conductor.Adapters.GitHost.Gitea.Twin.Route` names the test org of the
+  calling process in a request header, as the Ecto sandbox ties the database data of a test to its process. A
+  request with no test org, such as one of the Poller, gets one shared org that no test writes to.
 
   The functions below are the Owner's and the Engineer's actions on Gitea, and the reads a test asserts on. The Gitea
   Adapter itself reaches the twin only over HTTP.
@@ -17,6 +19,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
+
+  # The org of a request that names no test org.
+  @shared "shared"
 
   @doc """
   Starts the twin for the suite and points the Gitea Adapter's `url` at it. The twin lives as long as the caller, the
@@ -29,7 +35,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
     children = [
       %{
         id: __MODULE__,
-        start: {Agent, :start_link, [fn -> Answers.new(config) end, [name: __MODULE__]]}
+        start:
+          {Agent, :start_link, [fn -> %{@shared => Answers.new(config)} end, [name: __MODULE__]]}
       },
       Supervisor.child_spec(
         {Bandit,
@@ -54,20 +61,44 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec url() :: String.t()
   def url, do: :conductor |> Application.fetch_env!(Gitea) |> Keyword.fetch!(:url)
 
-  @doc "Runs `fun` on the twin's state: `fun` gives `{reply, new_state}`. The Router answers each call with it."
-  @spec update((map() -> {reply, map()})) :: reply when reply: term()
-  def update(fun), do: Agent.get_and_update(__MODULE__, fun)
+  @doc """
+  Runs `fun` on the state of test org `org`: `fun` gives `{reply, new_state}`. The Router answers each call with it,
+  with `org` from the call's header, or the shared org. An org the twin does not hold answers 404 and names it.
+  """
+  @spec update(String.t() | nil, (map() -> {reply, map()})) :: reply | {404, map()}
+        when reply: term()
+  def update(org, fun) do
+    org = org || @shared
 
-  @doc "Makes a new test repository, with its own Cards and pull requests, and gives its name."
-  @spec new_repo() :: String.t()
-  def new_repo do
-    repo = "twin-#{System.unique_integer([:positive])}"
-    update(&{repo, Answers.add_repo(&1, repo)})
+    Agent.get_and_update(__MODULE__, fn
+      %{^org => state} = orgs ->
+        {reply, state} = fun.(state)
+        {reply, Map.put(orgs, org, state)}
+
+      orgs ->
+        {{404, %{"message" => "the Gitea twin has no test org #{org}"}}, orgs}
+    end)
   end
 
-  @doc "The Owner files a Card in `repo` and the Board puts it in Draft. Gives the Card as `<repo>#<number>`."
+  @doc """
+  Makes a new test org with its own Board, and gives its name. The calling process and the processes it starts act on
+  this org, in the twin and through the Gitea Adapter.
+  """
+  @spec new_org() :: String.t()
+  def new_org do
+    org = "twin-org-#{System.unique_integer([:positive])}"
+    config = Application.fetch_env!(:conductor, Gitea)
+    Agent.update(__MODULE__, &Map.put(&1, org, Answers.new(config)))
+    Route.use_org(org)
+    org
+  end
+
+  @doc """
+  The Owner files a Card in `repo` of the test org and the Board puts it in Draft. Gives the Card as
+  `<repo>#<number>`.
+  """
   @spec add_card(String.t()) :: String.t()
-  def add_card(repo), do: update(&Answers.add_card(&1, repo))
+  def add_card(repo \\ "conductor"), do: update(&Answers.add_card(&1, repo))
 
   @doc "The Owner drags the Card into the column titled `column`."
   @spec move(String.t(), String.t()) :: :ok
@@ -105,5 +136,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec pull_request(String.t()) :: map() | nil
   def pull_request(card), do: read(&Answers.newest_pull(&1, card))
 
-  defp read(fun), do: Agent.get(__MODULE__, fun)
+  # The test's own actions and reads act on the test org of the calling process.
+  defp update(fun), do: update(test_org(), fun)
+
+  defp read(fun) do
+    org = test_org()
+    Agent.get(__MODULE__, &fun.(Map.fetch!(&1, org)))
+  end
+
+  defp test_org,
+    do: Route.test_org() || raise("the test makes its test org first: Twin.new_org/0")
 end

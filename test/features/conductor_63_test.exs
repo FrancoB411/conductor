@@ -15,13 +15,14 @@ defmodule Conductor.Features.Conductor63Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    {:ok, %{repo: Twin.new_repo()}}
+    Twin.new_org()
+    :ok
   end
 
   # Scenario: The twin keeps state between calls
 
-  defgiven ~r/^a Gitea twin seeded with one Card in Draft\z/, _, %{repo: repo} do
-    card = Twin.add_card(repo)
+  defgiven ~r/^a Gitea twin seeded with one Card in Draft\z/, _, _ do
+    card = Twin.add_card()
     assert Gitea.column(card) == {:ok, "Draft"}
     {:ok, %{card: card}}
   end
@@ -42,8 +43,9 @@ defmodule Conductor.Features.Conductor63Test do
 
   # Scenario: A Card walks from Draft to Done with no real Gitea
 
-  defgiven ~r/^a Gitea twin seeded with one Card and its pull request\z/, _, %{repo: repo} do
-    card = Twin.add_card(repo)
+  defgiven ~r/^a Gitea twin seeded with one Card and its pull request\z/, _, _ do
+    # The StateKeeper keeps the Cards of every test by name, so the walking skeleton names a repository of its own.
+    card = Twin.add_card("skeleton-#{System.unique_integer([:positive])}")
     {:ok, %{card: card}}
   end
 
@@ -96,37 +98,51 @@ defmodule Conductor.Features.Conductor63Test do
   # Scenario: Two tests do not share a twin
 
   defgiven ~r/^two scenario tests that run at the same time\z/, _, _ do
-    {:ok, %{tests: [Twin.new_repo(), Twin.new_repo()]}}
+    {:ok, %{tests: [{0, "Build"}, {1, "Review"}]}}
   end
 
-  defwhen ~r/^each changes its own Card\z/, _, %{tests: repos} do
+  # Each test runs in its own process and makes its own test org, as two async tests do.
+  defwhen ~r/^each changes its own Card\z/, _, %{tests: tests} do
     seen =
-      repos
-      |> Enum.with_index()
+      tests
       |> Task.async_stream(&change_own_card/1, timeout: :infinity)
       |> Enum.map(fn {:ok, seen} -> seen end)
 
     {:ok, %{seen: seen}}
   end
 
-  defthen ~r/^neither test sees the other test's change\z/, _, %{
-    tests: [first, second],
-    seen: seen
-  } do
-    # Both Cards are number 1, each in its own test repository, so a mix-up of the two would show here.
-    assert seen == [
-             %{card: "#{first}#1", column: {:ok, "Build"}, head: "head-#{first}"},
-             %{card: "#{second}#1", column: {:ok, "Review"}, head: "head-#{second}"}
-           ]
+  defthen ~r/^neither test sees the other test's change\z/, _, %{seen: [first, second]} do
+    # Both Cards are conductor#1, each on the Board of its own test org, so a mix-up of the two would show here.
+    assert first == %{
+             column: {:ok, "Build"},
+             head: "head-0",
+             build: {:ok, ["conductor#1"]},
+             review: {:ok, []}
+           }
+
+    assert second == %{
+             column: {:ok, "Review"},
+             head: "head-1",
+             build: {:ok, []},
+             review: {:ok, ["conductor#1"]}
+           }
   end
 
-  # One test: it makes its Card, moves it into its own column and opens its own pull request, then reads both back.
-  defp change_own_card({repo, index}) do
-    card = Twin.add_card(repo)
-    :ok = Gitea.move(card, Enum.at(["Build", "Review"], index))
-    Twin.open_pull_request(card, "head-#{repo}")
+  # One test: it makes its test org and its Card, moves the Card into its own column and opens its own pull request,
+  # then reads its Card, its pull request and the two columns of its Board.
+  defp change_own_card({index, column}) do
+    Twin.new_org()
+    card = Twin.add_card()
+    :ok = Gitea.move(card, column)
+    Twin.open_pull_request(card, "head-#{index}")
     {:ok, pull} = Gitea.pull_request(card)
-    %{card: card, column: Gitea.column(card), head: pull.head}
+
+    %{
+      column: Gitea.column(card),
+      head: pull.head,
+      build: Gitea.cards_in("Build"),
+      review: Gitea.cards_in("Review")
+    }
   end
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.

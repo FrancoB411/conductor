@@ -4,7 +4,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `answer/3` gives `{{status, json}, new_state}` for one call, in the shape the recorded real answers of
   `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
-  The state: the org and Board of the Gitea Adapter's config, the four columns, the next global issue id, each test
+  The state of one test org: the org and Board names of the Gitea Adapter's config, the next issue id, each
   repository with its Cards (issues), pull requests and CI results, and the failures on demand.
   """
 
@@ -24,14 +24,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       faults: %{}
     }
 
-  @doc "The state with a new, empty test repository."
-  @spec add_repo(map(), String.t()) :: map()
-  def add_repo(state, repo),
-    do: put_in(state, [:repos, repo], %{next: 0, issues: %{}, pulls: %{}, statuses: %{}})
-
-  @doc "A new Card in Draft in `repo`: `{card, new_state}`."
+  @doc "A new Card in Draft in `repo`, which the first Card makes: `{card, new_state}`."
   @spec add_card(map(), String.t()) :: {String.t(), map()}
   def add_card(state, repo) do
+    state =
+      update_in(
+        state.repos,
+        &Map.put_new(&1, repo, %{next: 0, issues: %{}, pulls: %{}, statuses: %{}})
+      )
+
     number = state.repos[repo].next + 1
     issue = %{id: state.next_id, number: number, column: "Draft", labels: []}
 
@@ -91,7 +92,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {kind, %{state | faults: faults}}
   end
 
-  @doc "The test repository that a call of `route` with `params` is about, or nil for a call about the whole Board."
+  @doc "The repository that a call of `route` with `params` is about, or nil for a call about the whole Board."
   @spec repo_of(map(), atom(), map()) :: String.t() | nil
   def repo_of(state, :move, %{"issue" => id}),
     do: Enum.find_value(state.repos, fn {repo, r} -> issue_by_id(r, id) && repo end)

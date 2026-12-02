@@ -1,13 +1,14 @@
 defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
   # dendral/conductor#63: the Gitea twin fails loud on a call it does not know, and fails on demand, so a test covers
-  # what the Gitea Adapter does when a Gitea call fails. Each test has its own test repository, so the tests are async.
+  # what the Gitea Adapter does when a Gitea call fails. Each test has its own test org, so the tests are async.
   use ExUnit.Case, async: true
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
 
   setup do
-    card = Twin.add_card(Twin.new_repo())
+    Twin.new_org()
+    card = Twin.add_card()
     Twin.open_pull_request(card, "c0ffee1")
     {:ok, %{card: card}}
   end
@@ -24,7 +25,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
   } do
     Twin.fail(card, :pulls, 500)
     assert {:error, "Gitea answered 500: " <> message} = Gitea.pull_request(card)
-    assert message =~ "failed on demand: GET /api/v1/repos/dendral/#{repo(card)}/pulls"
+    assert message =~ "failed on demand: GET /api/v1/repos/dendral/conductor/pulls"
 
     assert {:ok, %{head: "c0ffee1"}} = Gitea.pull_request(card)
   end
@@ -47,12 +48,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
   end
 
   test "a failure on demand hits only the Card's own repository", %{card: card} do
-    other = Twin.add_card(Twin.new_repo())
+    other = Twin.add_card("other")
     Twin.fail(card, :labels, 500)
 
     assert Gitea.add_label(other, "Building") == :ok
     assert {:error, "Gitea answered 500: " <> _message} = Gitea.add_label(card, "Building")
   end
-
-  defp repo(card), do: card |> String.split("#") |> hd()
 end
