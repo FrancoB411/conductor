@@ -5,6 +5,8 @@ Drawn by hand on Wed 2026-12-02, 5:15 PM EST, from the Gitea dependencies, until
 An arrow `A --> B` means B waits on A.
 Each edge is a Gitea issue dependency between two open Cards. The Card prose gives no edge.
 A closed Card has no node, and its edges go.
+A green node waits on no open Card (layer 0): it can go into Build now.
+The graph, layers, cycles and longest chain come from Erlang's `:digraph` and `:digraph_utils` (topsort, cyclic strong components).
 The design of this file: [conductor#73](http://127.0.0.1:3000/dendral/conductor/issues/73).
 
 ```mermaid
@@ -37,13 +39,16 @@ flowchart LR
   dp738["Dendral-Platform#738 TechLead start loads the newest hand-off"]
 
   n72 --> n13
-  n72 --> n57
-  n53 --> n57
   n57 --> n49
   n53 --> n49
   n46 --> n52
+  n72 --> n57
+  n53 --> n57
   n40 --> n73
   dp738 --> n81
+
+  classDef ready fill:#d4f7d4,stroke:#2e7d32,stroke-width:2px
+  class n40,n46,n51,n53,n54,n55,n58,n59,n68,n70,n72,n75,n77,n78,n79,n83,n84,n86,n88,dp738 ready
 ```
 
 Dendral-Platform#738 is a Card of another repo. It is open, and conductor#81 waits on it in Gitea.
