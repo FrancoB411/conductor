@@ -1,7 +1,8 @@
 defmodule Conductor.Laws.CommandPickerTest do
   @moduledoc """
   The laws job of CI (conductor#64): Lean checks the proof of each law of the CommandPicker, for every Event. The
-  default `mix test` leaves these tests out; `mix test --only laws` runs them, in `nix develop`, where Elan is.
+  default `mix test` leaves these tests out; `MIX_ENV=laws mix test --only laws` runs them, in `nix develop`, where Elan
+  is.
   """
 
   use ExUnit.Case, async: true

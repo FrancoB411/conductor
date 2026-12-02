@@ -1,5 +1,5 @@
 # capture_log: Cabbage logs each step; the log shows only for a failed test.
-# exclude: the laws of conductor#64 need Lean; the laws job runs them with `mix test --only laws`.
+# exclude: the laws of conductor#64 need Lean; the laws job runs them with `MIX_ENV=laws mix test --only laws`.
 ExUnit.start(capture_log: true, exclude: [:laws])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.

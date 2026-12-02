@@ -5,7 +5,7 @@ public import Elixir.Conductor.Laws.CommandPicker
 
 /-!
 The lemmas of the CommandPicker's laws (conductor#64). Lynx checks this module after it translates the CommandPicker
-and `test/support/laws/command_picker_laws.ex`, and before the laws, whose proofs use these lemmas.
+and `test/laws/support/command_picker_laws.ex`, and before the laws, whose proofs use these lemmas.
 
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a
 lemma fails:

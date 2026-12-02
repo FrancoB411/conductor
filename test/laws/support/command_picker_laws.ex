@@ -2,7 +2,7 @@ defmodule Conductor.Laws.CommandPicker do
   @moduledoc """
   The laws of the CommandPicker (conductor#64). Lynx states each law as a Lean theorem: for every input that
   `requires:` accepts, `expects:` returns `true`. Lean checks the proof of each theorem. The laws job of CI verifies
-  them with `Conductor.Laws.verify/1` (`mix test --only laws`).
+  them with `Conductor.Laws.verify/0` (`MIX_ENV=laws mix test --only laws`).
 
   `requires:` accepts every Event as the StateKeeper makes it: the types of `t:Conductor.Core.Events.CardChanged.t/0`,
   with a Stage of the four. Each law is also a function: it returns `true` for an input where the law holds, and it

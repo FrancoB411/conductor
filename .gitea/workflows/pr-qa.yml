@@ -171,17 +171,20 @@ jobs:
 
   # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
   # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
-  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain.
+  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0022).
   laws:
     runs-on: ubuntu-latest
+    # The image of the job test, with Nix installed in it: the runner starts a container with /bin/sleep, which the
+    # nixos/nix image lacks.
     container:
-      image: nixos/nix:2.24.10
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
     env:
-      MIX_ENV: test
-      NIX_CONFIG: experimental-features = nix-command flakes
+      MIX_ENV: laws
     steps:
-      # Node runs the JS actions below; git and grep run the step "Code changed?".
-      - run: nix profile install nixpkgs#nodejs nixpkgs#git nixpkgs#gnugrep
+      # Node runs the JS actions below; curl and xz the Nix installer.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git curl xz-utils ca-certificates nodejs
 
       - uses: actions/checkout@v4
         with:
@@ -190,7 +193,6 @@ jobs:
       - name: Code changed?
         id: changes
         run: |
-          git config --global --add safe.directory "$PWD"
           git fetch -q origin master
           files=$(git diff --name-only origin/master...HEAD)
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
@@ -200,8 +202,15 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # deps and _build as in the job test; ~/.elan keeps the Lean of lean-toolchain, and deps/lynx/Lean/.lake the
-      # Lean build of Lynx.
+      # Nix in a container: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+
+      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, and the Lean of lean-toolchain in ~/.elan.
       - if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v3
         with:

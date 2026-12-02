@@ -3,18 +3,24 @@ defmodule Conductor.Laws do
   Verifies the laws of the CommandPicker with Lynx and Lean (conductor#64), and names each law whose proof fails.
 
   The laws are in `Conductor.Laws.CommandPicker`; the lemmas their proofs use are in the Lean module
-  `test/support/laws/lean/CommandPickerLemmas.lean`. Each namespace of that module names the laws that rest on its
+  `test/laws/support/lean/CommandPickerLemmas.lean`. Both compile only in the laws env, which has Lynx (ADR 0022). This
+  module compiles in the test env too, so the feature test of conductor#64 compiles there, and calls Lynx and the laws
+  only when a test tagged `:laws` runs. Each namespace of that module names the laws that rest on its
   lemmas, so a failed lemma names those laws. `broken/2` compiles a copy of the CommandPicker with one change, so a
   test can show that a broken law fails.
 
-  Lynx needs Elan and the Lean of `lean-toolchain` on `PATH`: run `nix develop`, then `mix test --only laws`.
+  Lynx needs Elan and the Lean of `lean-toolchain` on `PATH`: run `nix develop`, then
+  `MIX_ENV=laws mix test --only laws --timeout 600000`.
   """
 
   # Its own top-level boundary: only the laws tests call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Laws.CommandPicker],
+    deps: [{Conductor, :compile}],
     exports: []
+
+  # Lynx and the laws module are in the laws env only.
+  @compile {:no_warn_undefined, [Lynx.Laws, Conductor.Laws.CommandPicker]}
 
   @laws [
     :no_merge_without_permission,
@@ -31,12 +37,16 @@ defmodule Conductor.Laws do
     "MoveCarriesItsColumn" => [:move_carries_its_column]
   }
 
-  @lemmas Path.expand("laws/lean", __DIR__)
+  @lemmas Path.expand("../laws/support/lean", __DIR__)
   @command_picker Path.expand("../../lib/conductor/core/command_picker.ex", __DIR__)
 
   @doc "The name of each law."
   @spec all() :: [atom()]
   def all, do: @laws
+
+  @doc "Runs `law` as a function on `args`: true when the law holds for them; it raises when it does not."
+  @spec holds?(atom(), [term()]) :: boolean()
+  def holds?(law, args) when law in @laws, do: apply(Conductor.Laws.CommandPicker, law, args)
 
   @doc """
   Verifies the laws against the CommandPicker. Returns `:ok`, or `{:error, failed}`: each law whose proof fails, with
@@ -81,7 +91,7 @@ defmodule Conductor.Laws do
 
     {output, _status} =
       System.cmd("mix", ["run", "--no-start", "--no-compile", "--no-deps-check", "-e", @script],
-        env: [{"MIX_ENV", "test"}, {"CONDUCTOR_LAWS_BROKEN", file}],
+        env: [{"MIX_ENV", "laws"}, {"CONDUCTOR_LAWS_BROKEN", file}],
         stderr_to_stdout: true
       )
 

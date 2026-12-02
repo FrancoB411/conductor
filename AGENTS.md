@@ -93,7 +93,8 @@ tests, few end-to-end tests):
 
 The laws of the CommandPicker are a test level of their own (conductor#64, ADR 0022): Lean checks a proof that each
 law holds for every Event. `mix test` leaves them out. Run them in `nix develop` with
-`mix test --only laws --timeout 600000`; the CI job `laws` runs the same command.
+`MIX_ENV=laws mix test --only laws --timeout 600000`; the CI job `laws` runs the same command. Only the `laws` env
+has Lynx, because its compile builds Lean.
 
 Tools in Elixir, one per level:
 - scenario: Cabbage (`test/features/`), as below.

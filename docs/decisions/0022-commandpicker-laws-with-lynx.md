@@ -18,16 +18,19 @@ Commands. The Owner changed the law ("already doing its job! Excellent.").
 
 ## Decision
 
-1. **Three laws, in `test/support/laws/command_picker_laws.ex`.** No merge without the caller's permission. At most
+1. **Three laws, in `test/laws/support/command_picker_laws.ex`.** No merge without the caller's permission. At most
    three Commands, and no two of the same kind. A move carries the column of its Stage as its own value.
-2. **Their Lean proofs, in `test/support/laws/lean/CommandPickerLemmas.lean`.** Each law's proof is one line that
+2. **Their Lean proofs, in `test/laws/support/lean/CommandPickerLemmas.lean`.** Each law's proof is one line that
    names a theorem of that file. Each namespace of the file names the laws that rest on its lemmas, so
    `Conductor.Laws.verify/0` names the right law when a lemma fails.
 3. **Nix gives Elan, and `lean-toolchain` gives one Lean.** `flake.nix` adds `elan`. The file `lean-toolchain` holds
-   the Lean that Lynx needs (4.36.0), and Elan installs exactly that one. The CI job `laws` runs in the `nixos/nix`
-   image and in `nix develop`, so CI and the workstation run the same Elixir, Erlang and Lean.
-4. **The default `mix test` leaves the laws out.** `test/test_helper.exs` excludes the tag `:laws`. `mix test --only
-   laws --timeout 600000` runs them; the first run downloads Lean.
+   the Lean that Lynx needs (4.36.0), and Elan installs exactly that one. The CI job `laws` installs Nix in the
+   Elixir image of the other jobs and runs in `nix develop`, so CI and the workstation run the same Elixir, Erlang and
+   Lean.
+4. **The laws have their own Mix env, `laws`.** The compile of Lynx builds Lean with `lake`, so only the env `laws`
+   has Lynx, and only it compiles `test/laws/support/`; `config/laws.exs` imports `test.exs`. The jobs `test` and
+   `code-scan` stay free of Lean. `test/test_helper.exs` excludes the tag `:laws`, and `MIX_ENV=laws mix test --only
+   laws --timeout 600000` runs the laws; the first run downloads Lean.
 5. **The CommandPicker stays inside what Lynx translates.** It takes the Card by a pattern, not `event.card` (Elixir
    compiles a dot access to a call into its compiler). It joins a fingerprint with `<>`, not `"#{...}"` (the String.Chars
    protocol brings every implementation of the app). It ranks the Stages with function clauses, not `Enum` (the clause

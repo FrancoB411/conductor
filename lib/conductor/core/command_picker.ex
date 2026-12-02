@@ -16,7 +16,7 @@ defmodule Conductor.Core.CommandPicker do
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
-  `test/support/laws/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
+  `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
   (conductor#64). Lynx translates each function that `pick/2` calls into Lean, so the code avoids three things: a dot
   access such as `event.card`, which Elixir compiles to a call into its compiler; an interpolation such as `"\#{card}"`,
   which calls the String.Chars protocol; and `Enum`, whose clause for any Enumerable brings every Enumerable of the app.

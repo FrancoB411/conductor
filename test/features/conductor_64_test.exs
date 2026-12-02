@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor64Test do
   @moduledoc """
   The scenarios of conductor#64. The laws job runs the four scenarios tagged `@laws`: Lean checks the proof of each
-  law for every Event (`mix test --only laws`, in `nix develop`). The default `mix test` runs the scenario of the
+  law for every Event (`MIX_ENV=laws mix test --only laws`, in `nix develop`). The default `mix test` runs the scenario of the
   Command names, on the test database.
   """
 
@@ -14,7 +14,6 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
-  alias Conductor.Laws.CommandPicker, as: Laws
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
@@ -26,7 +25,7 @@ defmodule Conductor.Features.Conductor64Test do
 
   defgiven ~r/^any CardChanged Event\z/, _vars, state do
     # The law holds for this Event too: before conductor#64 its text said "at most two", and this Event gives three.
-    assert Laws.at_most_one_command_of_each_kind(
+    assert Conductor.Laws.holds?(:at_most_one_command_of_each_kind, [
              state.card,
              :build,
              :start_engineer,
@@ -35,7 +34,7 @@ defmodule Conductor.Features.Conductor64Test do
              nil,
              ["c0ffee1", "c0ffee2"],
              false
-           )
+           ])
 
     {:ok, state}
   end
