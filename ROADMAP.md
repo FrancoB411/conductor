@@ -18,6 +18,10 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 - **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
   goes live with no gap and no restart by hand, as the harness does today ([conductor#40](http://127.0.0.1:3000/dendral/conductor/issues/40), open).
+- **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
+  the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before Card 6b, so the flow that merges is tested.
+- **The CommandPicker's laws:** CI proves with Lynx that no Command merges without the caller's permission, for every Event
+  ([conductor#64](http://127.0.0.1:3000/dendral/conductor/issues/64), open, a trial). Before Card 6b, so the automatic merge cannot break that law.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
   and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
 - **Card 7, the API with the Authenticator:** the door. Roles and Engineer hooks reach Conductor through it, and the Authenticator proves who each one is.
