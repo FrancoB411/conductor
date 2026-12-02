@@ -1,6 +1,6 @@
 defmodule Conductor.BoardActions do
   @moduledoc """
-  The Owner's actions on the board of the test GitHost (test/support/fake_git_host.ex), for the feature tests. An
+  The Owner's actions on the board of the test GitHost (test/support/adapters/git_host/fake.ex), for the feature tests. An
   action moves a Card, then runs the board reconcile and each Command it picks, with the Engineer that config names.
   No action depends on the AI tool of the Engineer.
   """
@@ -12,7 +12,7 @@ defmodule Conductor.BoardActions do
       {Conductor, :compile},
       Conductor.Core,
       Conductor.FakeEngineer,
-      Conductor.FakeGitHost,
+      Conductor.Adapters.GitHost.Fake,
       Conductor.Inputs,
       Conductor.Runtime
     ],
@@ -20,9 +20,9 @@ defmodule Conductor.BoardActions do
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.StateKeeper
 
@@ -31,17 +31,17 @@ defmodule Conductor.BoardActions do
   its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
   """
   def start_board do
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
 
     card = "conductor##{System.unique_integer([:positive])}"
-    FakeGitHost.add_card(card)
+    Fake.add_card(card)
     {:ok, %{card: card}}
   end
 
   @doc "Moves `card` into Build on the test GitHost, runs the board reconcile, and runs each Command it picks."
   def drag_into_build(card) do
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     reconcile()
   end
 

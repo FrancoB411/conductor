@@ -1,4 +1,4 @@
-defmodule Conductor.GiteaCassette do
+defmodule Conductor.Adapters.GitHost.Gitea.Cassette do
   @moduledoc """
   Replays a recorded real Gitea answer from `test/cassettes/` (AGENTS.md, "Testing"). The filters keep every token
   out of the file: the `Authorization` header, cookies and any `token=` text. They also change each email address in
@@ -10,7 +10,7 @@ defmodule Conductor.GiteaCassette do
   """
 
   alias Conductor.Adapters.GitHost.Gitea
-  alias Conductor.GiteaTwin.Route
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
 
   @doc "Runs `fun` with the plug of cassette `name`."
   @spec with_cassette(String.t(), (term() -> result)) :: result when result: term()
@@ -35,7 +35,7 @@ defmodule Conductor.GiteaCassette do
 
   @doc """
   Runs `fun` with the plug of cassette `name` as the Req.Test stub of the Gitea module. The requests of the calling
-  process and the processes it starts go to the stub, not to the Gitea twin (`Conductor.GiteaTwin.Route`), so an
+  process and the processes it starts go to the stub, not to the Gitea twin (`Conductor.Adapters.GitHost.Gitea.Twin.Route`), so an
   async test can call it.
   """
   @spec with_gitea_stub(String.t(), (-> result)) :: result when result: term()
@@ -57,8 +57,10 @@ defmodule Conductor.GiteaCassette do
       host = Application.fetch_env!(:conductor, :git_host)
       config = Application.get_env(:conductor, Gitea, [])
       Application.put_env(:conductor, :git_host, Gitea)
-      # The cassette holds the real Gitea's url, not the Gitea twin's (Conductor.GiteaTwin).
-      real_url = Application.fetch_env!(:conductor, Conductor.GiteaTwin)[:gitea_url]
+
+      # The cassette holds the real Gitea's url, not the Gitea twin's (Conductor.Adapters.GitHost.Gitea.Twin).
+      real_url =
+        Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea.Twin)[:gitea_url]
 
       Application.put_env(
         :conductor,

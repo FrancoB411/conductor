@@ -1,8 +1,8 @@
-defmodule Conductor.GiteaTwin.Router do
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   @moduledoc """
-  The HTTP side of the Gitea twin (`Conductor.GiteaTwin`). Bandit serves it on a local port. It finds the route of
+  The HTTP side of the Gitea twin (`Conductor.Adapters.GitHost.Gitea.Twin`). Bandit serves it on a local port. It finds the route of
   each call (`route/2`), takes a failure on demand when a test set one, and answers from the twin's state
-  (`Conductor.GiteaTwin.Answers`).
+  (`Conductor.Adapters.GitHost.Gitea.Twin.Answers`).
 
   It answers only the routes that the Gitea Adapter calls. A call to any other route fails loud: it answers 501 with a
   message that names the call, and the Gitea Adapter's error carries that message. A new Gitea call of the Adapter adds
@@ -13,14 +13,14 @@ defmodule Conductor.GiteaTwin.Router do
 
   import Plug.Conn
 
-  alias Conductor.GiteaTwin
-  alias Conductor.GiteaTwin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
 
   @parsers Plug.Parsers.init(parsers: [:json], pass: ["*/*"], json_decoder: Jason)
 
   @doc """
   The route of one call, with the params of its path: `{route, params}`, or nil for a call that the twin does not
-  know. `Conductor.GiteaTwin.Contract` reads each recorded call with it.
+  know. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` reads each recorded call with it.
   """
   @spec route(String.t(), String.t()) :: {atom(), map()} | nil
   def route(method, path), do: path |> String.split("/", trim: true) |> match(method)
@@ -63,7 +63,7 @@ defmodule Conductor.GiteaTwin.Router do
 
       {route, params} ->
         params = params |> Map.merge(conn.query_params) |> Map.merge(conn.body_params)
-        reply(conn, GiteaTwin.update(&answer(&1, route, params)))
+        reply(conn, Twin.update(&answer(&1, route, params)))
     end
   end
 

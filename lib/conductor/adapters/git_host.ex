@@ -7,7 +7,7 @@ defmodule Conductor.Adapters.GitHost do
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
   only the Cards of one Gitea project. The tests of card 4 name the in-memory test GitHost
-  (`test/support/fake_git_host.ex`).
+  (`test/support/adapters/git_host/fake.ex`).
   """
 
   @typedoc "A Card, named as `<repo>#<number>`."

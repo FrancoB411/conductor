@@ -8,27 +8,27 @@ defmodule Conductor.Runtime.NoMergeTest do
   # the shared sandbox.
   use ExUnit.Case, async: false
 
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Inputs.Sensors.Board
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     start_supervised!(Conductor.FakeEngineer)
     :ok
   end
 
   test "a green pull request of a Card in Review is not merged" do
     card = "conductor##{System.unique_integer([:positive])}"
-    FakeGitHost.add_card(card)
-    FakeGitHost.move(card, "Review")
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
+    Fake.add_card(card)
+    Fake.move(card, "Review")
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
 
     :ok = Board.read_all()
     Oban.drain_queue(queue: :default)
 
-    assert FakeGitHost.merges(card) == 0
-    assert FakeGitHost.column(card) == {:ok, "Review"}
+    assert Fake.merges(card) == 0
+    assert Fake.column(card) == {:ok, "Review"}
   end
 end

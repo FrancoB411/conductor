@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor63Test do
-  # dendral/conductor#63: the real Gitea Adapter drives a Card through the Gitea twin (test/support/gitea_twin.ex), a
+  # dendral/conductor#63: the real Gitea Adapter drives a Card through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), a
   # stateful copy of the Gitea routes that Bandit serves on a local port for the whole suite.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the walking skeleton names the Gitea module as the GitHost Adapter in the app's config, and the
@@ -7,21 +7,21 @@ defmodule Conductor.Features.Conductor63Test do
   use Cabbage.Feature, async: false, file: "conductor-63.feature"
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Contract
   alias Conductor.BoardActions
-  alias Conductor.GiteaTwin
-  alias Conductor.GiteaTwin.Contract
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    {:ok, %{repo: GiteaTwin.new_repo()}}
+    {:ok, %{repo: Twin.new_repo()}}
   end
 
   # Scenario: The twin keeps state between calls
 
   defgiven ~r/^a Gitea twin seeded with one Card in Draft\z/, _, %{repo: repo} do
-    card = GiteaTwin.add_card(repo)
+    card = Twin.add_card(repo)
     assert Gitea.column(card) == {:ok, "Draft"}
     {:ok, %{card: card}}
   end
@@ -37,13 +37,13 @@ defmodule Conductor.Features.Conductor63Test do
   # label from the twin, after the Adapter's own read of the Card.
   defthen ~r/^the Gitea Adapter reads the new label\z/, _, %{card: card, read: read} do
     assert read == {:ok, "Draft"}
-    assert GiteaTwin.labels(card) == ["Building"]
+    assert Twin.labels(card) == ["Building"]
   end
 
   # Scenario: A Card walks from Draft to Done with no real Gitea
 
   defgiven ~r/^a Gitea twin seeded with one Card and its pull request\z/, _, %{repo: repo} do
-    card = GiteaTwin.add_card(repo)
+    card = Twin.add_card(repo)
     {:ok, %{card: card}}
   end
 
@@ -52,13 +52,13 @@ defmodule Conductor.Features.Conductor63Test do
       start_supervised!(Conductor.FakeEngineer)
 
       # The Owner drags the Card into Build; Conductor starts its Engineer and adds the Building label.
-      GiteaTwin.move(card, "Build")
+      Twin.move(card, "Build")
       tick(card)
       assert StateKeeperReads.stage(card) == :build
 
       # The Engineer opens the pull request, and CI passes on it.
-      GiteaTwin.open_pull_request(card, "c0ffee1")
-      GiteaTwin.ci(card, "success")
+      Twin.open_pull_request(card, "c0ffee1")
+      Twin.ci(card, "success")
 
       # Conductor moves the Card into Review, merges the green pull request, and moves the Card into Done.
       tick(card)
@@ -71,9 +71,9 @@ defmodule Conductor.Features.Conductor63Test do
 
   defthen ~r/^the twin holds the Card in Done and its pull request merged\z/, _, %{card: card} do
     assert StateKeeperReads.stage(card) == :done
-    assert GiteaTwin.column(card) == "Done"
-    assert GiteaTwin.labels(card) == ["Building"]
-    assert %{state: "closed", merged: true} = GiteaTwin.pull_request(card)
+    assert Twin.column(card) == "Done"
+    assert Twin.labels(card) == ["Building"]
+    assert %{state: "closed", merged: true} = Twin.pull_request(card)
   end
 
   # Scenario: The twin answers the same as the real Gitea
@@ -96,7 +96,7 @@ defmodule Conductor.Features.Conductor63Test do
   # Scenario: Two tests do not share a twin
 
   defgiven ~r/^two scenario tests that run at the same time\z/, _, _ do
-    {:ok, %{tests: [GiteaTwin.new_repo(), GiteaTwin.new_repo()]}}
+    {:ok, %{tests: [Twin.new_repo(), Twin.new_repo()]}}
   end
 
   defwhen ~r/^each changes its own Card\z/, _, %{tests: repos} do
@@ -122,9 +122,9 @@ defmodule Conductor.Features.Conductor63Test do
 
   # One test: it makes its Card, moves it into its own column and opens its own pull request, then reads both back.
   defp change_own_card({repo, index}) do
-    card = GiteaTwin.add_card(repo)
+    card = Twin.add_card(repo)
     :ok = Gitea.move(card, Enum.at(["Build", "Review"], index))
-    GiteaTwin.open_pull_request(card, "head-#{repo}")
+    Twin.open_pull_request(card, "head-#{repo}")
     {:ok, pull} = Gitea.pull_request(card)
     %{card: card, column: Gitea.column(card), head: pull.head}
   end

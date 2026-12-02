@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor34Test do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Prompts
   alias Conductor.PromptSlots
   alias Conductor.PromptText
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor34Test do
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     {:ok, TestSetup.setup(tmp)}
   end
 

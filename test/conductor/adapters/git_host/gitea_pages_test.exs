@@ -1,10 +1,12 @@
 defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
   # dendral/conductor#17 and #20: the Gitea module reads a Gitea list page by page. The cassettes were recorded with a
-  # page size of 2. Contract level: CI replays each cassette with no network (Conductor.GiteaCassette).
-  # Not async: the test sets the page size in the app's config (Conductor.GiteaCassette.with_page_size/2).
+  # page size of 2. Contract level: CI replays each cassette with no network
+  # (Conductor.Adapters.GitHost.Gitea.Cassette). Not async: the test sets the page size in the app's config
+  # (Conductor.Adapters.GitHost.Gitea.Cassette.with_page_size/2).
   use ExUnit.Case, async: false
 
-  import Conductor.GiteaCassette, only: [with_gitea_stub: 2, with_page_size: 2, requests: 1]
+  import Conductor.Adapters.GitHost.Gitea.Cassette,
+    only: [with_gitea_stub: 2, with_page_size: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
 

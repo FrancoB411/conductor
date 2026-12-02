@@ -11,10 +11,10 @@ defmodule Conductor.Runtime.RedCITest do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Lifecycle
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Poller
@@ -22,7 +22,7 @@ defmodule Conductor.Runtime.RedCITest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
@@ -65,24 +65,24 @@ defmodule Conductor.Runtime.RedCITest do
       Poller.child_spec(run: &Board.read_all/0, every: every, mode: :manual, name: __MODULE__)
     )
 
-    FakeGitHost.add_card(card)
-    FakeGitHost.move(card, "Build")
+    Fake.add_card(card)
+    Fake.move(card, "Build")
     tick()
-    FakeGitHost.open_pull_request(card, "commit-1")
-    FakeGitHost.ci_failed(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_failed(card)
     tick()
     tick()
 
     assert FakeEngineer.prompts() == [{card, "commit-1"}]
 
-    FakeGitHost.push(card, "commit-2")
+    Fake.push(card, "commit-2")
     tick()
-    FakeGitHost.ci_passed(card)
+    Fake.ci_passed(card)
     tick()
 
     assert FakeEngineer.prompts() == [{card, "commit-1"}]
     assert FakeEngineer.fresh_starts() == []
-    assert FakeGitHost.column(card) == {:ok, "Review"}
+    assert Fake.column(card) == {:ok, "Review"}
   end
 
   # One tick of the Poller, then the Commands it picked (Oban runs no queue in the tests: config/test.exs).

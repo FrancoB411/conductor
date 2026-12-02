@@ -1,8 +1,8 @@
-defmodule Conductor.GiteaTwin.Route do
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Route do
   @moduledoc """
   The Req adapter of the Gitea Adapter in the tests (`req_options` in config/test.exs). It sends each request over
-  HTTP to the Gitea twin, at the Gitea Adapter's `url` (`Conductor.GiteaTwin`). A contract test that replays a
-  recorded real answer (`Conductor.GiteaCassette.with_gitea_stub/2`) runs in `cassette/1`: the requests
+  HTTP to the Gitea twin, at the Gitea Adapter's `url` (`Conductor.Adapters.GitHost.Gitea.Twin`). A contract test that replays a
+  recorded real answer (`Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea_stub/2`) runs in `cassette/1`: the requests
   of that process, and of the processes it starts, go to its `Req.Test` stub instead, at the real Gitea's url. So the contract tests stay
   `async: true`, and no other test needs any setup to reach the twin.
   """
@@ -31,7 +31,11 @@ defmodule Conductor.GiteaTwin.Route do
 
   # A cassette holds the real Gitea's url: the request goes to that url, on the test's Req.Test stub.
   defp to_cassette(request) do
-    gitea = URI.parse(Application.fetch_env!(:conductor, Conductor.GiteaTwin)[:gitea_url])
+    gitea =
+      URI.parse(
+        Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea.Twin)[:gitea_url]
+      )
+
     url = %{request.url | scheme: gitea.scheme, host: gitea.host, port: gitea.port}
     %{request | url: url, options: Map.put(request.options, :plug, {Req.Test, Gitea})}
   end

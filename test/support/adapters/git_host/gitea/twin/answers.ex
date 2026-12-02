@@ -1,8 +1,8 @@
-defmodule Conductor.GiteaTwin.Answers do
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @moduledoc """
-  The Gitea answers of the twin (`Conductor.GiteaTwin`), on its state: one map that the twin's Agent holds. Each
+  The Gitea answers of the twin (`Conductor.Adapters.GitHost.Gitea.Twin`), on its state: one map that the twin's Agent holds. Each
   `answer/3` gives `{{status, json}, new_state}` for one call, in the shape the recorded real answers of
-  `test/cassettes` show. `Conductor.GiteaTwin.Contract` checks the shape against those answers.
+  `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
   The state: the org and Board of the Gitea Adapter's config, the four columns, the next global issue id, each test
   repository with its Cards (issues), pull requests and CI results, and the failures on demand.
@@ -117,7 +117,7 @@ defmodule Conductor.GiteaTwin.Answers do
   end
 
   @doc """
-  The answer to one call: `route` and the `params` of its path (`Conductor.GiteaTwin.Router.route/2`), with its
+  The answer to one call: `route` and the `params` of its path (`Conductor.Adapters.GitHost.Gitea.Twin.Router.route/2`), with its
   query and JSON body merged into `params`. Gives `{{status, json}, new_state}`.
   """
   @spec answer(map(), atom(), map()) :: {{pos_integer(), term()}, map()}

@@ -15,13 +15,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   # call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.FakeGitHost],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Adapters.GitHost.Fake],
     exports: []
 
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
 
   @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_CLAUDE_SETTINGS)
 
@@ -54,7 +54,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     Enum.each(Enum.zip(@envs, values), fn {name, value} -> System.put_env(name, value) end)
 
     number = System.unique_integer([:positive])
-    FakeGitHost.add_card("conductor##{number}")
+    Fake.add_card("conductor##{number}")
 
     %{
       card: "conductor##{number}",

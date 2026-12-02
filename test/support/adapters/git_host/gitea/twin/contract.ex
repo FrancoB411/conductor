@@ -1,4 +1,4 @@
-defmodule Conductor.GiteaTwin.Contract do
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   @moduledoc """
   Keeps the Gitea twin the same as the real Gitea (the verified fake of docs/decisions/0022-gitea-twin.md). For each
   recorded real Gitea answer in `test/cassettes`, it sends the same call to a seeded twin, and compares the two answers:
@@ -6,10 +6,10 @@ defmodule Conductor.GiteaTwin.Contract do
   or an answer that differs, is a difference that names the cassette, so CI fails when the twin drifts from Gitea.
   """
 
-  alias Conductor.GiteaCassette
-  alias Conductor.GiteaTwin
-  alias Conductor.GiteaTwin.Answers
-  alias Conductor.GiteaTwin.Router
+  alias Conductor.Adapters.GitHost.Gitea.Cassette
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Router
 
   # The fields of each answer that the Gitea Adapter reads (lib/conductor/adapters/git_host/gitea.ex). In a list, the
   # fields of its first item. An error answer: its message.
@@ -30,7 +30,7 @@ defmodule Conductor.GiteaTwin.Contract do
     for path <- Enum.sort(Path.wildcard("test/cassettes/gitea_*.json")),
         name = Path.basename(path, ".json"),
         %{"request" => request, "response" => response} <-
-          GiteaCassette.read(name)["interactions"] do
+          Cassette.read(name)["interactions"] do
       uri = URI.parse(request["uri"])
 
       %{
@@ -92,11 +92,11 @@ defmodule Conductor.GiteaTwin.Contract do
 
   # A test repository with one Card on the Board and its open pull request, with green CI.
   defp seed do
-    repo = GiteaTwin.new_repo()
-    card = GiteaTwin.add_card(repo)
-    GiteaTwin.open_pull_request(card, "c0ffee1")
-    GiteaTwin.ci(card, "success")
-    %{repo: repo, card: card, issue: issue_id(card), pull: GiteaTwin.pull_request(card).number}
+    repo = Twin.new_repo()
+    card = Twin.add_card(repo)
+    Twin.open_pull_request(card, "c0ffee1")
+    Twin.ci(card, "success")
+    %{repo: repo, card: card, issue: issue_id(card), pull: Twin.pull_request(card).number}
   end
 
   defp send_call(:projects, recorded, _seed), do: get(org_path("/projects"), recorded.query)
@@ -118,7 +118,7 @@ defmodule Conductor.GiteaTwin.Contract do
     do: get(repo_path("nosuchrepo", "/pulls"), recorded.query)
 
   defp send_call(:pulls, recorded, seed) do
-    if recorded.query["state"] == "closed", do: GiteaTwin.owner_merges(seed.card)
+    if recorded.query["state"] == "closed", do: Twin.owner_merges(seed.card)
     get(repo_path(seed.repo, "/pulls"), recorded.query)
   end
 
@@ -135,9 +135,9 @@ defmodule Conductor.GiteaTwin.Contract do
   defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
 
   defp get(path, query),
-    do: answer(Req.get!(GiteaTwin.url() <> path, params: query, retry: false))
+    do: answer(Req.get!(Twin.url() <> path, params: query, retry: false))
 
-  defp post(path, json), do: answer(Req.post!(GiteaTwin.url() <> path, json: json, retry: false))
+  defp post(path, json), do: answer(Req.post!(Twin.url() <> path, json: json, retry: false))
 
   defp answer(%Req.Response{status: status, body: body}), do: {status, body}
 
@@ -147,6 +147,6 @@ defmodule Conductor.GiteaTwin.Contract do
   defp org, do: Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea)[:org]
 
   defp issue_id(card) do
-    GiteaTwin.update(&{Answers.issue(&1, card).id, &1})
+    Twin.update(&{Answers.issue(&1, card).id, &1})
   end
 end

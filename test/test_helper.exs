@@ -5,8 +5,8 @@ ExUnit.start(capture_log: true)
 # Example: Mimic.copy(Req)
 Mimic.copy(Req)
 
-# The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/gitea_twin.ex, conductor#63).
-:ok = Conductor.GiteaTwin.start()
+# The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/adapters/git_host/gitea/twin.ex, conductor#63).
+:ok = Conductor.Adapters.GitHost.Gitea.Twin.start()
 
 Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)
 
