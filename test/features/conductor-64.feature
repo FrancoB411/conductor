@@ -10,7 +10,7 @@ Feature: CI proves the CommandPicker's laws
     Then no picked Command is merge_pull_request
 
   @laws
-  Scenario: At most three Commands, and no two of the same kind
+  Scenario: At most three Commands, no two of the same kind
     Given any CardChanged Event
     When the CommandPicker picks
     Then it picks at most three Commands, and no two of the same kind
