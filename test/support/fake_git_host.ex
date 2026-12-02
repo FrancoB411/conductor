@@ -53,6 +53,10 @@ defmodule Conductor.FakeGitHost do
   @spec ci_passed(String.t()) :: :ok
   def ci_passed(card), do: change(card, &put_in(&1, [:pull_request, :ci], "success"))
 
+  @doc "The combined CI state of the newest commit of the Card's pull request becomes `ci`, such as nil or `\"pending\"`."
+  @spec set_ci(String.t(), String.t() | nil) :: :ok
+  def set_ci(card, ci), do: change(card, &put_in(&1, [:pull_request, :ci], ci))
+
   @doc "CI fails on the newest commit of the Card's pull request."
   @spec ci_failed(String.t()) :: :ok
   def ci_failed(card), do: change(card, &put_in(&1, [:pull_request, :ci], "failure"))

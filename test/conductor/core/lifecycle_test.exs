@@ -18,15 +18,18 @@ defmodule Conductor.Core.LifecycleTest do
     assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage ==
              :build
 
-    # An open pull request whose CI has not passed keeps the Card in Build (conductor#20).
+    # An open pull request whose CI runs keeps the Card in Build, with no fix: the walk stops at CIEnded (conductor#66).
     assert Lifecycle.walk("c#1", %{column: "Build", pull_request: @open}) == %{
              stage: :build,
              fix: nil,
              fingerprint: nil
            }
 
-    assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %{@open | ci: "failure"}}).stage ==
-             :build
+    # A red CI stops the walk at CIGreen, whose fix tells the Engineer about the newest commit (conductor#66).
+    for red <- ["failure", "error"] do
+      assert Lifecycle.walk("c#1", %{column: "Build", pull_request: %{@open | ci: red}}) ==
+               %{stage: :build, fix: :tell_engineer, fingerprint: "abc"}
+    end
 
     green = %{@open | ci: "success"}
 
