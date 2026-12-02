@@ -67,6 +67,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
+        # shortcut: no caller until conductor#79, which reads it and removes it with the old form of the move Command.
+        {Conductor.Runtime.StateKeeper, :old_form_moves, 0},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
         # The supervisor of the app calls it, through child_spec/1.

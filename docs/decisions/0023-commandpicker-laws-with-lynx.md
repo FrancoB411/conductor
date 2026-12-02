@@ -43,7 +43,7 @@ Commands. The Owner changed the law ("already doing its job! Excellent.").
 7. **The move Card Command carries its column (expand).** No module reads the column out of the fingerprint.
    ObanUniqueJob still runs a move kept in the old form, with the column only in the fingerprint, in a clause tagged
    `shortcut: old-form move Card Commands, removed by conductor#79`. The StateKeeper counts the old-form moves that
-   ObanUniqueJob has not run yet, and the home page shows that count. When it is 0, conductor#79 removes the clause and
+   ObanUniqueJob has not run yet in `old_form_moves/0`, which conductor#79 reads. When it is 0, conductor#79 removes the clause and
    the count (contract).
 
 ## Consequences
