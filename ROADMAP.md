@@ -33,8 +33,12 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
+- **The Fingerprinter:** each Check runs again when any Fact it reads changes; it replaces the merge fingerprint of the newest commit
+  (ADR 0003, shortcut) ([conductor#71](http://127.0.0.1:3000/dendral/conductor/issues/71), open). Before the check lists, so no saved result stands on inputs it did not see.
 - **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
   then real checks, one at a time.
+- **The risk Check:** a risk Check scores each Card when it moves into Build, and its Score picks the check list; the Ready Cards are ranked by payback
+  ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70), open).
 
 ## Not placed yet
 
@@ -42,7 +46,6 @@ The guides and the decision log name these later Cards. Each gets a place on the
 
 - The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
-- The Fingerprinter Card: replaces the merge fingerprint of the newest commit (ADR 0003, shortcut).
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
