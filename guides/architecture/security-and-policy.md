@@ -32,6 +32,7 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
 5. **The Authorizer checks the grant.** When a Command of the TechLead needs a grant, the Authorizer sends a Query to the StateKeeper for a grant of the Owner for that Command and that Card.
+6. **The Authorizer checks each command of a session.** The same policy says which commands the TechLead and an Engineer may run, and names the tool that replaces each refused command. The Owner lifts one refusal with a grant. [The Tool Policy](tool-policy.md) explains the rules, the hook and the override.
 
 ---
 
