@@ -4,9 +4,9 @@ defmodule Conductor.Features.Conductor15Test do
   # Not async: the StateKeeper and the test GitHost are named processes, and ObanUniqueJob writes to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-15.feature"
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Authorizer
   alias Conductor.BoardActions
-  alias Conductor.FakeGitHost
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor15Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
 
     # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Engineer.
     start_supervised!(Conductor.FakeEngineer)
@@ -27,7 +27,7 @@ defmodule Conductor.Features.Conductor15Test do
 
     # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
     card = "conductor##{System.unique_integer([:positive])}"
-    FakeGitHost.add_card(card)
+    Fake.add_card(card)
     {:ok, %{card: card}}
   end
 
@@ -40,7 +40,7 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defwhen ~r/^the Owner moves the Card into the Build column\z/, _, %{card: card} do
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     read(card)
     :ok
   end
@@ -58,8 +58,8 @@ defmodule Conductor.Features.Conductor15Test do
 
   defwhen ~r/^the Engineer opens a pull request for the Card\z/, _, %{card: card} do
     # A Card goes to Review only when CI passed on its pull request (conductor#20).
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
     read(card)
     :ok
   end
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defwhen ~r/^CI passes on its pull request\z/, _, %{card: card} do
-    FakeGitHost.ci_passed(card)
+    Fake.ci_passed(card)
     read(card)
     run_commands()
     read(card)
@@ -86,7 +86,7 @@ defmodule Conductor.Features.Conductor15Test do
   defthen ~r/^Conductor merges the pull request, and Conductor shows the Card in Done\z/, _, %{
     card: card
   } do
-    assert FakeGitHost.merges(card) == 1
+    assert Fake.merges(card) == 1
     assert StateKeeperReads.stage(card) == :done
   end
 
@@ -107,7 +107,7 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defthen ~r/^Conductor merges the pull request one time\z/, _, %{card: card} do
-    assert FakeGitHost.merges(card) == 1
+    assert Fake.merges(card) == 1
   end
 
   # Scenario: Only Conductor and the Owner merge
@@ -141,15 +141,15 @@ defmodule Conductor.Features.Conductor15Test do
   end
 
   defp in_build(card) do
-    FakeGitHost.move(card, "Build")
+    Fake.move(card, "Build")
     read(card)
     assert StateKeeperReads.stage(card) == :build
   end
 
   defp in_review(card) do
     in_build(card)
-    FakeGitHost.open_pull_request(card, "c0ffee1")
-    FakeGitHost.ci_passed(card)
+    Fake.open_pull_request(card, "c0ffee1")
+    Fake.ci_passed(card)
     read(card)
     assert StateKeeperReads.stage(card) == :review
   end

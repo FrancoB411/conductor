@@ -1,0 +1,99 @@
+defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
+  @moduledoc """
+  The HTTP side of the Gitea twin (`Conductor.Adapters.GitHost.Gitea.Twin`). Bandit serves it on a local port. It finds the route of
+  each call (`route/2`), takes a failure on demand when a test set one, and answers from the twin's state
+  (`Conductor.Adapters.GitHost.Gitea.Twin.Answers`).
+
+  It answers only the routes that the Gitea Adapter calls. A call to any other route fails loud: it answers 501 with a
+  message that names the call, and the Gitea Adapter's error carries that message. A new Gitea call of the Adapter adds
+  its route here in the same pull request.
+  """
+
+  @behaviour Plug
+
+  import Plug.Conn
+
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Answers
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
+
+  @parsers Plug.Parsers.init(parsers: [:json], pass: ["*/*"], json_decoder: Jason)
+
+  @doc """
+  The route of one call, with the params of its path: `{route, params}`, or nil for a call that the twin does not
+  know. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` reads each recorded call with it.
+  """
+  @spec route(String.t(), String.t()) :: {atom(), map()} | nil
+  def route(method, path), do: path |> String.split("/", trim: true) |> match(method)
+
+  defp match(["api", "v1", "orgs", org, "projects"], "GET"), do: {:projects, %{"org" => org}}
+
+  defp match(["api", "v1", "orgs", org, "projects", project, "columns"], "GET"),
+    do: {:columns, %{"org" => org, "project" => project}}
+
+  defp match(["api", "v1", "orgs", org, "projects", project, "columns", column, "issues"], "GET"),
+    do: {:column_issues, %{"org" => org, "project" => project, "column" => column}}
+
+  defp match(["api", "v1", "orgs", org, "projects", project, "issues", issue, "move"], "POST"),
+    do: {:move, %{"org" => org, "project" => project, "issue" => issue}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
+    do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls"], "GET"),
+    do: {:pulls, %{"org" => org, "repo" => repo}}
+
+  defp match(["api", "v1", "repos", org, repo, "commits", sha, "status"], "GET"),
+    do: {:status, %{"org" => org, "repo" => repo, "sha" => sha}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls", number, "merge"], "POST"),
+    do: {:merge, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(_segments, _method), do: nil
+
+  @impl Plug
+  def init(options), do: options
+
+  @impl Plug
+  def call(conn, _options) do
+    conn = conn |> fetch_query_params() |> Plug.Parsers.call(@parsers)
+
+    case route(conn.method, conn.request_path) do
+      nil ->
+        reply(conn, {501, %{"message" => "the Gitea twin has no route for #{describe(conn)}"}})
+
+      {route, params} ->
+        params = params |> Map.merge(conn.query_params) |> Map.merge(conn.body_params)
+        reply(conn, Twin.update(Route.org_of(conn), &answer(&1, route, params)))
+    end
+  end
+
+  # A failure on demand for this call wins over the twin's answer, once.
+  defp answer(state, route, params) do
+    case Answers.pop_fault(state, Answers.repo_of(state, route, params), route) do
+      {nil, state} -> Answers.answer(state, route, params)
+      {kind, state} -> {{:fault, kind}, state}
+    end
+  end
+
+  defp reply(conn, {:fault, :timeout}) do
+    # The Gitea Adapter stops waiting first (receive_timeout in config/test.exs); the twin answers after that.
+    options = Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea)[:req_options]
+    Process.sleep(options[:receive_timeout] + 500)
+    reply(conn, {:fault, 500})
+  end
+
+  defp reply(conn, {:fault, status}),
+    do:
+      reply(conn, {status, %{"message" => "the Gitea twin failed on demand: #{describe(conn)}"}})
+
+  defp reply(conn, {status, ""}), do: send_resp(conn, status, "")
+
+  defp reply(conn, {status, json}) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> send_resp(status, Jason.encode!(json))
+  end
+
+  defp describe(conn), do: "#{conn.method} #{conn.request_path}"
+end

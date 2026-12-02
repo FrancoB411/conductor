@@ -3,10 +3,10 @@ defmodule Conductor.Features.Conductor17Test do
   # Each step replays answers recorded once from the real Gitea (test/cassettes/gitea_*.json), with no network.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper is a named process, and each step names the Gitea module as the GitHost in the app's
-  # config (Conductor.GiteaCassette.with_gitea/2).
+  # config (Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea/2).
   use Cabbage.Feature, async: false, file: "conductor-17.feature"
 
-  import Conductor.GiteaCassette, only: [with_gitea: 2, requests: 1]
+  import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2, requests: 1]
 
   alias Conductor.BoardActions
   alias Conductor.Commands.MergePullRequest

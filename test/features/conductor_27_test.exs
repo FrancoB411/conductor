@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor27Test do
   # dendral/conductor#27 and dendral/conductor#42: a new Engineer starts its work with no Claude Code dialog on its
   # screen, because Conductor trusts the Engineer's own clone. Each step runs the board reconcile on the test GitHost
-  # (test/support/fake_git_host.ex) with the real Claude Code Engineer and its stand-ins
+  # (test/support/adapters/git_host/fake.ex) with the real Claude Code Engineer and its stand-ins
   # (test/support/claude_code_test_setup.ex). The stand-in claude looks for trust up to the git root of its folder, as
   # Claude Code 2.1.302 does.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -13,13 +13,13 @@ defmodule Conductor.Features.Conductor27Test do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
-  alias Conductor.FakeGitHost
+  alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeGitHost)
+    start_supervised!(Fake)
     {:ok, TestSetup.setup(tmp)}
   end
 
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor27Test do
 
   defwhen ~r/^the Owner drags a second Card into Build\z/, _, _ctx do
     second = "conductor##{System.unique_integer([:positive])}"
-    FakeGitHost.add_card(second)
+    Fake.add_card(second)
     drag_into_build(second)
     {:ok, %{second: second}}
   end

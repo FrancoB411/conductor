@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor66Test do
   # dendral/conductor#66: when CI ends red on a Card's pull request, Conductor tells the Card's Engineer once, by a
   # prompt that names the red commit. While CI runs, Conductor waits. A second red commit gets the Fresh Start.
-  # Each step runs the board reconcile on the test GitHost (test/support/fake_git_host.ex) and the test Engineer
+  # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
   # (test/support/fake_engineer.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
   # unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -11,9 +11,9 @@ defmodule Conductor.Features.Conductor66Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
-  alias Conductor.FakeGitHost
   alias Conductor.StateKeeperReads
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor66Test do
            _,
            %{card: card} do
     drag_into_build(card)
-    FakeGitHost.open_pull_request(card, "commit-1")
+    Fake.open_pull_request(card, "commit-1")
     {:ok, %{ci_states: [nil, "pending"]}}
   end
 
@@ -39,7 +39,7 @@ defmodule Conductor.Features.Conductor66Test do
   defwhen ~r/^the StateKeeper walks the Card\z/, _, %{card: card} = context do
     walks =
       for ci <- Map.get(context, :ci_states, [:as_is]) do
-        if ci != :as_is, do: FakeGitHost.set_ci(card, ci)
+        if ci != :as_is, do: Fake.set_ci(card, ci)
         reconcile()
         StateKeeperReads.walk(card)
       end
@@ -60,8 +60,8 @@ defmodule Conductor.Features.Conductor66Test do
 
   defgiven ~r/^a Card in Build with one red commit, its head\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeGitHost.open_pull_request(card, "commit-1")
-    FakeGitHost.ci_failed(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_failed(card)
     :ok
   end
 
@@ -82,12 +82,12 @@ defmodule Conductor.Features.Conductor66Test do
 
   defgiven ~r/^a Card in Build with two red commits\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeGitHost.open_pull_request(card, "commit-1")
-    FakeGitHost.ci_failed(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_failed(card)
     reconcile()
-    FakeGitHost.push(card, "commit-2")
+    Fake.push(card, "commit-2")
     reconcile()
-    FakeGitHost.ci_failed(card)
+    Fake.ci_failed(card)
     :ok
   end
 
@@ -107,15 +107,15 @@ defmodule Conductor.Features.Conductor66Test do
 
   defgiven ~r/^a Card that Conductor told about a red commit\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeGitHost.open_pull_request(card, "commit-1")
-    FakeGitHost.ci_failed(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_failed(card)
     reconcile()
     assert FakeEngineer.prompts() == [{card, "commit-1"}]
     :ok
   end
 
   defwhen ~r/^the Engineer pushes a new commit and its CI starts\z/, _, %{card: card} do
-    FakeGitHost.push(card, "commit-2")
+    Fake.push(card, "commit-2")
     reconcile()
   end
 
