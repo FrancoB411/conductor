@@ -9,5 +9,5 @@ defmodule Conductor.Commands do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Authorizer, Conductor.Scope],
-    exports: [FreshStart, MergePullRequest, MoveCard, StartEngineer]
+    exports: [FreshStart, MergePullRequest, MoveCard, StartEngineer, TellEngineer]
 end

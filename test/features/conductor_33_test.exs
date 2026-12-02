@@ -34,8 +34,9 @@ defmodule Conductor.Features.Conductor33Test do
     reconcile()
   end
 
-  defthen ~r/^Conductor sends nothing to the Engineer\z/, _, %{tmux_log: log} do
-    assert keys(log) == []
+  # Since conductor#66 the Engineer gets the prompt of a red CI here, but no Escape and no /clear.
+  defthen ~r/^Conductor does not clear the Engineer's session\z/, _, %{tmux_log: log} do
+    refute Enum.any?(keys(log), &(&1 =~ ~r/ (Escape|-l \/clear)\z/))
     :ok
   end
 
@@ -55,7 +56,8 @@ defmodule Conductor.Features.Conductor33Test do
   defthen ~r/^Conductor clears the Engineer's session and gives it its first prompt again\z/,
           _,
           %{card: card, tmux_log: log} do
-    assert [stop, clear, enter, prompt, enter_again] = keys(log)
+    # The keys before the Fresh Start are the prompt of the first red CI (conductor#66).
+    assert [stop, clear, enter, prompt, enter_again] = Enum.take(keys(log), -5)
     session = session(card)
     # Escape stops the Engineer's turn, so /clear reaches an empty input line.
     assert stop == "send-keys -t =#{session}: Escape"

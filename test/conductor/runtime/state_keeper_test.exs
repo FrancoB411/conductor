@@ -53,9 +53,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
       :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
       StateKeeperReads.subscribe_to_events()
 
-      # A new commit while CI runs changes no walk and no failed commit: no Event.
+      # A new commit while CI runs changes the walk: it stops at CIEnded, with no fix (conductor#66).
       :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "pending"})
-      refute_received {:event, %{card: ^card}}
+      assert_received {:event, %{card: ^card, fix: nil, failed_commits: ["a"]}}
 
       for _tick <- 1..3,
           do:

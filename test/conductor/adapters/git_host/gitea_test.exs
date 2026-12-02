@@ -7,6 +7,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   import Conductor.GiteaCassette, only: [with_gitea_stub: 2, requests: 1, read: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
 
   test "reads the column of a Card from the columns of the Conductor project" do
     with_gitea_stub("gitea_column_build", fn ->
@@ -30,6 +31,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   ci: "success",
                   merged: true
                 }}
+    end)
+  end
+
+  # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
+  test "reads a pending CI on the newest commit, and CIEnded fails on it, so Conductor waits" do
+    with_gitea_stub("gitea_pull_request_pending", fn ->
+      assert {:ok, %{ci: "pending"} = pull_request} = Gitea.pull_request("conductor#66")
+      assert CIEnded.check(%{pull_request: pull_request}) == :fail
     end)
   end
 

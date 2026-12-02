@@ -4,8 +4,9 @@ defmodule Conductor.Core.CommandPicker do
   the Commands are its only output; the EventBus hands them to ObanUniqueJob, which drops a repeat.
 
   One Event gives up to three Commands:
-  - the fix Command that the Event names, when it has a fingerprint (`:start_engineer`, and `:merge_pull_request` only
-    when the caller passes `merge?: true`);
+  - the fix Command that the Event names, when it has a fingerprint (`:start_engineer`; `:tell_engineer` only when CI
+    failed on fewer than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one
+    Event; and `:merge_pull_request` only when the caller passes `merge?: true`);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
@@ -41,6 +42,14 @@ defmodule Conductor.Core.CommandPicker do
        when is_binary(fingerprint) and
               (fix == :start_engineer or (fix == :merge_pull_request and merge?)),
        do: [%{command: fix, card: event.card, fingerprint: fingerprint}]
+
+  # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
+  defp fix(
+         %CardChanged{fix: :tell_engineer, fingerprint: commit, failed_commits: failed} = event,
+         _merge?
+       )
+       when is_binary(commit) and length(failed) < 2,
+       do: [%{command: :tell_engineer, card: event.card, fingerprint: commit}]
 
   defp fix(%CardChanged{}, _merge?), do: []
 
