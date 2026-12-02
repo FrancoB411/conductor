@@ -39,13 +39,12 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
 - **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
   then real checks, one at a time.
-- **The risk Check:** a risk Check scores each Card when it moves into Build, and its Score picks the check list; the Ready Cards are ranked by payback
-  ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70), open).
 
 ## Not placed yet
 
 The guides and the decision log name these later Cards. Each gets a place on the path when its Card is filed.
 
+- The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
