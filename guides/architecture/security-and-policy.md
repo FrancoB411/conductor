@@ -42,7 +42,7 @@ Conductor keeps each Engineer apart from the others:
 
 - **One Linux user for each Card.** Conductor creates a Linux user for each Card (`card-<repo>-<n>`). The Engineer runs its AI Coding Tool and its shell commands as that user.
 - **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor first pushes the Engineer's unpushed work, and then deletes the Linux user of the Card ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
-- **A secret in memory signs every token.** Conductor makes a new secret at each start. No file holds it, so a restart ends every token. Each kind of token has its own salt.
+- **A secret in memory signs every token.** No file holds it. A start by hand makes a new secret and ends every token. A Deploy hands the secret to the new copy. Each kind of token has its own salt.
 - **The API refuses a browser.** So a web page cannot act as the Owner.
 - **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review ([decision 0029](../../docs/decisions/0029-api-and-authenticator.md)).
 - **The Linux user and the token must agree.** A Card's Linux user sends the token of its own Card.

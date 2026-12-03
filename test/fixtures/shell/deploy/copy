@@ -1,7 +1,8 @@
 #!/bin/sh
 # A stand-in for the server of a copy in the tests of conductor#40 (config/test.exs): a standby that a Deploy starts in
 # the folder of its copy, <home>/<copy>. It writes its pid to <home>/<copy>.pid, so a test can stop it, and its
-# DATABASE_PATH to <home>/<copy>.database, so a test sees the database it got. Then it writes
+# DATABASE_PATH to <home>/<copy>.database, so a test sees the database it got, and the token secret it got to
+# <home>/<copy>.secret, so a test checks the hand-over of the secret (conductor#97). Then it writes
 # the result of its smoke test, as Conductor.Runtime.Deploy.Tester does: an error, and it exits, when the commit holds
 # the file SMOKE_FAILS. Else it waits for the lock file, takes it, writes its copy and commit into it, as
 # Conductor.Runtime.Deploy.Lock does, and holds it.
@@ -9,6 +10,7 @@ home=$(dirname "$PWD")
 smoke=$home/smoke-$CONDUCTOR_COPY
 echo $$ > "$home/$CONDUCTOR_COPY.pid"
 echo "$DATABASE_PATH" > "$home/$CONDUCTOR_COPY.database"
+printf '%s' "$CONDUCTOR_TOKEN_SECRET" > "$home/$CONDUCTOR_COPY.secret"
 if [ -e SMOKE_FAILS ]; then
   printf '%s\nerror: its web page: the page answered HTTP 500\n' "$CONDUCTOR_STANDBY" > "$smoke.new"
   mv "$smoke.new" "$smoke"

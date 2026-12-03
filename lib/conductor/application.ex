@@ -22,9 +22,10 @@ defmodule Conductor.Application do
 
   @impl true
   def start(_type, _args) do
-    # The secret of the tokens lives only in memory, so each start of Conductor ends every token, and Conductor writes
-    # a new TechLead token for the TechLead's session (conductor#97).
-    :ok = Conductor.Tokens.new_secret()
+    # The secret of the tokens lives only in memory. A start by hand makes a new one, which ends every token; a standby
+    # takes the secret of the copy that started it. Conductor writes a TechLead token for the TechLead's session
+    # (conductor#97).
+    :ok = Conductor.Tokens.start_secret()
     :ok = Conductor.Tokens.write_tech_lead()
 
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work

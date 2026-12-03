@@ -36,8 +36,9 @@ apart.
    - a request with an `Origin` or `Sec-Fetch-Site` header;
    - a body that is not `application/json`;
    - a Role's request to a host other than `localhost`, `127.0.0.1` or `::1`.
-5. **A secret in memory signs each token.** Conductor makes a new secret at each start. No file holds it.
-   - A restart ends every token.
+5. **A secret in memory signs each token.** No file holds it.
+   - A start by hand (`make start`) makes a new secret, which ends every token.
+   - A Deploy keeps the secret. The copy that works hands it to the standby in the standby's environment.
    - An Engineer token holds while its Card is in Build or Review.
    - The TechLead token holds while Conductor runs.
    - The ClaudeCode Adapter writes the Engineer token to `<folder>/.tokens/<repo>-<n>` at each Engineer start.

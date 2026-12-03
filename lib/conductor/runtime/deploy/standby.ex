@@ -10,7 +10,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
     finds its tables before its smoke test. Each step's output goes to the build log of the copy, which the Deploy
     writes new. Then it runs the `server` command of the config in the free copy, in a session of its own, with
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment; the
-    standby keeps DATABASE_PATH, so both copies use one database.
+    standby keeps DATABASE_PATH, so both copies use one database. The server alone also gets the secret of the tokens
+    (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works after it.
   - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
   """
@@ -20,6 +21,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
   alias Conductor.Runtime.Deploy.Decision
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.Poller
+  alias Conductor.Tokens
 
   @doc "Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}` or `{:error, why}`."
   @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t()}
@@ -33,15 +35,16 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
     # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
     # Deploy writes it new; upgrade: conductor#110 rotates the log of a copy at a fixed size.
+    # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
     with :ok <- build(copy, commit, env, log),
-         do: Shell.start(Copy.config(:server), Copy.dir(copy), env, log)
+         do: Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)
   end
 
   defp env(copy, commit) do
     [
       {"CONDUCTOR_COPY", copy},
       {"CONDUCTOR_STANDBY", commit},
-      {"PORT", Integer.to_string(Copy.port(copy))},
+      {"PORT", "#{Copy.port(copy)}"},
       {"MIX_ENV", "dev"}
     ]
   end

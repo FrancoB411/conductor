@@ -3,9 +3,10 @@ defmodule Conductor.Tokens do
   Signs and checks the Engineer token and the TechLead token (guides/architecture/security-and-policy.md, section 3;
   docs/decisions/0029-api-and-authenticator.md).
 
-  Conductor signs each token with `Phoenix.Token`, with a secret that the application makes at each start of Conductor
-  (`new_secret/0`) and keeps only in memory. No file holds it, so a token signed before a restart of Conductor fails
-  after it. The two kinds have their own salt, so a token checks only as its own kind. An Engineer token names one
+  Conductor signs each token with `Phoenix.Token`, with a secret that it keeps only in memory (`start_secret/0`). No
+  file holds it. A start by hand makes a new secret, so a token signed before it fails after it. A Deploy keeps the
+  secret: the copy that works hands its secret to the standby in the standby's environment (`hand_over_env/0`), so a
+  token signed before a Deploy works after it. The two kinds have their own salt, so a token checks only as its own kind. An Engineer token names one
   Card. No token ends on a clock: the Authenticator refuses an Engineer token when its Card is not in Build or Review.
 
   Conductor writes each token to a file of its token folder (config `folder`), mode 600 in a folder of mode 700:
@@ -29,12 +30,36 @@ defmodule Conductor.Tokens do
   @tech_lead "conductor tech lead token"
   @tech_lead_account "dendral-tech-lead"
 
+  @handed "CONDUCTOR_TOKEN_SECRET"
+
   @doc """
-  Makes a new random secret for the tokens, in memory only. The application calls it once at each start, before any
-  process signs or checks a token; each token of the secret before it fails from then on.
+  Sets the secret of the tokens, in memory only. The application calls it once at each start, before any process signs
+  or checks a token. A standby takes the secret that the copy before it handed over in `CONDUCTOR_TOKEN_SECRET`, and
+  deletes that variable, so no process that it starts gets it. Any other start makes a new random secret.
   """
-  @spec new_secret() :: :ok
-  def new_secret, do: :persistent_term.put(__MODULE__, :crypto.strong_rand_bytes(64))
+  @spec start_secret() :: :ok
+  def start_secret do
+    secret = handed() || :crypto.strong_rand_bytes(64)
+    System.delete_env(@handed)
+    :persistent_term.put(__MODULE__, secret)
+  end
+
+  # The secret that the copy before handed over, or nil when there is none or it is not a secret of 64 bytes.
+  defp handed do
+    with text when is_binary(text) <- System.get_env(@handed),
+         {:ok, <<_bytes::binary-size(64)>> = secret} <- Base.decode64(text) do
+      secret
+    else
+      _none -> nil
+    end
+  end
+
+  @doc """
+  The environment that hands this copy's secret to the standby of a Deploy. Only the start of the standby's server
+  gets it.
+  """
+  @spec hand_over_env() :: [{String.t(), String.t()}]
+  def hand_over_env, do: [{@handed, Base.encode64(secret())}]
 
   @doc "Writes a new Engineer token of `card` (`<repo>#<n>`) to the file `<repo>-<n>` of the token folder."
   @spec write_engineer(String.t()) :: :ok | {:error, File.posix()}
