@@ -4,11 +4,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `answer/3` gives `{{status, json}, new_state}` for one call, in the shape the recorded real answers of
   `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
-  The state of one test org: the org and Board names of the Gitea Adapter's config, the next issue id, each
-  repository with its Cards (issues), pull requests and CI results, and the failures on demand.
+  The state of one test org: the org and Board names of the Gitea Adapter's config, the ids and titles of the Board's
+  columns, the next issue id, each repository with its Cards (issues, each with its text, labels and comments), pull
+  requests (each with the files it changes) and CI results, and the failures on demand. A Card in no column of the
+  Board has the column nil.
   """
 
-  # The ids of the real Board (test/cassettes), so a twin answer reads like a real one.
+  # The ids of the real Board (test/cassettes), so a twin answer reads like a real one. A test org can renumber them.
   @project_id 5
   @columns [{21, "Draft"}, {22, "Build"}, {23, "Review"}, {24, "Done"}]
   @not_found {404, %{"message" => "not found"}}
@@ -19,6 +21,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: %{
       org: Keyword.fetch!(config, :org),
       project: Keyword.fetch!(config, :project),
+      columns: @columns,
       next_id: 1000,
       repos: %{},
       faults: %{}
@@ -34,7 +37,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       )
 
     number = state.repos[repo].next + 1
-    issue = %{id: state.next_id, number: number, column: "Draft", labels: []}
+
+    issue = %{
+      id: state.next_id,
+      number: number,
+      column: "Draft",
+      labels: [],
+      body: "",
+      comments: [],
+      edits: 0
+    }
 
     state =
       state
@@ -45,19 +57,50 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {"#{repo}##{number}", state}
   end
 
-  @doc "The state with the Card in the column titled `column`."
-  @spec put_column(map(), String.t(), String.t()) :: map()
+  @doc "The state with the Board's columns renumbered: the same titles, with the ids `first`, `first + 1` and on."
+  @spec renumber_columns(map(), pos_integer()) :: map()
+  def renumber_columns(state, first),
+    do: %{
+      state
+      | columns: Enum.with_index(@columns, fn {_id, title}, i -> {first + i, title} end)
+    }
+
+  @doc "The state with the Card in the column titled `column`, or in no column of the Board for nil."
+  @spec put_column(map(), String.t(), String.t() | nil) :: map()
   def put_column(state, card, column) do
     {repo, number} = parse(card)
     put_in(state, [:repos, repo, :issues, number, :column], column)
   end
 
-  @doc "The state with a new open pull request whose body closes the Card, at `head`. It has the next number."
-  @spec open_pull(map(), String.t(), String.t()) :: map()
-  def open_pull(state, card, head) do
+  @doc "The state with the Card's text `body`."
+  @spec put_body(map(), String.t(), String.t()) :: map()
+  def put_body(state, card, body) do
+    {repo, number} = parse(card)
+
+    state
+    |> put_in([:repos, repo, :issues, number, :body], body)
+    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
+  end
+
+  @doc "The state with the label `name` on the Card."
+  @spec put_label(map(), String.t(), String.t()) :: map()
+  def put_label(state, card, name) do
+    {repo, number} = parse(card)
+
+    state
+    |> update_in([:repos, repo, :issues, number, :labels], &Enum.uniq(&1 ++ [name]))
+    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
+  end
+
+  @doc """
+  The state with a new open pull request whose body closes the Card, at `head`, that changes `files`. It has the next
+  number.
+  """
+  @spec open_pull(map(), String.t(), String.t(), [String.t()]) :: map()
+  def open_pull(state, card, head, files \\ []) do
     {repo, _number} = parse(card)
     number = state.repos[repo].next + 1
-    pull = %{number: number, card: card, head: head, state: "open", merged: false}
+    pull = %{number: number, card: card, head: head, state: "open", merged: false, files: files}
 
     state
     |> put_in([:repos, repo, :next], number)
@@ -85,6 +128,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:faults, {repo, route}], kind)
   end
 
+  @doc "The state with one failure on demand for the next call of `route` about the whole Board, such as `:column_issues`."
+  @spec put_board_fault(map(), atom(), term()) :: map()
+  def put_board_fault(state, route, kind), do: put_in(state, [:faults, {nil, route}], kind)
+
   @doc "The failure on demand for this call of `route` in `repo`, removed from the state: `{kind | nil, new_state}`."
   @spec pop_fault(map(), String.t() | nil, atom()) :: {term(), map()}
   def pop_fault(state, repo, route) do
@@ -94,7 +141,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc "The repository that a call of `route` with `params` is about, or nil for a call about the whole Board."
   @spec repo_of(map(), atom(), map()) :: String.t() | nil
-  def repo_of(state, :move, %{"issue" => id}),
+  def repo_of(state, route, %{"issue" => id}) when route in [:move, :add],
     do: Enum.find_value(state.repos, fn {repo, r} -> issue_by_id(r, id) && repo end)
 
   def repo_of(_state, _route, params), do: params["repo"]
@@ -131,7 +178,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: {{200, page([project(state)], params)}, state}
 
   defp org_answer(state, route, %{"project" => project} = params)
-       when route in [:columns, :column_issues, :move] do
+       when route in [:columns, :column_issues, :move, :add] do
     if project == "#{@project_id}",
       do: board_answer(state, route, params),
       else: {@not_found, state}
@@ -145,20 +192,31 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   defp board_answer(state, :columns, params),
-    do: {{200, page(Enum.map(Enum.with_index(@columns, 1), &column_json/1), params)}, state}
+    do: {{200, page(Enum.map(Enum.with_index(state.columns, 1), &column_json/1), params)}, state}
 
   defp board_answer(state, :column_issues, %{"column" => column} = params) do
-    case List.keyfind(@columns, String.to_integer(column), 0) do
+    case List.keyfind(state.columns, String.to_integer(column), 0) do
       nil -> {@not_found, state}
       {_id, title} -> {{200, page(issues_in(state, title), params)}, state}
     end
   end
 
   defp board_answer(state, :move, %{"issue" => id, "column_id" => column_id}) do
-    with {_id, title} <- List.keyfind(@columns, column_id, 0),
+    with {_id, title} <- List.keyfind(state.columns, column_id, 0),
          repo when repo != nil <- repo_of(state, :move, %{"issue" => id}) do
       %{number: number} = issue_by_id(state.repos[repo], id)
       {{204, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
+    else
+      nil -> {@not_found, state}
+    end
+  end
+
+  # Gitea puts the issue in the column; the add answers 201 with no body.
+  defp board_answer(state, :add, %{"issue" => id, "column" => column}) do
+    with {_id, title} <- List.keyfind(state.columns, String.to_integer(column), 0),
+         repo when repo != nil <- repo_of(state, :add, %{"issue" => id}) do
+      %{number: number} = issue_by_id(state.repos[repo], id)
+      {{201, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
     else
       nil -> {@not_found, state}
     end
@@ -173,6 +231,36 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         labels = Enum.uniq(issue.labels ++ names)
         state = put_in(state, [:repos, repo, :issues, issue.number, :labels], labels)
         {{200, Enum.map(labels, &label_json(state, repo, &1))}, state}
+    end
+  end
+
+  defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
+    case r.issues[String.to_integer(n)] do
+      nil -> {@not_found, state}
+      issue -> {{200, Map.put(issue_json(state, repo, issue), "body", issue.body)}, state}
+    end
+  end
+
+  defp repo_answer(state, :comments, repo, r, %{"number" => n, "body" => body}) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        comments = issue.comments ++ [body]
+        state = put_in(state, [:repos, repo, :issues, issue.number, :comments], comments)
+        {{201, %{"id" => length(comments), "body" => body}}, state}
+    end
+  end
+
+  defp repo_answer(state, :pull_files, _repo, r, %{"number" => n} = params) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      pull ->
+        {{200, page(Enum.map(pull.files, &%{"filename" => &1, "status" => "modified"}), params)},
+         state}
     end
   end
 
@@ -256,6 +344,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "number" => issue.number,
       "state" => "open",
       "title" => "Card #{issue.number} of #{repo}",
+      "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
+      # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
+      "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
       "repository" => %{
         "name" => repo,
         "owner" => state.org,

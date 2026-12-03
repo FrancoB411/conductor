@@ -17,11 +17,7 @@ defmodule Conductor.Core.Lifecycle do
   @type stage :: :draft | :build | :review | :done
 
   @typedoc "The Facts of one Card that the CheckSteps read."
-  @type facts :: %{
-          optional(:column) => String.t(),
-          optional(:pull_request) => Conductor.Core.Facts.PullRequest.t(),
-          optional(:failed_commits) => Conductor.Core.Facts.FailedCommits.t()
-        }
+  @type facts :: Conductor.Core.Facts.t()
 
   @typedoc "The result of a walk: the Stage, the fix Command of the CheckStep that stops it, and that fix's fingerprint."
   @type result :: %{stage: stage(), fix: atom() | nil, fingerprint: String.t() | nil}

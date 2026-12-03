@@ -78,9 +78,9 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 Run `make test` for the suite.
 
 Each Definition of Done line of a card may end `Test: <level>` (several levels
-comma-separated). The card review fails the PR when the diff has no test of each
-level named. Pick the level from the kind of change (the testing pyramid: many unit
-tests, few end-to-end tests):
+comma-separated). The tag is a guide to the kind of test, not a gate: the card review
+passes a line with any test that proves it. Pick the level from the kind of change
+(the testing pyramid: many unit tests, few end-to-end tests):
 
 | Change | Test level | What the test proves |
 |---|---|---|

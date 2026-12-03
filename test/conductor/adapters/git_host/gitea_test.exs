@@ -10,6 +10,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
 
+  @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
+                      "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
+
   test "reads the column of a Card from the columns of the Conductor project" do
     with_gitea_stub("gitea_column_build", fn ->
       assert Gitea.column("conductor#17") == {:ok, "Build"}
@@ -45,7 +48,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
-      assert Gitea.pull_request("conductor#11") == {:ok, nil}
+      assert Gitea.pull_request("conductor#70") == {:ok, nil}
     end)
   end
 
@@ -124,6 +127,33 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert uri =~ ~r{/repos/dendral/conductor/issues/21/labels\z}
   end
 
+  # dendral/conductor#84: recorded with a read-only call on conductor#84 itself.
+  test "reads the text of a Card and the names of its labels" do
+    with_gitea_stub("gitea_card", fn ->
+      assert {:ok, %{body: body, labels: labels}} = Gitea.card("conductor#84")
+      assert body =~ "### Story"
+      assert "Building" in labels
+    end)
+  end
+
+  # dendral/conductor#84: recorded with a read-only call on merged pull request 85, of conductor#64.
+  test "reads the paths of the files that a pull request changes" do
+    with_gitea_stub("gitea_changed_files", fn ->
+      assert {:ok, files} = Gitea.changed_files("conductor#64", 85)
+      assert "lib/conductor/core/command_picker.ex" in files
+    end)
+  end
+
+  # dendral/conductor#84: recorded once on conductor#84 itself; the comment says that it is this recording.
+  test "writes a comment on a Card" do
+    with_gitea_stub("gitea_add_comment", fn ->
+      assert Gitea.add_comment("conductor#84", @recorded_comment) == :ok
+    end)
+
+    assert [{"POST", uri, %{"body" => @recorded_comment}}] = requests("gitea_add_comment")
+    assert uri =~ ~r{/repos/dendral/conductor/issues/84/comments\z}
+  end
+
   test "moves a Card into a column by the global id of its issue" do
     with_gitea_stub("gitea_move", fn ->
       assert Gitea.move("conductor#21", "Build") == :ok
@@ -148,6 +178,45 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert Gitea.move("harness#564", "Done") ==
                {:error, {:not_in_project, "Conductor"}}
     end)
+  end
+
+  # dendral/conductor#77: the add of a Card that is in no column. Its Engineer recorded it on conductor#91 (global id
+  # 2545), a throwaway Card: first in no column, then in Draft right after the add. The Engineer took it off the Board
+  # and closed it after the recording. The Card in Build is conductor#77 itself, recorded with reads only.
+
+  test "adds a Card in no column to a column by the global id of its issue, not its number" do
+    with_gitea_stub("gitea_add_draft", fn ->
+      assert Gitea.add("conductor#91", "Draft") == :ok
+    end)
+
+    requests = requests("gitea_add_draft")
+
+    assert Enum.any?(
+             requests,
+             &match?(
+               {"GET", "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/91", _},
+               &1
+             )
+           )
+
+    assert [{"POST", uri, ""}] = Enum.filter(requests, &(elem(&1, 0) == "POST"))
+    assert uri =~ ~r{/orgs/dendral/projects/5/columns/21/issues/2545\z}
+  end
+
+  test "sends no add for a Card in the column already" do
+    with_gitea_stub("gitea_add_same_column", fn ->
+      assert Gitea.add("conductor#91", "Draft") == :ok
+    end)
+
+    assert Enum.all?(requests("gitea_add_same_column"), &(elem(&1, 0) == "GET"))
+  end
+
+  test "refuses the add of a Card in another column, and the error names that column" do
+    with_gitea_stub("gitea_add_other_column", fn ->
+      assert Gitea.add("conductor#77", "Draft") == {:error, {:on_board, "Build"}}
+    end)
+
+    assert Enum.all?(requests("gitea_add_other_column"), &(elem(&1, 0) == "GET"))
   end
 
   test "no cassette holds a token, an Authorization header or an email address other than the filter's" do

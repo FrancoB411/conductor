@@ -104,9 +104,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec move(String.t(), String.t()) :: :ok
   def move(card, column), do: update(&{:ok, Answers.put_column(&1, card, column)})
 
-  @doc "The Engineer opens a pull request whose body closes the Card, with `head` as its newest commit."
-  @spec open_pull_request(String.t(), String.t()) :: :ok
-  def open_pull_request(card, head), do: update(&{:ok, Answers.open_pull(&1, card, head)})
+  @doc "The Owner takes the Card off the Board: the Card is in no column."
+  @spec take_off_board(String.t()) :: :ok
+  def take_off_board(card), do: update(&{:ok, Answers.put_column(&1, card, nil)})
+
+  @doc """
+  The Owner makes the Board's columns again: the same titles, with new ids from `first` on. The real Board's ids are
+  21 to 24.
+  """
+  @spec renumber_columns(pos_integer()) :: :ok
+  def renumber_columns(first), do: update(&{:ok, Answers.renumber_columns(&1, first)})
+
+  @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
+  @spec write_card(String.t(), String.t()) :: :ok
+  def write_card(card, body), do: update(&{:ok, Answers.put_body(&1, card, body)})
+
+  @doc ~s(The Owner or the TechLead adds the label `name` to the Card, such as "Irreversible".)
+  @spec label(String.t(), String.t()) :: :ok
+  def label(card, name), do: update(&{:ok, Answers.put_label(&1, card, name)})
+
+  @doc """
+  The Engineer opens a pull request whose body closes the Card, with `head` as its newest commit, that changes the
+  files `files`.
+  """
+  @spec open_pull_request(String.t(), String.t(), [String.t()]) :: :ok
+  def open_pull_request(card, head, files \\ []),
+    do: update(&{:ok, Answers.open_pull(&1, card, head, files)})
 
   @doc ~s(CI reports `state`, such as "success" or "failure", on the newest commit of the Card's pull request.)
   @spec ci(String.t(), String.t()) :: :ok
@@ -119,18 +142,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   The next call of `route` about the Card fails, once: `500` or `404` answers that status, and `:timeout` answers
   only after the Gitea Adapter stopped waiting (`receive_timeout` in config/test.exs). `route` is one of the routes
-  of one Card: `:labels`, `:move`, `:pulls`, `:status` or `:merge`.
+  of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status` or `:merge`.
   """
   @spec fail(String.t(), atom(), 500 | 404 | :timeout) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
 
-  @doc "The column title of the Card."
-  @spec column(String.t()) :: String.t()
+  @doc """
+  The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
+  `:column_issues`.
+  """
+  @spec fail_board(atom(), 500 | 404 | :timeout) :: :ok
+  def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})
+
+  @doc "The column title of the Card, or nil for a Card in no column of the Board."
+  @spec column(String.t()) :: String.t() | nil
   def column(card), do: read(&Answers.issue(&1, card).column)
 
   @doc "The label names of the Card, oldest first."
   @spec labels(String.t()) :: [String.t()]
   def labels(card), do: read(&Answers.issue(&1, card).labels)
+
+  @doc "The text of each comment on the Card, oldest first."
+  @spec comments(String.t()) :: [String.t()]
+  def comments(card), do: read(&Answers.issue(&1, card).comments)
 
   @doc "The newest pull request of the Card: its number, head, state and whether it is merged."
   @spec pull_request(String.t()) :: map() | nil

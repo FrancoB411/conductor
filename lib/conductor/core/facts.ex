@@ -5,21 +5,41 @@ defmodule Conductor.Core.Facts do
 
   A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
   `:failed_commits` key, so its Facts stay as before.
+
+  After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
+  (`Conductor.Core.Approval.approve/1`, conductor#84).
   """
 
+  alias Conductor.Core.Approval
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
-  alias Conductor.Core.Lifecycle
+
+  @typedoc "The Facts of one Card, by kind: the CheckSteps read them."
+  @type t :: %{
+          optional(:card) => Card.t(),
+          optional(:approved) => Card.t(),
+          optional(:column) => String.t(),
+          optional(:pull_request) => PullRequest.t(),
+          optional(:failed_commits) => FailedCommits.t()
+        }
 
   @typedoc "A Fact that a Sensor sends."
-  @type fact :: Column.t() | PullRequest.t()
+  @type fact :: Card.t() | Column.t() | PullRequest.t()
 
-  @doc "`facts` with `fact` put in by its kind, and, for a pull request, its failed commits updated."
-  @spec put(Lifecycle.facts(), fact()) :: Lifecycle.facts()
-  def put(facts, %Column{column: column}), do: Map.put(facts, :column, column)
+  @doc """
+  `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
+  recorded when the move into Build comes.
+  """
+  @spec put(t(), fact()) :: t()
+  def put(facts, fact), do: facts |> put_fact(fact) |> Approval.approve()
 
-  def put(facts, %PullRequest{} = pull_request) do
+  defp put_fact(facts, %Card{} = card), do: Map.put(facts, :card, card)
+
+  defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
+
+  defp put_fact(facts, %PullRequest{} = pull_request) do
     facts = Map.put(facts, :pull_request, pull_request)
 
     case FailedCommits.record(facts[:failed_commits], pull_request) do
@@ -29,7 +49,7 @@ defmodule Conductor.Core.Facts do
   end
 
   @doc "The commits of the Card's pull request on which CI failed, oldest first: an empty list for none."
-  @spec failed_commits(Lifecycle.facts()) :: [String.t()]
+  @spec failed_commits(t()) :: [String.t()]
   def failed_commits(%{failed_commits: %FailedCommits{heads: heads}}), do: heads
   def failed_commits(_facts), do: []
 end
