@@ -7,11 +7,14 @@ defmodule Conductor.Runtime.DeployTest do
   # Not async: some tests change the Deploy config, which the named Lock and Deploy read.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.Shell
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Copy
   alias Conductor.Runtime.Deploy.Decision
+  alias Conductor.Runtime.Deploy.Standby
   alias Conductor.StartCommand
+  alias Conductor.Tokens
 
   doctest Decision
   doctest Copy
@@ -108,6 +111,41 @@ defmodule Conductor.Runtime.DeployTest do
       assert List.last(deploy[:build]) == ~w(mix ecto.migrate)
       assert deploy[:server] == ~w(mix phx.server)
       assert deploy[:ports] == %{"blue" => 4011, "green" => 4012}
+    end
+  end
+
+  describe "the token secret across a Deploy (conductor#97)" do
+    test "the standby gets the secret of the copy that works, so a token from before the Deploy works after it",
+         %{tmp_dir: tmp} do
+      world = DeployWorld.home(tmp)
+      DeployWorld.configure(world, "blue")
+      token = Tokens.tech_lead()
+      b = DeployWorld.commit(world, "b.txt")
+
+      {:ok, pid} = Standby.start("green", b)
+      assert Standby.smoke("green", b, pid) == :ok
+      Shell.stop(pid)
+
+      # The new copy starts as the app starts: it takes the secret that the copy before it handed over.
+      System.put_env("CONDUCTOR_TOKEN_SECRET", File.read!(Path.join(world.home, "green.secret")))
+      :ok = Tokens.start_secret()
+
+      assert System.get_env("CONDUCTOR_TOKEN_SECRET") == nil
+      assert Tokens.verify(token) == {:ok, {:tech_lead, "dendral-tech-lead"}}
+    end
+
+    test "a start with no secret, or a value that is not a secret of 64 bytes, makes a new secret" do
+      old = :persistent_term.get(Tokens)
+      on_exit(fn -> :persistent_term.put(Tokens, old) end)
+      token = Tokens.tech_lead()
+
+      for value <- [nil, "not base64!", Base.encode64("short")] do
+        if value, do: System.put_env("CONDUCTOR_TOKEN_SECRET", value)
+        :ok = Tokens.start_secret()
+
+        assert System.get_env("CONDUCTOR_TOKEN_SECRET") == nil
+        assert Tokens.verify(token) == {:error, :invalid}
+      end
     end
   end
 end
