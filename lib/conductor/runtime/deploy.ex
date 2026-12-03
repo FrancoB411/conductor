@@ -19,6 +19,6 @@ defmodule Conductor.Runtime.Deploy do
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Runtime, Conductor.Adapters],
+    deps: [{Conductor, :compile}, Conductor.Runtime, Conductor.Adapters, Conductor.Tokens],
     exports: [Supervisor]
 end

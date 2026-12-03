@@ -18,6 +18,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session. It trusts the clone,
   not the Engineer folder: Claude Code looks for trust only up to the git root, and each clone is a git root.
 
+  Before each start, `start/1` also has `Conductor.Tokens` write a new Engineer token of the Card to the token folder
+  (`<folder>/.tokens/<repo>-<n>`), so the Engineer proves itself to the API (conductor#97). The token holds while its
+  Card is in Build or Review.
+
   `fresh_start/1` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
   `/clear`, then the first prompt again, with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
@@ -63,6 +67,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
          :ok <- Settings.write_hooks(hooks_file(card), state_file(card)),
+         # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file;
+         # upgrade: conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
+         :ok <- Conductor.Tokens.write_engineer(card),
          do: Runner.run_all(commands(card))
   end
 
@@ -91,9 +98,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     case Runner.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
       {:ok, out} ->
         for "card-" <> name = session <- String.split(out, "\n", trim: true),
+            name =~ ~r/\A.+-\d+\z/,
             card = card_of(name),
-            card != nil,
-            do: {card, session, line(card)}
+            do: {card, session, Settings.state_line(state_file(card))}
 
       {:error, _reason} ->
         []
@@ -101,21 +108,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   end
 
   # The Card of the session name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
-  defp card_of(name) do
-    case Regex.run(~r/\A(.+)-(\d+)\z/, name, capture: :all_but_first) do
-      [repo, number] -> repo <> "#" <> number
-      nil -> nil
-    end
-  end
-
-  # The path comes from the app's config and the Card's repo and number, never from a user.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp line(card) do
-    case File.read(state_file(card)) do
-      {:ok, text} -> String.trim(text)
-      {:error, _reason} -> nil
-    end
-  end
+  defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
 
   defp hooks_file(card), do: dir(card) <> ".settings.json"
   defp state_file(card), do: dir(card) <> ".state"

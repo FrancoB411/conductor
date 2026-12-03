@@ -31,6 +31,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   (`Notification` or `PreToolUse`), and every other tool call writes nothing: so a tool call never hides the sender of
   the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
   contents, command output, secrets).
+
+  `state_line/1` reads the line back for `ClaudeCode.engineers/0`.
   """
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
@@ -95,6 +97,17 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
         t="$f.$$.tmp"
         printf '{"at":%s,"hook":"%s","input":%s}\n' "$(date +%s)" "$event" "$(cat)" > "$t" && mv "$t" "$f"
         """
+
+  @doc "The state line in the state file at `path`, with no line break at its end, or nil before the first line."
+  @spec state_line(Path.t()) :: String.t() | nil
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def state_line(path) do
+    case File.read(path) do
+      {:ok, text} -> String.trim(text)
+      {:error, _reason} -> nil
+    end
+  end
 
   # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
   defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"

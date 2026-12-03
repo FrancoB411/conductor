@@ -42,7 +42,10 @@ Conductor keeps each Engineer apart from the others:
 
 - **One Linux user for each Card.** Conductor creates a Linux user for each Card (`card-<repo>-<n>`). The Engineer runs its AI Coding Tool and its shell commands as that user.
 - **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor first pushes the Engineer's unpushed work, and then deletes the Linux user of the Card ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
-- **One root secret signs every token.** Conductor signs each token with `Phoenix.Token`, from the root secret of Conductor (`secret_key_base`). Conductor uses one salt for Engineer tokens and another salt for TechLead tokens, so the Authenticator accepts each token only as its own kind. Each token lasts 30 days.
+- **A secret in memory signs every token.** No file holds it. A start by hand makes a new secret and ends every token. A Deploy hands the secret to the new copy. Each kind of token has its own salt.
+- **The API refuses a browser.** So a web page cannot act as the Owner.
+- **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review ([decision 0029](../../docs/decisions/0029-api-and-authenticator.md)).
+- **The Linux user and the token must agree.** A Card's Linux user sends the token of its own Card.
 - **An Engineer token names one Card.** The Authorizer allows an Engineer to send hooks or ask questions only for the Card in its token. The Authorizer refuses a call for any other Card.
 
 ---
@@ -77,5 +80,6 @@ Developers working on the codebase find these parts in `lib/`:
 
 - **Authenticator and Authorizer:** `Conductor.Inputs.API.Authenticator` proves who each caller is. `Conductor.Authorizer` maps accounts to Roles, and Roles to allowed Commands and Queries.
 - **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant.
-- **Tokens:** `Conductor.Inputs.API.Authenticator.TokenSigner` signs and checks the Engineer token and the TechLead token with `Phoenix.Token`.
+- **Tokens:** `Conductor.Tokens` signs and checks each token.
+- **The door:** `Conductor.Inputs.API.Router` holds every route. `Authenticator.ProcNet` reads the caller's Linux user.
 - **The lock:** `Harness.VersionSwitcher.Lock` holds the lock file and the lock port.

@@ -27,6 +27,7 @@ defmodule ConductorWeb do
     deps: [
       {Conductor, :compile},
       Conductor.Inputs,
+      Conductor.Inputs.API,
       Conductor.Runtime,
       Conductor.Authorizer,
       Conductor.Scope

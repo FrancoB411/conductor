@@ -41,6 +41,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc """
+  The Board column of `card` that the last `Column` Fact named, or nil when the StateKeeper has none. The Authenticator
+  reads it: an Engineer token holds only while its Card is in Build or Review (conductor#97).
+  """
+  @spec column(binary()) :: binary() | nil
+  def column(card), do: GenServer.call(__MODULE__, {:column, card})
+
+  @doc """
   The Stops of `card`, the oldest start first, with the open Stop last (conductor#53). The StateKeeper reads them in its
   own process, through its helper `StateKeeper.StopTable`, so the caller never calls `Repo`
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
@@ -77,6 +84,9 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @impl true
+  def handle_call({:column, card}, _from, state),
+    do: {:reply, get_in(state.cards, [card, :facts, :column]), state}
+
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
 
