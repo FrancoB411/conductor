@@ -193,6 +193,15 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
 
+  test "a folder of the Engineers that cannot be made starts no session, and the error names it",
+       %{folder: folder, tmp_dir: tmp} do
+    # A file at the path of the folder stops the hooks file of conductor#53.
+    File.write!(folder, "")
+
+    assert {:error, {:claude_settings, ^folder, :enotdir}} = ClaudeCode.start("conductor#7")
+    refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
+
   describe "the Fresh Start (conductor#33)" do
     test "types Escape, /clear and the first prompt into the Card's session, each Enter as its own key",
          %{

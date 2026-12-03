@@ -156,6 +156,11 @@ defmodule Conductor.Core.StopsTest do
                )
     end
 
+    test "A Card with no session whose Cause changes ends the Stop now, by card-changed" do
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", engineer: nil}}] =
+               Stops.changes(open("ci-running", @before), view(ci: "failure"), @now)
+    end
+
     test "A closed Card ends its Stop by card-closed; its session's end ends session-not-ended" do
       assert [{:end, @now, "card-closed"}, {:start, %{cause: "session-not-ended"}}] =
                Stops.changes(

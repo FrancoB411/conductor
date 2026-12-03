@@ -72,6 +72,10 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
     assert read(card, line(%{"hook_event_name" => "PostToolUse"})).from == "owner"
   end
 
+  test "a Stop line with no last message gives no text", %{card: card} do
+    assert %Engineer{hook: "Stop", text: nil} = read(card, line(%{"hook_event_name" => "Stop"}))
+  end
+
   test "Zero: a session with no line yet has no hook", %{card: card} do
     assert read(card, nil).hook == nil
   end
