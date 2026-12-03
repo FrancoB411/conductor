@@ -25,17 +25,8 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
   @spec peer_user(Plug.Conn.t()) :: {:ok, String.t()} | {:error, String.t()}
   def peer_user(conn) do
     %{address: ip, port: port} = Plug.Conn.get_peer_data(conn)
-    peer = {v4(ip), port}
 
-    uid =
-      Enum.find_value(@tables, fn table ->
-        case File.read(table) do
-          {:ok, text} -> uid_of(text, peer)
-          {:error, _why} -> nil
-        end
-      end)
-
-    case uid && name(uid) do
+    case user_of(Enum.map(@tables, &File.read/1), passwd(), {v4(ip), port}) do
       nil ->
         {:error,
          "no local socket of #{:inet.ntoa(ip)}:#{port}: the caller is not on this machine"}
@@ -43,6 +34,21 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
       user ->
         {:ok, user}
     end
+  end
+
+  @doc """
+  The Linux user that owns the open socket whose local address is `peer`, or nil. `tables` holds the read of each
+  socket table (`/proc/net/tcp`, `/proc/net/tcp6`), and `passwd` the text of `/etc/passwd`.
+  """
+  @spec user_of(
+          [{:ok, String.t()} | {:error, term()}],
+          String.t(),
+          {:inet.ip_address(), integer()}
+        ) ::
+          String.t() | nil
+  def user_of(tables, passwd, peer) do
+    with uid when is_binary(uid) <- Enum.find_value(tables, &uid_of(&1, peer)),
+         do: name(uid, passwd)
   end
 
   @impl true
@@ -56,11 +62,13 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
       |> Enum.find(&String.starts_with?(&1, "Uid:"))
       |> String.split()
 
-    name(real)
+    name(real, passwd())
   end
 
-  # The uid of the open socket whose local address is `peer`, in one table.
-  defp uid_of(text, peer) do
+  # The uid of the open socket whose local address is `peer`, in one table; nil for a table Linux has not.
+  defp uid_of({:error, _why}, _peer), do: nil
+
+  defp uid_of({:ok, text}, peer) do
     text
     |> String.split("\n", trim: true)
     |> Enum.drop(1)
@@ -99,9 +107,11 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
 
   # The path is the fixed /etc/passwd of this module, never a word of a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp name(uid) do
-    @passwd
-    |> File.read!()
+  defp passwd, do: File.read!(@passwd)
+
+  # The name of `uid` in the text of /etc/passwd.
+  defp name(uid, passwd) do
+    passwd
     |> String.split("\n", trim: true)
     |> Enum.find_value(fn line ->
       case String.split(line, ":") do

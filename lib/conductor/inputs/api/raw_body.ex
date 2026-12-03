@@ -9,14 +9,11 @@ defmodule Conductor.Inputs.API.RawBody do
   @spec read_body(Plug.Conn.t(), keyword()) ::
           {:ok | :more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(%Plug.Conn{path_info: ["api", "webhooks" | _rest]} = conn, opts) do
-    case Plug.Conn.read_body(conn, opts) do
-      {status, part, conn} when status in [:ok, :more] ->
-        {status, part,
-         Plug.Conn.put_private(conn, __MODULE__, [Map.get(conn.private, __MODULE__, []), part])}
-
-      error ->
-        error
-    end
+    # A read error goes back to `Plug.Parsers` as it is.
+    with {status, part, conn} when status in [:ok, :more] <- Plug.Conn.read_body(conn, opts),
+         do:
+           {status, part,
+            Plug.Conn.put_private(conn, __MODULE__, [Map.get(conn.private, __MODULE__, []), part])}
   end
 
   def read_body(conn, opts), do: Plug.Conn.read_body(conn, opts)

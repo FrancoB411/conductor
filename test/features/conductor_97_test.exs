@@ -39,7 +39,9 @@ defmodule Conductor.Features.Conductor97Test do
     callers = %{
       owner: as(conn, LinuxUserHeader.owner(), nil),
       tech_lead: as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead()),
-      engineer: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(card_a))
+      engineer: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(card_a)),
+      # The target design: the Engineer runs as its own Card's Linux user, and its token names the same Card.
+      engineer_own_user: as(conn, card_user(card_a), Tokens.engineer(card_a))
     }
 
     {:ok, %{callers: callers, card_a: card_a}}
@@ -65,11 +67,9 @@ defmodule Conductor.Features.Conductor97Test do
              "card" => nil
            }
 
-    assert json_response(replies.engineer, 200) == %{
-             "account" => "card-" <> String.replace(card_a, "#", "-"),
-             "role" => "engineer",
-             "card" => card_a
-           }
+    engineer = %{"account" => card_user(card_a), "role" => "engineer", "card" => card_a}
+    assert json_response(replies.engineer, 200) == engineer
+    assert json_response(replies.engineer_own_user, 200) == engineer
   end
 
   # Scenario: The Authenticator refuses a caller it cannot prove
@@ -80,7 +80,7 @@ defmodule Conductor.Features.Conductor97Test do
     card = card_in("Build")
     done = card_in("Done")
     other = card_in("Build")
-    card_user = "card-" <> String.replace(card, "#", "-")
+    card_user = card_user(card)
 
     requests = [
       no_token: as(conn, LinuxUserHeader.conductor(), nil),
@@ -231,32 +231,52 @@ defmodule Conductor.Features.Conductor97Test do
 
     # A Card with no Fact yet, so the CommandPicker has kept no start of it: the Owner's start is the first.
     card = "conductor##{System.unique_integer([:positive])}"
-    {:ok, %{owner: owner, card: card, conn: conn}}
+
+    # A Card of Gitea that is not on the Board: a webhook names it, but the Board Sensor cannot read its column.
+    Twin.new_org()
+    use_gitea_adapter()
+    off_board = Twin.add_card("hook-#{System.unique_integer([:positive])}")
+    Twin.take_off_board(off_board)
+
+    {:ok, %{owner: owner, card: card, conn: conn, off_board: off_board}}
   end
 
-  defwhen ~r/^the API answers\z/, _, %{owner: owner, card: card, conn: conn} do
+  defwhen ~r/^the API answers\z/,
+          _,
+          %{owner: owner, card: card, conn: conn, off_board: off_board} do
     first = post(owner, "/api/commands/start_engineer", %{"card" => card})
 
     replies = [
       no_query: get(owner, "/api/queries/no_such_query"),
       no_command: post(owner, "/api/commands/no_such_command", %{"card" => card}),
+      no_card_query: get(owner, "/api/queries/card"),
       no_card: post(owner, "/api/commands/start_engineer", %{}),
       # The same start again: ObanUniqueJob keeps the first and drops this one.
       repeat: post(owner, "/api/commands/start_engineer", %{"card" => card}),
       # A webhook of an event that names no Card.
       no_card_hook:
-        deliver(conn, Twin.webhook("push", %{"ref" => "refs/heads/master"}, webhook_secret()))
+        deliver(conn, Twin.webhook("push", %{"ref" => "refs/heads/master"}, webhook_secret())),
+      # A webhook of a Card that the Board Sensor cannot read.
+      off_board_hook: deliver(conn, Twin.issue_webhook(off_board, webhook_secret()))
     ]
 
-    {:ok, %{first: first, replies: replies}}
+    {:ok, %{first: first, replies: replies, off_board: off_board}}
   end
 
   defthen ~r/^the reply names what happened and why, and the API never answers 200 for a request that did nothing\z/,
           _,
-          %{first: first, replies: replies, card: card} do
+          %{first: first, replies: replies, card: card, off_board: off_board} do
     assert json_response(first, 202) == %{"kept" => "start_engineer", "card" => card}
 
-    expected = [no_query: 404, no_command: 404, no_card: 422, repeat: 409, no_card_hook: 422]
+    expected = [
+      no_query: 404,
+      no_command: 404,
+      no_card_query: 422,
+      no_card: 422,
+      repeat: 409,
+      no_card_hook: 422,
+      off_board_hook: 502
+    ]
 
     for {why, status} <- expected do
       assert %{"error" => _error, "reason" => reason} = json_response(replies[why], status)
@@ -267,6 +287,11 @@ defmodule Conductor.Features.Conductor97Test do
     assert json_response(replies[:no_command], 404)["reason"] =~ "no_such_command"
     assert json_response(replies[:repeat], 409)["reason"] =~ "kept already"
     assert json_response(replies[:no_card_hook], 422)["reason"] =~ "push"
+    assert json_response(replies[:no_card_query], 422)["reason"] =~ "parameter card"
+
+    reason = json_response(replies[:off_board_hook], 502)["reason"]
+    assert reason =~ off_board and reason =~ "not_in_project"
+    assert StateKeeperReads.facts(off_board) == %{}
     assert [%{"command" => "start_engineer"}] = jobs_of(card)
   end
 
@@ -281,6 +306,9 @@ defmodule Conductor.Features.Conductor97Test do
     :ok = StateKeeper.update(%Column{card: card, column: column})
     card
   end
+
+  # The Linux user of a Card's own Engineer: `card-<repo>-<n>`.
+  defp card_user(card), do: "card-" <> String.replace(card, "#", "-")
 
   # The request of the caller with Linux user `user` and the bearer `token` (none for nil).
   defp as(conn, user, token) do

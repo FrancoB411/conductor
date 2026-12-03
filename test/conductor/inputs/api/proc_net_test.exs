@@ -44,6 +44,23 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNetTest do
     assert reason =~ "192.0.2.7:40000" and reason =~ "not on this machine"
   end
 
+  describe "user_of/3, on fixed text of the kernel's tables" do
+    @header "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+    # ::1 port 8080 to ::1 port 50000, open (01), owned by uid 1000.
+    @ipv6_line "   0: 00000000000000000000000001000000:1F90 00000000000000000000000001000000:C350 01 00000000:00000000 00:00000000 00000000  1000        0 12345 1 0000000000000000 20 4 0 10 -1"
+    @passwd "root:x:0:0:root:/root:/bin/sh\nfranco:x:1000:1000::/home/franco:/bin/sh\n"
+
+    test "an IPv6 socket names its user, when Linux has no IPv4 table" do
+      tables = [{:error, :enoent}, {:ok, @header <> "\n" <> @ipv6_line}]
+      assert ProcNet.user_of(tables, @passwd, {{0, 0, 0, 0, 0, 0, 0, 1}, 8080}) == "franco"
+    end
+
+    test "no open socket at the peer address names no user" do
+      tables = [{:error, :enoent}, {:ok, @header <> "\n" <> @ipv6_line}]
+      assert ProcNet.user_of(tables, @passwd, {{0, 0, 0, 0, 0, 0, 0, 1}, 9090}) == nil
+    end
+  end
+
   defp conn_from(family, ip) do
     {_client, ip, port} = connect(family, ip)
     Plug.Test.put_peer_data(Plug.Test.conn(:get, "/"), %{address: ip, port: port, ssl_cert: nil})
