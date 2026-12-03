@@ -142,15 +142,17 @@ flowchart TB
 
 The Owner approves a Card in two places only:
 
-1. **The move into Build.** The Owner moves the Card from `Draft` into `Build`: the Owner drags the Card, or writes "move card <n> into Build" in the TechLead's chat, and the TechLead makes the move. The Owner's line approves the move as a drag does. The tool policy ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) proves that the line comes from the Owner: a line from a subagent or another session approves no move. No grant of the Owner approves a Card in another way. The move approves the Card as it stands: its text, its `Irreversible` label or the lack of it, and the locked files that its text names. For a reversible Card, the move also approves the merge, so the Conductor merges the Card when its checks pass.
-2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `Irreversible` label. The Card waits in `Review`, and the Owner merges it. The label that the Card has now decides, not the label at the move. The Conductor reads the label in any case: conductor has `Irreversible`, and the org has `irreversible`. Only the Owner removes the label: the Owner removes it, or tells the TechLead to remove it. The tool policy ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) enforces this rule for the TechLead and the Engineers.
+1. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also approves the merge: Conductor merges the Card when its checks pass.
+2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `Irreversible` label, in any case. The Owner merges it. The label that the Card has now decides. Only the Owner removes the label, or tells the TechLead to remove it ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72) enforces this).
 
-The Conductor asks the Owner for no other approval. It asks for no approval of a commit, and for no grant to edit or check a Card.
+The Owner drags the Card into `Build`, or writes "move card <n> into Build" in the TechLead's chat, and the TechLead makes the move. The tool policy ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) proves that the line comes from the Owner: a line from a subagent or another session approves no move.
 
-**A change after the move.** The Conductor keeps a copy of the Card's text and label from the move. When one of these inputs changes after the move, the Conductor writes one comment on the Card that names the change. The Card goes on. The Owner can stop the Card with a move back to `Draft`. These changes go on the Card:
+The Conductor asks the Owner for no other approval, and no grant approves a Card.
+
+**A change after the move.** When one of these inputs changes after the move, the Conductor writes one comment on the Card. The Card goes on. The Owner can stop the Card with a move back to `Draft`.
 
 - The Story of the Card changes.
-- The `Irreversible` label comes onto the Card, or goes off it. A Card that gets the label waits on the Owner's merge.
+- The `Irreversible` label comes onto the Card, or goes off it.
 - The pull request changes a locked file that the Card's text did not name at the move.
 
 **Example.** The Owner moves a reversible Card into `Build`. The Conductor starts an Engineer. The Engineer opens a pull request, and CI passes. The Conductor merges the pull request and moves the Card into `Done`. The Conductor asks the Owner nothing.
@@ -205,9 +207,9 @@ Moves a Card from `Review` to `Done`.
 | 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
 | 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
 | 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements. |
-| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request. An Irreversible Card waits here for the Owner's merge. The TechLead or the Owner sets the label before the move into Build. |
+| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
-The Owner's attention is the most expensive cost, so `Reversible`, the one CheckStep that waits on the Owner, comes last. The Owner merges an Irreversible Card only when no other CheckStep can still change the code. The Conductor compares the Card with the move, and asks for no approval of a commit ([The Owner's Two Approvals](#the-owners-two-approvals)).
+The Owner's attention is the most expensive cost, so `Reversible`, the one CheckStep that waits on the Owner, comes last. The Owner merges an Irreversible Card only when no other CheckStep can still change the code.
 
 When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` CheckStep gives Fail. The Conductor then shows the Card in `Build` until that CheckStep passes again.
 
