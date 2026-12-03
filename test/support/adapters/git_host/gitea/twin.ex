@@ -135,6 +135,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec fail(String.t(), atom(), 500 | 404 | :timeout) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
 
+  @doc """
+  The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
+  `:column_issues`.
+  """
+  @spec fail_board(atom(), 500 | 404 | :timeout) :: :ok
+  def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})
+
   @doc "The column title of the Card, or nil for a Card in no column of the Board."
   @spec column(String.t()) :: String.t() | nil
   def column(card), do: read(&Answers.issue(&1, card).column)

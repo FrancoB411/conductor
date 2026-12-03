@@ -25,6 +25,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.AddTest do
     assert Twin.column(card) == "Review"
   end
 
+  test "a failed read of a column's issues is the error of the add, and the add sends no add", %{
+    card: card
+  } do
+    Twin.fail_board(:column_issues, 500)
+
+    assert {:error, "Gitea answered 500: " <> message} = Gitea.add(card, "Draft")
+    assert message =~ "failed on demand: GET /api/v1/orgs/dendral/projects/5/columns/121/issues"
+    assert Twin.column(card) == nil
+  end
+
   test "a column the Board does not have is an error that names it", %{card: card} do
     assert Gitea.add(card, "Ready") == {:error, {:no_column, "Ready"}}
     assert Twin.column(card) == nil

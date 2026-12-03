@@ -95,6 +95,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:faults, {repo, route}], kind)
   end
 
+  @doc "The state with one failure on demand for the next call of `route` about the whole Board, such as `:column_issues`."
+  @spec put_board_fault(map(), atom(), term()) :: map()
+  def put_board_fault(state, route, kind), do: put_in(state, [:faults, {nil, route}], kind)
+
   @doc "The failure on demand for this call of `route` in `repo`, removed from the state: `{kind | nil, new_state}`."
   @spec pop_fault(map(), String.t() | nil, atom()) :: {term(), map()}
   def pop_fault(state, repo, route) do
