@@ -17,8 +17,8 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **RollBack:** Conductor rolls back to the old copy when the new copy crashes after it takes the lock
-  (ui-and-operations.md, section 4). No Card yet.
+- **RollBack:** Conductor switches back to the old copy when the new copy crashes (ui-and-operations.md, section 4).
+  No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before Card 6b, so the flow that merges is tested.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
@@ -48,11 +48,9 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
-- The front door: one fixed address for the Owner on port 4010, and a status command that names the working copy.
-- A message to the TechLead on a failed Deploy, after Card 7 (the API).
-- A newer master commit stops a Deploy that runs.
-- The log of a copy rotates at a fixed size: the copy that a Deploy starts writes its server output to its build log,
-  which has no bound yet ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
-- Migrations run after the hand-over: the standby migrates the live database before its smoke test, so each migration
-  must only expand ([conductor#109](http://127.0.0.1:3000/dendral/conductor/issues/109), open).
-- Conductor starts at boot, after the workstation move (conductor#39, ADR 0009).
+- The front door: one fixed address on port 4010, and a status command that names the working copy.
+- A message to the TechLead on a failed Deploy, after Card 7.
+- A newer master commit stops a running Deploy.
+- The build log of a standby rotates at a fixed size ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
+- Migrations run after the hand-over ([conductor#109](http://127.0.0.1:3000/dendral/conductor/issues/109), open).
+- Conductor starts at boot (conductor#39, ADR 0009).

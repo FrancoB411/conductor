@@ -38,7 +38,7 @@ Conductor tracks token costs and lets the Owner adjust runtime limits:
 
 ## 4. Blue and Green Deploys and RollBack
 
-Conductor runs two copies on the host: **Blue** and **Green**, two worktrees of one clone in `~/conductor`. Blue answers on port 4011 and Green on 4012. One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
+Conductor runs two copies on the host: **Blue** (port 4011) and **Green** (port 4012). One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
 
 ```mermaid
 flowchart TB
@@ -58,11 +58,11 @@ flowchart TB
   P-->SRV[Blue takes the lock and does the work]
 ```
 
-1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit with `git ls-remote`. For a new commit, it builds that commit in the free copy (`Blue` or `Green`), migrates the one database of both copies, and starts the free copy as the standby.
-2. **The standby runs a smoke test.** Before it may take the lock, the standby checks that it started, that its web page answers, and that it can read the Board through the GitHost Adapter. Until it holds the lock, it runs no reconcile and no Command.
-3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work (Oban lets its running jobs end), lets go of the lock, and exits. The standby takes the lock within a second, and starts the StateKeeper, Oban and the Pollers. Oban's Lifeline puts back a job that the hand-over stopped, 30 minutes later. The StateKeeper reads every Card from the database before the first reconcile.
-4. **Conductor recovers from failed self-updates.** If the build or the smoke test fails, Conductor stops the standby, keeps the working copy, and writes the commit and the first 2,000 characters of the error to `~/conductor/deploy-failed`. Conductor does not deploy that commit again; the Owner deletes the file to try it again. If the new copy crashes after it takes the lock, a later Card adds **RollBack** to switch back to the previous copy.
-5. **The start command starts no second copy.** `make start` says which copy works at which commit when a copy holds the lock, and starts nothing. Else it starts Blue at `origin/master`.
+1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds a new commit in the free copy, and starts that copy as the standby.
+2. **The standby runs a smoke test.** The standby checks its web page and reads the Board. It does no work until it holds the lock.
+3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
+4. **Conductor recovers from failed self-updates.** If the build or the smoke test fails, Conductor stops the standby and keeps the working copy. It writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
+5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing.
 
 ---
 
@@ -84,5 +84,5 @@ Developers working on the codebase find these parts in `lib/`, `priv/`, `credo/`
 
 - **LiveViews and Displays:** `Progress` (`lib/conductor_web/live/`) renders the Progress page (`/progress`), Lane cards, the TechLead's to-do list, and Epic graphs. `HarnessWeb.ProgressPageBuilder` builds the page. `Harness.Card.ToDoListBuilder` derives the Items. `Harness.Card.Rules.label/1` gives each Graph card its status label. `Controls` (`lib/conductor_web/live/`) manages runtime Settings, and `Conductor.Config.Settings` saves them.
 - **Token tracking:** `Conductor.Inputs.Sensors.TokenCounter` is the TokenCounter of section 3. The StateKeeper records its Facts in `token_totals_by_day`.
-- **Deploy:** `Conductor.Runtime.Deploy` is the boundary of the `Blue` and `Green` copies. `Deploy.Supervisor` starts the lock and the work, `Deploy.Lock` holds the lock, `Deploy.Check` reads master and runs the Deploy job, `Deploy.Standby` builds and starts the free copy, and `Deploy.Tester` runs the smoke test. `Conductor.Adapters.Shell` makes each OS call.
+- **Deploy:** `Conductor.Runtime.Deploy` is the boundary of the `Blue` and `Green` copies. `Deploy.Check` runs each Deploy, `Deploy.Lock` holds the lock, and `Deploy.Tester` runs the smoke test.
 - **Compile-time and CI checks:** `lib/harness/boundaries.ex` defines module boundaries. Custom Credo checks live under `credo/checks/`. `test/harness/events/publisher_test.exs` guards Event publishing.

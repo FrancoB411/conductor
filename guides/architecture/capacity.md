@@ -37,4 +37,4 @@ The TechLead writes a gap test whenever a table of Storage differs from these ru
 
 ### The Stores of Deploy
 
-Deploy (`Conductor.Runtime.Deploy.Copy`) keeps five files in the Conductor home, `~/conductor`, and writes each one new on each Deploy: the build log and the smoke result of each copy (`build-blue.log`, `build-green.log`, `smoke-blue`, `smoke-green`), and the last failed commit (`deploy-failed`). After 1,000 Deploys the home holds these 5 files only. A copy that a Deploy started adds its server output to its build log while it runs. So that log has no bound yet: it grows with the uptime of the copy, about as fast as the output of the server, until the next Deploy of that copy writes it new. A `shortcut:` tag in `Conductor.Runtime.Deploy.Standby` marks it until conductor#110 rotates the log at a fixed size ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
+Deploy keeps five files in `~/conductor`: a build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new. The build log of a running standby has no bound yet: conductor#110 rotates it ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).

@@ -51,8 +51,8 @@ Conductor keeps each Engineer apart from the others:
 
 Conductor runs one working copy at a time:
 
-1. **Conductor takes the lock.** When a copy of Conductor starts, it takes the lock file `~/conductor/lock/conductor.lock` with `flock`, through the Shell Adapter. The folder of the lock file belongs to the Conductor system user, with mode `0700`; a copy refuses any other folder. The copy writes its name and its commit into the file.
-2. **The working copy does the work.** Only the copy that holds the lock runs the StateKeeper, Oban and the Pollers (`Conductor.Runtime.Deploy.Lock`). A standby first passes its smoke test, then waits for the lock.
+1. **Conductor takes the lock.** A copy takes the file `~/conductor/lock/conductor.lock` with `flock`. The lock folder belongs to the Conductor system user, with mode `0700`. A copy refuses any other folder.
+2. **The working copy does the work.** Only the copy that holds the lock runs the StateKeeper, Oban and the Pollers. A standby waits for the lock only after its smoke test passed.
 3. **The other copy waits.** A copy that has no lock waits, and tries again every second.
 4. **The kernel frees the lock.** When the working copy stops in a Deploy or a RollBack, or when it crashes, the kernel frees the lock. The waiting copy takes the lock at once and becomes the working copy.
 

@@ -41,7 +41,7 @@ Test whether a change needs two Cards before splitting work:
 - **Use two Cards only when needed.** Split a change into two Cards only when the new version must read data that the old version saved (such as saved Facts, marker comments, fingerprints, queued Commands, or a `CheckStep` rule that judges open Cards), or when an external caller (such as an Engineer session or a `mix` task) updates outside the running Conductor copy.
 - **Use one PR for everything else.** For code-only changes, run expand, move, and contract commits in one pull request. The compiler checks every caller in one build, and one revert undoes the full change.
 - **Avoid extra two-Card cost.** Each extra Card repeats validation, design review, start approval, CI, and code review, and the second Card waits on the first.
-- **A migration only expands.** A Deploy migrates the one live database before the smoke test of the new copy, and a failed Deploy keeps the old copy running on the new schema. So a migration adds a table or a column that the old code does not read, and a later commit removes what the new code no longer reads ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
+- **A migration only expands.** The old copy keeps running on the database that a Deploy migrates. So a migration adds only what the old code does not read ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
 
 When two Cards are required:
 
