@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Revertible: yes - reads dendral/guides from Gitea and writes only a local cache dir. Writes to production: none.
 # SessionStart hook of Conductor (.claude/settings.json, conductor#55). Fetches the universal guides of dendral/guides
-# into a local cache, prints the communication style guide and the card-writing guide, and names the path of each
-# other guide. A change merged to dendral/guides reaches the next session that starts here.
+# into a local cache, prints the communication style guide and the card-writing guide, and names the cache dir and
+# each other guide. A change merged to dendral/guides reaches the next session that starts here.
 # Unreachable dendral/guides: prints one line, then the guides of the last fetch, and exits 0, so the session starts.
 # No cache and no fetch: prints one line that names the repo, and exits 0.
 # shortcut: one fetch in the start hook, the full session context (guides, tools, task, at each start and clear) of conductor#81.
@@ -38,11 +38,12 @@ fi
 echo "Every reply, Card and document follows these two guides of dendral/guides:"
 for g in $PRINT; do
   echo
-  echo "===== dendral/guides $g ($CACHE/$g) ====="
+  echo "===== dendral/guides $g ====="
   cat "$CACHE/$g" 2>/dev/null || echo "Not in dendral/guides master: $g."
 done
 echo
-echo "The other guides of dendral/guides (read each one when your task needs it):"
+echo "The other guides of dendral/guides, in $CACHE (read each one when your task needs it):"
 for g in "$CACHE"/*.md; do
-  case " $PRINT " in *" $(basename "$g") "*) ;; *) echo "- $g" ;; esac
+  g=$(basename "$g")
+  case " $PRINT " in *" $g "*) ;; *) echo "- $g" ;; esac
 done

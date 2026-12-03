@@ -13,16 +13,18 @@ defmodule Conductor.GuidesStartTest do
     "testing.md" => "Test first.\n"
   }
 
-  test "one: the hook prints the two guides in full and names the path of each other guide", %{
-    tmp_dir: tmp
-  } do
+  test "one: the hook prints the two guides in full, and names the cache dir and each other guide",
+       %{
+         tmp_dir: tmp
+       } do
     cache = Path.join(tmp, "cache")
     assert {out, 0} = SharedGuides.start_hook(SharedGuides.origin(tmp, @guides), cache)
 
     assert out =~ "Write short sentences."
     assert out =~ "Write a Story."
     refute out =~ "Test first."
-    assert out =~ "- " <> Path.join(cache, "testing.md")
+    assert out =~ "in #{cache} ("
+    assert out =~ "\n- testing.md\n"
   end
 
   test "zero: with no cache and no reachable repo, the hook names the repo and lets the session start",
@@ -49,6 +51,28 @@ defmodule Conductor.GuidesStartTest do
     origin = SharedGuides.origin(tmp, Map.delete(@guides, "card-writing-guide.md"))
     assert {out, 0} = SharedGuides.start_hook(origin, Path.join(tmp, "cache"))
     assert out =~ "Not in dendral/guides master: card-writing-guide.md."
+  end
+
+  # Claude Code cuts a hook's output at 10,000 characters. dendral/guides keeps the two printed guides under 8,000
+  # together (its scripts/test-guides.sh); the hook's own lines and the path list must fit in the rest.
+  test "boundary: with the two printed guides at their 8,000-character limit, the output stays under 10,000",
+       %{
+         tmp_dir: tmp
+       } do
+    others =
+      ~w(README.md goals.md how-we-work.md changing-code.md testing.md decision-log.md ubiquitous-language.md)
+
+    half = String.duplicate("x", 3_999) <> "\n"
+
+    guides =
+      Map.new(others, &{&1, "Other.\n"})
+      |> Map.merge(%{"communication-style-guide.md" => half, "card-writing-guide.md" => half})
+
+    assert {out, 0} =
+             SharedGuides.start_hook(SharedGuides.origin(tmp, guides), Path.join(tmp, "cache"))
+
+    assert out =~ half
+    assert String.length(out) < 10_000
   end
 
   test "Conductor keeps no copy of a guide of dendral/guides" do

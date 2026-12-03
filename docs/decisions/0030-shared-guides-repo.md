@@ -1,4 +1,4 @@
-# 0024: The Universal Guides Live in dendral/guides, and Conductor Links to Them
+# 0030: The Universal Guides Live in dendral/guides, and Conductor Links to Them
 
 **Date:** Thu 2026-12-03
 
@@ -39,6 +39,14 @@ another stack (universal), for every repo of this stack (stack), for this repo o
    - The test levels, the data states and the order of checks are universal. The tool for each level (Cabbage,
      `req_cassette`, Playwright) is stack, and goes to the testing guide of app-template#30.
    - The four goals take the names of the Owner's table: speed, reliability, legibility, reproducibility.
+   - How one module works goes in the docs of that module, not in a guide. Example: how Conductor's Gitea twin works
+     is in its `@moduledoc` only (card 63). The general rule it follows, a contract test replays a real answer, is in
+     the universal testing guide.
+   - Credo, `mix_unused` and the `boundary` file are stack tools. They stay in `guides/architecture/changing-code.md`
+     until the app template's Card takes them; the limits and their records (ADR 0006, 0017, 0019) stay repo.
+6. The shortcut tag has one form, the one of `how-we-work.md`: `shortcut: <the ceiling>, <the upgrade path>`, and
+   the upgrade path names the Card that fixes it. `NoShortcuts` finds the tags by that Card, so Conductor's target
+   design drops the `[sc-...]` ID and the `Fixes shortcuts:` line of the Card.
 
 ## Alternatives
 

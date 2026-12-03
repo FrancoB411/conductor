@@ -44,7 +44,8 @@ defmodule Conductor.Features.Conductor55Test do
     assert {out, 0} = SharedGuides.start_hook(origin, cache)
     assert out =~ "New rule."
     refute out =~ "Old rule."
-    assert out =~ Path.join(cache, "testing.md")
+    assert out =~ "in #{cache} ("
+    assert out =~ "\n- testing.md\n"
     assert File.read!(Path.join(cache, "testing.md")) == "New test.\n"
   end
 
@@ -90,36 +91,53 @@ defmodule Conductor.Features.Conductor55Test do
   end
 
   # Scenario: An agent puts a new piece of information in the one guide where it belongs
+  # The example of card 63: how the Gitea twin test helper works. The four questions of the dendral/guides README sort
+  # it: one module of this repo (repo level), and how one module works goes in the docs of that module.
+
+  @twin Conductor.Adapters.GitHost.Gitea.Twin
 
   defgiven ~r/^an agent with a new piece of information\z/, _, _ do
-    # The example of card 63: how the Gitea twin test helper works.
-    {:ok, %{info: "How the Gitea twin test helper works"}}
+    {:ok, %{info: %{what: "how the Gitea twin test helper works", module: @twin}}}
   end
 
   defthen ~r/^it can tell if the information is general, true for every task and project, or specific to this project\z/,
           _,
           %{agents: agents} do
+    # AGENTS.md links the four questions, and its How table keeps the two kinds apart: each universal link is a guide of
+    # dendral/guides, each repo link is a file of this repo.
     assert (SharedGuides.guides_url("README.md") <> "#where-a-new-piece-of-information-goes") in agents.placement_links
-  end
 
-  defthen ~r/^it puts general information in the matching shared guide\z/, _, %{agents: agents} do
-    assert Enum.any?(
+    assert Enum.all?(
              agents.how.universal_links,
              &String.starts_with?(&1, SharedGuides.guides_url(""))
            )
+
+    assert Enum.all?(agents.how.repo_links, &File.exists?/1)
+  end
+
+  defthen ~r/^it puts general information in the matching shared guide\z/, _, %{agents: agents} do
+    # The general rule that the twin follows, "a contract test replays a recorded real answer", is in the testing guide.
+    assert SharedGuides.guides_url("testing.md") in agents.how.universal_links
   end
 
   defthen ~r/^it puts project-specific information in the matching guide of the repo\z/, _, %{
-    agents: agents
+    agents: agents,
+    info: info
   } do
-    assert "docs/decisions/README.md" in agents.how.repo_links
+    # How the twin works is in the docs of its module, which the Repo row of AGENTS.md names.
+    assert agents.how.repo =~ "the docs of each module"
+    assert {:docs_v1, _, :elixir, _, %{"en" => doc}, _, _} = Code.fetch_docs(info.module)
+    assert doc =~ "The Gitea twin"
   end
 
   defthen ~r/^the information is written in that one guide only, so the knowledge is not duplicated\z/,
           _,
           %{agents: agents} do
-    # AGENTS.md holds links only: no how-to of a test helper, such as the cassettes or the Gitea twin of card 63.
-    for how_to <- ["req_cassette", "Gitea twin", "filter_request_headers", "Cabbage.Feature"] do
+    # No other guide of this repo tells how the twin works, and AGENTS.md holds no how-to of a test helper.
+    guides = ["AGENTS.md", "ARCHITECTURE.md", "README.md" | Path.wildcard("guides/**/*.md")]
+    assert Enum.reject(guides, &(File.read!(&1) =~ ~r/twin/i)) == guides
+
+    for how_to <- ["req_cassette", "filter_request_headers", "Cabbage.Feature"] do
       refute agents.text =~ how_to
     end
 

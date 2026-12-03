@@ -41,18 +41,17 @@ when an outside caller updates apart from the running Conductor copy. In Conduct
 - **Outside callers:** an Engineer session, and a `mix` task.
 
 The Contract Card starts once `ObanUniqueJob` and the StateKeeper hold no record in the old format. The shortcut tag
-of the Expand Card follows [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags). The
-TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts`
-only when the Engineer removes the shortcut tag from the repo.
+of the Expand Card names the Contract Card as its upgrade path
+([Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags)). Conductor records `Pass` for
+`NoShortcuts` only when the Engineer removes the shortcut tag from the repo.
 
 ---
 
 ## Applying Expand and Contract to New CheckSteps
 
-Engineers apply this same pattern when they add a new `CheckStep` or tighten a validation rule:
-
-1. **Expand.** The Engineer adds the new rule so Conductor evaluates it and posts a warning instead of recording `Fail`. Open Cards continue moving while the TechLead updates them to meet the new rule.
-2. **Contract.** Once Conductor records zero warnings on open Cards, the Owner starts the Contract Card. The Engineer updates the `CheckStep` so Conductor records `Fail` when a Card does not meet the rule.
+A new `CheckStep` or a stricter validation rule follows [Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+In Conductor, the warning of Expand is a warning that the `CheckStep` posts on the Card instead of recording `Fail`.
+The Owner starts the Contract Card once Conductor records zero warnings on open Cards.
 
 ---
 
@@ -65,7 +64,6 @@ Pick the check tool that matches the scope of the rule:
 
 In one pull request, the Engineer adds the rule as a failure at once, so the compiler or Credo fails the build on every remaining crossing. The TechLead lists every crossing or pattern match of the rule in the audit of step 1 of [How to Change Code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#how-to-change-code).
 
-When two Cards are required, both tools follow the same two-step pattern: **Expand adds the rule as a warning (`exit_status: 0` in Credo); Contract makes it fail.**
-
-1. **Expand (First Card).** The Engineer adds the new path and adds the rule to the `boundary` file or Credo as a warning (`exit_status: 0` in Credo) so the build warns on remaining crossings.
-2. **Contract (Second Card).** The Engineer updates callers to the new path, verifies tests, deletes the old path, and switches the `boundary` rule or Credo check to fail the build. Because the rule stays in the `boundary` file or Credo check after cleanup, new crossings fail the build later.
+When two Cards are required, both tools follow [Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+The warning of Expand is `exit_status: 0` in Credo. The rule stays in the `boundary` file or Credo after the Contract
+Card, so a new crossing fails the build later.
