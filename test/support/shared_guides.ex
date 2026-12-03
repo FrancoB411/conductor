@@ -52,11 +52,12 @@ defmodule Conductor.SharedGuides do
   def copies(root) do
     # tmp/ holds the caches that the tests of the start hook write; deps/ and _build/ are not the repo's files.
     named =
-      for path <- Path.wildcard(Path.join(root, "**/*.md")),
-          relative = Path.relative_to(path, root),
-          hd(Path.split(relative)) not in ["tmp", "deps", "_build", "node_modules"],
-          Path.basename(path) in @copy_names,
-          do: relative
+      Path.join(root, "**/*.md")
+      |> Path.wildcard()
+      |> Enum.map(&Path.relative_to(&1, root))
+      # Enum.member?/2, not `in`: `in` on a list compiles to a case that :cover cannot instrument (Elixir 1.20).
+      |> Enum.reject(&Enum.member?(["tmp", "deps", "_build", "node_modules"], hd(Path.split(&1))))
+      |> Enum.filter(&Enum.member?(@copy_names, Path.basename(&1)))
 
     Enum.filter(@copies, &File.exists?(Path.join(root, &1))) ++ named
   end
