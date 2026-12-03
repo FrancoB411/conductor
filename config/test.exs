@@ -58,3 +58,27 @@ config :conductor, :engineer, Conductor.FakeEngineer
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0
+
+# The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97).
+config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/tokens", __DIR__)
+
+# The Authenticator reads the Linux user of a test request from a test header (test/support/linux_user_header.ex), not
+# from /proc/net/tcp, and checks the webhooks of the Gitea twin with a test secret (conductor#97).
+config :conductor, Conductor.Inputs.API.Authenticator,
+  owner: "francob411",
+  linux_user: Conductor.Test.LinuxUserHeader,
+  gitea_webhook_secret: "test webhook secret"
+
+# Deploy in the tests of conductor#40: short waits, and stand-ins for the build and the server of a copy
+# (test/fixtures/shell/deploy/), so no test compiles or starts a real copy. The tests set `home` and `copy`.
+config :conductor, Conductor.Runtime.Deploy,
+  every: 100,
+  take_every: 50,
+  wait_every: 50,
+  smoke_secs: 30,
+  build: [
+    ~w(git fetch --quiet origin master),
+    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
+    [Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]
+  ],
+  server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]

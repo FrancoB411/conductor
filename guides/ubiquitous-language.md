@@ -93,7 +93,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 ### Runtime
 
 - **Poller** (Actor): Runs the board reconcile every 10 s, only where `BOARD_POLLER_ENABLED=true`. One copy of Conductor only runs it at a time.
-- **Start command** (Thing): `make start`. It starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on, and stops no other session ([ADR 0009](../docs/decisions/0009-start-command.md)).
+- **Start command** (Thing): `make start`. It starts the copy Blue in the `tmux` session `conductor`, with the Poller on, and stops no other session. When a copy holds the Lock, it starts nothing ([ADR 0009](../docs/decisions/0009-start-command.md), [ADR 0028](../docs/decisions/0028-blue-green-deploy.md)).
 - **Storage** (Thing): The SQLite database, `Repo`, and state files ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **Telemetry** (Actor): Measures how long each Transition, Command, and Runner takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 
@@ -146,6 +146,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Blue** and **Green** (Thing): The two copies of the Conductor. The Conductor runs on one copy and installs the next version on the other copy ([UI and Operations](architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).
 - **Deploy** (Thing): The step in which the Conductor starts the new version on the other copy, including its smoke test.
+- **Standby** (Thing): The copy that a Deploy starts on a new master commit. It does no work until it holds the Lock.
+- **Lock** (Thing): The file `~/conductor/lock/conductor.lock`. Only the copy that holds the Lock does the work.
 - **RollBack** (Thing): The step in which the Conductor switches back to the old copy when the new version fails.
 
 ### Breaking changes

@@ -11,13 +11,16 @@ config :conductor,
   ecto_repos: [Conductor.Runtime.Storage.Repo],
   generators: [timestamp_type: :utc_datetime]
 
-# Background jobs: Oban keeps them in the app's SQLite database. No Pruner or Lifeline plugin yet.
+# Background jobs: Oban keeps them in the app's SQLite database. Lifeline puts back each job that is still
+# `executing` after 30 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
+# ADR 0028). 30 minutes is far longer than any Command runs. No Pruner and no Cron: ObanUniqueJob keeps every job.
 config :conductor, Oban,
   repo: Conductor.Runtime.Storage.Repo,
   engine: Oban.Engines.Lite,
   notifier: Oban.Notifiers.PG,
   queues: [default: 10],
-  plugins: false
+  plugins: [],
+  lifeline: [rescue_after: {30, :minutes}]
 
 # The Git host the GitHost Adapter talks to: the Gitea module, which reads and merges only the Cards of the one
 # project named by its title (docs/decisions/0004-gitea-adapter.md). config/runtime.exs sets its URL and tokens.
@@ -27,6 +30,35 @@ config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "C
 # The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
 # (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
 config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
+
+# Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
+# of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
+# from CONDUCTOR_COPY and CONDUCTOR_STANDBY in dev (config/runtime.exs); a Conductor with no copy takes no lock and
+# deploys nothing. Times in milliseconds, except the build and smoke times in seconds. The worst case of a Deploy is
+# one check, the build and the smoke test: 60 s + 240 s + 300 s = 10 minutes (the Success Criterion of conductor#40).
+# `:commit` in a build step is the commit of the Deploy.
+config :conductor, Conductor.Runtime.Deploy,
+  home: "~/conductor",
+  copy: nil,
+  standby: nil,
+  ports: %{"blue" => 4011, "green" => 4012},
+  every: 60_000,
+  take_every: 1_000,
+  wait_every: 2_000,
+  build_secs: 240,
+  smoke_secs: 300,
+  error_chars: 2_000,
+  build: [
+    ~w(git fetch --quiet origin master),
+    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
+    ~w(mix deps.get),
+    ~w(mix compile),
+    # shortcut: the standby migrates the live database before its smoke test, so each migration must keep the commit
+    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: conductor#109
+    # migrates after the hand-over.
+    ~w(mix ecto.migrate)
+  ],
+  server: ~w(mix phx.server)
 
 # The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.
@@ -95,6 +127,14 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+# The token folder (conductor#97): Conductor.Tokens writes each Engineer token and the TechLead token there, inside the
+# Engineer folder. config/runtime.exs moves it with ENGINEER_FOLDER.
+config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.tokens"
+
+# The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token. The webhook secret of Gitea
+# comes from GITEA_WEBHOOK_SECRET (config/runtime.exs).
+config :conductor, Conductor.Inputs.API.Authenticator, owner: "francob411"
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

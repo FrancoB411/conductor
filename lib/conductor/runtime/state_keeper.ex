@@ -21,8 +21,6 @@ defmodule Conductor.Runtime.StateKeeper do
 
   use GenServer
 
-  import Ecto.Query, only: [from: 2]
-
   alias Conductor.Core.Events
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
@@ -34,24 +32,11 @@ defmodule Conductor.Runtime.StateKeeper do
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc """
-  The number of move Card Commands that ObanUniqueJob keeps in the old form and has not run yet: kept before
-  conductor#64, with the column only in the fingerprint. The StateKeeper reads it from Oban's jobs table, as the
-  store's only reader (guides/architecture/boundary.md, rule 11). When it is 0, conductor#79 removes the old form.
+  The Board column of `card` that the last `Column` Fact named, or nil when the StateKeeper has none. The Authenticator
+  reads it: an Engineer token holds only while its Card is in Build or Review (conductor#97).
   """
-  # shortcut: old-form move Card Commands, removed by conductor#79
-  @spec old_form_moves() :: non_neg_integer()
-  def old_form_moves do
-    Repo.one(
-      from(job in "oban_jobs",
-        where:
-          job.worker == "Conductor.Runtime.ObanUniqueJob" and
-            job.state not in ["completed", "discarded", "cancelled"] and
-            fragment("json_extract(?, '$.command') = 'move_card'", job.args) and
-            fragment("json_extract(?, '$.column') IS NULL", job.args),
-        select: count()
-      )
-    )
-  end
+  @spec column(binary()) :: binary() | nil
+  def column(card), do: GenServer.call(__MODULE__, {:column, card})
 
   @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
   @spec update(Facts.fact()) :: :ok
@@ -70,6 +55,9 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @impl true
+  def handle_call({:column, card}, _from, cards),
+    do: {:reply, get_in(cards, [card, :facts, :column]), cards}
+
   def handle_call({:update, fact}, _from, cards) do
     %{facts: saved, walk: before, results: results} =
       Map.get(cards, fact.card, %{facts: %{}, walk: nil, results: %{}})

@@ -7,34 +7,51 @@ defmodule Conductor.Application do
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Runtime, Conductor.Inputs]
+    deps: [
+      {Conductor, :compile},
+      ConductorWeb,
+      Conductor.Runtime,
+      Conductor.Runtime.Deploy,
+      Conductor.Inputs,
+      Conductor.Tokens
+    ]
 
   alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
   @impl true
   def start(_type, _args) do
-    children =
-      [
-        ConductorWeb.Telemetry,
-        Conductor.Runtime.Storage.Repo,
-        {Ecto.Migrator,
-         repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
-        {Oban, Application.fetch_env!(:conductor, Oban)},
-        {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
-        {Phoenix.PubSub, name: Conductor.PubSub},
-        Conductor.Runtime.StateKeeper
-      ] ++
-        Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, [])) ++
-        [
-          # Start to serve requests, typically the last entry
-          ConductorWeb.Endpoint
-        ]
+    # The secret of the tokens lives only in memory. A start by hand makes a new one, which ends every token; a standby
+    # takes the secret of the copy that started it. Conductor writes a TechLead token for the TechLead's session
+    # (conductor#97).
+    :ok = Conductor.Tokens.start_secret()
+    :ok = Conductor.Tokens.write_tech_lead()
+
+    # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
+    # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
+    # never run a reconcile or an Oban queue at once.
+    children = [
+      ConductorWeb.Telemetry,
+      Conductor.Runtime.Storage.Repo,
+      {Ecto.Migrator,
+       repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
+      {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
+      {Phoenix.PubSub, name: Conductor.PubSub},
+      ConductorWeb.Endpoint,
+      {Deploy.Supervisor, work: work(), stop: &System.stop/1}
+    ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Conductor.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order.
+  defp work do
+    [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
+      Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, []))
   end
 
   # Tell Phoenix to update the endpoint configuration

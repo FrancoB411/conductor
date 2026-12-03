@@ -31,6 +31,40 @@ defmodule Conductor.AuthorizerTest do
     end
   end
 
+  test "every proven Role may ask who it is; the system Scope may not" do
+    for scope <- [@owner, @tech_lead, Scope.for_engineer("conductor#1")] do
+      assert Authorizer.authorize(scope, :who_am_i) == :ok
+    end
+
+    assert Authorizer.authorize(Scope.system(), :who_am_i) == {:error, :unauthorized}
+  end
+
+  test "an Engineer reads only its own Card; the Owner and the TechLead read any Card" do
+    engineer = Scope.for_engineer("conductor#1")
+    assert Authorizer.authorize(engineer, :read_card, "conductor#1") == :ok
+    assert Authorizer.authorize(engineer, :read_card, "conductor#2") == {:error, :unauthorized}
+    assert Authorizer.authorize(engineer, :read_card, nil) == {:error, :unauthorized}
+    # An Engineer Scope with no Card reads no Card.
+    assert Authorizer.authorize(@engineer, :read_card, nil) == {:error, :unauthorized}
+
+    for scope <- [@owner, @tech_lead] do
+      assert Authorizer.authorize(scope, :read_card, "conductor#2") == :ok
+    end
+  end
+
+  test "only the Owner reads the TechLead token" do
+    assert Authorizer.authorize(@owner, :read_tech_lead_token) == :ok
+
+    for scope <- [@tech_lead, Scope.for_engineer("conductor#1"), Scope.system()] do
+      assert Authorizer.authorize(scope, :read_tech_lead_token) == {:error, :unauthorized}
+    end
+  end
+
+  test "an Engineer may not start an Engineer, even on its own Card" do
+    assert Authorizer.authorize(Scope.for_engineer("conductor#1"), :start_engineer, "conductor#1") ==
+             {:error, :unauthorized}
+  end
+
   test ":noop is gone from the policy" do
     assert Authorizer.authorize(@owner, :noop) == {:error, :unauthorized}
   end

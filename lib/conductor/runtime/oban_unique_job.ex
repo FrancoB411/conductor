@@ -19,11 +19,14 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Runtime.CommandModules
   alias Conductor.Scope
 
-  @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
-  @spec enqueue(CommandPicker.command()) :: :ok
+  @doc """
+  Keeps `command` as a job: `:ok`. When a job of the same Card, Command and fingerprint is kept already, it drops
+  `command` and gives `:dropped`, so the API can say that the request did nothing.
+  """
+  @spec enqueue(CommandPicker.command()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
-    {:ok, _job} = Oban.insert(new(command))
-    :ok
+    {:ok, job} = Oban.insert(new(command))
+    if job.conflict?, do: :dropped, else: :ok
   end
 
   @impl Oban.Worker
@@ -47,20 +50,5 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:report_change, %{"card" => card, "text" => text}),
     do: %{card: card, text: text}
 
-  # shortcut: old-form move Card Commands, removed by conductor#79
-  defp params(:move_card, %{"card" => card, "fingerprint" => fingerprint}),
-    do: %{card: card, column: old_form_column(fingerprint)}
-
   defp params(_name, %{"card" => card}), do: %{card: card}
-
-  # The column of an old-form move: the Stage after the last colon of its fingerprint `<card>:<stage>`.
-  # shortcut: old-form move Card Commands, removed by conductor#79
-  defp old_form_column(fingerprint) do
-    case fingerprint |> String.split(":") |> List.last() do
-      "draft" -> "Draft"
-      "build" -> "Build"
-      "review" -> "Review"
-      "done" -> "Done"
-    end
-  end
 end
