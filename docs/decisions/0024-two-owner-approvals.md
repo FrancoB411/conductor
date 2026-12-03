@@ -51,8 +51,12 @@ The Owner:
 5. **`LockedFilesUnchanged` is not a CheckStep.** The Owner said it "shouldn't stop the card", so it has no Fail to
    give. The locked-file comparison is a change report of decision 3. The locked files are `AGENTS.md`, `PHOENIX.md`
    and `engineering-guidelines.md`, the copies of the app template, for every repo of the Board.
-6. **No grant approves a Card.** The grant for an urgent edit of a Card and the grant for a CheckStep rerun go. A grant
-   only lifts a refusal of the tool policy ([0020](0020-tool-policy.md)).
+6. **The Owner's move into Build approves a Card.** The Owner drags the Card, or writes "move card <n> into Build" in
+   the TechLead's chat, and the TechLead makes the move. The Owner's line is the approval. No other grant approves a
+   Card. The grant for an urgent edit of a Card and the grant for a CheckStep rerun go. A grant only lifts a refusal
+   of the tool policy ([0020](0020-tool-policy.md)). The Owner approved this wording on Thu 2026-12-03, before the
+   merge: "This means that I can't tell you to load up a card on the chat. I have to go into the actual interface and
+   do the drag. It's inconvenient."
 7. **The CommandPicker's laws stay as they are.** `pick/2` takes a `CardChanged` Event, and Lean proves its three laws
    ([0023](0023-commandpicker-laws-with-lynx.md)). The report is a second function, `CommandPicker.report/1`, for the
    `InputChanged` Event. It does not change `pick/2`, its laws or their proofs.
