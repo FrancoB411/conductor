@@ -42,6 +42,7 @@ end
 # the folder of config/config.exs stays.
 if engineer_folder = System.get_env("ENGINEER_FOLDER") do
   config :conductor, Conductor.Adapters.Engineer.ClaudeCode, folder: engineer_folder
+  config :conductor, Conductor.Tokens, folder: Path.join(engineer_folder, ".tokens")
 end
 
 # The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no

@@ -10,8 +10,8 @@ defmodule Conductor.Inputs.API.Authenticator do
   - `plug Authenticator, :gitea` proves a webhook of Gitea by its signature; `Authenticator.Signature` checks it.
 
   Before either proof, it refuses a request that a browser can send for a page of another site: one with an `Origin`
-  header, one with a body that is not `application/json`, and a Role's request whose `Host` is not this machine's
-  loopback name. Any local process of the Owner's Linux user passes as the Owner, so a browser of the Owner must not
+  or a `Sec-Fetch-Site` header, one with a body whose content type is not exactly `application/json`, and a Role's
+  request whose `Host` is not this machine's loopback name. Any local process of the Owner's Linux user passes as the Owner, so a browser of the Owner must not
   reach the API in his name.
 
   Config (`config :conductor, Conductor.Inputs.API.Authenticator`): `owner`, the Owner's Linux user;
@@ -67,7 +67,7 @@ defmodule Conductor.Inputs.API.Authenticator do
   # without asking first (CORS), and the API answers no such ask. A page of a domain that points at 127.0.0.1 (DNS
   # rebinding) sends its own name as `Host`.
   defp not_from_browser(conn, kind) do
-    case Enum.find_value([&origin/2, &body/2, &host/2], & &1.(conn, kind)) do
+    case Enum.find_value([&origin/2, &fetch_site/2, &body/2, &host/2], & &1.(conn, kind)) do
       nil -> :ok
       reason -> {:error, reason}
     end
@@ -79,11 +79,22 @@ defmodule Conductor.Inputs.API.Authenticator do
         "a browser sent this request (it has an Origin header): the API takes no request from a browser"
   end
 
+  # A browser sends `Sec-Fetch-Site` with each request, a GET too; a local tool does not.
+  defp fetch_site(conn, _kind) do
+    if get_req_header(conn, "sec-fetch-site") != [],
+      do:
+        "a browser sent this request (it has a Sec-Fetch-Site header): the API takes no request from a browser"
+  end
+
   defp body(%{method: method}, _kind) when method in ["GET", "HEAD"], do: nil
 
+  # The content type is `application/json`, alone or with its parameters after `;`.
   defp body(conn, _kind) do
-    unless match?(["application/json" <> _rest], get_req_header(conn, "content-type")),
-      do: "the body is not application/json: the API takes only a JSON body"
+    case get_req_header(conn, "content-type") do
+      ["application/json"] -> nil
+      ["application/json;" <> _parameters] -> nil
+      _other -> "the body is not application/json: the API takes only a JSON body"
+    end
   end
 
   defp host(conn, :role) when conn.host not in @loopback,

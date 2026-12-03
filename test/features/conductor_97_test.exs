@@ -20,9 +20,13 @@ defmodule Conductor.Features.Conductor97Test do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
+
+  # A form of a browser, as multipart/form-data with the boundary x.
+  @multipart "--x\r\ncontent-disposition: form-data; name=\"card\"\r\n\r\nconductor#1\r\n--x--\r\n"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -43,9 +47,9 @@ defmodule Conductor.Features.Conductor97Test do
     callers = %{
       owner: owner,
       tech_lead: as(conn, LinuxUserHeader.conductor(), tech_lead_token),
-      engineer: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(card_a)),
+      engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card_a)),
       # The target design: the Engineer runs as its own Card's Linux user, and its token names the same Card.
-      engineer_own_user: as(conn, card_user(card_a), Tokens.engineer(card_a))
+      engineer_own_user: as(conn, card_user(card_a), TokenFiles.engineer(card_a))
     }
 
     {:ok, %{callers: callers, card_a: card_a}}
@@ -89,11 +93,11 @@ defmodule Conductor.Features.Conductor97Test do
     requests = [
       no_token: as(conn, LinuxUserHeader.conductor(), nil),
       # The token of an Engineer whose Card is Done: it ended with its Card.
-      expired: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(done)),
+      expired: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(done)),
       # The Linux user of an Engineer's Card with the TechLead's token.
       other_kind: as(conn, card_user, Tokens.tech_lead()),
       # The Linux user of one Card with the Engineer token of another Card.
-      other_card: as(conn, card_user, Tokens.engineer(other)),
+      other_card: as(conn, card_user, TokenFiles.engineer(other)),
       # A token that no key of Conductor signed.
       forged: as(conn, LinuxUserHeader.conductor(), "SFMyNTY.forged.token"),
       # A Linux user that maps to no Account.
@@ -102,7 +106,10 @@ defmodule Conductor.Features.Conductor97Test do
       browser:
         conn |> as(LinuxUserHeader.owner(), nil) |> put_req_header("origin", "https://evil.test"),
       # A page of a domain that points at 127.0.0.1 (DNS rebinding) sends its own name as the host.
-      foreign_host: %{as(conn, LinuxUserHeader.owner(), nil) | host: "evil.test"}
+      foreign_host: %{as(conn, LinuxUserHeader.owner(), nil) | host: "evil.test"},
+      # A browser sends Sec-Fetch-Site with each request, a GET too.
+      fetch_site:
+        conn |> as(LinuxUserHeader.owner(), nil) |> put_req_header("sec-fetch-site", "cross-site")
     ]
 
     {:ok, %{requests: requests, jobs_before: jobs()}}
@@ -113,14 +120,31 @@ defmodule Conductor.Features.Conductor97Test do
     Mimic.reject(&Queries.WhoAmI.run/1)
     replies = for {why, conn} <- requests, do: {why, get(conn, "/api/queries/who_am_i")}
 
-    # A form of another site posts the Owner's Command with a form body.
-    form =
-      build_conn()
-      |> as(LinuxUserHeader.owner(), nil)
-      |> put_req_header("content-type", "application/x-www-form-urlencoded")
-      |> post("/api/commands/start_engineer", "card=conductor%231")
+    # The Owner's Command with a body that is not exactly JSON: a form of another site, or a tool that names no type.
+    bodies =
+      for {why, type, body} <- [
+            {:form, "application/x-www-form-urlencoded", "card=conductor%231"},
+            {:text, "text/plain", ~s({"card":"conductor#1"})},
+            {:multipart, "multipart/form-data; boundary=x", @multipart},
+            {:json_lookalike, "application/jsonp", ~s({"card":"conductor#1"})}
+          ] do
+        owner = as(build_conn(), LinuxUserHeader.owner(), nil)
 
-    {:ok, %{replies: [{:form, form} | replies]}}
+        {why,
+         owner
+         |> put_req_header("content-type", type)
+         |> post("/api/commands/start_engineer", body)}
+      end
+
+    # A tool that names no content type: Phoenix.ConnTest needs one for a body, so the request goes to the Endpoint
+    # as Plug.Test builds it.
+    no_type =
+      :post
+      |> Plug.Test.conn("/api/commands/start_engineer", ~s({"card":"conductor#1"}))
+      |> as(LinuxUserHeader.owner(), nil)
+      |> @endpoint.call(@endpoint.init([]))
+
+    {:ok, %{replies: [{:no_type, no_type} | bodies] ++ replies}}
   end
 
   defthen ~r/^the API answers 401 with the reason, and no Command, Query or Sensor receives it\z/,
@@ -142,7 +166,10 @@ defmodule Conductor.Features.Conductor97Test do
     assert reasons.stranger =~ "mallory"
     assert reasons.browser =~ "Origin"
     assert reasons.foreign_host =~ "evil.test"
-    assert reasons.form =~ "application/json"
+    assert reasons.fetch_site =~ "Sec-Fetch-Site"
+
+    for why <- [:form, :text, :multipart, :json_lookalike, :no_type],
+        do: assert(reasons[why] =~ "application/json", "#{why}: #{reasons[why]}")
 
     # No refused request kept a Command: the jobs are those that the CommandPicker kept before the requests.
     assert jobs() == jobs_before
@@ -156,7 +183,7 @@ defmodule Conductor.Features.Conductor97Test do
 
     {:ok,
      %{
-       engineer: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(card_a)),
+       engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card_a)),
        card_a: card_a,
        card_b: card_b,
        jobs_before: jobs()
@@ -359,7 +386,7 @@ defmodule Conductor.Features.Conductor97Test do
   # Posts the Command `name` with a JSON body, as a Role sends it.
   defp command(conn, name, params) do
     conn
-    |> put_req_header("content-type", "application/json")
+    |> put_req_header("content-type", "application/json; charset=utf-8")
     |> post("/api/commands/#{name}", Jason.encode!(params))
   end
 

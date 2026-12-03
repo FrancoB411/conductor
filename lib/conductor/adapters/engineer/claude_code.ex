@@ -18,9 +18,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   (`engineer/claude_code/settings.ex`), because nobody answers a dialog in an Engineer's session. It trusts the clone,
   not the Engineer folder: Claude Code looks for trust only up to the git root, and each clone is a git root.
 
-  Before each start, `start/1` also writes a new Engineer token of the Card to `<folder>/.tokens/<repo>-<n>`, mode 600
-  in a folder of mode 700, so the Engineer proves itself to the API (conductor#97). The token holds while its Card is
-  in Build or Review.
+  Before each start, `start/1` also has `Conductor.Tokens` write a new Engineer token of the Card to the token folder
+  (`<folder>/.tokens/<repo>-<n>`), so the Engineer proves itself to the API (conductor#97). The token holds while its
+  Card is in Build or Review.
 
   `fresh_start/1` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
   `/clear`, then the first prompt again, with a pause of `keys_pause` milliseconds before each key after the first
@@ -59,26 +59,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   def start(card) do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
-         :ok <- write_token(card),
+         # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file;
+         # upgrade: conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
+         :ok <- Conductor.Tokens.write_engineer(card),
          do: Runner.run_all(commands(card))
-  end
-
-  # A new Engineer token of `card`, in a file that only the Linux user of Conductor reads. The file is empty and mode
-  # 600 before the token goes in.
-  # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file; upgrade:
-  # conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
-  # The path is the Engineer folder of config and the Card's repo and number, never other text of a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp write_token(card) do
-    {repo, number} = parse(card)
-    folder = Path.join(setting(:folder), ".tokens")
-    file = Path.join(folder, "#{repo}-#{number}")
-
-    with :ok <- File.mkdir_p(folder),
-         :ok <- File.chmod(folder, 0o700),
-         :ok <- File.write(file, ""),
-         :ok <- File.chmod(file, 0o600),
-         do: File.write(file, Conductor.Tokens.engineer(card))
   end
 
   @impl true

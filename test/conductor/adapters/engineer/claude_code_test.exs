@@ -66,13 +66,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     assert session =~ "conductor#7."
   end
 
-  test "each start writes a new Engineer token of the Card that only Conductor's Linux user reads (conductor#97)",
-       %{
-         folder: folder
-       } do
+  test "each start writes a new Engineer token of the Card that only Conductor's Linux user reads (conductor#97)" do
     assert ClaudeCode.start("conductor#7") == :ok
 
-    file = Path.join([folder, ".tokens", "conductor-7"])
+    file = Path.join(Application.fetch_env!(:conductor, Conductor.Tokens)[:folder], "conductor-7")
     assert Conductor.Tokens.verify(File.read!(file)) == {:ok, {:engineer, "conductor#7"}}
     assert File.stat!(file).mode |> Bitwise.band(0o777) == 0o600
     assert File.stat!(Path.dirname(file)).mode |> Bitwise.band(0o777) == 0o700

@@ -59,6 +59,9 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0
 
+# The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97).
+config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/tokens", __DIR__)
+
 # The Authenticator reads the Linux user of a test request from a test header (test/support/linux_user_header.ex), not
 # from /proc/net/tcp, and checks the webhooks of the Gitea twin with a test secret (conductor#97).
 config :conductor, Conductor.Inputs.API.Authenticator,

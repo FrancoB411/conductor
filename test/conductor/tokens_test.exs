@@ -3,15 +3,25 @@ defmodule Conductor.TokensTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
 
   test "an Engineer token proves its Card, and a TechLead token proves the TechLead" do
-    assert Tokens.verify(Tokens.engineer("conductor#97")) == {:ok, {:engineer, "conductor#97"}}
+    assert Tokens.verify(TokenFiles.engineer("conductor#97")) ==
+             {:ok, {:engineer, "conductor#97"}}
+
     assert Tokens.verify(Tokens.tech_lead()) == {:ok, {:tech_lead, "dendral-tech-lead"}}
   end
 
+  test "the start of Conductor wrote a TechLead token that only Conductor's Linux user reads" do
+    file = Path.join(Application.fetch_env!(:conductor, Tokens)[:folder], "tech-lead")
+    assert Tokens.verify(File.read!(file)) == {:ok, {:tech_lead, "dendral-tech-lead"}}
+    assert File.stat!(file).mode |> Bitwise.band(0o777) == 0o600
+    assert File.stat!(Path.dirname(file)).mode |> Bitwise.band(0o777) == 0o700
+  end
+
   test "a token that no key of Conductor signed is invalid" do
-    for token <- ["", "SFMyNTY.forged.token", Tokens.engineer("conductor#97") <> "x"] do
+    for token <- ["", "SFMyNTY.forged.token", TokenFiles.engineer("conductor#97") <> "x"] do
       assert Tokens.verify(token) == {:error, :invalid}
     end
   end

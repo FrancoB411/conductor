@@ -43,9 +43,10 @@ Two facts changed the design:
    (conductor#107). A second `shortcut:` tag marks the read of the Linux user: TCP and a `/proc` lookup, so any local
    process of a Linux user passes as that user; the upgrade is a Unix socket with `SO_PEERCRED` (conductor#107).
 4. **The API takes no request from a browser.** The Owner needs no token, so a browser of the Owner, or any local relay
-   of his Linux user, could act as the Owner. The Authenticator refuses, with 401, a request with an `Origin` header, a
-   body that is not `application/json`, and a Role's request whose `Host` is not `localhost`, `127.0.0.1` or `::1`
-   (a page of a rebound domain). A form of another site cannot send a JSON body without a CORS ask, which the API does
+   of his Linux user, could act as the Owner. The Authenticator refuses, with 401, a request with an `Origin` or a
+   `Sec-Fetch-Site` header (a browser sends `Sec-Fetch-Site` with each request, a GET too), a body whose content type
+   is not exactly `application/json` (alone or followed by `;`), and a Role's request whose `Host` is not
+   `localhost`, `127.0.0.1` or `::1` (a page of a rebound domain). A form of another site cannot send a JSON body without a CORS ask, which the API does
    not answer. A local relay that is not a browser (a port forward, socat) still passes as the Owner; the Unix socket
    of conductor#107 ends that.
 5. **Tokens and their life.** `Conductor.Tokens` signs each kind with its own salt of `Phoenix.Token`, with no time
@@ -57,8 +58,11 @@ Two facts changed the design:
    - A restart of Conductor ends every token. The ClaudeCode Adapter writes a new Engineer token at each start of an
      Engineer, to `<folder>/.tokens/<repo>-<n>` (mode 600, folder mode 700). An Engineer that keeps running across a
      restart of Conductor gets 401 until its next start.
-   - The Owner reads a new TechLead token with the Query `tech_lead_token` (only the Owner may send it), and hands it
-     to the TechLead's session. He reads it again after each restart of Conductor.
+   - At each start, Conductor writes a new TechLead token to `tech-lead` in the token folder (`<folder>/.tokens`, mode
+     600), and the TechLead's session reads it there, with no Owner step. The Owner can also read a new TechLead
+     token with the Query `tech_lead_token` (only the Owner may send it). The file gives no new power: the TechLead
+     runs as the same Linux user as every Engineer, and each of them could already read any token file and act as
+     the TechLead (the limit of conductor#107, below).
 6. **Avenue 3A: the Card is in the Scope.** `Scope.for_engineer/1` puts the Card into the Scope. The LetMe
    rule `own_card: true` compares it with the Card of the object, so no route can forget the check.
 7. **Avenue 2A: a webhook is only a signal.** The Authenticator checks `X-Gitea-Signature`, the HMAC-SHA256 of the raw
@@ -99,6 +103,8 @@ Two facts changed the design:
   tunnel and records the real payloads. Until then the API takes no webhook, and says why.
 - **The proof is weak between the processes of one Linux user.** Every Engineer and the TechLead run as the Linux user
   of Conductor. So each of them can read every token file in the Engineer folder, and the kernel proof cannot tell
-  them apart: an Engineer can act as another Engineer or as the TechLead. The kernel proof guards only against other
-  Linux users. The secret in memory closes one gap (a token made from the committed `secret_key_base`), not this one.
+  them apart: an Engineer can act as another Engineer or as the TechLead. Conductor runs as `iex -S mix phx.server` in
+  the tmux session `conductor`, as that same Linux user, so any Engineer can also type `Conductor.Tokens.tech_lead()`
+  into that iex shell and read a TechLead token, with no ptrace. The kernel proof guards only against other Linux
+  users. The secret in memory closes one gap (a token made from the committed `secret_key_base`), not this one.
   conductor#107 gives each Engineer its own Linux user; the Owner accepts this limit until then.

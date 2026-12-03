@@ -20,8 +20,10 @@ defmodule Conductor.Application do
 
   @impl true
   def start(_type, _args) do
-    # The secret of the tokens lives only in memory, so each start of Conductor ends every token (conductor#97).
+    # The secret of the tokens lives only in memory, so each start of Conductor ends every token, and Conductor writes
+    # a new TechLead token for the TechLead's session (conductor#97).
     :ok = Conductor.Tokens.new_secret()
+    :ok = Conductor.Tokens.write_tech_lead()
 
     children =
       [
