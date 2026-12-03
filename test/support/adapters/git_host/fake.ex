@@ -20,12 +20,25 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @doc "A new Card in the Draft column, with no pull request."
   @spec add_card(String.t()) :: :ok
-  def add_card(card),
-    do:
-      Agent.update(
-        __MODULE__,
-        &Map.put(&1, card, %{column: "Draft", pull_request: nil, merges: 0, labels: [], moves: []})
-      )
+  def add_card(card), do: Agent.update(__MODULE__, &Map.put(&1, card, new_card("Draft")))
+
+  @doc """
+  Adds a Card in no column to `column`, as the Gitea module does: it adds nothing for a Card in that column already,
+  and refuses a Card in another column.
+  """
+  @impl true
+  def add(card, column) do
+    Agent.get_and_update(__MODULE__, fn cards ->
+      case cards[card] do
+        nil -> {:ok, Map.put(cards, card, new_card(column))}
+        %{column: ^column} -> {:ok, cards}
+        %{column: other} -> {{:error, {:on_board, other}}, cards}
+      end
+    end)
+  end
+
+  defp new_card(column),
+    do: %{column: column, pull_request: nil, merges: 0, labels: [], moves: []}
 
   @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
   @impl true
