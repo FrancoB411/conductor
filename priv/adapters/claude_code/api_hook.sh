@@ -6,8 +6,9 @@
 #
 #   api_hook.sh <hook> <token file> <seconds per address> <API address>...
 #
-# It sends the input to POST <address>/api/hooks/<hook> with the session's token, and tries each address in turn until
-# one answers. On a deny of pre_tool_use, it prints the decision of Claude Code with the `use` line as its reason.
+# It sends the input to POST <address>/api/hooks/<hook>?answer=claude_code with the session's token, and tries each
+# address in turn until one answers. On a deny of pre_tool_use, the API answers in the form of Claude Code, with the
+# `use` line as its reason, and the script prints that answer as it is. It needs only curl: no JSON tool.
 # In every other case it prints nothing and exits 0: Claude Code then decides by its settings, whose deny rules still
 # refuse each refused command. So a hook that breaks, or an API that does not answer in time, never lets a refused
 # command run.
@@ -27,14 +28,13 @@ for address in "$@"; do
   reply=$(printf '%s' "$input" | curl --silent --fail --max-time "$seconds" \
     --header "Authorization: Bearer $token" \
     --header "Content-Type: application/json" \
-    --data-binary @- "$address/api/hooks/$hook" 2>/dev/null) && break
+    --data-binary @- "$address/api/hooks/$hook?answer=claude_code" 2>/dev/null) && break
   reply=""
 done
 
 [ "$hook" = pre_tool_use ] || exit 0
-[ -n "$reply" ] || exit 0
-
-printf '%s' "$reply" | jq -c 'select(.decision == "deny")
-  | {hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: .use}}' \
-  2>/dev/null
+# Only a deny prints: any other reply leaves the decision to the settings.
+case $reply in
+  '{"hookSpecificOutput":'*) printf '%s' "$reply" ;;
+esac
 exit 0

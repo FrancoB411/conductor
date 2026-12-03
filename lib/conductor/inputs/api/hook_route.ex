@@ -6,7 +6,8 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   - `pre_tool_use`: before each tool call of the session. The Authorizer answers for the call with the live grants of
     the Account: `{"decision": "allow"}`, or `{"decision": "deny", "rule": ..., "use": ...}`. A call that a live grant
-    lets run counts one use of the grant, and the reply names the grant.
+    lets run counts one use of the grant, and the reply names the grant. With the query `answer=claude_code`, a deny
+    is the output of a Claude Code PreToolUse hook, which the hook script prints as it is.
   - `user_prompt_submit`: each line of the TechLead's chat. A line that names a grant or a withdraw is the Owner's
     (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent, grants nothing, and the reply says why.
     Only the TechLead's session sends it: the Owner writes in the TechLead's chat.
@@ -62,12 +63,25 @@ defmodule Conductor.Inputs.API.HookRoute do
         })
 
       {:refused, rule, use} ->
-        Reply.json(conn, 200, %{decision: "deny", rule: rule, use: use})
+        Reply.json(conn, 200, deny(conn.query_params, rule, use))
 
       {:error, :unauthorized} ->
         Reply.refuse(conn, 403, "the Role #{scope.role} may not run_command")
     end
   end
+
+  # The hook script of Claude Code asks with `answer=claude_code`, and prints the reply as it is: Claude Code then runs
+  # no such command and shows the `use` line to the session. So the script needs no JSON tool.
+  defp deny(%{"answer" => "claude_code"}, _rule, use),
+    do: %{
+      hookSpecificOutput: %{
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: use
+      }
+    }
+
+  defp deny(_query, rule, use), do: %{decision: "deny", rule: rule, use: use}
 
   # The live grants of `account`. A grant whose time ran out ends at this read, and the settings take its rule back.
   defp live_grants(account, at) do

@@ -137,4 +137,24 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
 
     assert reason =~ "names no grant"
   end
+
+  test "with answer=claude_code, a deny is the output of a Claude Code hook, with the use line as its reason",
+       %{
+         tech_lead: tech_lead
+       } do
+    push = %{"tool_name" => "Bash", "tool_input" => %{"command" => "git push origin master"}}
+    plain = json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", push), 200)
+
+    assert json_response(
+             post_json(tech_lead, "/api/hooks/pre_tool_use?answer=claude_code", push),
+             200
+           ) ==
+             %{
+               "hookSpecificOutput" => %{
+                 "hookEventName" => "PreToolUse",
+                 "permissionDecision" => "deny",
+                 "permissionDecisionReason" => plain["use"]
+               }
+             }
+  end
 end

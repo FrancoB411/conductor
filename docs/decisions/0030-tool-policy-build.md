@@ -31,7 +31,9 @@ name:
    session. The TechLead's launcher is outside Conductor, so the Owner moves the TechLead's start into that folder.
 4. **One hook script for both hooks.** `priv/adapters/claude_code/api_hook.sh` posts the hook input to
    `/api/hooks/<name>`, tries the port of Blue and then of Green, and waits 2 seconds in all. On any failure it prints
-   nothing, so the settings decide.
+   nothing, so the settings decide. The script asks with `answer=claude_code`, and the API answers a deny in the form
+   of a Claude Code hook. The script prints that answer as it is, so it needs only `curl` and no `jq`: CI's image and a
+   session's machine may lack `jq`, and with no `jq` each refusal lost its `use` line.
 5. **The Owner's grant comes from the TechLead's chat.** The TechLead's UserPromptSubmit hook sends each line. A line
    in one of three fixed forms is a grant or a withdraw of the Owner. Two deny rules keep a session from writing such a
    line: one refuses a request to `/api/hooks/` or to the `grant` Command, and one refuses typing into the TechLead's
