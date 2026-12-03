@@ -1,4 +1,4 @@
-# 0029: The CommandPicker Picks StartEngineer for Each Event of a Card in Build, and Only Gitea Actions Statuses Make CI
+# 0033: The CommandPicker Picks StartEngineer for Each Event of a Card in Build, and Only Gitea Actions Statuses Make CI
 
 **Date:** Thu 2026-12-03
 

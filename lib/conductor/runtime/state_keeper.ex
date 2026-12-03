@@ -31,6 +31,13 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
+  @doc """
+  The Board column of `card` that the last `Column` Fact named, or nil when the StateKeeper has none. The Authenticator
+  reads it: an Engineer token holds only while its Card is in Build or Review (conductor#97).
+  """
+  @spec column(binary()) :: binary() | nil
+  def column(card), do: GenServer.call(__MODULE__, {:column, card})
+
   @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
   @spec update(Facts.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
@@ -48,6 +55,9 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @impl true
+  def handle_call({:column, card}, _from, cards),
+    do: {:reply, get_in(cards, [card, :facts, :column]), cards}
+
   def handle_call({:update, fact}, _from, cards) do
     %{facts: saved, walk: before, results: results} =
       Map.get(cards, fact.card, %{facts: %{}, walk: nil, results: %{}})
