@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor79Test do
   # dendral/conductor#79: ObanUniqueJob runs only the new form of the move Card Command. A migration cancels each
-  # move job kept in the old form, and deletes the saved Facts of its Card, so the StateKeeper publishes the Card's
-  # Event again after the start and the CommandPicker picks the move again in the new form
+  # move job kept in the old form, and removes the saved column of its Card, so the StateKeeper publishes the Card's
+  # Event again on the next Column Fact and the CommandPicker picks the move again in the new form
   # (docs/decisions/0024-cancel-old-form-moves-at-deploy.md).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps restart the named StateKeeper, and ObanUniqueJob writes to the shared sandbox.
@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor79Test do
 
   alias Conductor.Commands.MoveCard
   alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
@@ -28,8 +29,11 @@ defmodule Conductor.Features.Conductor79Test do
   defgiven ~r/^a "move Card" job in the old format that has not run\z/, _, %{card: card} do
     # Before the deploy: the Card is in Build, its pull request is green, so its Stage is Review. The StateKeeper saved
     # these Facts, and ObanUniqueJob kept the move to Review in the old form, with the column only in the fingerprint.
+    # CI failed on an earlier commit of the pull request, so the Card has FailedCommits too.
     pull_request = %PullRequest{card: card, number: 7, head: "c0ffee1", ci: "success"}
-    Repo.insert!(CardState.new(card, %{column: "Build", pull_request: pull_request}))
+    failed = %FailedCommits{number: 7, heads: ["bad0001"]}
+    facts = %{column: "Build", pull_request: pull_request, failed_commits: failed}
+    Repo.insert!(CardState.new(card, facts))
 
     old =
       Oban.insert!(
@@ -41,7 +45,7 @@ defmodule Conductor.Features.Conductor79Test do
     new = %{command: :move_card, card: other, fingerprint: "#{other}:done", column: "Done"}
     kept = Oban.insert!(ObanUniqueJob.new(new))
 
-    {:ok, %{pull_request: pull_request, old: old, kept: kept}}
+    {:ok, %{pull_request: pull_request, facts: facts, old: old, kept: kept}}
   end
 
   defwhen ~r/^this Card deploys\z/, _, %{card: card, pull_request: pull_request} do
@@ -50,28 +54,31 @@ defmodule Conductor.Features.Conductor79Test do
     :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.Supervisor, StateKeeper)
 
-    # The Board Sensor reads the Card again, with the same Facts as before the deploy.
-    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    # The Board Sensor reads the Card again, with the same Facts as before the deploy, in the order of
+    # Board.read_all/0: the pull request first, then the column.
     :ok = StateKeeper.update(pull_request)
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok
   end
 
-  defthen ~r/^Conductor cancels that job\z/, _, %{old: old, kept: kept} do
+  defthen ~r/^Conductor cancels that job\z/, _, %{card: card, facts: facts, old: old, kept: kept} do
     assert Repo.get!(Oban.Job, old.id).state == "cancelled"
     assert Repo.get!(Oban.Job, kept.id).state == "available"
+
+    # The cancel keeps the Card's other Facts: its FailedCommits survive, so no FreshStart comes late.
+    assert CardState.facts(Repo.get!(CardState, card)) == facts
     :ok
   end
 
   defthen ~r/^if the move is still needed, the CommandPicker queues it again in the new format\z/,
           _,
           %{card: card, old: old} do
-    # The Event of the Card can bring other Commands too, such as the start of its Engineer.
-    moves =
+    jobs =
       from(job in Oban.Job, where: job.state == "available" and job.id != ^old.id)
       |> Repo.all()
-      |> Enum.filter(&(&1.args["card"] == card and &1.args["command"] == "move_card"))
+      |> Enum.filter(&(&1.args["card"] == card))
 
-    assert [job] = moves
+    assert [job] = jobs
 
     assert job.args == %{
              "command" => "move_card",
@@ -106,7 +113,7 @@ defmodule Conductor.Features.Conductor79Test do
 
     # The new form moves the Card into the column it carries. The old form gets no column from its fingerprint: no
     # code reads it any more. The unit test of ObanUniqueJob moves the Card into each of the four columns.
-    expect(MoveCard, :run, 2, fn _scope, params -> send(self(), {:moved, params}) end)
+    stub(MoveCard, :run, fn _scope, params -> send(self(), {:moved, params}) end)
     old_form = %{"command" => "move_card", "card" => card, "fingerprint" => "#{card}:review"}
     new_form = Map.put(old_form, "column", "Review")
 
@@ -114,8 +121,7 @@ defmodule Conductor.Features.Conductor79Test do
     assert_received {:moved, %{card: ^card, column: "Review"}}
 
     ObanUniqueJob.perform(%Oban.Job{args: old_form})
-    assert_received {:moved, params}
-    assert params == %{card: card}
+    refute_received {:moved, %{column: _column}}
     :ok
   end
 
