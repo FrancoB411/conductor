@@ -40,8 +40,8 @@ defmodule Conductor.Inputs.API.GiteaWebhook do
   end
 
   # The Card of an issue event (an issue, its comments, labels or Board column): `<repo>#<n>`.
-  # shortcut: the shape of an issue event of Gitea, with no recorded webhook yet; upgrade: the Card that lets Gitea
-  # reach Conductor records a real webhook into test/cassettes, and this clause matches it.
+  # shortcut: the shape of an issue event of Gitea, with no recorded webhook yet; upgrade: dendral/Dendral-Platform#742
+  # lets Gitea reach Conductor and records a real webhook into test/cassettes, and this clause matches it.
   defp card(%{"issue" => %{"number" => number}, "repository" => %{"name" => repo}})
        when is_integer(number) and is_binary(repo),
        do: "#{repo}##{number}"

@@ -95,7 +95,8 @@ Two facts changed the design:
   that session. The issue event of the Gitea twin is a `shortcut:` of its shape. If Gitea sends no webhook for a Board
   move, a Board move reaches the CommandPicker on the reconcile, as before.
 - Production needs `GITEA_WEBHOOK_SECRET` (in `config/prod-env.names`) and a Gitea webhook that reaches Conductor. A
-  `dendral/Dendral-Platform` Card sets both. Until then the API takes no webhook, and says why.
+  `dendral/Dendral-Platform` Card sets both: dendral/Dendral-Platform#742 delivers the webhooks through a reverse
+  tunnel and records the real payloads. Until then the API takes no webhook, and says why.
 - **The proof is weak between the processes of one Linux user.** Every Engineer and the TechLead run as the Linux user
   of Conductor. So each of them can read every token file in the Engineer folder, and the kernel proof cannot tell
   them apart: an Engineer can act as another Engineer or as the TechLead. The kernel proof guards only against other
