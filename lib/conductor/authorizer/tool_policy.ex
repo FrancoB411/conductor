@@ -111,7 +111,8 @@ defmodule Conductor.Authorizer.ToolPolicy do
   def refuses?(:edit_agents_md, %{tool: tool, input: input}) when tool in @file_tools,
     do: Path.basename(path(input)) == "AGENTS.md"
 
-  def refuses?(:edit_agents_md, call), do: writes?(call, ~S"\S*\bAGENTS\.md")
+  def refuses?(:edit_agents_md, call),
+    do: writes?(call, ~r/(>>?|\btee\b(\s+-a)?)\s*\S*\bAGENTS\.md(\s|\z)/, ~r/\s\S*\bAGENTS\.md\z/)
 
   # shortcut: the Gitea tool names labels by id, so the rule refuses each label removal on a Card that has the label
   # Irreversible, and a shell command only when it names the label; upgrade: the Card Fact keeps each label's id.
@@ -139,7 +140,12 @@ defmodule Conductor.Authorizer.ToolPolicy do
   end
 
   def refuses?(:edit_policy_files, call),
-    do: writes?(call, ~S"\S*\.claude/settings\.local\.json")
+    do:
+      writes?(
+        call,
+        ~r{(>>?|\btee\b(\s+-a)?)\s*\S*\.claude/settings\.local\.json(\s|\z)},
+        ~r{\s\S*\.claude/settings\.local\.json\z}
+      )
 
   # The path of a file tool's call; "" when it names none.
   defp path(input), do: to_string(input["file_path"] || input["notebook_path"])
@@ -153,13 +159,11 @@ defmodule Conductor.Authorizer.ToolPolicy do
     |> Enum.map(&(&1 |> String.trim() |> String.replace(~r/\A(\w+=\S*\s+)+/, "")))
   end
 
-  # True when the Bash call writes the file that `target` (a regex source) names: a redirection or `tee` into it, or
-  # a `sed -i`, `mv`, `cp` or `rm` whose last argument it is. A command that only reads it, or whose output names it,
+  # True when the Bash call writes a file: `into` matches a redirection or a `tee` into it, and `last` matches it as
+  # the last argument of a `sed -i`, `mv`, `cp` or `rm`. A command that only reads the file, or whose output names it,
   # writes nothing.
-  defp writes?(call, target) do
-    into = Regex.compile!(~S"(>>?|\btee\b(\s+-a)?)\s*" <> target <> ~S"(\s|\z)")
-    last = Regex.compile!(~S"\A(sed\s+-i|mv|cp|rm)\b.*\s" <> target <> ~S"\z")
-    Enum.any?(commands(call), &(&1 =~ into or &1 =~ last))
+  defp writes?(call, into, last) do
+    Enum.any?(commands(call), &(&1 =~ into or (&1 =~ ~r/\A(sed\s+-i|mv|cp|rm)\b/ and &1 =~ last)))
   end
 
   # The command line of a Bash call; "" for any other tool.
