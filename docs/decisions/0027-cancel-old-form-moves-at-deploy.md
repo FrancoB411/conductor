@@ -1,4 +1,4 @@
-# 0024: A Migration Cancels the Old-Form Moves at the Deploy
+# 0027: A Migration Cancels the Old-Form Moves at the Deploy
 
 **Date:** Thu 2026-12-03
 

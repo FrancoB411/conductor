@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor79Test do
   # dendral/conductor#79: ObanUniqueJob runs only the new form of the move Card Command. A migration cancels each
   # move job kept in the old form, and removes the saved column of its Card, so the StateKeeper publishes the Card's
   # Event again on the next Column Fact and the CommandPicker picks the move again in the new form
-  # (docs/decisions/0024-cancel-old-form-moves-at-deploy.md).
+  # (docs/decisions/0027-cancel-old-form-moves-at-deploy.md).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps restart the named StateKeeper, and ObanUniqueJob writes to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-79.feature"
