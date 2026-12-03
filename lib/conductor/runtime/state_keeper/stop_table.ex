@@ -24,6 +24,14 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
+  @doc "The Stops of `card`, the oldest start first, with the open Stop last."
+  @spec of_card(String.t()) :: {:ok, [Stop.t()]} | :error
+  def of_card(card) do
+    safely("read the Stops of #{card}", fn ->
+      Repo.all(from(stop in Stop, where: stop.card == ^card, order_by: stop.began_at))
+    end)
+  end
+
   @doc """
   The Cards of the Commands that failed and that Oban runs again. The StateKeeper reads Oban's jobs table as the store's
   only reader (guides/architecture/boundary.md, rule 11).

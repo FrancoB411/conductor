@@ -16,8 +16,10 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0024-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
-  the helper writes the Stops at that time. A Stop puts nothing in the Facts of a Card and publishes no Event, so it
-  starts no Command.
+  the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
+  after the reply, so a slow database never makes the Poller pass wait past its call timeout. A later call waits in
+  the StateKeeper's queue until the writes end, so a read of the Stops sees them. A Stop puts nothing in the Facts of a
+  Card and publishes no Event, so it starts no Command.
   """
 
   use GenServer
@@ -78,9 +80,21 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
 
-  # A Fact of no one Card, the Engineers or the time, goes to the Stops only.
+  # The time: the StateKeeper replies first, and writes the Stops after the reply (handle_continue/2).
+  def handle_call({:update, %{now: _now} = fact}, _from, state),
+    do: {:reply, :ok, state, {:continue, {:stops, fact}}}
+
+  # A Fact of no one Card, the Engineers, goes to the Stops only.
   def handle_call({:update, fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
+
+  # The Stops of one Card, the oldest first, for the reader of the Stops (conductor#53, conductor#94).
+  def handle_call({:stops_of, card}, _from, state),
+    do: {:reply, StopRecorder.of_card(card), state}
+
+  @impl true
+  def handle_continue({:stops, fact}, state),
+    do: {:noreply, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes.
   defp put_fact(cards, fact) do

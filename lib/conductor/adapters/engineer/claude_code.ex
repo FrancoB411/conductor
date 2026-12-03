@@ -82,7 +82,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @impl true
   @doc """
   Each `card-<repo>-<n>` session of `tmux`, with its Card and the state line in its file, or nil before the first
-  line. No `tmux` server means no session.
+  line. A `card-` session whose name does not end in `-<digits>` after a repo name is not a Card's, so it is not
+  listed. No `tmux` server means no session.
   """
   @spec engineers() :: [{String.t(), String.t(), String.t() | nil}]
   def engineers do
@@ -98,11 +99,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     end
   end
 
-  # The Card of the session name `<repo>-<n>`: the number follows the last `-`, as a repo name may hold a `-`.
+  # The Card of the session name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
   defp card_of(name) do
-    case name |> String.split("-") |> Enum.reverse() do
-      [number | [_name | _more] = repo] -> Enum.join(Enum.reverse(repo), "-") <> "#" <> number
-      _other -> nil
+    case Regex.run(~r/\A(.+)-(\d+)\z/, name, capture: :all_but_first) do
+      [repo, number] -> repo <> "#" <> number
+      nil -> nil
     end
   end
 

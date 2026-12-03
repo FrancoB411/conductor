@@ -12,8 +12,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   holds the login of Claude Code once Claude Code writes it.
 
   `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
-  Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` and
-  `PostToolUse` of an `AskUserQuestion` dialog, and `SessionEnd`. Each runs one `sh` command that replaces the state
+  Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
+  `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. `PostToolUse` fires after the Owner approves a
+  permission dialog or answers an `AskUserQuestion` dialog, so it ends the asking Stop when the Engineer works again. Each runs one `sh` command that replaces the state
   file with one line, `{"at":<Unix seconds>,"input":<the hook input>}`, through a temporary file and a rename, so a
   reader never sees half a line. The temporary file holds the process number of its hook, so two hooks that run at
   once never write the same temporary file. The hook writes the time, as the tool's own record: Conductor reads no clock there
@@ -26,7 +27,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     {"Stop", nil},
     {"Notification", "permission_prompt"},
     {"PreToolUse", "AskUserQuestion"},
-    {"PostToolUse", "AskUserQuestion"},
+    {"PostToolUse", nil},
     {"SessionEnd", nil}
   ]
 

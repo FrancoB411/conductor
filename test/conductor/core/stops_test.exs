@@ -162,6 +162,20 @@ defmodule Conductor.Core.StopsTest do
       end
     end
 
+    test "A tool that runs after a dialog ends the asking Stop at its time, by the Owner" do
+      ran = engineer("PostToolUse", at: @now)
+
+      assert Stops.changes(open("owner-decision", @before), view(engineer: ran), @now) ==
+               [{:end, @now, "owner"}]
+    end
+
+    test "A tool that runs with no dialog before it ends the Stop by the Engineer" do
+      ran = engineer("PostToolUse", at: @now)
+
+      assert Stops.changes(open("no-reason", @before), view(engineer: ran), @now) ==
+               [{:end, @now, "engineer"}]
+    end
+
     test "The Engineer that worked by itself and stopped again ends the Stop, and starts the next" do
       again = engineer("Stop", at: @now, text: "Which one?")
 

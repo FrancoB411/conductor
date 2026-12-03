@@ -71,7 +71,15 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
 
     notify = %{"hook_event_name" => "Notification", "message" => "Claude needs your permission"}
     assert read(card, line(notify)).text == "Claude needs your permission"
-    assert read(card, line(%{"hook_event_name" => "PostToolUse"})).from == "owner"
+
+    # A tool ran: the line has no sender, and Conductor.Core.Stops gives the end of an asking Stop to the Owner.
+    assert %Engineer{hook: "PostToolUse", from: nil} =
+             read(card, line(%{"hook_event_name" => "PostToolUse", "tool_name" => "Bash"}))
+  end
+
+  test "a prompt line with no prompt text comes from the Owner", %{card: card} do
+    assert %Engineer{hook: "UserPromptSubmit", from: "owner"} =
+             read(card, line(%{"hook_event_name" => "UserPromptSubmit"}))
   end
 
   test "a Stop line with no last message gives no text", %{card: card} do

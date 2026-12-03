@@ -36,6 +36,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec new() :: t()
   def new, do: %{engineers: [], green: %{}, cleaned_on: nil}
 
+  @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
+  defdelegate of_card(card), to: StopTable
+
   @doc """
   Keeps the Engineers of an `Engineers` Fact. At a `Clock` Fact, writes the changes to the Stops at its time of each
   Card that `cards` (the StateKeeper's Cards) holds, that an Engineer runs on, or that has an open Stop, then deletes

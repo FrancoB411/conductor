@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   @moduledoc """
   A failed write of the `stops` table never crashes the StateKeeper or the Poller pass, and the end of a Stop and the
   start of the next go in one transaction (conductor#53). A SQLite trigger that refuses each new row stands in for a
-  busy database.
+  busy database. A permission dialog gives an `owner-decision` Stop that the Owner's approval ends.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -59,6 +59,45 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
              Stops.of_card(card)
   end
 
+  test "a permission dialog is an owner-decision Stop, and the tool that runs after the approval ends it by the Owner",
+       %{card: card} do
+    drag_into_build(card)
+    hook_line(card, @t0, %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go."})
+    pass(DateTime.add(@t0, 5))
+    assert Stops.of_card(card) == []
+
+    # The Engineer asks for a permission: the Notification hook writes the line.
+    hook_line(card, DateTime.add(@t0, 30), %{
+      "hook_event_name" => "Notification",
+      "notification_type" => "permission_prompt",
+      "message" => "Claude needs your permission to use Bash"
+    })
+
+    pass(DateTime.add(@t0, 40))
+
+    assert [%Stop{cause: "owner-decision", ended_at: nil, last_hook: "Notification"}] =
+             Stops.of_card(card)
+
+    # The Owner approves 5 minutes later, and the tool runs: the PostToolUse hook writes the line.
+    approved = DateTime.add(@t0, 330)
+    hook_line(card, approved, %{"hook_event_name" => "PostToolUse", "tool_name" => "Bash"})
+    pass(DateTime.add(@t0, 340))
+
+    assert [%Stop{cause: "owner-decision", ended_at: ^approved, ended_by: "owner"}] =
+             Stops.of_card(card)
+
+    # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended.
+    hook_line(card, DateTime.add(@t0, 600), %{
+      "hook_event_name" => "Stop",
+      "last_assistant_message" => "Done."
+    })
+
+    pass(DateTime.add(@t0, 610))
+
+    assert [%Stop{ended_by: "owner"}, %Stop{cause: "no-reason", ended_at: nil}] =
+             Stops.of_card(card)
+  end
+
   test "a table that cannot be read logs the error, and the StateKeeper goes on", %{card: card} do
     # The StateKeeper runs for all the tests and deletes the old Stops once a day: a day of no other test makes it try.
     day = ~U[2030-06-15 12:00:00Z]
@@ -74,17 +113,20 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   end
 
   defp stop_line(card, at, message),
+    do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})
+
+  defp hook_line(card, at, input),
     do:
       FakeEngineer.write_line(
         card,
-        Jason.encode!(%{
-          "at" => DateTime.to_unix(at),
-          "input" => %{"hook_event_name" => "Stop", "last_assistant_message" => message}
-        })
+        Jason.encode!(%{"at" => DateTime.to_unix(at), "input" => input})
       )
 
+  # The StateKeeper writes the Stops after its reply to the Clock Fact: the test waits for the writes, so their log
+  # lines fall inside capture_log/1.
   defp pass(now) do
     :ok = Engineers.read_all()
     :ok = StateKeeper.update(%Clock{now: now})
+    _state = :sys.get_state(StateKeeper)
   end
 end

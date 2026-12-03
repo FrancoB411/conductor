@@ -8,7 +8,8 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   logs a warning for each such Engineer on each pass. From the input
   it keeps the hook name, what the Engineer said last (its last message at `Stop`, the message of a `Notification`,
   the question of an `AskUserQuestion` dialog) and the sender of a prompt: `tech-lead` for a prompt that holds
-  `from=tech-lead`, `conductor` for one that holds `from=conductor` (the prompt files), and `owner` for any other.
+  `from=tech-lead`, `conductor` for one that holds `from=conductor` (the prompt files), and `owner` for any other. A
+  `PostToolUse` line has no sender: `Conductor.Core.Stops` gives the end of an asking Stop to the Owner.
   """
 
   alias Conductor.Adapters.Engineer, as: Adapter
@@ -86,8 +87,8 @@ defmodule Conductor.Inputs.Sensors.Engineers do
     end
   end
 
-  # The answer to an `AskUserQuestion` dialog, and a prompt with no text, come from the Owner.
-  defp from(hook, _input) when hook in ["UserPromptSubmit", "PostToolUse"], do: "owner"
+  # A prompt with no text comes from the Owner.
+  defp from("UserPromptSubmit", _input), do: "owner"
   defp from(_hook, _input), do: nil
 
   defp string(text) when is_binary(text), do: text

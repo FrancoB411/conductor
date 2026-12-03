@@ -116,6 +116,8 @@ defmodule Conductor.Core.Stops do
   defp idle(_engineer, ci) when ci in @ci_red, do: "ci-failed"
   defp idle(_engineer, _ci), do: "no-reason"
 
+  # shortcut: text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items counts as a menu,
+  # dendral/conductor#94 checks the Causes against the Stops that the Owner marks wrong.
   # True when the last paragraph of `text` asks the Owner: a line of it ends with a question mark (markdown marks after
   # it count), or it offers a menu of two or more choices, `1)` or `A)`, as the Engineer of conductor#34 did.
   defp asks?(text) do
@@ -139,10 +141,16 @@ defmodule Conductor.Core.Stops do
        }}
     ]
 
-  # Who or what ended `open`: the sender of the prompt that started a turn; the Engineer, which worked by itself and
-  # stopped again; the close of the Card or the end of its session; or another Fact of the Card.
-  defp ended_by(_open, nil, %{engineer: %Engineer{hook: hook, from: from}}) when hook in @working,
+  # Who or what ended `open`: the sender of the prompt that started a turn; the Owner, who answered the dialog of an
+  # asking Stop, after which a tool ran; the Engineer, which worked by itself and stopped again; the close of the Card
+  # or the end of its session; or another Fact of the Card.
+  defp ended_by(_open, nil, %{engineer: %Engineer{hook: "UserPromptSubmit", from: from}}),
     do: from
+
+  defp ended_by(%{cause: "owner-decision"}, nil, %{engineer: %Engineer{hook: "PostToolUse"}}),
+    do: "owner"
+
+  defp ended_by(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
 
   defp ended_by(open, cause, %{stage: stage, engineer: engineer}) do
     cond do

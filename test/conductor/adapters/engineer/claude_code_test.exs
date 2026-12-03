@@ -309,7 +309,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert Enum.sort(Map.keys(hooks)) == @hooks
       assert [%{"matcher" => "permission_prompt"}] = hooks["Notification"]
       assert [%{"matcher" => "AskUserQuestion"}] = hooks["PreToolUse"]
-      assert [%{"matcher" => "AskUserQuestion"}] = hooks["PostToolUse"]
+
+      # After every tool, so the approval of a permission dialog ends its Stop when the tool has run.
+      assert [post] = hooks["PostToolUse"]
+      refute Map.has_key?(post, "matcher")
       assert [hook] = hooks["Stop"]
       refute Map.has_key?(hook, "matcher")
       assert File.stat!(dir <> ".settings.json").mode |> Bitwise.band(0o777) == 0o600
@@ -380,7 +383,16 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       dir: dir,
       tmp_dir: tmp
     } do
-      sessions = ["card-conductor-7", "card-dendral-dashboard-12", "conductor", "card-x"]
+      sessions = [
+        "card-conductor-7",
+        "card-dendral-dashboard-12",
+        "conductor",
+        "card-x",
+        "card-conductor-notes",
+        "card-conductor-7b",
+        "card--7"
+      ]
+
       File.write!(Path.join(tmp, "sessions"), Enum.join(sessions, "\n") <> "\n")
       File.mkdir_p!(Path.dirname(dir))
       File.write!(dir <> ".state", ~S({"at":1,"input":{}}) <> "\n")
