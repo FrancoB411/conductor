@@ -83,10 +83,10 @@ When Conductor moves a Card into `Review` and GitHost reports Pass for every CI 
 
 ## 6. Shortcut Tags
 
-When an Engineer or the TechLead adds a deliberate shortcut, they write a **shortcut tag** in a code comment or a documentation line, in the form of [dendral/guides `how-we-work.md`, section 4](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#4-safety-rules). Its upgrade path names the Card that fixes it (`<repo>#<n>`).
+When an Engineer or the TechLead adds a deliberate shortcut, they write a **shortcut tag** in a code comment or a documentation line, in this form: `shortcut: [sc-xxxxxxxx] <ceiling>; the upgrade path is <repo>#<n>`.
 
-- **Format check in CI:** On every commit, GitHost scans tracked files for shortcut tags. GitHost fails the build when a shortcut tag names no Card. GitHost reads only local files for this check and uses no network access.
-- **Shortcut fix check:** The `NoShortcuts` CheckStep of `ReviewToDone` is a Runner. A Command searches the target repo for each shortcut tag whose upgrade path names the Card, and posts the tags it finds on the Card. The CheckStep gives Fail when any such tag stays in the code.
+- **Format check in CI:** On every commit, GitHost scans tracked files for shortcut tags. GitHost fails the build when a shortcut tag has no valid `sc-` ID or no target Card. GitHost reads only local files for this check and uses no network access.
+- **Shortcut fix check:** To fix a shortcut, the TechLead or the Owner writes `Fixes shortcuts: [sc-...] (<repo>)` in the body of the Card that fixes it. The `NoShortcuts` CheckStep of `ReviewToDone` is a Runner. A Command searches the target repo for each listed shortcut tag, and posts the tags it finds on the Card. The CheckStep gives Fail when any listed tag stays in the code.
 - **Expand and Contract:** The Expand Card of a breaking change marks its compatibility code with a shortcut tag, and the Contract Card fixes it. See [Changing Code](changing-code.md#when-conductor-needs-two-cards).
 
 ---

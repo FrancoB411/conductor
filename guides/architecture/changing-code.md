@@ -41,9 +41,9 @@ when an outside caller updates apart from the running Conductor copy. In Conduct
 - **Outside callers:** an Engineer session, and a `mix` task.
 
 The Contract Card starts once `ObanUniqueJob` and the StateKeeper hold no record in the old format. The shortcut tag
-of the Expand Card names the Contract Card as its upgrade path
-([Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags)). Conductor records `Pass` for
-`NoShortcuts` only when the Engineer removes the shortcut tag from the repo.
+of the Expand Card follows [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags). The
+TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts`
+only when the Engineer removes the shortcut tag from the repo.
 
 ---
 

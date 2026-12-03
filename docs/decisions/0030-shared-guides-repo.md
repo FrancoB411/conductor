@@ -44,9 +44,10 @@ another stack (universal), for every repo of this stack (stack), for this repo o
      the universal testing guide.
    - Credo, `mix_unused` and the `boundary` file are stack tools. They stay in `guides/architecture/changing-code.md`
      until the app template's Card takes them; the limits and their records (ADR 0006, 0017, 0019) stay repo.
-6. The shortcut tag has one form, the one of `how-we-work.md`: `shortcut: <the ceiling>, <the upgrade path>`, and
-   the upgrade path names the Card that fixes it. `NoShortcuts` finds the tags by that Card, so Conductor's target
-   design drops the `[sc-...]` ID and the `Fixes shortcuts:` line of the Card.
+6. The shortcut tag: the universal part is in `how-we-work.md` (a tag names its ceiling and the Card of its upgrade
+   path), and each repo's guide gives the exact form. Conductor's form, with its `[sc-...]` ID, stays in
+   `guides/architecture/validation-and-review.md` section 6; a change to it changes the target design of
+   `NoShortcuts` and needs the Owner. Today several tags in Conductor name no `<repo>#<n>` (for example `gitea.ex:246`, `start.ex:92`, `router.ex:11`).
 
 ## Alternatives
 
