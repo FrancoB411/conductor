@@ -104,6 +104,43 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec move(String.t(), String.t()) :: :ok
   def move(card, column), do: update(&{:ok, Answers.put_column(&1, card, column)})
 
+  @doc """
+  The webhook that Gitea sends for a change of the Card, such as the Owner's drag on the Board: the headers and the
+  raw JSON body of an issue event, signed with `secret` as Gitea signs it (`X-Gitea-Signature`, the hex HMAC-SHA256
+  of the body). The test posts it to the API (conductor#97).
+  """
+  # shortcut: the shape of Gitea's issue event, with no recorded Board-move webhook yet; record one into
+  # test/cassettes and build this webhook from it.
+  @spec issue_webhook(String.t(), String.t()) :: {[{String.t(), String.t()}], String.t()}
+  def issue_webhook(card, secret) do
+    [repo, number] = String.split(card, "#", parts: 2)
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+    number = String.to_integer(number)
+
+    webhook(
+      "issues",
+      %{
+        "action" => "edited",
+        "number" => number,
+        "issue" => %{"number" => number},
+        "repository" => %{
+          "name" => repo,
+          "full_name" => "#{org}/#{repo}",
+          "owner" => %{"login" => org}
+        }
+      },
+      secret
+    )
+  end
+
+  @doc "A webhook of Gitea's event `event` with the body `payload`, signed with `secret`: its headers and raw body."
+  @spec webhook(String.t(), map(), String.t()) :: {[{String.t(), String.t()}], String.t()}
+  def webhook(event, payload, secret) do
+    body = Jason.encode!(payload)
+    signature = :crypto.mac(:hmac, :sha256, secret, body) |> Base.encode16(case: :lower)
+    {[{"x-gitea-event", event}, {"x-gitea-signature", signature}], body}
+  end
+
   @doc "The Owner takes the Card off the Board: the Card is in no column."
   @spec take_off_board(String.t()) :: :ok
   def take_off_board(card), do: update(&{:ok, Answers.put_column(&1, card, nil)})

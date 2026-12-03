@@ -19,11 +19,14 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Runtime.CommandModules
   alias Conductor.Scope
 
-  @doc "Keeps `command` as a job, unless a job of the same Card, Command and fingerprint is kept already."
-  @spec enqueue(CommandPicker.command()) :: :ok
+  @doc """
+  Keeps `command` as a job: `:ok`. When a job of the same Card, Command and fingerprint is kept already, it drops
+  `command` and gives `:dropped`, so the API can say that the request did nothing.
+  """
+  @spec enqueue(CommandPicker.command()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
-    {:ok, _job} = Oban.insert(new(command))
-    :ok
+    {:ok, job} = Oban.insert(new(command))
+    if job.conflict?, do: :dropped, else: :ok
   end
 
   @impl Oban.Worker

@@ -70,6 +70,15 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
     assert StateKeeper.old_form_moves() == 1
   end
 
+  # Integration: the API tells a kept Command from a dropped repeat (conductor#97).
+  test "a second Command of the same Card, name and fingerprint is dropped, and enqueue/1 says so",
+       %{card: card} do
+    start = %{command: :start_engineer, card: card, fingerprint: "#{card}:start_engineer"}
+    assert ObanUniqueJob.enqueue(start) == :ok
+    assert ObanUniqueJob.enqueue(start) == :dropped
+    assert ObanUniqueJob.enqueue(%{start | fingerprint: "#{card}:other"}) == :ok
+  end
+
   # A run/2 that sends its params to the test process, tagged `tag`.
   defp record(tag) do
     fn %Scope{}, params ->

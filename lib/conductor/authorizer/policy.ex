@@ -4,7 +4,7 @@ defmodule Conductor.Authorizer.Policy do
   section 2). LetMe denies each action that no `allow` of its rule allows. Only `Conductor.Authorizer` calls it.
 
   The Owner may do every action. The system Scope, with which the CommandPicker's Commands run, may do the actions
-  of those Commands.
+  of those Commands. A rule `own_card: true` allows an Engineer only on the Card of its own Scope.
   """
 
   use LetMe.Policy, check_module: Conductor.Authorizer.Policy.Checks
@@ -32,6 +32,20 @@ defmodule Conductor.Authorizer.Policy do
     action :tell_engineer do
       allow role: :owner
       allow role: :system
+    end
+
+    # The Query "who am I" of the API: every proven Role may ask it (conductor#97).
+    action :who_am_i do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
+    end
+
+    # The Query of one Card through the API: an Engineer reads only its own Card (conductor#97).
+    action :read_card do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer, own_card: true
     end
 
     # The move of a Card into the Board column of its Stage.

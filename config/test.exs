@@ -58,3 +58,10 @@ config :conductor, :engineer, Conductor.FakeEngineer
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0
+
+# The Authenticator reads the Linux user of a test request from a test header (test/support/linux_user_header.ex), not
+# from /proc/net/tcp, and checks the webhooks of the Gitea twin with a test secret (conductor#97).
+config :conductor, Conductor.Inputs.API.Authenticator,
+  owner: "francob411",
+  linux_user: Conductor.Test.LinuxUserHeader,
+  gitea_webhook_secret: "test webhook secret"

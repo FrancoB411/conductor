@@ -100,6 +100,10 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token. The webhook secret of Gitea
+# comes from GITEA_WEBHOOK_SECRET (config/runtime.exs).
+config :conductor, Conductor.Inputs.API.Authenticator, owner: "francob411"
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

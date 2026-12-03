@@ -42,7 +42,9 @@ Conductor keeps each Engineer apart from the others:
 
 - **One Linux user for each Card.** Conductor creates a Linux user for each Card (`card-<repo>-<n>`). The Engineer runs its AI Coding Tool and its shell commands as that user.
 - **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor first pushes the Engineer's unpushed work, and then deletes the Linux user of the Card ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
-- **One root secret signs every token.** Conductor signs each token with `Phoenix.Token`, from the root secret of Conductor (`secret_key_base`). Conductor uses one salt for Engineer tokens and another salt for TechLead tokens, so the Authenticator accepts each token only as its own kind. Each token lasts 30 days.
+- **One root secret signs every token.** Conductor signs each token with `Phoenix.Token`, from the root secret of Conductor (`secret_key_base`). Conductor uses one salt for Engineer tokens and another salt for TechLead tokens, so the Authenticator accepts each token only as its own kind.
+- **An Engineer token ends with its Card.** Conductor signs a new Engineer token at each start of the Engineer. The Authenticator accepts the token only while its Card is in Build or Review. No token ends on a clock ([decision 0024](../../docs/decisions/0024-api-and-authenticator.md)).
+- **The Linux user and the token must agree.** A Card's Linux user must send the Engineer token of its own Card. While every Engineer runs as the Linux user of Conductor, the token alone tells the Engineers apart.
 - **An Engineer token names one Card.** The Authorizer allows an Engineer to send hooks or ask questions only for the Card in its token. The Authorizer refuses a call for any other Card.
 
 ---
@@ -76,5 +78,6 @@ Developers working on the codebase find these parts in `lib/`:
 
 - **Authenticator and Authorizer:** `Conductor.Inputs.API.Authenticator` proves who each caller is. `Conductor.Authorizer` maps accounts to Roles, and Roles to allowed Commands and Queries.
 - **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant. `Harness.Card.DraftValidator` asks `Conductor.Authorizer.Grant` for a grant before it saves a draft that failed validation.
-- **Tokens:** `Conductor.Inputs.API.Authenticator.TokenSigner` signs and checks the Engineer token and the TechLead token with `Phoenix.Token`.
+- **Tokens:** `Conductor.Tokens` signs and checks the Engineer token and the TechLead token with `Phoenix.Token`.
+- **The door:** `Conductor.Inputs.API.Router` holds every route of the API. `Conductor.Inputs.API.Authenticator.ProcNet` reads the Linux user of a local connection from `/proc/net/tcp`.
 - **The lock:** `Harness.VersionSwitcher.Lock` holds the lock file and the lock port.
