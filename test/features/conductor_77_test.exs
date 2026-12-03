@@ -24,7 +24,7 @@ defmodule Conductor.Features.Conductor77Test do
     {:ok, %{card: @card, cassette: "gitea_add_draft"}}
   end
 
-  defwhen ~r/^the TechLead adds the Card to the column "(?<column>[^"]+)"\z/,
+  defwhen ~r/^the caller adds the Card to the column "(?<column>[^"]+)"\z/,
           %{column: column},
           %{card: card, cassette: cassette} do
     {:ok, %{added: with_gitea(cassette, fn -> GitHost.add(card, column) end)}}
