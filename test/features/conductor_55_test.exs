@@ -2,8 +2,7 @@ defmodule Conductor.Features.Conductor55Test do
   # dendral/conductor#55: the reusable guides live in dendral/guides, and Conductor points to it.
   # Scenario 1 runs the real start hook of .claude/settings.json (scripts/guides-start.sh) against a local git repo in
   # place of dendral/guides, so the test needs no network. The other scenarios read the real AGENTS.md: each of its
-  # three tables (what, why, how) gives one cell for each level (universal, stack, repo, task). They carry @agents_md:
-  # the Owner pastes the new AGENTS.md himself, and test/test_helper.exs excludes them until then.
+  # three tables (what, why, how) gives one cell for each level (universal, stack, repo, task).
   # Scenario 2 runs in dendral/guides (scripts/test-guides.sh), where the guide lives.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-55.feature"
