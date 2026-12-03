@@ -71,8 +71,8 @@ defmodule Conductor.Features.Conductor20Test do
 
   defwhen ~r/^Conductor restarts and reads the board again\z/, _, _ do
     # The StateKeeper reads its saved Facts back (conductor#37), so the restart publishes no Event for this Card.
-    :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.Supervisor, StateKeeper)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     reconcile()
     :ok
   end
@@ -99,8 +99,6 @@ defmodule Conductor.Features.Conductor20Test do
 
   defthen ~r/^Conductor moves the Card into the Review column\z/, _, %{card: card} do
     assert Fake.column(card) == {:ok, "Review"}
-    # The Owner merges by hand until card 6b.
-    assert Fake.merges(card) == 0
   end
 
   # Scenario: A Card whose pull request merged moves to Done

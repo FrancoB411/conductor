@@ -17,12 +17,13 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
-  goes live with no gap and no restart by hand, as the harness does today ([conductor#40](http://127.0.0.1:3000/dendral/conductor/issues/40), open).
+- **RollBack:** Conductor switches back to the old copy when the new copy crashes (ui-and-operations.md, section 4).
+  No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
-  the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before Card 6b, so the flow that merges is tested.
-- **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
-  and the label scope names (`type/`, `flag/`) before any Check reads a label. Conductor merges a green, revertible Card (ADR 0005, item 7). No Card yet.
+  the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before conductor#84, so the flow that merges is tested.
+- **The label scope names:** the label scope names (such as `type/`) before a second Check reads a label. The `Reversible`
+  CheckStep of conductor#84 reads the label `Irreversible` in any case (conductor has `Irreversible`, the org has
+  `irreversible`), and Conductor merges a green, reversible Card (ADR 0024). No Card yet.
 - **The tool policy:** each command of the TechLead or an Engineer passes the Authorizer policy before it runs; a refusal names its tool,
   and the Owner lifts one with a grant (ADR 0020) ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72), open). It needs the API of conductor#97.
 - **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
@@ -46,3 +47,9 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
+- The front door: one fixed address on port 4010, and a status command that names the working copy.
+- A message to the TechLead on a failed Deploy, after Card 7.
+- A newer master commit stops a running Deploy.
+- The build log of a standby rotates at a fixed size ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
+- Migrations run after the hand-over ([conductor#109](http://127.0.0.1:3000/dendral/conductor/issues/109), open).
+- Conductor starts at boot (conductor#39, ADR 0009).

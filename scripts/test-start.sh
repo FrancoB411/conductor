@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check: the bootstrap of make start (scripts/start.sh, conductor#43). It refuses with no read token, naming it and
+# Check: the bootstrap of make start (scripts/start.sh, conductor#40, #43). It refuses with no read token, naming it and
 # never a value, and runs no mix then. It runs `mix deps.get` and `mix conductor.start` in the Nix devShell of the run
 # copy, leaves the old Conductor running when the devShell does not build, and warns once with no nix. The stand-in
 # mix and nix (test/fixtures/shell) run in place of the real ones, so no Conductor starts and no devShell downloads
@@ -18,7 +18,7 @@ mkdir -p "$tmp/home/.config/dendral"
 
 # A machine with git and the base tools only: no nix and no mix.
 mkdir "$tmp/bin"
-for p in bash env sh git true; do ln -s "$(type -P "$p")" "$tmp/bin/$p"; done
+for p in bash env sh git mkdir chmod flock stat true; do ln -s "$(type -P "$p")" "$tmp/bin/$p"; done
 make=$(command -v make)
 stand_ins=$PWD/test/fixtures/shell/build
 path=$stand_ins:$PWD/test/fixtures/shell/nix:$PATH
@@ -42,7 +42,7 @@ grep -q merge-x <<< "$out" && fail "the refusal must print no token value"
 path=$PWD/test/fixtures/shell/nix:$tmp/bin FAKE_NIX_SHELL_PATH=$stand_ins start 'export GITEA_TOKEN=read-x' ||
   fail "make start must pass in the devShell"
 [ "$(mix_calls)" = "deps.get conductor.start " ] || fail "make start must run mix conductor.start in the devShell"
-grep -q "develop $tmp/home/conductor-run --command bash -c mix deps.get && mix conductor.start\$" "$tmp/nix.log" ||
+grep -q "develop $tmp/home/conductor/blue --command bash -c mix deps.get && mix conductor.start\$" "$tmp/nix.log" ||
   fail "the Mix task must run in the devShell of the run copy"
 
 # A devShell that does not build: an error that names it, and no Mix task.
@@ -55,6 +55,26 @@ path=$stand_ins:$tmp/bin start 'export GITEA_TOKEN=read-x' || fail "make start m
 [ "$(grep -c warning <<< "$out")" = 1 ] && grep warning <<< "$out" | grep -q Nix || fail "one warning must name Nix"
 [ "$(mix_calls)" = "deps.get conductor.start " ] || fail "with no nix, make start must run the mix of PATH"
 [ ! -e "$tmp/nix.log" ] || fail "with no nix, make start must call no nix"
+
+# conductor#40: the home holds the clone and its two worktrees, and Blue holds origin/master.
+master=$(git -C "$tmp/work" rev-parse HEAD)
+for copy in blue green; do
+  [ "$(git -C "$tmp/home/conductor/$copy" rev-parse HEAD 2>/dev/null)" = "$master" ] ||
+    fail "make start must make the worktree $copy at origin/master"
+done
+[ "$(stat -c %a "$tmp/home/conductor")" = 700 ] || fail "the Conductor home must have mode 700"
+[ "$(stat -c %a "$tmp/home/conductor/lock")" = 700 ] || fail "the lock folder must have mode 700"
+
+# conductor#40: while a copy holds the lock, make start names it and starts nothing.
+lock=$tmp/home/conductor/lock/conductor.lock
+echo "green $master" > "$lock"
+flock "$lock" sleep 30 &
+holder=$!
+for _ in $(seq 50); do flock -n "$lock" true || break; sleep 0.1; done
+path=$stand_ins:$tmp/bin start 'export GITEA_TOKEN=read-x' || fail "make start must pass while a copy holds the lock"
+kill "$holder"
+grep -q "start: green works at commit ${master:0:7}" <<< "$out" || fail "make start must name the copy that holds the lock"
+[ ! -e "$tmp/mix.log" ] || fail "make start must build and start nothing while a copy holds the lock"
 
 # Smoke: the real devShell gives the Elixir and Erlang of the Dockerfile's major line.
 if command -v nix > /dev/null; then

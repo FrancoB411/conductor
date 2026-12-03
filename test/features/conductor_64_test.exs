@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.InputChanged
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
@@ -124,7 +125,12 @@ defmodule Conductor.Features.Conductor64Test do
           failed_commits: ["a", "b"],
           column: "Build"
         }) ++
-        CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"})
+        CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"}) ++
+        CommandPicker.report(%InputChanged{
+          card: card,
+          key: "story:abc",
+          text: "The Story changed."
+        })
 
     {:ok, Map.put(state, :commands, commands)}
   end

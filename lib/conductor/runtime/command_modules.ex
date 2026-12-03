@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.FreshStart
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
+  alias Conductor.Commands.ReportChange
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.TellEngineer
   alias Conductor.Core.CommandNames
@@ -18,14 +19,16 @@ defmodule Conductor.Runtime.CommandModules do
     merge_pull_request: MergePullRequest,
     tell_engineer: TellEngineer,
     fresh_start: FreshStart,
-    move_card: MoveCard
+    move_card: MoveCard,
+    report_change: ReportChange
   ]
 
-  if Enum.sort(Keyword.keys(@modules)) != Enum.sort(CommandNames.all()),
-    do:
-      raise(CompileError,
-        description: "CommandModules must name a module for each Command of CommandNames"
-      )
+  # The check uses list operators only, so the module depends on no more modules than it runs (Credo's
+  # ModuleDependencies, docs/decisions/0006-code-simple-checks.md).
+  @names for {name, _module} <- @modules, do: name
+
+  if @names -- CommandNames.all() != [] or CommandNames.all() -- @names != [],
+    do: raise("CommandModules must name a module for each Command of CommandNames")
 
   @doc "Runs the Command module of `name` with `scope` and `params`."
   @spec run(atom(), Scope.t(), map()) :: :ok | {:error, term()}

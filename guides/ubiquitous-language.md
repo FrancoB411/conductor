@@ -39,7 +39,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 ### Roles
 
 - **Account**, **Role**, **Scope** (Things): see [Security and Policy](architecture/security-and-policy.md#2-authentication-and-authorization).
-- **Owner** (Actor): Sets goals, starts Cards and approves sensitive changes.
+- **Owner** (Actor): Sets goals, approves a Card by its move into Build, and merges an Irreversible Card.
+- **Owner approval** (Thing): The Owner's move of a Card into Build, or the Owner's merge of an Irreversible Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data.
 - **Engineer** (Actor): An AI session that builds one Card in its own workspace.
 
@@ -92,7 +93,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 ### Runtime
 
 - **Poller** (Actor): Runs the board reconcile every 10 s, only where `BOARD_POLLER_ENABLED=true`. One copy of Conductor only runs it at a time.
-- **Start command** (Thing): `make start`. It starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on, and stops no other session ([ADR 0009](../docs/decisions/0009-start-command.md)).
+- **Start command** (Thing): `make start`. It starts the copy Blue in the `tmux` session `conductor`, with the Poller on, and stops no other session. When a copy holds the Lock, it starts nothing ([ADR 0009](../docs/decisions/0009-start-command.md), [ADR 0028](../docs/decisions/0028-blue-green-deploy.md)).
 - **Storage** (Thing): The SQLite database, `Repo`, and state files ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **Telemetry** (Actor): Measures how long each Transition, Command, and Runner takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 
@@ -103,7 +104,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
-- **Irreversible** (Thing): The label on a Card whose change cannot be undone. The TechLead or the Owner sets it. The Owner approves the merge of such a Card ([Card Lifecycle](architecture/card-lifecycle.md#reviewtodone)).
+- **Irreversible** (Thing): The label on a Card whose change cannot be undone. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, with one Check each ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the CheckStep that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
 - **Epic** (Thing): A Card that the Conductor does not move through the Stages. It states its goal as a Feature ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
@@ -129,7 +130,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ### CheckSteps
 
-- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **LockedFilesUnchanged** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
+- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed** and **Reversible** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
 
 ### Engineer status
 
@@ -145,6 +146,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Blue** and **Green** (Thing): The two copies of the Conductor. The Conductor runs on one copy and installs the next version on the other copy ([UI and Operations](architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).
 - **Deploy** (Thing): The step in which the Conductor starts the new version on the other copy, including its smoke test.
+- **Standby** (Thing): The copy that a Deploy starts on a new master commit. It does no work until it holds the Lock.
+- **Lock** (Thing): The file `~/conductor/lock/conductor.lock`. Only the copy that holds the Lock does the work.
 - **RollBack** (Thing): The step in which the Conductor switches back to the old copy when the new version fails.
 
 ### Breaking changes

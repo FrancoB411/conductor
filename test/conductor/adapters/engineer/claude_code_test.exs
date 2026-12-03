@@ -150,13 +150,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
              },
              "mcpServers" => %{"gitea" => %{"type" => "http"}},
              "theme" => "dark",
-             "hasSeenAutoModeOutsideReadPrompt" => true
+             "hasSeenAutoModeOutsideReadPrompt" => true,
+             "autoModeEnvSetup" => %{"dismissed" => true}
            }
 
     assert Bitwise.band(File.stat!(settings).mode, 0o777) == 0o640
   end
 
-  test "with no settings file, the start writes one with only the two values, with mode 600", %{
+  test "with no settings file, the start writes one with only the three values, with mode 600", %{
     settings: settings,
     dir: dir
   } do
@@ -164,16 +165,47 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{dir => %{"hasTrustDialogAccepted" => true}},
-             "hasSeenAutoModeOutsideReadPrompt" => true
+             "hasSeenAutoModeOutsideReadPrompt" => true,
+             "autoModeEnvSetup" => %{"dismissed" => true}
            }
 
     assert Bitwise.band(File.stat!(settings).mode, 0o777) == 0o600
   end
 
+  test "the start declines the offer \"Teach auto mode about your environment?\" and keeps its count (conductor#96)",
+       %{settings: settings, dir: dir} do
+    File.write!(settings, Jason.encode!(%{"autoModeEnvSetup" => %{"denials" => 5}}))
+
+    assert ClaudeCode.start("conductor#7") == :ok
+
+    assert Jason.decode!(File.read!(settings))["autoModeEnvSetup"] == %{
+             "denials" => 5,
+             "dismissed" => true
+           }
+
+    assert run_claude(dir, settings) =~ "Working on:"
+  end
+
+  test "a settings file that already declines the offer is not written again (conductor#96)", %{
+    settings: settings,
+    dir: dir
+  } do
+    text = """
+    {"projects": {"#{dir}": {"hasTrustDialogAccepted": true}}, "hasSeenAutoModeOutsideReadPrompt": true,
+     "autoModeEnvSetup": {"denials": 5, "dismissed": true}}
+    """
+
+    File.write!(settings, text)
+
+    assert ClaudeCode.start("conductor#7") == :ok
+    assert File.read!(settings) == text
+  end
+
   for {name, text} <- [
         {"a JSON list", "[1, 2]"},
         {"not JSON", "{oops"},
-        {"a projects that is not an object", ~s({"projects": []})}
+        {"a projects that is not an object", ~s({"projects": []})},
+        {"an autoModeEnvSetup that is not an object", ~s({"autoModeEnvSetup": 5})}
       ] do
     test "a settings file that holds #{name} starts no session, and the error names the file", %{
       settings: settings,
@@ -293,5 +325,16 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert prompt =~ "closes conductor#7"
       assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
     end
+  end
+
+  # The stand-in claude (test/fixtures/shell/claude) shows what Claude Code shows first in the clone.
+  defp run_claude(dir, settings) do
+    {out, 0} =
+      System.cmd(Path.expand("test/fixtures/shell/claude"), ["the prompt"],
+        cd: dir,
+        env: [{"FAKE_CLAUDE_SETTINGS", settings}]
+      )
+
+    out
   end
 end
