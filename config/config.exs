@@ -31,10 +31,6 @@ config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "C
 # (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
 config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
 
-# The Owner merges each pull request by hand: Conductor picks no merge (conductor#20). Only the walking-skeleton test
-# of conductor#15 turns it on. shortcut: the merge stays off until card 6b adds the CheckStep Reversible.
-config :conductor, :auto_merge, false
-
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
 # from CONDUCTOR_COPY and CONDUCTOR_STANDBY in dev (config/runtime.exs); a Conductor with no copy takes no lock and

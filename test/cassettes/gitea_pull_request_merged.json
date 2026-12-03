@@ -1,6 +1,151 @@
 {
   "interactions": [
     {
+      "recorded_at": "2026-12-02T22:33:58.550104Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/15"
+      },
+      "response": {
+        "body_json": {
+          "assets": [],
+          "assignee": null,
+          "assignees": null,
+          "body": "Filed by the tech lead, Sat 2026-11-28, on the owner's go in the tech lead chat (\"Ok so can we start card 4?\"). Card 4 of the Conductor plan (https://claude.ai/artifact/UhqGhzpHfUDRZMcDKgaKTC), after Scopes (conductor#12, merged). Design doc: https://claude.ai/artifact/HyVWpdvjZQBaeQ8TkSbcmG.\n\n### Now We Can\nThe `Owner` sees one Card go from Draft to Done through every part of the loop: Sensor, StateKeeper, EventBus, CommandPicker, ObanUniqueJob, Command and Adapter. Each later card makes one of these parts real, and the loop stays whole.\n\n### Why It Matters\nConductor has its gates (cards 1 to 3) and no loop yet. A walking skeleton puts every part of the loop in place first, so each part is built and tested inside the whole path, not alone. The first Command also gives the policy its first real action: the `:noop` action of card 3 goes.\n\n### Story\n```gherkin\nFeature: A Card moves from Draft to Done through the whole loop\n  As the Owner\n  So that every later card builds a part of a loop that already works end to end\n  I want one Card to go from Draft to Done through every part of the Conductor loop\n\n  Scenario: The Owner moves the Card into Build\n    Given a Card in Draft on the test GitHost\n    When the Owner moves the Card into the Build column\n    Then Conductor shows the Card in Build\n\n  Scenario: The Engineer opens a pull request\n    Given a Card in Build\n    When the Engineer opens a pull request for the Card\n    Then Conductor shows the Card in Review\n\n  Scenario: Conductor merges a green pull request\n    Given a Card in Review\n    When CI passes on its pull request\n    Then Conductor merges the pull request, and Conductor shows the Card in Done\n\n  Scenario: Conductor merges once\n    Given a Card in Review whose CI passed\n    When the StateKeeper publishes the same Event two times\n    Then Conductor merges the pull request one time\n\n  Scenario: Only Conductor and the Owner merge\n    Given the merge action of the policy\n    When the system Scope, the Owner's Scope and an Engineer's Scope ask the Authorizer\n    Then the Authorizer allows the system Scope and the Owner, and refuses the Engineer\n```\n\n### Runs Repeatedly\nNothing runs repeatedly. The test asks each Sensor to read one time. The loop that reads at an interval comes with the Timers cards.\n\n### What It Is\nOne scenario test that moves one Card from Draft to Done through the real StateKeeper, EventBus, CommandPicker, ObanUniqueJob and one Command, with a test GitHost Adapter in place of Gitea. Each part does its one job of `guides/architecture/modules.md`, and nothing more.\n\n### Audit\n- **Searched:** conductor `origin/master` after card 3 (e0e0858): `lib/conductor/*.ex`, `lib/conductor/authorizer/`, `lib/conductor/runtime/storage/repo.ex`, `lib/conductor/application.ex`, `mix.exs`, `config/test.exs`, `test/support/`, `test/features/`, and the guides `loop-and-state.md`, `modules.md`, `card-lifecycle.md`, `boundary.md`.\n- **Found:** the seven group boundaries exist with no modules in them. `Phoenix.PubSub` (`Conductor.PubSub`) and Oban (SQLite, `testing: :manual`) start in the application. LetMe holds one action, `:noop`. Cabbage runs the feature files. No Mox: a behaviour and an in-memory Adapter in `test/support/` replace the GitHost.\n- **Changes the design:** the two lines below. Two shortcuts, each tagged: the fingerprint of the merge is the head commit of the pull request (the Fingerprinter comes later), and the StateKeeper keeps its Facts in memory (Storage comes later).\n- **One name for ObanUniqueJob:** the EventBus hands each Event to the CommandPicker and sends the Commands that come back to ObanUniqueJob, as step 4 of `loop-and-state.md` says. `modules.md` section 6 names the part ObanUniqueJob, in `runtime/oban_unique_job/`, in place of \"Jobs\" in `runtime/jobs/`, so the part has one name (Owner, Sat 2026-11-28).\n- **The Poller:** the shared loop of every poll loop is `Conductor.Runtime.Poller`, in `runtime/poller.ex` (Owner, Sat 2026-11-28). The guides name it now; a later Timers card builds it.\n\n### Success Criteria\n**User-facing:**\n- Given a Card in Draft on the test GitHost, when the Owner moves it into Build, the Engineer opens a pull request and CI passes, then `mix test test/features/conductor_15_test.exs` passes, and the Card ends in Done with its pull request merged.\n- Given a Card in Review whose CI passed, when the StateKeeper publishes the same Event two times, then ObanUniqueJob runs the merge one time.\n\n**Code/technical:**\n- Given the policy, when the system Scope, the Owner's Scope and an Engineer's Scope ask for `:merge_pull_request`, then the Authorizer answers `:ok`, `:ok` and `{:error, :unauthorized}`; `:noop` is gone.\n- Given the same Facts, when the StateKeeper walks the three Transitions, then it gives the same Stage.\n- Given any Event, when the CommandPicker runs, then it returns the same Commands and reads nothing else.\n- `mix precommit` and `mix credo --strict` pass, with no new boundary exception.\n\n### Implementation Plan\n**Test first:**\n- `test/features/conductor-15.feature` and `test/features/conductor_15_test.exs`: the five scenarios.\n- `test/support/fake_git_host.ex`: the in-memory GitHost Adapter (an `Agent`) that holds one Card, its column and its pull request.\n\n**The parts, one module each:**\n- `lib/conductor/adapters/git_host.ex`: the GitHost behaviour (read the Card, read the column, merge the pull request), and the Adapter that the config names.\n- `lib/conductor/inputs/sensors/git_host.ex` and `lib/conductor/inputs/sensors/board.ex`: each reads through the Adapter and sends an Update with its Facts to the StateKeeper.\n- `lib/conductor/core/lifecycle/`: the four Stages, the three Transitions, and one CheckStep each: `MovedIntoBuild`, `PullRequestOpen`, `CIGreen`.\n- `lib/conductor/core/facts/` and `lib/conductor/core/events/card_changed.ex`.\n- `lib/conductor/core/command_picker.ex`: picks `MergePullRequest` for a Card in Review whose CI passed.\n- `lib/conductor/runtime/state_keeper.ex`: a `GenServer` that records the Facts, walks the Transitions and publishes `CardChanged` on the EventBus.\n- `lib/conductor/runtime/event_bus.ex`: the EventBus (`Phoenix.PubSub`, one topic). It hands each Event to the CommandPicker and sends each Command it picks to ObanUniqueJob.\n- `lib/conductor/runtime/oban_unique_job/`: `ObanUniqueJob`, an Oban worker with `unique: [keys: [:card, :command, :fingerprint]]`.\n- `guides/architecture/modules.md` section 6: item 6 becomes **ObanUniqueJob (`runtime/oban_unique_job/`)**; `loop-and-state.md` and `boundary.md` say ObanUniqueJob wherever they say Jobs.\n- `guides/architecture/modules.md` section 6 and `loop-and-state.md` section 6: name the Poller (`runtime/poller.ex`), which runs one job again and again at an interval and skips a tick while the last run still goes; every poll loop calls it.\n- `lib/conductor/commands/merge_pull_request.ex`: `use Conductor.Command`; `run(%Scope{}, card)` asks the Authorizer, then merges through the Adapter.\n- `lib/conductor/authorizer/policy.ex`: `:merge_pull_request` for the Owner and the system Scope, in place of `:noop`.\n\n### Out of Scope\n- Real Gitea and its Adapter -> a later card.\n- The API, the Authenticator and the pages -> later cards.\n- The Clock and the time of each Event -> the Timers cards.\n- The Poller module itself -> a later Timers card.\n- Storage and a rebuild after a restart -> a later card.\n- More CheckSteps, the Fingerprinter and the fix Commands -> one card each.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+          "closed_at": "2026-11-29T00:18:29Z",
+          "comments": 0,
+          "content_version": 1,
+          "created_at": "2026-11-28T18:41:47Z",
+          "due_date": null,
+          "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/15",
+          "id": 2290,
+          "is_locked": false,
+          "labels": [],
+          "milestone": null,
+          "number": 15,
+          "original_author": "",
+          "original_author_id": 0,
+          "pin_order": 0,
+          "projects": [
+            {
+              "card_type": "images_and_text",
+              "created_at": "2026-11-28T04:32:02Z",
+              "creator": {
+                "active": false,
+                "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                "created": "2026-08-14T00:47:17Z",
+                "description": "",
+                "email": "user@example.com",
+                "followers_count": 0,
+                "following_count": 0,
+                "full_name": "",
+                "html_url": "http://127.0.0.1:3000/franco",
+                "id": 2,
+                "is_admin": false,
+                "language": "",
+                "last_login": "0001-01-01T00:00:00Z",
+                "location": "",
+                "login": "franco",
+                "login_name": "",
+                "prohibit_login": false,
+                "restricted": false,
+                "source_id": 0,
+                "starred_repos_count": 0,
+                "type": "User",
+                "username": "franco",
+                "visibility": "public",
+                "website": ""
+              },
+              "creator_id": 2,
+              "description": "",
+              "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+              "id": 5,
+              "is_closed": false,
+              "num_closed_issues": 0,
+              "num_issues": 0,
+              "num_open_issues": 0,
+              "owner_id": 3,
+              "repo_id": 0,
+              "state": "open",
+              "template_type": "none",
+              "title": "Conductor",
+              "type": "organization",
+              "updated_at": "2026-11-28T04:32:02Z"
+            }
+          ],
+          "pull_request": null,
+          "ref": "",
+          "repository": {
+            "full_name": "dendral/conductor",
+            "id": 28,
+            "name": "conductor",
+            "owner": "dendral"
+          },
+          "state": "closed",
+          "time_estimate": 0,
+          "title": "A Card moves from Draft to Done through every part of the Conductor loop",
+          "updated_at": "2026-11-29T00:19:07Z",
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/15",
+          "user": {
+            "active": true,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "1970-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "dendral-tech-lead",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:33:58 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
       "recorded_at": "2026-11-29T04:41:37.974295Z",
       "request": {
         "body": "",
@@ -2500,6 +2645,475 @@
           ],
           "x-total-count": [
             "5"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-02T22:33:59.097073Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/16/files"
+      },
+      "response": {
+        "body_json": [
+          {
+            "additions": 3,
+            "changes": 3,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/config/test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "config/test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/config/test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/config/test.exs",
+            "status": "changed"
+          },
+          {
+            "additions": 30,
+            "changes": 30,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/docs/decisions/0003-walking-skeleton-loop.md?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "docs/decisions/0003-walking-skeleton-loop.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/docs/decisions/0003-walking-skeleton-loop.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/docs/decisions/0003-walking-skeleton-loop.md",
+            "status": "added"
+          },
+          {
+            "additions": 5,
+            "changes": 10,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/guides/architecture/loop-and-state.md?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 5,
+            "filename": "guides/architecture/loop-and-state.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/architecture/loop-and-state.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/architecture/loop-and-state.md",
+            "status": "changed"
+          },
+          {
+            "additions": 4,
+            "changes": 7,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/guides/architecture/modules.md?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 3,
+            "filename": "guides/architecture/modules.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/architecture/modules.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/architecture/modules.md",
+            "status": "changed"
+          },
+          {
+            "additions": 0,
+            "changes": 1,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/guides/ubiquitous-language.md?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "guides/ubiquitous-language.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/ubiquitous-language.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/guides/ubiquitous-language.md",
+            "status": "changed"
+          },
+          {
+            "additions": 1,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/adapters.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/adapters.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/adapters.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/adapters.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 44,
+            "changes": 44,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/adapters/git_host.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/adapters/git_host.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/adapters/git_host.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/adapters/git_host.ex",
+            "status": "added"
+          },
+          {
+            "additions": 2,
+            "changes": 3,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/application.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/application.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/application.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/application.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 3,
+            "changes": 5,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/authorizer.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 2,
+            "filename": "lib/conductor/authorizer.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/authorizer.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/authorizer.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 5,
+            "changes": 10,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/authorizer/policy.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 5,
+            "filename": "lib/conductor/authorizer/policy.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/authorizer/policy.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/authorizer/policy.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 1,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/commands.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/commands.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/commands.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/commands.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 19,
+            "changes": 19,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/commands/merge_pull_request.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/commands/merge_pull_request.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/commands/merge_pull_request.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/commands/merge_pull_request.ex",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/core.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 19,
+            "changes": 19,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/command_picker.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/command_picker.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/command_picker.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/command_picker.ex",
+            "status": "added"
+          },
+          {
+            "additions": 19,
+            "changes": 19,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/events/card_changed.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/events/card_changed.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/events/card_changed.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/events/card_changed.ex",
+            "status": "added"
+          },
+          {
+            "additions": 8,
+            "changes": 8,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/facts/column.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/facts/column.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/facts/column.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/facts/column.ex",
+            "status": "added"
+          },
+          {
+            "additions": 17,
+            "changes": 17,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/facts/pull_request.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/facts/pull_request.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/facts/pull_request.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/facts/pull_request.ex",
+            "status": "added"
+          },
+          {
+            "additions": 52,
+            "changes": 52,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle.ex",
+            "status": "added"
+          },
+          {
+            "additions": 9,
+            "changes": 9,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/check_step.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/check_step.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_step.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_step.ex",
+            "status": "added"
+          },
+          {
+            "additions": 12,
+            "changes": 12,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/check_steps/ci_green.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/check_steps/ci_green.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/ci_green.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/ci_green.ex",
+            "status": "added"
+          },
+          {
+            "additions": 12,
+            "changes": 12,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/check_steps/moved_into_build.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/check_steps/moved_into_build.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/moved_into_build.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/moved_into_build.ex",
+            "status": "added"
+          },
+          {
+            "additions": 15,
+            "changes": 15,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/check_steps/pull_request_merged.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/check_steps/pull_request_merged.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/pull_request_merged.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/pull_request_merged.ex",
+            "status": "added"
+          },
+          {
+            "additions": 12,
+            "changes": 12,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/check_steps/pull_request_open.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/check_steps/pull_request_open.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/pull_request_open.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/check_steps/pull_request_open.ex",
+            "status": "added"
+          },
+          {
+            "additions": 9,
+            "changes": 9,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/transition.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/transition.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transition.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transition.ex",
+            "status": "added"
+          },
+          {
+            "additions": 14,
+            "changes": 14,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/transitions/build_to_review.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/transitions/build_to_review.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/build_to_review.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/build_to_review.ex",
+            "status": "added"
+          },
+          {
+            "additions": 14,
+            "changes": 14,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/transitions/draft_to_build.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/transitions/draft_to_build.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/draft_to_build.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/draft_to_build.ex",
+            "status": "added"
+          },
+          {
+            "additions": 15,
+            "changes": 15,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/lifecycle/transitions/review_to_done.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/core/lifecycle/transitions/review_to_done.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/review_to_done.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/core/lifecycle/transitions/review_to_done.ex",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/inputs.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/inputs.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 18,
+            "changes": 18,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/inputs/sensors/board.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/inputs/sensors/board.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs/sensors/board.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs/sensors/board.ex",
+            "status": "added"
+          },
+          {
+            "additions": 29,
+            "changes": 29,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/inputs/sensors/git_host.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/inputs/sensors/git_host.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs/sensors/git_host.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/inputs/sensors/git_host.ex",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "lib/conductor/runtime.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 23,
+            "changes": 23,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/event_bus.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/runtime/event_bus.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/event_bus.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/event_bus.ex",
+            "status": "added"
+          },
+          {
+            "additions": 29,
+            "changes": 29,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/oban_unique_job.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/runtime/oban_unique_job.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/oban_unique_job.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/oban_unique_job.ex",
+            "status": "added"
+          },
+          {
+            "additions": 56,
+            "changes": 56,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/state_keeper.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "lib/conductor/runtime/state_keeper.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/state_keeper.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/lib/conductor/runtime/state_keeper.ex",
+            "status": "added"
+          },
+          {
+            "additions": 15,
+            "changes": 22,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/authorizer_test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 7,
+            "filename": "test/conductor/authorizer_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/authorizer_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/authorizer_test.exs",
+            "status": "changed"
+          },
+          {
+            "additions": 30,
+            "changes": 30,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/core/command_picker_test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "test/conductor/core/command_picker_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/core/command_picker_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/core/command_picker_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 38,
+            "changes": 38,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/core/lifecycle_test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "test/conductor/core/lifecycle_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/core/lifecycle_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/conductor/core/lifecycle_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 29,
+            "changes": 29,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/features/conductor-15.feature?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "test/features/conductor-15.feature",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor-15.feature",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor-15.feature",
+            "status": "added"
+          },
+          {
+            "additions": 17,
+            "changes": 18,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/features/conductor_12_test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 1,
+            "filename": "test/features/conductor_12_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor_12_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor_12_test.exs",
+            "status": "changed"
+          },
+          {
+            "additions": 148,
+            "changes": 148,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/features/conductor_15_test.exs?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "test/features/conductor_15_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor_15_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/features/conductor_15_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 69,
+            "changes": 69,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/support/fake_git_host.ex?ref=5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+            "deletions": 0,
+            "filename": "test/support/fake_git_host.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/support/fake_git_host.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/5f2993ba3c06477a55c7603467fdb48cdcbd599f/test/support/fake_git_host.ex",
+            "status": "added"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count, X-Page, X-PerPage, X-PageCount, X-HasMore"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:33:59 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-hasmore": [
+            "false"
+          ],
+          "x-page": [
+            "1"
+          ],
+          "x-pagecount": [
+            "1"
+          ],
+          "x-perpage": [
+            "50"
+          ],
+          "x-total-count": [
+            "41"
           ]
         },
         "status": 200

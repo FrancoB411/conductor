@@ -3,9 +3,12 @@
 # Claude Code 2.1.302: it looks for trust in the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json)
 # from its folder up to the nearest folder that holds .git, that folder included, and stops there. A trusted folder
 # above the git root does not count. With no trust it shows the trust dialog, and it shows the read-outside dialog
-# until the file marks it seen. Else it shows its first prompt at work: the last argument, after the flags --name and
-# --remote-control. When Claude Code changes its version, check this rule with scripts/test-claude-trust.sh (it passed
-# on 2.1.316 too).
+# until the file marks it seen. It copies the gate of the offer "Teach auto mode about your environment?" of Claude Code
+# 2.1.316 (conductor#96): the offer shows once auto mode blocked 5 tool calls (autoModeEnvSetup.denials), unless
+# "Don't show again" (dismissed) or "Not now" in the last 7 days (dismissedAt, in milliseconds) declined it. The real
+# gate also needs a server flag and 5 starts; the stand-in takes both as true. Else it shows its first prompt at work:
+# the last argument, after the flags --name and --remote-control. When Claude Code changes its version, check the trust
+# rule with scripts/test-claude-trust.sh (it passed on 2.1.316 too).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)
@@ -24,8 +27,16 @@ dirs =
     root -> Enum.take(up, root + 1)
   end
 
+env_setup = settings["autoModeEnvSetup"] || %{}
+declined_at = env_setup["dismissedAt"]
+
+offer? =
+  (env_setup["denials"] || 0) >= 5 and env_setup["dismissed"] != true and
+    not (is_integer(declined_at) and System.os_time(:millisecond) - declined_at < 604_800_000)
+
 cond do
   not Enum.any?(dirs, trusted?) -> IO.puts("Do you trust the files in this folder? #{cwd}")
   settings["hasSeenAutoModeOutsideReadPrompt"] != true -> IO.puts("Allow this read outside the working directories?")
+  offer? -> IO.puts("Teach auto mode about your environment?")
   true -> IO.puts("Working on: #{List.last(System.argv())}")
 end

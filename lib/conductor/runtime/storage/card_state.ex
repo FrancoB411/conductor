@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   use Ecto.Schema
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
@@ -31,6 +32,11 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   defp saved({:column, column}), do: {"column", column}
 
+  defp saved({kind, %Card{} = card}) when kind in [:card, :approved],
+    do:
+      {Atom.to_string(kind),
+       %{"body" => card.body, "labels" => card.labels, "updated_at" => card.updated_at}}
+
   defp saved({:pull_request, %PullRequest{} = pull_request}),
     do: {"pull_request", pull_request |> Map.from_struct() |> Map.delete(:card)}
 
@@ -38,6 +44,9 @@ defmodule Conductor.Runtime.Storage.CardState do
     do: {"failed_commits", Map.from_struct(failed)}
 
   defp read(_card, {"column", column}), do: {:column, column}
+
+  defp read(card, {"card", saved}), do: {:card, card_fact(card, saved)}
+  defp read(card, {"approved", saved}), do: {:approved, card_fact(card, saved)}
 
   defp read(_card, {"failed_commits", saved}),
     do: {:failed_commits, %FailedCommits{number: saved["number"], heads: saved["heads"]}}
@@ -49,7 +58,17 @@ defmodule Conductor.Runtime.Storage.CardState do
        number: saved["number"],
        head: saved["head"],
        ci: saved["ci"],
-       merged: saved["merged"]
+       merged: saved["merged"],
+       # A row saved before conductor#84 holds no files.
+       files: saved["files"] || []
      }}
   end
+
+  defp card_fact(card, saved),
+    do: %Card{
+      card: card,
+      body: saved["body"],
+      labels: saved["labels"],
+      updated_at: saved["updated_at"]
+    }
 end
