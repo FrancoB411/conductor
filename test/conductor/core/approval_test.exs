@@ -53,6 +53,21 @@ defmodule Conductor.Core.ApprovalTest do
       refute Map.has_key?(Facts.put(%{}, %Column{card: "c#1", column: "Build"}), :approved)
     end
 
+    test "a Card that goes back to Draft loses its approval, and the next move approves it as it then stands" do
+      edited = %{@card | body: String.replace(@text, "reads", "writes")}
+
+      facts =
+        moved()
+        |> Facts.put(%Column{card: "c#1", column: "Draft"})
+        |> Facts.put(edited)
+
+      refute Map.has_key?(facts, :approved)
+
+      facts = Facts.put(facts, %Column{card: "c#1", column: "Build"})
+      assert facts.approved == edited
+      assert Approval.changes(facts) == []
+    end
+
     test "the order of the Facts does not count: the column after the text approves too" do
       facts = %{} |> Facts.put(@card) |> Facts.put(%Column{card: "c#1", column: "Build"})
       assert facts.approved == @card
@@ -77,6 +92,11 @@ defmodule Conductor.Core.ApprovalTest do
 
       crlf = String.replace(@text, "\n", "  \r\n")
       assert Approval.changes(Facts.put(moved(), %{@card | body: crlf})) == []
+    end
+
+    test "the label matches in any case: the org's label `irreversible` makes the Card wait too" do
+      facts = Facts.put(moved(), %{@card | labels: ["Building", "irreversible"]})
+      assert [%{input: :label, key: "label:irreversible"}] = Approval.changes(facts)
     end
 
     test "the Irreversible label that comes after the move gives one change, and makes the Card wait on the merge" do
@@ -112,23 +132,44 @@ defmodule Conductor.Core.ApprovalTest do
   describe "the comment of a change (unit)" do
     test "a change gives one InputChanged Event once, and its Command writes one comment" do
       saved = moved()
-      facts = Facts.put(saved, %{@card | labels: ["Building", "Irreversible"]})
+      at = "2026-12-03T07:00:00Z"
+      facts = Facts.put(saved, %{@card | labels: ["Building", "Irreversible"], updated_at: at})
       {walk, _results} = Lifecycle.walk("c#1", facts, %{})
 
-      assert [%InputChanged{card: "c#1", key: "label:irreversible", text: text} = event] =
+      # The key holds the time of the Card's newest edit and the newest commit of its pull request.
+      key = "label:irreversible@2026-12-03T07:00:00Z/abc"
+
+      assert [%InputChanged{card: "c#1", key: ^key, text: text} = event] =
                Events.of_update("c#1", saved, facts, walk, walk)
 
-      # The same change read again gives no second Event.
-      assert Events.of_update("c#1", facts, facts, walk, walk) == []
+      # The same change read again, after a later edit of the Card, gives no second Event.
+      later = Facts.put(facts, %{facts.card | updated_at: "2026-12-03T08:00:00Z"})
+      assert Events.of_update("c#1", facts, later, walk, walk) == []
 
       assert CommandPicker.report(event) == [
                %{
                  command: :report_change,
                  card: "c#1",
-                 fingerprint: "c#1:changed:label:irreversible",
+                 fingerprint: "c#1:changed:" <> key,
                  text: text
                }
              ]
+    end
+
+    test "a change that is undone and done again gives a second comment" do
+      irreversible = %{@card | labels: ["Building", "Irreversible"]}
+      changed = Facts.put(moved(), %{irreversible | updated_at: "2026-12-03T07:00:00Z"})
+      undone = Facts.put(changed, %{@card | updated_at: "2026-12-03T07:01:00Z"})
+      again = Facts.put(undone, %{irreversible | updated_at: "2026-12-03T07:02:00Z"})
+      {walk, _results} = Lifecycle.walk("c#1", again, %{})
+
+      [first] = Events.of_update("c#1", moved(), changed, walk, walk)
+      assert Events.of_update("c#1", changed, undone, walk, walk) == []
+      [second] = Events.of_update("c#1", undone, again, walk, walk)
+
+      assert [%{fingerprint: one}] = CommandPicker.report(first)
+      assert [%{fingerprint: two}] = CommandPicker.report(second)
+      assert one != two
     end
 
     test "a change of the Story or of the locked files keeps the Card in its Stage" do

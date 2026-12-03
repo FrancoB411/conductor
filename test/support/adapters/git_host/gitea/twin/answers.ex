@@ -44,7 +44,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       column: "Draft",
       labels: [],
       body: "",
-      comments: []
+      comments: [],
+      edits: 0
     }
 
     state =
@@ -75,14 +76,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec put_body(map(), String.t(), String.t()) :: map()
   def put_body(state, card, body) do
     {repo, number} = parse(card)
-    put_in(state, [:repos, repo, :issues, number, :body], body)
+
+    state
+    |> put_in([:repos, repo, :issues, number, :body], body)
+    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   @doc "The state with the label `name` on the Card."
   @spec put_label(map(), String.t(), String.t()) :: map()
   def put_label(state, card, name) do
     {repo, number} = parse(card)
-    update_in(state, [:repos, repo, :issues, number, :labels], &Enum.uniq(&1 ++ [name]))
+
+    state
+    |> update_in([:repos, repo, :issues, number, :labels], &Enum.uniq(&1 ++ [name]))
+    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   @doc """
@@ -338,6 +345,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "state" => "open",
       "title" => "Card #{issue.number} of #{repo}",
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
+      # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
+      "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
       "repository" => %{
         "name" => repo,
         "owner" => state.org,

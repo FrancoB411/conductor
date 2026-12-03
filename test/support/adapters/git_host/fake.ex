@@ -102,7 +102,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def card(card),
     do:
-      {:ok, Agent.get(__MODULE__, &%{body: &1[card].body, labels: Enum.reverse(&1[card].labels)})}
+      {:ok,
+       Agent.get(
+         __MODULE__,
+         &%{body: &1[card].body, labels: Enum.reverse(&1[card].labels), updated_at: nil}
+       )}
 
   @impl true
   def changed_files(_card, _number), do: {:ok, []}

@@ -5,7 +5,9 @@ defmodule Conductor.Core.Events do
 
   - one `CardChanged`, when the walk of the Card's Transitions changes, or when CI failed on a new commit (conductor#33);
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
-    (`Conductor.Core.Approval`, conductor#84).
+    (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
+    commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
+    second comment.
   """
 
   alias Conductor.Core.Approval
@@ -41,8 +43,14 @@ defmodule Conductor.Core.Events do
       else: []
   end
 
+  # Approval.changes/1 names each change with no time, so a later edit of the Card gives no second Event for a change
+  # that stays. The time goes into the key of each new change only.
   defp inputs_changed(card, saved, facts) do
     for change <- Approval.changes(facts) -- Approval.changes(saved),
-        do: %InputChanged{card: card, key: change.key, text: change.text}
+        do: %InputChanged{card: card, key: change.key <> "@" <> at(facts), text: change.text}
   end
+
+  # The time of the Card's newest edit and the newest commit of its pull request. A change has a `:card` Fact.
+  defp at(%{card: card} = facts),
+    do: "#{card.updated_at}/#{get_in(facts, [:pull_request, Access.key(:head)])}"
 end

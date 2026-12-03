@@ -65,6 +65,12 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
              :done
 
+    # The org's label `irreversible`, in lowercase, makes the Card wait too.
+    lowercase = %{@reversible | labels: ["irreversible"]}
+
+    assert walk(%{column: "Review", card: lowercase, pull_request: green}) ==
+             %{stage: :review, fix: nil, fingerprint: nil}
+
     # Conductor never merges a Card whose label it has not read.
     assert walk(%{column: "Review", pull_request: green}) ==
              %{stage: :review, fix: nil, fingerprint: nil}

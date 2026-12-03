@@ -6,7 +6,8 @@ defmodule Conductor.Core.Approval do
   an Irreversible Card.
 
   `approve/1` records the approved inputs: a copy of the Card's `:card` Fact as its `:approved` Fact, the first time
-  the Facts hold the Card's text in Build or a later column. `changes/1` compares the Card's newest inputs with that
+  the Facts hold the Card's text in Build or a later column. A Card that goes back to Draft loses its copy, so the next
+  move into Build approves the Card as it then stands. `changes/1` compares the Card's newest inputs with that
   copy. Each change goes on the Card as one comment, and the Card goes on: the Owner stops it with a move back to
   Draft. The CheckStep `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's
   merge.
@@ -23,12 +24,14 @@ defmodule Conductor.Core.Approval do
   # The columns of a Card that the Owner moved into Build.
   @moved ["Build", "Review", "Done"]
 
-  # The label of a Card whose change cannot be undone (guides/ubiquitous-language.md).
-  @irreversible "Irreversible"
+  # The label of a Card whose change cannot be undone (guides/ubiquitous-language.md), in any case: conductor has
+  # `Irreversible`, and the org has `irreversible`, which every repo can use.
+  @irreversible "irreversible"
 
   # The files that an Engineer changes only with the Owner's approval: the copies that every app holds from the app
   # template (AGENTS.md, engineering-guidelines.md).
-  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one
+  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one (upgrade
+  # Card: the TechLead files it, from the review of conductor#84)
   @locked_files ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]
 
   # The end of each comment: the Card goes on, and the Owner can stop it.
@@ -36,19 +39,23 @@ defmodule Conductor.Core.Approval do
 
   @doc """
   `facts` with the Owner's approval recorded: the `:card` Fact copied as the `:approved` Fact, when the Card is in
-  Build or a later column and no approval is recorded yet. Other `facts` stay as they are.
+  Build or a later column and no approval is recorded yet. A Card in another column, such as Draft, has no approval:
+  the Owner's next move into Build approves it again. Other `facts` stay as they are.
+
+  shortcut: the Board Sensor reads no Card in Draft, so in production no `Column` Fact of Draft comes and a Card that
+  comes back keeps its first copy. Upgrade Card: the withdraw to Draft (ADR 0024, Consequences), which the TechLead
+  files from the review of conductor#84.
   """
   @spec approve(map()) :: map()
+  def approve(%{column: column} = facts) when column not in @moved,
+    do: Map.delete(facts, :approved)
+
   def approve(%{approved: _approved} = facts), do: facts
 
   def approve(%{card: %Card{} = card, column: column} = facts) when column in @moved,
     do: Map.put(facts, :approved, card)
 
   def approve(facts), do: facts
-
-  @doc "True when the Card has the `Irreversible` label."
-  @spec irreversible?(Card.t()) :: boolean()
-  def irreversible?(%Card{labels: labels}), do: @irreversible in labels
 
   @doc """
   The changes of the Card's approved inputs since the Owner's move into Build, each once: its Story, its label, and
@@ -141,4 +148,8 @@ defmodule Conductor.Core.Approval do
 
   defp digest(text),
     do: :crypto.hash(:sha256, text) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+
+  # True when the Card has the `Irreversible` label, in any case.
+  defp irreversible?(%Card{labels: labels}),
+    do: Enum.any?(labels, &(String.downcase(&1) == @irreversible))
 end

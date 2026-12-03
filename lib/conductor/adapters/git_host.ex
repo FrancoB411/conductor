@@ -24,9 +24,9 @@ defmodule Conductor.Adapters.GitHost do
         }
 
   @typedoc "The text of a Card (the body of its issue) and the names of its labels."
-  @type card_text :: %{body: String.t(), labels: [String.t()]}
+  @type card_text :: %{body: String.t(), labels: [String.t()], updated_at: String.t() | nil}
 
-  @doc "The text and the label names of the Card."
+  @doc "The text and the label names of the Card, and the time of the newest edit of its issue."
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
 
   @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."

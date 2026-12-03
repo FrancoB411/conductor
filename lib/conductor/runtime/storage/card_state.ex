@@ -33,7 +33,9 @@ defmodule Conductor.Runtime.Storage.CardState do
   defp saved({:column, column}), do: {"column", column}
 
   defp saved({kind, %Card{} = card}) when kind in [:card, :approved],
-    do: {Atom.to_string(kind), %{"body" => card.body, "labels" => card.labels}}
+    do:
+      {Atom.to_string(kind),
+       %{"body" => card.body, "labels" => card.labels, "updated_at" => card.updated_at}}
 
   defp saved({:pull_request, %PullRequest{} = pull_request}),
     do: {"pull_request", pull_request |> Map.from_struct() |> Map.delete(:card)}
@@ -62,5 +64,11 @@ defmodule Conductor.Runtime.Storage.CardState do
      }}
   end
 
-  defp card_fact(card, saved), do: %Card{card: card, body: saved["body"], labels: saved["labels"]}
+  defp card_fact(card, saved),
+    do: %Card{
+      card: card,
+      body: saved["body"],
+      labels: saved["labels"],
+      updated_at: saved["updated_at"]
+    }
 end

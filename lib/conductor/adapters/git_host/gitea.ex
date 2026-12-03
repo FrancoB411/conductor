@@ -58,13 +58,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The text of the Card's issue and the names of its labels."
+  @doc "The text of the Card's issue, the names of its labels, and the time of its newest edit."
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do
     with {:ok, issue} <- issue(card),
          do:
            {:ok,
-            %{body: issue["body"] || "", labels: Enum.map(issue["labels"] || [], & &1["name"])}}
+            %{
+              body: issue["body"] || "",
+              labels: Enum.map(issue["labels"] || [], & &1["name"]),
+              updated_at: issue["updated_at"]
+            }}
   end
 
   # The Card's issue, as Gitea's read of one issue gives it.

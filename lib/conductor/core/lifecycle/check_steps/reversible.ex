@@ -5,12 +5,12 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.Reversible do
   Owner's merge: no Command fixes it, so Conductor waits, and the Owner's merge passes it.
 
   It reads the Card's newest label, so a Card that becomes Irreversible after the move waits too. With no `:card`
-  Fact yet, it fails: Conductor never merges a Card whose label it has not read.
+  Fact yet, it fails: Conductor never merges a Card whose label it has not read. It matches the label in any case:
+  conductor has `Irreversible`, and the org has `irreversible`. A CheckStep calls no module (boundary.md, rule 13), so
+  it checks the label here.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckStep
-
-  alias Conductor.Core.Approval
 
   # The Card's labels, and the merge of its pull request.
   @impl true
@@ -18,7 +18,10 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.Reversible do
 
   @impl true
   def check(%{pull_request: %{merged: true}}), do: :pass
-  def check(%{card: card}), do: if(Approval.irreversible?(card), do: :fail, else: :pass)
+
+  def check(%{card: %{labels: labels}}),
+    do: if(Enum.any?(labels, &(String.downcase(&1) == "irreversible")), do: :fail, else: :pass)
+
   def check(_facts), do: :fail
 
   @impl true

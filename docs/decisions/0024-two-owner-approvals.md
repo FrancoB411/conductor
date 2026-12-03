@@ -33,13 +33,19 @@ The Owner:
 2. **The Owner merges an Irreversible Card.** The CheckStep `Reversible` comes before the merge in `ReviewToDone`. It
    passes when the Card has no `Irreversible` label, or when its pull request is merged. It has no fix, so an
    Irreversible Card waits in Review on the Owner's merge. With no label read yet, it fails: Conductor never merges a
-   Card whose label it has not read.
+   Card whose label it has not read. It reads the label in any case: conductor has `Irreversible`, and the org has
+   `irreversible`, which every repo can use. The label that the Card has now decides, not the label at the move. Only
+   the Owner removes the label, or tells the TechLead to remove it; the tool policy (conductor#72) enforces that rule.
+   The Owner: "if it's irreversible, it's irreversible. And if it doesn't have the tag, then it's not irreversible
+   anymore ... Just keep it simple."
 3. **A change after the move goes on the Card, and the Card goes on.** The StateKeeper keeps a copy of the Card's
    text and labels from the first read in Build (the `:approved` Fact). `Conductor.Core.Approval` compares the newest
    Card with that copy: a change of the Story, a change of the label, or a locked file that the pull request changes
    and that the Card's text did not name. Each change is one `InputChanged` Event, and the CommandPicker picks one
-   `report_change` Command for it, which writes one comment on the Card. The Owner stops the Card with a move back to
-   Draft.
+   `report_change` Command for it, which writes one comment on the Card. The key of the Event holds the time that the
+   StateKeeper saw the change, so a change that is undone and done again gives a second comment. The Owner stops the
+   Card with a move back to Draft. A `Column` Fact of Draft removes the copy, so the next move into Build approves
+   the Card as it then stands.
 4. **The Story is the `gherkin` fence under `### Story`.** A tick of the Closing Checklist, or an edit of another
    section, is not a change of the Story. A Card with no Story fence compares its whole text.
 5. **`LockedFilesUnchanged` is not a CheckStep.** The Owner said it "shouldn't stop the card", so it has no Fail to
@@ -72,7 +78,8 @@ Rejected:
 - Conductor merges each green, reversible Card in production. Before, the merge was off.
 - The GitHost Sensor reads one more page for each Card on each reconcile (the issue), and one more for a Card with a
   pull request (its files).
-- A Card that the Owner moves back to Draft and then into Build again keeps its first approval: the Board Sensor reads
-  no Card in Draft. The withdraw to Draft is a later Card.
+- A Card that the Owner moves back to Draft and then into Build again keeps its first approval in production: the
+  Board Sensor reads no Card in Draft, so no `Column` Fact of Draft comes. `Conductor.Core.Approval` tags this as a
+  shortcut. The withdraw to Draft is a later Card, which the TechLead files.
 - One list of locked files serves every repo of the Board, with a shortcut tag in `Conductor.Core.Approval`. A repo
   that locks other files needs a list for each repo in config.

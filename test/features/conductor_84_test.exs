@@ -99,6 +99,25 @@ defmodule Conductor.Features.Conductor84Test do
     comments: comments
   } do
     assert Enum.all?(comments, &(&1 =~ "The Owner stops the Card with a move back to Draft."))
+
+    # A reversible Card whose Story changes after the move: Conductor writes the comment, and the Owner stops the Card.
+    stopped = new_card()
+    Twin.move(stopped, "Build")
+    tick(stopped)
+    Twin.write_card(stopped, String.replace(@text, "reads the guide", "reads the decision log"))
+    Twin.open_pull_request(stopped, "c0ffee2", ["lib/conductor.ex"])
+    tick(stopped)
+    assert [comment] = Twin.comments(stopped)
+    assert comment =~ "The Story of this Card changed"
+
+    Twin.move(stopped, "Draft")
+    Twin.ci(stopped, "success")
+    # Two ticks of the Poller: the Board Sensor reads the Cards of Build and Review only.
+    poll()
+    poll()
+
+    assert %{merged: false} = Twin.pull_request(stopped)
+    assert Twin.column(stopped) == "Draft"
   end
 
   defthen ~r/^a change of the label to Irreversible makes the Card wait on the Owner's merge\z/,
@@ -166,6 +185,12 @@ defmodule Conductor.Features.Conductor84Test do
   defp tick(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
+    Oban.drain_queue(queue: :default)
+  end
+
+  # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review.
+  defp poll do
+    :ok = Sensors.Board.read_all()
     Oban.drain_queue(queue: :default)
   end
 end

@@ -14,8 +14,16 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   @doc "Reads the text, the labels and the pull request of `card`, and sends them to the StateKeeper."
   @spec read(String.t()) :: :ok
   def read(card) do
-    {:ok, %{body: body, labels: labels}} = GitHost.card(card)
-    :ok = StateKeeper.update(%Card{card: card, body: body, labels: labels})
+    {:ok, text} = GitHost.card(card)
+
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: text.body,
+        labels: text.labels,
+        updated_at: text.updated_at
+      })
+
     {:ok, pull_request} = GitHost.pull_request(card)
     StateKeeper.update(fact(card, pull_request))
   end
