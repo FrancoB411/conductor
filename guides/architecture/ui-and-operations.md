@@ -38,7 +38,7 @@ Conductor tracks token costs and lets the Owner adjust runtime limits:
 
 ## 4. Blue and Green Deploys and RollBack
 
-Conductor runs two copies on the host: **Blue** and **Green**, two worktrees of one clone in `~/conductor`. Blue answers on port 4011 and Green on 4012. One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0024](../../docs/decisions/0024-blue-green-deploy.md)).
+Conductor runs two copies on the host: **Blue** and **Green**, two worktrees of one clone in `~/conductor`. Blue answers on port 4011 and Green on 4012. One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
 
 ```mermaid
 flowchart TB

@@ -1,6 +1,6 @@
 defmodule Conductor.Start do
   @moduledoc """
-  The logic of `make start` (ADR 0009, 0012, 0018 and 0024). `mix conductor.start` runs `run/1` in the copy Blue,
+  The logic of `make start` (ADR 0009, 0012, 0018 and 0028). `mix conductor.start` runs `run/1` in the copy Blue,
   `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
   session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
   session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,
@@ -77,7 +77,7 @@ defmodule Conductor.Start do
   end
 
   # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
-  # folder, and the Poller on (ADR 0024).
+  # folder, and the Poller on (ADR 0028).
   defp conductor_env(env) do
     folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
 

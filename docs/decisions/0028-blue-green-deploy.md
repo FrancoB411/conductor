@@ -1,4 +1,4 @@
-# 0024: Conductor Deploys Each Master Commit on Blue or Green, and Hands Over a `flock` Lock
+# 0028: Conductor Deploys Each Master Commit on Blue or Green, and Hands Over a `flock` Lock
 
 **Date:** Thu 2026-12-03
 
