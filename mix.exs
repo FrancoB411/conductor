@@ -74,6 +74,10 @@ defmodule Conductor.MixProject do
         {:_, :child_spec, 1},
         # The supervisor of the app calls it, through child_spec/1.
         {Conductor.Runtime.StateKeeper, :start_link, 1},
+        # The supervisor of the work calls it, through child_spec/1.
+        {Conductor.Runtime.Deploy.Check, :start_link, 1},
+        # The supervisor of the lock calls it, through child_spec/1.
+        {Conductor.Runtime.Deploy.Lock, :start_link, 1},
         # The supervisor of the app calls it, through child_spec/1.
         {ConductorWeb.Telemetry, :start_link, 1},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.

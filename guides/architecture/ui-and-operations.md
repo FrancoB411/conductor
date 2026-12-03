@@ -38,7 +38,7 @@ Conductor tracks token costs and lets the Owner adjust runtime limits:
 
 ## 4. Blue and Green Deploys and RollBack
 
-Conductor runs two copies on the host: **Blue** and **Green**. One copy holds the lock and serves the front door port ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy**.
+Conductor runs two copies on the host: **Blue** (port 4011) and **Green** (port 4012). One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
 
 ```mermaid
 flowchart TB
@@ -55,13 +55,14 @@ flowchart TB
   B-->F
   F-->ROL
   ROL-->G
-  P-->SRV[Blue takes the lock and serves port 4100]
+  P-->SRV[Blue takes the lock and does the work]
 ```
 
-1. **Conductor starts the new version on the standby copy.** When the GitHost Sensor records a new master commit, Conductor builds that commit in the free copy (`Blue` or `Green`) and starts it as the standby.
-2. **Conductor runs a smoke test.** Before taking traffic, the new copy checks that it started, that its web page answers, that it can read the GitHost, and that the model profile loads.
-3. **Conductor transfers the single-writer lock.** When the smoke test passes, the active copy finishes its current steps, releases the front door port and the lock, and stops. The new copy takes the lock, starts the StateKeeper, and serves the front door port.
-4. **Conductor recovers from failed self-updates.** When Conductor merges a Card that modifies Conductor itself, Conductor deploys the new version and runs the smoke test. If the smoke test fails, Conductor stops the new copy, keeps the active copy serving, marks the commit as failed, and tells the TechLead. If the new copy crashes after it takes traffic, Conductor runs **RollBack** to switch traffic back to the previous copy.
+1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds a new commit in the free copy, and starts that copy as the standby.
+2. **The standby runs a smoke test.** The standby checks its web page and reads the Board. It does no work until it holds the lock.
+3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
+4. **Conductor recovers from failed self-updates.** If the build or the smoke test fails, Conductor stops the standby and keeps the working copy. It writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
+5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing.
 
 ---
 
@@ -83,5 +84,5 @@ Developers working on the codebase find these parts in `lib/`, `priv/`, `credo/`
 
 - **LiveViews and Displays:** `Progress` (`lib/conductor_web/live/`) renders the Progress page (`/progress`), Lane cards, the TechLead's to-do list, and Epic graphs. `HarnessWeb.ProgressPageBuilder` builds the page. `Harness.Card.ToDoListBuilder` derives the Items. `Harness.Card.Rules.label/1` gives each Graph card its status label. `Controls` (`lib/conductor_web/live/`) manages runtime Settings, and `Conductor.Config.Settings` saves them.
 - **Token tracking:** `Conductor.Inputs.Sensors.TokenCounter` is the TokenCounter of section 3. The StateKeeper records its Facts in `token_totals_by_day`.
-- **Deploy and RollBack:** `Conductor.Runtime.Deploy` manages the `Blue` and `Green` copies. `Harness.VersionSwitcher.Tester` runs the smoke test, and `Harness.VersionSwitcher.Lock` holds the lock.
+- **Deploy:** `Conductor.Runtime.Deploy` is the boundary of the `Blue` and `Green` copies. `Deploy.Check` runs each Deploy, `Deploy.Lock` holds the lock, and `Deploy.Tester` runs the smoke test.
 - **Compile-time and CI checks:** `lib/harness/boundaries.ex` defines module boundaries. Custom Credo checks live under `credo/checks/`. `test/harness/events/publisher_test.exs` guards Event publishing.
