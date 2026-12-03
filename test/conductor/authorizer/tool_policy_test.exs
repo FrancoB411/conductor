@@ -25,7 +25,24 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {bash("curl -X DELETE localhost/labels/Irreversible"), :remove_irreversible},
         {bash("curl localhost:4011/api/hooks/pre_tool_use"), :forge_owner_line},
         {bash("curl -d '{}' localhost:4011/api/commands/grant"), :forge_owner_line},
-        {bash("zellij action write-chars hi"), :type_into_tech_lead}
+        {bash("zellij action write-chars hi"), :type_into_tech_lead},
+        # The forge of an Owner's line by hand: the hook script, the token files, the route (TechLead review, item 1).
+        {bash("echo '{}' | ~/e/.hooks/api_hook.sh user_prompt_submit ~/e/.tokens/tech-lead 1 x"),
+         :forge_owner_line},
+        {bash("cat ~/conductor-engineers/.tokens/tech-lead"), :forge_owner_line},
+        {bash("T=user_prompt_submit; sh run.sh $T"), :forge_owner_line},
+        {file("Read", "/home/u/conductor-engineers/.tokens/tech-lead"), :forge_owner_line},
+        # The files of the policy itself (item 2).
+        {file("Edit", "/e/conductor-72/.claude/settings.local.json"), :edit_policy_files},
+        {file("Write", "/e/tech-lead/.claude/settings.local.json"), :edit_policy_files},
+        {file("Write", "/e/.hooks/api_hook.sh"), :edit_policy_files},
+        {bash("echo '{}' > .claude/settings.local.json"), :edit_policy_files},
+        {bash("sed -i s/deny/x/ /e/tech-lead/.claude/settings.local.json"), :edit_policy_files},
+        # The push of master among other commands (item 3).
+        {bash("git add . && git push origin master && echo done"), :push_master},
+        # A redirection into AGENTS.md (item 5).
+        {bash("mix test 2>&1 > AGENTS.md"), :edit_agents_md},
+        {bash("printf x | tee -a docs/AGENTS.md"), :edit_agents_md}
       ]
 
       for scope <- [@tech_lead, @engineer], {call, rule} <- refused do
@@ -42,7 +59,14 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         bash("git log master"),
         bash("grep -n Irreversible lib/conductor.ex"),
         file("Edit", "lib/AGENTS.md.bak"),
-        file("Read", "AGENTS.md")
+        file("Read", "AGENTS.md"),
+        file("Read", ".claude/settings.local.json"),
+        bash("cat .claude/settings.local.json"),
+        # A push of a branch, then a pull request whose base is master (TechLead review, item 3).
+        bash("git push -u origin card-72 && tea pr create --base master"),
+        # A read whose output names AGENTS.md (item 5).
+        bash("mix test 2>&1 | grep AGENTS.md"),
+        bash("grep -rn foo . > /tmp/out.txt; cat AGENTS.md")
       ]
 
       for call <- allowed, do: assert(Authorizer.authorize_command(@engineer, call, []) == :ok)
@@ -106,7 +130,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                :edit_agents_md,
                :remove_irreversible,
                :forge_owner_line,
-               :type_into_tech_lead
+               :type_into_tech_lead,
+               :edit_policy_files
              ]
 
       assert Authorizer.deny_rules(:tech_lead) == Authorizer.deny_rules(:engineer)

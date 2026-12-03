@@ -82,3 +82,6 @@ config :conductor, Conductor.Runtime.Deploy,
     [Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]
   ],
   server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]
+
+# The tests hand the Command write_settings themselves: no start hands it outside the sandbox (conductor#72).
+config :conductor, Conductor.Inputs.API.SettingsJob, at_start: false

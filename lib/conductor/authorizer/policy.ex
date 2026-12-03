@@ -80,6 +80,7 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :remove_irreversible
       deny refused_by: :forge_owner_line
       deny refused_by: :type_into_tech_lead
+      deny refused_by: :edit_policy_files
     end
 
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).

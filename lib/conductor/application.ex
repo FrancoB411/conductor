@@ -13,10 +13,12 @@ defmodule Conductor.Application do
       Conductor.Runtime,
       Conductor.Runtime.Deploy,
       Conductor.Inputs,
+      Conductor.Inputs.API,
       Conductor.Tokens,
       Conductor.Adapters
     ]
 
+  alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
@@ -28,8 +30,6 @@ defmodule Conductor.Application do
     # (conductor#97).
     :ok = Conductor.Tokens.start_secret()
     :ok = Conductor.Tokens.write_tech_lead()
-    # The settings of the TechLead's session hold the tool policy and its hooks (conductor#72).
-    :ok = Conductor.Adapters.Engineer.write_tech_lead_settings()
 
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
     # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
@@ -51,9 +51,11 @@ defmodule Conductor.Application do
     Supervisor.start_link(children, opts)
   end
 
-  # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order.
+  # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order. After Oban, the
+  # start hands the Command that writes the settings of the TechLead's session (conductor#72).
   defp work do
     [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
+      SettingsJob.children() ++
       Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, []))
   end
 

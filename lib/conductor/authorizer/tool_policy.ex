@@ -31,13 +31,14 @@ defmodule Conductor.Authorizer.ToolPolicy do
 
   @label_removals ["remove_label", "replace_labels", "clear_labels"]
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+  @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
 
   @rules [
     %{
       id: :push_master,
       use:
-        "use scripts/push-note.sh: it pushes a note to master for you. A Card's code goes to master only through its " <>
-          "pull request: push your branch and open the pull request.",
+        "use ~/projects/dendral-platform/scripts/push-note.sh: it pushes a note to master for you. A Card's code " <>
+          "goes to master only through its pull request: push your branch and open the pull request.",
       settings: ["Bash(git push *master*)", "Bash(git -C * push *master*)"],
       grant: ~r/\bpush\b.*\bmaster\b/i
     },
@@ -57,12 +58,22 @@ defmodule Conductor.Authorizer.ToolPolicy do
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
     },
+    # shortcut: every session runs as the Linux user of Conductor and can read every token file, so the rule refuses
+    # each command that names the hook script, the token folder or the route of the chat; upgrade: conductor#107 gives
+    # each Card its own Linux user, which cannot read the TechLead's token.
     %{
       id: :forge_owner_line,
       use:
-        "only the hooks of Claude Code send to /api/hooks and only the Owner grants: ask the Owner for the grant in " <>
-          "the TechLead's chat.",
-      settings: ["Bash(*api/hooks/*)", "Bash(*api/commands/grant*)"],
+        "only the hooks of Claude Code send to /api/hooks, read the token files or run the hook script, and only the " <>
+          "Owner grants: ask the Owner for the grant in the TechLead's chat.",
+      settings: [
+        "Bash(*api/hooks/*)",
+        "Bash(*api/commands/grant*)",
+        "Bash(*.hooks/*)",
+        "Bash(*.tokens/*)",
+        "Bash(*user_prompt_submit*)",
+        "Read(**/.tokens/**)"
+      ],
       grant: nil
     },
     %{
@@ -71,6 +82,19 @@ defmodule Conductor.Authorizer.ToolPolicy do
         "no session types into the TechLead's pane: the Owner's words come from the Owner. Write to the TechLead on " <>
           "the Card instead.",
       settings: ["Bash(*zellij action*)"],
+      grant: nil
+    },
+    %{
+      id: :edit_policy_files,
+      use:
+        "the settings file and the hook script hold the tool policy, and Conductor alone writes them: ask the Owner " <>
+          "for a grant in the TechLead's chat to lift a rule.",
+      settings: [
+        "Edit(**/.claude/settings.local.json)",
+        "Write(**/.claude/settings.local.json)",
+        "Edit(**/.hooks/**)",
+        "Write(**/.hooks/**)"
+      ],
       grant: nil
     }
   ]
@@ -82,13 +106,12 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @doc "True when the deny rule `id` matches `call`."
   @spec refuses?(atom(), call()) :: boolean()
   def refuses?(:push_master, call),
-    do: bash(call) =~ ~r/\bgit\b.*\bpush\b.*\bmaster\b/
+    do: Enum.any?(commands(call), &(&1 =~ ~r/\Agit\b.*\bpush\b.*\bmaster\b/))
 
   def refuses?(:edit_agents_md, %{tool: tool, input: input}) when tool in @file_tools,
-    do: Path.basename(to_string(input["file_path"] || input["notebook_path"])) == "AGENTS.md"
+    do: Path.basename(path(input)) == "AGENTS.md"
 
-  def refuses?(:edit_agents_md, call),
-    do: bash(call) =~ ~r/(>|\btee\b|\bsed\s+-i\b|\bmv\b|\bcp\b|\brm\b).*\bAGENTS\.md\b/
+  def refuses?(:edit_agents_md, call), do: writes?(call, ~S"\S*\bAGENTS\.md")
 
   # shortcut: the Gitea tool names labels by id, so the rule refuses each label removal on a Card that has the label
   # Irreversible, and a shell command only when it names the label; upgrade: the Card Fact keeps each label's id.
@@ -101,11 +124,43 @@ defmodule Conductor.Authorizer.ToolPolicy do
     command =~ ~r/\bIrreversible\b/ and command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
   end
 
+  def refuses?(:forge_owner_line, %{tool: "Read", input: input}),
+    do: path(input) =~ ~r{(^|/)\.tokens/}
+
   def refuses?(:forge_owner_line, call),
-    do: bash(call) =~ ~r{api/hooks/|api/commands/grant}
+    do: bash(call) =~ ~r{api/hooks/|api/commands/grant|\.hooks/|\.tokens/|user_prompt_submit}
 
   def refuses?(:type_into_tech_lead, call),
     do: bash(call) =~ ~r/\bzellij\b.*\baction\b/
+
+  def refuses?(:edit_policy_files, %{tool: tool, input: input}) when tool in @file_tools do
+    path = path(input)
+    path =~ @settings_file or path =~ ~r{(^|/)\.hooks/}
+  end
+
+  def refuses?(:edit_policy_files, call),
+    do: writes?(call, ~S"\S*\.claude/settings\.local\.json")
+
+  # The path of a file tool's call; "" when it names none.
+  defp path(input), do: to_string(input["file_path"] || input["notebook_path"])
+
+  # Each simple command of a Bash call's line, split at `&&`, `||`, `;`, `|` and new lines, without its leading
+  # `VAR=value` words: so a rule matches the arguments of one command, not the words of the next one.
+  defp commands(call) do
+    call
+    |> bash()
+    |> String.split(~r/&&|\|\||[;|\n]/)
+    |> Enum.map(&(&1 |> String.trim() |> String.replace(~r/\A(\w+=\S*\s+)+/, "")))
+  end
+
+  # True when the Bash call writes the file that `target` (a regex source) names: a redirection or `tee` into it, or
+  # a `sed -i`, `mv`, `cp` or `rm` whose last argument it is. A command that only reads it, or whose output names it,
+  # writes nothing.
+  defp writes?(call, target) do
+    into = Regex.compile!(~S"(>>?|\btee\b(\s+-a)?)\s*" <> target <> ~S"(\s|\z)")
+    last = Regex.compile!(~S"\A(sed\s+-i|mv|cp|rm)\b.*\s" <> target <> ~S"\z")
+    Enum.any?(commands(call), &(&1 =~ into or &1 =~ last))
+  end
 
   # The command line of a Bash call; "" for any other tool.
   defp bash(%{tool: "Bash", input: %{"command" => command}}) when is_binary(command), do: command

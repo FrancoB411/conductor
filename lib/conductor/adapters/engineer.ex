@@ -9,8 +9,6 @@ defmodule Conductor.Adapters.Engineer do
   (`engineer/claude_code.ex`). The tests name the test Engineer (`test/support/fake_engineer.ex`).
   """
 
-  require Logger
-
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
 
@@ -48,19 +46,6 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}
   def tell(card, commit), do: engineer().tell(card, commit)
-
-  @doc """
-  Writes the settings of the TechLead's session at Conductor's start (conductor#72). A failed write stops no start: it
-  logs the reason, and the API still refuses each refused command of the TechLead.
-  """
-  # shortcut: the start lifts no rule of a live grant of the TechLead; upgrade: the start reads the live grants.
-  @spec write_tech_lead_settings() :: :ok
-  def write_tech_lead_settings do
-    case write_settings(Conductor.Scope.tech_lead_account(), []) do
-      :ok -> :ok
-      {:error, reason} -> Logger.error("the TechLead's settings: #{inspect(reason)}")
-    end
-  end
 
   @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
   @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}

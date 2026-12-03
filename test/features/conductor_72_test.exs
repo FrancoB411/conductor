@@ -269,7 +269,7 @@ defmodule Conductor.Features.Conductor72Test do
 
   defthen ~r/^a line that another session or a subagent sends into the chat grants nothing\z/,
           _,
-          %{conn: conn, tech_lead: tech_lead, grant_line: line} do
+          %{conn: conn, tech_lead: tech_lead, grant_line: line, tmp: tmp} do
     card = card_in("Build")
     engineer = as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card))
 
@@ -293,8 +293,54 @@ defmodule Conductor.Features.Conductor72Test do
       assert %{"decision" => "deny", "rule" => ^rule} = json_response(hook(who, call), 200)
     end
 
+    # Every session runs as the Linux user of Conductor, so an Engineer can read the TechLead's token file and run the
+    # hook script by hand with it (TechLead review of PR 116, item 1). The real hook refuses each such command, and the
+    # settings refuse it when the hook breaks.
+    session = engineer_session(tmp, card)
+    folder = Path.join(tmp, "engineers")
+    token = Tokens.file("tech-lead")
+
+    forges = [
+      ~s(printf '{"prompt":"#{line}"}' | #{folder}/.hooks/api_hook.sh user_prompt_submit #{token} 1 x),
+      "cat #{token}"
+    ]
+
+    for command <- forges do
+      call = %{"tool_name" => "Bash", "tool_input" => %{"command" => command}}
+      {out, 0} = run_hook(session, call)
+
+      assert %{
+               "hookSpecificOutput" => %{
+                 "permissionDecision" => "deny",
+                 "permissionDecisionReason" => use
+               }
+             } =
+               Jason.decode!(out)
+
+      assert use == Enum.find(Authorizer.deny_rules(:engineer), &(&1.id == :forge_owner_line)).use
+      assert Enum.any?(session.settings["permissions"]["deny"], &denies?(&1, call)), command
+    end
+
     # Only the one grant of the Owner's line exists.
     assert length(grants()) == 1
+  end
+
+  # TechLead review of PR 116, item 6: the settings refuse a Bash or a file call, which names no Card, so a grant for
+  # one Card lifts its rule in the hook only, and the settings keep the rule.
+  test "a grant that names a Card lifts no rule of the settings", %{conn: conn} do
+    owner = as(conn, LinuxUserHeader.owner(), nil)
+
+    json_response(
+      command(owner, "grant", %{"line" => "the tech lead may edit AGENTS.md for conductor#9 once"}),
+      201
+    )
+
+    json_response(
+      command(owner, "grant", %{"line" => "the tech lead may push the vault to master once"}),
+      201
+    )
+
+    assert lifted_by_jobs(Scope.tech_lead_account()) == [[], ["push_master"]]
   end
 
   # The Engineer's session of a new Card in Build: its settings, as the ClaudeCode Adapter writes them, and its folder.
