@@ -1,0 +1,248 @@
+defmodule Conductor.Features.Conductor53Test do
+  # dendral/conductor#53: Conductor records each Stop of a Card, with its Cause, its start, its end and who ended it.
+  # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex), writes the
+  # Engineer's state line into the test Engineer (test/support/fake_engineer.ex), and runs one Poller pass: the real
+  # Engineers Sensor, then a Clock Fact. The step is the Clock: it sends the time, as the Clock Sensor does.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
+  use Cabbage.Feature, async: false, file: "conductor-53.feature"
+
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Ecto.Query, only: [from: 2]
+
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.BoardActions
+  alias Conductor.Core.Facts.Clock
+  alias Conductor.FakeEngineer
+  alias Conductor.Inputs.Sensors.Engineers
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Runtime.Storage.Stop
+  alias Conductor.StateKeeperReads
+
+  # Tue 2026-12-01, 00:13 AM EST: the Engineer of conductor#34 asks the Owner.
+  @t0 ~U[2026-12-01 05:13:00Z]
+  @question "Do you want one sobelow_skip, or no skip?"
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    BoardActions.start_board()
+  end
+
+  # Scenario: A Stop on an Owner's decision is recorded with its Cause and its end
+
+  defgiven ~r/^the Engineer of a Card ends its turn with a question to the Owner\z/,
+           _,
+           %{card: card} do
+    drag_into_build(card)
+    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => @question}))
+    pass(later(@t0, 10))
+    :ok
+  end
+
+  defwhen ~r/^the Owner answers 9 hours later and the Engineer starts a new turn\z/,
+          _,
+          %{card: card} do
+    answered = later(@t0, 9 * 3600)
+    FakeEngineer.write_line(card, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
+    pass(later(answered, 10))
+    {:ok, %{answered: answered}}
+  end
+
+  defthen ~r/^Conductor has one Stop for that Card and Engineer, with its start, end and duration\z/,
+          _,
+          %{card: card, answered: answered} do
+    assert [stop] = stops(card)
+    assert stop.engineer == FakeEngineer.session(card)
+    assert {stop.began_at, stop.ended_at} == {@t0, answered}
+    assert DateTime.diff(stop.ended_at, stop.began_at) == 9 * 3600
+    {:ok, %{stop: stop}}
+  end
+
+  defthen ~r/^its Cause is "owner-decision", its text is the Engineer's last message, and it ended by "owner"\z/,
+          _,
+          %{stop: stop} do
+    assert {stop.cause, stop.text, stop.ended_by} == {"owner-decision", @question, "owner"}
+    :ok
+  end
+
+  # Scenario: A green pull request that nobody merges is a Stop
+
+  defgiven ~r/^a Card in Review whose pull request has green CI\z/, _, %{card: card} do
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_passed(card)
+    reconcile()
+    assert StateKeeperReads.stage(card) == :review
+    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
+    # The first pass sees the green pull request: the Time budget starts.
+    pass(later(@t0, 60))
+    assert stops(card) == []
+    :ok
+  end
+
+  defwhen ~r/^the pull request is not merged within the Time budget of MergePullRequest\z/,
+          _,
+          _context do
+    pass(later(@t0, 60 + 9 * 60))
+    pass(later(@t0, 60 + 10 * 60))
+  end
+
+  defthen ~r/^Conductor has one open Stop for that Card with the Cause "merge-not-run"\z/,
+          _,
+          %{card: card} do
+    assert [%Stop{cause: "merge-not-run", ended_at: nil, began_at: began}] = stops(card)
+    assert began == later(@t0, 60 + 10 * 60)
+    :ok
+  end
+
+  # Scenario: A closed Card whose Engineer session still runs is a Stop
+
+  defgiven ~r/^a Card that is closed\z/, _, %{card: card} do
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_passed(card)
+    reconcile()
+    Fake.owner_merges(card)
+    reconcile()
+    assert StateKeeperReads.stage(card) == :done
+    :ok
+  end
+
+  defwhen ~r/^its Engineer's tmux session still runs on the next Poller pass\z/,
+          _,
+          %{card: card} do
+    assert FakeEngineer.running?(card)
+    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    pass(later(@t0, 10))
+  end
+
+  defthen ~r/^Conductor has one open Stop for that Card with the Cause "session-not-ended"\z/,
+          _,
+          %{card: card} do
+    assert [%Stop{cause: "session-not-ended", ended_at: nil}] = stops(card)
+    :ok
+  end
+
+  # Scenario: A Stop changes nothing on the Card
+
+  defgiven ~r/^a Card with an open Stop\z/, _, %{card: card} do
+    drag_into_build(card)
+    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
+    pass(later(@t0, 10))
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
+    {:ok, %{before: outside_world(card)}}
+  end
+
+  # Records a Stop, updates it (the Engineer worked by itself and stopped again, now on a question), and ends it.
+  defwhen ~r/^Conductor records, updates or ends the Stop\z/, _, %{card: card} do
+    StateKeeperReads.subscribe_to_events()
+
+    FakeEngineer.write_line(
+      card,
+      line("Stop", later(@t0, 60), %{"last_assistant_message" => @question})
+    )
+
+    pass(later(@t0, 70))
+
+    FakeEngineer.write_line(
+      card,
+      line("UserPromptSubmit", later(@t0, 120), %{"prompt" => "Yes."})
+    )
+
+    pass(later(@t0, 130))
+  end
+
+  defthen ~r/^Conductor runs no Command, moves no Card and writes no comment because of the Stop\z/,
+          _,
+          %{card: card, before: before} do
+    assert [{"no-reason", "engineer"}, {"owner-decision", "owner"}] =
+             for(stop <- stops(card), do: {stop.cause, stop.ended_by})
+
+    refute_received {:event, _event}
+
+    # The test GitHost has no comment call: a moved Card, a label or a merge is each Conductor's write there.
+    assert outside_world(card) == before
+    :ok
+  end
+
+  # Given the three Stops of the Card's text (Tue 2026-12-01), replayed from Facts and state lines, when Conductor
+  # reads them, then it records each with its Cause (Success Criterion 1).
+  test "the three Stops of the Card are recorded with their Causes", %{card: card34} do
+    %{card: card33} = new_card()
+    %{card: card42} = new_card()
+
+    # conductor#34: the Owner's menu choice, then a green pull request that nobody merges.
+    drag_into_build(card34)
+    FakeEngineer.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => @question}))
+    # conductor#33: it waits for the merge of conductor#34, and no Rule finds that.
+    drag_into_build(card33)
+    waits = "PR 50 holds the branch of conductor#34, so it waits for that merge."
+    FakeEngineer.write_line(card33, line("Stop", @t0, %{"last_assistant_message" => waits}))
+    # conductor#42: merged and closed, with its session still running.
+    drag_into_build(card42)
+    Fake.open_pull_request(card42, "commit-1")
+    Fake.ci_passed(card42)
+    reconcile()
+    Fake.owner_merges(card42)
+    reconcile()
+    FakeEngineer.write_line(card42, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    pass(later(@t0, 10))
+
+    # 9:05 AM EST: the Owner answers. 9:08 AM: the Engineer pushes and ends its turn.
+    answered = ~U[2026-12-01 14:05:00Z]
+    FakeEngineer.write_line(card34, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
+    pass(later(answered, 10))
+    pushed = ~U[2026-12-01 14:08:00Z]
+
+    FakeEngineer.write_line(
+      card34,
+      line("Stop", pushed, %{"last_assistant_message" => "Pushed."})
+    )
+
+    Fake.open_pull_request(card34, "commit-1")
+    Fake.ci_passed(card34)
+    reconcile()
+    pass(later(pushed, 120))
+    pass(~U[2026-12-01 14:35:00Z])
+
+    assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
+    assert causes(card33) == [{"no-reason", nil}]
+    assert [%Stop{text: ^waits}] = stops(card33)
+    assert causes(card42) == [{"session-not-ended", nil}]
+  end
+
+  # One Poller pass: the Engineers Sensor reads each state line, then the Clock sends `now`.
+  defp pass(now) do
+    :ok = Engineers.read_all()
+    :ok = StateKeeper.update(%Clock{now: now})
+  end
+
+  # The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code.
+  defp line(hook, at, input),
+    do:
+      Jason.encode!(%{
+        "at" => DateTime.to_unix(at),
+        "input" => Map.put(input, "hook_event_name", hook)
+      })
+
+  defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  defp new_card do
+    card = "conductor##{System.unique_integer([:positive])}"
+    Fake.add_card(card)
+    %{card: card}
+  end
+
+  defp stops(card),
+    do: Repo.all(from(stop in Stop, where: stop.card == ^card, order_by: stop.began_at))
+
+  defp causes(card), do: for(stop <- stops(card), do: {stop.cause, stop.ended_by})
+
+  # What Conductor wrote to the outside world for `card`: its moves, labels and merges, the Engineer's calls and the
+  # Commands that ObanUniqueJob holds.
+  defp outside_world(card) do
+    jobs = Repo.all(from(job in Oban.Job, select: job.args))
+    {Fake.moves(card), Fake.labels(card), Fake.merges(card), FakeEngineer.calls(), jobs}
+  end
+end

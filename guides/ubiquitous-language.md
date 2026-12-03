@@ -50,7 +50,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Authenticator** (Actor): Proves who a caller is inside the API, and refuses a caller it cannot prove.
 - **Authorizer** (Actor): Answers whether a Role may run a Command or a Query. Any module may ask it.
 - **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
-- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, TokenCounter and Goals.
+- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, Engineers (the state line of each Engineer), TokenCounter and Goals.
 - **Push Sensor** (Thing): A Sensor that sits behind the API, and receives only the webhooks that the API hands it: EngineerState.
 - **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
 - **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
@@ -135,8 +135,11 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Waiting** (Thing): An Engineer whose turn ended while it waits on something: a shell command run through the wrapper, a subagent, or an Event.
 - **Delayed** (Thing): An Engineer whose turn ended while it waits on nothing, and whose Card is not closed.
-- **Wait** (Thing): The Conductor's record of one time an Engineer was Waiting.
-- **Delay** (Thing): The Conductor's record of one time an Engineer was Delayed, or of one action that ran past its time budget.
+- **Stop** (Thing): The Conductor's record of one span of time in which a Card does not move: its Card, its Engineer, its Cause, its text (the Engineer's last message), its start, its end and who or what ended it ([decision 0024](../docs/decisions/0024-record-stops-before-checks.md)). A Card has one open Stop at most.
+- **Cause** (Thing): Why a Stop holds its Card, one of a fixed list: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` and `no-reason`. The Rules of `Conductor.Core.Stops` give it.
+- **state line** (Thing): The one line that the hooks of an Engineer's AI Coding Tool write to a file beside its clone: the time and the last hook's input. Each hook replaces the line. The Engineers Sensor reads it on each Poller pass, until the EngineerState Sensor takes the hooks as webhooks.
+- **Wait** (Thing): A Stop while the Engineer is Waiting, such as one with the Cause `ci-running`.
+- **Delay** (Thing): A Stop while the Engineer is Delayed, with the Cause `no-reason`, or a Stop of an action past its Time budget, such as `merge-not-run`.
 - **Time budget** (Thing): 3 times the median of the last 20 runs of an action, as `Harness.TimeBudgetSetter` gives it.
 - **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
 - **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.

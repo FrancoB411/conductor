@@ -10,7 +10,24 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   so it adds the two values to that user's file and keeps every other value. It writes the file only when a value is
   missing, through a temporary file and a rename, so a crash never leaves half a file. A new file gets mode 600: it
   holds the login of Claude Code once Claude Code writes it.
+
+  `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
+  Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` and
+  `PostToolUse` of an `AskUserQuestion` dialog, and `SessionEnd`. Each runs one `sh` command that replaces the state
+  file with one line, `{"at":<Unix seconds>,"input":<the hook input>}`, through a temporary file and a rename, so a
+  reader never sees half a line. The hook writes the time, as the tool's own record: Conductor reads no clock there
+  (guides/architecture/boundary.md, rule 8).
   """
+
+  # Each hook of the state line, with its matcher: nil for a hook with no matcher.
+  @hooks [
+    {"UserPromptSubmit", nil},
+    {"Stop", nil},
+    {"Notification", "permission_prompt"},
+    {"PreToolUse", "AskUserQuestion"},
+    {"PostToolUse", "AskUserQuestion"},
+    {"SessionEnd", nil}
+  ]
 
   @doc "Trusts the clone `dir` and marks the read dialog seen in the settings file at `path`, unless the file has both."
   @spec accept_dialogs(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
@@ -18,6 +35,33 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     with {:ok, settings, mode} <- read_settings(path),
          {:ok, accepted} <- accepted(settings, dir, path) do
       if accepted == settings, do: :ok, else: write_settings(path, accepted, mode)
+    end
+  end
+
+  @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`."
+  @spec write_hooks(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
+  def write_hooks(path, state) do
+    command =
+      "f=#{shell_quote(Path.expand(state))}; " <>
+        ~S|printf '{"at":%s,"input":%s}\n' "$(date +%s)" "$(cat)" > "$f.tmp" && mv "$f.tmp" "$f"|
+
+    hooks =
+      Map.new(@hooks, fn {event, matcher} ->
+        hook = %{"hooks" => [%{"type" => "command", "command" => command}]}
+        {event, [if(matcher, do: Map.put(hook, "matcher", matcher), else: hook)]}
+      end)
+
+    with :ok <- mkdir(Path.dirname(path)), do: write_settings(path, %{"hooks" => hooks}, 0o600)
+  end
+
+  # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
+  defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp mkdir(dir) do
+    case File.mkdir_p(dir) do
+      :ok -> :ok
+      {:error, reason} -> settings_error(dir, reason)
     end
   end
 

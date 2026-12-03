@@ -1,0 +1,66 @@
+defmodule Conductor.Inputs.Sensors.Engineers do
+  @moduledoc """
+  Reads the state line of each running Engineer through the Engineer Adapter, and sends one `Engineers` Fact to the
+  StateKeeper on each Poller pass (conductor#53). It changes nothing.
+
+  A state line is `{"at":<Unix seconds>,"input":<the hook input of Claude Code>}`. The Sensor checks each line where it
+  enters: a line that it cannot read gives an Engineer with no hook, as a session with no line yet does. From the input
+  it keeps the hook name, what the Engineer said last (its last message at `Stop`, the message of a `Notification`,
+  the question of an `AskUserQuestion` dialog) and the sender of a prompt: `tech-lead` for a prompt that holds
+  `from=tech-lead`, `conductor` for one that holds `from=conductor` (the prompt files), and `owner` for any other.
+  """
+
+  alias Conductor.Adapters.Engineer, as: Adapter
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.Engineers
+  alias Conductor.Runtime.StateKeeper
+
+  @hooks ~w(UserPromptSubmit Stop Notification PreToolUse PostToolUse SessionEnd)
+
+  @doc "Reads the state line of each running Engineer, and sends them to the StateKeeper as one `Engineers` Fact."
+  @spec read_all() :: :ok
+  def read_all do
+    engineers =
+      for {card, session, line} <- Adapter.engineers(), do: engineer(card, session, line)
+
+    StateKeeper.update(%Engineers{engineers: engineers})
+  end
+
+  defp engineer(card, session, line) do
+    fields =
+      with line when is_binary(line) <- line,
+           {:ok, %{"at" => at, "input" => %{"hook_event_name" => hook} = input}} <-
+             Jason.decode(line),
+           true <- hook in @hooks,
+           {:ok, at} <- DateTime.from_unix(at) do
+        [hook: hook, at: at, text: text(hook, input), from: from(hook, input)]
+      else
+        _unreadable -> []
+      end
+
+    struct!(Engineer, [card: card, session: session] ++ fields)
+  end
+
+  defp text("Stop", input), do: string(input["last_assistant_message"])
+  defp text("Notification", input), do: string(input["message"])
+
+  defp text("PreToolUse", %{"tool_input" => %{"questions" => [%{"question" => question} | _more]}}),
+       do: string(question)
+
+  defp text(_hook, _input), do: nil
+
+  defp from("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt) do
+    cond do
+      prompt =~ "from=tech-lead" -> "tech-lead"
+      prompt =~ "from=conductor" -> "conductor"
+      true -> "owner"
+    end
+  end
+
+  # The answer to an `AskUserQuestion` dialog, and a prompt with no text, come from the Owner.
+  defp from(hook, _input) when hook in ["UserPromptSubmit", "PostToolUse"], do: "owner"
+  defp from(_hook, _input), do: nil
+
+  defp string(text) when is_binary(text), do: text
+  defp string(_other), do: nil
+end

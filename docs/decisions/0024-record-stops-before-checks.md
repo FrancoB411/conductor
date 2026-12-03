@@ -1,0 +1,60 @@
+# 0024: Everything That Stops a Card Is a Bug: Conductor Records Each Stop First
+
+**Date:** Wed 2026-12-02
+
+**Status:** accepted. The Owner gave the rule on Tue 2026-12-01 (conductor#53) and answered the Engineer's design on
+Wed 2026-12-02 (conductor#53, comments 45447, 45470 and 45471).
+
+## Context
+
+The Owner's goal is that a Card does not go idle. On Tue 2026-12-01 at 9:35 AM EST, three Engineers were idle, and no
+record said why: conductor#34 waited on the Owner for 8 h 50 min, conductor#33 waited for the merge of conductor#34,
+and the session of the closed conductor#42 still ran. The harness answered each such Stop with a new blocking check,
+and the checks stopped more Cards. The Owner: "conductor seems to work better at getting work done, because of our
+'fix it and get it back to work' approach vs Harness's don't pass it if anything is wrong approach."
+
+Conductor knew the Facts of each Card, but not the state of its Engineer, and it kept no history.
+
+## Decision
+
+1. **The Owner's rule.** Everything that stops a Card is a bug, also when a CheckStep worked as written. Conductor
+   records each Stop and its Cause first. The fix of a Cause comes from the data, the Cause that costs the most time
+   first. No new blocking check comes from a Stop without data.
+2. **A Stop is a record, not a check.** A Stop puts nothing into the Facts of a Card and publishes no Event, so it
+   runs no Command, moves no Card and writes no comment. The Rules are a pure function in the core
+   (`Conductor.Core.Stops`); the StateKeeper's helper `StopRecorder` writes their result, and a test fails when either
+   module names the EventBus, a Command or an Adapter.
+3. **The Engineer's state comes from its hooks, as a state line.** ClaudeCode writes six Claude Code hooks to a file
+   beside the clone and starts `claude --settings` with it, so the hooks stay out of the clone. Each hook replaces one
+   line in `<folder>/<repo>-<n>.state`: the time and the hook input. The `Stop` hook input holds the last message, so
+   Conductor reads no transcript. The Engineers Sensor reads the lines on each Poller pass. This is a shortcut: Card 8
+   takes the hooks as webhooks through the API.
+4. **The time.** The Clock Sensor is the only reader of the system clock (rule 8 of the Boundary guide), and it sends
+   a Clock Fact at the end of each Poller pass. The StateKeeper records the Stops at that time. A state line carries
+   the time that its hook wrote, as the tool's own record, so a Stop that a prompt ends ends at the prompt.
+5. **Who ended a Stop.** A prompt with `from=tech-lead` is the TechLead's; a prompt with `from=conductor` (the prompt
+   files) is Conductor's; any other prompt is the Owner's. The Engineer ends a Stop when it worked by itself and
+   stopped again. The close of the Card, the end of its session, or another Fact of the Card end the rest.
+6. **Two fixed values for now.** The Time budget of the merge is 10 minutes (conductor#94 sets it from merge history).
+   Every pull request counts as reversible until Card 6b reads the `Irreversible` label; an irreversible green pull
+   request is then `owner-decision`.
+7. **The table.** The StateKeeper owns `stops`: one open Stop for each Card at most, and the Stops that ended more
+   than 56 days ago go once a day. The Punch list Query that ranks the Causes comes with conductor#94, after the API
+   of Card 7: no read from outside Conductor until then (rule 10 of the Boundary guide).
+
+## Alternatives
+
+- **A Stop from the Card Facts only** (a Card with no new Fact for some minutes). Rejected: it cannot tell
+  `owner-decision` from `no-reason`, and `owner-decision` was the biggest Stop of the first data.
+- **The hooks in `.claude/settings.local.json` of the clone.** Rejected: the Engineer could commit the file.
+- **An appended log of every hook.** Rejected: the Stops need only the newest state, and one line has a fixed size.
+- **A Rule for `card-dependency` and a Command that changes a Cause.** Not now: a Command comes in through the API
+  (Card 7). A Card dependency shows as `no-reason`, with the Engineer's last message as its text.
+
+## Consequences
+
+- The Owner and the TechLead get data on why Cards stop, before they build a fix.
+- An Engineer that started before this decision has no hooks, so Conductor records no Engineer Stop for it until its
+  next start.
+- A Stop shorter than one Poller pass (10 seconds) can go unseen, because each hook replaces the last line.
+- A restart of Conductor starts the merge Time budget of a waiting pull request again.

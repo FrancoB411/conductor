@@ -26,6 +26,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
   and a busy Engineer reads the prompt after its turn.
 
+  `start/1` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
+  `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
+  replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time and the hook's input. `engineers/0`
+  lists the `card-*` sessions of `tmux` with the state line of each.
+  shortcut: a file that the Poller reads, Card 8 replaces it with a webhook to the API.
+
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
   `keys_pause`, with fixed defaults in config/config.exs.
   """
@@ -55,6 +61,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   def start(card) do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
+         :ok <- Settings.write_hooks(hooks_file(card), state_file(card)),
          do: Runner.run_all(commands(card))
   end
 
@@ -71,6 +78,45 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
     Runner.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
   end
+
+  @impl true
+  @doc """
+  Each `card-<repo>-<n>` session of `tmux`, with its Card and the state line in its file, or nil before the first
+  line. No `tmux` server means no session.
+  """
+  @spec engineers() :: [{String.t(), String.t(), String.t() | nil}]
+  def engineers do
+    case Runner.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
+      {:ok, out} ->
+        for "card-" <> name = session <- String.split(out, "\n", trim: true),
+            card = card_of(name),
+            card != nil,
+            do: {card, session, line(card)}
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  # The Card of the session name `<repo>-<n>`: the number follows the last `-`, as a repo name may hold a `-`.
+  defp card_of(name) do
+    case name |> String.split("-") |> Enum.reverse() do
+      [number | [_name | _more] = repo] -> Enum.join(Enum.reverse(repo), "-") <> "#" <> number
+      _other -> nil
+    end
+  end
+
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp line(card) do
+    case File.read(state_file(card)) do
+      {:ok, text} -> String.trim(text)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp hooks_file(card), do: dir(card) <> ".settings.json"
+  defp state_file(card), do: dir(card) <> ".state"
 
   # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/1 calls it; the tests read
   # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
@@ -98,7 +144,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     session =
       {:tmux,
        ["new-session", "-d", "-s", name, "-c", dir] ++
-         ["claude", "--name", name, "--remote-control", name, prompt(card)]}
+         ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
+         [prompt(card)]}
 
     if File.dir?(Path.join(dir, ".git")), do: [session], else: [clone, session]
   end

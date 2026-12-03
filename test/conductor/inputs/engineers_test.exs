@@ -1,0 +1,88 @@
+defmodule Conductor.Inputs.Sensors.EngineersTest do
+  @moduledoc """
+  The Engineers Sensor reads each state line through the test Engineer, and sends one `Engineers` Fact (conductor#53).
+  The Stop and UserPromptSubmit lines of test/fixtures/state_lines/ are real lines that the hooks of Claude Code 2.1.316
+  wrote, with the paths replaced.
+  """
+
+  # Not async: the StateKeeper and the test Engineer are named processes.
+  use Conductor.DataCase, async: false
+
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.FakeEngineer
+  alias Conductor.Inputs.Sensors.Engineers
+  alias Conductor.StateKeeperReads
+
+  setup do
+    start_supervised!(FakeEngineer)
+    card = "conductor##{System.unique_integer([:positive])}"
+    FakeEngineer.start(card)
+    {:ok, card: card}
+  end
+
+  defp read(card, line) do
+    if line, do: FakeEngineer.write_line(card, line)
+    :ok = Engineers.read_all()
+    assert [%Engineer{card: ^card} = engineer] = StateKeeperReads.engineers()
+    engineer
+  end
+
+  defp line(input), do: Jason.encode!(%{"at" => 1_796_257_797, "input" => input})
+
+  test "Interfaces: a real Stop line gives the hook, its time and the last message", %{card: card} do
+    engineer = read(card, File.read!("test/fixtures/state_lines/stop.json"))
+
+    assert engineer == %Engineer{
+             card: card,
+             session: FakeEngineer.session(card),
+             hook: "Stop",
+             at: ~U[2026-12-03 00:29:57Z],
+             text: "pong",
+             from: nil
+           }
+  end
+
+  test "Interfaces: a real prompt line is the Owner's", %{card: card} do
+    engineer = read(card, File.read!("test/fixtures/state_lines/user_prompt_submit.json"))
+    assert {engineer.hook, engineer.from, engineer.text} == {"UserPromptSubmit", "owner", nil}
+  end
+
+  test "a prompt names its sender: the TechLead, Conductor, or else the Owner", %{card: card} do
+    for {prompt, from} <- [
+          {"Fix it. <!-- from=tech-lead -->", "tech-lead"},
+          {"CI ended red. <!-- from=conductor -->", "conductor"},
+          {"Option 2.", "owner"}
+        ] do
+      line = line(%{"hook_event_name" => "UserPromptSubmit", "prompt" => prompt})
+      assert read(card, line).from == from
+    end
+  end
+
+  test "a dialog gives its question or message as the text", %{card: card} do
+    ask = %{
+      "hook_event_name" => "PreToolUse",
+      "tool_name" => "AskUserQuestion",
+      "tool_input" => %{"questions" => [%{"question" => "Which option?"}]}
+    }
+
+    assert read(card, line(ask)).text == "Which option?"
+
+    notify = %{"hook_event_name" => "Notification", "message" => "Claude needs your permission"}
+    assert read(card, line(notify)).text == "Claude needs your permission"
+    assert read(card, line(%{"hook_event_name" => "PostToolUse"})).from == "owner"
+  end
+
+  test "Zero: a session with no line yet has no hook", %{card: card} do
+    assert read(card, nil).hook == nil
+  end
+
+  test "Exceptions: a line that the Sensor cannot read gives no hook", %{card: card} do
+    for bad <- [
+          "not json",
+          ~S({"at":"x","input":{}}),
+          line(%{"hook_event_name" => "SubagentStop"})
+        ] do
+      assert %Engineer{hook: nil, at: nil} = read(card, bad)
+    end
+  end
+end

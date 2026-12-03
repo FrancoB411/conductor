@@ -3,8 +3,8 @@
 # Claude Code 2.1.302: it looks for trust in the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json)
 # from its folder up to the nearest folder that holds .git, that folder included, and stops there. A trusted folder
 # above the git root does not count. With no trust it shows the trust dialog, and it shows the read-outside dialog
-# until the file marks it seen. Else it shows its first prompt at work: the last argument, after the flags --name and
-# --remote-control. When Claude Code changes its version, check this rule with scripts/test-claude-trust.sh (it passed
+# until the file marks it seen. Else it shows its first prompt at work: the last argument, after the flags --name,
+# --remote-control and --settings. When Claude Code changes its version, check this rule with scripts/test-claude-trust.sh (it passed
 # on 2.1.316 too).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do

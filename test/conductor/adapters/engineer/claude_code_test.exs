@@ -85,7 +85,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     assert log =~
              "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
-               "--remote-control card-conductor-7 You are the Engineer of Card conductor#7."
+               "--remote-control card-conductor-7 --settings #{dir}.settings.json " <>
+               "You are the Engineer of Card conductor#7."
 
     assert log =~ "has-session -t =card-conductor-77"
   end
@@ -283,6 +284,78 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert prompt =~ "commit c0ffee1"
       assert prompt =~ "closes conductor#7"
       assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
+    end
+  end
+
+  describe "the state line (conductor#53)" do
+    @hooks ~w(Notification PostToolUse PreToolUse SessionEnd Stop UserPromptSubmit)
+
+    test "the start writes the six hooks to a file beside the clone, and claude reads it", %{
+      dir: dir,
+      tmp_dir: tmp
+    } do
+      assert ClaudeCode.start("conductor#7") == :ok
+
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+      assert Enum.sort(Map.keys(hooks)) == @hooks
+      assert [%{"matcher" => "permission_prompt"}] = hooks["Notification"]
+      assert [%{"matcher" => "AskUserQuestion"}] = hooks["PreToolUse"]
+      assert [%{"matcher" => "AskUserQuestion"}] = hooks["PostToolUse"]
+      assert [hook] = hooks["Stop"]
+      refute Map.has_key?(hook, "matcher")
+      assert File.stat!(dir <> ".settings.json").mode |> Bitwise.band(0o777) == 0o600
+      assert File.read!(Path.join(tmp, "tmux.log")) =~ "--settings #{dir}.settings.json"
+      # The hooks stay out of the clone, so the Engineer cannot commit them.
+      refute File.exists?(Path.join(dir, ".claude"))
+    end
+
+    test "each hook replaces the state line with one line: the time and the hook input", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7") == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
+
+      for input <- [~S({"hook_event_name":"UserPromptSubmit"}), ~S({"hook_event_name":"Stop"})] do
+        {_out, 0} = System.cmd("sh", ["-c", "printf '%s' '#{input}' | sh -c \"$0\"", command])
+      end
+
+      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
+      assert %{"at" => at, "input" => %{"hook_event_name" => "Stop"}} = Jason.decode!(line)
+      assert is_integer(at)
+      refute File.exists?(dir <> ".state.tmp")
+    end
+
+    test "a state file with a single quote in its path still gets its line", %{tmp_dir: tmp} do
+      state = Path.join(tmp, "it's.state")
+      settings = Path.join(tmp, "hooks.json")
+      assert ClaudeCode.Settings.write_hooks(settings, state) == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(settings))["hooks"]["Stop"]
+
+      {_out, 0} = System.cmd("sh", ["-c", "echo '{}' | sh -c \"$0\"", command])
+      assert %{"input" => %{}} = Jason.decode!(File.read!(state))
+    end
+
+    test "engineers/0 lists each card-* session with its Card and its state line", %{
+      dir: dir,
+      tmp_dir: tmp
+    } do
+      sessions = ["card-conductor-7", "card-dendral-dashboard-12", "conductor", "card-x"]
+      File.write!(Path.join(tmp, "sessions"), Enum.join(sessions, "\n") <> "\n")
+      File.mkdir_p!(Path.dirname(dir))
+      File.write!(dir <> ".state", ~S({"at":1,"input":{}}) <> "\n")
+
+      assert ClaudeCode.engineers() == [
+               {"conductor#7", "card-conductor-7", ~S({"at":1,"input":{}})},
+               {"dendral-dashboard#12", "card-dendral-dashboard-12", nil}
+             ]
+    end
+
+    test "engineers/0 is empty when tmux runs no server" do
+      assert ClaudeCode.engineers() == []
     end
   end
 end

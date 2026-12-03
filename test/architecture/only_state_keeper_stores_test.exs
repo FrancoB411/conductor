@@ -11,6 +11,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   # only as a child; Oban reads it from config, not from a file of lib/.
   @allowed [
     "lib/conductor/runtime/state_keeper.ex",
+    # The StateKeeper's helper for the `stops` table: only the StateKeeper calls it (conductor#53).
+    "lib/conductor/runtime/state_keeper/stop_recorder.ex",
     "lib/conductor/runtime/storage/card_state.ex",
     "lib/conductor/runtime/storage/repo.ex",
     "lib/conductor/application.ex"

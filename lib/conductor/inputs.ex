@@ -16,5 +16,5 @@ defmodule Conductor.Inputs do
       Conductor.Authorizer,
       Conductor.Scope
     ],
-    exports: [Sensors.Board, Sensors.GitHost]
+    exports: [PollerPass, Sensors.Board, Sensors.GitHost]
 end

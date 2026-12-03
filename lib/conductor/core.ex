@@ -15,9 +15,8 @@ defmodule Conductor.Core do
       CommandPicker,
       Lifecycle,
       Events.CardChanged,
-      Facts,
-      Facts.Column,
-      Facts.FailedCommits,
-      Facts.PullRequest
+      # The Facts are plain data that the Sensors build and the StateKeeper keeps: the namespace goes out whole.
+      {Facts, :all},
+      Stops
     ]
 end

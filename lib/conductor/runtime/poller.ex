@@ -4,7 +4,7 @@ defmodule Conductor.Runtime.Poller do
   item 7). The first run starts at once. A tick that comes while the last run still goes is skipped, never stacked
   (`on_overlap: :ignore`), so one run goes at a time.
 
-  The app starts one Poller, which runs the board reconcile (`Conductor.Inputs.Sensors.Board.read_all/0`), when config
+  The app starts one Poller, which runs the Poller pass (`Conductor.Inputs.PollerPass.run/0`), when config
   enables it (`config :conductor, Conductor.Runtime.Poller, enabled: true, every: 10_000`). Production enables it with
   `BOARD_POLLER_ENABLED=true`; a PR preview, dev and the tests do not, so no other copy of Conductor acts on the Board.
   """

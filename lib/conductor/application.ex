@@ -9,7 +9,7 @@ defmodule Conductor.Application do
     top_level?: true,
     deps: [{Conductor, :compile}, ConductorWeb, Conductor.Runtime, Conductor.Inputs]
 
-  alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Inputs.PollerPass
   alias Conductor.Runtime.Poller
 
   @impl true
@@ -25,7 +25,7 @@ defmodule Conductor.Application do
         {Phoenix.PubSub, name: Conductor.PubSub},
         Conductor.Runtime.StateKeeper
       ] ++
-        Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, [])) ++
+        Poller.children(&PollerPass.run/0, Application.get_env(:conductor, Poller, [])) ++
         [
           # Start to serve requests, typically the last entry
           ConductorWeb.Endpoint

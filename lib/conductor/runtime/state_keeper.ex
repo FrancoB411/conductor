@@ -13,6 +13,11 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
+
+  It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
+  docs/decisions/0024-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
+  the helper writes the Stops at that time. A Stop puts nothing in the Facts of a Card and publishes no Event, so it
+  starts no Command.
   """
 
   use GenServer
@@ -23,6 +28,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper.StopRecorder
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
 
@@ -49,26 +55,37 @@ defmodule Conductor.Runtime.StateKeeper do
     )
   end
 
-  @doc "Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card."
-  @spec update(Facts.fact()) :: :ok
+  @doc """
+  Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card. An `Engineers` Fact is
+  kept for the Stops, and a `Clock` Fact records the Stops at its time: neither changes a walk.
+  """
+  @spec update(Facts.fact() | StopRecorder.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @impl true
   def init(nil) do
     cards =
-      Map.new(Repo.all(CardState), fn state ->
+      for state <- Repo.all(CardState), into: %{} do
         facts = CardState.facts(state)
         {walk, results} = Lifecycle.walk(state.card, facts, %{})
         {state.card, %{facts: facts, walk: walk, results: results}}
-      end)
+      end
 
-    {:ok, cards}
+    {:ok, %{cards: cards, stops: StopRecorder.new()}}
   end
 
   @impl true
-  def handle_call({:update, fact}, _from, cards) do
+  def handle_call({:update, %{card: _card} = fact}, _from, state),
+    do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
+
+  # A Fact of no one Card, the Engineers or the time, goes to the Stops only.
+  def handle_call({:update, fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
+
+  # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes.
+  defp put_fact(cards, fact) do
     %{facts: saved, walk: before, results: results} =
-      Map.get(cards, fact.card, %{facts: %{}, walk: nil, results: %{}})
+      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}}
 
     facts = Facts.put(saved, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, results)
@@ -78,7 +95,7 @@ defmodule Conductor.Runtime.StateKeeper do
     if walk != before or Facts.failed_commits(facts) != Facts.failed_commits(saved),
       do: EventBus.publish(card_changed(fact.card, facts, walk))
 
-    {:reply, :ok, Map.put(cards, fact.card, %{facts: facts, walk: walk, results: results})}
+    put_in(cards[fact.card], %{facts: facts, walk: walk, results: results})
   end
 
   defp card_changed(card, facts, walk),
@@ -88,10 +105,14 @@ defmodule Conductor.Runtime.StateKeeper do
         Map.merge(walk, %{
           card: card,
           column: facts[:column],
-          head: get_in(facts, [:pull_request, Access.key(:head)]),
+          head: head(facts),
           failed_commits: Facts.failed_commits(facts)
         })
       )
+
+  # The newest commit of the Card's pull request, or nil before the Card has one.
+  defp head(%{pull_request: %{head: head}}), do: head
+  defp head(_facts), do: nil
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
   # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.
