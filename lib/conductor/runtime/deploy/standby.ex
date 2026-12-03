@@ -32,7 +32,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
     env = env(copy, commit)
 
     # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
-    # Deploy writes it new; upgrade: a Card that rotates the log of a copy at a fixed size.
+    # Deploy writes it new; upgrade: conductor#110 rotates the log of a copy at a fixed size.
     with :ok <- build(copy, commit, env, log),
          do: Shell.start(Copy.config(:server), Copy.dir(copy), env, log)
   end

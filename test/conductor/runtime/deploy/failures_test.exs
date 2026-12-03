@@ -128,6 +128,42 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       stop_supervised!(Deploy.Supervisor)
       refute Shell.alive?(pid)
     end
+
+    test "a stop of the work stops a standby that ignores TERM too", %{tmp_dir: tmp} do
+      # The standby ignores TERM: only the KILL of the stop, after 5 s, ends it.
+      script = "trap '' TERM; echo $$ > ../green.pid; while :; do sleep 1; done"
+      world = blue(tmp, server: ["sh", "-c", script])
+      start_copy()
+      DeployWorld.commit(world, "b.txt")
+
+      DeployWorld.eventually(
+        fn -> DeployWorld.copy_pid(world.home, "green") end,
+        "no standby started"
+      )
+
+      pid = DeployWorld.copy_pid(world.home, "green")
+
+      stop_supervised!(Deploy.Supervisor)
+      refute Shell.alive?(pid)
+    end
+
+    test "a message that the check does not expect is logged, and the check goes on", %{
+      tmp_dir: tmp
+    } do
+      blue(tmp)
+      start_copy()
+      holding()
+      check = Process.whereis(Check)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          send(check, {:EXIT, :erlang.list_to_port(~c"#Port<0.1>"), :killed})
+          :sys.get_state(Check)
+        end)
+
+      assert log =~ "the check ignores a message it does not expect"
+      assert Process.whereis(Check) == check
+    end
   end
 
   describe "the lock" do

@@ -81,12 +81,20 @@ defmodule Conductor.Start do
     :ok
   end
 
+  # Each file goes to a temporary name first. Only when every file is copied does each get its own name, the database
+  # file last: so a copy that fails leaves no database at DATABASE_PATH, and the next start copies again.
   # sobelow_skip ["Traversal.FileModule"]
   defp copy_files(old, db) do
-    ["", "-wal", "-shm"]
-    |> Enum.filter(&File.exists?(old <> &1))
-    |> Enum.reduce_while(:ok, fn suffix, :ok ->
-      case File.cp(old <> suffix, db <> suffix) do
+    suffixes = Enum.filter(["-wal", "-shm", ""], &File.exists?(old <> &1))
+
+    with :ok <- each(suffixes, &File.cp(old <> &1, db <> &1 <> ".copy")),
+         do: each(suffixes, &File.rename(db <> &1 <> ".copy", db <> &1))
+  end
+
+  # `fun` on each item, in order, until the first error.
+  defp each(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
         :ok -> {:cont, :ok}
         {:error, why} -> {:halt, {:error, why}}
       end

@@ -63,7 +63,8 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
   defp deploy do
     [
       {Task.Supervisor, name: @jobs},
-      {Check, @jobs},
+      # Its stop stops a standby that has not passed, which takes up to 6 s for a standby that ignores TERM.
+      Supervisor.child_spec({Check, @jobs}, shutdown: 10_000),
       Poller.child_spec(
         run: &Check.check/0,
         every: Copy.config(:every),

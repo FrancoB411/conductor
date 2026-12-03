@@ -245,6 +245,26 @@ defmodule Conductor.StartTest do
       assert File.read!(db) == "the newer Cards"
     end
 
+    test "a copy that fails in its middle leaves no database, so the next start copies again", %{
+      tmp_dir: tmp
+    } do
+      old = old_db(tmp)
+      # The WAL file cannot be copied: it is a folder.
+      File.rm!(old <> "-wal")
+      File.mkdir_p!(old <> "-wal")
+      db = Path.join(tmp, "conductor/conductor.db")
+
+      assert {:error, reason} = start(tmp, [])
+      assert reason =~ "was not copied"
+      refute File.exists?(db)
+
+      File.rmdir!(old <> "-wal")
+      File.write!(old <> "-wal", "the last writes")
+      assert :ok = start(tmp, [])
+      assert File.read!(db) == "the Cards"
+      assert File.read!(db <> "-wal") == "the last writes"
+    end
+
     test "a copy that fails starts nothing, and says why", %{tmp_dir: tmp} do
       old_db(tmp)
       # The folder of the new database is a file: the copy cannot write there.

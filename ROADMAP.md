@@ -52,7 +52,7 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - A message to the TechLead on a failed Deploy, after Card 7 (the API).
 - A newer master commit stops a Deploy that runs.
 - The log of a copy rotates at a fixed size: the copy that a Deploy starts writes its server output to its build log,
-  which has no bound yet (conductor#40, `shortcut:` in `Deploy.Standby`).
-- Migrations run after the hand-over, or CI checks that a migration only expands: the standby migrates the live
-  database before its smoke test (conductor#40, ADR 0028 item 11, `shortcut:` in `config/config.exs`).
+  which has no bound yet ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
+- Migrations run after the hand-over: the standby migrates the live database before its smoke test, so each migration
+  must only expand ([conductor#109](http://127.0.0.1:3000/dendral/conductor/issues/109), open).
 - Conductor starts at boot, after the workstation move (conductor#39, ADR 0009).

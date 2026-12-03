@@ -70,8 +70,8 @@ The audit is in the Card; this record names the choices that changed the design.
 11. **A migration keeps the commit before it working.** The standby migrates the one live database before its smoke
     test, and a failed Deploy keeps the old copy on the new schema. So each migration only expands: it adds a table or a
     column that the old code does not read, and a later commit removes what the new code no longer reads (expand and
-    contract, `guides/architecture/changing-code.md`). The build step carries a `shortcut:` tag until a Card migrates
-    after the hand-over, or checks in CI that a migration only expands.
+    contract, `guides/architecture/changing-code.md`). The build step carries a `shortcut:` tag until conductor#109
+    migrates after the hand-over.
 12. **Two reads of the OutsideWorld outside a Sensor.** Boundary rule 4 says that only a Sensor reads the
     OutsideWorld. Deploy reads it twice, and changes nothing there: the check reads master (`git ls-remote`), and the
     smoke test reads the Board (`Deploy.Tester`). Neither sends a Fact to the StateKeeper: the smoke test runs before
@@ -113,9 +113,10 @@ The audit is in the Card; this record names the choices that changed the design.
 - The old run copy `~/conductor-run` and its env file stay on disk until somebody deletes them.
 - Deploy writes 5 files in the home, each new on each Deploy: `build-blue.log`, `build-green.log`, `smoke-blue`,
   `smoke-green` and `deploy-failed`. A copy that a Deploy started adds its output to its build log while it runs, so
-  that log grows with the uptime of the copy (a `shortcut:` tag in `Deploy.Standby`, until a Card rotates it).
+  that log grows with the uptime of the copy (a `shortcut:` tag in `Deploy.Standby`, until conductor#110 rotates it).
 - The first build of a free copy compiles every dependency, and may not end in 4 minutes. Then the Deploy fails, the
   copy keeps what it compiled, and the Owner deletes `deploy-failed`: the next build is short.
 - A revert of this change goes back to `~/conductor-run` and its database. What Conductor wrote to
-  `~/conductor/conductor.db` since the first start is lost, unless the Owner stops every copy and copies that file to
-  `~/conductor-run/conductor_dev.db` first.
+  `~/conductor/conductor.db` since the first start is lost, unless the Owner first stops every copy, deletes the
+  `-wal` and `-shm` files of `~/conductor-run/conductor_dev.db` (old ones would corrupt the copied database), and copies
+  `~/conductor/conductor.db` with its `-wal` and `-shm` files to `~/conductor-run/conductor_dev.db`.

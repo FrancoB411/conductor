@@ -77,6 +77,15 @@ defmodule Conductor.Runtime.Deploy.Check do
   # as a message.
   def handle_info({:EXIT, port, :normal}, state) when is_port(port), do: {:noreply, state}
 
+  # Exits are trapped, so any other message must not crash the check: it logs it, and the check goes on.
+  def handle_info(message, state) do
+    Logger.warning(
+      "deploy: the check ignores a message it does not expect: #{inspect(message, limit: 10)}"
+    )
+
+    {:noreply, state}
+  end
+
   @impl true
   def terminate(_reason, state), do: stop_standby(state.job)
 

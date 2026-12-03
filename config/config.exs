@@ -58,8 +58,8 @@ config :conductor, Conductor.Runtime.Deploy,
     ~w(mix deps.get),
     ~w(mix compile),
     # shortcut: the standby migrates the live database before its smoke test, so each migration must keep the commit
-    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: a Card that
-    # migrates after the hand-over, or checks in CI that a migration only expands.
+    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: conductor#109
+    # migrates after the hand-over.
     ~w(mix ecto.migrate)
   ],
   server: ~w(mix phx.server)
