@@ -7,8 +7,7 @@
 **Mon 2026-11-30:** decision 1 failed: Claude Code looks for trust only up to the git root, and each clone is a git
 root. [0014](0014-engineer-clone-trust.md) replaces decision 1 (conductor#42).
 
-**Thu 2026-12-03:** [0025](0025-decline-auto-mode-setup.md) adds a third dialog to decisions 2 and 3: ClaudeCode
-declines the offer "Teach auto mode about your environment?" (conductor#96).
+**Thu 2026-12-03:** [0025](0025-decline-auto-mode-setup.md) adds a third dialog (conductor#96).
 
 ## Context
 
