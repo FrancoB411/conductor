@@ -13,10 +13,8 @@ defmodule Conductor.Features.Conductor53Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.Clock
   alias Conductor.FakeEngineer
-  alias Conductor.Inputs.Sensors.Engineers
-  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
@@ -37,7 +35,7 @@ defmodule Conductor.Features.Conductor53Test do
            %{card: card} do
     drag_into_build(card)
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => @question}))
-    pass(later(@t0, 10))
+    StopsPass.run(later(@t0, 10))
     :ok
   end
 
@@ -46,7 +44,7 @@ defmodule Conductor.Features.Conductor53Test do
           %{card: card} do
     answered = later(@t0, 9 * 3600)
     FakeEngineer.write_line(card, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
-    pass(later(answered, 10))
+    StopsPass.run(later(answered, 10))
     {:ok, %{answered: answered}}
   end
 
@@ -77,7 +75,7 @@ defmodule Conductor.Features.Conductor53Test do
     assert StateKeeperReads.stage(card) == :review
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
     # The first pass sees the green pull request: the Time budget starts.
-    pass(later(@t0, 60))
+    StopsPass.run(later(@t0, 60))
     assert stops(card) == []
     :ok
   end
@@ -85,8 +83,8 @@ defmodule Conductor.Features.Conductor53Test do
   defwhen ~r/^the pull request is not merged within the Time budget of MergePullRequest\z/,
           _,
           _context do
-    pass(later(@t0, 60 + 9 * 60))
-    pass(later(@t0, 60 + 10 * 60))
+    StopsPass.run(later(@t0, 60 + 9 * 60))
+    StopsPass.run(later(@t0, 60 + 10 * 60))
   end
 
   defthen ~r/^Conductor has one open Stop for that Card with the Cause "merge-not-run"\z/,
@@ -115,7 +113,7 @@ defmodule Conductor.Features.Conductor53Test do
           %{card: card} do
     assert FakeEngineer.running?(card)
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
-    pass(later(@t0, 10))
+    StopsPass.run(later(@t0, 10))
   end
 
   defthen ~r/^Conductor has one open Stop for that Card with the Cause "session-not-ended"\z/,
@@ -130,7 +128,7 @@ defmodule Conductor.Features.Conductor53Test do
   defgiven ~r/^a Card with an open Stop\z/, _, %{card: card} do
     drag_into_build(card)
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
-    pass(later(@t0, 10))
+    StopsPass.run(later(@t0, 10))
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
   end
@@ -144,14 +142,14 @@ defmodule Conductor.Features.Conductor53Test do
       line("Stop", later(@t0, 60), %{"last_assistant_message" => @question})
     )
 
-    pass(later(@t0, 70))
+    StopsPass.run(later(@t0, 70))
 
     FakeEngineer.write_line(
       card,
       line("UserPromptSubmit", later(@t0, 120), %{"prompt" => "Yes."})
     )
 
-    pass(later(@t0, 130))
+    StopsPass.run(later(@t0, 130))
   end
 
   defthen ~r/^Conductor runs no Command, moves no Card and writes no comment because of the Stop\z/,
@@ -192,12 +190,12 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.owner_merges(card42)
     reconcile()
     FakeEngineer.write_line(card42, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
-    pass(later(@t0, 10))
+    StopsPass.run(later(@t0, 10))
 
     # 9:05 AM EST: the Owner answers. 9:08 AM: the Engineer pushes and ends its turn.
     answered = ~U[2026-12-01 14:05:00Z]
     FakeEngineer.write_line(card34, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
-    pass(later(answered, 10))
+    StopsPass.run(later(answered, 10))
     pushed = ~U[2026-12-01 14:08:00Z]
 
     FakeEngineer.write_line(
@@ -208,19 +206,13 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.open_pull_request(card34, "commit-1")
     Fake.ci_passed(card34)
     reconcile()
-    pass(later(pushed, 120))
-    pass(~U[2026-12-01 14:35:00Z])
+    StopsPass.run(later(pushed, 120))
+    StopsPass.run(~U[2026-12-01 14:35:00Z])
 
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
     assert causes(card33) == [{"no-reason", nil}]
     assert [%Stop{text: ^waits}] = stops(card33)
     assert causes(card42) == [{"session-not-ended", nil}]
-  end
-
-  # One Poller pass: the Engineers Sensor reads each state line, then the Clock sends `now`.
-  defp pass(now) do
-    :ok = Engineers.read_all()
-    :ok = StateKeeper.update(%Clock{now: now})
   end
 
   # The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code.

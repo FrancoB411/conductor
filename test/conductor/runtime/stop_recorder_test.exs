@@ -12,9 +12,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.Clock
   alias Conductor.FakeEngineer
-  alias Conductor.Inputs.Sensors.Engineers
+  alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
@@ -32,7 +31,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   } do
     drag_into_build(card)
     stop_line(card, @t0, "Done.")
-    pass(DateTime.add(@t0, 10))
+    StopsPass.run(DateTime.add(@t0, 10))
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
 
     Repo.query!("""
@@ -45,7 +44,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     # The Engineer stops again on a question: the no-reason Stop ends, and an owner-decision Stop starts.
     stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
 
-    log = capture_log(fn -> pass(DateTime.add(@t0, 70)) end)
+    log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
 
     assert log =~ "The StateKeeper could not record the Stops of #{card}: database is busy"
     assert Process.whereis(StateKeeper) == keeper
@@ -53,7 +52,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
 
     Repo.query!("DROP TRIGGER stops_busy")
-    pass(DateTime.add(@t0, 80))
+    StopsPass.run(DateTime.add(@t0, 80))
 
     assert [%Stop{cause: "no-reason", ended_by: "engineer"}, %Stop{cause: "owner-decision"}] =
              stops(card)
@@ -63,7 +62,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
        %{card: card} do
     drag_into_build(card)
     hook_line(card, @t0, %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go."})
-    pass(DateTime.add(@t0, 5))
+    StopsPass.run(DateTime.add(@t0, 5))
     assert stops(card) == []
 
     # The Engineer asks for a permission: the Notification hook writes the line.
@@ -73,7 +72,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       "message" => "Claude needs your permission to use Bash"
     })
 
-    pass(DateTime.add(@t0, 40))
+    StopsPass.run(DateTime.add(@t0, 40))
 
     assert [%Stop{cause: "owner-decision", ended_at: nil, last_hook: "Notification"}] =
              stops(card)
@@ -81,7 +80,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     # The Owner approves 5 minutes later, and the tool runs: the PostToolUse hook writes the line.
     approved = DateTime.add(@t0, 330)
     hook_line(card, approved, %{"hook_event_name" => "PostToolUse", "tool_name" => "Bash"})
-    pass(DateTime.add(@t0, 340))
+    StopsPass.run(DateTime.add(@t0, 340))
 
     assert [%Stop{cause: "owner-decision", ended_at: ^approved, ended_by: "owner"}] =
              stops(card)
@@ -92,7 +91,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       "last_assistant_message" => "Done."
     })
 
-    pass(DateTime.add(@t0, 610))
+    StopsPass.run(DateTime.add(@t0, 610))
 
     assert [%Stop{ended_by: "owner"}, %Stop{cause: "no-reason", ended_at: nil}] =
              stops(card)
@@ -105,11 +104,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     stop_line(card, day, "Done.")
     Repo.query!("ALTER TABLE stops RENAME TO stops_away")
 
-    log = capture_log(fn -> pass(DateTime.add(day, 10)) end)
+    log = capture_log(fn -> StopsPass.run(DateTime.add(day, 10)) end)
 
     assert log =~ "The StateKeeper could not read the open Stops"
     assert log =~ "The StateKeeper could not delete the old Stops"
-    assert :ok = StateKeeper.update(%Clock{now: DateTime.add(day, 20)})
+
+    # StopsPass.run/1 waits for the writes: a write after the test's sandbox ends would exit the StateKeeper.
+    assert :ok = StopsPass.run(DateTime.add(day, 20))
   end
 
   test "a failed read of the Stops gives an error and leaves the StateKeeper running", %{
@@ -154,14 +155,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
         card,
         Jason.encode!(%{"at" => DateTime.to_unix(at), "input" => input})
       )
-
-  # The StateKeeper writes the Stops after its reply to the Clock Fact: the test waits for the writes, so their log
-  # lines fall inside capture_log/1.
-  defp pass(now) do
-    :ok = Engineers.read_all()
-    :ok = StateKeeper.update(%Clock{now: now})
-    _state = :sys.get_state(StateKeeper)
-  end
 
   # The Stops of `card`, from a read that must not fail.
   defp stops(card) do
