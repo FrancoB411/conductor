@@ -14,7 +14,7 @@ defmodule Conductor.StartCommand do
   import ExUnit.Assertions, only: [assert: 1, assert: 2]
 
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token
-            ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT)
+            ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH)
 
   @doc "A new home in `tmp`: the remote of master with one commit, and the files of the two stand-ins."
   def home(tmp) do
@@ -140,7 +140,7 @@ defmodule Conductor.StartCommand do
     bin = Path.join(Path.dirname(home), "bin")
     File.mkdir_p!(bin)
 
-    for program <- ~w(bash env sh git mkdir seq sleep rm grep mv cat true),
+    for program <- ~w(bash env sh git mkdir chmod flock seq sleep rm grep mv cat true),
         not File.exists?(Path.join(bin, program)),
         do: File.ln_s!(System.find_executable(program), Path.join(bin, program))
 
@@ -166,8 +166,8 @@ defmodule Conductor.StartCommand do
     run
   end
 
-  @doc "The run copy of the start command in `home`."
-  def run_dir(%{home: home}), do: Path.join(home, "conductor-run")
+  @doc "The run copy of the start command in `home`: the copy Blue (conductor#40)."
+  def run_dir(%{home: home}), do: Path.join(home, "conductor/blue")
 
   @doc "The env vars the start command gives the new Conductor: the file that its tmux session reads first."
   # `env -i`: the shell starts with no env var of the test VM, so it never sees a real token.

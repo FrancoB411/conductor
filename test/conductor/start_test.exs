@@ -38,7 +38,7 @@ defmodule Conductor.StartTest do
 
   defp exported(tmp),
     do:
-      Regex.scan(~r/^export (\w+)=/m, File.read!(tmp <> "/conductor-run.env"),
+      Regex.scan(~r/^export (\w+)=/m, File.read!(tmp <> "/conductor/blue.env"),
         capture: :all_but_first
       )
 
@@ -51,14 +51,16 @@ defmodule Conductor.StartTest do
       assert_received :migrated
 
       assert List.flatten(exported(tmp)) ==
-               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED GITEA_TOKEN)
+               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH GITEA_TOKEN)
 
-      assert {:ok, %File.Stat{mode: mode}} = File.stat(tmp <> "/conductor-run.env")
+      assert {:ok, %File.Stat{mode: mode}} = File.stat(tmp <> "/conductor/blue.env")
       assert Bitwise.band(mode, 0o777) == 0o600
 
       conductor = StartCommand.conductor_env(%{home: tmp})
       assert conductor["GITEA_TOKEN"] == "read-x"
-      assert conductor["PORT"] == "4010"
+      assert conductor["PORT"] == "4011"
+      assert conductor["CONDUCTOR_COPY"] == "blue"
+      assert conductor["DATABASE_PATH"] == tmp <> "/conductor/conductor.db"
       assert conductor["BOARD_POLLER_ENABLED"] == "true"
       assert conductor["ENGINEER_FOLDER"] == tmp <> "/conductor-engineers"
       assert File.dir?(tmp <> "/conductor-engineers")
@@ -82,7 +84,8 @@ defmodule Conductor.StartTest do
       assert :ok = start(tmp, env: env)
 
       assert List.flatten(exported(tmp)) ==
-               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED) ++ tokens
+               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH) ++
+                 tokens
 
       conductor = StartCommand.conductor_env(%{home: tmp})
       assert Enum.all?(tokens, &(conductor[&1] == odd))
@@ -101,7 +104,7 @@ defmodule Conductor.StartTest do
 
       assert Enum.any?(
                lines,
-               &(&1 =~ "runs at abc1234 of master in the tmux session conductor, port 4010")
+               &(&1 =~ "runs at abc1234 of master in the tmux session conductor, port 4011")
              )
     end
   end
@@ -128,7 +131,7 @@ defmodule Conductor.StartTest do
 
       assert reason =~ "process 4242"
       assert Agent.get(asked, & &1) == 3
-      refute File.exists?(tmp <> "/conductor-run.env")
+      refute File.exists?(tmp <> "/conductor/blue.env")
     end
 
     test "one: a process that exits within the wait lets the new Conductor start", %{tmp_dir: tmp} do
@@ -167,7 +170,7 @@ defmodule Conductor.StartTest do
                start(tmp, cmd: cmd)
 
       assert "start: tmux did not start the session conductor: no server" in said()
-      refute File.exists?(tmp <> "/conductor-run.env")
+      refute File.exists?(tmp <> "/conductor/blue.env")
     end
   end
 

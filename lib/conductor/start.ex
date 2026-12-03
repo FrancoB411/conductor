@@ -1,13 +1,13 @@
 defmodule Conductor.Start do
   @moduledoc """
-  The logic of `make start` (ADR 0009, 0012 and 0018). `mix conductor.start` runs `run/1` in the run copy, in its
-  devShell. `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
+  The logic of `make start` (ADR 0009, 0012, 0018 and 0024). `mix conductor.start` runs `run/1` in the copy Blue,
+  `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
   session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
   session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,
   and starts the new session. It stops at the first error.
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
-  `~/conductor-run`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
+  `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
   `:wait_ms` (default 15 000) and `:alive?` (default: `/proc/<pid>` exists; the CI image has no `kill` program).
   """
 
@@ -50,7 +50,7 @@ defmodule Conductor.Start do
   defp options(opts) do
     o = Map.merge(defaults(), Map.new(opts))
     env = Map.get_lazy(o, :env, &System.get_env/0)
-    run = Map.get(o, :run, Path.join(env["HOME"], "conductor-run"))
+    run = Map.get(o, :run, Path.join(env["HOME"], "conductor/blue"))
 
     Map.merge(o, %{
       env: conductor_env(env),
@@ -76,14 +76,17 @@ defmodule Conductor.Start do
     }
   end
 
-  # The env vars of the new Conductor: the default port and Engineer folder, and the Poller on.
+  # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
+  # folder, and the Poller on (ADR 0024).
   defp conductor_env(env) do
     folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
 
     Map.merge(env, %{
-      "PORT" => env["PORT"] || "4010",
+      "PORT" => env["PORT"] || "4011",
       "ENGINEER_FOLDER" => folder,
-      "BOARD_POLLER_ENABLED" => "true"
+      "BOARD_POLLER_ENABLED" => "true",
+      "CONDUCTOR_COPY" => "blue",
+      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db")
     })
   end
 
@@ -101,9 +104,10 @@ defmodule Conductor.Start do
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
-      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED) ++
+      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH) ++
         Enum.reject(@tokens, &blank?(o.env[&1]))
 
+    File.mkdir_p!(Path.dirname(o.env_file))
     File.write!(o.env_file, "")
     File.chmod!(o.env_file, 0o600)
 

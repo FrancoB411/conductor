@@ -66,4 +66,46 @@ defmodule Conductor.Runtime.PollerTest do
     assert opts[:initial_delay] == 0
     assert opts[:run] == run
   end
+
+  describe "the shared wait" do
+    doctest Poller, only: [wait_until: 2]
+
+    # A check that fails `fails` times, then passes; it counts its tries in an Agent of the test.
+    defp check_after(fails) do
+      tries = start_supervised!({Agent, fn -> 0 end})
+
+      check = fn ->
+        n = Agent.get_and_update(tries, &{&1 + 1, &1 + 1})
+        if n > fails, do: :ok, else: {:error, "try #{n} failed"}
+      end
+
+      {check, fn -> Agent.get(tries, & &1) end}
+    end
+
+    test "the wait ends when the check holds, and leaves no message" do
+      {check, tries} = check_after(2)
+      assert Poller.wait_until(check, every: 1, limit: 5_000) == :ok
+      assert tries.() == 3
+      refute_received _any
+    end
+
+    test "the wait ends at its limit with the reason of the last try" do
+      assert {:error, "try " <> n} =
+               Poller.wait_until(elem(check_after(1_000_000), 0), every: 1, limit: 50)
+
+      assert String.to_integer(String.trim_trailing(n, " failed")) > 1
+      refute_received _any
+    end
+
+    test "with no time left the check runs once and gives its own reason" do
+      {check, tries} = check_after(5)
+      assert Poller.wait_until(check, every: 1, limit: 0) == {:error, "try 1 failed"}
+      assert tries.() == 1
+    end
+
+    test "a check that raises gives its message" do
+      assert Poller.wait_until(fn -> raise "no page" end, every: 1, limit: 0) ==
+               {:error, "no page"}
+    end
+  end
 end

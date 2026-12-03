@@ -32,6 +32,31 @@ config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
 # of conductor#15 turns it on. shortcut: the merge stays off until card 6b adds the CheckStep Reversible.
 config :conductor, :auto_merge, false
 
+# Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
+# of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
+# from CONDUCTOR_COPY and CONDUCTOR_STANDBY in dev (config/runtime.exs); a Conductor with no copy takes no lock and
+# deploys nothing. Times in milliseconds, except the build and smoke times in seconds. `:commit` in a build step is
+# the commit of the Deploy.
+config :conductor, Conductor.Runtime.Deploy,
+  home: "~/conductor",
+  copy: nil,
+  standby: nil,
+  ports: %{"blue" => 4011, "green" => 4012},
+  every: 60_000,
+  take_every: 1_000,
+  wait_every: 2_000,
+  build_secs: 300,
+  smoke_secs: 600,
+  error_chars: 2_000,
+  build: [
+    ~w(git fetch --quiet origin master),
+    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
+    ~w(mix deps.get),
+    ~w(mix compile),
+    ~w(mix ecto.migrate)
+  ],
+  server: ~w(mix phx.server)
+
 # The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode

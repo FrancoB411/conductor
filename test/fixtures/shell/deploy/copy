@@ -1,0 +1,18 @@
+#!/bin/sh
+# A stand-in for the server of a copy in the tests of conductor#40 (config/test.exs): a standby that a Deploy starts in
+# the folder of its copy, <home>/<copy>. It writes its pid to <home>/<copy>.pid, so a test can stop it. Then it writes
+# the result of its smoke test, as Conductor.Runtime.Deploy.Tester does: an error, and it exits, when the commit holds
+# the file SMOKE_FAILS. Else it waits for the lock file, takes it, writes its copy and commit into it, as
+# Conductor.Runtime.Deploy.Lock does, and holds it.
+home=$(dirname "$PWD")
+smoke=$home/smoke-$CONDUCTOR_COPY
+echo $$ > "$home/$CONDUCTOR_COPY.pid"
+if [ -e SMOKE_FAILS ]; then
+  printf '%s\nerror: its web page: the page answered HTTP 500\n' "$CONDUCTOR_STANDBY" > "$smoke.new"
+  mv "$smoke.new" "$smoke"
+  exit 1
+fi
+printf '%s\nok\n' "$CONDUCTOR_STANDBY" > "$smoke.new"
+mv "$smoke.new" "$smoke"
+lock=$home/lock/conductor.lock
+exec flock "$lock" sh -c 'printf "%s %s\n" "$CONDUCTOR_COPY" "$CONDUCTOR_STANDBY" > "$0"; exec sleep 600' "$lock"
