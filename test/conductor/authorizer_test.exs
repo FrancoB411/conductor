@@ -52,6 +52,14 @@ defmodule Conductor.AuthorizerTest do
     end
   end
 
+  test "only the Owner reads the TechLead token" do
+    assert Authorizer.authorize(@owner, :read_tech_lead_token) == :ok
+
+    for scope <- [@tech_lead, Scope.for_engineer("conductor#1"), Scope.system()] do
+      assert Authorizer.authorize(scope, :read_tech_lead_token) == {:error, :unauthorized}
+    end
+  end
+
   test "an Engineer may not start an Engineer, even on its own Card" do
     assert Authorizer.authorize(Scope.for_engineer("conductor#1"), :start_engineer, "conductor#1") ==
              {:error, :unauthorized}

@@ -65,8 +65,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   # A new Engineer token of `card`, in a file that only the Linux user of Conductor reads. The file is empty and mode
   # 600 before the token goes in.
-  # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file; the Card
-  # that gives each Card its own Linux user writes the token into that user's home.
+  # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file; upgrade:
+  # conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
   # The path is the Engineer folder of config and the Card's repo and number, never other text of a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_token(card) do

@@ -35,10 +35,14 @@ defmodule Conductor.Features.Conductor97Test do
            _,
            %{conn: conn} do
     card_a = card_in("Build")
+    owner = as(conn, LinuxUserHeader.owner(), nil)
+
+    # The Owner reads the TechLead token from the running Conductor, and hands it to the TechLead.
+    %{"token" => tech_lead_token} = json_response(get(owner, "/api/queries/tech_lead_token"), 200)
 
     callers = %{
-      owner: as(conn, LinuxUserHeader.owner(), nil),
-      tech_lead: as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead()),
+      owner: owner,
+      tech_lead: as(conn, LinuxUserHeader.conductor(), tech_lead_token),
       engineer: as(conn, LinuxUserHeader.conductor(), Tokens.engineer(card_a)),
       # The target design: the Engineer runs as its own Card's Linux user, and its token names the same Card.
       engineer_own_user: as(conn, card_user(card_a), Tokens.engineer(card_a))
@@ -93,7 +97,12 @@ defmodule Conductor.Features.Conductor97Test do
       # A token that no key of Conductor signed.
       forged: as(conn, LinuxUserHeader.conductor(), "SFMyNTY.forged.token"),
       # A Linux user that maps to no Account.
-      stranger: as(conn, "mallory", Tokens.tech_lead())
+      stranger: as(conn, "mallory", Tokens.tech_lead()),
+      # The Owner's browser, sent by a page of another site.
+      browser:
+        conn |> as(LinuxUserHeader.owner(), nil) |> put_req_header("origin", "https://evil.test"),
+      # A page of a domain that points at 127.0.0.1 (DNS rebinding) sends its own name as the host.
+      foreign_host: %{as(conn, LinuxUserHeader.owner(), nil) | host: "evil.test"}
     ]
 
     {:ok, %{requests: requests, jobs_before: jobs()}}
@@ -102,7 +111,16 @@ defmodule Conductor.Features.Conductor97Test do
   defwhen ~r/^the request reaches the API\z/, _, %{requests: requests} do
     # No Query may run for a refused request.
     Mimic.reject(&Queries.WhoAmI.run/1)
-    {:ok, %{replies: for({why, conn} <- requests, do: {why, get(conn, "/api/queries/who_am_i")})}}
+    replies = for {why, conn} <- requests, do: {why, get(conn, "/api/queries/who_am_i")}
+
+    # A form of another site posts the Owner's Command with a form body.
+    form =
+      build_conn()
+      |> as(LinuxUserHeader.owner(), nil)
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post("/api/commands/start_engineer", "card=conductor%231")
+
+    {:ok, %{replies: [{:form, form} | replies]}}
   end
 
   defthen ~r/^the API answers 401 with the reason, and no Command, Query or Sensor receives it\z/,
@@ -122,6 +140,9 @@ defmodule Conductor.Features.Conductor97Test do
     assert reasons.other_card =~ "names"
     assert reasons.forged =~ "invalid"
     assert reasons.stranger =~ "mallory"
+    assert reasons.browser =~ "Origin"
+    assert reasons.foreign_host =~ "evil.test"
+    assert reasons.form =~ "application/json"
 
     # No refused request kept a Command: the jobs are those that the CommandPicker kept before the requests.
     assert jobs() == jobs_before
@@ -149,7 +170,7 @@ defmodule Conductor.Features.Conductor97Test do
      %{
        query: get(engineer, "/api/queries/card", %{"card" => card_b}),
        own: get(engineer, "/api/queries/card", %{"card" => card_a}),
-       command: post(engineer, "/api/commands/start_engineer", %{"card" => card_a})
+       command: command(engineer, "start_engineer", %{"card" => card_a})
      }}
   end
 
@@ -244,15 +265,17 @@ defmodule Conductor.Features.Conductor97Test do
   defwhen ~r/^the API answers\z/,
           _,
           %{owner: owner, card: card, conn: conn, off_board: off_board} do
-    first = post(owner, "/api/commands/start_engineer", %{"card" => card})
+    first = command(owner, "start_engineer", %{"card" => card})
 
     replies = [
       no_query: get(owner, "/api/queries/no_such_query"),
-      no_command: post(owner, "/api/commands/no_such_command", %{"card" => card}),
+      no_command: command(owner, "no_such_command", %{"card" => card}),
+      wrong_method: get(owner, "/api/commands/start_engineer"),
+      no_route: get(owner, "/api/no_such_kind"),
       no_card_query: get(owner, "/api/queries/card"),
-      no_card: post(owner, "/api/commands/start_engineer", %{}),
+      no_card: command(owner, "start_engineer", %{}),
       # The same start again: ObanUniqueJob keeps the first and drops this one.
-      repeat: post(owner, "/api/commands/start_engineer", %{"card" => card}),
+      repeat: command(owner, "start_engineer", %{"card" => card}),
       # A webhook of an event that names no Card.
       no_card_hook:
         deliver(conn, Twin.webhook("push", %{"ref" => "refs/heads/master"}, webhook_secret())),
@@ -271,6 +294,8 @@ defmodule Conductor.Features.Conductor97Test do
     expected = [
       no_query: 404,
       no_command: 404,
+      wrong_method: 405,
+      no_route: 404,
       no_card_query: 422,
       no_card: 422,
       repeat: 409,
@@ -285,6 +310,8 @@ defmodule Conductor.Features.Conductor97Test do
 
     assert json_response(replies[:no_query], 404)["reason"] =~ "no_such_query"
     assert json_response(replies[:no_command], 404)["reason"] =~ "no_such_command"
+    assert json_response(replies[:wrong_method], 405)["reason"] =~ "POST"
+    assert json_response(replies[:no_route], 404)["reason"] =~ "/api/no_such_kind"
     assert json_response(replies[:repeat], 409)["reason"] =~ "kept already"
     assert json_response(replies[:no_card_hook], 422)["reason"] =~ "push"
     assert json_response(replies[:no_card_query], 422)["reason"] =~ "parameter card"
@@ -310,10 +337,21 @@ defmodule Conductor.Features.Conductor97Test do
   # The Linux user of a Card's own Engineer: `card-<repo>-<n>`.
   defp card_user(card), do: "card-" <> String.replace(card, "#", "-")
 
-  # The request of the caller with Linux user `user` and the bearer `token` (none for nil).
+  # The request of the caller with Linux user `user` and the bearer `token` (none for nil), to this machine's API.
   defp as(conn, user, token) do
-    conn = conn |> put_req_header("accept", "application/json") |> LinuxUserHeader.put(user)
+    conn =
+      %{conn | host: "localhost"}
+      |> put_req_header("accept", "application/json")
+      |> LinuxUserHeader.put(user)
+
     if token, do: put_req_header(conn, "authorization", "Bearer " <> token), else: conn
+  end
+
+  # Posts the Command `name` with a JSON body, as a Role sends it.
+  defp command(conn, name, params) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post("/api/commands/#{name}", Jason.encode!(params))
   end
 
   # Posts a webhook as Gitea sends it: its headers and its raw JSON body.

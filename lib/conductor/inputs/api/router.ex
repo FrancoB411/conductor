@@ -38,4 +38,11 @@ defmodule Conductor.Inputs.API.Router do
 
     post "/gitea", GiteaWebhook, []
   end
+
+  # The last route: a wrong path or method gets 404 or 405 with a reason, after the Authenticator.
+  scope "/", Conductor.Inputs.API do
+    pipe_through [:api, :role]
+
+    match :*, "/*path", NoRoute, []
+  end
 end

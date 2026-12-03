@@ -16,6 +16,9 @@ defmodule Conductor.Inputs.API.QueryRoute do
   def call(%{path_params: %{"name" => "who_am_i"}} = conn, _opts),
     do: answer(conn, Queries.WhoAmI.run(conn.assigns.scope), "who_am_i")
 
+  def call(%{path_params: %{"name" => "tech_lead_token"}} = conn, _opts),
+    do: answer(conn, Queries.TechLeadToken.run(conn.assigns.scope), "read_tech_lead_token")
+
   def call(%{path_params: %{"name" => "card"}, params: %{"card" => card}} = conn, _opts)
       when is_binary(card),
       do: answer(conn, Queries.Card.run(conn.assigns.scope, card), "read_card on #{card}")

@@ -9,6 +9,11 @@ defmodule Conductor.Inputs.API.Authenticator do
     `conn.assigns.scope`.
   - `plug Authenticator, :gitea` proves a webhook of Gitea by its signature; `Authenticator.Signature` checks it.
 
+  Before either proof, it refuses a request that a browser can send for a page of another site: one with an `Origin`
+  header, one with a body that is not `application/json`, and a Role's request whose `Host` is not this machine's
+  loopback name. Any local process of the Owner's Linux user passes as the Owner, so a browser of the Owner must not
+  reach the API in his name.
+
   Config (`config :conductor, Conductor.Inputs.API.Authenticator`): `owner`, the Owner's Linux user;
   `gitea_webhook_secret`; and `linux_user`, the module that reads the Linux user (default `Authenticator.ProcNet`).
   """
@@ -20,13 +25,23 @@ defmodule Conductor.Inputs.API.Authenticator do
   alias Conductor.Inputs.API.Authenticator.Signature
   alias Conductor.Inputs.API.Reply
 
+  # The names of this machine in a Role's request.
+  @loopback ["localhost", "127.0.0.1", "::1", "[::1]"]
+
   @doc "The proof the plug checks: `:role` or `:gitea`."
   @spec init(:role | :gitea) :: :role | :gitea
   def init(kind) when kind in [:role, :gitea], do: kind
 
   @doc "Proves the caller of `conn`; or refuses it with 401, the reason, and halts."
   @spec call(Plug.Conn.t(), :role | :gitea) :: Plug.Conn.t()
-  def call(conn, :role) do
+  def call(conn, kind) do
+    case not_from_browser(conn, kind) do
+      :ok -> prove(conn, kind)
+      {:error, reason} -> Reply.refuse(conn, 401, reason)
+    end
+  end
+
+  defp prove(conn, :role) do
     reader = Keyword.get(settings(), :linux_user, ProcNet)
 
     with {:ok, user} <- reader.peer_user(conn),
@@ -41,12 +56,40 @@ defmodule Conductor.Inputs.API.Authenticator do
     end
   end
 
-  def call(conn, :gitea) do
+  defp prove(conn, :gitea) do
     case Signature.check(conn, settings()[:gitea_webhook_secret]) do
       :ok -> conn
       {:error, reason} -> Reply.refuse(conn, 401, reason)
     end
   end
+
+  # A browser sends `Origin` with each cross-site request and each POST. A form of another site cannot send a JSON body
+  # without asking first (CORS), and the API answers no such ask. A page of a domain that points at 127.0.0.1 (DNS
+  # rebinding) sends its own name as `Host`.
+  defp not_from_browser(conn, kind) do
+    case Enum.find_value([&origin/2, &body/2, &host/2], & &1.(conn, kind)) do
+      nil -> :ok
+      reason -> {:error, reason}
+    end
+  end
+
+  defp origin(conn, _kind) do
+    if get_req_header(conn, "origin") != [],
+      do:
+        "a browser sent this request (it has an Origin header): the API takes no request from a browser"
+  end
+
+  defp body(%{method: method}, _kind) when method in ["GET", "HEAD"], do: nil
+
+  defp body(conn, _kind) do
+    unless match?(["application/json" <> _rest], get_req_header(conn, "content-type")),
+      do: "the body is not application/json: the API takes only a JSON body"
+  end
+
+  defp host(conn, :role) when conn.host not in @loopback,
+    do: "the host #{conn.host} is not this machine: call the API at localhost or 127.0.0.1"
+
+  defp host(_conn, _kind), do: nil
 
   defp bearer(conn) do
     case get_req_header(conn, "authorization") do

@@ -13,8 +13,8 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   """
 
   # shortcut: every Engineer and the TechLead run as the Linux user of Conductor today (ADR 0010, ADR 0013), so the
-  # token alone tells them apart; the Card that gives each Card its own Linux user (`card-<repo>-<n>`) makes the
-  # kernel tell them apart too, and these rules already demand that a Card's Linux user hold its own Card's token.
+  # token alone tells them apart, and any of them can read another's token; upgrade: conductor#107 gives each Card its
+  # own Linux user (`card-<repo>-<n>`), and these rules already demand that a Card's Linux user hold its own token.
 
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope

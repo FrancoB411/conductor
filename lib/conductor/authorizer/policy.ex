@@ -48,6 +48,11 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer, own_card: true
     end
 
+    # The Query of the TechLead token: only the Owner reads it, and hands it to the TechLead (conductor#97).
+    action :read_tech_lead_token do
+      allow role: :owner
+    end
+
     # The move of a Card into the Board column of its Stage.
     action :move_card do
       allow role: :owner

@@ -3,14 +3,19 @@ defmodule Conductor.Tokens do
   Signs and checks the Engineer token and the TechLead token (guides/architecture/security-and-policy.md, section 3;
   docs/decisions/0029-api-and-authenticator.md).
 
-  Conductor signs each token with `Phoenix.Token`, from its root secret (`secret_key_base` of the Endpoint). The two
-  kinds have their own salt, so a token checks only as its own kind. An Engineer token names one Card. No token ends
-  on a clock: the Authenticator refuses an Engineer token when its Card is not in Build or Review, so the token ends
-  with its Card.
+  Conductor signs each token with `Phoenix.Token`, with a secret that the application makes at each start of Conductor
+  (`new_secret/0`) and keeps only in memory. No file holds it, so a token signed before a restart of Conductor fails
+  after it. The two kinds have their own salt, so a token checks only as its own kind. An Engineer token names one
+  Card. No token ends on a clock: the Authenticator refuses an Engineer token when its Card is not in Build or Review.
 
-  The ClaudeCode Adapter signs a new Engineer token at each start of the Engineer. The Authenticator checks each token.
-  The Tokens are their own top-level boundary, so both may call them.
+  The ClaudeCode Adapter signs a new Engineer token at each start of the Engineer, and the Owner's Query
+  `tech_lead_token` signs the TechLead token. The Authenticator checks each token. The Tokens are their own top-level
+  boundary, so each of them may call it.
   """
+
+  # shortcut: the secret is safe only from processes of other Linux users; every Engineer and the TechLead run as the
+  # Linux user of Conductor, so each can read a token file of another Card (and could read this process's memory);
+  # conductor#107 gives each Engineer its own Linux user.
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
@@ -20,6 +25,13 @@ defmodule Conductor.Tokens do
   @engineer "conductor engineer token"
   @tech_lead "conductor tech lead token"
   @tech_lead_account "dendral-tech-lead"
+
+  @doc """
+  Makes a new random secret for the tokens, in memory only. The application calls it once at each start, before any
+  process signs or checks a token; each token of the secret before it fails from then on.
+  """
+  @spec new_secret() :: :ok
+  def new_secret, do: :persistent_term.put(__MODULE__, :crypto.strong_rand_bytes(64))
 
   @doc "A new Engineer token for `card` (`<repo>#<n>`)."
   @spec engineer(String.t()) :: String.t()
@@ -45,5 +57,5 @@ defmodule Conductor.Tokens do
     end)
   end
 
-  defp secret, do: Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
+  defp secret, do: :persistent_term.get(__MODULE__)
 end

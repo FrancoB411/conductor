@@ -7,13 +7,22 @@ defmodule Conductor.Application do
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Runtime, Conductor.Inputs]
+    deps: [
+      {Conductor, :compile},
+      ConductorWeb,
+      Conductor.Runtime,
+      Conductor.Inputs,
+      Conductor.Tokens
+    ]
 
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Poller
 
   @impl true
   def start(_type, _args) do
+    # The secret of the tokens lives only in memory, so each start of Conductor ends every token (conductor#97).
+    :ok = Conductor.Tokens.new_secret()
+
     children =
       [
         ConductorWeb.Telemetry,

@@ -39,21 +39,38 @@ Two facts changed the design:
    - The Linux user of Conductor needs the TechLead token or an Engineer token.
    - A Card's Linux user (`card-<repo>-<n>`) needs the Engineer token of that same Card.
    - Any other Linux user, and a caller from another machine, gets 401.
-   A `shortcut:` tag marks that the token alone tells the Engineers apart until each Card has its own Linux user.
-4. **A token ends with its Card.** `Conductor.Tokens` signs each kind with its own salt of `Phoenix.Token`, with no
-   time limit. The Authenticator refuses an Engineer token when the StateKeeper's `Column` Fact of its Card is not
-   Build or Review. The ClaudeCode Adapter writes a new Engineer token at each start, to
-   `<folder>/.tokens/<repo>-<n>` (mode 600, folder mode 700). The Owner prints the TechLead token with
-   `mix run -e "IO.puts(Conductor.Tokens.tech_lead())"` in the run copy.
-5. **Avenue 3A: the Card is in the Scope.** `Scope.for_engineer/1` puts the Card into the Scope. The LetMe
+   A `shortcut:` tag marks that the token alone tells the Engineers apart until each Card has its own Linux user
+   (conductor#107). A second `shortcut:` tag marks the read of the Linux user: TCP and a `/proc` lookup, so any local
+   process of a Linux user passes as that user; the upgrade is a Unix socket with `SO_PEERCRED` (conductor#107).
+4. **The API takes no request from a browser.** The Owner needs no token, so a browser of the Owner, or any local relay
+   of his Linux user, could act as the Owner. The Authenticator refuses, with 401, a request with an `Origin` header, a
+   body that is not `application/json`, and a Role's request whose `Host` is not `localhost`, `127.0.0.1` or `::1`
+   (a page of a rebound domain). A form of another site cannot send a JSON body without a CORS ask, which the API does
+   not answer. A local relay that is not a browser (a port forward, socat) still passes as the Owner; the Unix socket
+   of conductor#107 ends that.
+5. **Tokens and their life.** `Conductor.Tokens` signs each kind with its own salt of `Phoenix.Token`, with no time
+   limit, and with a secret that the application makes at each start of Conductor and keeps only in memory
+   (`:persistent_term`). No file holds the secret, and the committed `secret_key_base` signs no token.
+   - An Engineer token holds while the StateKeeper's `Column` Fact of its Card is Build or Review. An old Engineer
+     token works again when its Card comes back to Build or Review, until Conductor restarts.
+   - The TechLead token never ends while Conductor runs.
+   - A restart of Conductor ends every token. The ClaudeCode Adapter writes a new Engineer token at each start of an
+     Engineer, to `<folder>/.tokens/<repo>-<n>` (mode 600, folder mode 700). An Engineer that keeps running across a
+     restart of Conductor gets 401 until its next start.
+   - The Owner reads a new TechLead token with the Query `tech_lead_token` (only the Owner may send it), and hands it
+     to the TechLead's session. He reads it again after each restart of Conductor.
+6. **Avenue 3A: the Card is in the Scope.** `Scope.for_engineer/1` puts the Card into the Scope. The LetMe
    rule `own_card: true` compares it with the Card of the object, so no route can forget the check.
-6. **Avenue 2A: a webhook is only a signal.** The Authenticator checks `X-Gitea-Signature`, the HMAC-SHA256 of the raw
+7. **Avenue 2A: a webhook is only a signal.** The Authenticator checks `X-Gitea-Signature`, the HMAC-SHA256 of the raw
    body with `GITEA_WEBHOOK_SECRET`. The route hands the Card of an issue event to the Board Sensor, which reads that
    Card from Gitea at once (`Board.read/1`). The 10 s reconcile stays as it is.
-7. **No request is dropped in silence.** A Query answers 200 with its result. A kept Command answers 202, and a repeat
+8. **No request is dropped in silence.** A Query answers 200 with its result. A kept Command answers 202, and a repeat
    that ObanUniqueJob drops answers 409. A webhook that starts a read answers 202 with the Card. An unknown name
-   answers 404, a missing parameter or an event with no Card 422, and a failed read 502. Each refusal names its reason.
-8. **The EventBus hands the API's Commands to ObanUniqueJob** (`EventBus.hand/1`), as it hands the CommandPicker's, so
+   answers 404, a missing parameter or an event with no Card 422, and a failed read 502. The last route of the API,
+   after the Authenticator, answers 404 for a path that no route holds and 405 for a known path with the wrong method.
+   Each refusal names its reason. The 502 reply names only the kind of the error; the log holds the full error, which
+   can hold Gitea's whole response.
+9. **The EventBus hands the API's Commands to ObanUniqueJob** (`EventBus.hand/1`), as it hands the CommandPicker's, so
    ObanUniqueJob stays private to Runtime. The job runs the Command with the system Scope, after the API checked the
    caller's Scope.
 
@@ -79,5 +96,8 @@ Two facts changed the design:
   move, a Board move reaches the CommandPicker on the reconcile, as before.
 - Production needs `GITEA_WEBHOOK_SECRET` (in `config/prod-env.names`) and a Gitea webhook that reaches Conductor. A
   `dendral/Dendral-Platform` Card sets both. Until then the API takes no webhook, and says why.
-- The tokens are signed with `secret_key_base`. `make start` runs Conductor with the dev config, whose secret is in the
-  repository, so on the workstation the kernel proof is the real guard until a Card gives the run copy its own secret.
+- **The proof is weak between the processes of one Linux user.** Every Engineer and the TechLead run as the Linux user
+  of Conductor. So each of them can read every token file in the Engineer folder, and the kernel proof cannot tell
+  them apart: an Engineer can act as another Engineer or as the TechLead. The kernel proof guards only against other
+  Linux users. The secret in memory closes one gap (a token made from the committed `secret_key_base`), not this one.
+  conductor#107 gives each Engineer its own Linux user; the Owner accepts this limit until then.

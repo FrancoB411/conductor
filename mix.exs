@@ -98,11 +98,10 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.CommandRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.NoRoute, :_, :_},
         # The Authenticator calls the module of its `linux_user` config, and mix_unused sees no call by name.
         {Conductor.Inputs.API.Authenticator.ProcNet, :_, :_},
-        # The Owner prints the TechLead token in the run copy with `mix run -e "IO.puts(Conductor.Tokens.tech_lead())"`,
-        # and gives it to the TechLead's session (docs/decisions/0029-api-and-authenticator.md).
-        {Conductor.Tokens, :tech_lead, 0},
         # Ecto makes each function of the Repo.
         Conductor.Runtime.Storage.Repo,
         # Swoosh makes each function of the Mailer.

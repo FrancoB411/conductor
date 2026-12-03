@@ -16,16 +16,25 @@ defmodule Conductor.TokensTest do
     end
   end
 
-  test "a token of the same secret with another salt is invalid" do
-    secret = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
+  test "a token signed with the committed secret_key_base is invalid: only the secret in memory signs" do
+    committed = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
 
-    assert Tokens.verify(Phoenix.Token.sign(secret, "user socket", "conductor#97")) ==
+    for salt <- ["conductor engineer token", "conductor tech lead token"] do
+      assert Tokens.verify(Phoenix.Token.sign(committed, salt, "conductor#97")) ==
+               {:error, :invalid}
+    end
+  end
+
+  test "a token of the same secret with another salt is invalid" do
+    assert Tokens.verify(Phoenix.Token.sign(secret(), "user socket", "conductor#97")) ==
              {:error, :invalid}
   end
 
   test "no token ends on a clock: a token signed long ago still proves its Card" do
-    secret = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
-    old = Phoenix.Token.sign(secret, "conductor engineer token", "conductor#1", signed_at: 0)
+    old = Phoenix.Token.sign(secret(), "conductor engineer token", "conductor#1", signed_at: 0)
     assert Tokens.verify(old) == {:ok, {:engineer, "conductor#1"}}
   end
+
+  # The secret that the application made at its start, in memory only.
+  defp secret, do: :persistent_term.get(Tokens)
 end

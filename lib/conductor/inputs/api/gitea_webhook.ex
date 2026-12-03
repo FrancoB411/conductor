@@ -8,6 +8,8 @@ defmodule Conductor.Inputs.API.GiteaWebhook do
   fails, so no webhook gets 200 for nothing.
   """
 
+  require Logger
+
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.Sensors.Board
 
@@ -30,17 +32,23 @@ defmodule Conductor.Inputs.API.GiteaWebhook do
             Reply.json(conn, 202, %{read: card})
 
           {:error, why} ->
-            Reply.refuse(conn, 502, "the Board Sensor could not read #{card}: #{inspect(why)}")
+            # The full error can hold Gitea's whole response: it goes to the log, and the reply names its kind only.
+            Logger.warning("The Board Sensor could not read #{card}: #{inspect(why)}")
+            Reply.refuse(conn, 502, "the Board Sensor could not read #{card}: #{kind(why)}")
         end
     end
   end
 
   # The Card of an issue event (an issue, its comments, labels or Board column): `<repo>#<n>`.
-  # shortcut: the shape of an issue event of Gitea, with no recorded Board-move webhook yet (conductor#97); record one
-  # into test/cassettes and match it here.
+  # shortcut: the shape of an issue event of Gitea, with no recorded webhook yet; upgrade: the Card that lets Gitea
+  # reach Conductor records a real webhook into test/cassettes, and this clause matches it.
   defp card(%{"issue" => %{"number" => number}, "repository" => %{"name" => repo}})
        when is_integer(number) and is_binary(repo),
        do: "#{repo}##{number}"
 
   defp card(_body), do: nil
+
+  # The kind of a read error, short: the error, or the first element of its tuple, at most 60 characters.
+  defp kind(why),
+    do: inspect(if(is_tuple(why), do: elem(why, 0), else: why), limit: 3, printable_limit: 60)
 end
