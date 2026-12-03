@@ -7,6 +7,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Conductor.DataCase, async: false
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -28,6 +29,44 @@ defmodule Conductor.Runtime.StateKeeperTest do
              column: "Review",
              pull_request: pull_request
            }
+  end
+
+  # conductor#84: the Card's text and its approval at the move survive a restart, so a restart reports no change.
+  test "the Card's text, its approval and the files of its pull request are saved in the Card's row",
+       %{
+         card: card
+       } do
+    text = %Card{card: card, body: "### Story", labels: ["Building"]}
+
+    pull_request = %PullRequest{
+      card: card,
+      number: 7,
+      head: "a",
+      ci: "pending",
+      files: ["AGENTS.md"]
+    }
+
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    :ok = StateKeeper.update(text)
+    :ok = StateKeeper.update(pull_request)
+
+    assert CardState.facts(Repo.get!(CardState, card)) == %{
+             column: "Build",
+             card: text,
+             approved: text,
+             pull_request: pull_request
+           }
+  end
+
+  test "a row saved before conductor#84 reads a pull request with no files" do
+    saved = %CardState{
+      card: "c#1",
+      facts: %{
+        "pull_request" => %{"number" => 7, "head" => "a", "ci" => "success", "merged" => false}
+      }
+    }
+
+    assert CardState.facts(saved).pull_request.files == []
   end
 
   test "a Card that reaches Done loses its row", %{card: card} do

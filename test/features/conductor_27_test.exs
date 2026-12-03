@@ -169,6 +169,8 @@ defmodule Conductor.Features.Conductor27Test do
       values
       |> put_in(["projects", clone(folder, card)], %{"hasTrustDialogAccepted" => true})
       |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)
+      # The decline of the offer "Teach auto mode about your environment?" (conductor#96).
+      |> Map.put("autoModeEnvSetup", %{"dismissed" => true})
 
     assert Jason.decode!(File.read!(settings)) == expected
   end

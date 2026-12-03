@@ -10,13 +10,15 @@ defmodule Conductor.Core do
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [{Conductor, :compile}],
+    # The Events and the Facts are structs that pass between the groups, so Core exports each of them (Boundary's mass
+    # export, as for Ecto schemas).
     exports: [
       CommandNames,
       CommandPicker,
       Lifecycle,
-      Events.CardChanged,
-      # The Facts are plain data that the Sensors build and the StateKeeper keeps: the namespace goes out whole.
-      {Facts, :all},
-      Stops
+      Approval,
+      Stops,
+      {Events, :all},
+      {Facts, :all}
     ]
 end

@@ -1,15 +1,21 @@
 defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   @moduledoc """
-  Accepts Claude Code's two one-time dialogs in its settings file (`~/.claude.json`) before ClaudeCode starts an
+  Answers Claude Code's three one-time dialogs in its settings file (`~/.claude.json`) before ClaudeCode starts an
   Engineer, because nobody answers a dialog in an Engineer's session (docs/decisions/0010-engineer-folder-trust.md).
 
   It trusts the Engineer's clone (`projects.<dir>.hasTrustDialogAccepted`), and marks the "read outside the working
   directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). The entry covers the clone only: Claude Code 2.1.302
   looks for trust from its folder up to the git root of that folder, and stops there, so a trusted folder above the
-  clone does not count. The folder of the clone need not exist yet. The Engineers run as the Linux user of Conductor,
-  so it adds the two values to that user's file and keeps every other value. It writes the file only when a value is
-  missing, through a temporary file and a rename, so a crash never leaves half a file. A new file gets mode 600: it
-  holds the login of Claude Code once Claude Code writes it.
+  clone does not count. The folder of the clone need not exist yet.
+
+  It declines the offer "Teach auto mode about your environment?" with the answer "Don't show again"
+  (`autoModeEnvSetup.dismissed`), so Claude Code scans no shell history and no other repo
+  (docs/decisions/0025-decline-auto-mode-setup.md). Claude Code makes that offer once auto mode blocked 5 tool calls,
+  and all the sessions of the Linux user add to one count.
+
+  The Engineers run as the Linux user of Conductor, so it adds the three values to that user's file and keeps every
+  other value. It writes the file only when a value is missing, through a temporary file and a rename, so a crash
+  never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude Code writes it.
 
   `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
   Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
@@ -37,7 +43,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     {"SessionEnd", nil}
   ]
 
-  @doc "Trusts the clone `dir` and marks the read dialog seen in the settings file at `path`, unless the file has both."
+  @doc """
+  Trusts the clone `dir`, marks the read dialog seen and declines the offer of the environment scan in the settings file
+  at `path`, unless the file has all three.
+  """
   @spec accept_dialogs(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
   def accept_dialogs(path, dir) do
     with {:ok, settings, mode} <- read_settings(path),
@@ -111,16 +120,19 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
-  # A file, its `projects` or the clone's entry that is not a JSON object is not Claude Code's: it stays as it is.
+  # A file, its `projects`, the clone's entry or its `autoModeEnvSetup` that is not a JSON object is not Claude Code's:
+  # it stays as it is. The decline keeps the count of blocks in `autoModeEnvSetup`.
   defp accepted(%{} = settings, dir, path) do
     with %{} = projects <- Map.get(settings, "projects", %{}),
-         %{} = project <- Map.get(projects, dir, %{}) do
+         %{} = project <- Map.get(projects, dir, %{}),
+         %{} = env_setup <- Map.get(settings, "autoModeEnvSetup", %{}) do
       project = Map.put(project, "hasTrustDialogAccepted", true)
 
       {:ok,
        settings
        |> Map.put("projects", Map.put(projects, dir, project))
-       |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)}
+       |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)
+       |> Map.put("autoModeEnvSetup", Map.put(env_setup, "dismissed", true))}
     else
       _other -> settings_error(path, :not_a_settings_object)
     end

@@ -1,0 +1,314 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-02T22:33:39.332157Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/85/files"
+      },
+      "response": {
+        "body_json": [
+          {
+            "additions": 58,
+            "changes": 58,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/.gitea/workflows/pr-qa.yml?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": ".gitea/workflows/pr-qa.yml",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/.gitea/workflows/pr-qa.yml",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/.gitea/workflows/pr-qa.yml",
+            "status": "changed"
+          },
+          {
+            "additions": 0,
+            "changes": 2,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/ROADMAP.md?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 2,
+            "filename": "ROADMAP.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/ROADMAP.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/ROADMAP.md",
+            "status": "changed"
+          },
+          {
+            "additions": 4,
+            "changes": 4,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/config/laws.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "config/laws.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/config/laws.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/config/laws.exs",
+            "status": "added"
+          },
+          {
+            "additions": 58,
+            "changes": 58,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/docs/decisions/0023-commandpicker-laws-with-lynx.md?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "docs/decisions/0023-commandpicker-laws-with-lynx.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/docs/decisions/0023-commandpicker-laws-with-lynx.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/docs/decisions/0023-commandpicker-laws-with-lynx.md",
+            "status": "added"
+          },
+          {
+            "additions": 3,
+            "changes": 5,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/flake.nix?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 2,
+            "filename": "flake.nix",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/flake.nix",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/flake.nix",
+            "status": "changed"
+          },
+          {
+            "additions": 2,
+            "changes": 4,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/guides/architecture/loop-and-state.md?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 2,
+            "filename": "guides/architecture/loop-and-state.md",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/guides/architecture/loop-and-state.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/guides/architecture/loop-and-state.md",
+            "status": "changed"
+          },
+          {
+            "additions": 1,
+            "changes": 1,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lean-toolchain?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "lean-toolchain",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lean-toolchain",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lean-toolchain",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "changes": 1,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "lib/conductor/core.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 21,
+            "changes": 21,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/command_names.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "lib/conductor/core/command_names.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core/command_names.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core/command_names.ex",
+            "status": "added"
+          },
+          {
+            "additions": 66,
+            "changes": 103,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/core/command_picker.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 37,
+            "filename": "lib/conductor/core/command_picker.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core/command_picker.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/core/command_picker.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 37,
+            "changes": 37,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/command_modules.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "lib/conductor/runtime/command_modules.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/command_modules.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/command_modules.ex",
+            "status": "added"
+          },
+          {
+            "additions": 35,
+            "changes": 57,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/oban_unique_job.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 22,
+            "filename": "lib/conductor/runtime/oban_unique_job.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/oban_unique_job.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/oban_unique_job.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 22,
+            "changes": 22,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/lib/conductor/runtime/state_keeper.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "lib/conductor/runtime/state_keeper.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/state_keeper.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/lib/conductor/runtime/state_keeper.ex",
+            "status": "changed"
+          },
+          {
+            "additions": 35,
+            "changes": 52,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/mix.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 17,
+            "filename": "mix.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/mix.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/mix.exs",
+            "status": "changed"
+          },
+          {
+            "additions": 1,
+            "changes": 1,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/mix.lock?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "mix.lock",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/mix.lock",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/mix.lock",
+            "status": "changed"
+          },
+          {
+            "additions": 13,
+            "changes": 13,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/core/command_names_test.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/conductor/core/command_names_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/core/command_names_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/core/command_names_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 5,
+            "changes": 11,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/core/command_picker_test.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 6,
+            "filename": "test/conductor/core/command_picker_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/core/command_picker_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/core/command_picker_test.exs",
+            "status": "changed"
+          },
+          {
+            "additions": 80,
+            "changes": 80,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/conductor/runtime/oban_unique_job_test.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/conductor/runtime/oban_unique_job_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/runtime/oban_unique_job_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/conductor/runtime/oban_unique_job_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 33,
+            "changes": 33,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/features/conductor-64.feature?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/features/conductor-64.feature",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/features/conductor-64.feature",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/features/conductor-64.feature",
+            "status": "added"
+          },
+          {
+            "additions": 190,
+            "changes": 190,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/features/conductor_64_test.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/features/conductor_64_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/features/conductor_64_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/features/conductor_64_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 25,
+            "changes": 25,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/laws/command_picker_laws_test.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/laws/command_picker_laws_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/command_picker_laws_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/command_picker_laws_test.exs",
+            "status": "added"
+          },
+          {
+            "additions": 129,
+            "changes": 129,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/laws/support/command_picker_laws.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/laws/support/command_picker_laws.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/support/command_picker_laws.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/support/command_picker_laws.ex",
+            "status": "added"
+          },
+          {
+            "additions": 380,
+            "changes": 380,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/laws/support/lean/CommandPickerLemmas.lean?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/laws/support/lean/CommandPickerLemmas.lean",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/support/lean/CommandPickerLemmas.lean",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/laws/support/lean/CommandPickerLemmas.lean",
+            "status": "added"
+          },
+          {
+            "additions": 163,
+            "changes": 163,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/support/laws.ex?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 0,
+            "filename": "test/support/laws.ex",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/support/laws.ex",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/support/laws.ex",
+            "status": "added"
+          },
+          {
+            "additions": 7,
+            "changes": 8,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/test/test_helper.exs?ref=20b4638fd05dc7448873fdad72e8caa6182d4dbb",
+            "deletions": 1,
+            "filename": "test/test_helper.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/src/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/test_helper.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/conductor/raw/commit/20b4638fd05dc7448873fdad72e8caa6182d4dbb/test/test_helper.exs",
+            "status": "changed"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count, X-Page, X-PerPage, X-PageCount, X-HasMore"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:33:39 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-hasmore": [
+            "false"
+          ],
+          "x-page": [
+            "1"
+          ],
+          "x-pagecount": [
+            "1"
+          ],
+          "x-perpage": [
+            "50"
+          ],
+          "x-total-count": [
+            "25"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

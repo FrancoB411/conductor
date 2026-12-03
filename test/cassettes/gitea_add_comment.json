@@ -1,0 +1,90 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-02T22:33:51.015217Z",
+      "request": {
+        "body_json": {
+          "body": "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call (test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
+        },
+        "body_type": "json",
+        "headers": {
+          "accept": [
+            "application/json"
+          ],
+          "content-type": [
+            "application/json"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "POST",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/84/comments"
+      },
+      "response": {
+        "body_json": {
+          "assets": [],
+          "body": "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call (test/cassettes/gitea_add_comment.json). No approved input of this Card changed.",
+          "created_at": "2026-12-02T22:33:50Z",
+          "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/84#issuecomment-45457",
+          "id": 45457,
+          "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/84",
+          "original_author": "",
+          "original_author_id": 0,
+          "pull_request_url": "",
+          "updated_at": "2026-12-02T22:33:50Z",
+          "user": {
+            "active": false,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "0001-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "1089"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:33:50 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 201
+      }
+    }
+  ],
+  "version": "2.0"
+}
