@@ -141,8 +141,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     assert {:error, {:exit, {:killed, _call}}} = Task.await(read)
     assert_receive {:DOWN, ^ref, :process, ^keeper, :killed}
-    # The supervisor starts a new StateKeeper for the next tests.
-    _children = Supervisor.which_children(Conductor.Supervisor)
+
+    # The supervisor of the work (conductor#40) starts a new StateKeeper for the next tests. Its answer comes after
+    # the restart, so the new StateKeeper has its name.
+    _children = Supervisor.which_children(Conductor.WorkSupervisor)
     assert is_pid(Process.whereis(StateKeeper))
   end
 
