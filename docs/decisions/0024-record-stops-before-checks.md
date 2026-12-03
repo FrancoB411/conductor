@@ -26,18 +26,28 @@ Conductor knew the Facts of each Card, but not the state of its Engineer, and it
    module names the EventBus, a Command or an Adapter.
 3. **The Engineer's state comes from its hooks, as a state line.** ClaudeCode writes six Claude Code hooks to a file
    beside the clone and starts `claude --settings` with it, so the hooks stay out of the clone. Each hook replaces one
-   line in `<folder>/<repo>-<n>.state`: the time and the hook input. The `Stop` hook input holds the last message, so
-   Conductor reads no transcript. The Engineers Sensor reads the lines on each Poller pass. This is a shortcut: Card 8
+   line in `<folder>/<repo>-<n>.state`, a file of mode 600: the time, the hook name and the hook input. The `Stop` hook
+   input holds the last message, so Conductor reads no transcript. The `PostToolUse` hook writes the hook name and the
+   time only, never the tool's input or output, and only over an asking line (`Notification` or `PreToolUse`): so a
+   tool call never hides the sender of the prompt before it. The Engineers Sensor reads the lines on each Poller pass. This is a shortcut: Card 8
    takes the hooks as webhooks through the API. Its limit: the Sensor sees only the newest line of a pass, so when two
    hooks write in one 10-second pass, Conductor can give the end of a Stop to the wrong party (a prompt and the
    Engineer's next turn end in one pass give the end to the Engineer). We accept this until Card 8 receives each hook.
 4. **The time.** The Clock Sensor is the only reader of the system clock (rule 8 of the Boundary guide), and it sends
    a Clock Fact at the end of each Poller pass. The StateKeeper records the Stops at that time. A state line carries
-   the time that its hook wrote, as the tool's own record, so a Stop that a prompt ends ends at the prompt.
+   the time that its hook wrote, as the tool's own record, so a Stop that a prompt ends ends at the prompt. The
+   StateKeeper replies to the Clock Fact first and writes the Stops after the reply, so the Poller pass does not wait
+   for the writes. The next call to the StateKeeper (the next pass's first Fact) waits in its queue behind them, with
+   the default call timeout of 5 seconds. Its limit: the writes of one pass must end within the pass interval
+   (10 seconds) plus 5 seconds, or that call exits and the next pass fails. A pass writes only the Cards whose Stop
+   changes, so this holds while SQLite answers.
 5. **Who ended a Stop.** A prompt with `from=tech-lead` is the TechLead's; a prompt with `from=conductor` (the prompt
    files) is Conductor's; any other prompt is the Owner's. A tool that runs after a permission dialog or an
    `AskUserQuestion` dialog (the `PostToolUse` hook, on every tool) shows that the Owner answered: the Owner ends the
-   asking Stop. The Engineer ends a Stop when it worked by itself and stopped again. The close of the Card, the end of its session, or another Fact of the Card end the rest.
+   asking Stop. Its limit: any tool that ends while a dialog is open (a subagent's tool, for one) ends the asking Stop
+   before the Owner answers, so the Stop is too short. We accept this until the EngineerState Sensor of Card 8 reads
+   the real dialog. The Engineer ends a Stop when it worked by itself and stopped again. The close of the Card, the end
+   of its session, or another Fact of the Card end the rest.
 6. **Two fixed values for now.** The Time budget of the merge is 10 minutes (conductor#94 sets it from merge history).
    Every pull request counts as reversible until Card 6b reads the `Irreversible` label; an irreversible green pull
    request is then `owner-decision`.

@@ -10,8 +10,10 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
 
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
+  alias Conductor.Adapters.Engineer.ClaudeCode
   alias Conductor.Core.Facts.Engineer
   alias Conductor.FakeEngineer
+  alias Conductor.HookRunner
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.StateKeeperReads
 
@@ -75,6 +77,32 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
     # A tool ran: the line has no sender, and Conductor.Core.Stops gives the end of an asking Stop to the Owner.
     assert %Engineer{hook: "PostToolUse", from: nil} =
              read(card, line(%{"hook_event_name" => "PostToolUse", "tool_name" => "Bash"}))
+  end
+
+  # The TechLead's third review (conductor#53, comment 45584): a tool call seconds after a prompt must not hide the
+  # prompt's sender from the next pass.
+  @tag :tmp_dir
+  test "a prompt, then a tool call in the same pass, keeps the prompt's sender", %{
+    card: card,
+    tmp_dir: tmp
+  } do
+    state = Path.join(tmp, "conductor-7.state")
+    settings = Path.join(tmp, "conductor-7.settings.json")
+    :ok = ClaudeCode.Settings.write_hooks(settings, state)
+    hooks = Jason.decode!(File.read!(settings))["hooks"]
+
+    HookRunner.run(hooks, "UserPromptSubmit", %{
+      "hook_event_name" => "UserPromptSubmit",
+      "prompt" => "Fix item 1. <!-- from=tech-lead -->"
+    })
+
+    HookRunner.run(hooks, "PostToolUse", %{
+      "hook_event_name" => "PostToolUse",
+      "tool_name" => "Read"
+    })
+
+    assert %Engineer{hook: "UserPromptSubmit", from: "tech-lead"} =
+             read(card, File.read!(state))
   end
 
   test "a prompt line with no prompt text comes from the Owner", %{card: card} do

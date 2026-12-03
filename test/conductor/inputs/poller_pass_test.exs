@@ -42,6 +42,12 @@ defmodule Conductor.Inputs.PollerPassTest do
     assert StateKeeperReads.stage(card) == :build
 
     assert [%Stop{cause: "no-reason", began_at: @at, ended_at: nil}] =
-             Stops.of_card(card)
+             stops(card)
+  end
+
+  # The Stops of `card`, from a read that must not fail.
+  defp stops(card) do
+    {:ok, stops} = Stops.of_card(card)
+    stops
   end
 end

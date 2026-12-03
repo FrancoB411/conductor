@@ -33,7 +33,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     drag_into_build(card)
     stop_line(card, @t0, "Done.")
     pass(DateTime.add(@t0, 10))
-    assert [%Stop{cause: "no-reason", ended_at: nil}] = Stops.of_card(card)
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
 
     Repo.query!("""
     CREATE TRIGGER stops_busy BEFORE INSERT ON stops
@@ -50,13 +50,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert log =~ "The StateKeeper could not record the Stops of #{card}: database is busy"
     assert Process.whereis(StateKeeper) == keeper
     # The end did not go without the start.
-    assert [%Stop{cause: "no-reason", ended_at: nil}] = Stops.of_card(card)
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
 
     Repo.query!("DROP TRIGGER stops_busy")
     pass(DateTime.add(@t0, 80))
 
     assert [%Stop{cause: "no-reason", ended_by: "engineer"}, %Stop{cause: "owner-decision"}] =
-             Stops.of_card(card)
+             stops(card)
   end
 
   test "a permission dialog is an owner-decision Stop, and the tool that runs after the approval ends it by the Owner",
@@ -64,7 +64,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     drag_into_build(card)
     hook_line(card, @t0, %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go."})
     pass(DateTime.add(@t0, 5))
-    assert Stops.of_card(card) == []
+    assert stops(card) == []
 
     # The Engineer asks for a permission: the Notification hook writes the line.
     hook_line(card, DateTime.add(@t0, 30), %{
@@ -76,7 +76,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     pass(DateTime.add(@t0, 40))
 
     assert [%Stop{cause: "owner-decision", ended_at: nil, last_hook: "Notification"}] =
-             Stops.of_card(card)
+             stops(card)
 
     # The Owner approves 5 minutes later, and the tool runs: the PostToolUse hook writes the line.
     approved = DateTime.add(@t0, 330)
@@ -84,7 +84,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     pass(DateTime.add(@t0, 340))
 
     assert [%Stop{cause: "owner-decision", ended_at: ^approved, ended_by: "owner"}] =
-             Stops.of_card(card)
+             stops(card)
 
     # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended.
     hook_line(card, DateTime.add(@t0, 600), %{
@@ -95,7 +95,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     pass(DateTime.add(@t0, 610))
 
     assert [%Stop{ended_by: "owner"}, %Stop{cause: "no-reason", ended_at: nil}] =
-             Stops.of_card(card)
+             stops(card)
   end
 
   test "a table that cannot be read logs the error, and the StateKeeper goes on", %{card: card} do
@@ -110,6 +110,18 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert log =~ "The StateKeeper could not read the open Stops"
     assert log =~ "The StateKeeper could not delete the old Stops"
     assert :ok = StateKeeper.update(%Clock{now: DateTime.add(day, 20)})
+  end
+
+  test "a failed read of the Stops gives an error and leaves the StateKeeper running", %{
+    card: card
+  } do
+    keeper = Process.whereis(StateKeeper)
+    Repo.query!("ALTER TABLE stops RENAME TO stops_away")
+
+    log = capture_log(fn -> assert Stops.of_card(card) == {:error, :read_failed} end)
+
+    assert log =~ "The StateKeeper could not read the Stops of #{card}"
+    assert Process.whereis(StateKeeper) == keeper
   end
 
   defp stop_line(card, at, message),
@@ -128,5 +140,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     :ok = Engineers.read_all()
     :ok = StateKeeper.update(%Clock{now: now})
     _state = :sys.get_state(StateKeeper)
+  end
+
+  # The Stops of `card`, from a read that must not fail.
+  defp stops(card) do
+    {:ok, stops} = Stops.of_card(card)
+    stops
   end
 end

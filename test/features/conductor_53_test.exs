@@ -8,7 +8,7 @@ defmodule Conductor.Features.Conductor53Test do
   use Cabbage.Feature, async: false, file: "conductor-53.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Conductor.Runtime.StateKeeper.Stops, only: [of_card: 1]
+  alias Conductor.Runtime.StateKeeper.Stops
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Adapters.GitHost.Fake
@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor53Test do
   defthen ~r/^Conductor has one Stop for that Card and Engineer, with its start, end and duration\z/,
           _,
           %{card: card, answered: answered} do
-    assert [stop] = of_card(card)
+    assert [stop] = stops(card)
     assert stop.engineer == FakeEngineer.session(card)
     assert {stop.began_at, stop.ended_at} == {@t0, answered}
     assert DateTime.diff(stop.ended_at, stop.began_at) == 9 * 3600
@@ -78,7 +78,7 @@ defmodule Conductor.Features.Conductor53Test do
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
     # The first pass sees the green pull request: the Time budget starts.
     pass(later(@t0, 60))
-    assert of_card(card) == []
+    assert stops(card) == []
     :ok
   end
 
@@ -92,7 +92,7 @@ defmodule Conductor.Features.Conductor53Test do
   defthen ~r/^Conductor has one open Stop for that Card with the Cause "merge-not-run"\z/,
           _,
           %{card: card} do
-    assert [%Stop{cause: "merge-not-run", ended_at: nil, began_at: began}] = of_card(card)
+    assert [%Stop{cause: "merge-not-run", ended_at: nil, began_at: began}] = stops(card)
     assert began == later(@t0, 60 + 10 * 60)
     :ok
   end
@@ -121,7 +121,7 @@ defmodule Conductor.Features.Conductor53Test do
   defthen ~r/^Conductor has one open Stop for that Card with the Cause "session-not-ended"\z/,
           _,
           %{card: card} do
-    assert [%Stop{cause: "session-not-ended", ended_at: nil}] = of_card(card)
+    assert [%Stop{cause: "session-not-ended", ended_at: nil}] = stops(card)
     :ok
   end
 
@@ -131,7 +131,7 @@ defmodule Conductor.Features.Conductor53Test do
     drag_into_build(card)
     FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
     pass(later(@t0, 10))
-    assert [%Stop{cause: "no-reason", ended_at: nil}] = of_card(card)
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
   end
 
@@ -158,7 +158,7 @@ defmodule Conductor.Features.Conductor53Test do
           _,
           %{card: card, before: before} do
     assert [{"no-reason", "engineer"}, {"owner-decision", "owner"}] =
-             for(stop <- of_card(card), do: {stop.cause, stop.ended_by})
+             for(stop <- stops(card), do: {stop.cause, stop.ended_by})
 
     refute_received {:event, _event}
 
@@ -213,7 +213,7 @@ defmodule Conductor.Features.Conductor53Test do
 
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
     assert causes(card33) == [{"no-reason", nil}]
-    assert [%Stop{text: ^waits}] = of_card(card33)
+    assert [%Stop{text: ^waits}] = stops(card33)
     assert causes(card42) == [{"session-not-ended", nil}]
   end
 
@@ -239,12 +239,18 @@ defmodule Conductor.Features.Conductor53Test do
     %{card: card}
   end
 
-  defp causes(card), do: for(stop <- of_card(card), do: {stop.cause, stop.ended_by})
+  defp causes(card), do: for(stop <- stops(card), do: {stop.cause, stop.ended_by})
 
   # What Conductor wrote to the outside world for `card`: its moves, labels and merges, the Engineer's calls and the
   # Commands that ObanUniqueJob holds.
   defp outside_world(card) do
     jobs = Repo.all(from(job in Oban.Job, select: job.args))
     {Fake.moves(card), Fake.labels(card), Fake.merges(card), FakeEngineer.calls(), jobs}
+  end
+
+  # The Stops of `card`, from a read that must not fail.
+  defp stops(card) do
+    {:ok, stops} = Stops.of_card(card)
+    stops
   end
 end

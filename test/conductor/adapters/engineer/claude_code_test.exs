@@ -10,6 +10,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.HookRunner
   alias Conductor.Prompts
 
   @moduletag :tmp_dir
@@ -365,6 +366,51 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
       assert %{"input" => %{"last_assistant_message" => ^message}} = Jason.decode!(line)
       assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "a tool call replaces an asking line with the hook name and the time only, in a file of mode 600",
+         %{
+           dir: dir
+         } do
+      assert ClaudeCode.start("conductor#7") == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "message" => "Claude needs your permission to use Bash"
+      })
+
+      HookRunner.run(hooks, "PostToolUse", %{
+        "hook_event_name" => "PostToolUse",
+        "tool_name" => "Bash",
+        "tool_input" => %{"command" => "cat .env"},
+        "tool_response" => %{"stdout" => "TOKEN=secret"}
+      })
+
+      line = File.read!(dir <> ".state")
+      assert %{"at" => at, "hook" => "PostToolUse", "input" => input} = Jason.decode!(line)
+      assert is_integer(at)
+      assert input == %{"hook_event_name" => "PostToolUse"}
+      refute line =~ "secret"
+      assert File.stat!(dir <> ".state").mode |> Bitwise.band(0o777) == 0o600
+      assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "a tool call writes nothing over a line that is not an asking line", %{dir: dir} do
+      assert ClaudeCode.start("conductor#7") == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      prompt = %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go on. from=tech-lead"}
+      HookRunner.run(hooks, "UserPromptSubmit", prompt)
+      before = File.read!(dir <> ".state")
+
+      HookRunner.run(hooks, "PostToolUse", %{
+        "hook_event_name" => "PostToolUse",
+        "tool_name" => "Read"
+      })
+
+      assert File.read!(dir <> ".state") == before
+      assert %{"hook" => "UserPromptSubmit", "input" => ^prompt} = Jason.decode!(before)
     end
 
     test "a state file with a single quote in its path still gets its line", %{tmp_dir: tmp} do

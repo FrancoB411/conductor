@@ -17,8 +17,9 @@ defmodule Conductor.Runtime.StateKeeper do
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0024-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
-  after the reply, so a slow database never makes the Poller pass wait past its call timeout. A later call waits in
-  the StateKeeper's queue until the writes end, so a read of the Stops sees them. A Stop puts nothing in the Facts of a
+  after the reply, so the Poller pass does not wait for the writes. A later call waits in the StateKeeper's queue until
+  the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
+  the 5-second call timeout (docs/decisions/0024-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
   Card and publishes no Event, so it starts no Command.
   """
 
@@ -58,6 +59,23 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @doc """
+  The Stops of `card`, the oldest start first, with the open Stop last (conductor#53). The StateKeeper reads them in its
+  own process, through its helper `StateKeeper.StopTable`, so the caller never calls `Repo`
+  (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
+  SQLite gives `{:error, :read_failed}`, and a StateKeeper that does not answer gives `{:error, {:exit, reason}}`.
+  """
+  # shortcut: only the tests read the Stops, dendral/conductor#94 calls it from the API.
+  @spec stops_of(binary()) :: {:ok, [StopRecorder.stop()]} | {:error, term()}
+  def stops_of(card) do
+    case GenServer.call(__MODULE__, {:stops_of, card}) do
+      {:ok, stops} -> {:ok, stops}
+      :error -> {:error, :read_failed}
+    end
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
+  @doc """
   Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card. An `Engineers` Fact is
   kept for the Stops, and a `Clock` Fact records the Stops at its time: neither changes a walk.
   """
@@ -88,7 +106,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
 
-  # The Stops of one Card, the oldest first, for the reader of the Stops (conductor#53, conductor#94).
+  # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
     do: {:reply, StopRecorder.of_card(card), state}
 

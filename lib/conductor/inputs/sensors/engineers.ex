@@ -3,7 +3,7 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   Reads the state line of each running Engineer through the Engineer Adapter, and sends one `Engineers` Fact to the
   StateKeeper on each Poller pass (conductor#53). It changes nothing.
 
-  A state line is `{"at":<Unix seconds>,"input":<the hook input of Claude Code>}`. The Sensor checks each line where it
+  A state line is `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input of Claude Code>}`. The Sensor checks each line where it
   enters: a line that it cannot read gives an Engineer with no hook, as a session with no line yet does, and the Sensor
   logs a warning for each such Engineer on each pass. From the input
   it keeps the hook name, what the Engineer said last (its last message at `Stop`, the message of a `Notification`,

@@ -13,12 +13,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
   Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
-  `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. `PostToolUse` fires after the Owner approves a
-  permission dialog or answers an `AskUserQuestion` dialog, so it ends the asking Stop when the Engineer works again. Each runs one `sh` command that replaces the state
-  file with one line, `{"at":<Unix seconds>,"input":<the hook input>}`, through a temporary file and a rename, so a
-  reader never sees half a line. The temporary file holds the process number of its hook, so two hooks that run at
-  once never write the same temporary file. The hook writes the time, as the tool's own record: Conductor reads no clock there
-  (guides/architecture/boundary.md, rule 8).
+  `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. Each runs one `sh` command that replaces the
+  state file with one line, `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input>}`, through a temporary
+  file and a rename, so a reader never sees half a line. The temporary file holds the process number of its hook, so two
+  hooks that run at once never write the same temporary file. Each hook sets the file mode creation mask to 077, so the
+  state file has mode 600: it holds the Engineer's messages. The hook writes the time, as the tool's own record:
+  Conductor reads no clock there (guides/architecture/boundary.md, rule 8).
+
+  `PostToolUse` fires after the Owner approves a permission dialog or answers an `AskUserQuestion` dialog, so it ends
+  the asking Stop when the Engineer works again. It replaces the line only when the line is an asking line
+  (`Notification` or `PreToolUse`), and every other tool call writes nothing: so a tool call never hides the sender of
+  the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
+  contents, command output, secrets).
   """
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
@@ -43,18 +49,40 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`."
   @spec write_hooks(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
   def write_hooks(path, state) do
-    command =
-      "f=#{shell_quote(Path.expand(state))}; " <>
-        ~S|t="$f.$$.tmp"; printf '{"at":%s,"input":%s}\n' "$(date +%s)" "$(cat)" > "$t" && mv "$t" "$f"|
+    file = shell_quote(Path.expand(state))
 
     hooks =
       Map.new(@hooks, fn {event, matcher} ->
-        hook = %{"hooks" => [%{"type" => "command", "command" => command}]}
+        hook = %{"hooks" => [%{"type" => "command", "command" => command(event, file)}]}
         {event, [if(matcher, do: Map.put(hook, "matcher", matcher), else: hook)]}
       end)
 
     with :ok <- mkdir(Path.dirname(path)), do: write_settings(path, %{"hooks" => hooks}, 0o600)
   end
+
+  # shortcut: any tool that ends while a dialog is open ends the asking Stop (a subagent's tool, for one), so the Stop
+  # ends before the Owner answers, the EngineerState Sensor of Card 8 reads the real dialog.
+  # The command of `PostToolUse`: it reads its input and drops it, and replaces an asking line only.
+  defp command("PostToolUse", file),
+    do:
+      "f=#{file}\n" <>
+        ~S"""
+        cat > /dev/null
+        umask 077
+        grep -qE '^\{"at":[0-9]+,"hook":"(Notification|PreToolUse)"' "$f" 2>/dev/null || exit 0
+        t="$f.$$.tmp"
+        printf '{"at":%s,"hook":"PostToolUse","input":{"hook_event_name":"PostToolUse"}}\n' "$(date +%s)" > "$t" && mv "$t" "$f"
+        """
+
+  # The command of every other hook: it replaces the line with the time, its name and its input.
+  defp command(event, file),
+    do:
+      "f=#{file}\nevent=#{event}\n" <>
+        ~S"""
+        umask 077
+        t="$f.$$.tmp"
+        printf '{"at":%s,"hook":"%s","input":%s}\n' "$(date +%s)" "$event" "$(cat)" > "$t" && mv "$t" "$f"
+        """
 
   # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
   defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"

@@ -32,6 +32,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   """
   @type t :: %{engineers: list(), green: map(), cleaned_on: term()}
 
+  @typedoc "One row of the `stops` table."
+  @type stop :: Conductor.Runtime.Storage.Stop.t()
+
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
   def new, do: %{engineers: [], green: %{}, cleaned_on: nil}

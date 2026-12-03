@@ -28,7 +28,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   `start/1` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
   `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
-  replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time and the hook's input. `engineers/0`
+  replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time, the hook's name and its input
+  (`ClaudeCode.Settings`). `engineers/0`
   lists the `card-*` sessions of `tmux` with the state line of each.
 
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
