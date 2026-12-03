@@ -53,16 +53,16 @@ defmodule Conductor.GuidesStartTest do
     assert out =~ "Not in dendral/guides master: card-writing-guide.md."
   end
 
-  # Claude Code cuts a hook's output at 10,000 characters. dendral/guides keeps the two printed guides under 8,000
+  # Claude Code cuts a hook's output at 10,000 characters. dendral/guides keeps the two printed guides under 9,000
   # together (its scripts/test-guides.sh); the hook's own lines and the path list must fit in the rest.
-  test "boundary: with the two printed guides at their 8,000-character limit, the output stays under 10,000",
+  test "boundary: with the two printed guides at their 9,000-character limit, the output stays under 10,000",
        %{
          tmp_dir: tmp
        } do
     others =
       ~w(README.md goals.md how-we-work.md changing-code.md testing.md decision-log.md ubiquitous-language.md)
 
-    half = String.duplicate("x", 3_999) <> "\n"
+    half = String.duplicate("x", 4_499) <> "\n"
 
     guides =
       Map.new(others, &{&1, "Other.\n"})
