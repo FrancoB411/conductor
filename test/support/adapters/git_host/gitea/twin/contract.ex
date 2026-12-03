@@ -20,8 +20,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     column_issues: [["id"], ["number"], ["repository", "full_name"]],
     pulls: [["number"], ["body"], ["state"], ["merged"], ["head", "sha"]],
     status: [["state"]],
+    issue: [["id"]],
     labels: [],
     move: [],
+    add: [],
     merge: []
   }
 
@@ -111,6 +113,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:move, _recorded, seed),
     do: post(org_path("/projects/5/issues/#{seed.issue}/move"), %{column_id: 22})
 
+  # The add of a Card in no column.
+  defp send_call(:add, _recorded, seed) do
+    Twin.take_off_board(seed.card)
+    post(org_path("/projects/5/columns/21/issues/#{seed.issue}"), nil)
+  end
+
+  defp send_call(:issue, _recorded, seed), do: get(repo_path(seed.repo, "/issues/1"), %{})
+
   defp send_call(:labels, _recorded, seed),
     do: post(repo_path(seed.repo, "/issues/1/labels"), %{labels: ["Building"]})
 
@@ -137,6 +147,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   # The calls name the test org that seed/0 made, as the Gitea Adapter's calls do (Twin.Route).
   defp get(path, query), do: send_twin(:get, path, params: query)
+  defp post(path, nil), do: send_twin(:post, path, [])
   defp post(path, json), do: send_twin(:post, path, json: json)
 
   defp send_twin(method, path, options) do

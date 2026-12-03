@@ -6,10 +6,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   A Card is `<repo>#<number>`, an issue of a repo of the org in config. A Gitea issue holds no project field, so
   `column/1` finds the Card from the project side: the project, its columns, then the issues of each column. `cards_in/1`
-  lists the issues of one column, and `move/2` moves an issue by its global id (not its number in the repo).
+  lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
+  adds an issue in no column to a column by its global id too.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
-  the label and the move),
+  the label, the move and the add),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
   50 when it is not set).
@@ -67,6 +68,35 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          {:ok, to} <- column_titled(board, title),
          {:ok, from, issue} <- in_board(board, card) do
       if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
+    end
+  end
+
+  @impl true
+  @doc """
+  Adds the Card, which is in no column of the Board project, to the column titled `title`. It reads the Card's column
+  first: it sends no add for a Card in that column already, and refuses a Card in another column with
+  `{:error, {:on_board, column}}` (`move/2` moves that Card). It finds the column by its title, never by its id.
+  """
+  @spec add(String.t(), String.t()) :: :ok | {:error, term()}
+  def add(card, title) do
+    with {:ok, board} <- board(),
+         {:ok, %{"id" => to_id} = to} <- column_titled(board, title) do
+      case locate(board, card) do
+        {:error, :not_in_project} -> send_add(board, card, to)
+        {:ok, %{"id" => ^to_id}, _issue} -> :ok
+        {:ok, from, _issue} -> {:error, {:on_board, from["title"]}}
+        error -> error
+      end
+    end
+  end
+
+  # Gitea adds an issue by its global id, which the issue's own read gives (`id`, not `number`).
+  defp send_add(board, card, to) do
+    {repo, number} = parse(card)
+
+    with {:ok, issue} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}", []) do
+      response = Req.post!(req(:read_token), url: "#{issues_path(board, to)}/#{issue["id"]}")
+      if response.status == 201, do: :ok, else: {:error, why(response)}
     end
   end
 
