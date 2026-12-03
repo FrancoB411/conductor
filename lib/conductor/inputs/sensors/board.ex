@@ -19,16 +19,38 @@ defmodule Conductor.Inputs.Sensors.Board do
   Fact goes to the StateKeeper. The pull request comes first: a Card new to the StateKeeper then has its pull request
   when its column arrives, so no walk of a Card with a pull request stops for want of one, and no Engineer starts for
   it. A Gitea error stops the run; the next tick reads the board again.
+
+  Then it reads the column of each Card that the StateKeeper last saw in Build or Review and that left them, such as a
+  Card that the Owner moved back to Draft, and sends that `Column` Fact too (conductor#98). It reads no other Card in
+  Draft or Done (conductor#49).
   """
   @spec read_all() :: :ok
   def read_all do
-    for column <- @columns,
-        {:ok, cards} = GitHost.cards_in(column),
-        card <- cards do
-      :ok = Sensors.GitHost.read(card)
-      :ok = StateKeeper.update(%Column{card: card, column: column})
-    end
+    seen =
+      for column <- @columns,
+          {:ok, cards} = GitHost.cards_in(column),
+          card <- cards do
+        :ok = Sensors.GitHost.read(card)
+        :ok = StateKeeper.update(%Column{card: card, column: column})
+        card
+      end
 
-    :ok
+    Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
+  end
+
+  # The column of a Card that left Build and Review. A Card in no column of the Board gets no Fact.
+  # shortcut: each tick reads the whole Board again for a Card that the Owner took off the Board, a `Column` Fact of
+  # no column when a Card needs it (new Card).
+  defp read_left(card) do
+    case GitHost.column(card) do
+      {:ok, column} when is_binary(column) ->
+        :ok = StateKeeper.update(%Column{card: card, column: column})
+
+      {:ok, nil} ->
+        :ok
+
+      {:error, :not_in_project} ->
+        :ok
+    end
   end
 end

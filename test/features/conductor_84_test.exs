@@ -112,7 +112,7 @@ defmodule Conductor.Features.Conductor84Test do
 
     Twin.move(stopped, "Draft")
     Twin.ci(stopped, "success")
-    # Two ticks of the Poller: the Board Sensor reads the Cards of Build and Review only.
+    # Two ticks of the Poller: the Board Sensor reads Build, Review and the Cards that left them.
     poll()
     poll()
 
@@ -188,7 +188,7 @@ defmodule Conductor.Features.Conductor84Test do
     Oban.drain_queue(queue: :default)
   end
 
-  # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review.
+  # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review, and those that left.
   defp poll do
     :ok = Sensors.Board.read_all()
     Oban.drain_queue(queue: :default)

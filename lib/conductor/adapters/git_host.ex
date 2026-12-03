@@ -69,6 +69,10 @@ defmodule Conductor.Adapters.GitHost do
   @spec add_comment(card(), String.t()) :: :ok | {:error, term()}
   def add_comment(card, body), do: host().add_comment(card, body)
 
+  @doc "The Board column of the Card."
+  @spec column(card()) :: {:ok, String.t()} | {:error, term()}
+  def column(card), do: host().column(card)
+
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)

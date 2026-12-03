@@ -35,6 +35,13 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec update(Facts.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
+  @doc """
+  The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
+  columns (conductor#98).
+  """
+  @spec cards_in([String.t()]) :: [String.t()]
+  def cards_in(columns), do: GenServer.call(__MODULE__, {:cards_in, columns})
+
   @impl true
   def init(nil) do
     cards =
@@ -48,6 +55,11 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @impl true
+  def handle_call({:cards_in, columns}, _from, cards),
+    do:
+      {:reply, for({card, %{facts: %{column: column}}} <- cards, column in columns, do: card),
+       cards}
+
   def handle_call({:update, fact}, _from, cards) do
     %{facts: saved, walk: before, results: results} =
       Map.get(cards, fact.card, %{facts: %{}, walk: nil, results: %{}})
