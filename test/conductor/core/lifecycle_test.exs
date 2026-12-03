@@ -22,8 +22,9 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil}
     assert walk(%{column: "Draft"}).stage == :draft
 
-    assert walk(%{column: "Build"}) ==
-             %{stage: :build, fix: :start_engineer, fingerprint: "c#1:start_engineer"}
+    # With no pull request, the walk stops at PullRequestOpen, which has no fix: the CommandPicker starts the Engineer
+    # of every Card in Build (conductor#103).
+    assert walk(%{column: "Build"}) == %{stage: :build, fix: nil, fingerprint: nil}
 
     assert walk(%{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage == :build
 

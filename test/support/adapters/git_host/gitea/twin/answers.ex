@@ -274,10 +274,24 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {{200, page(Enum.map(pulls, &pull_json(state, repo, &1)), params)}, state}
   end
 
-  defp repo_answer(state, :status, _repo, r, %{"sha" => sha}) do
+  # The CI result as the one status of a Gitea Actions job, which links to its run, as Gitea writes it (conductor#103).
+  defp repo_answer(state, :status, repo, r, %{"org" => org, "sha" => sha}) do
     ci = Map.get(r.statuses, sha, "")
-    count = if ci == "", do: 0, else: 1
-    {{200, %{"state" => ci, "sha" => sha, "total_count" => count}}, state}
+
+    statuses =
+      if ci == "",
+        do: [],
+        else: [
+          %{
+            "context" => "PR QA / test (pull_request)",
+            "status" => ci,
+            "target_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1"
+          }
+        ]
+
+    {{200,
+      %{"state" => ci, "sha" => sha, "total_count" => length(statuses), "statuses" => statuses}},
+     state}
   end
 
   # Gitea's merge form requires its merge style in `Do`.

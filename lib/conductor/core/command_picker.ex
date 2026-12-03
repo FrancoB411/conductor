@@ -4,10 +4,15 @@ defmodule Conductor.Core.CommandPicker do
   the Commands are its only output; the EventBus hands them to ObanUniqueJob, which drops a repeat.
 
   One Event gives up to three Commands:
-  - the fix Command that the Event names, when it has a fingerprint (`:start_engineer`; `:tell_engineer` only when CI
-    failed on fewer than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one
-    Event; and `:merge_pull_request` only when the caller passes `merge?: true`). MergePullRequest names the newest
-    commit of the pull request (`:head`), so the GitHost merges the commit that CI checked;
+  - `:start_engineer`, when the Card is in Build (conductor#103). Every Card in Build gets an Engineer, wherever its
+    walk stops: also a Card whose pull request is open already, whose walk stops at CIEnded or CIGreen. Its
+    fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a Card once, and StartEngineer
+    starts nothing when an Engineer runs already (guides/architecture/card-lifecycle.md, "Which Card gets an Engineer");
+  - the fix Command that the Event names, when it has a fingerprint (`:tell_engineer` only when CI failed on fewer
+    than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
+    `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
+    MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
+    checked;
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
@@ -50,10 +55,15 @@ defmodule Conductor.Core.CommandPicker do
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
 
-  @doc "The Commands for `event`: its fix Command when it has a fingerprint, and the move to the column of its Stage."
+  @doc """
+  The Commands for `event`: the start of the Engineer in Build, its fix Command when it has a fingerprint, the Fresh
+  Start, and the move to the column of its Stage.
+  """
   @spec pick(CardChanged.t(), keyword()) :: [command()]
   def pick(%CardChanged{} = event, opts \\ []),
-    do: fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+    do:
+      start(event) ++
+        fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
 
   @doc """
   The Command for `event`, a change of an input the Owner approved (conductor#84): `:report_change`, which writes the
@@ -66,12 +76,21 @@ defmodule Conductor.Core.CommandPicker do
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
     ]
 
-  defp fix(%CardChanged{card: card, fix: :start_engineer, fingerprint: fingerprint}, _merge?)
-       when is_binary(fingerprint),
-       do: [%{command: @start_engineer, card: card, fingerprint: fingerprint}]
+  defp start(%CardChanged{card: card, stage: :build}),
+    do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]
 
+  defp start(%CardChanged{}), do: []
+
+  # Only ReviewToDone's PullRequestMerged names the merge, so only a Card in Review gets it: a Card in Build gets the
+  # start of its Engineer instead, and an Event never gives more than three Commands (conductor#103).
   defp fix(
-         %CardChanged{card: card, fix: :merge_pull_request, fingerprint: fingerprint, head: head},
+         %CardChanged{
+           card: card,
+           stage: :review,
+           fix: :merge_pull_request,
+           fingerprint: fingerprint,
+           head: head
+         },
          true
        )
        when is_binary(fingerprint),
