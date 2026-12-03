@@ -26,20 +26,29 @@ defmodule Conductor.Inputs.Sensors.Engineers do
     StateKeeper.update(%Engineers{engineers: engineers})
   end
 
-  defp engineer(card, session, line) do
-    fields =
-      with line when is_binary(line) <- line,
-           {:ok, %{"at" => at, "input" => %{"hook_event_name" => hook} = input}} <-
-             Jason.decode(line),
-           true <- hook in @hooks,
-           {:ok, at} <- DateTime.from_unix(at) do
-        [hook: hook, at: at, text: text(hook, input), from: from(hook, input)]
-      else
-        _unreadable -> []
-      end
+  defp engineer(card, session, line),
+    do: struct!(Engineer, [card: card, session: session] ++ fields(decode(line)))
 
-    struct!(Engineer, [card: card, session: session] ++ fields)
+  defp decode(line) when is_binary(line) do
+    case Jason.decode(line) do
+      {:ok, decoded} -> decoded
+      {:error, _reason} -> nil
+    end
   end
+
+  defp decode(nil), do: nil
+
+  # The fields of a line that the Sensor can read; none for any other.
+  defp fields(%{"at" => at, "input" => %{"hook_event_name" => hook} = input})
+       when at in 0..253_402_300_799//1 and hook in @hooks,
+       do: [
+         hook: hook,
+         at: DateTime.from_unix!(at),
+         text: text(hook, input),
+         from: from(hook, input)
+       ]
+
+  defp fields(_unreadable), do: []
 
   defp text("Stop", input), do: string(input["last_assistant_message"])
   defp text("Notification", input), do: string(input["message"])
