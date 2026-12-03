@@ -30,10 +30,49 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     assert StateKeeperReads.facts(card).column == "Done"
   end
 
+  test "One: a Card that the Owner merged and moved from Review to Done in one tick reaches Done",
+       %{card: card} do
+    # An Irreversible Card waits in Review on the Owner's merge.
+    Twin.label(card, "Irreversible")
+    Twin.open_pull_request(card, "c0ffee1", ["lib/conductor.ex"])
+    Twin.ci(card, "success")
+    reconcile()
+    reconcile()
+    assert Twin.column(card) == "Review"
+    assert StateKeeperReads.stage(card) == :review
+
+    Twin.owner_merges(card)
+    Twin.move(card, "Done")
+    reconcile()
+
+    assert %{column: "Done", pull_request: %{merged: true}} = StateKeeperReads.facts(card)
+    assert StateKeeperReads.stage(card) == :done
+  end
+
+  test "Boundaries: a Card that the Owner moved back to Draft as its CI went green is not merged",
+       %{card: card} do
+    Twin.open_pull_request(card, "c0ffee1", ["lib/conductor.ex"])
+    reconcile()
+
+    Twin.ci(card, "success")
+    Twin.move(card, "Draft")
+    reconcile()
+
+    assert %{merged: false} = Twin.pull_request(card)
+    assert StateKeeperReads.facts(card).column == "Draft"
+    assert StateKeeperReads.stage(card) == :draft
+  end
+
   test "Exceptions: a Card that the Owner took off the Board gets no Fact, and the reconcile goes on",
        %{card: card} do
     Twin.take_off_board(card)
     assert :ok = Board.read_all()
     assert StateKeeperReads.facts(card).column == "Build"
+  end
+
+  # One run of the board reconcile, then ObanUniqueJob runs each Command picked (Oban runs no queue in the tests).
+  defp reconcile do
+    :ok = Board.read_all()
+    Oban.drain_queue(queue: :default)
   end
 end
