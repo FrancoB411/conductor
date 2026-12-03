@@ -24,8 +24,6 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 - **The label scope names:** the label scope names (such as `type/`) before a second Check reads a label. The `Reversible`
   CheckStep of conductor#84 reads the label `Irreversible` in any case (conductor has `Irreversible`, the org has
   `irreversible`), and Conductor merges a green, reversible Card (ADR 0024). No Card yet.
-- **The tool policy:** each command of the TechLead or an Engineer passes the Authorizer policy before it runs; a refusal names its tool,
-  and the Owner lifts one with a grant (ADR 0020) ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72), open). It needs the API of conductor#97.
 - **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
 - **Card 8.1, the design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).

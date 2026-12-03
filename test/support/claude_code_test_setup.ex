@@ -40,14 +40,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     File.mkdir_p!(screens)
     {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(origin, "conductor.git")])
 
-    Application.put_env(:conductor, :engineer, ClaudeCode)
-
-    Application.put_env(:conductor, ClaudeCode,
-      folder: folder,
-      repo_base: origin,
-      claude_settings: settings,
-      keys_pause: 0
-    )
+    use_claude_code(folder: folder, repo_base: origin, claude_settings: settings, keys_pause: 0)
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> System.get_env("PATH"))
     values = [tmux_log, sessions, screens, settings]
@@ -79,5 +72,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
       System.put_env("PATH", path)
       Enum.each(@envs, &System.delete_env/1)
     end)
+  end
+
+  # ClaudeCode as the Engineer of the app, with `settings` over its config.
+  defp use_claude_code(settings) do
+    Application.put_env(:conductor, :engineer, ClaudeCode)
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    Application.put_env(:conductor, ClaudeCode, Keyword.merge(config, settings))
   end
 end

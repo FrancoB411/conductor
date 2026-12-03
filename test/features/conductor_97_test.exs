@@ -11,12 +11,11 @@ defmodule Conductor.Features.Conductor97Test do
   import Ecto.Query, only: [from: 2]
   import Phoenix.ConnTest
   import Plug.Conn
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
-  alias Conductor.Core.Facts.Column
   alias Conductor.Inputs.API.Queries
-  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
@@ -363,25 +362,8 @@ defmodule Conductor.Features.Conductor97Test do
 
   defp jobs_of(card), do: Enum.filter(jobs(), &(&1["card"] == card))
 
-  # A new Card whose Column Fact the StateKeeper holds: `column`.
-  defp card_in(column) do
-    card = "conductor##{System.unique_integer([:positive])}"
-    :ok = StateKeeper.update(%Column{card: card, column: column})
-    card
-  end
-
   # The Linux user of a Card's own Engineer: `card-<repo>-<n>`.
   defp card_user(card), do: "card-" <> String.replace(card, "#", "-")
-
-  # The request of the caller with Linux user `user` and the bearer `token` (none for nil), to this machine's API.
-  defp as(conn, user, token) do
-    conn =
-      %{conn | host: "localhost"}
-      |> put_req_header("accept", "application/json")
-      |> LinuxUserHeader.put(user)
-
-    if token, do: put_req_header(conn, "authorization", "Bearer " <> token), else: conn
-  end
 
   # Posts the Command `name` with a JSON body, as a Role sends it.
   defp command(conn, name, params) do

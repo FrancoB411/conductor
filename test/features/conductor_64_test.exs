@@ -93,6 +93,8 @@ defmodule Conductor.Features.Conductor64Test do
   end
 
   defgiven ~r/^each Command that the CommandPicker can pick\z/, _vars, %{card: card} = state do
+    # The API hands the one Command that the CommandPicker never picks: write_settings, when a grant starts or
+    # ends (conductor#72). Its field card holds an Account.
     commands =
       CommandPicker.pick(%CardChanged{
         card: card,
@@ -130,7 +132,15 @@ defmodule Conductor.Features.Conductor64Test do
           card: card,
           key: "story:abc",
           text: "The Story changed."
-        })
+        }) ++
+        [
+          %{
+            command: :write_settings,
+            card: card,
+            fingerprint: "#{card}:grant-1-start",
+            lifted: []
+          }
+        ]
 
     {:ok, Map.put(state, :commands, commands)}
   end
@@ -152,7 +162,7 @@ defmodule Conductor.Features.Conductor64Test do
   defthen ~r/^ObanUniqueJob runs the Command module of that name, and both modules read the names from one list\z/,
           _vars,
           state do
-    # Both modules read the names from one list: the CommandPicker picks each name of it, and no other.
+    # Both modules read the names from one list: the CommandPicker and the API pick each name of it, and no other.
     assert state.commands |> Enum.map(& &1.command) |> Enum.sort() ==
              Enum.sort(CommandNames.all())
 
@@ -162,8 +172,8 @@ defmodule Conductor.Features.Conductor64Test do
       name = String.to_existing_atom(job.args["command"])
       module = Module.concat(Conductor.Commands, Macro.camelize(Atom.to_string(name)))
 
-      expect(module, :run, fn %Scope{}, %{card: card} ->
-        send(self(), {:ran, name, card})
+      expect(module, :run, fn %Scope{}, params ->
+        send(self(), {:ran, name, params[:card] || params[:account]})
         :ok
       end)
 

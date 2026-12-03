@@ -24,15 +24,21 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   """
   @spec accept_dialogs(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
   def accept_dialogs(path, dir) do
-    with {:ok, settings, mode} <- read_settings(path),
+    with {:ok, settings, mode} <- read(path),
          {:ok, accepted} <- accepted(settings, dir, path) do
-      if accepted == settings, do: :ok, else: write_settings(path, accepted, mode)
+      if accepted == settings, do: :ok, else: write(path, accepted, mode)
     end
   end
 
+  @doc """
+  The JSON settings file at `path` and its mode; an empty object of mode 600 when the file does not exist. The
+  session settings of the tool policy read their file with it too (`ClaudeCode.SessionSettings`).
+  """
+  @spec read(Path.t()) ::
+          {:ok, term(), non_neg_integer()} | {:error, {:claude_settings, Path.t(), term()}}
   # The path comes from the app's config, never from a Card or a user, so Sobelow's traversal finding does not apply.
   # sobelow_skip ["Traversal.FileModule"]
-  defp read_settings(path) do
+  def read(path) do
     with {:ok, text} <- File.read(path),
          {:ok, settings} <- Jason.decode(text),
          {:ok, %File.Stat{mode: mode}} <- File.stat(path) do
@@ -63,8 +69,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   defp accepted(_settings, _dir, path), do: settings_error(path, :not_a_settings_object)
 
+  @doc """
+  Writes `settings` as JSON to `path` with `mode`, through a temporary file and a rename, so a crash never leaves half
+  a file.
+  """
+  @spec write(Path.t(), map(), non_neg_integer()) ::
+          :ok | {:error, {:claude_settings, Path.t(), term()}}
   # sobelow_skip ["Traversal.FileModule"]
-  defp write_settings(path, settings, mode) do
+  def write(path, settings, mode) do
     temporary = path <> ".conductor"
 
     with :ok <- File.write(temporary, Jason.encode_to_iodata!(settings, pretty: true)),

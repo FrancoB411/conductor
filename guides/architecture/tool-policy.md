@@ -10,8 +10,8 @@ The design moves three goals forward:
   of [Security and Policy](security-and-policy.md#2-authentication-and-authorization).
 - **Reliability.** The coding tool's own settings keep each deny rule, so a broken hook still refuses the command.
 
-Nothing here is built yet. The Engineer Adapter Card builds it after the walking skeleton
-([ADR 0020](../../docs/decisions/0020-tool-policy.md)).
+conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-policy.md),
+[ADR 0030](../../docs/decisions/0030-tool-policy-build.md)). Section 5 waits for the EngineerState Sensor.
 
 ---
 
@@ -28,15 +28,31 @@ Nothing here is built yet. The Engineer Adapter Card builds it after the walking
   list exists: no shell list in the harness, and no list in a skill.
 - **The policy still denies by default.** The Authorizer refuses the command action for every other Role and for a
   session that it cannot prove. A Command or a Query that the policy does not name stays refused, as before.
+- **The deny rules today.** The TechLead and each Engineer may not do these five things:
+  - push to master (`use`: `scripts/push-note.sh` for a note, the Card's pull request for code);
+  - edit `AGENTS.md` (`use`: a guide, a module's docs or the decision log, because `AGENTS.md` holds links only);
+  - remove the label Irreversible (`use`: ask the Owner);
+  - send a request to `/api/hooks/` or to the `grant` Command;
+  - type into the TechLead's pane.
+
+  The last two rules protect the Owner's grant: no session can write a line in the Owner's name. A refusal never
+  stops the Card: the session reads the `use` line and goes on.
 
 ## 2. The Adapter
 
 - **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the Engineer
   Adapter (ClaudeCode today) reads the policy and writes the settings of each session, TechLead or Engineer, before
-  the session starts. The settings hold the allow rules, the deny rules, and one hook that runs before each tool call.
+  the session starts. The settings hold the deny rules and one hook that runs before each tool call.
+- **The settings file is the session's local settings.** ClaudeCode writes `.claude/settings.local.json` in the folder
+  of the session. Claude Code reads this file again while the session runs, so a grant takes effect at once. Claude
+  Code reads a file of `--settings` only at its start, so ClaudeCode does not use one. The folder of an Engineer is
+  its clone, and git ignores the file there. The folder of the TechLead is `<Engineer folder>/tech-lead`, because the
+  Owner's own session runs in the TechLead's old folder, and must not get the TechLead's rules.
 - **The deny rules stay in the settings.** The hook asks Conductor first and prints the `use` line. When the hook
   breaks, or Conductor does not answer, the deny rule of the settings still refuses the command. That refusal shows
-  no `use` line.
+  no `use` line. A rule whose command the patterns of Claude Code cannot name has no deny rule in the settings, so
+  only the hook refuses it. The rule for the label Irreversible is such a rule: the Gitea tool names a label by its
+  number.
 - **The Adapter owns the hook file.** The hook script lives in `priv/adapters/claude_code/`, as every file of an
   Adapter does ([Modules](modules.md#7-conductoradapters-libconductoradapters)).
 - **Another coding tool gets another module.** A new AI Coding Tool needs a new module of the Engineer Adapter, which
@@ -46,7 +62,9 @@ Nothing here is built yet. The Engineer Adapter Card builds it after the walking
 
 - **The hook sends each command to the API.** Before each command, the hook sends the command to Conductor's API with
   the session's token: the Engineer token or the TechLead token
-  ([Security and Policy](security-and-policy.md#3-engineer-isolation-and-tokens)).
+  ([Security and Policy](security-and-policy.md#3-engineer-isolation-and-tokens)). The route is
+  `POST /api/hooks/pre_tool_use`. The hook tries the port of Blue, then the port of Green, because either copy can
+  run.
 - **The Authenticator and the Authorizer answer.** The Authenticator checks the token and builds the Scope. The
   Authorizer answers allow, or deny with the `use` line of the rule.
 - **The hook prints the `use` line.** On a deny, the hook prints the `use` line as the reason of the refusal. The coding
@@ -57,18 +75,27 @@ Nothing here is built yet. The Engineer Adapter Card builds it after the walking
 ## 4. The Owner's Override
 
 - **The Owner grants an override in plain text.** Some refusals are right in general and wrong once. The Owner then
-  writes one line, for example "the tech lead may push the vault to master once", and sends it with the `grant`
-  Command from the Owner's own terminal. The Command holds the parts of the grant as fields, and keeps the Owner's
-  line as written. The Owner edits no settings file.
+  writes one line, for example "the tech lead may push the vault to master once", in the TechLead's chat. The
+  TechLead's UserPromptSubmit hook sends the line to `POST /api/hooks/user_prompt_submit`, and the grant is the
+  Owner's. The Owner can also send the line from the Owner's own terminal with the `grant` Command. The Authorizer
+  reads the parts of the grant into fields, and Conductor keeps the Owner's line as written. The Owner edits no
+  settings file.
+- **The line has a fixed form.** No AI reads the line. Conductor reads three forms:
+  - `<who> may <what> once` (or `twice`, or `<n> times`), where `<who>` is "the tech lead" or "the engineer of
+    `<repo>#<n>`", and the words of `<what>` name one deny rule;
+  - `remove Irreversible from <repo>#<n>`, which lets the TechLead remove the label once;
+  - `withdraw the grants of <who>`.
+
+  Any other line of the chat grants nothing.
 - **Only the Owner Role grants.** The Authorizer refuses the `grant` Command for every other Role. The TechLead or an
   Engineer can ask the Owner for a grant.
 - **One grant covers one Account and one rule.** A grant names the Account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
 - **A grant ends at the first of four events.** The count of uses runs out. Its Card reaches Done. Its time limit
   (`write_grant_max_min`) passes. The Owner withdraws it.
-- **The StateKeeper records each grant as a Fact.** The StateKeeper keeps a grant for a Card as a Fact of that Card,
-  as every grant of [Security and Policy](security-and-policy.md#5-owner-steps-and-grants). It keeps a grant for a
-  count, with no Card, as a Fact of the Account. It records each use of a grant as a Fact too.
+- **The StateKeeper records each grant as a Fact of the Account.** It keeps each grant and each use of a grant in the
+  store of the Facts of an Account, with the time and the reason of its end. A grant for a Card ends when the Card
+  reaches Done. A grant whose time limit passes ends at the next command of its Account.
 - **The Authorizer reads the grant.** A deny rule with a live grant for the Account answers allow, and the Authorizer
   records the use.
 - **The Adapter closes the one gap.** The deny rule of the settings would refuse a granted command. So the Adapter
@@ -76,6 +103,8 @@ Nothing here is built yet. The Engineer Adapter Card builds it after the walking
   harness grant of `pull_request_approve_locked_files_on_grant` (harness#578) works the same way.
 
 ## 5. The Events
+
+Nothing in this section is built yet. The EngineerState Sensor (Card 8) builds it.
 
 - **The hook call is also a session event.** The same API call tells Conductor that the session started a tool call.
   The API hands it to the EngineerState Sensor, which records it as a Fact

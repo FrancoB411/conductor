@@ -1,0 +1,108 @@
+defmodule Conductor.Authorizer.GrantLine do
+  @moduledoc """
+  Reads the Owner's line of plain words into the fields of a grant or a withdraw (guides/architecture/tool-policy.md,
+  section 4). The words follow fixed forms, so no AI reads them (docs/decisions/0020-tool-policy.md, Alternatives):
+
+  - `<who> may <what>[ once | twice | <n> times]`, for example "the tech lead may push the vault to master once". The
+    words of `<what>` name one deny rule (`Conductor.Authorizer.ToolPolicy`, the `grant` words of each rule), and a
+    Card when they hold `<repo>#<n>`. The count is 1 when the line names none.
+  - `remove Irreversible from <repo>#<n>`: the TechLead may remove the label Irreversible from that Card once.
+  - `withdraw the grants of <who>`: every live grant of that Account ends.
+
+  `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
+  """
+
+  alias Conductor.Authorizer.ToolPolicy
+  alias Conductor.Scope
+
+  @typedoc "The fields of one grant: the Account, the name of the deny rule it lifts, its Card or nil, its count of uses."
+  @type grant :: %{
+          account: String.t(),
+          rule: String.t(),
+          card: String.t() | nil,
+          count: pos_integer()
+        }
+
+  @type result :: {:grant, grant()} | {:withdraw, String.t()} | {:error, String.t()}
+
+  @card ~r/\b([\w.-]+#\d+)\b/
+  @counts %{"once" => 1, "twice" => 2}
+
+  @doc "The grant or the withdraw that `line` names, or why it names neither."
+  @spec read(String.t()) :: result()
+  def read(line) do
+    words = line |> String.trim() |> String.trim_trailing(".")
+
+    cond do
+      parts = Regex.run(~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)\z/i, words) ->
+        [_words, card] = parts
+
+        {:grant,
+         %{account: Scope.tech_lead_account(), rule: "remove_irreversible", card: card, count: 1}}
+
+      parts = Regex.run(~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i, words) ->
+        [_words, who] = parts
+        with {:ok, account} <- account(who), do: {:withdraw, account}
+
+      parts = Regex.run(~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i, words) ->
+        grant(parts)
+
+      true ->
+        {:error,
+         ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>" ) <>
+           ~s(or "withdraw the grants of <who>")}
+    end
+  end
+
+  defp grant([_words, who, what | count]) do
+    with {:ok, account} <- account(who),
+         {:ok, rule} <- rule(what),
+         {:ok, count} <- count(count) do
+      {:grant, %{account: account, rule: rule, card: card(what), count: count}}
+    end
+  end
+
+  defp account(who) do
+    who = who |> String.trim() |> String.downcase()
+
+    cond do
+      who in ["the tech lead", "the techlead", "tech lead"] ->
+        {:ok, Scope.tech_lead_account()}
+
+      parts = Regex.run(~r/\A(?:the\s+)?engineer\s+of\s+([\w.-]+#\d+)\z/, who) ->
+        {:ok, Scope.for_engineer(List.last(parts)).account}
+
+      true ->
+        {:error,
+         "\"#{who}\" names no Account: write \"the tech lead\" or \"the engineer of <repo>#<n>\""}
+    end
+  end
+
+  defp rule(what) do
+    case ToolPolicy.granted_by(what) do
+      nil -> {:error, "\"#{what}\" names no deny rule that a grant lifts"}
+      rule -> {:ok, Atom.to_string(rule.id)}
+    end
+  end
+
+  defp count([]), do: {:ok, 1}
+
+  defp count([word]) do
+    word = String.downcase(word)
+
+    case Map.fetch(@counts, word) do
+      {:ok, count} -> {:ok, count}
+      :error -> times(Integer.parse(word))
+    end
+  end
+
+  defp times({count, _times}) when count > 0, do: {:ok, count}
+  defp times(_other), do: {:error, "a grant needs a count of 1 or more"}
+
+  defp card(what) do
+    case Regex.run(@card, what) do
+      [_card, card] -> card
+      nil -> nil
+    end
+  end
+end

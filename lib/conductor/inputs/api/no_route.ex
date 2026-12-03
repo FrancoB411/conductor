@@ -7,7 +7,7 @@ defmodule Conductor.Inputs.API.NoRoute do
 
   alias Conductor.Inputs.API.Reply
 
-  @routes "GET /api/queries/<name>, POST /api/commands/<name>, POST /api/webhooks/gitea"
+  @routes "GET /api/queries/<name>, POST /api/commands/<name>, POST /api/hooks/<name>, POST /api/webhooks/gitea"
 
   @doc false
   @spec init(term()) :: term()
@@ -30,6 +30,7 @@ defmodule Conductor.Inputs.API.NoRoute do
 
   defp allowed(["queries", _name]), do: "GET"
   defp allowed(["commands", _name]), do: "POST"
+  defp allowed(["hooks", _name]), do: "POST"
   defp allowed(["webhooks", "gitea"]), do: "POST"
   defp allowed(_path), do: nil
 

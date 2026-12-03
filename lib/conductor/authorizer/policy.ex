@@ -5,6 +5,10 @@ defmodule Conductor.Authorizer.Policy do
 
   The Owner may do every action. The system Scope, with which the CommandPicker's Commands run, may do the actions
   of those Commands. A rule `own_card: true` allows an Engineer only on the Card of its own Scope.
+
+  The action `:run_command` is the tool policy (guides/architecture/tool-policy.md): it allows the TechLead and an
+  Engineer each command that no deny rule refuses. Each `deny refused_by: <rule>` names one deny rule of
+  `Conductor.Authorizer.ToolPolicy`, which holds what the rule matches and its `use` line.
   """
 
   use LetMe.Policy, check_module: Conductor.Authorizer.Policy.Checks
@@ -61,6 +65,36 @@ defmodule Conductor.Authorizer.Policy do
 
     # The comment that names a change of an input the Owner approved with the move into Build.
     action :report_change do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # Each tool call of the TechLead's or an Engineer's session: the tool policy (conductor#72). The object is the call
+    # and the rules that a live grant lifts for it.
+    action :run_command do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
+      deny refused_by: :push_master
+      deny refused_by: :edit_agents_md
+      deny refused_by: :remove_irreversible
+      deny refused_by: :forge_owner_line
+      deny refused_by: :type_into_tech_lead
+    end
+
+    # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).
+    action :grant do
+      allow role: :owner
+    end
+
+    # The line of the Owner's chat with the TechLead, which the TechLead's UserPromptSubmit hook sends (conductor#72).
+    action :relay_owner_line do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The settings of a session's AI coding tool, rewritten when a grant starts or ends (conductor#72).
+    action :write_settings do
       allow role: :owner
       allow role: :system
     end

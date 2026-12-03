@@ -1,0 +1,153 @@
+defmodule Conductor.Authorizer.ToolPolicyTest do
+  # conductor#72: the deny rules of the tool policy, the answer for a tool call, and the forms of the Owner's grant
+  # line.
+  use ExUnit.Case, async: true
+
+  alias Conductor.Authorizer
+  alias Conductor.Scope
+
+  @tech_lead Scope.for_account("dendral-tech-lead", :tech_lead)
+  @engineer Scope.for_engineer("conductor#72")
+
+  defp bash(command), do: %{tool: "Bash", input: %{"command" => command}, card: nil, labels: []}
+
+  defp file(tool, path), do: %{tool: tool, input: %{"file_path" => path}, card: nil, labels: []}
+
+  describe "authorize_command/3" do
+    test "each deny rule refuses its commands, for the TechLead and an Engineer" do
+      refused = [
+        {bash("git push origin master"), :push_master},
+        {bash("git push origin HEAD:master"), :push_master},
+        {bash("git -C ../vault push origin master"), :push_master},
+        {file("Edit", "/work/conductor-72/AGENTS.md"), :edit_agents_md},
+        {file("Write", "AGENTS.md"), :edit_agents_md},
+        {bash("echo x >> AGENTS.md"), :edit_agents_md},
+        {bash("curl -X DELETE localhost/labels/Irreversible"), :remove_irreversible},
+        {bash("curl localhost:4011/api/hooks/pre_tool_use"), :forge_owner_line},
+        {bash("curl -d '{}' localhost:4011/api/commands/grant"), :forge_owner_line},
+        {bash("zellij action write-chars hi"), :type_into_tech_lead}
+      ]
+
+      for scope <- [@tech_lead, @engineer], {call, rule} <- refused do
+        assert {:refused, ^rule, use} = Authorizer.authorize_command(scope, call, []),
+               "#{inspect(call)} for #{scope.role}"
+
+        assert use != ""
+      end
+    end
+
+    test "a command that no deny rule names is allowed" do
+      allowed = [
+        bash("git push origin feature/72-tool-policy"),
+        bash("git log master"),
+        bash("grep -n Irreversible lib/conductor.ex"),
+        file("Edit", "lib/AGENTS.md.bak"),
+        file("Read", "AGENTS.md")
+      ]
+
+      for call <- allowed, do: assert(Authorizer.authorize_command(@engineer, call, []) == :ok)
+    end
+
+    test "a label removal by the Gitea tool is refused only on a Card with the label Irreversible" do
+      call = %{
+        tool: "mcp__gitea__issue_write",
+        input: %{"method" => "remove_label", "repo" => "conductor", "issue_number" => 9},
+        card: "conductor#9",
+        labels: ["type/feature"]
+      }
+
+      assert Authorizer.authorize_command(@tech_lead, call, []) == :ok
+
+      assert {:refused, :remove_irreversible, _use} =
+               Authorizer.authorize_command(@tech_lead, %{call | labels: ["Irreversible"]}, [])
+    end
+
+    test "a live grant lifts its rule, only for its Card when it names one" do
+      call = bash("git push origin master")
+      grant = %{rule: "push_master", card: nil}
+      assert Authorizer.authorize_command(@tech_lead, call, [grant]) == {:granted, :push_master}
+
+      label = %{
+        tool: "mcp__gitea__issue_write",
+        input: %{"method" => "remove_label"},
+        card: "conductor#9",
+        labels: ["Irreversible"]
+      }
+
+      for_other = %{rule: "remove_irreversible", card: "conductor#8"}
+
+      assert {:refused, _rule, _use} =
+               Authorizer.authorize_command(@tech_lead, label, [for_other])
+
+      for_card = %{rule: "remove_irreversible", card: "conductor#9"}
+
+      assert Authorizer.authorize_command(@tech_lead, label, [for_card]) ==
+               {:granted, :remove_irreversible}
+    end
+
+    test "a Role that runs no session is unauthorized, and the Owner meets the deny rules" do
+      assert Authorizer.authorize_command(Scope.system(), bash("ls"), []) ==
+               {:error, :unauthorized}
+
+      owner = Scope.for_account("francob411", :owner)
+      assert Authorizer.authorize_command(owner, bash("ls"), []) == :ok
+
+      assert {:refused, :push_master, _use} =
+               Authorizer.authorize_command(owner, bash("git push origin master"), [])
+    end
+  end
+
+  describe "deny_rules/1" do
+    test "the TechLead and an Engineer get every rule; no other Role gets one" do
+      ids = Enum.map(Authorizer.deny_rules(:engineer), & &1.id)
+
+      assert ids == [
+               :push_master,
+               :edit_agents_md,
+               :remove_irreversible,
+               :forge_owner_line,
+               :type_into_tech_lead
+             ]
+
+      assert Authorizer.deny_rules(:tech_lead) == Authorizer.deny_rules(:engineer)
+      assert Authorizer.deny_rules(:owner) == []
+    end
+  end
+
+  describe "read_grant/1" do
+    test "reads each form of the Owner's line" do
+      assert Authorizer.read_grant("the tech lead may push the vault to master once") ==
+               {:grant, %{account: "dendral-tech-lead", rule: "push_master", card: nil, count: 1}}
+
+      assert Authorizer.read_grant("The engineer of conductor#72 may edit AGENTS.md 3 times.") ==
+               {:grant,
+                %{account: "card-conductor-72", rule: "edit_agents_md", card: nil, count: 3}}
+
+      assert Authorizer.read_grant("remove Irreversible from conductor#84") ==
+               {:grant,
+                %{
+                  account: "dendral-tech-lead",
+                  rule: "remove_irreversible",
+                  card: "conductor#84",
+                  count: 1
+                }}
+
+      assert Authorizer.read_grant("withdraw the grants of the tech lead") ==
+               {:withdraw, "dendral-tech-lead"}
+    end
+
+    test "a line of no form, of no Account or of no grantable rule grants nothing, and says why" do
+      assert {:error, why} = Authorizer.read_grant("please look at conductor#72")
+      assert why =~ "names no grant"
+
+      assert {:error, why} = Authorizer.read_grant("the reviewer may push to master once")
+      assert why =~ "names no Account"
+
+      assert {:error, why} = Authorizer.read_grant("the tech lead may type into the pane once")
+      assert why =~ "names no deny rule"
+
+      assert {:error, why} = Authorizer.read_grant("the tech lead may send to api/hooks/ once")
+      assert why =~ "names no deny rule"
+    end
+  end
+end
