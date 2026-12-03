@@ -97,6 +97,8 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
 
   defp v4(ip), do: ip
 
+  # The path is the fixed /etc/passwd of this module, never a word of a request.
+  # sobelow_skip ["Traversal.FileModule"]
   defp name(uid) do
     @passwd
     |> File.read!()
