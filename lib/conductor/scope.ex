@@ -32,7 +32,7 @@ defmodule Conductor.Scope do
 
   @doc """
   The Scope of `account` with `role`: the Owner or the TechLead. The Authenticator builds it after it proves the
-  Account (docs/decisions/0024-api-and-authenticator.md).
+  Account (docs/decisions/0029-api-and-authenticator.md).
   """
   @spec for_account(String.t(), :owner | :tech_lead) :: t()
   def for_account(account, role) when role in [:owner, :tech_lead],

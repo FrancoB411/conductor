@@ -1,7 +1,7 @@
 defmodule Conductor.Tokens do
   @moduledoc """
   Signs and checks the Engineer token and the TechLead token (guides/architecture/security-and-policy.md, section 3;
-  docs/decisions/0024-api-and-authenticator.md).
+  docs/decisions/0029-api-and-authenticator.md).
 
   Conductor signs each token with `Phoenix.Token`, from its root secret (`secret_key_base` of the Endpoint). The two
   kinds have their own salt, so a token checks only as its own kind. An Engineer token names one Card. No token ends

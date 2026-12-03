@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.Authenticator do
   @moduledoc """
   Proves who sent each request of the API, before any Command, Query or Sensor gets it
-  (guides/architecture/security-and-policy.md, section 2; docs/decisions/0024-api-and-authenticator.md). It answers
+  (guides/architecture/security-and-policy.md, section 2; docs/decisions/0029-api-and-authenticator.md). It answers
   401 with the reason for a caller it cannot prove. The Authorizer decides after it (403).
 
   - `plug Authenticator, :role` proves a Role from the Linux user of the local connection and the token

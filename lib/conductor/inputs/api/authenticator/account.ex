@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.Authenticator.Account do
   @moduledoc """
   The rules by which the Authenticator maps a Linux user and a token to a Scope
-  (docs/decisions/0024-api-and-authenticator.md). Both proofs must agree:
+  (docs/decisions/0029-api-and-authenticator.md). Both proofs must agree:
 
   - The Owner's Linux user is the Owner. He needs no token.
   - The Linux user that runs Conductor needs a token: the TechLead token, or the Engineer token of one Card.

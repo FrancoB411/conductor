@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API do
   @moduledoc """
   The API: the one door of Conductor for Commands, Queries and webhooks (guides/architecture/boundary.md;
-  docs/decisions/0024-api-and-authenticator.md). `API.Router` holds every route. The Authenticator
+  docs/decisions/0029-api-and-authenticator.md). `API.Router` holds every route. The Authenticator
   (`API.Authenticator`) proves who sent each request, a Query (`API.QueryRoute`) or a Command (`API.CommandRoute`)
   asks the Authorizer, and a webhook (`API.GiteaWebhook`) hands its Card to the Board Sensor.
 

@@ -101,7 +101,7 @@ defmodule Conductor.MixProject do
         # The Authenticator calls the module of its `linux_user` config, and mix_unused sees no call by name.
         {Conductor.Inputs.API.Authenticator.ProcNet, :_, :_},
         # The Owner prints the TechLead token in the run copy with `mix run -e "IO.puts(Conductor.Tokens.tech_lead())"`,
-        # and gives it to the TechLead's session (docs/decisions/0024-api-and-authenticator.md).
+        # and gives it to the TechLead's session (docs/decisions/0029-api-and-authenticator.md).
         {Conductor.Tokens, :tech_lead, 0},
         # Ecto makes each function of the Repo.
         Conductor.Runtime.Storage.Repo,

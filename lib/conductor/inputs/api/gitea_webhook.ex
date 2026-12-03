@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.GiteaWebhook do
   @moduledoc """
   The route of Gitea's webhooks: `POST /api/webhooks/gitea`, after the Authenticator checked the signature. The
-  webhook is only a signal (docs/decisions/0024-api-and-authenticator.md): the route hands the Card it names to the
+  webhook is only a signal (docs/decisions/0029-api-and-authenticator.md): the route hands the Card it names to the
   Board Sensor, which reads that Card from Gitea at once. The 10 s reconcile of the Poller stays as the backstop.
 
   It answers 202 with the Card when the Sensor read it, 422 for an event that names no Card, and 502 when the read
