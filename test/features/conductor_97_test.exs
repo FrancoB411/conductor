@@ -271,6 +271,11 @@ defmodule Conductor.Features.Conductor97Test do
       no_query: get(owner, "/api/queries/no_such_query"),
       no_command: command(owner, "no_such_command", %{"card" => card}),
       wrong_method: get(owner, "/api/commands/start_engineer"),
+      query_by_post:
+        owner
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/queries/who_am_i", "{}"),
+      webhook_by_get: get(owner, "/api/webhooks/gitea"),
       no_route: get(owner, "/api/no_such_kind"),
       no_card_query: get(owner, "/api/queries/card"),
       no_card: command(owner, "start_engineer", %{}),
@@ -295,6 +300,8 @@ defmodule Conductor.Features.Conductor97Test do
       no_query: 404,
       no_command: 404,
       wrong_method: 405,
+      query_by_post: 405,
+      webhook_by_get: 405,
       no_route: 404,
       no_card_query: 422,
       no_card: 422,
@@ -311,6 +318,8 @@ defmodule Conductor.Features.Conductor97Test do
     assert json_response(replies[:no_query], 404)["reason"] =~ "no_such_query"
     assert json_response(replies[:no_command], 404)["reason"] =~ "no_such_command"
     assert json_response(replies[:wrong_method], 405)["reason"] =~ "POST"
+    assert json_response(replies[:query_by_post], 405)["reason"] =~ "GET"
+    assert json_response(replies[:webhook_by_get], 405)["reason"] =~ "POST"
     assert json_response(replies[:no_route], 404)["reason"] =~ "/api/no_such_kind"
     assert json_response(replies[:repeat], 409)["reason"] =~ "kept already"
     assert json_response(replies[:no_card_hook], 422)["reason"] =~ "push"
