@@ -1,4 +1,4 @@
-# 0029: The Stage Build Starts the Engineer, and Only Gitea Actions Statuses Make CI
+# 0029: The CommandPicker Picks StartEngineer for Each Event of a Card in Build, and Only Gitea Actions Statuses Make CI
 
 **Date:** Thu 2026-12-03
 
@@ -27,7 +27,11 @@ app-template#29 was open already, from the old harness. Two faults stopped the C
    start, the tell or the Fresh Start, and the move. Lean checks the new proofs.
 4. **The Gitea module counts only the statuses of Gitea Actions jobs.** A job links its status to its run,
    `/<org>/<repo>/actions/runs/<n>/jobs/<n>`. A status with another link, or none, such as `hold`, does not change CI.
-   With no job status, CI is nil, and `CIEnded` waits.
+   With no job status, CI is nil, and the Conductor waits. A `failure` or an `error` job gives `failure`. Gitea counts a
+   `skipped` or a `warning` job as passed, so the Gitea module counts them as passed too.
+5. **The Engineer Adapter fills the first prompt and passes its text to the module of the tool**, in `start/2` and
+   `fresh_start/2`. The prompt belongs to no tool ([0008](0008-prompts-in-one-folder.md)). So the test Engineer gets the
+   real first prompt, and the Card test reads the prompt that the started Engineer got.
 
 ## Alternatives
 

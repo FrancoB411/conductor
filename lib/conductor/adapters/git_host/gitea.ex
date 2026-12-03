@@ -220,9 +220,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `failure` when one of them
-  # failed or gave an error (each reader of the result treats the two alike), `success` when all passed, and `pending`
-  # for any other mix. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has
-  # the target url "" and does not count.
+  # failed or gave an error (each reader of the result treats the two alike), `success` when each one passed, and
+  # `pending` for any other mix. Gitea counts a `skipped` or a `warning` job as passed, so they count as passed here
+  # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
+  # "" and does not count.
   defp ci(statuses),
     do:
       for(
@@ -236,11 +237,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp combined(states) do
     cond do
-      Enum.any?(states, &(&1 in ~w(error failure))) -> "failure"
-      Enum.all?(states, &(&1 == "success")) -> "success"
+      Enum.any?(states, &red?/1) -> "failure"
+      Enum.all?(states, &passed?/1) -> "success"
       true -> "pending"
     end
   end
+
+  # Each check of `in` is its own function: two of them in one `cond` give code that the `cover` of the tests cannot
+  # compile again.
+  defp red?(state), do: state in ~w(error failure)
+  defp passed?(state), do: state in ~w(success skipped warning)
 
   @impl true
   @doc """

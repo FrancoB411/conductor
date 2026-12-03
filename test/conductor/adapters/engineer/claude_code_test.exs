@@ -52,7 +52,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     origin: origin,
     tmp_dir: tmp
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert {"#{origin}/conductor.git\n", 0} ==
              System.cmd("git", ["-C", dir, "remote", "get-url", "origin"])
@@ -76,7 +76,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   test "starts the Engineer once: the clone and the session, then running?/1 finds the session",
        %{dir: dir, tmp_dir: tmp} do
     refute ClaudeCode.running?("conductor#7")
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.dir?(Path.join(dir, ".git"))
     assert ClaudeCode.running?("conductor#7")
     refute ClaudeCode.running?("conductor#77")
@@ -94,13 +94,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     dir: dir,
     tmp_dir: tmp
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
     # The session ends, so the stand-in tmux starts it again.
     File.write!(Path.join(tmp, "sessions"), "")
     File.rm!(Path.join(tmp, "tmux.log"))
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.read!(Path.join(tmp, "tmux.log")) =~ ~r/\Anew-session -d -s card-conductor-7 /
     assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
   end
@@ -114,7 +114,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       claude_settings: Path.join(tmp, "claude.json")
     )
 
-    assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7")
+    assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7", prompt())
     assert out =~ "none"
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
@@ -132,7 +132,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     File.write!(settings, Jason.encode!(other))
     File.chmod!(settings, 0o640)
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{
@@ -152,7 +152,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     settings: settings,
     dir: dir
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{dir => %{"hasTrustDialogAccepted" => true}},
@@ -167,7 +167,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
        %{settings: settings, dir: dir} do
     File.write!(settings, Jason.encode!(%{"autoModeEnvSetup" => %{"denials" => 5}}))
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings))["autoModeEnvSetup"] == %{
              "denials" => 5,
@@ -188,7 +188,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     File.write!(settings, text)
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.read!(settings) == text
   end
 
@@ -204,7 +204,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     } do
       File.write!(settings, unquote(text))
 
-      assert {:error, {:claude_settings, ^settings, _reason}} = ClaudeCode.start("conductor#7")
+      assert {:error, {:claude_settings, ^settings, _reason}} =
+               ClaudeCode.start("conductor#7", prompt())
+
       assert File.read!(settings) == unquote(text)
       refute File.exists?(Path.join(tmp, "tmux.log"))
       refute File.exists?(Path.join([tmp, "engineers", "conductor-7"]))
@@ -219,7 +221,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     # A folder at the path of the temporary file stops the write, even for root.
     File.mkdir_p!(settings <> ".conductor")
 
-    assert {:error, {:claude_settings, ^settings, :eisdir}} = ClaudeCode.start("conductor#7")
+    assert {:error, {:claude_settings, ^settings, :eisdir}} =
+             ClaudeCode.start("conductor#7", prompt())
+
     refute File.exists?(settings)
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
@@ -229,8 +233,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
          %{
            tmp_dir: tmp
          } do
-      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      prompt = prompt()
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
 
       assert File.read!(Path.join(tmp, "tmux.log")) ==
                """
@@ -243,14 +247,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
 
     test "the start and the Fresh Start give the same first prompt", %{tmp_dir: tmp} do
-      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
+      prompt = prompt()
       log = Path.join(tmp, "tmux.log")
 
-      assert ClaudeCode.start("conductor#7") == :ok
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
       assert String.ends_with?(File.read!(log), " " <> prompt <> "\n")
 
       File.rm!(log)
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
       assert File.read!(log) =~ "-l " <> prompt <> "\n"
     end
 
@@ -258,7 +262,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
          %{
            tmp_dir: tmp
          } do
-      assert ClaudeCode.start("conductor#7") == :ok
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
       log = File.read!(Path.join(tmp, "tmux.log"))
 
       assert log =~
@@ -269,7 +273,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
 
     test "runs the keys in order on the session", %{tmp_dir: tmp} do
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
 
       keys =
         tmp
@@ -328,4 +332,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     out
   end
+
+  # The first prompt of conductor#7, which the Engineer Adapter fills and passes to the module (conductor#103).
+  defp prompt, do: Prompts.fill("engineer/first", card: "conductor#7", number: "7")
 end

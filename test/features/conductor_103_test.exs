@@ -50,7 +50,6 @@ defmodule Conductor.Features.Conductor103Test do
           _,
           %{card: card} do
     assert StateKeeperReads.walk(card).stage == :build
-    assert FakeEngineer.starts() == [card]
 
     starts =
       for %Oban.Job{args: %{"command" => "start_engineer", "card" => ^card}} <- Repo.all(Oban.Job),
@@ -58,10 +57,14 @@ defmodule Conductor.Features.Conductor103Test do
 
     assert starts == [card]
 
-    # The first prompt of the started Engineer sends it to the pull request that holds the earlier work.
+    # The started Engineer got one first prompt, and that prompt sends it to the pull request that holds the earlier
+    # work.
+    assert [{^card, prompt}] = FakeEngineer.first_prompts()
     [_repo, number] = String.split(card, "#")
-    first = Conductor.Prompts.fill("engineer/first", card: card, number: number)
-    assert first =~ "a pull request that closes #{card} may hold earlier work"
+
+    assert prompt =~
+             "A branch */#{number}-* and a pull request that closes #{card} may hold earlier work"
+
     :ok
   end
 
