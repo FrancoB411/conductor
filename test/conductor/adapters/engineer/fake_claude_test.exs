@@ -1,7 +1,8 @@
 defmodule Conductor.Adapters.Engineer.FakeClaudeTest do
   @moduledoc """
   The stand-in claude (test/fixtures/shell/claude) copies the trust rule of Claude Code 2.1.302: it looks for trust from
-  its folder up to the git root of that folder, and stops there (conductor#42).
+  its folder up to the git root of that folder, and stops there (conductor#42). It also copies the gate of the offer
+  "Teach auto mode about your environment?" of Claude Code 2.1.316 (conductor#96).
   """
 
   use ExUnit.Case, async: true
@@ -22,10 +23,38 @@ defmodule Conductor.Adapters.Engineer.FakeClaudeTest do
     assert run(clone, settings) =~ "Working on: the prompt"
   end
 
-  defp trust(dir),
+  # Claude Code 2.1.316 offers the scan once auto mode blocked 5 tool calls, unless "Don't show again" (`dismissed`)
+  # or "Not now" in the last 7 days (`dismissedAt`, in milliseconds) declined it (conductor#96).
+  for {name, setup, offer?} <- [
+        {"4 blocks", %{"denials" => 4}, false},
+        {"5 blocks", %{"denials" => 5}, true},
+        {"5 blocks and \"Don't show again\"", %{"denials" => 5, "dismissed" => true}, false},
+        {"5 blocks and \"Not now\" 1 day ago", %{"denials" => 5, "dismissedAt" => :day}, false},
+        {"5 blocks and \"Not now\" 8 days ago",
+         %{"denials" => 5, "dismissedAt" => :week_and_a_day}, true}
+      ] do
+    test "with #{name}, the stand-in offers the scan of the environment: #{offer?}", %{
+      tmp_dir: tmp
+    } do
+      settings = Path.join(tmp, "claude.json")
+      File.write!(settings, trust(tmp, dismissed_at(unquote(Macro.escape(setup)))))
+
+      assert run(tmp, settings) =~ "Teach auto mode about your environment?" == unquote(offer?)
+    end
+  end
+
+  defp dismissed_at(%{"dismissedAt" => ago} = setup) do
+    days = %{day: 1, week_and_a_day: 8}
+    Map.put(setup, "dismissedAt", System.os_time(:millisecond) - days[ago] * 86_400_000)
+  end
+
+  defp dismissed_at(setup), do: setup
+
+  defp trust(dir, setup \\ %{}),
     do:
       Jason.encode!(%{
         "hasSeenAutoModeOutsideReadPrompt" => true,
+        "autoModeEnvSetup" => setup,
         "projects" => %{dir => %{"hasTrustDialogAccepted" => true}}
       })
 

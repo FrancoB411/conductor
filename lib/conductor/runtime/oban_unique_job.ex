@@ -44,5 +44,8 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:move_card, %{"card" => card, "column" => column}),
     do: %{card: card, column: column}
 
+  defp params(:report_change, %{"card" => card, "text" => text}),
+    do: %{card: card, text: text}
+
   defp params(_name, %{"card" => card}), do: %{card: card}
 end
