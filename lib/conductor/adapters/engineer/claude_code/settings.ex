@@ -4,15 +4,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   Engineer, because nobody answers a dialog in an Engineer's session (docs/decisions/0010-engineer-folder-trust.md).
 
   It trusts the Engineer's clone (`projects.<dir>.hasTrustDialogAccepted`), and marks the "read outside the working
-  directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). It declines the offer "Teach auto mode about your
-  environment?" with the answer "Don't show again" (`autoModeEnvSetup.dismissed`), so Claude Code scans no shell
-  history and no other repo (docs/decisions/0025-decline-auto-mode-setup.md). Claude Code makes that offer once auto
-  mode blocked 5 tool calls, and all the sessions of the Linux user add to one count. The entry covers the clone only: Claude Code 2.1.302
+  directories" dialog seen (`hasSeenAutoModeOutsideReadPrompt`). The entry covers the clone only: Claude Code 2.1.302
   looks for trust from its folder up to the git root of that folder, and stops there, so a trusted folder above the
-  clone does not count. The folder of the clone need not exist yet. The Engineers run as the Linux user of Conductor,
-  so it adds the three values to that user's file and keeps every other value. It writes the file only when a value is
-  missing, through a temporary file and a rename, so a crash never leaves half a file. A new file gets mode 600: it
-  holds the login of Claude Code once Claude Code writes it.
+  clone does not count. The folder of the clone need not exist yet.
+
+  It declines the offer "Teach auto mode about your environment?" with the answer "Don't show again"
+  (`autoModeEnvSetup.dismissed`), so Claude Code scans no shell history and no other repo
+  (docs/decisions/0025-decline-auto-mode-setup.md). Claude Code makes that offer once auto mode blocked 5 tool calls,
+  and all the sessions of the Linux user add to one count.
+
+  The Engineers run as the Linux user of Conductor, so it adds the three values to that user's file and keeps every
+  other value. It writes the file only when a value is missing, through a temporary file and a rename, so a crash
+  never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude Code writes it.
   """
 
   @doc """
