@@ -1,9 +1,10 @@
 defmodule Conductor.Start do
   @moduledoc """
   The logic of `make start` (ADR 0009, 0012, 0018 and 0028). `mix conductor.start` runs `run/1` in the copy Blue,
-  `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
-  session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
-  session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,
+  `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It stops the `tmux` session `conductor` only, and
+  waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once. On the first start of Blue,
+  it copies the database of the old run copy, `~/conductor-run/conductor_dev.db`, to DATABASE_PATH. Then it migrates,
+  writes the env file of the new session, mode 600 before any value goes in, so no token is an argument of a command,
   and starts the new session. It stops at the first error.
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
@@ -30,10 +31,12 @@ defmodule Conductor.Start do
       do: o.say.(@no_merge)
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
-    o.migrate.()
-    write_env_file(o)
 
-    with :ok <- stop(o), :ok <- new_session(o) do
+    with :ok <- stop(o),
+         :ok <- move_database(o),
+         :ok <- migrate(o),
+         :ok <- write_env_file(o),
+         :ok <- new_session(o) do
       {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
       at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
       o.say.("start: Conductor runs at #{at}.")
@@ -47,6 +50,49 @@ defmodule Conductor.Start do
     end
   end
 
+  # The first start of the copy Blue (ADR 0028) finds no database at DATABASE_PATH. It copies the database of the old
+  # run copy, after the old session stopped, so no Card walks from nothing and ObanUniqueJob keeps its history (ADR
+  # 0011). The -wal and -shm files of SQLite go with it when they are there. A copy that fails starts nothing.
+  # The paths come from HOME and DATABASE_PATH of the workstation, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp move_database(o) do
+    db = o.env["DATABASE_PATH"]
+    old = o.old_database
+
+    if File.exists?(db) or not File.exists?(old) do
+      :ok
+    else
+      File.mkdir_p(Path.dirname(db))
+
+      case copy_files(old, db) do
+        :ok ->
+          o.say.("start: copied the database #{old} to #{db}.")
+          :ok
+
+        {:error, why} ->
+          {:error,
+           "the database #{old} was not copied to #{db}: #{:file.format_error(why)}. Conductor does not start."}
+      end
+    end
+  end
+
+  defp migrate(o) do
+    o.migrate.()
+    :ok
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp copy_files(old, db) do
+    ["", "-wal", "-shm"]
+    |> Enum.filter(&File.exists?(old <> &1))
+    |> Enum.reduce_while(:ok, fn suffix, :ok ->
+      case File.cp(old <> suffix, db <> suffix) do
+        :ok -> {:cont, :ok}
+        {:error, why} -> {:halt, {:error, why}}
+      end
+    end)
+  end
+
   defp options(opts) do
     o = Map.merge(defaults(), Map.new(opts))
     env = Map.get_lazy(o, :env, &System.get_env/0)
@@ -56,6 +102,7 @@ defmodule Conductor.Start do
       env: conductor_env(env),
       run: run,
       env_file: run <> ".env",
+      old_database: Path.join(env["HOME"], "conductor-run/conductor_dev.db"),
       dev: dev_shell(env["PATH"], run)
     })
   end
@@ -115,6 +162,8 @@ defmodule Conductor.Start do
       o.env_file,
       Enum.map_join(names, &"export #{&1}='#{String.replace(o.env[&1], "'", ~S('\''))}'\n")
     )
+
+    :ok
   end
 
   defp stop(o) do

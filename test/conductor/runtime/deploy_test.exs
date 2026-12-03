@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.DeployTest do
   @moduledoc """
   Deploy (lib/conductor/runtime/deploy.ex and deploy/, conductor#40): its decision, its pure parts, the work that
-  starts only after the lock, the one database of both copies, and the bound of the Deploy files.
+  starts only after the lock, and the one database of both copies.
   """
 
   # Not async: some tests change the Deploy config, which the named Lock and Deploy read.
@@ -11,7 +11,6 @@ defmodule Conductor.Runtime.DeployTest do
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Copy
   alias Conductor.Runtime.Deploy.Decision
-  alias Conductor.Runtime.Deploy.Standby
   alias Conductor.StartCommand
 
   doctest Decision
@@ -109,36 +108,6 @@ defmodule Conductor.Runtime.DeployTest do
       assert List.last(deploy[:build]) == ~w(mix ecto.migrate)
       assert deploy[:server] == ~w(mix phx.server)
       assert deploy[:ports] == %{"blue" => 4011, "green" => 4012}
-    end
-  end
-
-  defp deploy_files(world),
-    do: Enum.sort(File.ls!(world.home) -- ~w(blue green repo lock green.pid))
-
-  describe "the Deploy files" do
-    test "each Deploy writes its files new, so the home holds one build log and one smoke result for each copy",
-         %{tmp_dir: tmp} do
-      world = DeployWorld.home(tmp)
-      DeployWorld.configure(world, "blue")
-
-      # Each commit keeps the files of the commits before it: two smoke tests fail, then a build fails.
-      [first, second] =
-        for name <- ~w(SMOKE_FAILS SMOKE_FAILS_AGAIN) do
-          sha = DeployWorld.commit(world, name)
-          assert {:error, "the smoke test failed: " <> _} = Standby.deploy("green", sha)
-          sha
-        end
-
-      refute File.read!(Copy.build_log("green")) =~ first
-      assert File.read!(Copy.build_log("green")) =~ ~r/\ADeploy of #{second} in green/
-      # The stand-in copy writes its own pid file for the tests (test/fixtures/shell/deploy/copy).
-      assert deploy_files(world) == ["build-green.log", "smoke-green"]
-
-      third = DeployWorld.commit(world, "BUILD_FAILS")
-      assert {:error, why} = Standby.deploy("green", third)
-      assert why =~ "build failed with exit 1"
-      refute File.read!(Copy.build_log("green")) =~ second
-      assert deploy_files(world) == ["build-green.log"]
     end
   end
 end

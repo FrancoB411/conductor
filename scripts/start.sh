@@ -34,8 +34,9 @@ fi
 repo=${CONDUCTOR_REPO:-ssh://git@dendral-git/dendral/conductor.git}
 home=$HOME/conductor
 lock=$home/lock/conductor.lock
+# The home holds the database and the state files: only Conductor's own user opens it (boundary.md, rule 10).
 mkdir -p "$home/lock"
-chmod 700 "$home/lock"
+chmod 700 "$home" "$home/lock"
 if [ -e "$lock" ] && ! flock -n "$lock" true; then
   read -r copy commit < "$lock" || true
   echo "start: $copy works at commit ${commit:0:7} and deploys each new master commit itself. make start starts no second copy."

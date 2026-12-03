@@ -185,4 +185,89 @@ defmodule Conductor.StartTest do
       end
     end
   end
+
+  # conductor#40: the first start of Blue moves the database of the old run copy.
+  describe "the database of the first start" do
+    defp old_db(tmp) do
+      old = Path.join(tmp, "conductor-run/conductor_dev.db")
+      File.mkdir_p!(Path.dirname(old))
+      File.write!(old, "the Cards")
+      File.write!(old <> "-wal", "the last writes")
+      old
+    end
+
+    # A session conductor that runs: when its stop comes, the new database must not be there yet.
+    defp stop_checks_no_database(tmp) do
+      test = self()
+      db = Path.join(tmp, "conductor/conductor.db")
+
+      fn
+        "tmux", ["has-session" | _] ->
+          {"", 0}
+
+        "tmux", ["list-panes" | _] ->
+          {"", 0}
+
+        "tmux", ["kill-session" | _] ->
+          send(test, {:at_stop, File.exists?(db)})
+          {"", 0}
+
+        "git", _ ->
+          {"abc1234\n", 0}
+
+        _, _ ->
+          {"", 0}
+      end
+    end
+
+    test "after the old session stops, it copies the old database and its WAL file, then migrates",
+         %{tmp_dir: tmp} do
+      old_db(tmp)
+      test = self()
+      db = Path.join(tmp, "conductor/conductor.db")
+      migrate = fn -> send(test, {:migrated, File.read(db)}) end
+
+      assert :ok = start(tmp, cmd: stop_checks_no_database(tmp), migrate: migrate)
+      assert_received {:at_stop, false}
+      assert_received {:migrated, {:ok, "the Cards"}}
+      assert File.read!(db <> "-wal") == "the last writes"
+
+      assert "start: copied the database #{tmp}/conductor-run/conductor_dev.db to #{db}." in said()
+    end
+
+    test "a database at DATABASE_PATH stays as it is", %{tmp_dir: tmp} do
+      old_db(tmp)
+      db = Path.join(tmp, "conductor/conductor.db")
+      File.mkdir_p!(Path.dirname(db))
+      File.write!(db, "the newer Cards")
+
+      assert :ok = start(tmp, [])
+      assert File.read!(db) == "the newer Cards"
+    end
+
+    test "a copy that fails starts nothing, and says why", %{tmp_dir: tmp} do
+      old_db(tmp)
+      # The folder of the new database is a file: the copy cannot write there.
+      File.write!(Path.join(tmp, "conductor"), "")
+      test = self()
+
+      cmd = fn
+        "tmux", ["new-session" | _] = args ->
+          send(test, {:started, args})
+          {"", 0}
+
+        "tmux", ["has-session" | _] ->
+          {"", 1}
+
+        _, _ ->
+          {"", 0}
+      end
+
+      assert {:error, reason} = start(tmp, cmd: cmd)
+      assert reason =~ "was not copied to #{tmp}/conductor/conductor.db"
+      assert reason =~ "Conductor does not start."
+      refute_received {:started, _args}
+      refute_received :migrated
+    end
+  end
 end

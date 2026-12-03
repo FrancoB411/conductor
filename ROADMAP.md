@@ -51,6 +51,8 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The front door: one fixed address for the Owner on port 4010, and a status command that names the working copy.
 - A message to the TechLead on a failed Deploy, after Card 7 (the API).
 - A newer master commit stops a Deploy that runs.
-- Oban's Lifeline plugin for a job that a hand-over stops: a job that runs past Oban's grace period (15 s) stays
-  `executing` after the hand-over, and no copy runs it again (conductor#40, the test of its Gap).
+- The log of a copy rotates at a fixed size: the copy that a Deploy starts writes its server output to its build log,
+  which has no bound yet (conductor#40, `shortcut:` in `Deploy.Standby`).
+- Migrations run after the hand-over, or CI checks that a migration only expands: the standby migrates the live
+  database before its smoke test (conductor#40, ADR 0028 item 11, `shortcut:` in `config/config.exs`).
 - Conductor starts at boot, after the workstation move (conductor#39, ADR 0009).

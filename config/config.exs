@@ -11,13 +11,16 @@ config :conductor,
   ecto_repos: [Conductor.Runtime.Storage.Repo],
   generators: [timestamp_type: :utc_datetime]
 
-# Background jobs: Oban keeps them in the app's SQLite database. No Pruner or Lifeline plugin yet.
+# Background jobs: Oban keeps them in the app's SQLite database. Lifeline puts back each job that is still
+# `executing` after 30 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
+# ADR 0028). 30 minutes is far longer than any Command runs. No Pruner and no Cron: ObanUniqueJob keeps every job.
 config :conductor, Oban,
   repo: Conductor.Runtime.Storage.Repo,
   engine: Oban.Engines.Lite,
   notifier: Oban.Notifiers.PG,
   queues: [default: 10],
-  plugins: false
+  plugins: [],
+  lifeline: [rescue_after: {30, :minutes}]
 
 # The Git host the GitHost Adapter talks to: the Gitea module, which reads and merges only the Cards of the one
 # project named by its title (docs/decisions/0004-gitea-adapter.md). config/runtime.exs sets its URL and tokens.
@@ -35,8 +38,9 @@ config :conductor, :auto_merge, false
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
 # from CONDUCTOR_COPY and CONDUCTOR_STANDBY in dev (config/runtime.exs); a Conductor with no copy takes no lock and
-# deploys nothing. Times in milliseconds, except the build and smoke times in seconds. `:commit` in a build step is
-# the commit of the Deploy.
+# deploys nothing. Times in milliseconds, except the build and smoke times in seconds. The worst case of a Deploy is
+# one check, the build and the smoke test: 60 s + 240 s + 300 s = 10 minutes (the Success Criterion of conductor#40).
+# `:commit` in a build step is the commit of the Deploy.
 config :conductor, Conductor.Runtime.Deploy,
   home: "~/conductor",
   copy: nil,
@@ -45,14 +49,17 @@ config :conductor, Conductor.Runtime.Deploy,
   every: 60_000,
   take_every: 1_000,
   wait_every: 2_000,
-  build_secs: 300,
-  smoke_secs: 600,
+  build_secs: 240,
+  smoke_secs: 300,
   error_chars: 2_000,
   build: [
     ~w(git fetch --quiet origin master),
     ["git", "checkout", "--quiet", "--force", "--detach", :commit],
     ~w(mix deps.get),
     ~w(mix compile),
+    # shortcut: the standby migrates the live database before its smoke test, so each migration must keep the commit
+    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: a Card that
+    # migrates after the hand-over, or checks in CI that a migration only expands.
     ~w(mix ecto.migrate)
   ],
   server: ~w(mix phx.server)

@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Check
+  alias Conductor.Runtime.Deploy.Copy
   alias Conductor.Runtime.Deploy.Standby
 
   @moduletag :tmp_dir
@@ -27,15 +28,33 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
     world
   end
 
+  defp holding do
+    DeployWorld.eventually(
+      fn -> DeployWorld.lock_status() == :holding end,
+      "the copy holds no lock"
+    )
+  end
+
+  # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped.
+  defp deploy(copy, commit) do
+    with {:ok, pid} <- Standby.start(copy, commit),
+         {:error, _why} = error <- Standby.smoke(copy, commit, pid) do
+      Shell.stop(pid)
+      error
+    end
+  end
+
+  # The files of the home that Deploy writes; the stand-in copy writes its pid and database files for the tests.
+  defp deploy_files(world),
+    do: Enum.sort(File.ls!(world.home) -- ~w(blue green repo lock green.pid green.database))
+
+  defp failed(world), do: Path.join(world.home, "deploy-failed")
+
   describe "the check" do
     test "a master that cannot be read deploys nothing, and says why", %{tmp_dir: tmp} do
       world = blue(tmp)
       start_copy()
-
-      DeployWorld.eventually(
-        fn -> DeployWorld.lock_status() == :holding end,
-        "Blue holds no lock"
-      )
+      holding()
 
       {_out, 0} =
         System.cmd("git", ~w(-C blue remote set-url origin /no/such/remote), cd: world.home)
@@ -51,25 +70,63 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       world = blue(tmp, build: [["git", 42]])
       start_copy()
       b = DeployWorld.commit(world, "b.txt")
-      failed = Path.join(world.home, "deploy-failed")
-      DeployWorld.eventually(fn -> File.exists?(failed) end, "no Deploy failed")
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
 
-      assert [^b, why] = String.split(File.read!(failed), "\n", parts: 2)
+      assert [^b, why] = String.split(File.read!(failed(world)), "\n", parts: 2)
       assert why =~ "the Deploy job crashed"
       assert DeployWorld.lock_status() == :holding
     end
 
-    test "a copy knows the commit that failed its last Deploy when it starts", %{tmp_dir: tmp} do
+    test "the Owner deletes the failed-commit file, and the next check deploys the commit again",
+         %{tmp_dir: tmp} do
       world = blue(tmp)
-      File.write!(Path.join(world.home, "deploy-failed"), "abc\nmix compile failed\n")
       start_copy()
+      b = DeployWorld.commit(world, "BUILD_FAILS")
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
+      assert Check.check() == :skip
+
+      File.rm!(failed(world))
+      assert Check.check() == {:deploy, b}
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no second Deploy")
+    end
+
+    test "a standby that exits after its smoke test passed takes no lock, and the working copy keeps it",
+         %{tmp_dir: tmp} do
+      # It writes a passed result, and exits at once.
+      server = [
+        "sh",
+        "-c",
+        ~S(printf '%s\nok\n' "$CONDUCTOR_STANDBY" > "../smoke-$CONDUCTOR_COPY")
+      ]
+
+      world = blue(tmp, server: server)
+      start_copy()
+      b = DeployWorld.commit(world, "b.txt")
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
+
+      assert File.read!(failed(world)) == "#{b}\nthe standby exited after its smoke test passed\n"
+      refute_received {:stopped, _code}
+      assert DeployWorld.lock_status() == :holding
+    end
+
+    test "a stop of the work during a Deploy stops the standby, so it never takes the lock later",
+         %{tmp_dir: tmp} do
+      # A standby that runs and writes no smoke result.
+      server = ["sh", "-c", "echo $$ > ../green.pid; exec sleep 30"]
+      world = blue(tmp, server: server)
+      start_copy()
+      DeployWorld.commit(world, "b.txt")
 
       DeployWorld.eventually(
-        fn -> DeployWorld.lock_status() == :holding end,
-        "Blue holds no lock"
+        fn -> DeployWorld.copy_pid(world.home, "green") end,
+        "no standby started"
       )
 
-      assert %{failed: "abc"} = :sys.get_state(Check)
+      pid = DeployWorld.copy_pid(world.home, "green")
+      assert Shell.alive?(pid)
+
+      stop_supervised!(Deploy.Supervisor)
+      refute Shell.alive?(pid)
     end
   end
 
@@ -91,7 +148,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       assert_receive {:work, second}, 5_000
       assert second != first
       refute Process.alive?(first)
-      DeployWorld.eventually(fn -> DeployWorld.lock_status() == :holding end, "no lock again")
+      holding()
     end
 
     test "a standby that fails its smoke test takes no lock and exits", %{tmp_dir: tmp} do
@@ -133,7 +190,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       world = blue(tmp, build: [["sleep", "5"]], build_secs: 1)
       b = DeployWorld.commit(world, "b.txt")
 
-      assert Standby.deploy("green", b) == {:error, "the build took longer than 1 s (at sleep 5)"}
+      assert deploy("green", b) == {:error, "the build took longer than 1 s (at sleep 5)"}
     end
 
     test "a standby that runs but writes no smoke result in time is stopped", %{tmp_dir: tmp} do
@@ -142,7 +199,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
       b = DeployWorld.commit(world, "b.txt")
 
-      assert Standby.deploy("green", b) == {:error, "the smoke test did not end in 1 s"}
+      assert deploy("green", b) == {:error, "the smoke test did not end in 1 s"}
       refute Shell.alive?(DeployWorld.copy_pid(world.home, "green"))
     end
 
@@ -150,8 +207,30 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       world = blue(tmp, server: ["true"])
       b = DeployWorld.commit(world, "b.txt")
 
-      assert Standby.deploy("green", b) ==
-               {:error, "the standby exited before its smoke test ended"}
+      assert deploy("green", b) == {:error, "the standby exited before its smoke test ended"}
+    end
+
+    test "each Deploy writes its files new, so the home holds one build log and one smoke result for each copy",
+         %{tmp_dir: tmp} do
+      world = blue(tmp)
+
+      # Each commit keeps the files of the commits before it: two smoke tests fail, then a build fails.
+      [first, second] =
+        for name <- ~w(SMOKE_FAILS SMOKE_FAILS_AGAIN) do
+          sha = DeployWorld.commit(world, name)
+          assert {:error, "the smoke test failed: " <> _} = deploy("green", sha)
+          sha
+        end
+
+      refute File.read!(Copy.build_log("green")) =~ first
+      assert File.read!(Copy.build_log("green")) =~ ~r/\ADeploy of #{second} in green/
+      assert deploy_files(world) == ["build-green.log", "smoke-green"]
+
+      third = DeployWorld.commit(world, "BUILD_FAILS")
+      assert {:error, why} = deploy("green", third)
+      assert why =~ "build failed with exit 1"
+      refute File.read!(Copy.build_log("green")) =~ second
+      assert deploy_files(world) == ["build-green.log"]
     end
   end
 end

@@ -1,18 +1,18 @@
 defmodule Conductor.Runtime.Deploy.Standby do
   @moduledoc """
-  The Deploy job: it puts a new master commit in the free copy, builds it, starts it as the standby and waits for
-  the result of its smoke test (guides/architecture/ui-and-operations.md, section 4). The copy that holds the lock runs
-  it under `Task.Supervisor`.
+  The Deploy job in two parts (guides/architecture/ui-and-operations.md, section 4). The copy that holds the lock runs
+  each part under `Task.Supervisor`, and keeps the process id of the standby between them, so it stops the standby on
+  any end of the job but a pass (`Conductor.Runtime.Deploy.Check`).
 
-  - **The build** runs the `build` steps of the config in the free copy's folder, all within `build_secs` (5
-    minutes): fetch master, check out the commit, get the deps, compile, and migrate the one database of both copies,
-    so the standby's code finds its tables before its smoke test. Each step's output goes to the build log of the copy,
-    which the Deploy writes new.
-  - **The start** runs the `server` command of the config in the free copy, in a session of its own, with
-    `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment. Its
-    output goes to the end of the build log.
-  - **The wait** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
-    exits, or `smoke_secs` (10 minutes) end. A standby that did not pass is stopped.
+  - **`start/2`** puts a new master commit in the free copy, builds it and starts it as the standby. The build runs
+    the `build` steps of the config in the free copy's folder, all within `build_secs` (4 minutes): fetch master,
+    check out the commit, get the deps, compile, and migrate the one database of both copies, so the standby's code
+    finds its tables before its smoke test. Each step's output goes to the build log of the copy, which the Deploy
+    writes new. Then it runs the `server` command of the config in the free copy, in a session of its own, with
+    `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment; the
+    standby keeps DATABASE_PATH, so both copies use one database.
+  - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
+    exits, or `smoke_secs` (5 minutes) end.
   """
 
   alias Conductor.Adapters.Shell
@@ -21,27 +21,20 @@ defmodule Conductor.Runtime.Deploy.Standby do
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.Poller
 
-  @doc "Deploys `commit` in the free copy `copy`: `:ok` when its standby passed its smoke test, or `{:error, why}`."
-  @spec deploy(Copy.t(), String.t()) :: :ok | {:error, String.t()}
+  @doc "Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}` or `{:error, why}`."
+  @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t()}
   # The paths come from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
-  def deploy(copy, commit) do
+  def start(copy, commit) do
     log = Copy.build_log(copy)
     File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
+    # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
+    # Deploy writes it new; upgrade: a Card that rotates the log of a copy at a fixed size.
     with :ok <- build(copy, commit, env, log),
-         {:ok, pid} <- Shell.start(Copy.config(:server), Copy.dir(copy), env, log) do
-      case smoke(copy, commit, pid) do
-        :ok ->
-          :ok
-
-        {:error, _why} = error ->
-          Shell.stop(pid)
-          error
-      end
-    end
+         do: Shell.start(Copy.config(:server), Copy.dir(copy), env, log)
   end
 
   defp env(copy, commit) do
@@ -81,7 +74,12 @@ defmodule Conductor.Runtime.Deploy.Standby do
   defp outcome({:error, code, out}, step, _secs),
     do: {out, {:error, "#{Enum.join(step, " ")} failed with exit #{code}:\n#{out}"}}
 
-  defp smoke(copy, commit, pid) do
+  @doc """
+  Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed, or
+  `{:error, why}`.
+  """
+  @spec smoke(Copy.t(), String.t(), pos_integer()) :: :ok | {:error, String.t()}
+  def smoke(copy, commit, pid) do
     secs = Copy.config(:smoke_secs)
 
     ended = fn ->

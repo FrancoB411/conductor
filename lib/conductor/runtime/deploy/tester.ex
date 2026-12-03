@@ -90,4 +90,5 @@ defmodule Conductor.Runtime.Deploy.Tester do
 
   defp result("ok"), do: :ok
   defp result("error: " <> why), do: {:error, why}
+  defp result(text), do: {:error, "the smoke file holds no result: #{String.slice(text, 0, 200)}"}
 end

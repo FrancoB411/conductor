@@ -6,13 +6,15 @@ defmodule Conductor.Runtime.Deploy.Check do
   Shell Adapter, and decides (`Conductor.Runtime.Deploy.Decision.decide/2`):
 
   - **idle:** master is the commit this copy runs.
-  - **skip:** master is the commit that failed its last Deploy, or a Deploy runs.
-  - **deploy:** a Deploy job (`Conductor.Runtime.Deploy.Standby.deploy/2`) runs under `Task.Supervisor`: it builds the
-    commit in the free copy, starts it as the standby, and waits for its smoke test.
+  - **skip:** master is the commit in the failed-commit file, or a Deploy runs. The check reads the file each time,
+    so the Owner deletes it to try a commit again, for example after a failure that was not the commit's fault.
+  - **deploy:** the Deploy job runs in two parts under `Task.Supervisor`: `Standby.start/2` builds the commit in the
+    free copy and starts it as the standby, and `Standby.smoke/3` waits for its smoke test.
 
-  A standby that passed takes the lock: this copy hands it over (`Lock.hand_over/0`), stops its work and exits. A
-  Deploy that failed, or a job that crashed, keeps this copy working, and the commit goes to the failed-commit file
-  (`Standby.record_failed/2`).
+  A standby that passed and still runs takes the lock: this copy hands it over (`Lock.hand_over/0`), stops its work and
+  exits. On any other end of the job (a failure, a crash, or a stop of this copy's work) the check stops the standby,
+  so a standby never takes the lock later; a failure or a crash goes to the failed-commit file
+  (`Standby.record_failed/2`), and this copy keeps working.
   """
 
   use GenServer
@@ -35,16 +37,24 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   @impl true
   def init(jobs) do
+    # The stop of the work reaches terminate/2, which stops a standby that has not passed.
+    Process.flag(:trap_exit, true)
     copy = Copy.current()
     {:ok, running} = Shell.head(Copy.dir(copy))
-    {:ok, %{copy: copy, jobs: jobs, running: running, failed: Standby.failed(), job: nil}}
+    {:ok, %{copy: copy, jobs: jobs, running: running, job: nil}}
   end
 
   @impl true
   def handle_call(:check, _from, state) do
     case Shell.master(Copy.dir(state.copy)) do
       {:ok, master} ->
-        decision = Decision.decide(%{state | job: state.job && state.job.commit}, master)
+        known = %{
+          running: state.running,
+          failed: Standby.failed(),
+          job: state.job && state.job.commit
+        }
+
+        decision = Decision.decide(known, master)
         {:reply, decision, act(decision, state)}
 
       {:error, why} ->
@@ -54,39 +64,64 @@ defmodule Conductor.Runtime.Deploy.Check do
   end
 
   @impl true
-  def handle_info({ref, result}, %{job: %{ref: ref, commit: commit}} = state) do
+  def handle_info({ref, result}, %{job: %{ref: ref} = job} = state) do
     Process.demonitor(ref, [:flush])
-    {:noreply, done(result, commit, %{state | job: nil})}
+    {:noreply, next(result, job, state)}
   end
 
   # The job crashed: the Deploy of its commit failed.
-  def handle_info(
-        {:DOWN, ref, :process, _pid, reason},
-        %{job: %{ref: ref, commit: commit}} = state
-      ) do
-    crashed = {:error, "the Deploy job crashed: #{inspect(reason)}"}
-    {:noreply, done(crashed, commit, %{state | job: nil})}
-  end
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{job: %{ref: ref} = job} = state),
+    do: {:noreply, next({:error, "the Deploy job crashed: #{inspect(reason)}"}, job, state)}
+
+  # Each command that the Shell Adapter runs links a port to the check; with exits trapped, the port's normal end comes
+  # as a message.
+  def handle_info({:EXIT, port, :normal}, state) when is_port(port), do: {:noreply, state}
+
+  @impl true
+  def terminate(_reason, state), do: stop_standby(state.job)
 
   defp act({:deploy, commit}, state) do
     free = Copy.other(state.copy)
     Logger.info("deploy: #{state.copy} deploys #{commit} in #{free}")
-    task = Task.Supervisor.async_nolink(state.jobs, fn -> Standby.deploy(free, commit) end)
-    %{state | job: %{commit: commit, ref: task.ref}}
+
+    run(%{commit: commit, copy: free, pid: nil, ref: nil}, state, fn ->
+      Standby.start(free, commit)
+    end)
   end
 
   defp act(_idle_or_skip, state), do: state
 
-  defp done(:ok, commit, state) do
-    Logger.info("deploy: #{commit} passed its smoke test; #{state.copy} hands over the lock")
-
-    Lock.hand_over()
-    state
+  defp run(job, state, fun) do
+    task = Task.Supervisor.async_nolink(state.jobs, fun)
+    %{state | job: %{job | ref: task.ref}}
   end
 
-  defp done({:error, why}, commit, state) do
-    Standby.record_failed(commit, why)
-    Logger.error("deploy: #{commit} does not go live; #{state.copy} keeps working. #{why}")
-    %{state | failed: commit}
+  # The standby started: the second part waits for its smoke test.
+  defp next({:ok, pid}, %{pid: nil} = job, state),
+    do: run(%{job | pid: pid}, state, fn -> Standby.smoke(job.copy, job.commit, pid) end)
+
+  defp next(:ok, job, state) do
+    if Shell.alive?(job.pid) do
+      Logger.info("deploy: #{job.commit} passed; #{state.copy} hands over the lock")
+
+      Lock.hand_over()
+      %{state | job: nil}
+    else
+      next({:error, "the standby exited after its smoke test passed"}, job, state)
+    end
   end
+
+  defp next({:error, why}, job, state) do
+    stop_standby(job)
+    Standby.record_failed(job.commit, why)
+
+    Logger.error(
+      "deploy: #{job.commit} does not go live; #{state.copy} keeps working (#{Copy.failed_file()})"
+    )
+
+    %{state | job: nil}
+  end
+
+  defp stop_standby(%{pid: pid}) when is_integer(pid), do: Shell.stop(pid)
+  defp stop_standby(_no_standby), do: :ok
 end

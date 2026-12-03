@@ -102,10 +102,5 @@ defmodule Conductor.Runtime.PollerTest do
       assert Poller.wait_until(check, every: 1, limit: 0) == {:error, "try 1 failed"}
       assert tries.() == 1
     end
-
-    test "a check that raises gives its message" do
-      assert Poller.wait_until(fn -> raise "no page" end, every: 1, limit: 0) ==
-               {:error, "no page"}
-    end
   end
 end

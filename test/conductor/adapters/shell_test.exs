@@ -30,6 +30,15 @@ defmodule Conductor.Adapters.ShellTest do
       assert Shell.head(work) == {:ok, sha}
     end
 
+    test "the error of git names no credential of a remote URL", %{tmp_dir: tmp} do
+      git!(tmp, ~w(init --quiet work))
+      work = Path.join(tmp, "work")
+      git!(work, ~w(remote add origin http://conductor:s3cret@127.0.0.1:1/dendral/conductor.git))
+
+      assert {:error, why} = Shell.master(work)
+      refute why =~ "s3cret"
+    end
+
     test "a folder with no clone gives the error of git" do
       # Outside this clone: the tmp_dir of ExUnit is inside it.
       tmp = Path.join(System.tmp_dir!(), "shell-test-#{System.unique_integer([:positive])}")

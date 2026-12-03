@@ -73,6 +73,16 @@ defmodule Conductor.Runtime.Deploy.TesterTest do
     assert {:error, "the Board: the Board read failed: " <> _} = Tester.run("green", "abc")
   end
 
+  test "a smoke file with no result in it reads as an error", %{tmp_dir: tmp} do
+    DeployWorld.configure(%{home: tmp}, "green")
+    File.write!(Path.join(tmp, "smoke-green"), "abc\nhalf\n")
+
+    assert Tester.read("green") == %{
+             commit: "abc",
+             result: {:error, "the smoke file holds no result: half"}
+           }
+  end
+
   test "a copy with no smoke result has none", %{tmp_dir: tmp} do
     DeployWorld.configure(%{home: tmp}, "green")
     assert Tester.read("green") == nil

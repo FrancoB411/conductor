@@ -39,8 +39,10 @@ defmodule Conductor.Adapters.Shell do
       {out, 0} ->
         {:ok, out}
 
+      # The error text names no credential of a remote URL (`https://user:token@host/...`).
       {out, code} ->
-        {:error, "git #{Enum.join(args, " ")} in #{dir} exited #{code}: #{String.trim(out)}"}
+        out = Regex.replace(~r{://[^/\s@]+@}, String.trim(out), "://")
+        {:error, "git #{Enum.join(args, " ")} in #{dir} exited #{code}: #{out}"}
     end
   end
 

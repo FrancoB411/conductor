@@ -18,7 +18,7 @@ mkdir -p "$tmp/home/.config/dendral"
 
 # A machine with git and the base tools only: no nix and no mix.
 mkdir "$tmp/bin"
-for p in bash env sh git mkdir chmod flock true; do ln -s "$(type -P "$p")" "$tmp/bin/$p"; done
+for p in bash env sh git mkdir chmod flock stat true; do ln -s "$(type -P "$p")" "$tmp/bin/$p"; done
 make=$(command -v make)
 stand_ins=$PWD/test/fixtures/shell/build
 path=$stand_ins:$PWD/test/fixtures/shell/nix:$PATH
@@ -62,6 +62,7 @@ for copy in blue green; do
   [ "$(git -C "$tmp/home/conductor/$copy" rev-parse HEAD 2>/dev/null)" = "$master" ] ||
     fail "make start must make the worktree $copy at origin/master"
 done
+[ "$(stat -c %a "$tmp/home/conductor")" = 700 ] || fail "the Conductor home must have mode 700"
 [ "$(stat -c %a "$tmp/home/conductor/lock")" = 700 ] || fail "the lock folder must have mode 700"
 
 # conductor#40: while a copy holds the lock, make start names it and starts nothing.

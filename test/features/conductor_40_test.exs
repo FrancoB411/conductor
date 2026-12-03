@@ -20,6 +20,9 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.StartCommand
   alias Conductor.StateKeeperReads
 
+  # The Oban of Green in the scenario "One copy only runs the reconcile during a Deploy".
+  @green_oban Conductor.Features.Conductor40Test.GreenOban
+
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     tmp = Path.join(System.tmp_dir!(), "conductor-40-#{System.unique_integer([:positive])}")
@@ -42,6 +45,16 @@ defmodule Conductor.Features.Conductor40Test do
 
   defgiven ~r/^Blue holds the lock and runs commit A of master\z/, _, %{tmp: tmp} do
     world = DeployWorld.home(tmp)
+
+    # The one database of both copies: Blue runs with DATABASE_PATH, and the copy that a Deploy starts gets it.
+    database = Path.join(world.home, "conductor.db")
+    old = System.get_env("DATABASE_PATH")
+    System.put_env("DATABASE_PATH", database)
+
+    on_exit(fn ->
+      if old, do: System.put_env("DATABASE_PATH", old), else: System.delete_env("DATABASE_PATH")
+    end)
+
     start_blue(world)
     assert DeployWorld.lock_line(world) == "blue #{world.a}"
     {:ok, %{world: world}}
@@ -64,6 +77,11 @@ defmodule Conductor.Features.Conductor40Test do
     assert DeployWorld.held?(world)
     assert Shell.head(Path.join(world.home, "green")) == {:ok, b}
     assert Shell.alive?(DeployWorld.copy_pid(world.home, "green"))
+
+    # Green uses the database of Blue (test/fixtures/shell/deploy/copy writes the DATABASE_PATH it got).
+    assert File.read!(Path.join(world.home, "green.database")) ==
+             System.get_env("DATABASE_PATH") <> "\n"
+
     # Blue stopped its work, and ended itself.
     assert_received {:stopped, 0}
     assert DynamicSupervisor.which_children(:conductor_deploy_work) == []
@@ -83,14 +101,17 @@ defmodule Conductor.Features.Conductor40Test do
 
   defwhen ~r/^Green starts and runs its smoke test\z/, _, %{b: b} do
     test = self()
-    # The reconcile stands for the work: it tells the test when it starts.
+
+    # The work of Green: a reconcile that tells the test when it starts, and an Oban of its own, which runs Commands.
     reconcile = %{
       id: :reconcile,
       start: {Agent, :start_link, [fn -> send(test, :reconcile_started) end]}
     }
 
+    oban = {Oban, Keyword.merge(Application.fetch_env!(:conductor, Oban), name: @green_oban)}
+
     start_supervised!(
-      Deploy.Supervisor.child_spec(work: [reconcile], stop: &send(test, {:stopped, &1}))
+      Deploy.Supervisor.child_spec(work: [reconcile, oban], stop: &send(test, {:stopped, &1}))
     )
 
     DeployWorld.eventually(fn -> Tester.read("green") != nil end, "Green ran no smoke test")
@@ -104,11 +125,14 @@ defmodule Conductor.Features.Conductor40Test do
     # The Lock tries to take the lock every 50 ms in the tests.
     refute_receive :reconcile_started, 300
     assert DeployWorld.lock_status() == :waiting
+    # No Oban of Green runs, so no Command runs there.
+    assert Oban.whereis(@green_oban) == nil
     assert DeployWorld.lock_line(world) == "blue #{world.a}"
 
     :ok = Shell.unlock(blue)
     DeployWorld.eventually(fn -> DeployWorld.lock_status() == :holding end, "Green holds no lock")
     assert_received :reconcile_started
+    assert is_pid(Oban.whereis(@green_oban))
     assert DeployWorld.lock_line(world) == "green #{b}"
   end
 
@@ -152,7 +176,8 @@ defmodule Conductor.Features.Conductor40Test do
     assert Conductor.Runtime.Poller.wait_until(changed, every: 50, limit: 500) ==
              {:error, "no new Deploy"}
 
-    assert %{failed: ^b, job: nil} = :sys.get_state(Deploy.Check)
+    assert %{job: nil} = :sys.get_state(Deploy.Check)
+    assert File.read!(Path.join(world.home, "deploy-failed")) =~ ~r/\A#{b}\n/
   end
 
   # Scenario: The new copy knows every Card at once
