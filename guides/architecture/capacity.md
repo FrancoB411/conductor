@@ -32,3 +32,9 @@ An unbounded store grows until it causes an unrelated failure, often at night, f
 The module that owns each store declares its size limit and remover in one place. A build check warns first when a store has no declaration, and fails the build later ([Changing Code](changing-code.md#applying-expand-and-contract-to-new-checksteps)).
 
 The TechLead writes a gap test whenever a table of Storage differs from these rules, then an Engineer changes the table until the gap test passes.
+
+---
+
+### The Stores of Deploy
+
+Deploy (`Conductor.Runtime.Deploy.Copy`) keeps five files in the Conductor home, `~/conductor`, and writes each one new on each Deploy: the build log and the smoke result of each copy (`build-blue.log`, `build-green.log`, `smoke-blue`, `smoke-green`), and the last failed commit (`deploy-failed`). After 1,000 Deploys the home holds these 5 files only. A copy that a Deploy started adds its output to its build log while it runs, so that log grows with the uptime of the copy, and the next Deploy of the copy writes it new ([ADR 0024](../../docs/decisions/0024-blue-green-deploy.md)).

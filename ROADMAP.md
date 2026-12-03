@@ -17,8 +17,8 @@ Speed gives spare bandwidth, and that bandwidth lets one Card in four always ser
 
 ## The path
 
-- **Deploy:** the Blue and Green copies, the smoke test and RollBack (ui-and-operations.md, section 4). Each merge to master
-  goes live with no gap and no restart by hand, as the harness does today ([conductor#40](http://127.0.0.1:3000/dendral/conductor/issues/40), open).
+- **RollBack:** Conductor rolls back to the old copy when the new copy crashes after it takes the lock
+  (ui-and-operations.md, section 4). No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before Card 6b, so the flow that merges is tested.
 - **Card 6b, the automatic merge:** the `Reversible` Check, so a Card with `flag/irreversible` waits for the Owner before it merges,
@@ -48,3 +48,9 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
+- The front door: one fixed address for the Owner on port 4010, and a status command that names the working copy.
+- A message to the TechLead on a failed Deploy, after Card 7 (the API).
+- A newer master commit stops a Deploy that runs.
+- Oban's Lifeline plugin for a job that a hand-over stops: a job that runs past Oban's grace period (15 s) stays
+  `executing` after the hand-over, and no copy runs it again (conductor#40, the test of its Gap).
+- Conductor starts at boot, after the workstation move (conductor#39, ADR 0009).
