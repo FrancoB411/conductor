@@ -1,0 +1,126 @@
+defmodule Conductor.Runtime.Deploy.Standby do
+  @moduledoc """
+  The Deploy job in two parts (guides/architecture/ui-and-operations.md, section 4). The copy that holds the lock runs
+  each part under `Task.Supervisor`, and keeps the process id of the standby between them, so it stops the standby on
+  any end of the job but a pass (`Conductor.Runtime.Deploy.Check`).
+
+  - **`start/2`** puts a new master commit in the free copy, builds it and starts it as the standby. The build runs
+    the `build` steps of the config in the free copy's folder, all within `build_secs` (4 minutes): fetch master,
+    check out the commit, get the deps, compile, and migrate the one database of both copies, so the standby's code
+    finds its tables before its smoke test. Each step's output goes to the build log of the copy, which the Deploy
+    writes new. Then it runs the `server` command of the config in the free copy, in a session of its own, with
+    `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment; the
+    standby keeps DATABASE_PATH, so both copies use one database.
+  - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
+    exits, or `smoke_secs` (5 minutes) end.
+  """
+
+  alias Conductor.Adapters.Shell
+  alias Conductor.Runtime.Deploy.Copy
+  alias Conductor.Runtime.Deploy.Decision
+  alias Conductor.Runtime.Deploy.Tester
+  alias Conductor.Runtime.Poller
+
+  @doc "Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}` or `{:error, why}`."
+  @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t()}
+  # The paths come from the app's config, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def start(copy, commit) do
+    log = Copy.build_log(copy)
+    File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
+    File.rm(Copy.smoke_file(copy))
+    env = env(copy, commit)
+
+    # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
+    # Deploy writes it new; upgrade: conductor#110 rotates the log of a copy at a fixed size.
+    with :ok <- build(copy, commit, env, log),
+         do: Shell.start(Copy.config(:server), Copy.dir(copy), env, log)
+  end
+
+  defp env(copy, commit) do
+    [
+      {"CONDUCTOR_COPY", copy},
+      {"CONDUCTOR_STANDBY", commit},
+      {"PORT", Integer.to_string(Copy.port(copy))},
+      {"MIX_ENV", "dev"}
+    ]
+  end
+
+  # The log path comes from the app's config, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp build(copy, commit, env, log) do
+    secs = Copy.config(:build_secs)
+    deadline = System.monotonic_time(:second) + secs
+
+    Copy.config(:build)
+    |> Decision.steps(commit)
+    |> Enum.reduce_while(:ok, fn step, :ok ->
+      left = deadline - System.monotonic_time(:second)
+
+      result =
+        if left > 0, do: Shell.run(step, Copy.dir(copy), env, left), else: {:error, :late, ""}
+
+      {out, outcome} = outcome(result, step, secs)
+      File.write!(log, "$ #{Enum.join(step, " ")}\n#{out}", [:append])
+      if outcome == :ok, do: {:cont, :ok}, else: {:halt, outcome}
+    end)
+  end
+
+  defp outcome({:ok, out}, _step, _secs), do: {out, :ok}
+
+  defp outcome({:error, :late, out}, step, secs),
+    do: {out, {:error, "the build took longer than #{secs} s (at #{Enum.join(step, " ")})"}}
+
+  defp outcome({:error, code, out}, step, _secs),
+    do: {out, {:error, "#{Enum.join(step, " ")} failed with exit #{code}:\n#{out}"}}
+
+  @doc """
+  Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed, or
+  `{:error, why}`.
+  """
+  @spec smoke(Copy.t(), String.t(), pos_integer()) :: :ok | {:error, String.t()}
+  def smoke(copy, commit, pid) do
+    secs = Copy.config(:smoke_secs)
+
+    ended = fn ->
+      if match?(%{commit: ^commit}, Tester.read(copy)) or not Shell.alive?(pid),
+        do: :ok,
+        else: {:error, :running}
+    end
+
+    _ = Poller.wait_until(ended, every: Copy.config(:wait_every), limit: secs * 1000)
+
+    case Tester.read(copy) do
+      %{commit: ^commit, result: :ok} -> :ok
+      %{commit: ^commit, result: {:error, why}} -> {:error, "the smoke test failed: #{why}"}
+      _none -> {:error, not_passed(Shell.alive?(pid), secs)}
+    end
+  end
+
+  defp not_passed(true, secs), do: "the smoke test did not end in #{secs} s"
+  defp not_passed(false, _secs), do: "the standby exited before its smoke test ended"
+
+  @doc """
+  Records that `commit` failed its Deploy: the failed-commit file holds the commit and the first `error_chars` (2,000)
+  characters of `why`. A Deploy writes the file new, so it holds the last failed commit only.
+  """
+  @spec record_failed(String.t(), String.t()) :: :ok
+  # The path comes from the app's config, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def record_failed(commit, why),
+    do:
+      File.write!(
+        Copy.failed_file(),
+        Decision.failed_text(commit, why, Copy.config(:error_chars))
+      )
+
+  @doc "The commit that failed its last Deploy, from the failed-commit file, or nil."
+  @spec failed() :: String.t() | nil
+  # sobelow_skip ["Traversal.FileModule"]
+  def failed do
+    case File.read(Copy.failed_file()) do
+      {:ok, text} -> text |> String.split("\n", parts: 2) |> hd()
+      {:error, :enoent} -> nil
+    end
+  end
+end

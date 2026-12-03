@@ -78,7 +78,7 @@ defmodule Conductor.Features.Conductor43Test do
     assert String.ends_with?(new, "nix #{@develop} #{run} --command iex -S mix phx.server")
 
     short = String.slice(ctx.master, 0, 7)
-    assert Enum.any?(said, &(&1 =~ "at #{short} of master" and &1 =~ "port 4010"))
+    assert Enum.any?(said, &(&1 =~ "at #{short} of master" and &1 =~ "port 4011"))
   end
 
   # Scenario: A build that fails leaves the old Conductor running

@@ -32,3 +32,9 @@ An unbounded store grows until it causes an unrelated failure, often at night, f
 The module that owns each store declares its size limit and remover in one place. A build check warns first when a store has no declaration, and fails the build later ([Changing Code](changing-code.md#applying-expand-and-contract-to-new-checksteps)).
 
 The TechLead writes a gap test whenever a table of Storage differs from these rules, then an Engineer changes the table until the gap test passes.
+
+---
+
+### The Stores of Deploy
+
+Deploy keeps five files in `~/conductor`: a build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new. The build log of a running standby has no bound yet: conductor#110 rotates it ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).

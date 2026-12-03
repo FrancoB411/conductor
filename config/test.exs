@@ -58,3 +58,17 @@ config :conductor, :engineer, Conductor.FakeEngineer
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0
+
+# Deploy in the tests of conductor#40: short waits, and stand-ins for the build and the server of a copy
+# (test/fixtures/shell/deploy/), so no test compiles or starts a real copy. The tests set `home` and `copy`.
+config :conductor, Conductor.Runtime.Deploy,
+  every: 100,
+  take_every: 50,
+  wait_every: 50,
+  smoke_secs: 30,
+  build: [
+    ~w(git fetch --quiet origin master),
+    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
+    [Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]
+  ],
+  server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]
