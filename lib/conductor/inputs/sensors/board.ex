@@ -4,6 +4,8 @@ defmodule Conductor.Inputs.Sensors.Board do
   sends to the StateKeeper as a `Column` Fact. It reads through the GitHost Adapter and changes nothing.
 
   `read_all/0` is the board reconcile, which the Poller runs (guides/architecture/loop-and-state.md, section 6).
+  `read/1` reads one Card at once, when a webhook of Gitea names it (conductor#97). The webhook is only a signal: the
+  Sensor reads the Card from Gitea itself, so a forged or old webhook puts no wrong Fact into the StateKeeper.
   """
 
   alias Conductor.Adapters.GitHost
@@ -30,5 +32,16 @@ defmodule Conductor.Inputs.Sensors.Board do
     end
 
     :ok
+  end
+
+  @doc """
+  Reads one Card, as the reconcile reads each Card: its pull request, then its column. Gives the error of the GitHost
+  Adapter, such as `{:error, :not_in_project}` for a Card that is not on the Board, and then sends no Fact.
+  """
+  @spec read(String.t()) :: :ok | {:error, term()}
+  def read(card) do
+    with {:ok, column} <- GitHost.column(card),
+         :ok <- Sensors.GitHost.read(card),
+         do: StateKeeper.update(%Column{card: card, column: column})
   end
 end
