@@ -75,6 +75,30 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: asks, ci: "pending"), @now) == {"owner-decision", @before}
     end
 
+    test "An Engineer that ends its turn on a menu or a question line, with no last question mark, is owner-decision" do
+      for text <- [
+            "Two ways to fix it:\n\n1) One sobelow_skip.\n2) No skip.",
+            "Pick one: 1) A 2) B",
+            "Which one do you want?\n- **A**: the skip.\n- **B**: no skip.",
+            "Do you approve the split?**\n\nA) Yes\nB) No"
+          ] do
+        assert cause(view(engineer: engineer("Stop", text: text)), @now) ==
+                 {"owner-decision", @before},
+               text
+      end
+    end
+
+    test "A report with a numbered list, or with a question in an earlier paragraph, is not owner-decision" do
+      for text <- [
+            "Done:\n\n1. The Rules.\n2. The table.",
+            "Should I split it? No: it fits.\n\nI pushed the fix. CI runs.",
+            "See http://gitea/pulls?state=open for the list."
+          ] do
+        assert cause(view(engineer: engineer("Stop", text: text)), @now) == {"no-reason", @before},
+               text
+      end
+    end
+
     test "An idle Engineer waits on CI: ci-running, then ci-failed" do
       idle = engineer("Stop", text: "Pushed.")
       assert cause(view(engineer: idle, ci: "pending"), @now) == {"ci-running", @before}

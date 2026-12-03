@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.Storage.Stop do
   @moduledoc """
   One Stop of a Card, one row of the `stops` table (conductor#53): its Card, the tmux session of its Engineer, its Cause
-  (one of `Conductor.Core.Stops.causes/0`), its text (the Engineer's last message), the last hook of the Engineer's
+  (one of the fixed list of `Conductor.Core.Stops`), its text (the Engineer's last message), the last hook of the Engineer's
   state line, its start, its end (nil while it is open) and who or what ended it. Only the StateKeeper calls `Repo` for
   this table (guides/architecture/boundary.md, rule 11).
 

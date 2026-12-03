@@ -15,7 +15,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` and
   `PostToolUse` of an `AskUserQuestion` dialog, and `SessionEnd`. Each runs one `sh` command that replaces the state
   file with one line, `{"at":<Unix seconds>,"input":<the hook input>}`, through a temporary file and a rename, so a
-  reader never sees half a line. The hook writes the time, as the tool's own record: Conductor reads no clock there
+  reader never sees half a line. The temporary file holds the process number of its hook, so two hooks that run at
+  once never write the same temporary file. The hook writes the time, as the tool's own record: Conductor reads no clock there
   (guides/architecture/boundary.md, rule 8).
   """
 
@@ -43,7 +44,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   def write_hooks(path, state) do
     command =
       "f=#{shell_quote(Path.expand(state))}; " <>
-        ~S|printf '{"at":%s,"input":%s}\n' "$(date +%s)" "$(cat)" > "$f.tmp" && mv "$f.tmp" "$f"|
+        ~S|t="$f.$$.tmp"; printf '{"at":%s,"input":%s}\n' "$(date +%s)" "$(cat)" > "$t" && mv "$t" "$f"|
 
     hooks =
       Map.new(@hooks, fn {event, matcher} ->

@@ -12,7 +12,7 @@ defmodule Conductor.Core.Stops do
   3. A Command of the Card failed, and Oban runs it again: `conductor-error`.
   4. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
   5. The Engineer works: not stopped.
-  6. The Engineer has a dialog open, or ended its turn on a question: `owner-decision`.
+  6. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
   7. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
   8. Nothing above matches: `no-reason`, a Delay.
 
@@ -109,12 +109,21 @@ defmodule Conductor.Core.Stops do
 
   # The Cause of an idle Engineer, or of a Card with no session.
   defp idle(%Engineer{hook: "Stop", text: text}, ci) when is_binary(text) and text != "" do
-    if text |> String.trim() |> String.ends_with?("?"), do: "owner-decision", else: idle(nil, ci)
+    if asks?(text), do: "owner-decision", else: idle(nil, ci)
   end
 
   defp idle(_engineer, "pending"), do: "ci-running"
   defp idle(_engineer, ci) when ci in @ci_red, do: "ci-failed"
   defp idle(_engineer, _ci), do: "no-reason"
+
+  # True when the last paragraph of `text` asks the Owner: a line of it ends with a question mark (markdown marks after
+  # it count), or it offers a menu of two or more choices, `1)` or `A)`, as the Engineer of conductor#34 did.
+  defp asks?(text) do
+    last = text |> String.trim() |> String.split(~r/\n\s*\n/) |> List.last()
+
+    Regex.match?(~r/\?[*_`)\s]*$/m, last) or
+      length(Regex.scan(~r/(?:^|\s)(?:\d{1,2}|[A-Z])\)\s/, last)) >= 2
+  end
 
   defp start(nil, _at, _view), do: []
 

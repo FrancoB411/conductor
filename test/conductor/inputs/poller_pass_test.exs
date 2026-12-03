@@ -11,6 +11,7 @@ defmodule Conductor.Inputs.PollerPassTest do
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.PollerPass
+  alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
 
@@ -41,6 +42,6 @@ defmodule Conductor.Inputs.PollerPassTest do
     assert StateKeeperReads.stage(card) == :build
 
     assert [%Stop{cause: "no-reason", began_at: @at, ended_at: nil}] =
-             Conductor.Stops.of_card(card)
+             Stops.of_card(card)
   end
 end

@@ -8,6 +8,8 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
   # Not async: the StateKeeper and the test Engineer are named processes.
   use Conductor.DataCase, async: false
 
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+
   alias Conductor.Core.Facts.Engineer
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.Sensors.Engineers
@@ -76,8 +78,9 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
     assert %Engineer{hook: "Stop", text: nil} = read(card, line(%{"hook_event_name" => "Stop"}))
   end
 
-  test "Zero: a session with no line yet has no hook", %{card: card} do
-    assert read(card, nil).hook == nil
+  test "Zero: a session with no line yet has no hook, and the Sensor logs it", %{card: card} do
+    log = capture_log(fn -> assert read(card, nil).hook == nil end)
+    assert log =~ "The Engineer #{FakeEngineer.session(card)} has no state line"
   end
 
   test "Exceptions: a line that the Sensor cannot read gives no hook", %{card: card} do
@@ -86,7 +89,8 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
           ~S({"at":"x","input":{}}),
           line(%{"hook_event_name" => "SubagentStop"})
         ] do
-      assert %Engineer{hook: nil, at: nil} = read(card, bad)
+      log = capture_log(fn -> assert %Engineer{hook: nil, at: nil} = read(card, bad) end)
+      assert log =~ "has a state line that the Engineers Sensor cannot read"
     end
   end
 end

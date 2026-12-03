@@ -7,7 +7,11 @@ defmodule Conductor.Architecture.StopsChangeNothingTest do
 
   use ExUnit.Case, async: true
 
-  @files ["lib/conductor/core/stops.ex", "lib/conductor/runtime/state_keeper/stop_recorder.ex"]
+  @files [
+    "lib/conductor/core/stops.ex",
+    "lib/conductor/runtime/state_keeper/stop_recorder.ex",
+    "lib/conductor/runtime/state_keeper/stop_table.ex"
+  ]
 
   @forbidden ~w(EventBus Commands CommandPicker Adapters ObanUniqueJob)a
 

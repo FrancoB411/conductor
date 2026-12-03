@@ -333,7 +333,35 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
       assert %{"at" => at, "input" => %{"hook_event_name" => "Stop"}} = Jason.decode!(line)
       assert is_integer(at)
-      refute File.exists?(dir <> ".state.tmp")
+      assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "hooks that run at once each write a whole line, and leave no temporary file", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7") == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
+
+      # A long message keeps each hook writing for a while, so the hooks overlap; a shared temporary file then makes a
+      # hook's `mv` fail, or moves another hook's half line.
+      message = String.duplicate("a", 200_000)
+
+      File.write!(
+        dir <> ".input",
+        Jason.encode!(%{"hook_event_name" => "Stop", "last_assistant_message" => message})
+      )
+
+      run =
+        ~s|for i in $(seq 20); do (sh -c "$0" < "$1" \|\| echo failed) & done; wait|
+
+      assert {"", 0} =
+               System.cmd("sh", ["-c", run, command, dir <> ".input"], stderr_to_stdout: true)
+
+      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
+      assert %{"input" => %{"last_assistant_message" => ^message}} = Jason.decode!(line)
+      assert Path.wildcard(dir <> ".state*.tmp") == []
     end
 
     test "a state file with a single quote in its path still gets its line", %{tmp_dir: tmp} do

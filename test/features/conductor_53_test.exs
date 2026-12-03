@@ -8,7 +8,7 @@ defmodule Conductor.Features.Conductor53Test do
   use Cabbage.Feature, async: false, file: "conductor-53.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Conductor.Stops, only: [of_card: 1]
+  import Conductor.Runtime.StateKeeper.Stops, only: [of_card: 1]
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Adapters.GitHost.Fake
@@ -173,9 +173,13 @@ defmodule Conductor.Features.Conductor53Test do
     %{card: card33} = new_card()
     %{card: card42} = new_card()
 
-    # conductor#34: the Owner's menu choice, then a green pull request that nobody merges.
+    # conductor#34: the Owner's menu choice, with no question mark, then a green pull request that nobody merges.
     drag_into_build(card34)
-    FakeEngineer.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => @question}))
+
+    menu =
+      "Two ways to clear the sobelow finding:\n\n1) One sobelow_skip on the line.\n2) No skip: a fixed path."
+
+    FakeEngineer.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => menu}))
     # conductor#33: it waits for the merge of conductor#34, and no Rule finds that.
     drag_into_build(card33)
     waits = "PR 50 holds the branch of conductor#34, so it waits for that merge."

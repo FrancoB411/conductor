@@ -30,12 +30,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
   replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time and the hook's input. `engineers/0`
   lists the `card-*` sessions of `tmux` with the state line of each.
-  shortcut: a file that the Poller reads, Card 8 replaces it with a webhook to the API.
 
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
   `keys_pause`, with fixed defaults in config/config.exs.
   """
 
+  # shortcut: the state line is a file that the Poller reads, Card 8 replaces it with a webhook to the API.
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Runner

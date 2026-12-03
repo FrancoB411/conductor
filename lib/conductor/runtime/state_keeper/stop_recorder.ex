@@ -4,8 +4,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   docs/decisions/0024-record-stops-before-checks.md), as the harness's WaitRecorder helps its StateKeeper. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of the table (guides/architecture/boundary.md, rule 11).
 
-  At each Clock Fact it builds the view of each Card, asks `Conductor.Core.Stops` for the changes, and writes them. It
-  writes only the `stops` table: no Fact, no Event, no Command.
+  At each Clock Fact it builds the view of each Card, asks `Conductor.Core.Stops` for the changes, and writes them
+  through `StateKeeper.StopTable`, which logs a failed read or write and never crashes the StateKeeper. It writes only
+  the `stops` table: no Fact, no Event, no Command.
 
   It owns the size of the table (guides/architecture/capacity.md): one open Stop for each Card at most (a unique index),
   and once a day it deletes the Stops that ended more than 56 days ago (`Conductor.Runtime.Storage.Stop` states the
@@ -13,11 +14,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   its Time budget again.
   """
 
-  import Ecto.Query, only: [from: 2]
-
   alias Conductor.Core.Stops
-  alias Conductor.Runtime.Storage.Repo
-  alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Runtime.StateKeeper.StopTable
 
   # The days that the table keeps a Stop after its end.
   @keep_days 56
@@ -52,65 +50,48 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     %{stops | green: green, cleaned_on: clean(stops.cleaned_on, now)}
   end
 
+  # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
   defp record(cards, engineers, green, now) do
-    open = open_stops()
-    errors = failed_commands()
+    with {:ok, open} <- StopTable.open(),
+         {:ok, errors} <- StopTable.failed_cards() do
+      known = %{cards: cards, engineers: engineers, green: green, errors: errors}
 
-    for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)) do
-      view = view(cards[card], engineers[card], green[card], card in errors)
-      Enum.each(Stops.changes(open[card], view, now), &write(&1, card, open[card]))
+      for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
+          do: StopTable.write(card, open[card], Stops.changes(open[card], view(card, known), now))
     end
   end
 
-  defp view(card, engineer, green_since, error?) do
+  # What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`).
+  defp view(card, known) do
     %{
-      stage: get_in(card, [:walk, :stage]),
-      ci: get_in(card, [:facts, :pull_request, Access.key(:ci)]),
-      engineer: engineer,
-      green_since: green_since,
-      conductor_error?: error?
+      stage: get_in(known.cards, [card, :walk, :stage]),
+      ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
+      engineer: known.engineers[card],
+      green_since: known.green[card],
+      conductor_error?: card in known.errors
     }
   end
 
-  defp open_stops,
-    do: Map.new(Repo.all(from(stop in Stop, where: is_nil(stop.ended_at))), &{&1.card, &1})
-
-  # Deletes the Stops that ended more than 56 days before `now`, once a day: it returns the day of the last delete.
+  # Deletes the Stops that ended more than 56 days before `now`, once a day: it returns the day of the last delete that
+  # worked, so a failed delete runs again at the next Clock Fact.
   defp clean(cleaned_on, now) do
     today = DateTime.to_date(now)
 
-    if cleaned_on != today do
-      oldest = DateTime.add(now, -@keep_days, :day)
-      Repo.delete_all(from(stop in Stop, where: stop.ended_at < ^oldest))
+    cond do
+      cleaned_on == today -> today
+      StopTable.delete_ended_before(DateTime.add(now, -@keep_days, :day)) == :ok -> today
+      true -> cleaned_on
     end
-
-    today
   end
 
   # The time since each Card in Review has its pull request green: kept from the last Clock Fact, else now.
+  # shortcut: the time lives in memory, so a restart ends an open merge-not-run Stop by card-changed and starts its Time
+  # budget again; dendral/conductor#94 reads the time that CI went green from the pull request's Fact.
   defp green_since(cards, green, now) do
     for {card,
          %{facts: %{pull_request: %{ci: "success", merged: false}}, walk: %{stage: :review}}} <-
           cards,
         into: %{},
         do: {card, Map.get(green, card, now)}
-  end
-
-  defp write({:end, at, by}, _card, open),
-    do: Repo.update!(Ecto.Changeset.change(open, ended_at: at, ended_by: by))
-
-  defp write({:start, fields}, card, _open),
-    do: Repo.insert!(struct!(Stop, Map.put(fields, :card, card)))
-
-  # The Cards of the Commands that failed and that Oban runs again. The StateKeeper reads Oban's jobs table as the
-  # store's only reader (guides/architecture/boundary.md, rule 11).
-  defp failed_commands do
-    Repo.all(
-      from(job in "oban_jobs",
-        where: job.worker == "Conductor.Runtime.ObanUniqueJob" and job.state == "retryable",
-        select: fragment("json_extract(?, '$.card')", job.args),
-        distinct: true
-      )
-    )
   end
 end

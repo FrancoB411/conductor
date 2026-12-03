@@ -1,15 +1,12 @@
-defmodule Conductor.Stops do
+defmodule Conductor.Runtime.StateKeeper.Stops do
   @moduledoc """
-  The tests' read of the Stops of a Card (conductor#53). In this Card only the tests read the `stops` table, so the
-  read lives here, not in lib/ (docs/decisions/0016-no-test-helpers-in-lib.md). dendral/conductor#94 moves `of_card/1`
-  into lib/ behind the StateKeeper, the one owner of the table (guides/architecture/boundary.md, rule 11), calls it from
-  the API, and points the tests of conductor#53 at it.
+  The read of the Stops of a Card, for the tests of conductor#53. It belongs to the StateKeeper, the one owner of the
+  `stops` table (guides/architecture/boundary.md, rule 11): its name puts it in the StateKeeper's boundary, Runtime, as
+  the StateKeeper's helper `StateKeeper.StopRecorder` is. In this Card only the tests read the Stops, so it lives here,
+  not in lib/ (docs/decisions/0016-no-test-helpers-in-lib.md). dendral/conductor#94 moves this file into lib/ with no
+  change, adds it to the StateKeeper's files in test/architecture/only_state_keeper_stores_test.exs, and calls it from
+  the API.
   """
-
-  # Its own top-level boundary: only the tests call it. Runtime exports no Repo, so no boundary may read the table but
-  # the StateKeeper's; this test read does, as each test file may, and the boundary compiler skips its calls out.
-  # shortcut: a test read of the StateKeeper's table, dendral/conductor#94 moves it behind the StateKeeper.
-  use Conductor.Boundaries.Declare, top_level?: true, check: [out: false], exports: []
 
   import Ecto.Query, only: [from: 2]
 
