@@ -5,9 +5,9 @@ defmodule Conductor.Features.Conductor108Test do
   # Each step replays answers recorded once from the real Gitea (test/cassettes/gitea_pull_request_*.json), with no
   # network, through the GitHost Sensor, the StateKeeper, the CommandPicker and the test Engineer.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
-  # Not async: the StateKeeper and the test Engineer are named processes, each step names the Gitea module as the
-  # GitHost in the app's config (Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea/2), and ObanUniqueJob writes to
-  # the shared sandbox.
+  # Not async: the StateKeeper and the test Engineer are named processes, each step sets Gitea as the GitHost Adapter in
+  # the app's config (Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea/2), and ObanUniqueJob writes to the shared
+  # sandbox.
   use Cabbage.Feature, async: false, file: "conductor-108.feature"
 
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2]

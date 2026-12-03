@@ -264,7 +264,7 @@ flowchart TB
 When CI ends red on a commit of a Card's pull request, the Conductor tells the Card's Engineer once, so the Card never waits for a human to notice:
 
 1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
-   A cancelled run is no result, not red CI: when each red check of the commit is a run that CI cancelled for a newer run, the GitHost Adapter reports CI as `pending`, and the Conductor waits ([ADR 0031](../../docs/decisions/0031-cancelled-ci-run-is-no-result.md)).
+   A cancelled run is no result while a newer run goes on: the GitHost Adapter then reports CI as `pending` ([ADR 0032](../../docs/decisions/0032-cancelled-ci-run-is-no-result.md)).
 2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
 3. The Engineer Adapter types a prompt into the Engineer's session. The prompt names the red commit, and tells the Engineer to read the failed checks, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
 4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.

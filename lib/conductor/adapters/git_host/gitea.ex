@@ -194,8 +194,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   The pull request of the Card: the one whose body's first line is `Closes <repo>#<n>` (or `Closes <org>/<repo>#<n>`),
   open first, then merged, with the combined CI result of its newest commit. nil when the Card has none.
 
-  A cancelled run is no result, not red CI (conductor#108): when each red status of the commit is a cancelled job, the
-  CI result is `pending`.
+  A cancelled run is no result, not red CI (conductor#108): when each red status of the commit is a cancelled job, and
+  another check of the commit is pending, the CI result is `pending`.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -210,13 +210,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The combined state of the commit's newest status of each check, with a cancelled run read as no result. A close and
-  # reopen of a pull request starts new runs on the same commit, and CI's concurrency rule cancels the older runs: Gitea
-  # writes each cancelled job as a `failure` status with the description `Canceled after <time>`, so its combined state
-  # is `failure` while the new runs go on. A real failure next to a cancelled run keeps the state red.
+  # The combined state of the commit's newest status of each check, with a cancelled run read as no result while a newer
+  # run goes on. A close and reopen of a pull request starts new runs on the same commit, and CI's concurrency rule
+  # cancels the older runs. Gitea writes each cancelled job as a `failure` status, `Canceled after <time>`, so the
+  # combined state is `failure` while the new runs go on. The state stays red when a check really failed, and when no
+  # check is pending: a cancel with no newer run is red, so the Engineer hears of it.
   defp ci(%{"state" => state, "statuses" => statuses}) when state in ~w(failure error) do
     red = Enum.filter(statuses, &(&1["status"] in ~w(failure error)))
-    if red != [] and Enum.all?(red, &cancelled?/1), do: "pending", else: state
+    running? = Enum.any?(statuses, &(&1["status"] == "pending"))
+    if running? and Enum.all?(red, &cancelled?/1), do: "pending", else: state
   end
 
   defp ci(status), do: status["state"]
