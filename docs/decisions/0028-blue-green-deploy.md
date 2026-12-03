@@ -64,6 +64,9 @@ Conductor's rules.
 - A change of the Elixir or Erlang version still needs `make start` by hand.
 - No RollBack yet: a copy that crashes after the hand-over stays down.
 - A job that runs past Oban's grace period runs again 30 minutes later. A test proves it.
+- A Deploy migrates while the working copy's Oban and StateKeeper run. So a data migration, such as the one of
+  [0027](0027-cancel-old-form-moves-at-deploy.md), must not assume that they are stopped. The migration of 0027 is safe:
+  the first `make start` stops the old copy before it migrates.
 - The build log of a running standby grows until conductor#110 rotates it.
 - The first build of a free copy can take longer than 4 minutes. The Owner deletes `deploy-failed`, and the next
   build is short.

@@ -67,8 +67,6 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
-        # shortcut: no caller until conductor#79, which reads it and removes it with the old form of the move Command.
-        {Conductor.Runtime.StateKeeper, :old_form_moves, 0},
         # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
         # Card to Draft; conductor#49 removes this line.
         {Conductor.Adapters.GitHost, :add, 2},
