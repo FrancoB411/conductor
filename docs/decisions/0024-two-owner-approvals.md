@@ -25,14 +25,17 @@ The Owner:
   drag. It's inconvenient."
 - "if it's irreversible, it's irreversible. And if it doesn't have the tag, then it's not irreversible anymore ...
   Just keep it simple."
+- "yes. Very important. that goes in line with our goals of velocity and reliability. If we are pushing something and
+  realize it's wrong, i want to be able to tell you to stop it when I'm on my phone."
 
 ## Decision
 
-1. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also
-   approves the merge: Conductor merges the Card when its checks pass.
-2. **The Owner merges an Irreversible Card.** The label that the Card has now decides. Only the Owner removes it.
-3. **The Owner's line in the chat is a move.** The Owner drags the Card, or writes "move card <n> into Build" in the
-   TechLead's chat, and the TechLead makes the move. No grant approves a Card.
+1. **The Owner moves a Card by a drag or by a line in the chat.** The Owner drags the Card, or writes the move in the
+   TechLead's chat, for example "move card <n> into Build" or "move card <n> back to Draft". The TechLead then makes
+   the move. Each rule below applies to both ways.
+2. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also
+   approves the merge: Conductor merges the Card when its checks pass. No grant approves a Card.
+3. **The Owner merges an Irreversible Card.** The label that the Card has now decides. Only the Owner removes it.
 4. **A change after the move does not stop the Card.** Conductor writes one comment on the Card. The Owner stops the
    Card with a move back to Draft.
 5. **`CommandPicker.pick/2` and its laws do not change.** A second function picks the comment
