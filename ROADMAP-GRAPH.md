@@ -1,4 +1,4 @@
-Drawn by hand on Thu 2026-12-03, 4:40 PM EST, from the Gitea dependencies, until conductor#73 draws it.
+Drawn by hand on Thu 2026-12-03, 2:43 PM EST, from the Gitea dependencies, until conductor#73 draws it.
 
 # Roadmap Graph
 
@@ -15,7 +15,6 @@ The design of this file: [conductor#73](http://127.0.0.1:3000/dendral/conductor/
 ```mermaid
 flowchart LR
   n13["#13 Remind the Engineer to update card, design doc and decision log (Draft)"]
-  n40["#40 Blue/Green deploy on each merge (in Review)"]
   n46["#46 Landing page on port 4010 (no column)"]
   n49["#49 A failed check tries to pass; stop only for a person's decision (no column)"]
   n52["#52 Landing page: why leave Claude working (no column)"]
@@ -24,31 +23,16 @@ flowchart LR
   n57["#57 Engineer works from the latest Card state (no column)"]
   n68["#68 TechLead restarts when its context fills (no column)"]
   n72["#72 Tool policy with refusals and grants (no column)"]
-  n73["#73 Conductor redraws ROADMAP-GRAPH.md (no column)"]
   n78["#78 Communication follows the style guide (Draft)"]
   n81["#81 Each AI session gets its context at each start (Draft)"]
   n83["#83 Each Card shows its activity; a Delay alerts the Owner (Draft)"]
   n94["#94 TechLead reads the Punch list through the API; merge budget from history (Draft)"]
-  n97["#97 One API for every Role and webhook, with the Authenticator (in Review)"]
-  n107["#107 Each Engineer runs as its own Linux user (Draft)"]
-  n109["#109 A migration runs after the hand-over (Draft)"]
-  n110["#110 The server log rotates at a fixed size (Draft)"]
   dp738["Dendral-Platform#738 TechLead start loads the newest hand-off (no column)"]
   dp741["Dendral-Platform#741 TechLead start prints the shared guides (no column)"]
-  dp742["Dendral-Platform#742 Gitea webhooks reach Conductor on the workstation (no column)"]
   c8["C8 EngineerState Sensor (no Card)"]
   c9["C9 Lane view (no Card)"]
   after["After: check lists (no Card)"]
 
-  n40 --> n97
-  n40 --> n73
-  n40 --> n109
-  n40 --> n110
-  n97 --> n94
-  n97 --> n107
-  n97 --> n72
-  n97 --> n68
-  n97 --> dp742
   n53 --> n94
   n53 --> n57
   n53 --> n49
@@ -60,7 +44,6 @@ flowchart LR
   n57 --> n49
   n46 --> n52
   dp738 --> n81
-  n97 --> c8
   c8 --> n68
   c8 --> c9
   c8 --> n57
@@ -72,18 +55,25 @@ flowchart LR
     n58["#58 End the Engineer when its Card is done (no column)"]
     n59["#59 Action log with reasons (no column)"]
     n70["#70 Risk Check ranks the Ready Cards (no column)"]
+    n73["#73 Conductor redraws ROADMAP-GRAPH.md (no column)"]
     n75["#75 One module for every tmux call (Draft)"]
-    n79["#79 ObanUniqueJob runs only the new move Command (in Review)"]
     n86["#86 Agents name a Card by number and Title (Draft)"]
-    n98["#98 Conductor sees a move back to Draft (Draft)"]
+    n98["#98 Conductor sees a move back to Draft (in Review)"]
     n99["#99 Each repo names its own locked files (Draft)"]
-    n103["#103 A Card in Build with no Engineer gets one (Draft)"]
+    n103["#103 A Card in Build with no Engineer gets one (in Review)"]
     n106["#106 Parallel Cards never pick the same decision number (Draft)"]
-    n108["#108 A cancelled CI run is not red CI (Draft)"]
+    n107["#107 Each Engineer runs as its own Linux user (Draft)"]
+    n108["#108 A cancelled CI run is not red CI (in Review)"]
+    n109["#109 A migration runs after the hand-over (Draft)"]
+    n110["#110 The server log rotates at a fixed size (Draft)"]
+    n114["#114 A new Erlang or Elixir version goes live with no restart by hand (no column)"]
+    n115["#115 All settings from Conductor's own .env (Draft)"]
+    gd2["guides#2 Settings in the environment: .env.example and .env (Draft)"]
     at28["app-template#28 Only production code ships; test helpers in test/support (in Build)"]
-    n51 ~~~ n54 ~~~ n58 ~~~ n59 ~~~ n70
-    n75 ~~~ n79 ~~~ n86 ~~~ n98 ~~~ n99
-    n103 ~~~ n106 ~~~ n108 ~~~ at28
+    at35["app-template#35 A new app lists its settings in .env.example (Draft)"]
+    n51 ~~~ n54 ~~~ n58 ~~~ n59 ~~~ n70 ~~~ n73 ~~~ n75
+    n86 ~~~ n98 ~~~ n99 ~~~ n103 ~~~ n106 ~~~ n107 ~~~ n108
+    n109 ~~~ n110 ~~~ n114 ~~~ n115 ~~~ gd2 ~~~ at28 ~~~ at35
   end
 
   classDef draft fill:#e5e5e5,color:#000
@@ -91,11 +81,11 @@ flowchart LR
   classDef review fill:#c8f0c8,color:#000
   classDef nocolumn fill:#ffffff,color:#000
   classDef ready stroke-width:4px
-  class n13,n78,n81,n83,n94,n107,n109,n110,n75,n86,n98,n99,n103,n106,n108 draft
+  class n13,n78,n81,n83,n94,n75,n86,n99,n106,n107,n109,n110,n115,gd2,at35 draft
   class at28 build
-  class n40,n53,n55,n97,n79 review
-  class n46,n49,n52,n57,n68,n72,n73,dp738,dp741,dp742,n51,n54,n58,n59,n70,c8,c9,after nocolumn
-  class n40,n46,n53,n55,dp738,n51,n54,n58,n59,n70,n75,n79,n86,n98,n99,n103,n106,n108,at28 ready
+  class n53,n55,n98,n103,n108 review
+  class n46,n49,n52,n57,n68,n72,dp738,dp741,n51,n54,n58,n59,n70,n73,n114,c8,c9,after nocolumn
+  class n46,n53,n55,n72,dp738,c8,n51,n54,n58,n59,n70,n73,n75,n86,n98,n99,n103,n106,n107,n108,n109,n110,n114,n115,gd2,at28,at35 ready
 ```
 
 ## Cards with no edge
@@ -107,22 +97,31 @@ These open Cards wait on nothing open and block nothing, so they stand in the gr
 - #58 End the Engineer when its Card is done (no column)
 - #59 Action log with reasons (no column)
 - #70 Risk Check ranks the Ready Cards (no column)
+- #73 Conductor redraws ROADMAP-GRAPH.md (no column)
 - #75 One module for every tmux call (Draft)
-- #79 ObanUniqueJob runs only the new move Command (in Review)
 - #86 Agents name a Card by number and Title (Draft)
-- #98 Conductor sees a move back to Draft (Draft)
+- #98 Conductor sees a move back to Draft (in Review)
 - #99 Each repo names its own locked files (Draft)
-- #103 A Card in Build with no Engineer gets one (Draft)
+- #103 A Card in Build with no Engineer gets one (in Review)
 - #106 Parallel Cards never pick the same decision number (Draft)
-- #108 A cancelled CI run is not red CI (Draft)
+- #107 Each Engineer runs as its own Linux user (Draft)
+- #108 A cancelled CI run is not red CI (in Review)
+- #109 A migration runs after the hand-over (Draft)
+- #110 The server log rotates at a fixed size (Draft)
+- #114 A new Erlang or Elixir version goes live with no restart by hand (no column)
+- #115 All settings from Conductor's own .env (Draft)
+- guides#2 Settings in the environment: .env.example and .env (Draft)
 - app-template#28 Only production code ships; test helpers in test/support (in Build)
+- app-template#35 A new app lists its settings in .env.example (Draft)
 
 ## Cards of other repos
 
+- guides#2 is on the Conductor Board, in Draft. It has no edge.
 - app-template#28 is on the Conductor Board, in Build. It has no edge.
+- app-template#35 is on the Conductor Board, in Draft. It has no edge.
 - Dendral-Platform#738 is open. conductor#81 waits on it in Gitea.
 - Dendral-Platform#741 is open. It waits on conductor#55 in Gitea.
-- Dendral-Platform#742 is open. It waits on conductor#97 in Gitea.
+- Dendral-Platform#742 is open, but it has no node: it waited only on conductor#97, which is closed, and it is not on the Conductor Board.
 
 ## Layers
 
@@ -130,11 +129,9 @@ Layer 0 waits on nothing open. A node in layer k waits only on nodes in lower la
 
 | Layer | Nodes |
 |---|---|
-| 0 | #40, #46, #51 (gated), #53, #54, #55, #58, #59, #70, #75, #79, #86, #98, #99, #103, #106, #108, app-template#28, Dendral-Platform#738 |
-| 1 | #52, #73, #78, #81, #97, #109, #110, Dendral-Platform#741 |
-| 2 | #72, #94, #107, Dendral-Platform#742, C8 |
-| 3 | #13, #57, #68, #83, C9 |
-| 4 | #49, After |
+| 0 | #46, #51 (gated), #53, #54, #55, #58, #59, #70, #72, #73, #75, #86, #98, #99, #103, #106, #107, #108, #109, #110, #114, #115, guides#2, app-template#28, app-template#35, Dendral-Platform#738, C8 |
+| 1 | #13, #52, #57, #68, #78, #81, #83, #94, Dendral-Platform#741, C9 |
+| 2 | #49, After |
 
 ## Cycles
 
@@ -142,14 +139,14 @@ The graph has no cycle.
 
 ## Longest chain
 
-#40 → #97 → #72 → #57 → #49 (five steps).
-#40 → #97 → C8 → #57 → #49 and #40 → #97 → C8 → C9 → After are as long.
+#53 → #57 → #49 (three steps).
+#72 → #57 → #49, C8 → #57 → #49 and C8 → C9 → After are as long.
 
 ## Steps with no Card
 
 These steps of [ROADMAP.md](ROADMAP.md) have no Card yet. C8, C9 and After are nodes in the graph, with the edges that ROADMAP.md gives.
 
-- C8: the EngineerState Sensor. It needs the API of conductor#97.
+- C8: the EngineerState Sensor. It needed the API of conductor#97, which is closed, so it waits on nothing open. It needs a Card before it can go into Build. conductor#57 and conductor#68 wait on it.
 - C9: the lane view. It comes after C8.
 - After: the check lists per type label. It comes after C9.
-- The label scope names: ROADMAP.md gives this step no edge to an open Card, so the graph does not show it.
+- RollBack and the label scope names: ROADMAP.md gives these steps no edge to an open Card, so the graph does not show them.
