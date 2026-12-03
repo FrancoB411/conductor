@@ -1,6 +1,115 @@
 {
   "interactions": [
     {
+      "recorded_at": "2026-12-02T22:34:16.763393Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/70"
+      },
+      "response": {
+        "body_json": {
+          "assets": [],
+          "assignee": null,
+          "assignees": null,
+          "body": "Filed by the TechLead, Wed 2026-12-02, about 10:20 AM EST, on the Owner's \"Yes\" in the TechLead chat. A move of dendral/harness#686 (http://127.0.0.1:3000/dendral/harness/issues/686), now in the backlog. This answers its open question 1 (the home): Conductor, as a Check.\n\nThe Owner, on harness#686:\n- \"the risk questions are very good to ask, and that's something that you can do automatically after we design the story. As part of the review process ... a streamlined version of it, could actually really make the review process substantially improve our stories.\"\n- \"we have no sort of framework embedded in the decisions about what cards to do next and how long they should take and how critical they are.\"\n- \"mapping them against our goals could be a way to quantify their impact on our goals. For example, if it's something that has a high cost of delay, then that would have a negative impact on our velocity.\"\n- Parked, Wed 2026-12-02: \"we will get back to it, especially when we build the reviewer for conductor.\"\n\n### Now We Can\n1. A risk Check lists each Card's top risks (the PMI risk process, PMBOK: identify, score, respond) and gives a Score. The Score picks the Card's check list: a low-risk Card gets the short list.\n2. The Owner sees the Ready Cards ranked by payback: the hours a Card saves per week for each hour it takes to build (WSJF, Weighted Shortest Job First, with our own metrics as the cost of delay). After a merge, the estimate shows next to the real hours.\n\n### Why It Matters\n- Wed 2026-12-02: a roadmap edit of `ROADMAP.md` only ran the full test suite and the code scan, which cannot fail on Markdown. The `Text-only: yes` tag of Dendral-Platform is a hand input that the TechLead forgot, and Conductor's CI does not read it. A risk Score made from the Card and its diff cannot be forgotten.\n- No Card section and no review lists a Card's risks or scores them. A risk found at review costs one story line; a risk found after merge costs a fix Card.\n- Nothing ranks the Cards. The Owner picks the next Card by feel.\n\n### Story\n```gherkin\nFeature: Each Card's risk and payback decide how we check it and what we build next\n  As the Owner\n  So that each Card gets the checks its risk needs, and we build first the Card that saves the most time per hour of work\n  I want a risk Check that scores each Card and picks its check list, and the Ready Cards ranked by payback\n\n  Scenario: The risk Check lists the risks\n    Given a Card in review\n    When the risk Check runs\n    Then it lists at most 5 risks, each with likelihood, impact, undo, found by and response, and gives a Score with its reason\n\n  Scenario: An unhandled high risk fails\n    Given a Card with an irreversible step and no Owner approval in its text\n    When the risk Check runs\n    Then that risk has impact high and undo no, and the Check fails with the change the Card needs\n\n  Scenario: A text-only Card gets the short check list\n    Given a Card whose diff changes only Markdown files\n    When the risk Check runs\n    Then it says \"No risk above low.\" and the Card's check list has the secret scan and not the test suite\n\n  Scenario: Ready Cards are ranked by payback\n    Given Card A saves 3 hours a week with an estimate of 6 hours, and Card B saves 1 hour a week with an estimate of 8 hours\n    When the Owner opens the ranking\n    Then Card A is above Card B, with \"payback 2 weeks\" and \"payback 8 weeks\"\n\n  Scenario: A Card with no value in hours is named, not hidden\n    Given a Ready Card that names no saving in hours\n    When the Owner opens the ranking\n    Then the Card is at the bottom with \"no saving in hours\"\n\n  Scenario: The estimate is checked after the merge\n    Given a merged Card with an estimate of 6 hours and 9 hours of work\n    When the Owner opens the ranking\n    Then the Card shows \"estimate 6 h, actual 9 h\"\n```\n\n### What It Is\n- **The risk Check:** a review Check that returns a Score and a Threshold (`guides/architecture/validation-and-review.md` section 5). One line per risk: `<risk> | likelihood | impact | undo | found by | response`.\n- **The check list:** the Score picks the check list of the Card (the roadmap step \"After\": check lists per type label, `priv/.../profiles/<label>.yaml`).\n- **The ranking:** an estimate on each Card, and hours per week for each metric; payback weeks = estimate ÷ hours saved per week, lowest first.\n- The harness design (template, validator, Progress page) is in harness#686; the design review maps it to Conductor.\n\n### Depends On\nThe roadmap step \"After\": the check lists per type label, with the first judgment Check.\n\n### Success Criteria (Definition of Done)\n- Given the six Scenarios of the Story, when the feature test runs, then each passes. Test: scenario\n- Given a Card with only Markdown changes, when the risk Check runs, then the test suite does not run on its pull request. Test: scenario\n- The payback function is pure and tested with recorded Cards, including a Card with no saving and an empty Ready list. Test: unit\n- `mix precommit` passes. Test: unit\n\n### Explicitly Out of Scope\n- Money and Monte Carlo scores: our Cards are too small for them.\n- An automatic start in rank order: the Owner still drags the Cards.\n\n### Open Questions\nFrom harness#686:\n1. Estimate: Engineer work hours or wall-clock hours to merge? Who writes it: the TechLead at filing, or the reviewer?\n2. Hour conversion: does an hour of the Owner's waiting weigh the same as an hour of Engineer work or CI runner time?\n3. Cost of delay: is it only the hours saved per week, or does a Card that blocks other Cards add urgency?\n4. Risk in the ranking: when does an unhandled risk add to the payback (likelihood × the hours of its fix Card)?\n5. Where the rank shows: a Conductor page, or the order of the Ready column on the board itself?\n",
+          "closed_at": null,
+          "comments": 4,
+          "content_version": 0,
+          "created_at": "2026-12-02T14:14:52Z",
+          "due_date": null,
+          "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/70",
+          "id": 2509,
+          "is_locked": false,
+          "labels": [
+            {
+              "color": "c2c2c2",
+              "description": "Not yet scheduled",
+              "exclusive": false,
+              "id": 1,
+              "is_archived": false,
+              "name": "status:backlog",
+              "url": "http://127.0.0.1:3000/api/v1/orgs/dendral/labels/1"
+            }
+          ],
+          "milestone": null,
+          "number": 70,
+          "original_author": "",
+          "original_author_id": 0,
+          "pin_order": 0,
+          "projects": null,
+          "pull_request": null,
+          "ref": "",
+          "repository": {
+            "full_name": "dendral/conductor",
+            "id": 28,
+            "name": "conductor",
+            "owner": "dendral"
+          },
+          "state": "open",
+          "time_estimate": 0,
+          "title": "A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build",
+          "updated_at": "2026-12-02T15:42:33Z",
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/70",
+          "user": {
+            "active": true,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "1970-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "dendral-tech-lead",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:34:16 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
       "recorded_at": "2026-11-29T04:41:38.587727Z",
       "request": {
         "body": "",

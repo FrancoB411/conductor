@@ -39,5 +39,11 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :owner
       allow role: :system
     end
+
+    # The comment that names a change of an input the Owner approved with the move into Build.
+    action :report_change do
+      allow role: :owner
+      allow role: :system
+    end
   end
 end

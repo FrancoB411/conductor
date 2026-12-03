@@ -152,18 +152,16 @@ defmodule Conductor.Features.Conductor63Test do
     Oban.drain_queue(queue: :default)
   end
 
-  # The walking skeleton turns the merge on (as conductor_15_test.exs), and names the Gitea module as the GitHost
-  # Adapter, so every process reaches the twin through the real Gitea module. It puts the config back after.
+  # The walking skeleton names the Gitea module as the GitHost Adapter, so every process reaches the twin through the
+  # real Gitea module. It puts the config back after.
   defp with_gitea_adapter(fun) do
     host = Application.fetch_env!(:conductor, :git_host)
     Application.put_env(:conductor, :git_host, Gitea)
-    Application.put_env(:conductor, :auto_merge, true)
 
     try do
       fun.()
     after
       Application.put_env(:conductor, :git_host, host)
-      Application.put_env(:conductor, :auto_merge, false)
     end
   end
 end

@@ -24,6 +24,7 @@ defmodule Conductor.Core.CommandPicker do
 
   alias Conductor.Core.CommandNames
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.InputChanged
 
   @typedoc """
   A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
@@ -34,7 +35,8 @@ defmodule Conductor.Core.CommandPicker do
           required(:card) => String.t(),
           required(:fingerprint) => String.t(),
           optional(:head) => String.t(),
-          optional(:column) => String.t()
+          optional(:column) => String.t(),
+          optional(:text) => String.t()
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -43,6 +45,7 @@ defmodule Conductor.Core.CommandPicker do
   @tell_engineer CommandNames.name!(:tell_engineer)
   @fresh_start CommandNames.name!(:fresh_start)
   @move_card CommandNames.name!(:move_card)
+  @report_change CommandNames.name!(:report_change)
 
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
@@ -51,6 +54,17 @@ defmodule Conductor.Core.CommandPicker do
   @spec pick(CardChanged.t(), keyword()) :: [command()]
   def pick(%CardChanged{} = event, opts \\ []),
     do: fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+
+  @doc """
+  The Command for `event`, a change of an input the Owner approved (conductor#84): `:report_change`, which writes the
+  event's text on the Card. Its fingerprint is `<card>:changed:<key>`, so each change gets one comment.
+  `pick/2` does not call it, so the laws of `pick/2` stay as they are.
+  """
+  @spec report(InputChanged.t()) :: [command()]
+  def report(%InputChanged{card: card, key: key, text: text}),
+    do: [
+      %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
+    ]
 
   defp fix(%CardChanged{card: card, fix: :start_engineer, fingerprint: fingerprint}, _merge?)
        when is_binary(fingerprint),

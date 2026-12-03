@@ -1,0 +1,22 @@
+defmodule Conductor.Commands.ReportChange do
+  @moduledoc """
+  Writes one comment on a Card that names a change of an input the Owner approved with the move into Build
+  (`Conductor.Core.Approval`, conductor#84). The comment tells the Owner what changed; the Card goes on. The
+  CommandPicker picks it once for each change, and ObanUniqueJob drops a repeat.
+
+  It asks the Authorizer first; only the system Scope and the Owner may report a change.
+  """
+
+  use Conductor.Command
+
+  alias Conductor.Adapters.GitHost
+  alias Conductor.Authorizer
+  alias Conductor.Scope
+
+  @doc "Writes the comment `text` on `card`, when `scope` may report a change."
+  @spec run(Scope.t(), %{card: String.t(), text: String.t()}) :: :ok | {:error, term()}
+  def run(%Scope{} = scope, %{card: card, text: text}) do
+    with :ok <- Authorizer.authorize(scope, :report_change, card),
+         do: GitHost.add_comment(card, text)
+  end
+end

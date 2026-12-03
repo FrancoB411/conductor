@@ -70,7 +70,7 @@ defmodule Conductor.Features.Conductor17Test do
 
   defgiven ~r/^a Card of the Conductor project with no pull request\z/, _, _ do
     {:ok,
-     %{card: "conductor#11", sensor: &Sensors.GitHost.read/1, cassette: "gitea_pull_request_none"}}
+     %{card: "conductor#70", sensor: &Sensors.GitHost.read/1, cassette: "gitea_pull_request_none"}}
   end
 
   defthen ~r/^Conductor shows that the Card has no pull request\z/, _, %{card: card} do
