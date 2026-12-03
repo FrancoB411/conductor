@@ -180,6 +180,45 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
+  # dendral/conductor#77: the add of a Card that is in no column. Its Engineer recorded it on conductor#91 (global id
+  # 2545), a throwaway Card: first in no column, then in Draft right after the add. The Engineer took it off the Board
+  # and closed it after the recording. The Card in Build is conductor#77 itself, recorded with reads only.
+
+  test "adds a Card in no column to a column by the global id of its issue, not its number" do
+    with_gitea_stub("gitea_add_draft", fn ->
+      assert Gitea.add("conductor#91", "Draft") == :ok
+    end)
+
+    requests = requests("gitea_add_draft")
+
+    assert Enum.any?(
+             requests,
+             &match?(
+               {"GET", "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/91", _},
+               &1
+             )
+           )
+
+    assert [{"POST", uri, ""}] = Enum.filter(requests, &(elem(&1, 0) == "POST"))
+    assert uri =~ ~r{/orgs/dendral/projects/5/columns/21/issues/2545\z}
+  end
+
+  test "sends no add for a Card in the column already" do
+    with_gitea_stub("gitea_add_same_column", fn ->
+      assert Gitea.add("conductor#91", "Draft") == :ok
+    end)
+
+    assert Enum.all?(requests("gitea_add_same_column"), &(elem(&1, 0) == "GET"))
+  end
+
+  test "refuses the add of a Card in another column, and the error names that column" do
+    with_gitea_stub("gitea_add_other_column", fn ->
+      assert Gitea.add("conductor#77", "Draft") == {:error, {:on_board, "Build"}}
+    end)
+
+    assert Enum.all?(requests("gitea_add_other_column"), &(elem(&1, 0) == "GET"))
+  end
+
   test "no cassette holds a token, an Authorization header or an email address other than the filter's" do
     for path <- Path.wildcard("test/cassettes/*.json") do
       name = Path.basename(path, ".json")
