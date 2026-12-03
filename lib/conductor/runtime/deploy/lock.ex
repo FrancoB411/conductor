@@ -83,16 +83,12 @@ defmodule Conductor.Runtime.Deploy.Lock do
   defp try_take(%{status: :testing} = state) do
     case Tester.run(state.copy, state.standby) do
       :ok ->
-        Logger.info(
-          "deploy: the smoke test of #{state.standby} passed in #{state.copy}; it waits for the lock"
-        )
+        Logger.info("deploy: #{state.copy} passed its smoke test; it waits for the lock")
 
         try_take(%{state | status: :waiting})
 
       {:error, why} ->
-        Logger.error(
-          "deploy: the smoke test of #{state.standby} failed in #{state.copy}: #{why}; the standby exits"
-        )
+        Logger.error("deploy: #{state.copy} failed its smoke test: #{why}; it exits")
 
         state.stop.(1)
         %{state | status: :failed}

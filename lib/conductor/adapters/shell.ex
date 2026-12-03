@@ -65,20 +65,15 @@ defmodule Conductor.Adapters.Shell do
 
   @doc """
   Starts the command `argv` in the folder `dir` with `env`, in a session of its own, so it outlives this copy of
-  Conductor. Its output goes to the end of the file `log`. Gives `{:ok, os_pid}` or `{:error, why}`.
+  Conductor. Its output goes to the end of the file `log`. Gives `{:ok, os_pid}`. The script always prints the process
+  id, so a script that fails crashes the caller.
   """
-  @spec start([String.t()], Path.t(), env(), Path.t()) ::
-          {:ok, pos_integer()} | {:error, String.t()}
+  @spec start([String.t()], Path.t(), env(), Path.t()) :: {:ok, pos_integer()}
   # sobelow_skip ["CI.System"]
   def start(argv, dir, env, log) do
-    case System.cmd(script("start-copy.sh"), [log | argv],
-           cd: dir,
-           env: env,
-           stderr_to_stdout: true
-         ) do
-      {out, 0} -> {:ok, String.to_integer(String.trim(out))}
-      {out, code} -> {:error, "the copy did not start (exit #{code}): #{String.trim(out)}"}
-    end
+    opts = [cd: dir, env: env, stderr_to_stdout: true]
+    {out, 0} = System.cmd(script("start-copy.sh"), [log | argv], opts)
+    {:ok, String.to_integer(String.trim(out))}
   end
 
   @doc "Stops the process group that `os_pid` leads: TERM, and KILL when it still runs after 5 s."

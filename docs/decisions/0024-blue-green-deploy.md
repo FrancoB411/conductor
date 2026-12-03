@@ -49,7 +49,8 @@ The audit is in the Card; this record names the choices that changed the design.
    as its deps, so Runtime itself still calls no Adapter.
 9. **The shared wait runs each try in the caller.** `Conductor.Runtime.Poller.wait_until/2` ports harness#631, but
    the harness's loop job sends each result to the caller, and Conductor's check `NoMessageToOtherProcess` forbids a
-   message to another process. So the try runs in the caller, and the two timers of a wait send to `self()` only.
+   message to another process. So each try runs in the caller, with a pause between two tries that ends at the limit; the wait sends no
+   message and keeps no timer.
 10. **`make start` starts no second copy.** When a copy holds the lock, the start command says which copy works at
     which commit, and starts nothing. Else it makes the home and the worktrees, updates Blue to `origin/master`, and
     starts Blue in the `tmux` session `conductor`. The session keeps the name of 0009, so the old `~/conductor-run`

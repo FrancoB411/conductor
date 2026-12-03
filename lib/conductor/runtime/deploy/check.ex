@@ -78,9 +78,7 @@ defmodule Conductor.Runtime.Deploy.Check do
   defp act(_idle_or_skip, state), do: state
 
   defp done(:ok, commit, state) do
-    Logger.info(
-      "deploy: the standby of #{commit} passed its smoke test; #{state.copy} hands over the lock"
-    )
+    Logger.info("deploy: #{commit} passed its smoke test; #{state.copy} hands over the lock")
 
     Lock.hand_over()
     state

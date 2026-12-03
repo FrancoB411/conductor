@@ -99,7 +99,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
     end
   end
 
-  defp not_passed(true, secs), do: "the smoke test did not end in #{div(secs, 60)} min"
+  defp not_passed(true, secs), do: "the smoke test did not end in #{secs} s"
   defp not_passed(false, _secs), do: "the standby exited before its smoke test ended"
 
   @doc """

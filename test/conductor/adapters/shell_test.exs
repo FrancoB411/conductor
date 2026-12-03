@@ -125,6 +125,35 @@ defmodule Conductor.Adapters.ShellTest do
       assert why =~ "has mode 755, not 700"
     end
 
+    test "a lock folder of another user is refused", %{tmp_dir: tmp} do
+      # The root folder belongs to root; as root (CI), a folder of the user nobody stands for it.
+      dir =
+        if File.stat!("/proc/self").uid == 0 do
+          dir = Path.join(tmp, "lock")
+          File.mkdir_p!(dir)
+          File.chmod!(dir, 0o700)
+          File.chown!(dir, 65_534)
+          dir
+        else
+          "/"
+        end
+
+      assert {:error, why} = Shell.lock(Path.join(dir, "conductor.lock"))
+      assert why =~ "not to Conductor's own system user"
+    end
+
+    test "a lock file that flock cannot open is an error that names it", %{tmp_dir: tmp} do
+      # A link into a folder that does not exist: flock cannot make the file, even as root.
+      dir = Path.join(tmp, "lock")
+      File.mkdir_p!(dir)
+      File.chmod!(dir, 0o700)
+      file = Path.join(dir, "conductor.lock")
+      File.ln_s!(Path.join(tmp, "no/such/folder/conductor.lock"), file)
+
+      assert {:error, "flock of " <> why} = Shell.lock(file)
+      assert why =~ "exited"
+    end
+
     test "the holder hears it when flock ends", %{tmp_dir: tmp} do
       assert {:ok, holder} = Shell.lock(Path.join(tmp, "lock/conductor.lock"))
       {:os_pid, pid} = Port.info(holder, :os_pid)

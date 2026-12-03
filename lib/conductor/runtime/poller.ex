@@ -36,8 +36,8 @@ defmodule Conductor.Runtime.Poller do
   call, end: `:ok`, or `{:error, why}` with the reason of the last try. `:every` is the pause between two tries.
 
   The first try runs at once, so one try ends before the limit can end the wait; with a `:limit` of 0 or less it is
-  the only try. Each try runs in the caller, and the two timers of a wait send their message to the caller only. A
-  check that raises gives `{:error, message}`.
+  the only try. Each try runs in the caller, and the last pause ends at the limit, so the wait sends no message and
+  keeps no timer. A check that raises gives `{:error, message}`.
 
       iex> Conductor.Runtime.Poller.wait_until(fn -> :ok end, every: 10, limit: 1_000)
       :ok
@@ -46,36 +46,20 @@ defmodule Conductor.Runtime.Poller do
   """
   @spec wait_until((-> :ok | {:error, term()}), keyword()) :: :ok | {:error, term()}
   def wait_until(check, opts) do
-    limit = Keyword.fetch!(opts, :limit)
-
-    if limit <= 0 do
-      try_check(check)
-    else
-      ref = make_ref()
-      timer = Process.send_after(self(), {:limit, ref}, limit)
-      result = tries(check, ref, Keyword.fetch!(opts, :every))
-      Process.cancel_timer(timer)
-      flush(ref)
-      result
-    end
+    deadline = System.monotonic_time(:millisecond) + Keyword.fetch!(opts, :limit)
+    tries(check, deadline, Keyword.fetch!(opts, :every))
   end
 
-  defp tries(check, ref, every) do
-    case try_check(check) do
-      :ok ->
-        :ok
+  defp tries(check, deadline, every) do
+    with {:error, why} <- try_check(check) do
+      case deadline - System.monotonic_time(:millisecond) do
+        left when left > 0 ->
+          Process.sleep(min(every, left))
+          tries(check, deadline, every)
 
-      {:error, why} ->
-        next = Process.send_after(self(), {:next, ref}, every)
-
-        receive do
-          {:next, ^ref} ->
-            tries(check, ref, every)
-
-          {:limit, ^ref} ->
-            Process.cancel_timer(next)
-            {:error, why}
-        end
+        _none ->
+          {:error, why}
+      end
     end
   end
 
@@ -83,15 +67,5 @@ defmodule Conductor.Runtime.Poller do
     check.()
   rescue
     e -> {:error, Exception.message(e)}
-  end
-
-  # Takes out of the mailbox the messages that a wait leaves there: its limit and its next try. It waits for nothing.
-  defp flush(ref) do
-    receive do
-      {:limit, ^ref} -> flush(ref)
-      {:next, ^ref} -> flush(ref)
-    after
-      0 -> :ok
-    end
   end
 end

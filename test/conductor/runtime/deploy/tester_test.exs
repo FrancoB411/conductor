@@ -10,6 +10,7 @@ defmodule Conductor.Runtime.Deploy.TesterTest do
 
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2]
 
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.DeployPage
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy.Tester
@@ -40,6 +41,36 @@ defmodule Conductor.Runtime.Deploy.TesterTest do
 
     assert {:error, "its web page: the page did not answer: " <> _} = Tester.run("green", "abc")
     assert %{commit: "abc", result: {:error, "its web page: " <> _}} = Tester.read("green")
+  end
+
+  test "a page that answers an error fails the smoke test", %{tmp_dir: tmp} do
+    port = DeployPage.serve(500)
+
+    DeployWorld.configure(%{home: tmp}, "green",
+      ports: %{"blue" => 1, "green" => port},
+      smoke_secs: 0
+    )
+
+    assert Tester.run("green", "abc") == {:error, "its web page: the page answered HTTP 500"}
+  end
+
+  test "a Board read that fails fails the smoke test, and names the error of the GitHost", %{
+    tmp_dir: tmp
+  } do
+    port = DeployPage.serve()
+
+    DeployWorld.configure(%{home: tmp}, "green",
+      ports: %{"blue" => 1, "green" => port},
+      smoke_secs: 0
+    )
+
+    host = Application.fetch_env!(:conductor, :git_host)
+    Application.put_env(:conductor, :git_host, Conductor.Adapters.GitHost.Gitea)
+    on_exit(fn -> Application.put_env(:conductor, :git_host, host) end)
+    Twin.new_org()
+    Twin.fail_board(:projects, 500)
+
+    assert {:error, "the Board: the Board read failed: " <> _} = Tester.run("green", "abc")
   end
 
   test "a copy with no smoke result has none", %{tmp_dir: tmp} do
