@@ -31,7 +31,7 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 2. **The Authenticator finds the Account from the kernel.** It reads the system user that owns the local connection and maps it to an Account. The Authorizer maps each Account to a Role.
 3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
-5. **The Authorizer checks the grant.** When a Command of the TechLead needs a grant, the Authorizer sends a Query to the StateKeeper for a grant of the Owner for that Command and that Card.
+5. **The Authorizer checks the grant.** The tool policy is data: a list of deny rules. When a deny rule matches a command, the Authorizer asks the StateKeeper for a live grant of the Owner for that command. A live grant lets the command run.
 6. **The Authorizer checks each command of a session.** The same policy says which commands the TechLead and an Engineer may run, and names the tool that replaces each refused command. The Owner lifts one refusal with a grant. [The Tool Policy](tool-policy.md) explains the rules, the hook and the override.
 
 ---
@@ -51,8 +51,8 @@ Conductor keeps each Engineer apart from the others:
 
 Conductor runs one working copy at a time:
 
-1. **Conductor takes the lock.** When a copy of Conductor starts, it takes the lock file `lock/conductor.lock` with `flock`, and the lock port (`4199`). The folder of the lock file belongs to the Conductor system user, with mode `0700`.
-2. **The working copy does the work.** The copy that holds the lock runs the StateKeeper and the workers, and answers on the front door port (`4100`).
+1. **Conductor takes the lock.** A copy takes the file `~/conductor/lock/conductor.lock` with `flock`. The lock folder belongs to the Conductor system user, with mode `0700`. A copy refuses any other folder.
+2. **The working copy does the work.** Only the copy that holds the lock runs the StateKeeper, Oban and the Pollers. A standby waits for the lock only after its smoke test passed.
 3. **The other copy waits.** A copy that has no lock waits, and tries again every second.
 4. **The kernel frees the lock.** When the working copy stops in a Deploy or a RollBack, or when it crashes, the kernel frees the lock. The waiting copy takes the lock at once and becomes the working copy.
 
@@ -62,11 +62,12 @@ Conductor runs one working copy at a time:
 
 The Owner alone does these steps:
 
-- The Owner starts a Card, by moving it to Build on the Board ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
-- The Owner approves the newest commit of a pull request that changes a locked file. The permissions file lists the locked files.
+- The Owner approves a Card by its move into Build, and merges an Irreversible Card ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 - The Owner makes each grant.
 
-**Grants:** Some Commands of the TechLead need a grant from the Owner, for example `move-to-ready`, `reset-step` and an urgent `edit-card` save. A grant is the Owner's one-time yes for one Command on one Card. The Owner makes the grant in the Owner's own terminal, for the exact change the Owner saw. The TechLead can ask for a grant, and only the Owner can make one. A grant lasts a fixed number of minutes (`write_grant_max_min`). The StateKeeper keeps each grant as a Fact of its Card.
+**Locked files:** A Card names each locked file that it changes, and the move into Build approves the change.
+
+**Grants:** A grant is the Owner's one-time yes for one command that a deny rule of the [tool policy](tool-policy.md) matches. Only the Owner makes a grant. It lasts `write_grant_max_min` minutes. A grant never approves a Card.
 
 ---
 
@@ -75,6 +76,6 @@ The Owner alone does these steps:
 Developers working on the codebase find these parts in `lib/`:
 
 - **Authenticator and Authorizer:** `Conductor.Inputs.API.Authenticator` proves who each caller is. `Conductor.Authorizer` maps accounts to Roles, and Roles to allowed Commands and Queries.
-- **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant. `Harness.Card.DraftValidator` asks `Conductor.Authorizer.Grant` for a grant before it saves a draft that failed validation.
+- **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant.
 - **Tokens:** `Conductor.Inputs.API.Authenticator.TokenSigner` signs and checks the Engineer token and the TechLead token with `Phoenix.Token`.
 - **The lock:** `Harness.VersionSwitcher.Lock` holds the lock file and the lock port.

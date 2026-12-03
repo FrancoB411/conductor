@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   adds an issue in no column to a column by its global id too.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
-  the label, the move and the add),
+  the label, the move, the add and the comment),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
   50 when it is not set).
@@ -58,6 +58,46 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
+  @doc "The text of the Card's issue, the names of its labels, and the time of its newest edit."
+  @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
+  def card(card) do
+    with {:ok, issue} <- issue(card),
+         do:
+           {:ok,
+            %{
+              body: issue["body"] || "",
+              labels: Enum.map(issue["labels"] || [], & &1["name"]),
+              updated_at: issue["updated_at"]
+            }}
+  end
+
+  # The Card's issue, as Gitea's read of one issue gives it.
+  defp issue(card) do
+    {repo, number} = parse(card)
+    get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}", [])
+  end
+
+  @impl true
+  @doc "The paths of the files that pull request `number` of the Card's repo changes, page by page."
+  @spec changed_files(String.t(), pos_integer()) :: {:ok, [String.t()]} | {:error, term()}
+  def changed_files(card, number) do
+    {repo, _number} = parse(card)
+
+    with {:ok, files} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/files"),
+         do: {:ok, Enum.map(files, & &1["filename"])}
+  end
+
+  @impl true
+  @doc "Writes a comment with the text `body` on the Card's issue."
+  @spec add_comment(String.t(), String.t()) :: :ok | {:error, term()}
+  def add_comment(card, body) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/comments"
+    response = Req.post!(req(:read_token), url: path, json: %{body: body})
+    if response.status == 201, do: :ok, else: {:error, why(response)}
+  end
+
+  @impl true
   @doc """
   Moves the Card into the column titled `title` of the Board project. It reads the Card's column first: it moves
   nothing for a Card in no column of the project, and sends no move for a Card in that column already.
@@ -92,9 +132,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Gitea adds an issue by its global id, which the issue's own read gives (`id`, not `number`).
   defp send_add(board, card, to) do
-    {repo, number} = parse(card)
-
-    with {:ok, issue} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}", []) do
+    with {:ok, issue} <- issue(card) do
       response = Req.post!(req(:read_token), url: "#{issues_path(board, to)}/#{issue["id"]}")
       if response.status == 201, do: :ok, else: {:error, why(response)}
     end

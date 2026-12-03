@@ -10,6 +10,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
 
+  @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
+                      "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
+
   test "reads the column of a Card from the columns of the Conductor project" do
     with_gitea_stub("gitea_column_build", fn ->
       assert Gitea.column("conductor#17") == {:ok, "Build"}
@@ -45,7 +48,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
-      assert Gitea.pull_request("conductor#11") == {:ok, nil}
+      assert Gitea.pull_request("conductor#70") == {:ok, nil}
     end)
   end
 
@@ -122,6 +125,33 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert [{"POST", uri, %{"labels" => ["Building"]}}] = requests("gitea_add_label")
     assert uri =~ ~r{/repos/dendral/conductor/issues/21/labels\z}
+  end
+
+  # dendral/conductor#84: recorded with a read-only call on conductor#84 itself.
+  test "reads the text of a Card and the names of its labels" do
+    with_gitea_stub("gitea_card", fn ->
+      assert {:ok, %{body: body, labels: labels}} = Gitea.card("conductor#84")
+      assert body =~ "### Story"
+      assert "Building" in labels
+    end)
+  end
+
+  # dendral/conductor#84: recorded with a read-only call on merged pull request 85, of conductor#64.
+  test "reads the paths of the files that a pull request changes" do
+    with_gitea_stub("gitea_changed_files", fn ->
+      assert {:ok, files} = Gitea.changed_files("conductor#64", 85)
+      assert "lib/conductor/core/command_picker.ex" in files
+    end)
+  end
+
+  # dendral/conductor#84: recorded once on conductor#84 itself; the comment says that it is this recording.
+  test "writes a comment on a Card" do
+    with_gitea_stub("gitea_add_comment", fn ->
+      assert Gitea.add_comment("conductor#84", @recorded_comment) == :ok
+    end)
+
+    assert [{"POST", uri, %{"body" => @recorded_comment}}] = requests("gitea_add_comment")
+    assert uri =~ ~r{/repos/dendral/conductor/issues/84/comments\z}
   end
 
   test "moves a Card into a column by the global id of its issue" do

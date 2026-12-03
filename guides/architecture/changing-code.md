@@ -19,7 +19,7 @@ Credo's `DuplicatedCode` check finds a block of code that is the same in two pla
 
 ### A Module With Too Many Jobs
 
-Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It also leaves out 4 modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Phoenix writes most of these modules, and their job is to use many modules.
+Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It also leaves out 5 modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex`, `lib/conductor_web/components/core_components.ex` and `lib/conductor/commands.ex`. Phoenix writes most of these modules, and their job is to use many modules. `lib/conductor/commands.ex` only lists the Commands ([ADR 0024](../../docs/decisions/0024-two-owner-approvals.md)).
 
 ### Code That Nothing Calls
 
@@ -39,6 +39,9 @@ when an outside caller updates apart from the running Conductor copy. In Conduct
 - **Saved data:** saved Facts, marker comments, fingerprints, queued Commands, and a `CheckStep` rule that judges open
   Cards.
 - **Outside callers:** an Engineer session, and a `mix` task.
+
+A migration only expands. The old copy keeps running on the database that a Deploy migrates. So a migration adds
+only what the old code does not read ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
 
 The Contract Card starts once `ObanUniqueJob` and the StateKeeper hold no record in the old format. The shortcut tag
 of the Expand Card follows [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags). The

@@ -1,13 +1,14 @@
 defmodule Conductor.Start do
   @moduledoc """
-  The logic of `make start` (ADR 0009, 0012 and 0018). `mix conductor.start` runs `run/1` in the run copy, in its
-  devShell. `run/1` warns with no merge token, makes the Engineer folder, migrates, and writes the env file of the new
-  session, mode 600 before any value goes in, so no token is an argument of a command. Then it stops the `tmux`
-  session `conductor` only, waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once,
+  The logic of `make start` (ADR 0009, 0012, 0018 and 0028). `mix conductor.start` runs `run/1` in the copy Blue,
+  `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It stops the `tmux` session `conductor` only, and
+  waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once. On the first start of Blue,
+  it copies the database of the old run copy, `~/conductor-run/conductor_dev.db`, to DATABASE_PATH. Then it migrates,
+  writes the env file of the new session, mode 600 before any value goes in, so no token is an argument of a command,
   and starts the new session. It stops at the first error.
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
-  `~/conductor-run`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
+  `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
   `:wait_ms` (default 15 000) and `:alive?` (default: `/proc/<pid>` exists; the CI image has no `kill` program).
   """
 
@@ -30,10 +31,12 @@ defmodule Conductor.Start do
       do: o.say.(@no_merge)
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
-    o.migrate.()
-    write_env_file(o)
 
-    with :ok <- stop(o), :ok <- new_session(o) do
+    with :ok <- stop(o),
+         :ok <- move_database(o),
+         :ok <- migrate(o),
+         :ok <- write_env_file(o),
+         :ok <- new_session(o) do
       {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
       at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
       o.say.("start: Conductor runs at #{at}.")
@@ -47,15 +50,67 @@ defmodule Conductor.Start do
     end
   end
 
+  # The first start of the copy Blue (ADR 0028) finds no database at DATABASE_PATH. It copies the database of the old
+  # run copy, after the old session stopped, so no Card walks from nothing and ObanUniqueJob keeps its history (ADR
+  # 0011). The -wal and -shm files of SQLite go with it when they are there. A copy that fails starts nothing.
+  # The paths come from HOME and DATABASE_PATH of the workstation, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp move_database(o) do
+    db = o.env["DATABASE_PATH"]
+    old = o.old_database
+
+    if File.exists?(db) or not File.exists?(old) do
+      :ok
+    else
+      File.mkdir_p(Path.dirname(db))
+
+      case copy_files(old, db) do
+        :ok ->
+          o.say.("start: copied the database #{old} to #{db}.")
+          :ok
+
+        {:error, why} ->
+          {:error,
+           "the database #{old} was not copied to #{db}: #{:file.format_error(why)}. Conductor does not start."}
+      end
+    end
+  end
+
+  defp migrate(o) do
+    o.migrate.()
+    :ok
+  end
+
+  # Each file goes to a temporary name first. Only when every file is copied does each get its own name, the database
+  # file last: so a copy that fails leaves no database at DATABASE_PATH, and the next start copies again.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp copy_files(old, db) do
+    suffixes = Enum.filter(["-wal", "-shm", ""], &File.exists?(old <> &1))
+
+    with :ok <- each(suffixes, &File.cp(old <> &1, db <> &1 <> ".copy")),
+         do: each(suffixes, &File.rename(db <> &1 <> ".copy", db <> &1))
+  end
+
+  # `fun` on each item, in order, until the first error.
+  defp each(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
+        :ok -> {:cont, :ok}
+        {:error, why} -> {:halt, {:error, why}}
+      end
+    end)
+  end
+
   defp options(opts) do
     o = Map.merge(defaults(), Map.new(opts))
     env = Map.get_lazy(o, :env, &System.get_env/0)
-    run = Map.get(o, :run, Path.join(env["HOME"], "conductor-run"))
+    run = Map.get(o, :run, Path.join(env["HOME"], "conductor/blue"))
 
     Map.merge(o, %{
       env: conductor_env(env),
       run: run,
       env_file: run <> ".env",
+      old_database: Path.join(env["HOME"], "conductor-run/conductor_dev.db"),
       dev: dev_shell(env["PATH"], run)
     })
   end
@@ -76,14 +131,17 @@ defmodule Conductor.Start do
     }
   end
 
-  # The env vars of the new Conductor: the default port and Engineer folder, and the Poller on.
+  # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
+  # folder, and the Poller on (ADR 0028).
   defp conductor_env(env) do
     folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
 
     Map.merge(env, %{
-      "PORT" => env["PORT"] || "4010",
+      "PORT" => env["PORT"] || "4011",
       "ENGINEER_FOLDER" => folder,
-      "BOARD_POLLER_ENABLED" => "true"
+      "BOARD_POLLER_ENABLED" => "true",
+      "CONDUCTOR_COPY" => "blue",
+      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db")
     })
   end
 
@@ -101,9 +159,10 @@ defmodule Conductor.Start do
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
-      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED) ++
+      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH) ++
         Enum.reject(@tokens, &blank?(o.env[&1]))
 
+    File.mkdir_p!(Path.dirname(o.env_file))
     File.write!(o.env_file, "")
     File.chmod!(o.env_file, 0o600)
 
@@ -111,6 +170,8 @@ defmodule Conductor.Start do
       o.env_file,
       Enum.map_join(names, &"export #{&1}='#{String.replace(o.env[&1], "'", ~S('\''))}'\n")
     )
+
+    :ok
   end
 
   defp stop(o) do

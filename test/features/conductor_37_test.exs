@@ -124,9 +124,9 @@ defmodule Conductor.Features.Conductor37Test do
     assert StateKeeperReads.stage(card) == :review
   end
 
-  defp stop, do: :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)
+  defp stop, do: :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
-  defp start, do: {:ok, _pid} = Supervisor.restart_child(Conductor.Supervisor, StateKeeper)
+  defp start, do: {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
   # One run of the board reconcile, then the Commands it picked.
   defp reconcile do

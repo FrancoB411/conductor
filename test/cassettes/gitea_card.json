@@ -1,0 +1,169 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-02T22:33:39.227601Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/84"
+      },
+      "response": {
+        "body_json": {
+          "assets": [],
+          "assignee": null,
+          "assignees": null,
+          "body": "<!-- from=tech-lead -->\nFiled by the TechLead, Wed 2026-12-02, 4:02 PM EST, on the Owner's words in the TechLead chat. Rewritten the same day on the Owner's design; it removes rules and adds none.\nThe Owner: \"the move from ready to build is a bug because I was not properly notified that I needed to physically drag it, and also I should not have had to say go. That should be implicit in the drag.\"\nThe Owner: \"This should simplify. We should not get new rules. We should remove rules ... We have a design. The design incorporates this.\"\nThe Owner: \"the card, when it goes into build, is already tagged reversible or irreversible. So if I move it, I have to know that it's an irreversible card when I move it into build. But once I move it into build, unless something changes ... it's already approved. And the same thing with locked files unchanged ... it shouldn't stop the card. I should stop the card if I want to ... What cannot happen is that I approve it and then it becomes irreversible, or it becomes like locked files changed and I wasn't informed about it.\"\nThe Owner: \"I have two approval steps. One is you drag it into build, and the other one is you merge the pull request.\"\n\n### Now We Can\nThe Owner approves a Card in two places only. His move into Build approves the Card as it stands: its text, its Reversible or Irreversible label and the locked files it names. For a reversible Card, the move also authorizes the merge: Conductor merges it when its checks pass. For an irreversible Card, the Owner's merge is his second approval. Nothing else waits on his approval.\n\n### Why It Matters\nOn Wed 2026-12-02 the Owner was asked again for decisions he had made: Dendral-Platform#721 waited on a separate start approval and then on a 30-minute grant to change its Story; conductor#64's text held its own \"the Owner approves the laws\" step. The harness adds approvals; Conductor's design already has one: `card-lifecycle.md:149`, \"The move is the Owner's start approval.\" Harness rules crept into the guide since: `Reversible` and `LockedFilesUnchanged` ask for the Owner's approval of a commit (`card-lifecycle.md:193-198`), and a rerun of a CheckStep needs the Owner's grant (`:280`).\n\n### Story\n```gherkin\nFeature: The Owner approves a Card in two places only\n  As the Owner\n  So that I decide each thing once and I am told only when something I approved changes\n  I want my move into Build to approve the Card as it stands, and the merge of an irreversible Card to be my only other approval\n\n  Scenario: The move into Build approves the Card as it stands\n    Given a Card with its text, its Reversible or Irreversible label and its locked files\n    When the Owner moves it into Build\n    Then the Card runs to its merge with no other approval\n\n  # New since the Owner's approval (Wed 2026-12-02, about 5:45 PM EST; the Owner: \"84 ok\"). The rule of conductor#49: a change does not stop the Card.\n  Scenario: A change of an approved input is reported, and the Card goes on\n    Given a Card that the Owner moved into Build\n    When its Story, its label or its locked files change\n    Then Conductor writes on the Card what changed, and the Card goes on\n    And the Owner stops the Card if he wants, by a move back to Draft\n    And a change of the label to Irreversible makes the Card wait on the Owner's merge\n\n  Scenario: The Owner merges an irreversible Card\n    Given an Irreversible Card with green CI\n    When the Card reaches the merge\n    Then the Card waits on the Owner's merge\n    And a reversible Card, whose merge the Owner's move into Build authorized, is merged by Conductor when its checks pass\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\nThe Card's text, label and locked files become inputs of `MovedIntoBuild`; `Reversible` and `LockedFilesUnchanged` stop asking for an approval of a commit and only check that their input still matches the move; the Owner's grant for a CheckStep rerun goes. One decision record states the two approvals.\n\n### Audit\n- **Found:** `card-lifecycle.md:149` (the move is the start approval), `:193-198` (commit approvals), `:280` (rerun grant), `:290` (start approval markers); `validation-and-review.md:29` (a time-limited grant for an urgent edit); `security-and-policy.md:66` (the Owner approves a commit that changes a locked file).\n- **Found:** the Owner asked to remove `LockedFilesUnchanged` as a stop before; it slowed Cards down.\n- **Gaps:** none.\n- **Changes the design:** None; it removes rules.\n\n### Success Criteria\n**Code/technical:**\n- Given a Card moved into Build, when its Story, label or locked files change, then Conductor writes one comment on the Card that names the change, and the Card stays in its Stage. Test: unit\n- Given a reversible Card with green CI, when it reaches the merge, then Conductor merges it on the authority of the Owner's move into Build; an Irreversible Card waits on the Owner's merge. Test: scenario\n- `card-lifecycle.md` has no approval step beyond the move and the merge. Test: unit\n- `mix precommit` passes.\n\n### Implementation Plan\n**Code:** `lib/conductor/core/lifecycle/check_steps/`: `MovedIntoBuild` reads the Card's text, label and locked files at the move; `Reversible` and `LockedFilesUnchanged` compare their input with the move and ask for no approval.\n\n**The guides (the Owner: \"clear instructions to write this into the guides in the most human-friendly way possible, in the most appropriate files possible\").** Before writing, read `guides/README.md` and the writing style guide (`.claude/skills/writing-style-guide/SKILL.md`): ASD-STE100, an Actor acts on a Thing, the terms of `guides/ubiquitous-language.md`. Write each idea once, in its one home, and link to it from the other files. Each change below gives the idea in plain words; the Engineer writes the text.\n1. `guides/architecture/card-lifecycle.md`, section 3 \"Transitions and Checks\", before the `DraftToBuild` table: one short section, \"The Owner's two approvals\". It is the one home of the rule. Idea: the Owner approves a Card in two places only. His move into Build approves the Card as it stands (its text, its Reversible or Irreversible label, the locked files it names) and, for a reversible Card, its merge. For an irreversible Card he also merges it himself. When an approved input changes after the move, the Card waits on him again. One plain example: the Owner moves a reversible Card into Build, and Conductor builds it and merges it with no other question.\n2. The same file, the `MovedIntoBuild` row (line 149): the move approves the text, label and locked files of the Card as they stand; link to the new section. The `Reversible` and `LockedFilesUnchanged` rows (lines 193-198) and the approval-request paragraph under them: each compares its input with the move and asks for no approval of a commit. Section \"Run a CheckStep at Will\" (line 280): remove the Owner's grant for the TechLead.\n3. `guides/architecture/validation-and-review.md` line 29: remove the time-limited grant for an urgent edit; say that a Story edit after the move sends the Card back to the Owner (link to the new section).\n4. `guides/architecture/security-and-policy.md` line 66: a change of a locked file is named on the Card before the move, and the move approves it; no approval of the newest commit.\n5. `guides/ubiquitous-language.md`: one entry, **Owner approval** (Thing): the Owner's move of a Card into Build, or his merge of an Irreversible Card; link to the new section. Remove or redirect any entry for a grant or a start approval.\n6. `docs/decisions/<next>-two-owner-approvals.md`: the decision in the four-part format of `docs/decisions/README.md`, with the Owner's words above as its context.\n\n**Check:** a test that `card-lifecycle.md`, `validation-and-review.md` and `security-and-policy.md` name no approval of the Owner's beyond the move and the merge.\n\n### Out of Scope\n- Telling the Owner that a Card waits on him -> conductor#83.\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n\n\n",
+          "closed_at": null,
+          "comments": 2,
+          "content_version": 10,
+          "created_at": "2026-12-02T21:02:37Z",
+          "due_date": null,
+          "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/84",
+          "id": 2534,
+          "is_locked": false,
+          "labels": [
+            {
+              "color": "2f81f7",
+              "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+              "exclusive": false,
+              "id": 279,
+              "is_archived": false,
+              "name": "Building",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+            },
+            {
+              "color": "c2c2c2",
+              "description": "Not yet scheduled",
+              "exclusive": false,
+              "id": 1,
+              "is_archived": false,
+              "name": "status:backlog",
+              "url": "http://127.0.0.1:3000/api/v1/orgs/dendral/labels/1"
+            }
+          ],
+          "milestone": null,
+          "number": 84,
+          "original_author": "",
+          "original_author_id": 0,
+          "pin_order": 0,
+          "projects": [
+            {
+              "card_type": "images_and_text",
+              "created_at": "2026-11-28T04:32:02Z",
+              "creator": {
+                "active": false,
+                "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                "created": "2026-08-14T00:47:17Z",
+                "description": "",
+                "email": "user@example.com",
+                "followers_count": 0,
+                "following_count": 0,
+                "full_name": "",
+                "html_url": "http://127.0.0.1:3000/franco",
+                "id": 2,
+                "is_admin": false,
+                "language": "",
+                "last_login": "0001-01-01T00:00:00Z",
+                "location": "",
+                "login": "franco",
+                "login_name": "",
+                "prohibit_login": false,
+                "restricted": false,
+                "source_id": 0,
+                "starred_repos_count": 0,
+                "type": "User",
+                "username": "franco",
+                "visibility": "public",
+                "website": ""
+              },
+              "creator_id": 2,
+              "description": "",
+              "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+              "id": 5,
+              "is_closed": false,
+              "num_closed_issues": 0,
+              "num_issues": 0,
+              "num_open_issues": 0,
+              "owner_id": 3,
+              "repo_id": 0,
+              "state": "open",
+              "template_type": "none",
+              "title": "Conductor",
+              "type": "organization",
+              "updated_at": "2026-11-28T04:32:02Z"
+            }
+          ],
+          "pull_request": null,
+          "ref": "",
+          "repository": {
+            "full_name": "dendral/conductor",
+            "id": 28,
+            "name": "conductor",
+            "owner": "dendral"
+          },
+          "state": "open",
+          "time_estimate": 0,
+          "title": "The Owner approves a Card in two places only: the move into Build and the merge",
+          "updated_at": "2026-12-02T22:22:27Z",
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/84",
+          "user": {
+            "active": true,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "1970-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "dendral-tech-lead",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 02 Dec 2026 22:33:39 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
