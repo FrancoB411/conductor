@@ -46,7 +46,10 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
   # The files of the home that Deploy writes; the stand-in copy writes its pid and database files for the tests.
   defp deploy_files(world),
-    do: Enum.sort(File.ls!(world.home) -- ~w(blue green repo lock green.pid green.database))
+    do:
+      Enum.sort(
+        File.ls!(world.home) -- ~w(blue green repo lock green.pid green.database green.secret)
+      )
 
   defp failed(world), do: Path.join(world.home, "deploy-failed")
 

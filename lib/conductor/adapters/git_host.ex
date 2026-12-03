@@ -69,13 +69,13 @@ defmodule Conductor.Adapters.GitHost do
   @spec add_comment(card(), String.t()) :: :ok | {:error, term()}
   def add_comment(card, body), do: host().add_comment(card, body)
 
-  @doc "The Board column of the Card."
-  @spec column(card()) :: {:ok, String.t()} | {:error, term()}
-  def column(card), do: host().column(card)
-
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
+
+  @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
+  @spec column(card()) :: {:ok, String.t()} | {:error, term()}
+  def column(card), do: host().column(card)
 
   @doc "Merges the Card's pull request at `head`."
   @spec merge(card(), String.t()) :: :ok | {:error, term()}

@@ -63,6 +63,20 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     assert StateKeeperReads.stage(card) == :draft
   end
 
+  test "Boundaries: a webhook read of a Card that the Owner moved back to Draft as its CI went green does not merge it",
+       %{card: card} do
+    Twin.open_pull_request(card, "c0ffee1", ["lib/conductor.ex"])
+    reconcile()
+
+    Twin.ci(card, "success")
+    Twin.move(card, "Draft")
+    assert :ok = Board.read(card)
+    Oban.drain_queue(queue: :default)
+
+    assert %{merged: false} = Twin.pull_request(card)
+    assert StateKeeperReads.stage(card) == :draft
+  end
+
   test "Exceptions: a Card that the Owner took off the Board gets no Fact, and the reconcile goes on",
        %{card: card} do
     Twin.take_off_board(card)
