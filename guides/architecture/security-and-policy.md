@@ -31,7 +31,7 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 2. **The Authenticator finds the Account from the kernel.** It reads the system user that owns the local connection and maps it to an Account. The Authorizer maps each Account to a Role.
 3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
-5. **The Authorizer checks the grant.** When the tool policy refuses a command, the Authorizer sends a Query to the StateKeeper for a live grant of the Owner for that command.
+5. **The Authorizer checks the grant.** The tool policy is data: a list of deny rules. When a deny rule matches a command, the Authorizer asks the StateKeeper for a live grant of the Owner for that command. A live grant lets the command run.
 6. **The Authorizer checks each command of a session.** The same policy says which commands the TechLead and an Engineer may run, and names the tool that replaces each refused command. The Owner lifts one refusal with a grant. [The Tool Policy](tool-policy.md) explains the rules, the hook and the override.
 
 ---
@@ -62,12 +62,12 @@ Conductor runs one working copy at a time:
 
 The Owner alone does these steps:
 
-- The Owner approves a Card by moving it to Build on the Board, and merges an Irreversible Card. These are the Owner's only two approvals of a Card ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
+- The Owner approves a Card by its move into Build, and merges an Irreversible Card ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 - The Owner makes each grant.
 
-**Locked files:** A Card names each locked file that it changes before the Owner's move into Build, and the move approves the change. When the pull request changes a locked file that the Card did not name, Conductor writes the change on the Card, and the Card goes on.
+**Locked files:** A Card names each locked file that it changes, and the move into Build approves the change.
 
-**Grants:** A grant lifts one refusal of the [tool policy](tool-policy.md). A grant is the Owner's one-time yes for one command. The Owner makes the grant in the Owner's own terminal. The TechLead can ask for a grant, and only the Owner can make one. A grant lasts a fixed number of minutes (`write_grant_max_min`). A grant never approves a Card: only the move into Build and the merge do.
+**Grants:** A grant is the Owner's one-time yes for one command that a deny rule of the [tool policy](tool-policy.md) matches. Only the Owner makes a grant. It lasts `write_grant_max_min` minutes. A grant never approves a Card.
 
 ---
 
