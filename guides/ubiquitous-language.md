@@ -12,11 +12,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ## Rules
 
-1. **Use one word for each concept.** Give every concept one name. Do not invent synonyms. Different words make readers think there are two features. That confusion leads to duplicate code.
-2. **Name the Actor in every sentence.** Say who acts, what they act on, and the result. See the Actor-and-Thing rule in [`writing-style-guide`](../.claude/skills/writing-style-guide/SKILL.md).
-3. **Match the code to this list.** Name every module, function and fact after its term in this list. When you rename a term here, update the code to match.
-4. **Include every term of the design.** Add a word to this list when a guide or a diagram uses it as a name of a part or a thing of Conductor. A standard computer-science term needs no entry. Put lower-level details of one function in the code documentation, not here.
-5. **Flag missing words.** If a guide or a diagram uses a word that is not in this list, add `MISSING: <word>` to the list. The Owner defines the word or removes it from the guide or the diagram.
+The rules of a ubiquitous language are the same in every repo: read
+[dendral/guides `ubiquitous-language.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). This file holds Conductor's words.
 
 ---
 
@@ -149,6 +146,6 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ### Breaking changes
 
-- **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
-- **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
+- **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
+- **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
 - **Warning** (Thing): The result of a new CheckStep in its Expand Card, posted instead of a Fail ([Changing Code](architecture/changing-code.md#applying-expand-and-contract-to-new-checksteps)).

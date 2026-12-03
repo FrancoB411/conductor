@@ -12,7 +12,7 @@ When a decision changes a step or adds one, update this file in the same pull re
 
 ## The order rule
 
-Conductor serves four goals: speed, fewer bugs, legibility and reproducibility. Speed comes first.
+Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branch/master/goals.md): speed, reliability, legibility and reproducibility. Speed comes first.
 Speed gives spare bandwidth, and that bandwidth lets one Card in four always serve one of the other three goals.
 
 ## The path

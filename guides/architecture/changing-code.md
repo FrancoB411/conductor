@@ -2,13 +2,10 @@
 
 ## How to Change Code
 
-Follow these steps in order whenever you change code:
-
-1. **Audit callers, Boundaries, and code patterns.** The TechLead maps every caller, module, file, line number, Boundary crossing, and code pattern that the change touches. The TechLead compares current code against [Modules](modules.md) and [Boundary](boundary.md). When current code contradicts the target design, the target design is the goal.
-2. **Design the code you want.** The Engineer writes down the target design for the change before editing code. The design follows [Modules](modules.md), the Actor-and-Thing rule, and the Ubiquitous Language.
-3. **Refactor to make the change easy.** The Engineer prepares existing modules and interfaces so the new behavior fits cleanly without mixing unrelated changes.
-4. **Expand and contract.** The Engineer changes code in one pull request for self-contained code changes, or splits work into two Cards when compatibility across a Deploy or an external caller requires it.
-5. **Update guides in the same PR.** The TechLead lists each guide line to change in the Card's docs update section while the Card is in `Draft`. The Engineer updates those lines in the same pull request as the code so `master` stays consistent, reviewers check exact lines rather than guessing, and repeated rules across guides stand out.
+The steps of every code change, and the rule of one pull request or two Cards, are universal: read
+[dendral/guides `changing-code.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md). This guide holds what is Conductor's own: the data and
+the callers that make a change need two Cards, and the checks that keep Conductor's code simple. The audit of step 1
+compares the code with [Modules](modules.md) and [Boundary](boundary.md).
 
 ---
 
@@ -30,22 +27,23 @@ The `mix_unused` compiler finds a public function in `lib/` that no other code o
 
 The compiler runs in the `dev` compile of `mix precommit` and CI, which compiles `lib/` alone. So a call from a test or from `test/support/` never counts. The compiler does not see some calls: a call from outside `lib/`, such as an operator's `bin/conductor eval` or a supervisor's call of `start_link/1`, and a call that a framework makes by name, such as Phoenix, Ecto or LetMe. Each such function goes on the `unused` list of `mix.exs`, with its reason in a comment above it. A function with no reason fails the build. The [decision record](../../docs/decisions/0019-unused-code-fails-the-build.md) tells why the check works as it does.
 
-For test helpers in `lib/`, read [engineering-guidelines.md](../../engineering-guidelines.md), section 1, and [ADR 0016](../../docs/decisions/0016-no-test-helpers-in-lib.md).
+For test helpers in `lib/`, read [dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design) and [ADR 0016](../../docs/decisions/0016-no-test-helpers-in-lib.md).
 
 ---
 
-## When to Use Two Cards vs. One PR
+## When Conductor Needs Two Cards
 
-Test whether a change needs two Cards before splitting work:
+A change needs two Cards, Expand and Contract, when the new version must read data that the old version saved, or
+when an outside caller updates apart from the running Conductor copy. In Conductor, that data and those callers are:
 
-- **Use two Cards only when needed.** Split a change into two Cards only when the new version must read data that the old version saved (such as saved Facts, marker comments, fingerprints, queued Commands, or a `CheckStep` rule that judges open Cards), or when an external caller (such as an Engineer session or a `mix` task) updates outside the running Conductor copy.
-- **Use one PR for everything else.** For code-only changes, run expand, move, and contract commits in one pull request. The compiler checks every caller in one build, and one revert undoes the full change.
-- **Avoid extra two-Card cost.** Each extra Card repeats validation, design review, start approval, CI, and code review, and the second Card waits on the first.
+- **Saved data:** saved Facts, marker comments, fingerprints, queued Commands, and a `CheckStep` rule that judges open
+  Cards.
+- **Outside callers:** an Engineer session, and a `mix` task.
 
-When two Cards are required:
-
-1. **Expand (First Card).** The Engineer adds the new schema, interface, or format and keeps support for the old one. Conductor writes new data in the new format while reading existing data in the old format. For an external caller, the Engineer keeps the old interface until external callers move. The Engineer marks temporary compatibility code with a **shortcut tag** ([Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags)) whose upgrade path names the Contract Card.
-2. **Contract (Second Card).** Once `ObanUniqueJob` and the StateKeeper hold no records in the old format and external callers use the new interface, the Engineer deletes the compatibility code and removes the shortcut tag. The TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts` only when the Engineer removes the shortcut tag from the repo. The Owner starts the Contract Card only after old records clear.
+The Contract Card starts once `ObanUniqueJob` and the StateKeeper hold no record in the old format. The shortcut tag
+of the Expand Card follows [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags). The
+TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts`
+only when the Engineer removes the shortcut tag from the repo.
 
 ---
 
@@ -65,7 +63,7 @@ Pick the check tool that matches the scope of the rule:
 - **Boundary definition (`boundary` file):** Guards calls between parts of Conductor. It answers whether one part may call another part at all (for example, blocking Commands from calling the StateKeeper).
 - **Credo checks:** Guard rules finer than a module call—rules about one function or one code pattern inside a file that the `boundary` file cannot express (such as `OnlyClockUpdatesTime` for `StateKeeper.update_time/1`, `OnlyClockReadsTime` for runtime clock reads, and `NoNowOption` for `:now` options).
 
-In one pull request, the Engineer adds the rule as a failure at once, so the compiler or Credo fails the build on every remaining crossing. The TechLead lists every crossing or pattern match of the rule in the audit of step 1 of [How to Change Code](#how-to-change-code).
+In one pull request, the Engineer adds the rule as a failure at once, so the compiler or Credo fails the build on every remaining crossing. The TechLead lists every crossing or pattern match of the rule in the audit of step 1 of [How to Change Code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#how-to-change-code).
 
 When two Cards are required, both tools follow the same two-step pattern: **Expand adds the rule as a warning (`exit_status: 0` in Credo); Contract makes it fail.**
 

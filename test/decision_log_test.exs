@@ -16,6 +16,8 @@ defmodule Conductor.DecisionLogTest do
     assert "## 4. Design Review" in String.split(File.read!(@review_guide), "\n")
   end
 
+  # conductor#55: the current AGENTS.md links the two skills that moved to dendral/guides; the Owner's paste fixes it.
+  @tag :agents_md
   test "the read-first list of AGENTS.md links the decision log and the changing code guide" do
     links = read_first_links(File.read!("AGENTS.md"))
 
