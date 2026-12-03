@@ -65,8 +65,10 @@ defmodule Conductor.Authorizer.GrantLine do
   defp account(who) do
     who = who |> String.trim() |> String.downcase()
 
+    # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form in a `cond`, and the coverage run of CI
+    # fails.
     cond do
-      who in ["the tech lead", "the techlead", "tech lead"] ->
+      Enum.member?(["the tech lead", "the techlead", "tech lead"], who) ->
         {:ok, Scope.tech_lead_account()}
 
       parts = Regex.run(~r/\A(?:the\s+)?engineer\s+of\s+([\w.-]+#\d+)\z/, who) ->

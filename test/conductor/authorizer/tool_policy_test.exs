@@ -136,6 +136,19 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                {:withdraw, "dendral-tech-lead"}
     end
 
+    test "a line with no count grants one use, and a line that names a Card grants for that Card" do
+      assert {:grant, %{count: 1, card: nil}} =
+               Authorizer.read_grant("the tech lead may push the vault to master")
+
+      assert {:grant, %{rule: "remove_irreversible", card: "conductor#5", count: 2}} =
+               Authorizer.read_grant(
+                 "the tech lead may remove Irreversible from conductor#5 twice"
+               )
+
+      assert Authorizer.read_grant("the tech lead may push the vault to master 0 times") ==
+               {:error, "a grant needs a count of 1 or more"}
+    end
+
     test "a line of no form, of no Account or of no grantable rule grants nothing, and says why" do
       assert {:error, why} = Authorizer.read_grant("please look at conductor#72")
       assert why =~ "names no grant"

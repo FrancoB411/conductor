@@ -92,8 +92,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
 
   # shortcut: the Gitea tool names labels by id, so the rule refuses each label removal on a Card that has the label
   # Irreversible, and a shell command only when it names the label; upgrade: the Card Fact keeps each label's id.
+  # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form here, and the coverage run of CI fails.
   def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call),
-    do: input["method"] in @label_removals and "Irreversible" in call.labels
+    do: Enum.member?(@label_removals, input["method"]) and "Irreversible" in call.labels
 
   def refuses?(:remove_irreversible, call) do
     command = bash(call)

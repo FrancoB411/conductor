@@ -14,11 +14,8 @@ defmodule Conductor.Application do
       Conductor.Runtime.Deploy,
       Conductor.Inputs,
       Conductor.Tokens,
-      Conductor.Adapters,
-      Conductor.Scope
+      Conductor.Adapters
     ]
-
-  require Logger
 
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Deploy
@@ -31,7 +28,8 @@ defmodule Conductor.Application do
     # (conductor#97).
     :ok = Conductor.Tokens.start_secret()
     :ok = Conductor.Tokens.write_tech_lead()
-    write_tech_lead_settings()
+    # The settings of the TechLead's session hold the tool policy and its hooks (conductor#72).
+    :ok = Conductor.Adapters.Engineer.write_tech_lead_settings()
 
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
     # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
@@ -51,16 +49,6 @@ defmodule Conductor.Application do
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Conductor.Supervisor]
     Supervisor.start_link(children, opts)
-  end
-
-  # The settings of the TechLead's session hold the deny rules of the tool policy and its hooks (conductor#72). A
-  # failed write stops no start: the API still refuses each refused command of the TechLead.
-  # shortcut: the start lifts no rule of a live grant of the TechLead; upgrade: the start reads the live grants.
-  defp write_tech_lead_settings do
-    case Conductor.Adapters.Engineer.write_settings(Conductor.Scope.tech_lead_account(), []) do
-      :ok -> :ok
-      {:error, reason} -> Logger.error("the TechLead's settings: #{inspect(reason)}")
-    end
   end
 
   # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order.

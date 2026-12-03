@@ -353,6 +353,19 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
     end
 
+    test "a clone with no exclude file gets one, and a second write adds no second line", %{
+      tmp_dir: tmp
+    } do
+      clone = Path.join(tmp, "engineers/conductor-8")
+      File.mkdir_p!(Path.join(clone, ".git"))
+
+      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"]) == :ok
+
+      exclude = File.read!(Path.join(clone, ".git/info/exclude"))
+      assert length(String.split(exclude, ".claude/settings.local.json")) == 2
+    end
+
     test "a write keeps the file's other values, and leaves out each lifted rule", %{tmp_dir: tmp} do
       dir = Path.join(tmp, "engineers/tech-lead")
       path = Path.join(dir, ".claude/settings.local.json")

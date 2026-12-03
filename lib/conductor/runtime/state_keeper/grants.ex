@@ -55,7 +55,9 @@ defmodule Conductor.Runtime.StateKeeper.Grants do
     :ok
   end
 
-  # The grants of `account` that have not ended, oldest first.
+  # The grants of `account` that have not ended, oldest first. The system Scope has no Account, so it has no grants.
+  defp open(nil), do: []
+
   defp open(account),
     do:
       Repo.all(
