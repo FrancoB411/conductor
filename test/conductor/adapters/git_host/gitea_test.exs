@@ -46,6 +46,27 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
+  # dendral/conductor#108: recorded after a close and reopen of the pull request of conductor#108. CI's concurrency rule
+  # cancelled the older runs on its newest commit, and Gitea's combined state of the commit was `failure`.
+  test "reads a cancelled run as a pending CI, so Conductor waits for the newer run" do
+    with_gitea_stub("gitea_pull_request_cancelled", fn ->
+      assert {:ok, %{ci: "pending"} = pull_request} =
+               Gitea.pull_request("conductor#108")
+
+      assert CIEnded.check(%{pull_request: pull_request}) == :fail
+    end)
+
+    assert read("gitea_pull_request_cancelled")["interactions"]
+           |> Enum.any?(&(get_in(&1, ["response", "body_json", "state"]) == "failure"))
+  end
+
+  # dendral/conductor#108: bracewater#29 was merged in pull request 31, whose review checks failed on its newest commit.
+  test "reads a check that failed as a red CI" do
+    with_gitea_stub("gitea_pull_request_failed", fn ->
+      assert {:ok, %{ci: "failure", number: 31}} = Gitea.pull_request("bracewater#29")
+    end)
+  end
+
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
       assert Gitea.pull_request("conductor#70") == {:ok, nil}
