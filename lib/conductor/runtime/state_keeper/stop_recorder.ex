@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @moduledoc """
   The helper of the StateKeeper that writes the Stops of each Card in the `stops` table (conductor#53;
-  docs/decisions/0024-record-stops-before-checks.md), as the harness's WaitRecorder helps its StateKeeper. Only the
+  docs/decisions/0026-record-stops-before-checks.md), as the harness's WaitRecorder helps its StateKeeper. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of the table (guides/architecture/boundary.md, rule 11).
 
   At each Clock Fact it builds the view of each Card, asks `Conductor.Core.Stops` for the changes, and writes them

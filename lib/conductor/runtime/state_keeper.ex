@@ -15,11 +15,11 @@ defmodule Conductor.Runtime.StateKeeper do
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
 
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
-  docs/decisions/0024-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
+  docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
   after the reply, so the Poller pass does not wait for the writes. A later call waits in the StateKeeper's queue until
   the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
-  the 5-second call timeout (docs/decisions/0024-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
+  the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
   Card and publishes no Event, so it starts no Command.
   """
 

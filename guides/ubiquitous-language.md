@@ -135,7 +135,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Waiting** (Thing): An Engineer whose turn ended while it waits on something: a shell command run through the wrapper, a subagent, or an Event.
 - **Delayed** (Thing): An Engineer whose turn ended while it waits on nothing, and whose Card is not closed.
-- **Stop** (Thing): The Conductor's record of one span of time in which a Card does not move: its Card, its Engineer, its Cause, its text (the Engineer's last message), its start, its end and who or what ended it ([decision 0024](../docs/decisions/0024-record-stops-before-checks.md)). A Card has one open Stop at most.
+- **Stop** (Thing): The Conductor's record of one span of time in which a Card does not move: its Card, its Engineer, its Cause, its text (the Engineer's last message), its start, its end and who or what ended it ([decision 0026](../docs/decisions/0026-record-stops-before-checks.md)). A Card has one open Stop at most.
 - **Cause** (Thing): Why a Stop holds its Card, one of a fixed list: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` and `no-reason`. The Rules of `Conductor.Core.Stops` give it.
 - **state line** (Thing): The one line that the hooks of an Engineer's AI Coding Tool write to a file beside its clone: the time and the last hook's input. Each hook replaces the line. The Engineers Sensor reads it on each Poller pass, until the EngineerState Sensor takes the hooks as webhooks.
 - **Wait** (Thing): A Stop while the Engineer is Waiting, such as one with the Cause `ci-running`.

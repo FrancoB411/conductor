@@ -1,7 +1,7 @@
 defmodule Conductor.Core.Stops do
   @moduledoc """
   The Rules that give a Card's Stop its Cause, and the changes to the Card's open Stop at each Clock Fact (conductor#53;
-  docs/decisions/0024-record-stops-before-checks.md). The functions are pure: the StateKeeper builds the view of each
+  docs/decisions/0026-record-stops-before-checks.md). The functions are pure: the StateKeeper builds the view of each
   Card, and writes the changes in the `stops` table.
 
   A Stop is one span of time in which a Card does not move, with one Cause. The Cause is one of a fixed list (`@causes`):

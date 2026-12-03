@@ -60,8 +60,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     with :ok <- mkdir(Path.dirname(path)), do: write_settings(path, %{"hooks" => hooks}, 0o600)
   end
 
-  # shortcut: any tool that ends while a dialog is open ends the asking Stop (a subagent's tool, for one), so the Stop
-  # ends before the Owner answers, the EngineerState Sensor of Card 8 reads the real dialog.
+  # shortcut: two limits of a hook that checks the line and then writes it. Any tool that ends while a dialog is open
+  # ends the asking Stop (a subagent's tool, for one), so the Stop ends before the Owner answers. And a new asking line
+  # that a hook writes between the check and the rename of this hook is lost: the rename writes over it. The
+  # EngineerState Sensor of Card 8 reads the real dialog, and a lock (flock) around the check and the write fixes
+  # the race.
   # The command of `PostToolUse`: it reads its input and drops it, and replaces an asking line only.
   defp command("PostToolUse", file),
     do:

@@ -1,4 +1,4 @@
-# 0024: Everything That Stops a Card Is a Bug: Conductor Records Each Stop First
+# 0026: Everything That Stops a Card Is a Bug: Conductor Records Each Stop First
 
 **Date:** Wed 2026-12-02
 
@@ -44,9 +44,11 @@ Conductor knew the Facts of each Card, but not the state of its Engineer, and it
 5. **Who ended a Stop.** A prompt with `from=tech-lead` is the TechLead's; a prompt with `from=conductor` (the prompt
    files) is Conductor's; any other prompt is the Owner's. A tool that runs after a permission dialog or an
    `AskUserQuestion` dialog (the `PostToolUse` hook, on every tool) shows that the Owner answered: the Owner ends the
-   asking Stop. Its limit: any tool that ends while a dialog is open (a subagent's tool, for one) ends the asking Stop
-   before the Owner answers, so the Stop is too short. We accept this until the EngineerState Sensor of Card 8 reads
-   the real dialog. The Engineer ends a Stop when it worked by itself and stopped again. The close of the Card, the end
+   asking Stop. It has two limits. First, any tool that ends while a dialog is open (a subagent's tool, for one) ends
+   the asking Stop before the Owner answers, so the Stop is too short. Second, the `PostToolUse` hook checks the line
+   and then renames its own line over it: a new asking line that another hook writes between the check and the rename
+   is lost, so Conductor misses that asking Stop. We accept both until Card 8: its EngineerState Sensor reads the real
+   dialog, and a lock (`flock`) around the check and the write is the full fix of the race. The Engineer ends a Stop when it worked by itself and stopped again. The close of the Card, the end
    of its session, or another Fact of the Card end the rest.
 6. **Two fixed values for now.** The Time budget of the merge is 10 minutes (conductor#94 sets it from merge history).
    Every pull request counts as reversible until Card 6b reads the `Irreversible` label; an irreversible green pull
