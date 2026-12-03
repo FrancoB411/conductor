@@ -57,7 +57,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
 
     assert read("gitea_pull_request_cancelled")["interactions"]
-           |> Enum.any?(&(get_in(&1, ["response", "body_json", "state"]) == "failure"))
+           |> Enum.any?(&match?(%{"response" => %{"body_json" => %{"state" => "failure"}}}, &1))
   end
 
   # dendral/conductor#108: bracewater#29 was merged in pull request 31, whose review checks failed on its newest commit.
@@ -254,9 +254,17 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
       refute text =~ ~r/token=(?!<REDACTED>)\w/, "#{path} holds a token"
 
-      assert Enum.uniq(Regex.scan(~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, text)) --
+      # The decoded strings, not the file's text: in the text, an escape such as `\n@PHOENIX.md` looks like an address.
+      strings = name |> read() |> strings() |> Enum.join(" ")
+
+      assert Enum.uniq(Regex.scan(~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, strings)) --
                [["user@example.com"]] == [],
              path
     end
   end
+
+  defp strings(value) when is_binary(value), do: [value]
+  defp strings(value) when is_map(value), do: value |> Map.values() |> Enum.flat_map(&strings/1)
+  defp strings(value) when is_list(value), do: Enum.flat_map(value, &strings/1)
+  defp strings(_value), do: []
 end
