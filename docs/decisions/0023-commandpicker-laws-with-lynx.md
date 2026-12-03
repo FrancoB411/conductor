@@ -45,8 +45,7 @@ Commands. The Owner changed the law ("already doing its job! Excellent.").
    `shortcut: old-form move Card Commands, removed by conductor#79`. The StateKeeper counts the old-form moves that
    ObanUniqueJob has not run yet in `old_form_moves/0`, which conductor#79 reads. When it is 0, conductor#79 removes the clause and
    the count (contract).
-   See [0027](0027-cancel-old-form-moves-at-deploy.md): conductor#79 cancels the old-form moves at the deploy and waits
-   on no count.
+   See [0027](0027-cancel-old-form-moves-at-deploy.md): a migration cancels the old-form moves.
 
 ## Consequences
 
