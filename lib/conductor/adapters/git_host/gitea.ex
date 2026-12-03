@@ -20,7 +20,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @limit 50
 
-  # The target url of a commit status that a Gitea Actions job wrote.
+  # The target url of a commit status that a Gitea Actions job wrote: `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
   @actions_run ~r{/actions/runs/\d+/jobs/\d+\z}
 
   @impl true
@@ -219,28 +219,28 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `error` or `failure` when
-  # one of them has it, `success` when all passed, and `pending` for any other mix. Gitea gives the newest status of
-  # each context only.
+  # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `failure` when one of them
+  # failed or gave an error (each reader of the result treats the two alike), `success` when all passed, and `pending`
+  # for any other mix. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has
+  # the target url "" and does not count.
   defp ci(statuses),
     do:
-      for(%{"status" => state} = status <- statuses, actions_job?(status), do: state)
+      for(
+        %{"status" => state, "target_url" => url} <- statuses,
+        is_binary(url) and url =~ @actions_run,
+        do: state
+      )
       |> combined()
 
   defp combined([]), do: nil
 
   defp combined(states) do
     cond do
-      "error" in states -> "error"
-      "failure" in states -> "failure"
+      Enum.any?(states, &(&1 in ~w(error failure))) -> "failure"
       Enum.all?(states, &(&1 == "success")) -> "success"
       true -> "pending"
     end
   end
-
-  # A Gitea Actions job links its status to its run, `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
-  defp actions_job?(%{"target_url" => url}) when is_binary(url), do: url =~ @actions_run
-  defp actions_job?(_status), do: false
 
   @impl true
   @doc """
