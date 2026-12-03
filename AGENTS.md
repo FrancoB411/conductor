@@ -50,9 +50,8 @@ domain-driven design, and the known problems with their standard fixes. Every ap
 
 ## Start
 
-- `make start` starts the copy Blue in the `tmux` session `conductor`, with the Poller on
-  ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness. When a copy
-  holds the lock, it starts nothing ([ADR 0028](docs/decisions/0028-blue-green-deploy.md)).
+- `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
+  ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness.
 - Run it only on the workstation, the machine that runs the Poller
   ([ADR 0012](docs/decisions/0012-workstation-home-with-nix.md)). Run `tmux ls` first: a second machine with the
   Poller on starts a second Engineer on each Card.
