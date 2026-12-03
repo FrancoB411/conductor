@@ -124,6 +124,27 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert Process.whereis(StateKeeper) == keeper
   end
 
+  test "a StateKeeper that stops before it answers gives an error, not an exit, to the reader", %{
+    card: card
+  } do
+    keeper = Process.whereis(StateKeeper)
+    ref = Process.monitor(keeper)
+
+    # The suspended StateKeeper keeps the read in its queue; the trace tells the test when the read is there.
+    :ok = :sys.suspend(keeper)
+    1 = :erlang.trace(keeper, true, [:receive])
+    read = Task.async(fn -> Stops.of_card(card) end)
+    assert_receive {:trace, ^keeper, :receive, {:"$gen_call", _from, {:stops_of, ^card}}}
+
+    Process.exit(keeper, :kill)
+
+    assert {:error, {:exit, {:killed, _call}}} = Task.await(read)
+    assert_receive {:DOWN, ^ref, :process, ^keeper, :killed}
+    # The supervisor starts a new StateKeeper for the next tests.
+    _children = Supervisor.which_children(Conductor.Supervisor)
+    assert is_pid(Process.whereis(StateKeeper))
+  end
+
   defp stop_line(card, at, message),
     do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})
 
