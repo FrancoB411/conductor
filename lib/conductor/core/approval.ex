@@ -30,8 +30,7 @@ defmodule Conductor.Core.Approval do
 
   # The files that an Engineer changes only with the Owner's approval: the copies that every app holds from the app
   # template (AGENTS.md, engineering-guidelines.md).
-  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one (upgrade
-  # Card: the TechLead files it, from the review of conductor#84)
+  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one (conductor#99)
   @locked_files ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]
 
   # The end of each comment: the Card goes on, and the Owner can stop it.
@@ -43,8 +42,8 @@ defmodule Conductor.Core.Approval do
   the Owner's next move into Build approves it again. Other `facts` stay as they are.
 
   shortcut: the Board Sensor reads no Card in Draft, so in production no `Column` Fact of Draft comes and a Card that
-  comes back keeps its first copy. Upgrade Card: the withdraw to Draft (ADR 0024, Consequences), which the TechLead
-  files from the review of conductor#84.
+  comes back keeps its first copy. Upgrade Card: conductor#98, the withdraw to Draft (ADR 0024,
+  Consequences).
   """
   @spec approve(map()) :: map()
   def approve(%{column: column} = facts) when column not in @moved,

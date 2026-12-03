@@ -80,6 +80,6 @@ Rejected:
   pull request (its files).
 - A Card that the Owner moves back to Draft and then into Build again keeps its first approval in production: the
   Board Sensor reads no Card in Draft, so no `Column` Fact of Draft comes. `Conductor.Core.Approval` tags this as a
-  shortcut. The withdraw to Draft is a later Card, which the TechLead files.
+  shortcut. The withdraw to Draft is conductor#98.
 - One list of locked files serves every repo of the Board, with a shortcut tag in `Conductor.Core.Approval`. A repo
-  that locks other files needs a list for each repo in config.
+  that locks other files needs a list for each repo in config (conductor#99).
