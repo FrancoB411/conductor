@@ -30,4 +30,37 @@ defmodule Conductor.Runtime.Poller do
       do: [child_spec(run: run, every: Keyword.fetch!(config, :every))],
       else: []
   end
+
+  @doc """
+  Waits until `check` (zero arity, gives `:ok` or `{:error, why}`) holds, or `:limit` milliseconds, counted from this
+  call, end: `:ok`, or `{:error, why}` with the reason of the last try. `:every` is the pause between two tries.
+
+  The first try runs at once, so one try ends before the limit can end the wait; with a `:limit` of 0 or less it is
+  the only try. Each try runs in the caller, and the last pause ends at the limit, so the wait sends no message and
+  keeps no timer. A check that raises crashes the caller.
+
+      iex> Conductor.Runtime.Poller.wait_until(fn -> :ok end, every: 10, limit: 1_000)
+      :ok
+      iex> Conductor.Runtime.Poller.wait_until(fn -> {:error, "not yet"} end, every: 10, limit: 0)
+      {:error, "not yet"}
+  """
+  @spec wait_until((-> :ok | {:error, term()}), keyword()) :: :ok | {:error, term()}
+  def wait_until(check, opts) do
+    deadline = System.monotonic_time(:millisecond) + Keyword.fetch!(opts, :limit)
+    tries(check, deadline, Keyword.fetch!(opts, :every))
+  end
+
+  # A check that raises crashes the caller, as any error that the check does not give as `{:error, why}`.
+  defp tries(check, deadline, every) do
+    with {:error, why} <- check.() do
+      case deadline - System.monotonic_time(:millisecond) do
+        left when left > 0 ->
+          Process.sleep(min(every, left))
+          tries(check, deadline, every)
+
+        _none ->
+          {:error, why}
+      end
+    end
+  end
 end

@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor31Test do
 
     env = StartCommand.conductor_env(ctx)
     assert env["BOARD_POLLER_ENABLED"] == "true"
-    assert env["PORT"] == "4010"
+    assert env["PORT"] == "4011"
   end
 
   # Scenario: The Owner restarts Conductor while Engineers work

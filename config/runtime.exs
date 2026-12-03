@@ -43,6 +43,19 @@ end
 config :conductor, Conductor.Runtime.Poller,
   enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
 
+# The copy of Conductor on the workstation (conductor#40): Blue or Green, and the commit of a standby. Both copies use
+# one database, DATABASE_PATH (~/conductor/conductor.db), which the start command sets. Dev only: the tests, a PR
+# preview and production are no copy.
+if config_env() == :dev do
+  config :conductor, Conductor.Runtime.Deploy,
+    copy: System.get_env("CONDUCTOR_COPY"),
+    standby: System.get_env("CONDUCTOR_STANDBY")
+
+  if database_path = System.get_env("DATABASE_PATH") do
+    config :conductor, Conductor.Runtime.Storage.Repo, database: database_path
+  end
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :conductor, ConductorWeb.Endpoint,

@@ -51,8 +51,8 @@ defmodule Conductor.Features.Conductor79Test do
   defwhen ~r/^this Card deploys\z/, _, %{card: card, pull_request: pull_request} do
     # The start of the deploy runs the new migration, then starts the StateKeeper, which reads the saved Facts.
     migrate("cancel_old_form_moves")
-    :ok = Supervisor.terminate_child(Conductor.Supervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.Supervisor, StateKeeper)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
     # The Board Sensor reads the Card again, with the same Facts as before the deploy, in the order of
     # Board.read_all/0: the pull request first, then the column.
