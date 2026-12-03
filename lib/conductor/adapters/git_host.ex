@@ -2,8 +2,9 @@ defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
   Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
-  MoveCard Command moves a Card through it. `add/2` adds a Card that is in no column to a column of the Board
-  (conductor#77); no Command calls it yet.
+  MoveCard Command moves a Card through it. `add/2` adds one Card that is in no column to a column of the Board
+  (conductor#77). Conductor never adds Cards to the Board on its own: only a Command that needs its own Card on the
+  Board will add that one Card (conductor#49). No code calls it yet.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges

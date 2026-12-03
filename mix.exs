@@ -69,8 +69,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :name!, 1},
         # shortcut: no caller until conductor#79, which reads it and removes it with the old form of the move Command.
         {Conductor.Runtime.StateKeeper, :old_form_moves, 0},
-        # shortcut: no caller in lib/ until conductor#49, which puts a Card in no column into Draft with it and removes
-        # this line.
+        # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
+        # Card to Draft; conductor#49 removes this line.
         {Conductor.Adapters.GitHost, :add, 2},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
