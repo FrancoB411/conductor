@@ -1,4 +1,4 @@
-# 0034: A CI Check Keeps Each Decision Number Unique
+# 0035: A CI Check Keeps Each Decision Number Unique
 
 **Date:** Fri 2026-12-04
 
@@ -25,7 +25,7 @@ We rejected the Card number in the file name:
 - The decision-log guide of dendral/guides sets the numbering for every repo. A new name scheme in Conductor alone
   changes a locked file, or makes Conductor differ from the other repos.
 - One Card can write two records, so the Card number alone is not unique either.
-- The log stays in decision order, and the links to the 33 records keep their names.
+- The log stays in decision order, and the links to the old records keep their names.
 
 ## Consequences
 

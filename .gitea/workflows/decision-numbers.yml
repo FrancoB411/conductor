@@ -1,7 +1,7 @@
 name: Decision numbers
 
 # Fails a pull request that adds a decision record with a number that master or an older open pull request holds
-# already, and names that record (conductor#106, ADR 0034). It runs on every pull request, also a docs-only one:
+# already, and names that record (conductor#106, ADR 0035). It runs on every pull request, also a docs-only one:
 # a decision record is a docs file.
 on:
   pull_request:

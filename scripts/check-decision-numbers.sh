@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails a pull request that adds a decision record (docs/decisions/NNNN-*.md) with a number that the base branch or an
-# older open pull request holds already, and names that record (conductor#106, ADR 0034). The older pull request keeps
+# older open pull request holds already, and names that record (conductor#106, ADR 0035). The older pull request keeps
 # the number, so two pull requests never both fail on one number.
 # Reads git only; writes nothing but fetched remote refs. Writes to production: none.
 # usage: scripts/check-decision-numbers.sh <base-branch> <this-pr-number> [<open-pr-number>...]
