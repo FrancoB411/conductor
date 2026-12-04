@@ -5,9 +5,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `test/cassettes` show. `Conductor.Adapters.GitHost.Gitea.Twin.Contract` checks the shape against those answers.
 
   The state of one test org: the org and Board names of the Gitea Adapter's config, the ids and titles of the Board's
-  columns, the next issue id, each repository with its Cards (issues, each with its text, labels and comments), pull
-  requests (each with the files it changes) and CI results, and the failures on demand. A Card in no column of the
-  Board has the column nil.
+  columns, the next issue id, each repository with its Cards (issues, each with its state, title, text, labels,
+  comments and the Cards it depends on), pull requests (each with the files it changes) and CI results, its branches
+  with their files (master first), and the failures on demand. A Card in no column of the Board has the column nil.
   """
 
   # The ids of the real Board (test/cassettes), so a twin answer reads like a real one. A test org can renumber them.
@@ -33,7 +33,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     state =
       update_in(
         state.repos,
-        &Map.put_new(&1, repo, %{next: 0, issues: %{}, pulls: %{}, statuses: %{}})
+        &Map.put_new(&1, repo, %{
+          next: 0,
+          issues: %{},
+          pulls: %{},
+          statuses: %{},
+          branches: %{"master" => %{}},
+          commits: 0
+        })
       )
 
     number = state.repos[repo].next + 1
@@ -42,6 +49,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       id: state.next_id,
       number: number,
       column: "Draft",
+      state: "open",
+      title: "Card #{number} of #{repo}",
+      blockers: [],
       labels: [],
       body: "",
       comments: [],
@@ -100,7 +110,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def open_pull(state, card, head, files \\ []) do
     {repo, _number} = parse(card)
     number = state.repos[repo].next + 1
-    pull = %{number: number, card: card, head: head, state: "open", merged: false, files: files}
+
+    pull = %{
+      number: number,
+      card: card,
+      head: head,
+      ref: "feature/#{repo}",
+      body: "Closes #{state.org}/#{card}\n\nThe Engineer's pull request.",
+      state: "open",
+      merged: false,
+      files: files
+    }
 
     state
     |> put_in([:repos, repo, :next], number)
@@ -120,6 +140,41 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {repo, _number} = parse(card)
     update_in(state, [:repos, repo, :pulls, newest_pull(state, card).number], &merged/1)
   end
+
+  @doc "The state with the Card `card` depending on the Card `blocker`: `card` waits on it."
+  @spec put_blocker(map(), String.t(), String.t()) :: map()
+  def put_blocker(state, card, blocker) do
+    {repo, number} = parse(card)
+    update_in(state, [:repos, repo, :issues, number, :blockers], &Enum.uniq(&1 ++ [blocker]))
+  end
+
+  @doc "The state with the Card's issue closed."
+  @spec close(map(), String.t()) :: map()
+  def close(state, card) do
+    {repo, number} = parse(card)
+    put_in(state, [:repos, repo, :issues, number, :state], "closed")
+  end
+
+  @doc "The state with a new commit on master of `repo` that writes `text` to the file at `path`."
+  @spec commit_file(map(), String.t(), String.t(), String.t()) :: map()
+  def commit_file(state, repo, path, text) do
+    {commit, state} = next_commit(state, repo)
+    file = %{text: text, sha: blob_sha(text), commit: commit}
+    put_in(state, [:repos, repo, :branches, "master", path], file)
+  end
+
+  @doc "The text of the file at `path` on master of `repo`, or nil when it has none."
+  @spec file(map(), String.t(), String.t()) :: String.t() | nil
+  def file(state, repo, path) do
+    case state.repos[repo].branches["master"][path] do
+      nil -> nil
+      file -> file.text
+    end
+  end
+
+  @doc "Every pull request of `repo`, open or closed, oldest first."
+  @spec pulls(map(), String.t()) :: [map()]
+  def pulls(state, repo), do: state.repos[repo].pulls |> Map.values() |> Enum.sort_by(& &1.number)
 
   @doc "The state with one failure on demand for the next call of `route` about the Card."
   @spec put_fault(map(), String.t(), atom(), term()) :: map()
@@ -234,6 +289,115 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # Gitea lists the newest issue first.
+  defp repo_answer(state, :repo_issues, repo, r, params) do
+    issues =
+      r.issues
+      |> Map.values()
+      |> Enum.filter(&(&1.state == Map.get(params, "state", "open")))
+      |> Enum.sort_by(& &1.number, :desc)
+      |> Enum.map(&Map.put(issue_json(state, repo, &1), "body", &1.body))
+
+    {{200, page(issues, params)}, state}
+  end
+
+  defp repo_answer(state, :dependencies, _repo, r, %{"number" => n} = params) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        blockers =
+          for blocker <- issue.blockers do
+            {blocker_repo, number} = parse(blocker)
+            issue_json(state, blocker_repo, state.repos[blocker_repo].issues[number])
+          end
+
+        {{200, page(blockers, params)}, state}
+    end
+  end
+
+  # Gitea gives the text in base64, with a line end after each 60 signs, and the commit that last changed the file.
+  defp repo_answer(state, :contents, _repo, r, %{"path" => path} = params) do
+    case r.branches[Map.get(params, "ref", "master")][path] do
+      nil ->
+        {{404, %{"message" => "object does not exist [id: , rel_path: #{path}]"}}, state}
+
+      file ->
+        content = file.text |> Base.encode64() |> String.graphemes() |> Enum.chunk_every(60)
+
+        {{200,
+          %{
+            "name" => Path.basename(path),
+            "path" => path,
+            "type" => "file",
+            "encoding" => "base64",
+            "content" => Enum.map_join(content, "\n", &Enum.join/1),
+            "sha" => file.sha,
+            "last_commit_sha" => file.commit
+          }}, state}
+    end
+  end
+
+  # POST creates a file that the branch lacks; PUT changes a file and names its blob. Each writes on `new_branch`,
+  # which the call makes from `branch`.
+  defp repo_answer(state, route, repo, r, params) when route in [:create_file, :update_file] do
+    base = r.branches[params["branch"]]
+
+    case write_refusal(route, r, base, params) do
+      nil -> write_file(state, route, repo, base, params)
+      message -> {{422, %{"message" => message}}, state}
+    end
+  end
+
+  defp repo_answer(state, :create_pull, repo, r, %{"head" => ref} = params) do
+    case r.branches[ref] do
+      nil ->
+        {@not_found, state}
+
+      files ->
+        changed = for {path, file} <- files, r.branches["master"][path] != file, do: path
+        number = r.next + 1
+
+        pull = %{
+          number: number,
+          card: nil,
+          head: files |> Map.values() |> Enum.map(& &1.commit) |> Enum.max(),
+          ref: ref,
+          body: params["body"],
+          state: "open",
+          merged: false,
+          files: changed
+        }
+
+        state =
+          state
+          |> put_in([:repos, repo, :next], number)
+          |> put_in([:repos, repo, :pulls, number], pull)
+
+        {{201, pull_json(state, repo, pull)}, state}
+    end
+  end
+
+  defp repo_answer(state, :edit_pull, repo, r, %{"number" => n} = params) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      pull ->
+        pull = %{pull | state: Map.get(params, "state", pull.state)}
+
+        {{201, pull_json(state, repo, pull)},
+         put_in(state, [:repos, repo, :pulls, pull.number], pull)}
+    end
+  end
+
+  defp repo_answer(state, :delete_branch, repo, r, %{"branch" => branch}) do
+    if Map.has_key?(r.branches, branch) and branch != "master",
+      do: {{204, ""}, update_in(state, [:repos, repo, :branches], &Map.delete(&1, branch))},
+      else: {@not_found, state}
+  end
+
   defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
     case r.issues[String.to_integer(n)] do
       nil -> {@not_found, state}
@@ -299,6 +463,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp repo_answer(state, :merge, _repo, _r, params) when not is_map_key(params, "Do"),
     do: {{422, %{"message" => "[Do]: Required"}}, state}
 
+  # A merge when the checks pass: CI skips each check of a pull request that changes only text, so the twin merges it at
+  # once, puts its files on master with a new commit, and deletes its branch.
+  defp repo_answer(state, :merge, repo, r, %{"number" => n, "merge_when_checks_succeed" => true}) do
+    case r.pulls[String.to_integer(n)] do
+      %{state: "open"} = pull ->
+        {{200, ""}, merge_branch(state, repo, pull)}
+
+      nil ->
+        {@not_found, state}
+
+      _closed ->
+        {{405, %{"message" => "The PR is closed"}}, state}
+    end
+  end
+
   defp repo_answer(state, :merge, repo, r, %{"number" => n} = params) do
     case r.pulls[String.to_integer(n)] do
       nil ->
@@ -316,6 +495,58 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   defp merged(pull), do: %{pull | state: "closed", merged: true}
+
+  # Why Gitea refuses a write of a file, or nil when it takes it: a wrong branch, a create of a file that exists, or a
+  # change that names another blob.
+  defp write_refusal(route, r, base, params) do
+    if base == nil or Map.has_key?(r.branches, params["new_branch"]),
+      do: "branch #{params["branch"]} or #{params["new_branch"]} is wrong",
+      else: file_refusal(route, base[params["path"]], params)
+  end
+
+  defp file_refusal(:create_file, nil, _params), do: nil
+
+  defp file_refusal(:create_file, _file, params),
+    do: "repository file already exists [path: #{params["path"]}]"
+
+  defp file_refusal(:update_file, %{sha: sha}, %{"sha" => sha}), do: nil
+
+  defp file_refusal(:update_file, _file, params),
+    do: "sha does not match [given: #{params["sha"]}]"
+
+  # The state with `params["content"]` written to the file at `params["path"]` on a new branch made from `base`.
+  defp write_file(state, route, repo, base, %{"path" => path} = params) do
+    {commit, state} = next_commit(state, repo)
+    text = Base.decode64!(params["content"])
+    written = %{text: text, sha: blob_sha(text), commit: commit}
+
+    state =
+      put_in(state, [:repos, repo, :branches, params["new_branch"]], Map.put(base, path, written))
+
+    json = %{"content" => %{"path" => path, "sha" => written.sha}, "commit" => %{"sha" => commit}}
+    {{if(route == :create_file, do: 201, else: 200), json}, state}
+  end
+
+  # The state with the open pull request `pull` merged: its files on master with a new commit, and its branch deleted.
+  defp merge_branch(state, repo, %{ref: ref} = pull) do
+    {commit, state} = next_commit(state, repo)
+    branch = state.repos[repo].branches[ref]
+    files = for path <- pull.files, into: %{}, do: {path, %{branch[path] | commit: commit}}
+
+    state
+    |> update_in([:repos, repo, :branches, "master"], &Map.merge(&1, files))
+    |> update_in([:repos, repo, :branches], &Map.delete(&1, ref))
+    |> put_in([:repos, repo, :pulls, pull.number], merged(pull))
+  end
+
+  # A new commit of `repo`: `{sha, new_state}`.
+  defp next_commit(state, repo) do
+    count = state.repos[repo].commits + 1
+    sha = blob_sha("#{repo} commit #{count}")
+    {sha, put_in(state, [:repos, repo, :commits], count)}
+  end
+
+  defp blob_sha(text), do: Base.encode16(:crypto.hash(:sha, text), case: :lower)
 
   defp issues_in(state, title) do
     for {repo, r} <- state.repos,
@@ -357,8 +588,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: %{
       "id" => issue.id,
       "number" => issue.number,
-      "state" => "open",
-      "title" => "Card #{issue.number} of #{repo}",
+      "state" => issue.state,
+      "title" => issue.title,
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
       "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
@@ -372,13 +603,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp label_json(state, repo, name),
     do: %{"name" => name, "url" => "/api/v1/repos/#{state.org}/#{repo}/labels/#{name}"}
 
-  defp pull_json(state, repo, pull),
+  defp pull_json(_state, _repo, pull),
     do: %{
       "number" => pull.number,
       "state" => pull.state,
       "merged" => pull.merged,
-      "body" => "Closes #{state.org}/#{pull.card}\n\nThe Engineer's pull request.",
-      "head" => %{"sha" => pull.head, "ref" => "feature/#{repo}"}
+      "body" => pull.body,
+      "head" => %{"sha" => pull.head, "ref" => pull.ref}
     }
 
   defp parse(card) do

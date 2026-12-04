@@ -1,0 +1,418 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-04T15:49:15.321826Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/57/dependencies"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the TechLead, Wed 2026-12-02, about 11:00 AM EST, on the Owner's word in the TechLead chat: \"Has it not been implemented? if not, file it as a dependency where it goes. But Check the code first.\"\n\nThe build of conductor#11. conductor#11 closed on Tue 2026-12-01 (conductor PR 65) as a design only: ADR 0020, \"Status: accepted. A design only: the Engineer Adapter Card builds it after the walking skeleton.\" No card built it.\n\n### The code check (conductor origin/master 4cfe92c)\n- `guides/architecture/tool-policy.md:13`: \"Nothing here is built yet.\"\n- `lib/` has no deny rule with a `use` line, no hook, no `grant` Command and no settings writer for the AI Coding Tool. `lib/conductor/authorizer.ex` holds the LetMe policy (ADR 0002) with no command action.\n- conductor PR 65 added only the guide, ADR 0020 and the tests of the guide text (`test/tool_policy_guide_test.exs`, `test/features/conductor-11.feature`).\n\n### Now We Can\nBefore each command of the TechLead or an Engineer, the hook asks Conductor. A refused command prints its `use` line: the tool that does the job, or why the command is refused. The Owner lifts one refusal in plain words with a `grant`, and the StateKeeper records the grant and each use. The wrapper of the session reports each command, its exit and its token counts, so Conductor sees each command start and end.\n\n### Why It Matters\nOn Sat 2026-11-28 the TechLead ran a raw `git push origin master` three times; a deny rule refused it each time, and nothing named `scripts/push-note.sh` (ADR 0020, Context). conductor#57 and conductor#13 need this hook and wrapper to reach and read the Engineer's session.\n\nApproved (Thu 2026-12-03, about 2:10 AM EST), the Irreversible label. The Owner: \"if it's irreversible, it's irreversible. And if it doesn't have the tag, then it's not irreversible anymore. So then the only question is, who can take off the tag? ... my role is the only one that can remove the tag. Just keep it simple.\" And: \"I can just tell you to remove the tag because it's my role.\" conductor#84 reads only the label the Card has now. And (about 2:20 AM EST): \"The case we want to prevent is you taking off that tag without me. So we already have a mechanism for me telling you over text ... without having to punch anything into terminal. And that's the mechanism we should use.\" The mechanism: the harness reads the Owner's chat words with the TechLead's UserPromptSubmit hook (harness lib/harness/engineer/tool_adapter/claude_code/tech_lead_hook_reader.ex:9, the words \"extend\" and \"cancel\"). This Card changes guides/architecture/tool-policy.md section 4, which says the Owner sends a grant \"from the Owner's own terminal\".\n\n### Story\n```gherkin\nFeature: Each command passes the tool policy\n  As the Owner\n  So that a refused command always names the tool that does the job, and I lift a refusal in plain words\n  I want each command of the TechLead and an Engineer checked by the Authorizer policy before it runs\n\n  Scenario: A refused command names its tool\n    Given a deny rule for git push to master with a use line\n    When an Engineer runs git push origin master\n    Then the command does not run and the Engineer reads the use line\n\n  Scenario: A command that no rule refuses runs\n    Given no deny rule names the command\n    When an Engineer runs it\n    Then it runs\n\n  Scenario: A broken hook still refuses\n    Given the API does not answer in 2 seconds\n    When an Engineer runs a command that a deny rule refuses\n    Then the AI Coding Tool's own settings refuse it\n\n  Scenario: The Owner lifts one refusal with a grant\n    Given the Owner sends the grant \"the tech lead may push the vault to master once\"\n    When the TechLead pushes the vault to master\n    Then the push runs, the StateKeeper records the use, and the next push is refused\n\n  Scenario: Only the Owner grants\n    Given an Engineer sends a grant\n    When the Authorizer checks it\n    Then the Authorizer refuses it\n\n  Scenario: Only the Owner's word removes the Irreversible label\n    Given a Card with the label Irreversible\n    When the TechLead or an Engineer removes the label with no grant from the Owner\n    Then the command does not run, and the use line says that only the Owner removes it\n    And when the Owner writes \"remove Irreversible from <Card>\" in the TechLead's chat, the TechLead removes it once\n\n  Scenario: The Owner grants by a line in the TechLead's chat\n    Given the Owner types a grant line in the TechLead's chat\n    When the TechLead's UserPromptSubmit hook sends the line to the API\n    Then the Authorizer records the grant as the Owner's, with the Owner's line as written\n    And a line that another session or a subagent sends into the chat grants nothing\n```\n\n### What It Is\nThe design is `guides/architecture/tool-policy.md` and ADR 0020, items 1 to 5:\n1. Deny rules with `use` in the Authorizer policy, for the TechLead and Engineer Roles.\n2. The command action allows each command that no deny rule refuses.\n3. The AI Coding Tool module of the Engineer Adapter writes the settings and one hook (`priv/adapters/claude_code/`). The hook asks the API, 2 seconds at most.\n4. The `grant` Command, Owner Role only; a grant ends at its count, its Card's Done, its time limit (`write_grant_max_min`) or the Owner's withdraw. A store for the Facts of an Account (ADR 0020, Consequences).\n5. The wrapper of the session sends the exit and the token counts.\n\n### Depends On\nCard 7 of `ROADMAP.md`, the API with the Authenticator: the hook calls the API, and the Authenticator checks its token (`tool-policy.md` section 3).\n\n### Blocks\nconductor#57 and conductor#13.\n\n### Success Criteria (Definition of Done)\n- Given the seven Scenarios of the Story, when the feature test runs, then each passes. Test: scenario\n- The hook's call to the API has a recorded cassette or a test against the real Endpoint. Test: integration\n- `guides/architecture/tool-policy.md` line 13 no longer says \"Nothing here is built yet\". Test: unit\n- `mix precommit` passes. Test: unit\n\n### Explicitly Out of Scope\n- The same policy for the harness (harness#601).\n- The EngineerState Sensor (Card 8).\n\n### Open Questions\n- One Card or two: the policy and hook first, then the grant and its Account store? The design review sizes it.\n",
+            "closed_at": "2026-12-04T05:32:26Z",
+            "comments": 12,
+            "content_version": 2,
+            "created_at": "2026-12-02T14:26:00Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/72",
+            "id": 2511,
+            "is_locked": false,
+            "labels": [
+              {
+                "color": "2f81f7",
+                "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+                "exclusive": false,
+                "id": 279,
+                "is_archived": false,
+                "name": "Building",
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+              },
+              {
+                "color": "c2c2c2",
+                "description": "Not yet scheduled",
+                "exclusive": false,
+                "id": 1,
+                "is_archived": false,
+                "name": "status:backlog",
+                "url": "http://127.0.0.1:3000/api/v1/orgs/dendral/labels/1"
+              }
+            ],
+            "milestone": null,
+            "number": 72,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "closed",
+            "time_estimate": 0,
+            "title": "Each command of the TechLead or an Engineer passes the tool policy: a refusal names its tool, and the Owner lifts one with a grant",
+            "updated_at": "2026-12-04T05:37:59Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/72",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the TechLead, Tue 2026-12-01, 6:00 PM EST, on the Owner's go in the TechLead chat.\nThe Owner's design: \"a check is supposed to be a pass-fail. So wouldn't it make more sense to just have, is the CI running as a separate check? ... let's call it CI ended ... that's a cheaper check than CI red.\" On a new push: \"it would know that only because next time it checks if a CI is running ... it would be false again because the new CI will have started. So you don't need any logic.\" On the build: \"make sure it reuses everything ... So there's less code to write.\"\n**Related:** conductor#53 records this Stop (Cause `ci-failed`); conductor#64 can prove its laws; conductor#63 tests it end to end.\n\n### Now We Can\nWhen CI ends red on a Card's pull request, Conductor tells the Card's Engineer once, by a prompt that names the red commit. While CI runs, Conductor waits. The Fresh Start stays the fix of a second red commit.\n\n### Why It Matters\nToday `CIGreen` gives `:fail` for every CI state but green, and its fix is `nil`, a wait (`check_steps/ci_green.ex:2`: \"The Engineer fixes a red CI, so no Command fixes it\"). The Engineer ends its turn and nothing wakes it. On Tue 2026-12-01 conductor#56 sat 3 hours on one uncovered line, and conductor#43 the same way, until the TechLead told each Engineer by hand. The Owner's rule: everything that stops a Card is a bug; Conductor helps a stopped Card move.\n\n### Story\n```gherkin\nFeature: Conductor tells the Engineer when CI ends red\n  As the Owner\n  So that a Card with a red CI never waits for a human to notice\n  I want Conductor to wait while CI runs, and to tell the Engineer once when CI ends red\n\n  Scenario: Conductor waits while CI runs\n    Given a Card in Build whose head commit has no CI result yet, or a pending one\n    When the StateKeeper walks the Card\n    Then the walk stops at CIEnded and Conductor picks no Command\n\n  Scenario: Conductor tells the Engineer once on the first red commit\n    Given a Card in Build with one red commit, its head\n    When the StateKeeper walks the Card two times\n    Then Conductor picks TellEngineer one time, with the head commit as its fingerprint\n\n  Scenario: A second red commit gets the Fresh Start, not a second prompt\n    Given a Card in Build with two red commits\n    When the StateKeeper walks the Card\n    Then Conductor picks the Fresh Start and not TellEngineer\n\n  Scenario: A push makes Conductor wait again\n    Given a Card that Conductor told about a red commit\n    When the Engineer pushes a new commit and its CI starts\n    Then the walk stops at CIEnded again\n```\n\n### Runs Repeatedly\nNothing new runs repeatedly. ObanUniqueJob keeps one TellEngineer per Card and commit (`keys: [:card, :command, :fingerprint]`), so 1,000 walks of one red commit give one prompt.\n\n### What It Is\nA new CheckStep CIEnded before CIGreen in BuildToReview, and a new fix Command TellEngineer for CIGreen. TellEngineer is a copy of the FreshStart path with another prompt and no session clear.\n\n### Audit\n- **Searched:** conductor `origin/master` e283c33: `core/lifecycle.ex`, `core/lifecycle/check_step.ex`, `check_steps/ci_green.ex`, `transitions/build_to_review.ex`, `transitions/review_to_done.ex`, `core/facts.ex`, `core/facts/{pull_request,failed_commits}.ex`, `core/command_picker.ex`, `commands/fresh_start.ex`, `adapters/engineer.ex`, `adapters/engineer/claude_code.ex`, `adapters/git_host/gitea.ex`, `runtime/oban_unique_job.ex`, `authorizer/policy.ex`, `test/support/fake_engineer.ex`, `priv/prompts/`.\n- **Reused, no new code:** the walk stops at the first failing CheckStep (`lifecycle.ex`), so CIEnded before CIGreen needs no rule. A fix other than `:start_engineer` gets the head commit as its fingerprint (`Lifecycle.fingerprint/3`). `FailedCommits` already counts red commits per pull request (`~w(failure error)`), and resets on a new pull request. The Gitea Adapter already reads the combined CI state of the head commit. ObanUniqueJob already drops a repeat.\n- **Copied with small changes:** `Commands.FreshStart` (Authorizer, `running?`, retry when no Engineer runs); the `:fresh_start` action of `authorizer/policy.ex`; the `tmux send-keys` path of `ClaudeCode.fresh_start/1`, without the Escape and the clear, so a busy Engineer gets the prompt after its turn; `Prompts.fill` with a new `priv/prompts/engineer/ci_red.md`; `FakeEngineer` records each prompt.\n- **Edge cases:**\n  - CI not started (`nil` or empty), `pending`, or a state Gitea may add (`warning`): not ended, so Conductor waits. A CI that never ends is a Stop for conductor#53, not a case here.\n  - `error` counts as red, the same list as `FailedCommits`.\n  - A rerun on the same commit that ends green: CIGreen passes. One that ends red again: same fingerprint, no second prompt.\n  - The Engineer pushes before the prompt arrives: the prompt names its commit and says to skip it when a newer commit is pushed. No Command reads the GitHost (Boundary rule 4).\n  - The Engineer is not running: TellEngineer fails and ObanUniqueJob tries again, as FreshStart does.\n  - Red CI on a Card in the Review column: BuildToReview fails first, so the walk gives Build and TellEngineer runs; the column move stays forward only (no change).\n  - Two red commits: the CommandPicker picks the Fresh Start (`failed_commits` of two or more) and leaves out TellEngineer, so the Engineer never gets both for one Event.\n  - The combined CI state counts every commit status, also one that no Engineer can fix. Conductor posts none today; conductor#54 (Checks as Gitea checks) must keep its statuses out of this state, or name them.\n  - `ReviewToDone` also lists CIGreen, but the walk reaches it only when BuildToReview passed, so its CIGreen always passes. Left as is.\n- **Changes the design:** none.\n- **Gaps:** MISSING word: **TellEngineer** (a Command). This Card adds it and CIEnded to `guides/ubiquitous-language.md`.\n\n### Success Criteria\n**User-facing:**\n- Given the four Scenarios of the Story, when the feature test runs, then each passes. Test: scenario\n- Given a Card on the walking skeleton with a red CI in the test GitHost, when the loop runs, then the FakeEngineer records one prompt, and after a green commit the Card reaches Review. Test: end-to-end\n\n**Code/technical:**\n- Given each CI state (`nil`, empty, `pending`, `success`, `failure`, `error`, `warning`), when CIEnded checks it, then it passes only on `success`, `failure` and `error`. Test: unit\n- Given a recorded real Gitea answer of a pending commit status, when the Gitea Adapter reads it, then CIEnded fails on it. Test: contract\n- Given the ClaudeCode adapter, when TellEngineer runs, then the stand-in tmux log shows the prompt keys and no Escape and no clear. Test: unit\n- Given one red commit and 100 walks, when ObanUniqueJob runs, then it keeps one TellEngineer job. Test: integration\n**Goals:**\n- Given 7 days after merge, when the TechLead reads conductor#53's Punch list (or the Cards by hand until it exists), then no Card waited on a red CI for longer than one Engineer turn.\n\n### Implementation Plan\n**Test first:** `test/features/conductor-<n>.feature` and `conductor_<n>_test.exs`.\n**Core:** `lib/conductor/core/lifecycle/check_steps/ci_ended.ex` (new, passes on `success` or a red state); `transitions/build_to_review.ex` (`[PullRequestOpen, CIEnded, CIGreen]`); `check_steps/ci_green.ex` (`fix: :tell_engineer`, new moduledoc); `core/command_picker.ex` (`:tell_engineer` in `fix/2` when `failed_commits` has fewer than two).\n**Command:** `lib/conductor/commands/tell_engineer.ex` (copy of `fresh_start.ex`); `authorizer/policy.ex` (action `:tell_engineer`); `runtime/oban_unique_job.ex` (one clause).\n**Adapter:** `adapters/engineer.ex` (callback `tell/2`); `adapters/engineer/claude_code.ex`; `priv/prompts/engineer/ci_red.md`; `test/support/fake_engineer.ex`.\n**Guides:** `guides/architecture/card-lifecycle.md` (the CIGreen fix and CIEnded); `guides/ubiquitous-language.md`.\n\n### Out of Scope\n- The failed check's log in the prompt -> the Engineer reads the pull request's checks itself; a new Card if a prompt without the log proves too thin.\n- Laws for TellEngineer (never while CI runs; never with a Fresh Start for one Event) -> conductor#64, after the Owner approves its laws.\n- The same flow against a stateful Gitea twin -> conductor#63.\n- A third red commit -> ADR 0015 (a later Card).\n\n### Open Questions\nNone.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n\n<!-- from=tech-lead -->",
+            "closed_at": "2026-12-02T15:58:58Z",
+            "comments": 1,
+            "content_version": 1,
+            "created_at": "2026-12-01T23:01:08Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/66",
+            "id": 2482,
+            "is_locked": false,
+            "labels": [
+              {
+                "color": "2f81f7",
+                "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+                "exclusive": false,
+                "id": 279,
+                "is_archived": false,
+                "name": "Building",
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+              }
+            ],
+            "milestone": null,
+            "number": 66,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "closed",
+            "time_estimate": 0,
+            "title": "When CI ends red on a Card, Conductor tells its Engineer once, so the Card never sits idle on a red CI",
+            "updated_at": "2026-12-02T22:15:46Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/66",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the TechLead, Tue 2026-12-01, from the Owner's words in the TechLead chat.\nApproved: \"let the cards run on their own through conductor, and then whenever anything stops the card, we then analyze it, and we start with ... the ones that will make the biggest impact.\"\n\n**Depends on:** only merged Cards: conductor#37, conductor#42 and conductor#44. **Before:** conductor#49 and conductor#94 (the Punch list Query, after Card 7).\n**Design:** the Engineer's design (comment 45447) with the Owner's answers (comments 45470 and 45471). The Engineer updated this body from them on Wed 2026-12-02.\n\n### Now We Can\nConductor records each Stop of a Card: when it started, when it ended, its Cause and who or what ended it. conductor#94 later ranks the Causes in the Punch list.\n\n### Why It Matters\nThe Owner's goal: a Card does not go idle. On Tue 2026-12-01 at 9:35 AM EST, three Engineers were idle, and no record said why (below). The Owner's rule: everything that stops a Card is a bug. Record first, fix the Cause that costs the most time, and add no new blocking check without data.\n\n**The first three Stops** (read live from tmux and Gitea, read-only):\n1. **conductor#34, Cause `owner-decision`, then `merge-not-run`.** The Engineer waited on the Owner's menu choice from 00:13 AM to about 9:05 AM (8 h 50 min). CI went green and Conductor moved the Card to Review at 9:10 AM. At 9:35 AM nobody had merged PR 47: a second Stop, open.\n2. **conductor#33, Cause `no-reason`.** PR 50 waits for the merge of conductor#34 since about 11:40 PM on Mon 2026-11-30. No Rule finds a Card dependency, so the Stop is `no-reason`, and its text holds the Engineer's last message.\n3. **conductor#42, Cause `session-not-ended`.** PR 48 merged at 11:23 PM on Mon 2026-11-30, and the Card closed. The tmux session `card-conductor-42` still runs.\n\n### Story\n```gherkin\nFeature: Conductor records each Stop of a Card with its Cause\n  As the Owner\n  So that I fix first the Cause that costs the most time, from data and not from a guess\n  I want Conductor to record each Stop of a Card with its Cause, its start, its end and who ended it\n\n  Scenario: A Stop on an Owner's decision is recorded with its Cause and its end\n    Given the Engineer of a Card ends its turn with a question to the Owner\n    When the Owner answers 9 hours later and the Engineer starts a new turn\n    Then Conductor has one Stop for that Card and Engineer, with its start, end and duration\n    And its Cause is \"owner-decision\", its text is the Engineer's last message, and it ended by \"owner\"\n\n  Scenario: A green pull request that nobody merges is a Stop\n    Given a Card in Review whose pull request has green CI\n    When the pull request is not merged within the Time budget of MergePullRequest\n    Then Conductor has one open Stop for that Card with the Cause \"merge-not-run\"\n\n  Scenario: A closed Card whose Engineer session still runs is a Stop\n    Given a Card that is closed\n    When its Engineer's tmux session still runs on the next Poller pass\n    Then Conductor has one open Stop for that Card with the Cause \"session-not-ended\"\n\n  Scenario: A Stop changes nothing on the Card\n    Given a Card with an open Stop\n    When Conductor records, updates or ends the Stop\n    Then Conductor runs no Command, moves no Card and writes no comment because of the Stop\n```\n\n### Runs Repeatedly\n- Job: the Stop record, on each Poller pass. Bound: one open Stop for each Card at a time; the StateKeeper deletes the Stops that ended more than 56 days ago, once a day.\n- Job: the state line. Bound: one line for each Card; each hook replaces the line.\n\n### What It Is\nThe state line of each Engineer, the Engineers Sensor and the Clock Sensor that read it and the time, the Rules that give each Stop its Cause, the `stops` table that the StateKeeper owns, and one decision record of the Owner's rule.\n\n### Audit\n- **Searched:** harness `lib/harness/card/wait_recorder.ex`, `lib/harness/memory/{waits,delays}.ex`; conductor master 7530379: `lib/`, `guides/architecture/{boundary,capacity,card-lifecycle}.md`, `guides/ubiquitous-language.md`, `docs/decisions/`; Gitea labels of conductor; Claude Code 2.1.316 hook inputs, recorded live in a scratch project.\n- **Found:** the `Stop` hook input holds `last_assistant_message`, so no read of the transcript is needed. `claude --settings <file>` loads the hooks from a file outside the clone, so an Engineer cannot commit them. No Clock Sensor exists, and Credo already reserves `Conductor.Inputs.Sensors.Clock`. Conductor reads no label; Gitea holds `Irreversible` (card-lifecycle.md:193), not `flag/irreversible` (ROADMAP.md).\n- **Changes the design:** the Rules are a pure function in the core, and the StateKeeper writes their result (boundary.md rule 11, capacity.md:24). A Stop puts no Fact into the walk of a Card, so it can start no Command.\n- **Gaps:** an Engineer that started before this Card merged has no hooks, so Conductor records no Engineer Stop for it. `card-dependency` has no Rule: the TechLead reads the text of a `no-reason` Stop (conductor#94).\n\n### Success Criteria\n**User-facing:**\n- Given the three Stops above, replayed from Facts and state lines, when Conductor reads them, then it records each with the Cause above. Test: scenario\n\n**Code/technical:**\n- Each Stop has: Card, Engineer, start, end, Cause (one of a fixed list), text, last hook, and ended by (`owner`, `tech-lead`, `engineer`, `conductor`, `card-closed`, `session-ended` or `card-changed`). Test: unit\n- A Stop with no Rule that matches gets the Cause `no-reason` and keeps the Engineer's last message. Test: unit\n- Only the Clock Sensor reads the system clock; the state line carries the time that its hook wrote. Test: unit\n- One decision record states the Owner's rule: everything that stops a Card is a bug; record first, and add no new blocking check from a Stop without data. Test: unit\n- `mix precommit` passes.\n\n### Implementation Plan\n**Test first:** `test/features/conductor-53.feature` and `conductor_53_test.exs`: the Story.\n**The state line:** `ClaudeCode.start/1` writes `<folder>/<repo>-<n>.settings.json` with six hooks (`UserPromptSubmit`, `Stop`, `Notification` for `permission_prompt`, `PreToolUse` and `PostToolUse` for `AskUserQuestion`, `SessionEnd`) and starts `claude --settings` with it. Each hook replaces `<folder>/<repo>-<n>.state` with one line: the time and the hook input. `shortcut:` Card 8 replaces the file with a webhook. The Engineer Adapter gets `engineers/0`: each `card-*` session and its state line.\n**The Sensors:** `lib/conductor/inputs/sensors/engineers.ex` checks each line and sends one `Engineers` Fact. `lib/conductor/inputs/sensors/clock.ex` sends the time. The Poller pass runs the board reconcile, then these two.\n**The Causes:** `lib/conductor/core/stops.ex`, pure. The fixed list: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `no-reason`. A prompt with `from=tech-lead` ends a Stop by `tech-lead`; one with `from=conductor` (the prompt files) by `conductor`; any other by `owner`. `merge-not-run` uses a fixed 10 minutes: `shortcut:` conductor#94 sets it from merge history. Every pull request counts as reversible: `shortcut:` Card 6b reads the `Irreversible` label, and an irreversible green pull request is `owner-decision`.\n**The record:** a `stops` table (migration), `lib/conductor/runtime/storage/stop.ex`; the StateKeeper writes it on each Clock Fact and deletes old rows once a day.\n**The design:** `docs/decisions/0024-record-stops-before-checks.md`; `guides/ubiquitous-language.md` (Stop, Cause, state line; a Wait and a Delay become kinds of Stop).\n\n### Out of Scope\n- The Punch list Query -> conductor#94, after Card 7.\n- A fix for any Cause -> one Card each, from the Punch list, biggest first.\n- A Rule for `card-dependency`, and a Command that changes a Stop's Cause -> after Card 7 (boundary.md:28).\n- The Engineer stop Command for `session-not-ended` -> \"The Engineer Commands for one Card\" (ROADMAP, not placed).\n- The push of hooks through the API -> Card 8, the EngineerState Sensor.\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] Worktree cleaned up (or reason noted for keeping it)\n- [ ] `Owner` approved closing\n",
+            "closed_at": "2026-12-04T01:52:34Z",
+            "comments": 28,
+            "content_version": 3,
+            "created_at": "2026-12-01T14:37:30Z",
+            "due_date": null,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/53",
+            "id": 2442,
+            "is_locked": false,
+            "labels": [
+              {
+                "color": "2f81f7",
+                "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+                "exclusive": false,
+                "id": 279,
+                "is_archived": false,
+                "name": "Building",
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/labels/279"
+              },
+              {
+                "color": "c2c2c2",
+                "description": "Not yet scheduled",
+                "exclusive": false,
+                "id": 1,
+                "is_archived": false,
+                "name": "status:backlog",
+                "url": "http://127.0.0.1:3000/api/v1/orgs/dendral/labels/1"
+              }
+            ],
+            "milestone": null,
+            "number": 53,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": [
+              {
+                "card_type": "images_and_text",
+                "created_at": "2026-11-28T04:32:02Z",
+                "creator": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                  "created": "2026-08-14T00:47:17Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/franco",
+                  "id": 2,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "franco",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "User",
+                  "username": "franco",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "creator_id": 2,
+                "description": "",
+                "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+                "id": 5,
+                "is_closed": false,
+                "num_closed_issues": 0,
+                "num_issues": 0,
+                "num_open_issues": 0,
+                "owner_id": 3,
+                "repo_id": 0,
+                "state": "open",
+                "template_type": "none",
+                "title": "Conductor",
+                "type": "organization",
+                "updated_at": "2026-11-28T04:32:02Z"
+              }
+            ],
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor",
+              "id": 28,
+              "name": "conductor",
+              "owner": "dendral"
+            },
+            "state": "closed",
+            "time_estimate": 0,
+            "title": "Conductor records each time a Card stops and why",
+            "updated_at": "2026-12-04T02:01:33Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/53",
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 15:49:15 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "3"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

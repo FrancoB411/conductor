@@ -29,7 +29,9 @@ defmodule Conductor.Core.CommandPicker do
 
   alias Conductor.Core.CommandNames
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Roadmap
 
   @typedoc """
   A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
@@ -51,6 +53,7 @@ defmodule Conductor.Core.CommandPicker do
   @fresh_start CommandNames.name!(:fresh_start)
   @move_card CommandNames.name!(:move_card)
   @report_change CommandNames.name!(:report_change)
+  @redraw_roadmap CommandNames.name!(:redraw_roadmap)
 
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
@@ -75,6 +78,25 @@ defmodule Conductor.Core.CommandPicker do
     do: [
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
     ]
+
+  @doc """
+  The Command for `event`, a change of the dependencies of the open Cards (conductor#73): `:redraw_roadmap`, which
+  writes the newly drawn graph to the roadmap graph file, or none when master holds that text already. Its Card is
+  `roadmap`, and its fingerprint is the hash of the new text and of the commit that last changed the file on master.
+  So ObanUniqueJob drops a repeat while that commit stays, and the same graph drawn again after a later write, such as
+  an arrow that comes, goes and comes back, still gets its Command. `pick/2` does not call it, so the laws of `pick/2`
+  stay as they are.
+  """
+  @spec redraw(DependenciesChanged.t()) :: [command()]
+  def redraw(%DependenciesChanged{dependencies: dependencies}) do
+    case Roadmap.redraw(dependencies) do
+      :drawn ->
+        []
+
+      {text, fingerprint} ->
+        [%{command: @redraw_roadmap, card: "roadmap", fingerprint: fingerprint, text: text}]
+    end
+  end
 
   defp start(%CardChanged{card: card, stage: :build}),
     do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]

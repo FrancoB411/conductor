@@ -47,8 +47,10 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:move_card, %{"card" => card, "column" => column}),
     do: %{card: card, column: column}
 
-  defp params(:report_change, %{"card" => card, "text" => text}),
-    do: %{card: card, text: text}
+  # The Command redraw_roadmap names the roadmap in the field card, its job's unique key (conductor#73).
+  defp params(name, %{"card" => card, "text" => text})
+       when name in [:report_change, :redraw_roadmap],
+       do: %{card: card, text: text}
 
   # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).
   defp params(:write_settings, %{"card" => account, "lifted" => lifted}),

@@ -43,6 +43,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "orgs", org, "projects", project, "issues", issue, "move"], "POST"),
     do: {:move, %{"org" => org, "project" => project, "issue" => issue}}
 
+  defp match(["api", "v1", "repos", org, repo, "issues"], "GET"),
+    do: {:repo_issues, %{"org" => org, "repo" => repo}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "GET"),
+    do: {:dependencies, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "contents" | path], method)
+       when method in ["GET", "POST", "PUT"],
+       do:
+         {%{"GET" => :contents, "POST" => :create_file, "PUT" => :update_file}[method],
+          %{"org" => org, "repo" => repo, "path" => Enum.join(path, "/")}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls"], "POST"),
+    do: {:create_pull, %{"org" => org, "repo" => repo}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls", number], "PATCH"),
+    do: {:edit_pull, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "branches" | branch], "DELETE"),
+    do: {:delete_branch, %{"org" => org, "repo" => repo, "branch" => Enum.join(branch, "/")}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number], "GET"),
     do: {:issue, %{"org" => org, "repo" => repo, "number" => number}}
 

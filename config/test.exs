@@ -43,6 +43,9 @@ config :conductor, Oban, queues: false, testing: :manual
 # The Git host the GitHost Adapter talks to: the in-memory test GitHost (test/support/adapters/git_host/fake.ex).
 config :conductor, :git_host, Conductor.Adapters.GitHost.Fake
 
+# No roadmap: a Poller pass of a test reads no dependencies. The feature test of conductor#73 names its own repo.
+config :conductor, roadmap: nil
+
 # Each request of the Gitea module goes over HTTP to the Gitea twin, which test/test_helper.exs starts and names as the
 # url (test/support/adapters/git_host/gitea/twin.ex). A contract test sends its requests to Req.Test instead, which replays the cassette
 # that the test stubs for its own process (Conductor.Adapters.GitHost.Gitea.Cassette), so the contract tests stay async. A test reaches

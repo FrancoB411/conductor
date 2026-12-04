@@ -4,10 +4,14 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   `Card` Fact, then its pull request, its CI result and the files it changes, which it sends as a `PullRequest` Fact.
   The text comes first, so the StateKeeper knows the Card's label before it reads a green pull request. It reads
   through the GitHost Adapter and changes nothing.
+
+  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on
+  master, and sends them as one `Dependencies` Fact (conductor#73).
   """
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Dependencies
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Runtime.StateKeeper
 
@@ -26,6 +30,49 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
     {:ok, pull_request} = GitHost.pull_request(card)
     StateKeeper.update(fact(card, pull_request))
+  end
+
+  @doc """
+  Reads each open Card of the roadmap repo with the Cards it waits on, and the roadmap graph file on master, and sends
+  them to the StateKeeper as one `Dependencies` Fact. The config names the repo and the file
+  (`config :conductor, :roadmap`). A closed blocker goes. An open blocker of another repo is a Card of the graph too,
+  with no blockers of its own: the Sensor reads one dependency list for each open Card of the roadmap repo only, on
+  each run (the Open Question of conductor#73 sets the bound).
+  """
+  @spec read_dependencies() :: :ok
+  def read_dependencies do
+    roadmap = Application.fetch_env!(:conductor, :roadmap)
+    repo = Keyword.fetch!(roadmap, :repo)
+    {:ok, open} = GitHost.open_cards(repo)
+    {:ok, file} = GitHost.file(repo, Keyword.fetch!(roadmap, :path))
+
+    StateKeeper.update(%Dependencies{
+      cards: open |> Enum.map(&with_blockers/1) |> Map.new() |> add_other_repos(),
+      drawn: file.text,
+      commit: file.commit
+    })
+  end
+
+  defp with_blockers(%{card: card, title: title}) do
+    {:ok, blockers} = GitHost.blockers(card)
+    {card, %{title: title, blockers: for(%{open: true} = blocker <- blockers, do: blocker)}}
+  end
+
+  # Each open blocker that is no open Card of the roadmap repo becomes a Card of the graph, and each Card keeps the
+  # names of its blockers only.
+  defp add_other_repos(cards) do
+    others =
+      for {_card, %{blockers: blockers}} <- cards,
+          %{card: card, title: title} <- blockers,
+          not Map.has_key?(cards, card),
+          into: %{},
+          do: {card, %{title: title, blockers: []}}
+
+    cards
+    |> Map.new(fn {card, %{title: title, blockers: blockers}} ->
+      {card, %{title: title, blockers: Enum.map(blockers, & &1.card)}}
+    end)
+    |> Map.merge(others)
   end
 
   defp fact(card, nil), do: %PullRequest{card: card}

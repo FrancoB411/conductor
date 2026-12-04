@@ -13,7 +13,8 @@ defmodule Conductor.Core.CommandNames do
     :fresh_start,
     :move_card,
     :report_change,
-    :write_settings
+    :write_settings,
+    :redraw_roadmap
   ]
 
   @doc "The name of each Command."

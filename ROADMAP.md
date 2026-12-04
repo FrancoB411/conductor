@@ -1,9 +1,10 @@
 # Conductor Roadmap
 
-This file is the one place for the order of Conductor's Cards. A Card holds one step; this file holds the path.
-This file holds open steps only. To pick the next Card, take the first step.
+The order of Conductor's Cards comes from their dependencies in Gitea, not from a list written by hand.
+Conductor draws [the dependency graph of the open Cards](ROADMAP-GRAPH.md) from them each time a dependency changes or
+a Card closes (conductor#73). To change the order, change a dependency in Gitea.
+This file holds the order rule, and the open steps that the graph does not show yet, such as a step with no Card.
 A Card's pull request deletes its own step from this file. Built steps live in the closed Cards and the decision log.
-[The dependency graph of the open Cards](ROADMAP-GRAPH.md).
 
 Each step depends on the one before it: it builds on it, not because they conflict.
 

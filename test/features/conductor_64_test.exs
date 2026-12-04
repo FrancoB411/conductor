@@ -14,7 +14,9 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
@@ -95,6 +97,8 @@ defmodule Conductor.Features.Conductor64Test do
   defgiven ~r/^each Command that the CommandPicker can pick\z/, _vars, %{card: card} = state do
     # The API hands the one Command that the CommandPicker never picks: write_settings, when a grant starts or
     # ends (conductor#72). Its field card holds an Account.
+    # The redraw of the roadmap names the roadmap as its Card (conductor#73); here it names the test's Card, so the
+    # step reads its job back with the others.
     commands =
       CommandPicker.pick(%CardChanged{
         card: card,
@@ -133,6 +137,10 @@ defmodule Conductor.Features.Conductor64Test do
           key: "story:abc",
           text: "The Story changed."
         }) ++
+        Enum.map(
+          CommandPicker.redraw(%DependenciesChanged{dependencies: %Dependencies{cards: %{}}}),
+          &%{&1 | card: card}
+        ) ++
         [
           %{
             command: :write_settings,

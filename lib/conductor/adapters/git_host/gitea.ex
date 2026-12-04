@@ -9,6 +9,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
   adds an issue in no column to a column by its global id too.
 
+  For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `blockers/1` reads the
+  dependencies of an issue, `file/2` reads a file on master, and `propose_file/4` writes a file on a new branch, opens a
+  pull request and asks Gitea to merge it when its checks pass (`merge_when_checks_succeed`).
+
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label, the move, the add and the comment),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
@@ -146,6 +150,162 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     response = Req.post!(req(:read_token), url: path, json: %{column_id: to["id"]})
     if response.status == 204, do: :ok, else: {:error, why(response)}
   end
+
+  @impl true
+  @doc "The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page."
+  @spec open_cards(String.t()) :: {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
+  def open_cards(repo) do
+    with {:ok, issues} <-
+           all("/api/v1/repos/#{setting(:org)}/#{repo}/issues", state: "open", type: "issues"),
+         do: {:ok, Enum.map(issues, &%{card: "#{repo}##{&1["number"]}", title: &1["title"]})}
+  end
+
+  @impl true
+  @doc """
+  The issues that the Card's issue depends on, open or closed. A blocker of the org is `<repo>#<number>`; a blocker of
+  another org keeps its org, `<org>/<repo>#<number>`.
+  """
+  @spec blockers(String.t()) :: {:ok, [Conductor.Adapters.GitHost.blocker()]} | {:error, term()}
+  def blockers(card) do
+    {repo, number} = parse(card)
+    org = setting(:org)
+
+    with {:ok, issues} <- all("/api/v1/repos/#{org}/#{repo}/issues/#{number}/dependencies") do
+      {:ok,
+       for issue <- issues do
+         name = String.trim_leading(issue["repository"]["full_name"], "#{org}/")
+
+         %{
+           card: "#{name}##{issue["number"]}",
+           title: issue["title"],
+           open: issue["state"] == "open"
+         }
+       end}
+    end
+  end
+
+  @impl true
+  @doc "The file at `path` on master of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."
+  @spec file(String.t(), String.t()) ::
+          {:ok, Conductor.Adapters.GitHost.file()} | {:error, term()}
+  def file(repo, path) do
+    case contents(repo, path) do
+      {:ok, nil} -> {:ok, %{text: "", commit: nil}}
+      {:ok, file} -> {:ok, %{text: decode(file["content"]), commit: file["last_commit_sha"]}}
+      error -> error
+    end
+  end
+
+  @impl true
+  @doc """
+  Proposes `text` as the file at `path` of `repo`: Gitea writes it on a new branch from master, named after the file
+  and the text, the read token opens a pull request titled `title`, and the merge token asks Gitea to merge it when
+  its checks pass and to delete the branch. An open pull request of that branch means the text is proposed already, so
+  it does nothing. It closes each older open proposal of the file, and deletes its branch, first, so the two never
+  conflict.
+  """
+  @spec propose_file(String.t(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
+  def propose_file(repo, path, text, title) do
+    prefix = "conductor-redraw-#{String.replace(path, ~r/[^A-Za-z0-9]/, "-")}-"
+
+    branch =
+      prefix <> String.slice(Base.encode16(:crypto.hash(:sha256, text), case: :lower), 0, 12)
+
+    pulls = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
+
+    proposal = %{repo: repo, path: path, text: text, title: title, branch: branch}
+
+    with {:ok, open} <- all(pulls, state: "open") do
+      older = Enum.filter(open, &String.starts_with?(&1["head"]["ref"], prefix))
+
+      if Enum.any?(older, &(&1["head"]["ref"] == branch)),
+        do: :ok,
+        else: replace(proposal, older)
+    end
+  end
+
+  defp replace(proposal, older) do
+    with :ok <- close_all(proposal.repo, older),
+         {:ok, file} <- contents(proposal.repo, proposal.path),
+         :ok <- write(proposal, file),
+         {:ok, number} <- new_pull(proposal),
+         do: merge_when_green(proposal.repo, number)
+  end
+
+  defp close_all(repo, pulls) do
+    Enum.reduce_while(pulls, :ok, fn pull, :ok ->
+      case close(repo, pull) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp close(repo, %{"number" => number, "head" => %{"ref" => ref}}) do
+    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
+
+    closed =
+      Req.patch!(req(:read_token), url: "#{base}/pulls/#{number}", json: %{state: "closed"})
+
+    deleted = Req.delete!(req(:read_token), url: "#{base}/branches/#{ref}")
+
+    cond do
+      closed.status != 201 -> {:error, why(closed)}
+      deleted.status not in [204, 404] -> {:error, why(deleted)}
+      true -> :ok
+    end
+  end
+
+  # Gitea creates a new file with POST and changes a file with PUT, which names the blob it changes.
+  defp write(%{repo: repo, path: path} = proposal, file) do
+    json = %{
+      content: Base.encode64(proposal.text),
+      message: proposal.title,
+      branch: "master",
+      new_branch: proposal.branch
+    }
+
+    url = "/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}"
+
+    response =
+      case file do
+        nil -> Req.post!(req(:read_token), url: url, json: json)
+        %{"sha" => sha} -> Req.put!(req(:read_token), url: url, json: Map.put(json, :sha, sha))
+      end
+
+    if response.status in [200, 201], do: :ok, else: {:error, why(response)}
+  end
+
+  defp new_pull(%{repo: repo, branch: branch, title: title}) do
+    response =
+      Req.post!(req(:read_token),
+        url: "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
+        json: %{base: "master", head: branch, title: title, body: "#{title} (conductor#73)."}
+      )
+
+    if response.status == 201, do: {:ok, response.body["number"]}, else: {:error, why(response)}
+  end
+
+  defp merge_when_green(repo, number) do
+    response =
+      Req.post!(req(:merge_token),
+        url: "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/merge",
+        json: %{Do: "merge", merge_when_checks_succeed: true, delete_branch_after_merge: true}
+      )
+
+    if response.status in 200..299, do: :ok, else: {:error, why(response)}
+  end
+
+  # The file at `path` on master as Gitea's contents read gives it, or nil when master has no such file.
+  defp contents(repo, path) do
+    case get("/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}", ref: "master") do
+      {:error, "Gitea answered 404" <> _} -> {:ok, nil}
+      read -> read
+    end
+  end
+
+  # Gitea gives a file's text in base64, with a line end after each 60 signs.
+  defp decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
   # The Board project: its id, the path of its API, and its columns in the Board's order.
   defp board do
@@ -343,18 +503,18 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # Every item of a Gitea list, page by page.
-  defp all(path, page \\ 1) do
+  # Every item of a Gitea list, page by page, with the query `params`.
+  defp all(path, params \\ [], page \\ 1) do
     size = page_size()
 
-    with {:ok, items} <- get(path, limit: size, page: page),
-         {:ok, rest} <- rest(items, size, path, page),
+    with {:ok, items} <- get(path, params ++ [limit: size, page: page]),
+         {:ok, rest} <- rest(items, size, path, params, page),
          do: {:ok, items ++ rest}
   end
 
   # The items of the pages after a full page; none after a page that is not full.
-  defp rest(items, size, _path, _page) when length(items) < size, do: {:ok, []}
-  defp rest(_items, _size, path, page), do: all(path, page + 1)
+  defp rest(items, size, _path, _params, _page) when length(items) < size, do: {:ok, []}
+  defp rest(_items, _size, path, params, page), do: all(path, params, page + 1)
 
   # A Gitea answer other than 200 is an error that names it; no answer at all raises.
   defp get(path, params) do

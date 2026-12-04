@@ -23,6 +23,10 @@ defmodule Conductor.Runtime.StateKeeper do
   or its Card's Done (guides/architecture/tool-policy.md, section 4; conductor#72). Each call that needs the time
   takes it from the caller, which reads the Clock.
 
+  It keeps the newest `Dependencies` Fact, the dependencies of the open Cards, in memory only, and publishes a
+  `DependenciesChanged` Event when a new one differs from it (conductor#73). After a restart the first one publishes the
+  Event again; the CommandPicker picks no Command when the graph file on master holds the graph already.
+
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
@@ -122,7 +126,7 @@ defmodule Conductor.Runtime.StateKeeper do
         {state.card, %{facts: facts, walk: walk, results: results}}
       end
 
-    {:ok, %{cards: cards, stops: StopRecorder.new()}}
+    {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil}}
   end
 
   @impl true
@@ -159,6 +163,13 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
+
+  # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
+  # It names the Fact by its field `cards`, which no other Fact has.
+  def handle_call({:update, %{cards: _cards} = fact}, _from, state) do
+    Enum.each(Events.of_dependencies(state.dependencies, fact), &EventBus.publish/1)
+    {:reply, :ok, %{state | dependencies: fact}}
+  end
 
   # The time: the StateKeeper replies first, and writes the Stops after the reply (handle_continue/2).
   def handle_call({:update, %{now: _now} = fact}, _from, state),

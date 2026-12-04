@@ -18,7 +18,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
    - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, and CI status. Its `MarkerReader` reads marker comments. A Card's pull request is the one that names the Card in its first line.
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on master. Its `MarkerReader` reads marker comments. A Card's pull request is the one that names the Card in its first line.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
@@ -72,7 +72,8 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 3. **Facts (`core/facts/`):** One module per kind of [Fact](../ubiquitous-language.md#messages). Open questions are also Facts (`facts/question.ex`).
 4. **Events (`core/events/`):** One module per kind of Event that the StateKeeper publishes ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
 5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a CheckStep evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made.
-6. **Helpers (`core/helpers/`):** Pure shared functions for Eastern time, Unix seconds, secret redaction, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
+6. **Roadmap (`core/roadmap.ex`):** Calculates the roadmap graph of the open Cards from their dependencies: its layers, its cycles and its longest chain, and the text of `ROADMAP-GRAPH.md`. It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file in the repo stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
+7. **Helpers (`core/helpers/`):** Pure shared functions for Eastern time, Unix seconds, secret redaction, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
 
 ---
 
