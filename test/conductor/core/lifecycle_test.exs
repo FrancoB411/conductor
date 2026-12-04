@@ -123,6 +123,38 @@ defmodule Conductor.Core.LifecycleTest do
     end
   end
 
+  # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever CheckStep would stop the walk
+  # before PullRequestMerged. The Owner's move into Build still comes first: Draft is the Owner's.
+  test "a merged pull request gives Done with no fix, in every column after Draft and with every CI result" do
+    irreversible = %{@reversible | labels: ["Irreversible"]}
+
+    for column <- ["Build", "Review", "Done"],
+        ci <- [nil, "pending", "failure", "error", "success"],
+        card <- [nil, @reversible, irreversible] do
+      facts =
+        for {kind, fact} <- [
+              column: column,
+              card: card,
+              pull_request: %{@open | ci: ci, merged: true}
+            ],
+            fact != nil,
+            into: %{},
+            do: {kind, fact}
+
+      assert walk(facts) == %{stage: :done, fix: nil, fingerprint: nil},
+             inspect({column, ci, card})
+    end
+
+    # Boundaries: a merged Card in Draft, or in no column the Board Sensor read yet, waits on the Owner's move.
+    for column <- [nil, "Draft"] do
+      merged = %{@open | ci: "failure", merged: true}
+      assert walk(%{column: column, pull_request: merged}).stage == :draft, inspect(column)
+    end
+
+    # Zero: a pull request that is not merged walks the CheckSteps as before.
+    assert walk(%{column: "Build", pull_request: %{@open | ci: nil}}).stage == :build
+  end
+
   test "the same Facts always give the same Stage" do
     facts = %{column: "Build", pull_request: %{@open | ci: "success"}}
     assert Lifecycle.walk("c#1", facts, %{}) == Lifecycle.walk("c#1", facts, %{})

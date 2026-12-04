@@ -18,7 +18,14 @@ defmodule Conductor.Core.StopsTest do
   defp view(fields),
     do:
       Map.merge(
-        %{stage: :build, ci: nil, engineer: nil, green_since: nil, conductor_error?: false},
+        %{
+          stage: :build,
+          closed?: false,
+          ci: nil,
+          engineer: nil,
+          green_since: nil,
+          conductor_error?: false
+        },
         Map.new(fields)
       )
 
@@ -45,6 +52,20 @@ defmodule Conductor.Core.StopsTest do
 
       assert cause(view(stage: nil, engineer: engineer("Stop")), @now) ==
                {"session-not-ended", @now}
+    end
+
+    # conductor#171: a closed Card in Build or Review counts as closed too, and an Engineer with no hooks gets the
+    # Stop, as Rule 1 comes before the check of the hooks.
+    test "One: a closed Card not in Done whose session runs is session-not-ended, with hooks or none" do
+      for stage <- [:build, :review], hook <- [nil, "Stop", "UserPromptSubmit"] do
+        view = view(stage: stage, closed?: true, engineer: engineer(hook, at: nil))
+        assert cause(view, @now) == {"session-not-ended", @now}, inspect({stage, hook})
+      end
+
+      # Zero: an open Card whose Engineer has no hooks is not stopped; a closed Card with no session goes on to the
+      # later Rules.
+      assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
+      assert cause(view(closed?: true), @now) == {"no-reason", @now}
     end
 
     test "Exceptions: a failed Command of the Card is conductor-error" do
@@ -119,6 +140,30 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, ci: "pending"), @now) == {"ci-running", @before}
       assert cause(view(engineer: idle, ci: "failure"), @now) == {"ci-failed", @before}
       assert cause(view(engineer: idle, ci: "error"), @now) == {"ci-failed", @before}
+    end
+
+    # conductor#160: the Card's branch has an open pull request that Gitea does not link to the Card.
+    test "An idle Engineer of a Card in Build with an unlinked pull request is pull-request-unlinked" do
+      unlinked = %{card: "conductor#160", pull: 182}
+      idle = engineer("Stop", text: "PR open.")
+
+      assert [{:start, %{cause: "pull-request-unlinked", began_at: @before, text: text}}] =
+               Stops.changes(nil, view(engineer: idle, unlinked: unlinked), @now)
+
+      assert text =~ "pull request #182"
+      assert text =~ "`Closes #160`"
+    end
+
+    test "An unlinked pull request is no Stop while the Engineer works or asks, or outside Build" do
+      unlinked = %{card: "conductor#160", pull: 182}
+
+      assert cause(view(engineer: engineer("PostToolUse"), unlinked: unlinked), @now) == nil
+
+      assert cause(view(engineer: engineer("Stop", text: "Shall I?"), unlinked: unlinked), @now) ==
+               {"owner-decision", @before}
+
+      assert cause(view(stage: :review, engineer: engineer("Stop"), unlinked: unlinked), @now) ==
+               {"no-reason", @before}
     end
 
     test "Simple: an idle Engineer that no Rule matches is no-reason" do

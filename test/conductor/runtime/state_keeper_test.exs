@@ -7,6 +7,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Conductor.DataCase, async: false
 
+  alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
@@ -99,6 +100,47 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
     assert StateKeeperReads.stage(card) == :done
     refute Repo.get(CardState, card)
+  end
+
+  # conductor#171: a saved Card whose Stage is later than its column, as a merge read by an older release leaves it,
+  # publishes its CardChanged at its first Fact after a start, though its Facts and its walk do not change.
+  describe "the start reconcile (conductor#171)" do
+    setup %{card: card} do
+      :ok = StateKeeperReads.subscribe_to_events()
+      :ok
+    end
+
+    defp restart do
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      :ok
+    end
+
+    test "One: a saved merged Card in Build publishes its CardChanged at its first Fact, once", %{
+      card: card
+    } do
+      merged = %PullRequest{card: card, number: 7, head: "c1", ci: nil, merged: true}
+      Repo.insert!(CardState.new(card, %{column: "Build", pull_request: merged}))
+      restart()
+      refute_received {:event, _event}
+
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      assert_received {:event, %CardChanged{card: ^card, stage: :done, column: "Build"}}
+
+      # The next Fact of the same walk publishes no second CardChanged.
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      refute_received {:event, %CardChanged{}}
+    end
+
+    test "Zero: a saved Card whose Stage is its column publishes nothing at its first Fact", %{
+      card: card
+    } do
+      Repo.insert!(CardState.new(card, %{column: "Build"}))
+      restart()
+
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      refute_received {:event, %CardChanged{}}
+    end
   end
 
   describe "the end of a Card's work (conductor#58)" do

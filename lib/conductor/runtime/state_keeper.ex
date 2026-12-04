@@ -16,7 +16,11 @@ defmodule Conductor.Runtime.StateKeeper do
   read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each CheckStep again.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
-  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
+  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). One exception: a
+  saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
+  its `CardChanged` at its first Fact after the start, so the CommandPicker moves it (conductor#171;
+  docs/decisions/20261204203015-a-merge-ends-the-card.md). The Event waits for that Fact, the first Poller pass, and not for the
+  start itself: Oban starts after the StateKeeper.
 
   It also records the Facts of an Account: each grant of the Owner (the `grants` table) and each use of a grant (the
   `grant_uses` table), and ends a grant at the first of its four ends: its count, its time limit, the Owner's withdraw,
@@ -129,7 +133,15 @@ defmodule Conductor.Runtime.StateKeeper do
       for state <- Repo.all(CardState), into: %{} do
         facts = CardState.facts(state)
         {walk, results} = Lifecycle.walk(state.card, facts, %{})
-        {state.card, %{facts: facts, walk: walk, results: results, engineer?: false}}
+
+        {state.card,
+         %{
+           facts: facts,
+           walk: walk,
+           results: results,
+           engineer?: false,
+           behind?: Events.behind?(facts, walk)
+         }}
       end
 
     {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil}}
@@ -196,23 +208,29 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:noreply, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
-  # when the Card's work ends.
+  # when the Card's work ends. A Card that the start marked as behind its column publishes its walk as new, once.
   defp put_fact(cards, fact) do
-    %{facts: saved, walk: before, results: results, engineer?: engineer?} =
-      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}, engineer?: false}
+    entry =
+      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}, engineer?: false, behind?: false}
 
-    facts = Facts.put(saved, fact)
-    {walk, results} = Lifecycle.walk(fact.card, facts, results)
+    facts = Facts.put(entry.facts, fact)
+    {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
-    if facts != saved, do: save(fact.card, facts, walk)
+    if facts != entry.facts, do: save(fact.card, facts, walk)
+    publish(fact.card, entry, facts, walk)
+
+    put_in(cards[fact.card], %{entry | facts: facts, walk: walk, results: results, behind?: false})
+  end
+
+  # Publishes the Events of `card` when its Facts and walk go from those of `entry` to `facts` and `walk`.
+  defp publish(card, entry, facts, walk) do
+    before = if entry.behind?, do: nil, else: entry.walk
 
     events =
-      Events.of_update(fact.card, saved, facts, before, walk) ++
-        Events.of_ending(fact.card, {saved, before}, {facts, walk}, engineer?)
+      Events.of_update(card, entry.facts, facts, before, walk) ++
+        Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
     Enum.each(events, &EventBus.publish/1)
-
-    put_in(cards[fact.card], %{facts: facts, walk: walk, results: results, engineer?: engineer?})
   end
 
   # Marks whether the Engineer of each Card runs, from the Engineers Fact, and publishes the Event of each Card whose

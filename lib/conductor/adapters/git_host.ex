@@ -8,7 +8,9 @@ defmodule Conductor.Adapters.GitHost do
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
-  Command that needs its own Card on the Board will add that one Card (conductor#49). No code calls it yet.
+  Command that needs its own Card on the Board will add that one Card (conductor#49). The one-time repair of
+  conductor#160 (`mix conductor.repair_links`) reads `merged_on_branch/1`, and closes a Card and moves or adds it to
+  Done, through it.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
@@ -19,18 +21,30 @@ defmodule Conductor.Adapters.GitHost do
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
 
-  @typedoc "The pull request of a Card: its number, its newest commit, its CI result and whether it is merged."
+  @typedoc """
+  The pull request of a Card: its number, its newest commit, its CI result and whether it is merged. A pull request that
+  the Git host does not link to the Card has no number, and `unlinked` names it (conductor#160).
+  """
   @type pull_request :: %{
-          number: pos_integer(),
-          head: String.t(),
-          ci: String.t(),
-          merged: boolean()
+          number: pos_integer() | nil,
+          head: String.t() | nil,
+          ci: String.t() | nil,
+          merged: boolean(),
+          unlinked: pos_integer() | nil
         }
 
-  @typedoc "The text of a Card (the body of its issue) and the names of its labels."
-  @type card_text :: %{body: String.t(), labels: [String.t()], updated_at: String.t() | nil}
+  @typedoc """
+  The text of a Card (the body of its issue), the names of its labels, the time of the newest edit of its issue, and
+  the state of its issue: `"open"` or `"closed"`.
+  """
+  @type card_text :: %{
+          body: String.t(),
+          labels: [String.t()],
+          updated_at: String.t() | nil,
+          state: String.t()
+        }
 
-  @doc "The text and the label names of the Card, and the time of the newest edit of its issue."
+  @doc "The text and the label names of the Card, the time of the newest edit of its issue, and the issue's state."
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
 
   @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."
@@ -52,8 +66,17 @@ defmodule Conductor.Adapters.GitHost do
   @doc ~s(The Board column of the Card, such as `"Draft"` or `"Build"`.)
   @callback column(card()) :: {:ok, String.t()} | {:error, term()}
 
-  @doc "The open or merged pull request of the Card, or nil when it has none."
+  @doc """
+  The open or merged pull request that the Git host links to the Card, by the Git host's own rule; or the open pull
+  request on the Card's branch that it does not link (`unlinked`); or nil when the Card has neither (conductor#160).
+  """
   @callback pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
+
+  @doc "The number of the newest merged pull request on the Card's branch, linked or not, or nil (conductor#160)."
+  @callback merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
+
+  @doc "Closes the Card's issue (conductor#160)."
+  @callback close(card()) :: :ok | {:error, term()}
 
   @doc "Merges the Card's pull request when its newest commit is still `head`."
   @callback merge(card(), head :: String.t()) :: :ok | {:error, term()}
@@ -146,6 +169,14 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
+
+  @doc "The number of the newest merged pull request on the Card's branch, or nil."
+  @spec merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
+  def merged_on_branch(card), do: host().merged_on_branch(card)
+
+  @doc "Closes the Card's issue."
+  @spec close(card()) :: :ok | {:error, term()}
+  def close(card), do: host().close(card)
 
   @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}

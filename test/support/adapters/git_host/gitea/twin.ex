@@ -161,12 +161,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def label(card, name), do: update(&{:ok, Answers.put_label(&1, card, name)})
 
   @doc """
-  The Engineer opens a pull request whose body closes the Card, with `head` as its newest commit, that changes the
-  files `files`.
+  The Engineer opens a pull request of the Card, with `head` as its newest commit, that changes the files `files`. Its
+  body closes the Card, `Closes #<n>`, unless the option `body` gives another; the option `branch` names its branch
+  (default `feature/<n>-work`). The twin links it to the Card by Gitea's rule (conductor#160).
   """
-  @spec open_pull_request(String.t(), String.t(), [String.t()]) :: :ok
-  def open_pull_request(card, head, files \\ []),
-    do: update(&{:ok, Answers.open_pull(&1, card, head, files)})
+  @spec open_pull_request(String.t(), String.t(), [String.t()], keyword()) :: :ok
+  def open_pull_request(card, head, files \\ [], options \\ []),
+    do: update(&{:ok, Answers.open_pull(&1, card, head, files, options)})
+
+  @doc "The Engineer closes the Card's newest pull request with no merge."
+  @spec close_pull_request(String.t()) :: :ok
+  def close_pull_request(card), do: update(&{:ok, Answers.close_newest(&1, card)})
+
+  @doc "The Engineer writes `body` as the body of the Card's newest pull request; Gitea links it again by its rule."
+  @spec edit_pull_body(String.t(), String.t()) :: :ok
+  def edit_pull_body(card, body), do: update(&{:ok, Answers.put_pull_body(&1, card, body)})
+
+  @doc ~s(The link that Gitea set from the Card's newest pull request to the Card: "closes", "neutered" or nil.)
+  @spec link(String.t()) :: String.t() | nil
+  def link(card), do: read(&Answers.newest_pull(&1, card).link)
+
+  @doc ~s(The state of the Card's issue: "open" or "closed".)
+  @spec state(String.t()) :: String.t()
+  def state(card), do: read(&Answers.issue(&1, card).state)
 
   @doc ~s(CI reports `state`, such as "success" or "failure", on the newest commit of the Card's pull request.)
   @spec ci(String.t(), String.t()) :: :ok
@@ -178,7 +195,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
-  of the routes of one Card: `:issue`, `:labels`, `:comments`, `:issue_comments`, `:pull_diff`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status`, `:merge`, `:contents` or `:create_branch`.
+  of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:comments`, `:issue_comments`, `:move`,
+  `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:merge`, `:contents` or `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})

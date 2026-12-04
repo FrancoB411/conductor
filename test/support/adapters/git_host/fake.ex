@@ -45,6 +45,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       labels: [],
       moves: [],
       body: "",
+      state: "open",
       comments: []
     }
 
@@ -56,9 +57,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec moves(String.t()) :: [String.t()]
   def moves(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].moves))
 
-  @doc "The Owner merges the Card's pull request."
+  @doc "The Owner merges the Card's pull request. The merge closes the Card's issue, as Gitea closes it."
   @spec owner_merges(String.t()) :: :ok
-  def owner_merges(card), do: change(card, &put_in(&1, [:pull_request, :merged], true))
+  def owner_merges(card),
+    do: change(card, &%{put_in(&1, [:pull_request, :merged], true) | state: "closed"})
+
+  # A person closes the Card's issue, with no merge (conductor#171), or the repair of conductor#160 closes it.
+  @impl true
+  def close(card), do: change(card, &%{&1 | state: "closed"})
 
   @doc "The labels of the Card."
   @spec labels(String.t()) :: [String.t()]
@@ -68,7 +74,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec open_pull_request(String.t(), String.t()) :: :ok
   def open_pull_request(card, head),
     do:
-      change(card, &%{&1 | pull_request: %{number: 1, head: head, ci: "pending", merged: false}})
+      change(
+        card,
+        &%{
+          &1
+          | pull_request: %{number: 1, head: head, ci: "pending", merged: false, unlinked: nil}
+        }
+      )
 
   @doc "CI passes on the Card's pull request."
   @spec ci_passed(String.t()) :: :ok
@@ -101,7 +113,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
       {:ok,
        Agent.get(
          __MODULE__,
-         &%{body: &1[card].body, labels: Enum.reverse(&1[card].labels), updated_at: nil}
+         &%{
+           body: &1[card].body,
+           labels: Enum.reverse(&1[card].labels),
+           updated_at: nil,
+           state: &1[card].state
+         }
        )}
 
   @impl true
@@ -132,11 +149,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def pull_request(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :pull_request]))}
 
   @impl true
+  def merged_on_branch(_card), do: {:ok, nil}
+
+  @impl true
   def merge(card, head) do
     Agent.get_and_update(__MODULE__, fn cards ->
       case cards[card].pull_request do
         %{head: ^head, merged: false} ->
-          merged = %{cards[card] | merges: cards[card].merges + 1}
+          merged = %{cards[card] | merges: cards[card].merges + 1, state: "closed"}
           {:ok, Map.put(cards, card, put_in(merged, [:pull_request, :merged], true))}
 
         _other ->

@@ -6,6 +6,8 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
 
   # The start of the Engineer that each Event of a Card in Build gives (conductor#103).
   @start %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
@@ -70,6 +72,32 @@ defmodule Conductor.Core.CommandPickerTest do
            ]
 
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :done, column: "Backlog"}) == []
+  end
+
+  # conductor#171: the walk of a merged Card gives Done with no fix, so the CommandPicker moves it and tells nothing,
+  # even when CI failed on its newest commit.
+  test "a merged Card in Build or Review gives the move to Done, and no prompt of a red CI" do
+    merged = %PullRequest{card: "c#1", number: 1, head: "bad0001", ci: "failure", merged: true}
+
+    for column <- ["Build", "Review"] do
+      {walk, _results} = Lifecycle.walk("c#1", %{column: column, pull_request: merged}, %{})
+
+      event =
+        struct!(
+          CardChanged,
+          Map.merge(walk, %{
+            card: "c#1",
+            column: column,
+            head: "bad0001",
+            failed_commits: ["bad0001"]
+          })
+        )
+
+      assert CommandPicker.pick(event, merge?: true) == [
+               %{command: :move_card, card: "c#1", fingerprint: "c#1:done", column: "Done"}
+             ],
+             column
+    end
   end
 
   test "a green pull request in Build gives the move to Review and no merge" do

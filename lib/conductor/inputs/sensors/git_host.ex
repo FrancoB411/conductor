@@ -1,10 +1,10 @@
 defmodule Conductor.Inputs.Sensors.GitHost do
   @moduledoc """
-  Reads a Card (guides/architecture/modules.md, section 1): its text and labels, which it sends to the StateKeeper as a
-  `Card` Fact, then the newest code review in the comments that Conductor wrote on it, which it sends as a `CodeReview`
-  Fact (conductor#165), then its pull request, its CI result and the files it changes, which it sends as a
-  `PullRequest` Fact. The text and the review come first, so the StateKeeper knows the Card's label and its review
-  before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
+  Reads a Card (guides/architecture/modules.md, section 1): its text, its labels and the state of its issue, which it
+  sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
+  which it sends as a `CodeReview` Fact (conductor#165), then its pull request, its CI result and the files it changes,
+  which it sends as a `PullRequest` Fact. The text and the review come first, so the StateKeeper knows the Card's label
+  and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
   `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on its
   branch, and sends them as one `Dependencies` Fact (conductor#73, conductor#161).
@@ -27,7 +27,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
         card: card,
         body: text.body,
         labels: text.labels,
-        updated_at: text.updated_at
+        updated_at: text.updated_at,
+        state: text.state
       })
 
     :ok = read_review(card)
@@ -89,6 +90,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   end
 
   defp fact(card, nil), do: %PullRequest{card: card}
+
+  defp fact(card, %{number: nil, unlinked: unlinked}),
+    do: %PullRequest{card: card, unlinked: unlinked}
 
   defp fact(card, pull_request),
     do: %PullRequest{

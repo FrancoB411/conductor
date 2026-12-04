@@ -63,6 +63,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues", number], "GET"),
     do: {:issue, %{"org" => org, "repo" => repo, "number" => number}}
 
+  defp match(["api", "v1", "repos", org, repo, "issues", number], "PATCH"),
+    do: {:edit_issue, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "timeline"], "GET"),
+    do: {:timeline, %{"org" => org, "repo" => repo, "number" => number}}
+
+  # Gitea's diff of a pull request is the path of the pull request with `.diff` (conductor#165).
+  defp match(["api", "v1", "repos", org, repo, "pulls", number], "GET") do
+    if String.ends_with?(number, ".diff"),
+      do: {:pull_diff, %{"org" => org, "repo" => repo, "file" => number}},
+      else: {:pull, %{"org" => org, "repo" => repo, "number" => number}}
+  end
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
     do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}
 
@@ -71,12 +84,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
   defp match(["api", "v1", "repos", org, repo, "issues", number, "comments"], "GET"),
     do: {:issue_comments, %{"org" => org, "repo" => repo, "number" => number}}
-
-  defp match(["api", "v1", "repos", org, repo, "pulls", file], "GET"),
-    do:
-      if(String.ends_with?(file, ".diff"),
-        do: {:pull_diff, %{"org" => org, "repo" => repo, "file" => file}}
-      )
 
   defp match(["api", "v1", "repos", org, repo, "pulls", number, "files"], "GET"),
     do: {:pull_files, %{"org" => org, "repo" => repo, "number" => number}}

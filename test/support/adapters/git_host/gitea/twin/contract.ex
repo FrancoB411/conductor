@@ -13,14 +13,31 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   alias Conductor.Adapters.GitHost.Gitea.Twin.Router
 
   # The fields of each answer that the Gitea Adapter reads (lib/conductor/adapters/git_host/gitea.ex). In a list, the
-  # fields of its first item. An error answer: its message.
+  # fields of its first item; in a timeline, of its first `pull_ref` item. An error answer: its message.
   @reads %{
     projects: [["id"], ["title"]],
     columns: [["id"], ["title"], ["sorting"]],
     column_issues: [["id"], ["number"], ["repository", "full_name"]],
-    pulls: [["number"], ["body"], ["state"], ["merged"], ["head", "sha"]],
+    pulls: [
+      ["number"],
+      ["state"],
+      ["merged"],
+      ["head", "sha"],
+      ["head", "ref"],
+      ["head", "label"]
+    ],
+    pull: [["number"], ["state"], ["merged"], ["head", "sha"]],
+    timeline: [
+      ["type"],
+      ["ref_action"],
+      ["ref_issue", "number"],
+      ["ref_issue", "state"],
+      ["ref_issue", "pull_request", "merged"],
+      ["ref_issue", "repository", "full_name"]
+    ],
+    edit_issue: [],
     status: [["state"], ["statuses"]],
-    issue: [["id"], ["body"], ["labels"], ["updated_at"]],
+    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
@@ -74,8 +91,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   def differences(%{status: status} = recorded, {_status, body}) when status >= 400,
     do: field_differences(recorded, [["message"]], recorded.body, body)
 
+  def differences(%{route: {:timeline, _params}} = recorded, {_status, body}),
+    do:
+      field_differences(
+        recorded,
+        @reads.timeline,
+        first(pull_refs(recorded.body)),
+        first(pull_refs(body))
+      )
+
   def differences(%{route: {route, _params}} = recorded, {_status, body}),
     do: field_differences(recorded, @reads[route], first(recorded.body), first(body))
+
+  defp pull_refs(items) when is_list(items), do: Enum.filter(items, &(&1["type"] == "pull_ref"))
+  defp pull_refs(_empty_page), do: []
 
   defp field_differences(_recorded, _fields, nil, _twin), do: []
 
@@ -130,6 +159,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   end
 
   defp send_call(:issue, _recorded, seed), do: get(repo_path(seed.repo, "/issues/1"), %{})
+
+  # The recorded 404 is the timeline of an issue of a repository that does not exist.
+  defp send_call(:timeline, %{status: 404} = recorded, _seed),
+    do: get(repo_path("nosuchrepo", "/issues/1/timeline"), recorded.query)
+
+  defp send_call(:timeline, recorded, seed),
+    do: get(repo_path(seed.repo, "/issues/1/timeline"), recorded.query)
+
+  defp send_call(:pull, _recorded, seed),
+    do: get(repo_path(seed.repo, "/pulls/#{seed.pull}"), %{})
+
+  defp send_call(:edit_issue, _recorded, seed),
+    do: patch(repo_path(seed.repo, "/issues/1"), %{state: "closed"})
 
   defp send_call(:comments, _recorded, seed),
     do:
@@ -196,6 +238,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp get(path, query), do: send_twin(:get, path, params: query)
   defp post(path, nil), do: send_twin(:post, path, [])
   defp post(path, json), do: send_twin(:post, path, json: json)
+  defp patch(path, json), do: send_twin(:patch, path, json: json)
 
   defp send_twin(method, path, options) do
     options =

@@ -13,6 +13,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
+  A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160). For the one-time
+  repair of conductor#160, `merged_on_branch/1` finds a merged pull request on the Card's branch, and `close/1` closes
+  the Card's issue.
+
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label, the move, the add, the comment and the write of the roadmap graph file),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
@@ -65,7 +69,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The text of the Card's issue, the names of its labels, and the time of its newest edit."
+  @doc "The text of the Card's issue, the names of its labels, the time of its newest edit, and its state."
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do
     with {:ok, issue} <- issue(card),
@@ -74,7 +78,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
             %{
               body: issue["body"] || "",
               labels: Enum.map(issue["labels"] || [], & &1["name"]),
-              updated_at: issue["updated_at"]
+              updated_at: issue["updated_at"],
+              state: issue["state"]
             }}
   end
 
@@ -324,8 +329,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The pull request of the Card: the one whose body's first line is `Closes <repo>#<n>` (or `Closes <org>/<repo>#<n>`),
-  open first, then merged, with the CI result of its newest commit. nil when the Card has none.
+  The pull request of the Card, by Gitea's own link (docs/decisions/20261204203810-pull-request-link-from-gitea.md):
+  a `pull_ref` item of the Card's timeline, from the Card's repo, that Gitea set to `closes`. Gitea sets it when a
+  pull request names the Card with a close keyword, and sets it to `neutered` when an edit removes the keyword; a merge
+  closes only the Cards that Gitea links so. Conductor keeps no rule of its own. The open pull request comes first,
+  then the merged one, and of two the one with the highest number; a closed pull request that is not merged does not
+  count. It has the CI
+  result of its newest commit.
+
+  With no link, an open pull request on the Card's branch (`*/<n>-*` or `<n>-*`, ADR 0015) is `unlinked`: the Card has
+  no pull request (`number` nil), and `unlinked` names the one that Gitea does not link. nil when the Card has neither.
 
   The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103). A status that a person or a
   script wrote, such as the `hold` of the old harness, does not change it. A cancelled run is no result, not red CI
@@ -335,21 +348,79 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
   def pull_request(card) do
-    {repo, _number} = parse(card)
+    case find_pull(card) do
+      {:ok, nil} -> unlinked(card)
+      {:ok, pull} -> with_ci(card, pull)
+      error -> error
+    end
+  end
 
-    with {:ok, pull} when pull != nil <- find_pull(card),
-         sha = pull["head"]["sha"],
-         {:ok, status} <-
+  defp with_ci(card, pull) do
+    {repo, _number} = parse(card)
+    sha = pull["head"]["sha"]
+
+    with {:ok, status} <-
            get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []) do
       {:ok,
        %{
          number: pull["number"],
          head: sha,
          ci: ci(status["statuses"] || []),
-         merged: pull["merged"] == true
+         merged: pull["merged"] == true,
+         unlinked: nil
        }}
     end
   end
+
+  # The open pull request on the Card's branch, which Gitea does not link to the Card, or nil.
+  defp unlinked(card) do
+    {repo, number} = parse(card)
+
+    case find(
+           "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
+           [state: "open"],
+           &on_branch?(&1, number)
+         ) do
+      {:ok, nil} ->
+        {:ok, nil}
+
+      {:ok, pull} ->
+        {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: pull["number"]}}
+
+      error ->
+        error
+    end
+  end
+
+  @impl true
+  @doc """
+  The number of the newest merged pull request on the Card's branch (`*/<n>-*` or `<n>-*`), or nil. Gitea lists the
+  closed pull requests newest first. Only the repair of conductor#160 reads it, once.
+  """
+  @spec merged_on_branch(String.t()) :: {:ok, pos_integer() | nil} | {:error, term()}
+  def merged_on_branch(card) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
+
+    with {:ok, pull} <-
+           find(path, [state: "closed"], &(&1["merged"] == true and on_branch?(&1, number))),
+         do: {:ok, pull && pull["number"]}
+  end
+
+  @impl true
+  @doc "Closes the Card's issue."
+  @spec close(String.t()) :: :ok | {:error, term()}
+  def close(card) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}"
+    response = Req.patch!(req(:read_token), url: path, json: %{state: "closed"})
+    if response.status == 201, do: :ok, else: {:error, why(response)}
+  end
+
+  # Whether the pull request's branch is the branch of Card `number`: `<anything>/<number>-<anything>` or
+  # `<number>-<anything>`. Gitea names a deleted branch `refs/pull/<n>/head` in `ref`, and keeps its name in `label`.
+  defp on_branch?(pull, number),
+    do: String.match?(pull["head"]["label"] || pull["head"]["ref"] || "", ~r{(?:\A|/)#{number}-})
 
   # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `failure` when one of them
   # failed or gave an error (each reader of the result treats the two alike), `success` when each one passed, and
@@ -389,8 +460,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Merges the Card's pull request at `head`, with the merge token. It reads the Card's column first, and merges nothing
-  for a Card in no column of the Board project. The call names `head` (`head_commit_id`), so Gitea refuses the merge
+  Merges the Card's pull request at `head`, with the merge token: the open pull request that Gitea links to the Card
+  (`pull_request/1`). It reads the Card's column first, and merges nothing for a Card in no column of the Board
+  project. The call names `head` (`head_commit_id`), so Gitea refuses the merge
   when the pull request has a newer commit.
   """
   @spec merge(String.t(), String.t()) :: :ok | {:error, term()}
@@ -421,31 +493,34 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
+  # The pull request that Gitea links to the Card (`pull_request/1`), as Gitea's read of one pull request gives it, or
+  # nil.
   defp find_pull(card) do
-    {repo, _number} = parse(card)
-    path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
-    closes = closes(card)
-
-    case find(path, [state: "open"], closes) do
-      {:ok, nil} ->
-        find(path, [state: "closed"], &(closes.(&1) and &1["merged"] == true))
-
-      found ->
-        found
-    end
-  end
-
-  # Whether the first line of the pull request's body closes `card`.
-  defp closes(card) do
     {repo, number} = parse(card)
+    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
 
-    pattern =
-      ~r/\ACloses (?:#{Regex.escape(setting(:org))}\/)?#{Regex.escape(repo)}##{number}(?!\d)/
-
-    fn pull ->
-      (pull["body"] || "") |> String.split("\n", parts: 2) |> hd() |> String.match?(pattern)
+    with {:ok, items} <- all("#{base}/issues/#{number}/timeline") do
+      case items |> Enum.filter(&closes?(&1, "#{setting(:org)}/#{repo}")) |> pick() do
+        nil -> {:ok, nil}
+        linked -> get("#{base}/pulls/#{linked["number"]}", [])
+      end
     end
   end
+
+  defp closes?(%{"type" => "pull_ref", "ref_action" => "closes", "ref_issue" => pull}, full_name),
+    do: get_in(pull, ["repository", "full_name"]) == full_name
+
+  defp closes?(_item, _full_name), do: false
+
+  # The linked pull request of the timeline that counts: the open one, else the merged one; the highest number of two.
+  defp pick(items) do
+    pulls = Enum.map(items, & &1["ref_issue"])
+
+    newest(Enum.filter(pulls, &(&1["state"] == "open"))) ||
+      newest(Enum.filter(pulls, &(get_in(&1, ["pull_request", "merged"]) == true)))
+  end
+
+  defp newest(pulls), do: Enum.max_by(pulls, & &1["number"], fn -> nil end)
 
   defp card_issue?(issue, repo, number),
     do:
@@ -473,11 +548,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # Every item of a Gitea list, page by page, with the query `params`.
+  # Every item of a Gitea list, page by page, with the query `params`. Gitea answers `null` for an empty page of an
+  # issue's timeline, which the cassette keeps as an empty body (test/cassettes/gitea_pull_request_pages.json): an
+  # answer that is no list is a page with no items.
   defp all(path, params \\ [], page \\ 1) do
     size = page_size()
 
     with {:ok, items} <- get(path, params ++ [limit: size, page: page]),
+         items = if(is_list(items), do: items, else: []),
          {:ok, rest} <- rest(items, size, path, params, page),
          do: {:ok, items ++ rest}
   end

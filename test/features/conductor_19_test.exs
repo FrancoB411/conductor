@@ -1,8 +1,9 @@
 defmodule Conductor.Features.Conductor19Test do
   # dendral/conductor#19: Conductor's merge is proven against the real Gitea. Each step replays a merge recorded once
-  # with the reviewer's token on throwaway pull request 28, from cassette-branch into cassette-master (never master).
-  # The Engineer pushed commit A, then commit B, recorded the merge at A (refused), then the merge at B (merged), and
-  # deleted both branches after.
+  # with the reviewer's token on throwaway pull request 184, from cassette-branch into cassette-master (never master).
+  # The Engineer of conductor#160 pushed commit A, then commit B, recorded the merge at A (refused), then the merge at B
+  # (merged), and deleted both branches after. Its body's first line, `Closes #19`, makes Gitea link it to conductor#19,
+  # a closed Card in Done, and Conductor merges only the pull request that Gitea links (conductor#160).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: each step names the Gitea module as the GitHost in the app's config
   # (Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea/2).
@@ -14,15 +15,15 @@ defmodule Conductor.Features.Conductor19Test do
   alias Conductor.Scope
 
   # The two commits of cassette-branch: the older one and the newest one.
-  @older "38a5192f982212e484690d5bd62198d082f2393a"
-  @newest "5205e8906b63c4551aeb9e66f3b859d61f3328dc"
+  @older "b19f879dc7daf057d3f96c5f29d69b1734cea95f"
+  @newest "1c37893abcdee6491443bcdca230627d3021d1f5"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     :ok
   end
 
-  # The Card of the throwaway pull request: its body's first line is "Closes conductor#19".
+  # The Card of the throwaway pull request: Gitea links it to the Card with `closes`.
   defgiven ~r/^a pull request of a Card in the Conductor project, whose newest commit is A\z/,
            _,
            _ do

@@ -28,12 +28,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
   @spec review(String.t(), String.t(), String.t()) ::
           {:ok, Conductor.Adapters.Reviewer.answer()} | {:error, term()}
   def review(_card, prompt, ask) do
-    folder =
-      Path.join(System.tmp_dir!(), "conductor-review-#{System.unique_integer([:positive])}")
-
-    File.mkdir_p!(folder)
-    file = Path.join(folder, "prompt.md")
-    File.write!(file, prompt)
+    {folder, file} = write_prompt(prompt)
 
     try do
       case System.cmd("timeout", arguments(file, ask), cd: folder) do
@@ -44,6 +39,21 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
     after
       File.rm_rf!(folder)
     end
+  end
+
+  # Writes `prompt` to a file in a new empty folder, and gives the folder and the file. The only file writes of the
+  # module. Conductor builds both paths from the system's temp folder and a unique number, never from outside input.
+  # Sobelow flags each `File` call with a path that is not a fixed string, and cannot see this, so the skip names these
+  # writes only.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_prompt(prompt) do
+    folder =
+      Path.join(System.tmp_dir!(), "conductor-review-#{System.unique_integer([:positive])}")
+
+    File.mkdir_p!(folder)
+    file = Path.join(folder, "prompt.md")
+    File.write!(file, prompt)
+    {folder, file}
   end
 
   # The arguments of `timeout`: its limits, then `claude` and its flags, the prompt file and the ask.
