@@ -24,13 +24,15 @@ defmodule Conductor.Start.Release do
   @spec migrate(Path.t(), [{String.t(), String.t()}]) :: :ok | {:error, String.t()}
   def migrate(run, env), do: steps([deploy(:migrate)], run, env)
 
-  # The programs come from the app's config, never from a Card or a user.
+  # The programs come from the app's config, never from a Card or a user. `System.cmd/3` finds a program only through
+  # PATH, never through `cd:`, so a program path such as `_build/prod/rel/conductor/bin/conductor` is expanded against
+  # the run copy (conductor#190).
   # sobelow_skip ["CI.System"]
   defp steps(steps, run, env) do
     Enum.reduce_while(steps, :ok, fn [program | args] = step, :ok ->
       opts = [cd: run, env: env, stderr_to_stdout: true, into: IO.stream(:stdio, :line)]
 
-      case System.cmd(program, args, opts) do
+      case System.cmd(in_run(program, run), args, opts) do
         {_out, 0} ->
           {:cont, :ok}
 
@@ -39,6 +41,10 @@ defmodule Conductor.Start.Release do
            {:error, "#{Enum.join(step, " ")} failed with exit #{code}. Conductor does not start."}}
       end
     end)
+  end
+
+  defp in_run(program, run) do
+    if String.contains?(program, "/"), do: Path.expand(program, run), else: program
   end
 
   defp deploy(key), do: Application.fetch_env!(:conductor, Conductor.Runtime.Deploy)[key]

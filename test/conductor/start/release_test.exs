@@ -1,7 +1,8 @@
 defmodule Conductor.Start.ReleaseTest do
   # conductor#188: the start runs the build and the migration of the Deploy config. config/test.exs sets them to the
   # stand-ins of test/fixtures/shell/deploy/, so this test runs the real steps on a stand-in run copy.
-  use ExUnit.Case, async: true
+  # Not async: one test changes the Deploy config.
+  use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
 
@@ -31,5 +32,21 @@ defmodule Conductor.Start.ReleaseTest do
     File.touch!(Path.join(tmp, "MIGRATE_FAILS"))
     assert {:error, reason} = run(&Release.migrate/2, tmp)
     assert reason =~ ~r{deploy/migrate failed with exit 1\. Conductor does not start\.\z}
+  end
+
+  # conductor#190: the real `migrate:` is a program path in the run copy; `System.cmd/3` alone finds it only in PATH.
+  test "a migration whose program is a path in the run copy runs", %{tmp_dir: tmp} do
+    deploy = Application.fetch_env!(:conductor, Conductor.Runtime.Deploy)
+    File.mkdir_p!(Path.join(tmp, "bin"))
+    File.cp!(hd(deploy[:migrate]), Path.join(tmp, "bin/migrate"))
+    on_exit(fn -> Application.put_env(:conductor, Conductor.Runtime.Deploy, deploy) end)
+
+    Application.put_env(
+      :conductor,
+      Conductor.Runtime.Deploy,
+      Keyword.put(deploy, :migrate, ["bin/migrate"])
+    )
+
+    assert :ok = run(&Release.migrate/2, tmp)
   end
 end
