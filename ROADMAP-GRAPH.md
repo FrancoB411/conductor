@@ -46,6 +46,8 @@ flowchart LR
   conductor_140["conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine"]
   conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
   conductor_145["conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily"]
+  conductor_150["conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds"]
+  conductor_153["conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -56,8 +58,9 @@ flowchart LR
   conductor_145 --> conductor_139
   conductor_138 --> conductor_139
   conductor_136 --> conductor_139
+  conductor_150 --> conductor_153
   classDef ready stroke-width:4px
-  class Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_58,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_134,conductor_137,conductor_140,conductor_141,conductor_145 ready
+  class Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_58,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_134,conductor_137,conductor_140,conductor_141,conductor_145,conductor_150 ready
 ```
 
 ## Layer 0
@@ -91,6 +94,7 @@ flowchart LR
 - conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
+- conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 
 ## Layer 1
 
@@ -100,6 +104,7 @@ flowchart LR
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
+- conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 
 ## Layer 2
 
