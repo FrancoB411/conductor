@@ -51,7 +51,6 @@ flowchart LR
   conductor_161["conductor#161: A roadmap redraw does not put every open Card's pull request behind master"]
   conductor_165["conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops"]
   conductor_171["conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop"]
-  conductor_173["conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -67,7 +66,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_160,conductor_161,conductor_165,conductor_171,conductor_173 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_160,conductor_161,conductor_165,conductor_171 ready
 ```
 
 ## Layer 0
@@ -104,7 +103,6 @@ flowchart LR
 - conductor#161: A roadmap redraw does not put every open Card's pull request behind master
 - conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops
 - conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop
-- conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it
 
 ## Layer 1
 
