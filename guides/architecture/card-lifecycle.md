@@ -19,9 +19,9 @@ The Conductor tracks each piece of work as a Card on the GitHost. Every Card has
 1. **Draft:** The Stage of a Card that the Owner has not moved to Build, or whose `DraftToBuild` Check does not pass.
 2. **Build:** The Stage in which a Card waits for an Engineer, and then the Engineer writes the code and opens a pull request.
 3. **Review:** The Stage in which the Conductor reviews the pull request.
-4. **Done:** The Stage of a Card after the Conductor merges its pull request.
+4. **Done:** The Stage of a Card after its pull request merged, by the Conductor or by a person.
 
-The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition whose Check does not pass.
+The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition whose Check does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)).
 
 ---
 
@@ -30,6 +30,12 @@ The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a
 Each Transition moves a Card one Stage forward. Because the Conductor calculates the Stage from Facts, a Card shows an earlier Stage when a Check that it passed no longer passes.
 
 Each Transition has one Check. A Check is a list of CheckSteps, from cheapest to most expensive. Conductor runs CheckSteps in order, cheapest first, so it receives feedback from a failed CheckStep as soon as possible.
+
+### A merged pull request ends the walk
+
+A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other CheckStep: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
+
+For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer ([the decision](../../docs/decisions/20261204203015-a-merge-ends-the-card.md)).
 
 ```mermaid
 flowchart LR
@@ -174,7 +180,7 @@ Moves a Card from `Build` to `Review`.
 | Order | CheckStep | What the Conductor Verifies |
 | :--- | :--- | :--- |
 | 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
-| 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card, and nobody merged it yet. |
+| 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card. A merged pull request ends the walk before this CheckStep. |
 | 3 | `NotDraft` | The Engineer removed `WIP:` from the pull request title. |
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
 | 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. |
@@ -192,7 +198,7 @@ Moves a Card from `Review` to `Done`.
 | :--- | :--- | :--- |
 | 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
 | 2 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
-| 3 | `PullRequestOpen` | The Card has an open pull request that nobody merged yet. |
+| 3 | `PullRequestOpen` | The Card has an open pull request. A merged pull request ends the walk before this CheckStep. |
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
 | 5 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
 | 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |

@@ -37,6 +37,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     assert {:error, "Gitea answered 404: " <> _message} = Gitea.pull_request(card)
   end
 
+  # conductor#171: the Gitea Adapter reads the state of the Card's issue from the twin, open and then closed.
+  test "the Gitea Adapter reads the state of a Card's issue, open or closed", %{card: card} do
+    assert {:ok, %{state: "open"}} = Gitea.card(card)
+    Twin.close(card)
+    assert {:ok, %{state: "closed"}} = Gitea.card(card)
+  end
+
   test "a failure on demand hits only the Card's own repository", %{card: card} do
     other = Twin.add_card("other")
     Twin.fail(card, :labels, 500)

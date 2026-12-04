@@ -35,7 +35,12 @@ defmodule Conductor.Runtime.Storage.CardState do
   defp saved({kind, %Card{} = card}) when kind in [:card, :approved],
     do:
       {Atom.to_string(kind),
-       %{"body" => card.body, "labels" => card.labels, "updated_at" => card.updated_at}}
+       %{
+         "body" => card.body,
+         "labels" => card.labels,
+         "updated_at" => card.updated_at,
+         "state" => card.state
+       }}
 
   defp saved({:pull_request, %PullRequest{} = pull_request}),
     do: {"pull_request", pull_request |> Map.from_struct() |> Map.delete(:card)}
@@ -69,6 +74,8 @@ defmodule Conductor.Runtime.Storage.CardState do
       card: card,
       body: saved["body"],
       labels: saved["labels"],
-      updated_at: saved["updated_at"]
+      updated_at: saved["updated_at"],
+      # A row saved before conductor#171 holds no state.
+      state: saved["state"]
     }
 end

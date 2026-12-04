@@ -18,7 +18,14 @@ defmodule Conductor.Core.StopsTest do
   defp view(fields),
     do:
       Map.merge(
-        %{stage: :build, ci: nil, engineer: nil, green_since: nil, conductor_error?: false},
+        %{
+          stage: :build,
+          closed?: false,
+          ci: nil,
+          engineer: nil,
+          green_since: nil,
+          conductor_error?: false
+        },
         Map.new(fields)
       )
 
@@ -45,6 +52,20 @@ defmodule Conductor.Core.StopsTest do
 
       assert cause(view(stage: nil, engineer: engineer("Stop")), @now) ==
                {"session-not-ended", @now}
+    end
+
+    # conductor#171: a closed Card in Build or Review counts as closed too, and an Engineer with no hooks gets the
+    # Stop, as Rule 1 comes before the check of the hooks.
+    test "One: a closed Card not in Done whose session runs is session-not-ended, with hooks or none" do
+      for stage <- [:build, :review], hook <- [nil, "Stop", "UserPromptSubmit"] do
+        view = view(stage: stage, closed?: true, engineer: engineer(hook, at: nil))
+        assert cause(view, @now) == {"session-not-ended", @now}, inspect({stage, hook})
+      end
+
+      # Zero: an open Card whose Engineer has no hooks is not stopped; a closed Card with no session goes on to the
+      # later Rules.
+      assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
+      assert cause(view(closed?: true), @now) == {"no-reason", @now}
     end
 
     test "Exceptions: a failed Command of the Card is conductor-error" do

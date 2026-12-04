@@ -1,6 +1,6 @@
 defmodule Conductor.Inputs.Sensors.GitHost do
   @moduledoc """
-  Reads a Card (guides/architecture/modules.md, section 1): its text and labels, which it sends to the StateKeeper as a
+  Reads a Card (guides/architecture/modules.md, section 1): its text, its labels and the state of its issue, which it sends to the StateKeeper as a
   `Card` Fact, then its pull request, its CI result and the files it changes, which it sends as a `PullRequest` Fact.
   The text comes first, so the StateKeeper knows the Card's label before it reads a green pull request. It reads
   through the GitHost Adapter and changes nothing.
@@ -25,7 +25,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
         card: card,
         body: text.body,
         labels: text.labels,
-        updated_at: text.updated_at
+        updated_at: text.updated_at,
+        state: text.state
       })
 
     {:ok, pull_request} = GitHost.pull_request(card)

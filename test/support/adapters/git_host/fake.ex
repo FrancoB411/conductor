@@ -45,6 +45,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       labels: [],
       moves: [],
       body: "",
+      state: "open",
       comments: []
     }
 
@@ -56,9 +57,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec moves(String.t()) :: [String.t()]
   def moves(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].moves))
 
-  @doc "The Owner merges the Card's pull request."
+  @doc "The Owner merges the Card's pull request. The merge closes the Card's issue, as Gitea closes it."
   @spec owner_merges(String.t()) :: :ok
-  def owner_merges(card), do: change(card, &put_in(&1, [:pull_request, :merged], true))
+  def owner_merges(card),
+    do: change(card, &%{put_in(&1, [:pull_request, :merged], true) | state: "closed"})
+
+  @doc "A person closes the Card's issue, with no merge (conductor#171)."
+  @spec close(String.t()) :: :ok
+  def close(card), do: change(card, &%{&1 | state: "closed"})
 
   @doc "The labels of the Card."
   @spec labels(String.t()) :: [String.t()]
@@ -104,8 +110,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def card(card) do
     case Agent.get(__MODULE__, & &1[card]) do
-      nil -> {:error, :not_found}
-      held -> {:ok, %{body: held.body, labels: Enum.reverse(held.labels), updated_at: nil}}
+      nil ->
+        {:error, :not_found}
+
+      held ->
+        {:ok,
+         %{body: held.body, labels: Enum.reverse(held.labels), updated_at: nil, state: held.state}}
     end
   end
 
@@ -132,7 +142,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
     Agent.get_and_update(__MODULE__, fn cards ->
       case cards[card].pull_request do
         %{head: ^head, merged: false} ->
-          merged = %{cards[card] | merges: cards[card].merges + 1}
+          merged = %{cards[card] | merges: cards[card].merges + 1, state: "closed"}
           {:ok, Map.put(cards, card, put_in(merged, [:pull_request, :merged], true))}
 
         _other ->

@@ -88,7 +88,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The text of the Card's issue, the names of its labels, and the time of its newest edit."
+  @doc "The text of the Card's issue, the names of its labels, the time of its newest edit, and its state."
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do
     with {:ok, issue} <- issue(card),
@@ -97,7 +97,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
             %{
               body: issue["body"] || "",
               labels: Enum.map(issue["labels"] || [], & &1["name"]),
-              updated_at: issue["updated_at"]
+              updated_at: issue["updated_at"],
+              state: issue["state"]
             }}
   end
 

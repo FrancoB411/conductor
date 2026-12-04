@@ -26,10 +26,18 @@ defmodule Conductor.Adapters.GitHost do
           merged: boolean()
         }
 
-  @typedoc "The text of a Card (the body of its issue) and the names of its labels."
-  @type card_text :: %{body: String.t(), labels: [String.t()], updated_at: String.t() | nil}
+  @typedoc """
+  The text of a Card (the body of its issue), the names of its labels, the time of the newest edit of its issue, and
+  the state of its issue: `"open"` or `"closed"`.
+  """
+  @type card_text :: %{
+          body: String.t(),
+          labels: [String.t()],
+          updated_at: String.t() | nil,
+          state: String.t()
+        }
 
-  @doc "The text and the label names of the Card, and the time of the newest edit of its issue."
+  @doc "The text and the label names of the Card, the time of the newest edit of its issue, and the issue's state."
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
 
   @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."
