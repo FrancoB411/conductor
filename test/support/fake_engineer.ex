@@ -83,6 +83,14 @@ defmodule Conductor.FakeEngineer do
   @impl true
   def fresh_start(card, _prompt), do: Agent.update(__MODULE__, &[{:fresh_start, card} | &1])
 
+  # The application writes the TechLead's settings at its start, before a test starts the test Engineer.
+  @impl true
+  def write_settings(account, lifted) do
+    if Process.whereis(__MODULE__),
+      do: Agent.update(__MODULE__, &[{:write_settings, account, lifted} | &1]),
+      else: :ok
+  end
+
   @impl true
   def tell(card, commit), do: Agent.update(__MODULE__, &[{:tell, card, commit} | &1])
 end

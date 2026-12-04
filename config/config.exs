@@ -67,11 +67,20 @@ config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git. claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
 # keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session.
+# api_urls are the addresses of the API that the hook of each session asks before each tool call (conductor#72), in
+# order: the ports of Blue and Green, since either copy may run. hook_secs is the hook's whole wait for them.
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   repo_base: "ssh://git@dendral-git/dendral",
   claude_settings: "~/.claude.json",
-  keys_pause: 500
+  keys_pause: 500,
+  # shortcut: the hook tries both ports; upgrade: the front door gives one fixed address on port 4010.
+  api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
+  hook_secs: 2
+
+# At each start of the copy that does the work, ObanUniqueJob writes the settings of the TechLead's session with the
+# tool policy (conductor#72). The tests turn it off: they hand the Command themselves.
+config :conductor, Conductor.Inputs.API.SettingsJob, at_start: true
 
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
@@ -135,6 +144,9 @@ config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.toke
 # The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token. The webhook secret of Gitea
 # comes from GITEA_WEBHOOK_SECRET (config/runtime.exs).
 config :conductor, Conductor.Inputs.API.Authenticator, owner: "francob411"
+
+# The tool policy (conductor#72): a grant of the Owner lasts write_grant_max_min minutes at most.
+config :conductor, Conductor.Inputs.API, write_grant_max_min: 30
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
