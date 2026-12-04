@@ -60,7 +60,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
     },
     # shortcut: [sc-748420fc] every session runs as the Linux user of Conductor and can read every token file, so the
     # rule refuses each command that names the hook script, the token folder or the route of the chat; the upgrade
-    # path is each Card's own Linux user, which cannot read the TechLead's token, conductor#107
+    # path is a Linux user for each Card, which cannot read the TechLead's token, conductor#107
     %{
       id: :forge_owner_line,
       use:

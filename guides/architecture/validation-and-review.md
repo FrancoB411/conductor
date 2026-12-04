@@ -85,7 +85,7 @@ When Conductor moves a Card into `Review` and GitHost reports Pass for every CI 
 
 When an Engineer or the TechLead adds a deliberate shortcut, they write a **shortcut tag** in a code comment or a documentation line, in this form: `shortcut: [sc-xxxxxxxx] <ceiling>; the upgrade path is <repo>#<n>`.
 
-- **Format check in CI:** On every commit, GitHost scans tracked files for shortcut tags. GitHost fails the build when a shortcut tag has no valid `sc-` ID or no target Card. GitHost reads only local files for this check and uses no network access.
+- **Format check in CI:** On every pull request, CI runs `scripts/check-shortcut-tags.sh`, which scans the tracked files for shortcut tags. CI fails when a shortcut tag has no valid `sc-` ID or no target Card. The check reads only local files and uses no network access.
 - **Shortcut fix check:** To fix a shortcut, the TechLead or the Owner writes `Fixes shortcuts: [sc-...] (<repo>)` in the body of the Card that fixes it. The `NoShortcuts` CheckStep of `ReviewToDone` is a Runner. A Command searches the target repo for each listed shortcut tag, and posts the tags it finds on the Card. The CheckStep gives Fail when any listed tag stays in the code.
 - **Expand and Contract:** The Expand Card of a breaking change marks its compatibility code with a shortcut tag. The Contract Card fixes that shortcut. See [Changing Code](changing-code.md#when-conductor-needs-two-cards).
 
