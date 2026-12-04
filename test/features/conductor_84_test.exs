@@ -27,9 +27,7 @@ defmodule Conductor.Features.Conductor84Test do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
-    host = Application.fetch_env!(:conductor, :git_host)
-    Application.put_env(:conductor, :git_host, Gitea)
-    on_exit(fn -> Application.put_env(:conductor, :git_host, host) end)
+    BoardActions.use_git_host(Gitea)
     start_supervised!(Conductor.FakeEngineer)
     :ok
   end
@@ -181,16 +179,16 @@ defmodule Conductor.Features.Conductor84Test do
     card
   end
 
+  # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review, and those that left.
+  defp poll do
+    :ok = Sensors.Board.read_all()
+    Oban.drain_queue(queue: :default)
+  end
+
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
-    Oban.drain_queue(queue: :default)
-  end
-
-  # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review, and those that left.
-  defp poll do
-    :ok = Sensors.Board.read_all()
     Oban.drain_queue(queue: :default)
   end
 end
