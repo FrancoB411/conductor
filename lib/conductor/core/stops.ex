@@ -23,7 +23,7 @@ defmodule Conductor.Core.Stops do
 
   @causes ~w(owner-decision ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
 
-  # shortcut: a fixed 10-minute Time budget of the merge, dendral/conductor#94 sets it from merge history.
+  # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
   @merge_budget 600
   # The longest text that a Stop keeps, so a row stays small.
   @text_length 4000
@@ -89,8 +89,8 @@ defmodule Conductor.Core.Stops do
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
   defp cause(%{conductor_error?: true}, _now), do: {"conductor-error", nil}
 
-  # shortcut: every pull request counts as reversible, Card 6b reads the `Irreversible` label, and an irreversible
-  # green pull request is then `owner-decision`, with no Time budget.
+  # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
+  # Time budget and not `owner-decision`; the upgrade path is conductor#94
   defp cause(%{stage: :review, ci: "success", green_since: %DateTime{} = green}, now) do
     over = DateTime.add(green, @merge_budget)
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
@@ -116,8 +116,9 @@ defmodule Conductor.Core.Stops do
   defp idle(_engineer, ci) when ci in @ci_red, do: "ci-failed"
   defp idle(_engineer, _ci), do: "no-reason"
 
-  # shortcut: text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items counts as a menu,
-  # dendral/conductor#94 checks the Causes against the Stops that the Owner marks wrong.
+  # shortcut: [sc-ffc56b16] text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items
+  # counts as a menu; the upgrade path is conductor#94
+  #
   # True when the last paragraph of `text` asks the Owner: a line of it ends with a question mark (markdown marks after
   # it count), or it offers a menu of two or more choices, `1)` or `A)`, as the Engineer of conductor#34 did.
   defp asks?(text) do

@@ -8,7 +8,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.DraftToBuild do
   @impl true
   def from, do: :draft
 
-  # shortcut: one CheckStep, the walking skeleton; each later card adds the CheckSteps of card-lifecycle.md
+  # shortcut: [sc-0f9566ea] one CheckStep, the walking skeleton; the upgrade path is conductor#122
   @impl true
   def check_steps, do: [MovedIntoBuild]
 end

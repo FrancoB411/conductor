@@ -12,9 +12,9 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped).
   """
 
-  # shortcut: every Engineer and the TechLead run as the Linux user of Conductor today (ADR 0010, ADR 0013), so the
-  # token alone tells them apart, and any of them can read another's token; upgrade: conductor#107 gives each Card its
-  # own Linux user (`card-<repo>-<n>`), and these rules already demand that a Card's Linux user hold its own token.
+  # shortcut: [sc-f1c0041b] every Engineer and the TechLead run as the Linux user of Conductor today (ADR 0010,
+  # ADR 0013), so the token alone tells them apart, and any of them can read another's token. These rules already
+  # demand that a Card's Linux user (`card-<repo>-<n>`) hold its own token; the upgrade path is conductor#107
 
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope

@@ -30,7 +30,7 @@ defmodule Conductor.Core.Approval do
 
   # The files that an Engineer changes only with the Owner's approval: the copies that every app holds from the app
   # template (AGENTS.md, engineering-guidelines.md).
-  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one (conductor#99)
+  # shortcut: [sc-4b488f83] one list for every repo of the Board; the upgrade path is conductor#99
   @locked_files ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]
 
   # The end of each comment: the Card goes on, and the Owner can stop it.

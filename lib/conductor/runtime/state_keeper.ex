@@ -53,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper do
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
   SQLite gives `{:error, :read_failed}`, and a StateKeeper that does not answer gives `{:error, {:exit, reason}}`.
   """
-  # shortcut: only the tests read the Stops, dendral/conductor#94 calls it from the API.
+  # shortcut: [sc-dfc9f740] only the tests read the Stops; the upgrade path is conductor#94
   @spec stops_of(binary()) :: {:ok, [StopRecorder.stop()]} | {:error, term()}
   def stops_of(card) do
     case GenServer.call(__MODULE__, {:stops_of, card}) do
