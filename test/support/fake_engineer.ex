@@ -69,6 +69,15 @@ defmodule Conductor.FakeEngineer do
   @spec write_line(String.t(), String.t()) :: :ok
   def write_line(card, line), do: Agent.update(__MODULE__, &[{:line, card, line} | &1])
 
+  @doc "The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code (conductor#53)."
+  @spec state_line(String.t(), DateTime.t(), map()) :: String.t()
+  def state_line(hook, at, input),
+    do:
+      Jason.encode!(%{
+        "at" => DateTime.to_unix(at),
+        "input" => Map.put(input, "hook_event_name", hook)
+      })
+
   @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
   @spec session(String.t()) :: String.t()
   def session(card), do: "card-" <> String.replace(card, "#", "-")

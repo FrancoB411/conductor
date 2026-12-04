@@ -73,9 +73,13 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:move_card, %{"card" => card, "column" => column}),
     do: %{card: card, column: column}
 
+  # The Command show_state carries the label, and whether the Stop ended (conductor#83).
+  defp params(:show_state, %{"card" => card, "text" => text, "ended" => ended}),
+    do: %{card: card, label: text, ended: ended}
+
   # The Command redraw_roadmap names the roadmap in the field card, its job's unique key (conductor#73).
   defp params(name, %{"card" => card, "text" => text})
-       when name in [:report_change, :redraw_roadmap],
+       when name in [:report_change, :redraw_roadmap, :report_delay],
        do: %{card: card, text: text}
 
   # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).

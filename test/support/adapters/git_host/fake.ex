@@ -107,19 +107,19 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec merges(String.t()) :: non_neg_integer()
   def merges(card), do: Agent.get(__MODULE__, &get_in(&1, [card, :merges]))
 
+  # A Card that the test GitHost does not hold answers an error, as Gitea answers 404, such as a Card of an earlier
+  # test that the StateKeeper still keeps.
   @impl true
-  def card(card),
-    do:
-      {:ok,
-       Agent.get(
-         __MODULE__,
-         &%{
-           body: &1[card].body,
-           labels: Enum.reverse(&1[card].labels),
-           updated_at: nil,
-           state: &1[card].state
-         }
-       )}
+  def card(card) do
+    case Agent.get(__MODULE__, & &1[card]) do
+      nil ->
+        {:error, :not_found}
+
+      held ->
+        {:ok,
+         %{body: held.body, labels: Enum.reverse(held.labels), updated_at: nil, state: held.state}}
+    end
+  end
 
   @impl true
   def changed_files(_card, _number), do: {:ok, []}
@@ -175,6 +175,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def add_label(card, label),
     do: change(card, &%{&1 | labels: Enum.uniq([label | &1.labels])})
 
+  @impl true
+  def remove_label(card, label),
+    do: change(card, &%{&1 | labels: List.delete(&1.labels, label)})
+
   # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
   # no dependencies and no files, and writes nothing.
   @impl true
@@ -189,5 +193,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def write_file(_repo, _branch, _path, _text, _message), do: :ok
 
-  defp change(card, fun), do: Agent.update(__MODULE__, &Map.update!(&1, card, fun))
+  # A change of a Card that the test GitHost does not hold answers an error, as Gitea answers 404.
+  defp change(card, fun) do
+    Agent.get_and_update(__MODULE__, fn cards ->
+      if Map.has_key?(cards, card),
+        do: {:ok, Map.update!(cards, card, fun)},
+        else: {{:error, :not_found}, cards}
+    end)
+  end
 end

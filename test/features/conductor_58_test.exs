@@ -88,7 +88,9 @@ defmodule Conductor.Features.Conductor58Test do
     System.delete_env("FAKE_TMUX_QUITS")
     quits = File.read!(ctx.tmux_log)
 
+    # The Stop Command removes the Building label of the Card (conductor#83), so the test GitHost holds the Card.
     stuck = "conductor##{System.unique_integer([:positive])}"
+    Fake.add_card(stuck)
     :ok = ClaudeCode.start(stuck, "the first prompt")
     File.write!(ctx.tmux_log, "")
     :ok = StopEngineer.run(Scope.system(), %{card: stuck})

@@ -2,7 +2,8 @@ defmodule Conductor.Runtime.Storage.Stop do
   @moduledoc """
   One Stop of a Card, one row of the `stops` table (conductor#53): its Card, the tmux session of its Engineer, its Cause
   (one of the fixed list of `Conductor.Core.Stops`), its text (the Engineer's last message), the last hook of the Engineer's
-  state line, its start, its end (nil while it is open) and who or what ended it. Only the StateKeeper calls `Repo` for
+  state line, its start, its end (nil while it is open), who or what ended it, and the time at which it passed its time
+  budget and became a Delay (nil for none; conductor#83). Only the StateKeeper calls `Repo` for
   this table (guides/architecture/boundary.md, rule 11).
 
   Size: one row for each Stop. After 1,000 Card runs, at about 10 Stops for each Card and at most 4,000 characters of
@@ -23,5 +24,6 @@ defmodule Conductor.Runtime.Storage.Stop do
     field :began_at, :utc_datetime
     field :ended_at, :utc_datetime
     field :ended_by, :string
+    field :delayed_at, :utc_datetime
   end
 end

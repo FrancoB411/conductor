@@ -24,6 +24,8 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
+  `show/1` picks the Command of a change of a Card's open Stop (conductor#83).
+
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
   (conductor#64). Lynx translates each function that `pick/2` calls into Lean, so the code avoids three things: a dot
@@ -35,6 +37,7 @@ defmodule Conductor.Core.CommandPicker do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Roadmap
 
@@ -49,7 +52,8 @@ defmodule Conductor.Core.CommandPicker do
           optional(:head) => binary(),
           optional(:column) => binary(),
           optional(:text) => binary(),
-          optional(:review) => binary()
+          optional(:review) => binary(),
+          optional(:ended) => boolean()
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -62,9 +66,17 @@ defmodule Conductor.Core.CommandPicker do
   @redraw_roadmap CommandNames.name!(:redraw_roadmap)
   @stop_engineer CommandNames.name!(:stop_engineer)
   @review_code CommandNames.name!(:review_code)
+  @show_state CommandNames.name!(:show_state)
+  @report_delay CommandNames.name!(:report_delay)
 
-  # The Board column of each Stage, in the order of the Stages.
-  @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
+  # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
+  # needs no Enum to count them, and stays within the limit of its dependencies.
+  @columns [
+    {:draft, "Draft", 0},
+    {:build, "Build", 1},
+    {:review, "Review", 2},
+    {:done, "Done", 3}
+  ]
 
   @doc """
   The Commands for `event`: the start of the Engineer in Build, its fix Command when it has a fingerprint, the Fresh
@@ -117,6 +129,41 @@ defmodule Conductor.Core.CommandPicker do
     do: [%{command: @stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}]
 
   def stop(%WorkEnded{}), do: []
+
+  @doc """
+  The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
+
+  - `:shown`: `:show_state`, which puts the Event's `Now:` label on the Card in place of its other `Now:` label. Its
+    fingerprint is `<card>:now:<stop id>`.
+  - `:ended`: `:show_state` with `Now: working`, which also removes the `Delay` label (`ended: true`). Its fingerprint
+    is `<card>:now-end:<stop id>`.
+  - `:delayed`: `:report_delay`, which adds the `Delay` label and writes the Event's comment. Its fingerprint is
+    `<card>:delay:<stop id>`, so each Stop gives one Delay at most.
+
+  ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/2` does not call it, so
+  the laws of `pick/2` stay as they are.
+  """
+  # shortcut: [sc-ef92525e] Board labels show the state of each Card and the Owner's Delays; the upgrade path is
+  # conductor#182
+  @spec show(StopChanged.t()) :: [command()]
+  def show(%StopChanged{card: card, stop: stop, change: :delayed, comment: comment}),
+    do: [
+      %{command: @report_delay, card: card, fingerprint: "#{card}:delay:#{stop}", text: comment}
+    ]
+
+  def show(%StopChanged{card: card, stop: stop, change: change, label: label}),
+    do: [
+      %{
+        command: @show_state,
+        card: card,
+        fingerprint: "#{card}:#{kind(change)}:#{stop}",
+        text: label,
+        ended: change == :ended
+      }
+    ]
+
+  defp kind(:shown), do: "now"
+  defp kind(:ended), do: "now-end"
 
   defp start(%CardChanged{card: card, stage: :build}),
     do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]
@@ -221,14 +268,14 @@ defmodule Conductor.Core.CommandPicker do
 
   # The column of each Stage, and the place of each Stage and of each column in the order of the Stages: one function
   # clause for each, made from @columns.
-  for {stage, column} <- @columns, do: defp(column_of(unquote(stage)), do: unquote(column))
+  for {stage, column, _rank} <- @columns,
+      do: defp(column_of(unquote(stage)), do: unquote(column))
 
-  for {{stage, _column}, rank} <- Enum.with_index(@columns),
-      do: defp(stage_rank(unquote(stage)), do: unquote(rank))
+  for {stage, _column, rank} <- @columns, do: defp(stage_rank(unquote(stage)), do: unquote(rank))
 
   defp stage_rank(_stage), do: nil
 
-  for {{_stage, column}, rank} <- Enum.with_index(@columns),
+  for {_stage, column, rank} <- @columns,
       do: defp(column_rank(unquote(column)), do: unquote(rank))
 
   defp column_rank(_column), do: nil

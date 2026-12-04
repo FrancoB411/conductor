@@ -378,6 +378,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # Gitea removes a label of an issue by the label's id, and answers 204 with no body.
+  defp repo_answer(state, :remove_label, repo, r, %{"number" => n, "id" => id}) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        labels = Enum.reject(issue.labels, &(label_id(&1) == String.to_integer(id)))
+        {{204, ""}, put_in(state, [:repos, repo, :issues, issue.number, :labels], labels)}
+    end
+  end
+
   # Gitea lists the newest issue first.
   defp repo_answer(state, :repo_issues, repo, r, params) do
     issues =
@@ -700,7 +712,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     do: %{"name" => repo, "owner" => state.org, "full_name" => "#{state.org}/#{repo}"}
 
   defp label_json(state, repo, name),
-    do: %{"name" => name, "url" => "/api/v1/repos/#{state.org}/#{repo}/labels/#{name}"}
+    do: %{
+      "id" => label_id(name),
+      "name" => name,
+      "url" => "/api/v1/repos/#{state.org}/#{repo}/labels/#{name}"
+    }
+
+  # The twin's id of a label: the same for each name, as an org label of Gitea has one id.
+  defp label_id(name), do: :erlang.phash2(name, 1_000_000) + 1
 
   defp pull_json(_state, _repo, pull),
     do: %{

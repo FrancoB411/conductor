@@ -35,8 +35,11 @@ one:
 - **The ReviewCode Command calls the pure functions of `Conductor.Core.CodeReview`.** The Commands boundary gains Core
   as a dependency. A Command runs the review, so it needs the checklist before the Reviewer runs and the judgment after.
   Core stays pure, and no rule of the Boundary guide forbids a Command to call it.
-- **`lib/conductor/runtime/command_modules.ex` joins the modules that the dependency check leaves out.** It names one
-  module for each Command, so each new Command adds one dependency, as `lib/conductor/commands.ex` does.
+- **`lib/conductor/core.ex` joins the modules that the dependency check leaves out.** It only declares the boundary
+  of Core and lists what Core exports. `Conductor.Core.CodeReview` and `Conductor.Core.ToDo` (conductor#83) bring the
+  list to 11, and each is used outside Core. A mass export by a shared name prefix would export more than Core means
+  to. The check leaves it out, as it leaves out `lib/conductor/commands.ex` and
+  `lib/conductor/runtime/command_modules.ex`, which only list the Commands.
 - **The saved Facts of a Card hold no code review.** The GitHost Sensor reads it from the comments on each pass. A
   RollBack starts the old code on the saved Facts, and the old code cannot read a key that it does not know.
 

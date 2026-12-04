@@ -81,6 +81,24 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The `Now:` label that shows what a Card is doing (conductor#83).
+    action :show_state do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The `Delay` label and the comment that alert the Owner of a Delay (conductor#83).
+    action :report_delay do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The Query of the to-do list of the caller's Role (conductor#83).
+    action :read_to_do do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
     action :redraw_roadmap do
       allow role: :owner
