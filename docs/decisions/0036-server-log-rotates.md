@@ -17,8 +17,8 @@ must outlive that copy too.
 
 ## Decision
 
-1. **A small script rotates the log.** `start-copy.sh` pipes the server's output to `rotate-log.sh`, an `awk`
-   program in a session of its own. When a line does not fit in `log_bytes`, it moves the log to `<log>.1` and writes
+1. **A small script rotates the log.** `start-copy.sh` pipes the server's output to `rotate-log.sh`, a `sh` loop
+   in a session of its own. The shell's `read` takes one line at a time from the pipe. When a line does not fit in `log_bytes`, it moves the log to `<log>.1` and writes
    a new log. It cuts a line longer than `log_bytes`.
 2. **One old log, and 10 MB each.** `log_bytes` is 10 MB, so the two logs of a copy hold at most 20 MB, and the logs
    of both copies 40 MB, under the 100 MB of rule 5.
@@ -30,9 +30,12 @@ must outlive that copy too.
   between its copy and its truncate.
 - **An Elixir process that writes the log.** The server outlives the copy of Conductor, but the process does not.
   When the old copy stops after a hand-over, the server loses its reader.
+- **An `awk` program.** mawk, the awk of Debian and of CI's image, reads a pipe in blocks. It held the lines of a
+  server that kept running, so the log stayed empty. gawk reads line by line, so the tests passed on a workstation.
 - **`rotatelogs` or `multilog`.** Neither is on the machine or in the CI image.
 
 ## Consequences
 
 - The build output and the first server lines move to the old log after 10 MB, and leave it after 20 MB.
-- `awk` writes each line at once, so a reader of the log sees the server's lines as they come.
+- The script writes each line at once, so a reader of the log sees the server's lines as they come. It moves about
+  70,000 lines a second, far more than a server writes.
