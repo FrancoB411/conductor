@@ -4,6 +4,11 @@ defmodule Conductor.Core.Lifecycle do
   is the Stage before the first Transition whose Check does not pass, and `done` when all three pass. The CheckStep
   that stops the walk names its fix Command (section 4).
 
+  A merged pull request ends the walk once `DraftToBuild` passes: the Card is `done`, with no fix, whoever merged it,
+  whatever its CI result, in Build, Review or Done (conductor#171; docs/decisions/20261204203015-a-merge-ends-the-card.md).
+  The Owner's move into Build and the merge are the Owner's two approvals, so no CheckStep runs after the merge. A
+  Card in Draft stays the Owner's.
+
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
   result.
   """
@@ -34,11 +39,18 @@ defmodule Conductor.Core.Lifecycle do
   stays the same, and runs the CheckStep again when it changes (conductor#71). The results it gives hold `saved` with
   the result of each CheckStep it walked, so they hold at most one result for each CheckStep.
 
+  A merged pull request gives `done` with no fix once `DraftToBuild` passes, and runs no later CheckStep.
+
   No fingerprint names the Card since conductor#103, so the walk does not read `card`; the callers name it still.
   """
   @spec walk(String.t(), facts(), results()) :: {result(), results()}
   def walk(_card, facts, saved) do
+    merged? = match?(%{pull_request: %{merged: true}}, facts)
+
     Enum.reduce_while(@transitions, {%{stage: :done, fix: nil, fingerprint: nil}, saved}, fn
+      transition, {done, results} when merged? and transition != DraftToBuild ->
+        {:halt, {done, results}}
+
       transition, {done, results} ->
         case first_fail(transition.check_steps(), facts, results) do
           {nil, results} ->

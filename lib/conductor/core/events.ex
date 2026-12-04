@@ -15,6 +15,9 @@ defmodule Conductor.Core.Events do
 
   `of_engineer/5` gives the `WorkEnded` Event of a Card whose work ended when a new `Engineers` Fact first names its
   running Engineer (conductor#58).
+
+  `behind?/2` tells the StateKeeper, at its start, which saved Card waits on a move to the column of its Stage
+  (conductor#171).
   """
 
   alias Conductor.Core.Approval
@@ -51,6 +54,32 @@ defmodule Conductor.Core.Events do
   @spec of_engineer(String.t(), Facts.t(), map() | nil, boolean(), boolean()) :: [WorkEnded.t()]
   def of_engineer(card, facts, walk, was, now),
     do: of_work(card, {ended(facts, walk), was}, {ended(facts, walk), now})
+
+  @doc """
+  True when the saved `facts` and `walk` of a Card put its Stage later than its column, so the CommandPicker moves it:
+  such as a merge that an older release read, and kept in Build (conductor#171). False for a column of no Stage, or
+  none. The order is the one of the CommandPicker's move (`Conductor.Core.CommandPicker`, `@columns`).
+  """
+  @spec behind?(Facts.t(), map()) :: boolean()
+  def behind?(facts, %{stage: stage}) do
+    case {stage_rank(stage), column_rank(facts[:column])} do
+      {stage_rank, column_rank} when is_integer(column_rank) -> stage_rank > column_rank
+      _no_column -> false
+    end
+  end
+
+  # The place of each Stage, and of the column of each Stage, in the order of the Stages.
+  for {{stage, column}, rank} <- [
+        {{:draft, "Draft"}, 0},
+        {{:build, "Build"}, 1},
+        {{:review, "Review"}, 2},
+        {{:done, "Done"}, 3}
+      ] do
+    defp stage_rank(unquote(stage)), do: unquote(rank)
+    defp column_rank(unquote(column)), do: unquote(rank)
+  end
+
+  defp column_rank(_column), do: nil
 
   @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one
