@@ -8,7 +8,13 @@ defmodule Conductor.Adapters.Engineer do
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
   config names the module in use (`config :conductor, :engineer`): `Conductor.Adapters.Engineer.ClaudeCode`
   (`engineer/claude_code.ex`). The tests name the test Engineer (`test/support/fake_engineer.ex`).
+
+  The prompt of a start and of a Fresh Start belongs to no tool (docs/decisions/0008-prompts-in-one-folder.md), so this
+  module fills `priv/prompts/engineer/first.md` with the Card, and the tool's module types the text it gets
+  (conductor#103).
   """
+
+  alias Conductor.Prompts
 
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
@@ -16,11 +22,11 @@ defmodule Conductor.Adapters.Engineer do
   @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
   @callback running?(card()) :: boolean()
 
-  @doc "Starts the Engineer of the Card in the Card's own clone."
-  @callback start(card()) :: :ok | {:error, term()}
+  @doc "Starts the Engineer of the Card in the Card's own clone, with `prompt` as its first prompt."
+  @callback start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
-  @doc "Clears the session of the Card's running Engineer, then gives it its first prompt again."
-  @callback fresh_start(card()) :: :ok | {:error, term()}
+  @doc "Clears the session of the Card's running Engineer, then gives it `prompt`, its first prompt, again."
+  @callback fresh_start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
   @doc "Tells the Card's running Engineer that CI ended red on `commit`, and keeps its session."
   @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
@@ -42,13 +48,13 @@ defmodule Conductor.Adapters.Engineer do
   @spec running?(card()) :: boolean()
   def running?(card), do: engineer().running?(card)
 
-  @doc "Starts the Engineer of `card` in its clone."
+  @doc "Starts the Engineer of `card` in its clone, with its first prompt."
   @spec start(card()) :: :ok | {:error, term()}
-  def start(card), do: engineer().start(card)
+  def start(card), do: engineer().start(card, first_prompt(card))
 
   @doc "Clears the session of the Engineer of `card`, and gives it its first prompt again."
   @spec fresh_start(card()) :: :ok | {:error, term()}
-  def fresh_start(card), do: engineer().fresh_start(card)
+  def fresh_start(card), do: engineer().fresh_start(card, first_prompt(card))
 
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}
@@ -63,4 +69,9 @@ defmodule Conductor.Adapters.Engineer do
   def engineers, do: engineer().engineers()
 
   defp engineer, do: Application.fetch_env!(:conductor, :engineer)
+
+  defp first_prompt(card) do
+    [_repo, number] = String.split(card, "#", parts: 2)
+    Prompts.fill("engineer/first", card: card, number: number)
+  end
 end

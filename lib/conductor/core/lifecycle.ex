@@ -33,9 +33,11 @@ defmodule Conductor.Core.Lifecycle do
   For each CheckStep it walks, it reuses the result in `saved` while the fingerprint of the Facts the CheckStep reads
   stays the same, and runs the CheckStep again when it changes (conductor#71). The results it gives hold `saved` with
   the result of each CheckStep it walked, so they hold at most one result for each CheckStep.
+
+  No fingerprint names the Card since conductor#103, so the walk does not read `card`; the callers name it still.
   """
   @spec walk(String.t(), facts(), results()) :: {result(), results()}
-  def walk(card, facts, saved) do
+  def walk(_card, facts, saved) do
     Enum.reduce_while(@transitions, {%{stage: :done, fix: nil, fingerprint: nil}, saved}, fn
       transition, {done, results} ->
         case first_fail(transition.check_steps(), facts, results) do
@@ -48,7 +50,7 @@ defmodule Conductor.Core.Lifecycle do
             stop = %{
               stage: transition.from(),
               fix: fix,
-              fingerprint: fingerprint(fix, card, facts, fingerprint)
+              fingerprint: fingerprint(fix, facts, fingerprint)
             }
 
             {:halt, {stop, results}}
@@ -76,14 +78,14 @@ defmodule Conductor.Core.Lifecycle do
     end)
   end
 
-  # StartEngineer starts the Engineer once for each Card, so its fingerprint is the Card's name. TellEngineer tells the
-  # Engineer once for each red commit, so its fingerprint is the newest commit, which TellEngineer names (conductor#66).
-  # ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts that its CheckStep reads.
-  defp fingerprint(nil, _card, _facts, _fingerprint), do: nil
-  defp fingerprint(:start_engineer, card, _facts, _fingerprint), do: "#{card}:start_engineer"
+  # TellEngineer tells the Engineer once for each red commit, so its fingerprint is the newest commit, which
+  # TellEngineer names (conductor#66). ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts
+  # that its CheckStep reads. No CheckStep starts the Engineer: the CommandPicker starts it from the Stage
+  # (conductor#103).
+  defp fingerprint(nil, _facts, _fingerprint), do: nil
 
-  defp fingerprint(:tell_engineer, _card, facts, _fingerprint),
+  defp fingerprint(:tell_engineer, facts, _fingerprint),
     do: get_in(facts, [:pull_request, Access.key(:head)])
 
-  defp fingerprint(_fix, _card, _facts, fingerprint), do: fingerprint
+  defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
 end

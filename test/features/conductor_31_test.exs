@@ -146,7 +146,8 @@ defmodule Conductor.Features.Conductor31Test do
     System.put_env("FAKE_TMUX_LOG", ctx.tmux_log)
     System.put_env("FAKE_TMUX_SESSIONS", ctx.sessions)
 
-    {:ok, %{start: ClaudeCode.start("conductor#31")}}
+    {:ok,
+     %{start: ClaudeCode.start("conductor#31", "You are the Engineer of Card conductor#31.")}}
   end
 
   defthen ~r/^the Engineer's clone is in that folder, with no setting typed in iex\z/, _, %{

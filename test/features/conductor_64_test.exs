@@ -142,7 +142,9 @@ defmodule Conductor.Features.Conductor64Test do
           }
         ]
 
-    {:ok, Map.put(state, :commands, commands)}
+    # Each Event in Build picks the start of the Engineer, with one fingerprint for the Card (conductor#103);
+    # ObanUniqueJob keeps it once, so the list keeps it once too.
+    {:ok, Map.put(state, :commands, Enum.uniq_by(commands, &{&1.command, &1.fingerprint}))}
   end
 
   defwhen ~r/^ObanUniqueJob keeps it as a job and reads the job back\z/, _vars, state do
@@ -189,7 +191,8 @@ defmodule Conductor.Features.Conductor64Test do
      Map.put(
        state,
        :change,
-       {"head: head},\n         true\n       )", "head: head},\n         _merge?\n       )"}
+       {"head: head\n         },\n         true\n       )",
+        "head: head\n         },\n         _merge?\n       )"}
      )}
   end
 

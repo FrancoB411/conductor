@@ -20,6 +20,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @limit 50
 
+  # The target url of a commit status that a Gitea Actions job wrote: `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
+  @actions_run ~r{/actions/runs/\d+/jobs/\d+\z}
+
   @impl true
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
   @spec column(String.t()) :: {:ok, String.t()} | {:error, term()}
@@ -192,7 +195,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   The pull request of the Card: the one whose body's first line is `Closes <repo>#<n>` (or `Closes <org>/<repo>#<n>`),
-  open first, then merged, with the combined CI result of its newest commit. nil when the Card has none.
+  open first, then merged, with the CI result of its newest commit. nil when the Card has none.
+
+  The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103). A status that a person or a
+  script wrote, such as the `hold` of the old harness, does not change it.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -204,9 +210,43 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          {:ok, status} <-
            get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []) do
       {:ok,
-       %{number: pull["number"], head: sha, ci: status["state"], merged: pull["merged"] == true}}
+       %{
+         number: pull["number"],
+         head: sha,
+         ci: ci(status["statuses"] || []),
+         merged: pull["merged"] == true
+       }}
     end
   end
+
+  # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `failure` when one of them
+  # failed or gave an error (each reader of the result treats the two alike), `success` when each one passed, and
+  # `pending` for any other mix. Gitea counts a `skipped` or a `warning` job as passed, so they count as passed here
+  # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
+  # "" and does not count.
+  defp ci(statuses),
+    do:
+      for(
+        %{"status" => state, "target_url" => url} <- statuses,
+        is_binary(url) and url =~ @actions_run,
+        do: state
+      )
+      |> combined()
+
+  defp combined([]), do: nil
+
+  defp combined(states) do
+    cond do
+      Enum.any?(states, &red?/1) -> "failure"
+      Enum.all?(states, &passed?/1) -> "success"
+      true -> "pending"
+    end
+  end
+
+  # Each check of `in` is its own function: two of them in one `cond` give code that the `cover` of the tests cannot
+  # compile again.
+  defp red?(state), do: state in ~w(error failure)
+  defp passed?(state), do: state in ~w(success skipped warning)
 
   @impl true
   @doc """
