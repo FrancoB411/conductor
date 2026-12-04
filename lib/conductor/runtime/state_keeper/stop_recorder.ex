@@ -91,8 +91,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   # The time since each Card in Review has its pull request green: kept from the last Clock Fact, else now.
-  # shortcut: the time lives in memory, so a restart ends an open merge-not-run Stop by card-changed and starts its Time
-  # budget again; dendral/conductor#94 reads the time that CI went green from the pull request's Fact.
+  # shortcut: [sc-7918e822] the time lives in memory, so a restart ends an open merge-not-run Stop by card-changed and
+  # starts its Time budget again; the upgrade path is conductor#94
   defp green_since(cards, green, now) do
     for {card,
          %{facts: %{pull_request: %{ci: "success", merged: false}}, walk: %{stage: :review}}} <-

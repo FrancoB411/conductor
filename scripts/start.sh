@@ -55,7 +55,7 @@ git -C "$run" clean --quiet -fd
 export CONDUCTOR_COPY=blue
 export DATABASE_PATH=${DATABASE_PATH:-$home/conductor.db}
 
-# shortcut: PATH fallback with no Nix, removed when every machine that runs Conductor has Nix for every user.
+# shortcut: [sc-035fb29a] PATH fallback with no Nix; the upgrade path is conductor#115
 if command -v nix > /dev/null; then
   dev=(nix --extra-experimental-features 'nix-command flakes' develop "$run" --command)
   if ! "${dev[@]}" true; then

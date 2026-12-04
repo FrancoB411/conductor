@@ -80,6 +80,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Every shortcut tag of the tracked files has an sc- id and an upgrade Card (conductor#119; validation-and-review.md,
+      # section 6). It runs on every PR, text only too, since a doc holds tags: plain elixir, no deps, no network.
+      - name: Shortcut format check
+        run: scripts/check-shortcut-tags.sh
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
       - name: Code changed?
         id: changes

@@ -330,7 +330,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
-  # shortcut: reads every page until a match, the Poller card may cache the project and its columns
+  # shortcut: [sc-47607d98] reads every page until a match, on each read; the upgrade path is conductor#123
   defp find(path, params, match?, page \\ 1) do
     size = page_size()
 

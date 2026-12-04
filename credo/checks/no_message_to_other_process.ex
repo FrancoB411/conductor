@@ -6,7 +6,7 @@ defmodule Conductor.Check.NoMessageToOtherProcess do
   A module reaches another module through that module's public function. The issue names the module, the call and its
   line.
 
-  shortcut: only self() and __MODULE__ pass, a named-process allowlist when a Card needs one
+  shortcut: [sc-ad43119d] only self() and __MODULE__ pass; the upgrade path is conductor#124
   """
 
   use Credo.Check,

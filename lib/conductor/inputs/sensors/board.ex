@@ -39,9 +39,9 @@ defmodule Conductor.Inputs.Sensors.Board do
     Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
   end
 
-  # shortcut: the Board Sensor reads the whole Board on each run of the Poller for a Card that the Owner took off
-  # the Board while it was in Build or Review, since that Card keeps its last column; the upgrade sends a `Column` Fact
-  # of no column, so `StateKeeper.cards_in/1` no longer names the Card.
+  # shortcut: [sc-303f6b27] the Board Sensor reads the whole Board on each run of the Poller for a Card that the Owner
+  # took off the Board while it was in Build or Review, since that Card keeps its last column; the upgrade path is a
+  # `Column` Fact of no column, so `StateKeeper.cards_in/1` no longer names the Card, conductor#123
   defp read_left(card) do
     case read(card) do
       :ok -> :ok

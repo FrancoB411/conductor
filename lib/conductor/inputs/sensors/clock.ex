@@ -6,9 +6,9 @@ defmodule Conductor.Inputs.Sensors.Clock do
   StateKeeper as a `Clock` Fact, to the second (conductor#53).
   """
 
-  # shortcut: the API reads the Clock when a request needs the time, such as a grant's time limit (conductor#72);
-  # upgrade: the API reads the time of the last `Clock` Fact from the StateKeeper
-  # (guides/architecture/loop-and-state.md).
+  # shortcut: [sc-d15cb6e9] the API reads the Clock when a request needs the time, such as a grant's time limit
+  # (ADR 0034); the upgrade path is the API reads the time of the last `Clock` Fact from the StateKeeper
+  # (guides/architecture/loop-and-state.md), conductor#126
 
   alias Conductor.Core.Facts.Clock
   alias Conductor.Runtime.StateKeeper
