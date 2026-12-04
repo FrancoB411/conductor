@@ -39,8 +39,9 @@ if gitea_webhook_secret = System.get_env("GITEA_WEBHOOK_SECRET") do
 end
 
 # The start command (mix conductor.start, lib/conductor/start.ex) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
-# the folder of config/config.exs stays.
-if engineer_folder = System.get_env("ENGINEER_FOLDER") do
+# the folder of config/config.exs stays. The tests keep the folders of config/test.exs, whatever the shell sets: a
+# local `mix test` in an Engineer's session must not write into the token folder of the running Conductor (conductor#118).
+if (engineer_folder = System.get_env("ENGINEER_FOLDER")) && config_env() != :test do
   config :conductor, Conductor.Adapters.Engineer.ClaudeCode, folder: engineer_folder
   config :conductor, Conductor.Tokens, folder: Path.join(engineer_folder, ".tokens")
 end
