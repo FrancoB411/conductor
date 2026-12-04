@@ -129,6 +129,43 @@ defmodule Conductor.Core.ApprovalTest do
     end
   end
 
+  describe "the locked files of each repo (conductor#99)" do
+    # config/test.exs gives the repo `own-list` its own list, `X.md`, and the repo `b` no list.
+    # The Card's text names `PHOENIX.md`.
+    defp comment_of(card, files) do
+      moved =
+        Facts.put(%{column: "Build", pull_request: %{@pull_request | card: card}}, %{
+          @card
+          | card: card
+        })
+
+      changed = Facts.put(moved, %{@pull_request | card: card, files: files})
+      {walk, _results} = Lifecycle.walk(card, changed, %{})
+      Enum.flat_map(Events.of_update(card, moved, changed, walk, walk), &CommandPicker.report/1)
+    end
+
+    test "Scenario: A repo with its own list" do
+      assert [%{command: :report_change, card: "own-list#1", text: text}] =
+               comment_of("own-list#1", ["X.md"])
+
+      # The Card names `PHOENIX.md`, which is not `X.md`.
+      assert text =~ "changes the locked file `X.md`, which the Card did not name at the move"
+
+      # The repo's own list replaces the app template's list.
+      assert comment_of("own-list#1", ["AGENTS.md"]) == []
+    end
+
+    test "Scenario: A repo with no list uses the app template's list" do
+      assert [%{command: :report_change, card: "b#1", text: text}] =
+               comment_of("b#1", ["AGENTS.md"])
+
+      assert text =~
+               "changes the locked file `AGENTS.md`, which the Card did not name at the move"
+
+      assert comment_of("b#1", ["X.md"]) == []
+    end
+  end
+
   describe "the comment of a change (unit)" do
     test "a change gives one InputChanged Event once, and its Command writes one comment" do
       saved = moved()

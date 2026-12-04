@@ -2,7 +2,7 @@ defmodule Conductor.Core.Approval do
   @moduledoc """
   The Owner's approval of a Card (guides/architecture/card-lifecycle.md, "The Owner's two approvals"; conductor#84).
   The Owner's move into Build approves the Card as it stands: its Story, its `Irreversible` label or the lack of it,
-  and the locked files that its text names. For a reversible Card, the move also approves the merge. The Owner merges
+  and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The Owner merges
   an Irreversible Card.
 
   `approve/1` records the approved inputs: a copy of the Card's `:card` Fact as its `:approved` Fact, the first time
@@ -28,10 +28,12 @@ defmodule Conductor.Core.Approval do
   # `Irreversible`, and the org has `irreversible`, which every repo can use.
   @irreversible "irreversible"
 
-  # The files that an Engineer changes only with the Owner's approval: the copies that every app holds from the app
-  # template (AGENTS.md, engineering-guidelines.md).
-  # shortcut: one list for every repo of the Board, a list for each repo in config when a Card needs one (conductor#99)
-  @locked_files ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]
+  # The files that an Engineer changes only with the Owner's approval, for each repo of the Board (conductor#99): the
+  # repo's own list in config, or the app template's list for a repo with none. Config gives them at compile time, so
+  # changes/1 stays a pure function.
+  @config Application.compile_env!(:conductor, __MODULE__)
+  @locked_files Keyword.fetch!(@config, :locked_files)
+  @app_template_files Keyword.fetch!(@config, :app_template_files)
 
   # The end of each comment: the Card goes on, and the Owner can stop it.
   @goes_on "The Card goes on. The Owner stops the Card with a move back to Draft."
@@ -55,7 +57,8 @@ defmodule Conductor.Core.Approval do
 
   @doc """
   The changes of the Card's approved inputs since the Owner's move into Build, each once: its Story, its label, and
-  each locked file that its pull request changes and that the Card's text did not name at the move. [] before the move.
+  each locked file of the Card's repo that its pull request changes and that the Card's text did not name at the move.
+  [] before the move.
   """
   @spec changes(map()) :: [change()]
   def changes(%{approved: %Card{} = approved, card: %Card{} = card} = facts),
@@ -106,12 +109,12 @@ defmodule Conductor.Core.Approval do
 
   defp locked_file_changes(_approved, nil), do: []
 
-  # Erlang's cover cannot instrument `file in @locked_files` outside a guard: the expansion of `in` on a literal list
-  # gives "variable unsafe in case", and the CI coverage step fails. Enum.member?/2 gives the same answer.
   defp locked_file_changes(approved, pull_request) do
+    locked = locked_files(approved.card)
+
     pull_request.files
-    |> Enum.filter(&Enum.member?(@locked_files, &1))
-    |> Enum.reject(&String.contains?(approved.body, &1))
+    |> Enum.filter(&Enum.member?(locked, &1))
+    |> Enum.reject(&names?(approved.body, &1))
     |> Enum.map(
       &change(
         :locked_file,
@@ -120,6 +123,24 @@ defmodule Conductor.Core.Approval do
       )
     )
   end
+
+  # True when `body` names `file` as a whole name: `PHOENIX.md` does not name `X.md`, and `guides/AGENTS.md` does not
+  # name `AGENTS.md`.
+  defp names?(body, file),
+    do: Regex.match?(~r/(?<![\w.\/-])#{Regex.escape(file)}(?![\w-])/, body)
+
+  # The locked files of the repo of `card`, which Conductor names `<repo>#<number>`.
+  defp locked_files(card) do
+    [repo | _number] = String.split(card, "#", parts: 2)
+    repo_files(repo)
+  end
+
+  # One clause for each repo with its own list, and the app template's list for every other repo.
+  for {repo, files} <- @locked_files do
+    defp repo_files(unquote(repo)), do: unquote(files)
+  end
+
+  defp repo_files(_repo), do: @app_template_files
 
   defp change(input, key, what),
     do: %{

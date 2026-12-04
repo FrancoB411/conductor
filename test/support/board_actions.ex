@@ -18,7 +18,7 @@ defmodule Conductor.BoardActions do
     ],
     exports: []
 
-  import ExUnit.Callbacks, only: [start_supervised!: 1]
+  import ExUnit.Callbacks, only: [on_exit: 1, start_supervised!: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
@@ -51,6 +51,16 @@ defmodule Conductor.BoardActions do
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
     Oban.drain_queue(queue: :default)
     :ok
+  end
+
+  @doc """
+  Names `host` as the GitHost Adapter in the app's config until the test ends, such as the Gitea module that talks to
+  the Gitea twin. A test that calls it is not async.
+  """
+  def use_git_host(host) do
+    saved = Application.fetch_env!(:conductor, :git_host)
+    Application.put_env(:conductor, :git_host, host)
+    on_exit(fn -> Application.put_env(:conductor, :git_host, saved) end)
   end
 
   @doc """
