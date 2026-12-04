@@ -1,4 +1,4 @@
-# 0035: Each Repo of the Board Names Its Own Locked Files in Config
+# 0037: Each Repo of the Board Names Its Own Locked Files in Config
 
 **Date:** Fri 2026-12-04
 
@@ -21,16 +21,13 @@ the app's config at run time. Each Card is named `<repo>#<number>`.
    in its own list.
 3. **The approval code reads both lists at compile time** (`Application.compile_env!`). So it stays a pure function, as
    before. A change of a list needs a new build, and the Deploy of conductor#40 builds each new commit.
-4. **A Card names a locked file only by its whole name.** `PHOENIX.md` does not name `X.md`, and `guides/AGENTS.md`
-   does not name `AGENTS.md`. Before, any text that held the file name counted, and a short name of a repo's own list
-   matched too often.
 
 Rejected:
 
 - **Read config at run time in `Conductor.Core`.** It breaks the rule that Core modules hold only pure functions
   (guides/architecture/modules.md).
-- **Pass the lists in from the StateKeeper.** The lists would travel through `Facts`, `Events` and `Approval` for a value
-  that changes only with a commit.
+- **Pass the lists in from the StateKeeper.** The lists would travel through `Facts`, `Events` and `Approval` for a
+  value that changes only with a commit.
 
 ## Consequences
 

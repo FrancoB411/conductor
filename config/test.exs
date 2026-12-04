@@ -87,6 +87,6 @@ config :conductor, Conductor.Runtime.Deploy,
 # The tests hand the Command write_settings themselves: no start hands it outside the sandbox (conductor#72).
 config :conductor, Conductor.Inputs.API.SettingsJob, at_start: false
 
-# The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and every other
-# repo uses the app template's list (config/config.exs).
+# The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and
+# every other repo uses the app template's list (config/config.exs).
 config :conductor, Conductor.Core.Approval, locked_files: %{"own-list" => ["X.md"]}

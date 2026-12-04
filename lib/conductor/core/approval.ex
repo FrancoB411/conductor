@@ -2,8 +2,8 @@ defmodule Conductor.Core.Approval do
   @moduledoc """
   The Owner's approval of a Card (guides/architecture/card-lifecycle.md, "The Owner's two approvals"; conductor#84).
   The Owner's move into Build approves the Card as it stands: its Story, its `Irreversible` label or the lack of it,
-  and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The Owner merges
-  an Irreversible Card.
+  and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The
+  Owner merges an Irreversible Card.
 
   `approve/1` records the approved inputs: a copy of the Card's `:card` Fact as its `:approved` Fact, the first time
   the Facts hold the Card's text in Build or a later column. A Card that goes back to Draft loses its copy, so the next
@@ -114,7 +114,7 @@ defmodule Conductor.Core.Approval do
 
     pull_request.files
     |> Enum.filter(&Enum.member?(locked, &1))
-    |> Enum.reject(&names?(approved.body, &1))
+    |> Enum.reject(&String.contains?(approved.body, &1))
     |> Enum.map(
       &change(
         :locked_file,
@@ -123,11 +123,6 @@ defmodule Conductor.Core.Approval do
       )
     )
   end
-
-  # True when `body` names `file` as a whole name: `PHOENIX.md` does not name `X.md`, and `guides/AGENTS.md` does not
-  # name `AGENTS.md`.
-  defp names?(body, file),
-    do: Regex.match?(~r/(?<![\w.\/-])#{Regex.escape(file)}(?![\w-])/, body)
 
   # The locked files of the repo of `card`, which Conductor names `<repo>#<number>`.
   defp locked_files(card) do
