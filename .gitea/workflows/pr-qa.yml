@@ -56,6 +56,10 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: Start command check script
         run: scripts/test-start.sh
+      # conductor#106: the check of the workflow decision-numbers.yml.
+      - if: steps.changes.outputs.code == 'true'
+        name: Decision numbers check script
+        run: scripts/test-check-decision-numbers.sh
 
   test:
     runs-on: ubuntu-latest

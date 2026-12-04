@@ -1,0 +1,42 @@
+name: Decision numbers
+
+# Fails a pull request that adds a decision record with a number that master or an older open pull request holds
+# already, and names that record (conductor#106, ADR 0034). It runs on every pull request, also a docs-only one:
+# a decision record is a docs file.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  decision-numbers:
+    runs-on: ubuntu-latest
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git curl jq ca-certificates nodejs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      # The open pull requests come from the Gitea API; the check reads each one with git.
+      - name: Each decision number is unique
+        env:
+          TOKEN: ${{ gitea.token }}
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+        run: |
+          open=""
+          page=1
+          while :; do
+            numbers=$(curl -fsS -H "Authorization: token $TOKEN" "$API/pulls?state=open&limit=50&page=$page" | jq -r '.[].number')
+            [ -n "$numbers" ] || break
+            open="$open $numbers"
+            page=$((page + 1))
+          done
+          scripts/check-decision-numbers.sh "${{ github.event.pull_request.base.ref }}" "${{ github.event.pull_request.number }}" $open
