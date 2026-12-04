@@ -8,6 +8,7 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
   import Plug.Conn
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Inputs.API.HookRoute
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.GrantUse
@@ -82,18 +83,25 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
            }
   end
 
-  test "the use of a grant on a file tool records the tool and the file", %{
+  test "the use of a grant on a Gitea tool records the tool and its input", %{
     owner: owner,
     tech_lead: tech_lead
   } do
-    assert %{"granted" => %{"id" => id}} =
-             json_response(grant(owner, "the tech lead may edit AGENTS.md once"), 201)
+    card = card_in("Build")
+    :ok = StateKeeper.update(%Card{card: card, labels: ["Irreversible"]})
+    [repo, number] = String.split(card, "#")
 
-    call = %{"tool_name" => "Edit", "tool_input" => %{"file_path" => "/work/AGENTS.md"}}
+    assert %{"granted" => %{"id" => id}} =
+             json_response(grant(owner, "remove Irreversible from #{card}"), 201)
+
+    input = %{"method" => "remove_label", "repo" => repo, "issue_number" => number}
+    call = %{"tool_name" => "mcp__gitea__issue_write", "tool_input" => input}
     reply = post_json(tech_lead, "/api/hooks/pre_tool_use", call)
     assert json_response(reply, 200)["decision"] == "allow"
 
-    assert [%{tool: "Edit", command: "Edit /work/AGENTS.md"}] =
+    command = "mcp__gitea__issue_write #{Jason.encode!(input)}"
+
+    assert [%{tool: "mcp__gitea__issue_write", command: ^command}] =
              Repo.all(from(use in GrantUse, where: use.grant_id == ^id))
   end
 

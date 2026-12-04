@@ -20,8 +20,6 @@ defmodule Conductor.Inputs.API.HookRoute do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.StateKeeper
 
-  @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
-
   @doc false
   @spec init(term()) :: term()
   def init(opts), do: opts
@@ -135,9 +133,6 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   # The command of a call, as the use of a grant records it.
   defp command(%{tool: "Bash", input: %{"command" => command}}), do: command
-
-  defp command(%{tool: tool, input: input}) when tool in @file_tools,
-    do: "#{tool} #{input["file_path"] || input["notebook_path"]}"
 
   defp command(%{tool: tool, input: input}), do: "#{tool} #{Jason.encode!(input)}"
 end

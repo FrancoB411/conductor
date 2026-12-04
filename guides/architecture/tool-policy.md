@@ -28,10 +28,9 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
   list exists: no shell list in the harness, and no list in a skill.
 - **The policy still denies by default.** The Authorizer refuses the command action for every other Role and for a
   session that it cannot prove. A Command or a Query that the policy does not name stays refused, as before.
-- **The deny rules today.** The TechLead and each Engineer may not do these six things:
+- **The deny rules today.** The TechLead and each Engineer may not do these five things:
   - push to master (`use`: `~/projects/dendral-platform/scripts/push-note.sh` for a note, the Card's pull request for
     code). The rule reads the arguments of the `git push` command only, so a pull request whose base is master passes;
-  - edit `AGENTS.md` (`use`: a guide, a module's docs or the decision log, because `AGENTS.md` holds links only);
   - remove the label Irreversible (`use`: ask the Owner);
   - send a request to `/api/hooks/` or to the `grant` Command, run the hook script, or read a token file;
   - type into the TechLead's pane;
