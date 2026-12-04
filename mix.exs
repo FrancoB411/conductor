@@ -172,7 +172,7 @@ defmodule Conductor.MixProject do
       {:bandit, "~> 1.14"},
       {:jason, "~> 1.4"},
       {:req, "~> 0.5"},
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       {:let_me, "~> 3.0"},
       # Keeps background work as jobs in the app's SQLite database (config/runtime.exs, the oban_jobs migration).
       {:oban, "~> 2.24"},
