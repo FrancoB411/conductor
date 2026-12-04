@@ -62,6 +62,13 @@ config :conductor, Conductor.Runtime.Deploy,
   ],
   server: ~w(mix phx.server)
 
+# The locked files (conductor#84, conductor#99): an Engineer changes one only when the Card names it at the Owner's move
+# into Build. `locked_files` gives a repo of the Board its own list; a repo with no list uses `app_template_files`, the
+# copies that every app holds from the app template. Conductor reads each list at compile time.
+config :conductor, Conductor.Core.Approval,
+  app_template_files: ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"],
+  locked_files: %{}
+
 # The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
