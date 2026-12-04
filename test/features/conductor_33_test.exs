@@ -89,7 +89,7 @@ defmodule Conductor.Features.Conductor33Test do
           %{card: card, prompt: prompt} do
     [_repo, number] = String.split(card, "#")
     assert prompt =~ "branch */#{number}-*"
-    assert prompt =~ "pull request that closes #{card}"
+    assert prompt =~ "pull request whose body says `Closes ##{number}`"
     assert prompt =~ "First read AGENTS.md, then the Card in full"
     assert prompt =~ "Only then look at the code."
     assert prompt =~ "Judge that work against the Card"

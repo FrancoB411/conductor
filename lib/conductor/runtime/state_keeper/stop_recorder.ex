@@ -149,11 +149,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       stage: get_in(known.cards, [card, :walk, :stage]),
       closed?: get_in(known.cards, [card, :facts, :card, Access.key(:state)]) == "closed",
       ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
+      unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
       conductor_error?: card in known.errors
     }
   end
+
+  # The open pull request on the Card's branch that the Git host does not link to the Card, or nil (conductor#160).
+  defp unlinked(card, %{unlinked: pull}) when is_integer(pull), do: %{card: card, pull: pull}
+  defp unlinked(_card, _pull_request), do: nil
 
   # Deletes the Stops that ended more than 56 days before `now`, once a day: it returns the day of the last delete that
   # worked, so a failed delete runs again at the next Clock Fact.

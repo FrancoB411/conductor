@@ -65,7 +65,9 @@ defmodule Conductor.Runtime.Storage.CardState do
        ci: saved["ci"],
        merged: saved["merged"],
        # A row saved before conductor#84 holds no files.
-       files: saved["files"] || []
+       files: saved["files"] || [],
+       # A row saved before conductor#160 holds no `unlinked`.
+       unlinked: saved["unlinked"]
      }}
   end
 

@@ -127,6 +127,30 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, ci: "error"), @now) == {"ci-failed", @before}
     end
 
+    # conductor#160: the Card's branch has an open pull request that Gitea does not link to the Card.
+    test "An idle Engineer of a Card in Build with an unlinked pull request is pull-request-unlinked" do
+      unlinked = %{card: "conductor#160", pull: 182}
+      idle = engineer("Stop", text: "PR open.")
+
+      assert [{:start, %{cause: "pull-request-unlinked", began_at: @before, text: text}}] =
+               Stops.changes(nil, view(engineer: idle, unlinked: unlinked), @now)
+
+      assert text =~ "pull request #182"
+      assert text =~ "`Closes #160`"
+    end
+
+    test "An unlinked pull request is no Stop while the Engineer works or asks, or outside Build" do
+      unlinked = %{card: "conductor#160", pull: 182}
+
+      assert cause(view(engineer: engineer("PostToolUse"), unlinked: unlinked), @now) == nil
+
+      assert cause(view(engineer: engineer("Stop", text: "Shall I?"), unlinked: unlinked), @now) ==
+               {"owner-decision", @before}
+
+      assert cause(view(stage: :review, engineer: engineer("Stop"), unlinked: unlinked), @now) ==
+               {"no-reason", @before}
+    end
+
     test "Simple: an idle Engineer that no Rule matches is no-reason" do
       assert cause(view(engineer: engineer("Stop", text: "Done.")), @now) ==
                {"no-reason", @before}

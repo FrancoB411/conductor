@@ -23,9 +23,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
   test "a failure on demand answers its status once, and the Gitea Adapter's error names it", %{
     card: card
   } do
-    Twin.fail(card, :pulls, 500)
+    Twin.fail(card, :timeline, 500)
     assert {:error, "Gitea answered 500: " <> message} = Gitea.pull_request(card)
-    assert message =~ "failed on demand: GET /api/v1/repos/dendral/conductor/pulls"
+
+    assert message =~
+             ~r{failed on demand: GET /api/v1/repos/dendral/conductor/issues/\d+/timeline}
 
     assert {:ok, %{head: "c0ffee1"}} = Gitea.pull_request(card)
   end
