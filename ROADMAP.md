@@ -12,8 +12,7 @@ When a decision changes a step or adds one, update this file in the same pull re
 
 ## The order rule
 
-Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branch/master/goals.md), speed first.
-One Card in four always serves one of the other three goals.
+Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branch/master/goals.md)
 
 ## The path
 
