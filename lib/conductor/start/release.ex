@@ -24,9 +24,7 @@ defmodule Conductor.Start.Release do
   @spec migrate(Path.t(), [{String.t(), String.t()}]) :: :ok | {:error, String.t()}
   def migrate(run, env), do: steps([deploy(:migrate)], run, env)
 
-  # The tests of the start replace build/2 and migrate/2; the real start on the workstation is their smoke test. The
-  # programs come from the app's config, never from a Card or a user.
-  # coveralls-ignore-start
+  # The programs come from the app's config, never from a Card or a user.
   # sobelow_skip ["CI.System"]
   defp steps(steps, run, env) do
     Enum.reduce_while(steps, :ok, fn [program | args] = step, :ok ->
@@ -42,8 +40,6 @@ defmodule Conductor.Start.Release do
       end
     end)
   end
-
-  # coveralls-ignore-stop
 
   defp deploy(key), do: Application.fetch_env!(:conductor, Conductor.Runtime.Deploy)[key]
 
