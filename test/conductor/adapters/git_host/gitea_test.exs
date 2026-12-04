@@ -191,8 +191,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # dendral/conductor#84: recorded with a read-only call on conductor#84 itself.
   test "reads the text of a Card and the names of its labels" do
     with_gitea_stub("gitea_card", fn ->
-      assert {:ok, %{body: body, labels: labels}} = Gitea.card("conductor#84")
+      assert {:ok, %{body: body, labels: labels, state: state}} = Gitea.card("conductor#84")
       assert body =~ "### Story"
+      # conductor#171: the state of the issue, which Stop Rule 1 reads.
+      assert state == "open"
       assert "Building" in labels
     end)
   end

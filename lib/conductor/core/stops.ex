@@ -7,7 +7,9 @@ defmodule Conductor.Core.Stops do
   A Stop is one span of time in which a Card does not move, with one Cause. The Cause is one of a fixed list (`@causes`):
   a Stop with any other Cause cannot start. The first Rule that matches gives it:
 
-  1. The Card is closed (Done, or not open in the StateKeeper), and its session runs: `session-not-ended`.
+  1. The Card is closed (Done, not open in the StateKeeper, or its issue closed in any column), and its session runs:
+     `session-not-ended`. The Rule comes before the check of the hooks, so an Engineer with no hooks gets it too
+     (conductor#171).
   2. A Card in Draft is not stopped: it waits for the Owner's move into Build.
   3. A Command of the Card failed, and Oban runs it again: `conductor-error`.
   4. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
@@ -34,11 +36,12 @@ defmodule Conductor.Core.Stops do
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), its CI result, the Engineer of its running session (nil for none), the time since its pull request is green in
+  of), whether its issue is closed, its CI result, the Engineer of its running session (nil for none), the time since its pull request is green in
   Review, and whether Oban runs a failed Command of the Card again.
   """
   @type view :: %{
           stage: atom() | nil,
+          closed?: boolean(),
           ci: String.t() | nil,
           engineer: Engineer.t() | nil,
           green_since: DateTime.t() | nil,
@@ -83,8 +86,9 @@ defmodule Conductor.Core.Stops do
 
   # The Cause of the Card of `view` at `now`, or nil when the Card moves, with the time that the state began when the
   # Card knows it, or nil.
-  defp cause(%{stage: stage, engineer: %Engineer{}}, _now) when stage in [nil, :done],
-    do: {"session-not-ended", nil}
+  defp cause(%{stage: stage, closed?: closed?, engineer: %Engineer{}}, _now)
+       when stage in [nil, :done] or closed?,
+       do: {"session-not-ended", nil}
 
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
   defp cause(%{conductor_error?: true}, _now), do: {"conductor-error", nil}
@@ -153,10 +157,10 @@ defmodule Conductor.Core.Stops do
 
   defp ended_by(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
 
-  defp ended_by(open, cause, %{stage: stage, engineer: engineer}) do
+  defp ended_by(open, cause, %{stage: stage, closed?: closed?, engineer: engineer}) do
     cond do
       cause != nil and after?(time(engineer), open.began_at) -> "engineer"
-      stage in [nil, :done] -> closed_by(open)
+      stage in [nil, :done] or closed? -> closed_by(open)
       true -> "card-changed"
     end
   end
