@@ -5,6 +5,10 @@ defmodule Conductor.Runtime.EventBus do
   `InputChanged` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
+  A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it (conductor#58). For a Card
+  that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
+  Command runs for a Card that the Owner removed.
+
   The CommandPicker may pick the merge. The CheckStep `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -13,13 +17,15 @@ defmodule Conductor.Runtime.EventBus do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Runtime.ObanUniqueJob
 
   # The tests subscribe to it too (test/support/state_keeper_reads.ex).
   @topic "events"
 
   @doc "Delivers `event` to the subscribers, and hands the Commands the CommandPicker picks from it to ObanUniqueJob."
-  @spec publish(CardChanged.t() | InputChanged.t() | DependenciesChanged.t()) :: :ok
+  @spec publish(CardChanged.t() | InputChanged.t() | DependenciesChanged.t() | WorkEnded.t()) ::
+          :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
@@ -30,6 +36,13 @@ defmodule Conductor.Runtime.EventBus do
 
   def publish(%DependenciesChanged{} = event),
     do: Enum.each(CommandPicker.redraw(event), &ObanUniqueJob.enqueue/1)
+
+  # The cancel comes before the Stop Command, and spares it.
+  def publish(%WorkEnded{card: card, why: why} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
+    Enum.each(CommandPicker.stop(event), &ObanUniqueJob.enqueue/1)
+  end
 
   @doc """
   Hands one Command of the API to ObanUniqueJob: `:ok` when ObanUniqueJob keeps it, `:dropped` when a job of the same

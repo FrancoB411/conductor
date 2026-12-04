@@ -212,7 +212,8 @@ defmodule Conductor.Features.Conductor53Test do
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
     assert causes(card33) == [{"no-reason", nil}]
     assert [%Stop{text: ^waits}] = stops(card33)
-    assert causes(card42) == [{"session-not-ended", nil}]
+    # Since conductor#58 Conductor ends the session of a Card in Done, and that ends its Stop.
+    assert causes(card42) == [{"session-not-ended", "session-ended"}]
   end
 
   # The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code.
