@@ -177,18 +177,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def owner_merges(card), do: update(&{:ok, Answers.merge_newest(&1, card)})
 
   @doc """
-  The next call of `route` about the Card fails, once: `500` or `404` answers that status, and `:timeout` answers
-  only after the Gitea Adapter stopped waiting (`receive_timeout` in config/test.exs). `route` is one of the routes
-  of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status` or `:merge`.
+  The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
+  of the routes of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status` or `:merge`.
   """
-  @spec fail(String.t(), atom(), 500 | 404 | :timeout) :: :ok
+  @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
 
   @doc """
   The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
   `:column_issues`.
   """
-  @spec fail_board(atom(), 500 | 404 | :timeout) :: :ok
+  @spec fail_board(atom(), 500 | 404) :: :ok
   def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})
 
   @doc "The Owner or the TechLead makes the Card `card` depend on the Card `blocker`: `card` waits on it."

@@ -49,9 +49,10 @@ config :conductor, roadmap: nil
 # Each request of the Gitea module goes over HTTP to the Gitea twin, which test/test_helper.exs starts and names as the
 # url (test/support/adapters/git_host/gitea/twin.ex). A contract test sends its requests to Req.Test instead, which replays the cassette
 # that the test stubs for its own process (Conductor.Adapters.GitHost.Gitea.Cassette), so the contract tests stay async. A test reaches
-# no real Gitea. The short receive_timeout lets a test of a failure on demand see a timeout in about a second.
+# no real Gitea. No test config sets a receive_timeout for all Gitea calls: a short one made each test depend on the
+# speed of the machine (conductor#140).
 config :conductor, Conductor.Adapters.GitHost.Gitea,
-  req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route, receive_timeout: 1_000]
+  req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
 # The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
 config :conductor, :engineer, Conductor.FakeEngineer
