@@ -86,6 +86,12 @@ defmodule Conductor.Features.Conductor109Test do
     assert versions(db) == []
     refute "b_items" in tables(db)
 
+    # The build of the Deploy migrates nothing either. This test runs the stand-in build of config/test.exs, so it
+    # reads the build that a real copy runs, in config/config.exs: no step migrates. Until conductor#109 its last step
+    # was `mix ecto.migrate`, and this assert failed.
+    build = Config.Reader.read!("config/config.exs", env: :dev)[:conductor][Deploy][:build]
+    refute Enum.any?(build, fn step -> Enum.any?(step, &(is_binary(&1) and &1 =~ "migrate")) end)
+
     # Blue keeps the lock at commit A, and reads and writes its table.
     assert DeployWorld.lock_status() == :failed
     assert DeployWorld.held?(world)

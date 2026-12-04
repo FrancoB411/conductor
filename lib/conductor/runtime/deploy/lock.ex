@@ -16,9 +16,10 @@ defmodule Conductor.Runtime.Deploy.Lock do
 
   The copy that takes the lock runs its migrations on the one database of both copies, before it starts its work
   (conductor#109). So a failed build or smoke test leaves the database as the copy that works knows it, and the old
-  copy has stopped its work when the schema changes. The smoke test runs on the schema before the migrations. A copy
-  whose migrations fail lets go of the lock and exits; no copy works then, until the Owner runs `make start`.
-  `Conductor.Runtime.Deploy.Migrations` runs them.
+  copy has stopped its work when the schema changes. The smoke test runs on the schema before the migrations.
+  `Conductor.Runtime.Deploy.Migrations` runs them. A copy whose migrations fail writes the commit and the error to the
+  failed-commit file, lets go of the lock and exits. No copy works then. `make start` checks out master and runs the
+  same migration, so only a fixed commit on master brings Conductor back (ADR 0038, item 4).
 
   The hand-over (`hand_over/0`) stops the work first, so Oban lets its running jobs end in its grace period. Then the
   Lock lets go of the lock file, and the copy exits with the `:stop` function that the app gives (`System.stop/1`). A
@@ -120,7 +121,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
   defp try_take(state), do: state
 
   defp hold(state) do
-    case Migrations.run() do
+    case Migrations.run(state.commit) do
       :ok ->
         work(state)
 

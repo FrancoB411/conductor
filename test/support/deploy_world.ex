@@ -4,8 +4,8 @@ defmodule Conductor.DeployWorld do
   A), the clone `repo`, the worktrees `blue` and `green` at commit A, as the start command makes them, and the one
   database of both copies, `<home>/conductor.db`, which a Repo of its own opens outside the sandbox of the tests. It
   points `config :conductor, Conductor.Runtime.Deploy` at the home, so a copy that takes the lock migrates that
-  database (conductor#109) with the migrations that a test gives, and puts the old config back when the test ends. The stand-ins of config/test.exs build
-  and start a copy (test/fixtures/shell/deploy/).
+  database (conductor#109) with the migrations that a test gives, and puts the old config back when the test ends.
+  The stand-ins of config/test.exs build and start a copy (test/fixtures/shell/deploy/).
   """
 
   # Its own top-level boundary: only the tests of conductor#40 call it.

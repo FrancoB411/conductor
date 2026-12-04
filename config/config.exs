@@ -55,7 +55,7 @@ config :conductor, Conductor.Runtime.Deploy,
     ~w(mix compile)
   ],
   # The copy migrates only after it takes the lock (Conductor.Runtime.Deploy.Lock, conductor#109): options of
-  # Ecto.Migrator.run/4 on top of the copy's own migrations.
+  # Ecto.Migrator.run/4 on top of the migrations in the copy's priv/repo/migrations.
   migrate: [],
   server: ~w(mix phx.server)
 
