@@ -17,7 +17,6 @@ flowchart LR
   conductor_51["conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it"]
   conductor_54["conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor"]
   conductor_57["conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt"]
-  conductor_58["conductor#58: When a Card is done, Conductor ends its Engineer, and the Engineer leaves the Owner's sidebar"]
   conductor_59["conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read"]
   conductor_68["conductor#68: The TechLead session restarts when its context fills, and the restart fires"]
   conductor_70["conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build"]
@@ -43,7 +42,6 @@ flowchart LR
   conductor_137["conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it"]
   conductor_138["conductor#138: The Owner sees where Conductor's code base deviates from its design, with each real break proposed as a card"]
   conductor_139["conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it"]
-  conductor_140["conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine"]
   conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
   conductor_145["conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily"]
   conductor_150["conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds"]
@@ -67,7 +65,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_58,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_140,conductor_141,conductor_145,conductor_150,conductor_160,conductor_161,conductor_165 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_160,conductor_161,conductor_165 ready
 ```
 
 ## Layer 0
@@ -78,7 +76,6 @@ flowchart LR
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
 - conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor
 - conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
-- conductor#58: When a Card is done, Conductor ends its Engineer, and the Engineer leaves the Owner's sidebar
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
@@ -98,7 +95,6 @@ flowchart LR
 - conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
 - conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
 - conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it
-- conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
