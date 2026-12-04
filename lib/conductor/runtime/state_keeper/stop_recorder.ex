@@ -37,7 +37,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
-  request green, the day of the last delete, the ids of the open Stops that showed on their Cards, and the time of the
+  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, and the time of the
   last Clock Fact.
   """
   @type t :: %{
@@ -126,14 +126,20 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defp delay(open, notices, now),
     do: if(:delayed in notices, do: StopTable.delay(open, now), else: :ok)
 
-  # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends.
+  # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends. A Stop is known by its Card and
+  # its id: SQLite can give the id of a deleted row to a new one.
   defp once(events, shown) do
-    events = Enum.reject(events, &(&1.change == :shown and &1.stop in shown))
+    events = Enum.reject(events, &(&1.change == :shown and {&1.card, &1.stop} in shown))
 
     Enum.reduce(events, {events, shown}, fn
-      %{change: :shown, stop: stop}, {events, shown} -> {events, MapSet.put(shown, stop)}
-      %{change: :ended, stop: stop}, {events, shown} -> {events, MapSet.delete(shown, stop)}
-      _event, acc -> acc
+      %{change: :shown} = event, {events, shown} ->
+        {events, MapSet.put(shown, {event.card, event.stop})}
+
+      %{change: :ended} = event, {events, shown} ->
+        {events, MapSet.delete(shown, {event.card, event.stop})}
+
+      _event, acc ->
+        acc
     end)
   end
 

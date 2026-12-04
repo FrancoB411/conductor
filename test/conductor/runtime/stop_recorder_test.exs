@@ -9,7 +9,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   use ExUnit.Case, async: false
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.Test.APIRequests, only: [as: 3]
   import ExUnit.CaptureLog, only: [capture_log: 1]
+  import Phoenix.ConnTest, only: [get: 2, json_response: 2]
 
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
@@ -18,6 +20,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Test.LinuxUserHeader
+
+  @endpoint ConductorWeb.Endpoint
 
   @t0 ~U[2026-12-01 05:13:00Z]
 
@@ -122,6 +127,33 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     log = capture_log(fn -> assert Stops.of_card(card) == {:error, :read_failed} end)
 
     assert log =~ "The StateKeeper could not read the Stops of #{card}"
+    assert Process.whereis(StateKeeper) == keeper
+  end
+
+  # conductor#83: the to-do list reads the time of the last Clock Fact, so before the first one it is empty.
+  test "the to-do list of a StateKeeper that has no Clock Fact yet is empty" do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+
+    assert StateKeeper.to_do(:owner) == {:ok, []}
+    assert StateKeeper.to_do(:tech_lead) == {:ok, []}
+  end
+
+  # conductor#83: a failed read of the open Stops answers 503 to the to-do Query, and names the read.
+  test "a failed read of the to-do list answers 503 and leaves the StateKeeper running" do
+    StopsPass.run(@t0)
+    keeper = Process.whereis(StateKeeper)
+    Repo.query!("ALTER TABLE stops RENAME TO stops_away")
+    owner = as(Phoenix.ConnTest.build_conn(), LinuxUserHeader.owner(), nil)
+
+    log =
+      capture_log(fn ->
+        conn = get(owner, "/api/queries/to_do")
+        assert %{"error" => "unavailable", "reason" => reason} = json_response(conn, 503)
+        assert reason =~ "could not read_to_do"
+      end)
+
+    assert log =~ "The StateKeeper could not read the open Stops"
     assert Process.whereis(StateKeeper) == keeper
   end
 
