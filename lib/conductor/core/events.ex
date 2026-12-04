@@ -7,15 +7,21 @@ defmodule Conductor.Core.Events do
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
     (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
     commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
-    second comment.
+    second comment;
+  - one `WorkEnded` (`of_ending/4`) when the Card's work ends: it got to Done, or the Owner took it off the Board
+    (conductor#58).
 
   `of_dependencies/2` gives the Event of a new `Dependencies` Fact, the dependencies of the open Cards (conductor#73).
+
+  `of_engineer/5` gives the `WorkEnded` Event of a Card whose work ended when a new `Engineers` Fact first names its
+  running Engineer (conductor#58).
   """
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts
 
   @doc """
@@ -29,6 +35,24 @@ defmodule Conductor.Core.Events do
     do: card_changed(card, saved, facts, before, walk) ++ inputs_changed(card, saved, facts)
 
   @doc """
+  The Event of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
+  its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work.
+  """
+  @spec of_ending(String.t(), {Facts.t(), map() | nil}, {Facts.t(), map()}, boolean()) :: [
+          WorkEnded.t()
+        ]
+  def of_ending(card, {saved, before}, {facts, walk}, engineer?),
+    do: of_work(card, {ended(saved, before), engineer?}, {ended(facts, walk), engineer?})
+
+  @doc """
+  The Event of `card`, with `facts` and `walk`, when a new `Engineers` Fact says that its Engineer runs (`now`) where
+  the last said `was` (conductor#58): one `WorkEnded` when the Card's work ended and its Engineer runs where none ran.
+  """
+  @spec of_engineer(String.t(), Facts.t(), map() | nil, boolean(), boolean()) :: [WorkEnded.t()]
+  def of_engineer(card, facts, walk, was, now),
+    do: of_work(card, {ended(facts, walk), was}, {ended(facts, walk), now})
+
+  @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one
   (nil before the first), none when it is the same.
   """
@@ -37,6 +61,29 @@ defmodule Conductor.Core.Events do
         ]
   def of_dependencies(same, same), do: []
   def of_dependencies(_saved, fact), do: [%DependenciesChanged{dependencies: fact}]
+
+  # Why the work of a Card ended, or nil while it goes on; and whether the Card's Engineer runs.
+  @typep work :: {:done | :off_board | nil, boolean()}
+
+  # Why the work of a Card with `facts` and `walk` ended: `:done` when the walk gives Done, `:off_board` when the Board
+  # Sensor read no column for it, and nil while the work goes on.
+  @spec ended(Facts.t(), map() | nil) :: :done | :off_board | nil
+  defp ended(_facts, %{stage: :done}), do: :done
+  defp ended(%{column: nil}, _walk), do: :off_board
+  defp ended(_facts, _walk), do: nil
+
+  # The Event of `card` when its work goes from `before` to `now`: one `WorkEnded` when the work ends, and one when an
+  # Engineer of a Card whose work ended runs where none ran. None while the work goes on, and none with no change.
+  @spec of_work(String.t(), work(), work()) :: [WorkEnded.t()]
+  defp of_work(_card, _before, {nil, _engineer?}), do: []
+
+  defp of_work(card, {nil, _was}, {why, engineer?}),
+    do: [%WorkEnded{card: card, why: why, engineer?: engineer?}]
+
+  defp of_work(card, {_why, false}, {why, true}),
+    do: [%WorkEnded{card: card, why: why, engineer?: true}]
+
+  defp of_work(_card, _before, _now), do: []
 
   defp card_changed(card, saved, facts, before, walk) do
     failed = Facts.failed_commits(facts)

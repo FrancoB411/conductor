@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
@@ -132,6 +133,7 @@ defmodule Conductor.Features.Conductor64Test do
           column: "Build"
         }) ++
         CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"}) ++
+        CommandPicker.stop(%WorkEnded{card: card, why: :done, engineer?: true}) ++
         CommandPicker.report(%InputChanged{
           card: card,
           key: "story:abc",

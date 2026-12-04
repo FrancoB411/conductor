@@ -34,6 +34,12 @@ defmodule Conductor.Runtime.StateKeeper do
   the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
   the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
   Card and publishes no Event, so it starts no Command.
+
+  From each `Engineers` Fact it also marks, for each Card it keeps, whether the Card's Engineer runs, in memory only
+  (conductor#58). When the work of a Card ends (Done, or off the Board), and when a later `Engineers` Fact first names
+  a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
+  `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
+  Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
   """
 
   use GenServer
@@ -123,7 +129,7 @@ defmodule Conductor.Runtime.StateKeeper do
       for state <- Repo.all(CardState), into: %{} do
         facts = CardState.facts(state)
         {walk, results} = Lifecycle.walk(state.card, facts, %{})
-        {state.card, %{facts: facts, walk: walk, results: results}}
+        {state.card, %{facts: facts, walk: walk, results: results, engineer?: false}}
       end
 
     {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil}}
@@ -175,9 +181,11 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{now: _now} = fact}, _from, state),
     do: {:reply, :ok, state, {:continue, {:stops, fact}}}
 
-  # A Fact of no one Card, the Engineers, goes to the Stops only.
-  def handle_call({:update, fact}, _from, state),
-    do: {:reply, :ok, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
+  # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
+  def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
+    cards = mark_engineers(state.cards, fact)
+    {:reply, :ok, %{state | cards: cards, stops: StopRecorder.update(state.stops, fact, cards)}}
+  end
 
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
@@ -187,19 +195,36 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_continue({:stops, fact}, state),
     do: {:noreply, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
 
-  # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes.
+  # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
+  # when the Card's work ends.
   defp put_fact(cards, fact) do
-    %{facts: saved, walk: before, results: results} =
-      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}}
+    %{facts: saved, walk: before, results: results, engineer?: engineer?} =
+      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}, engineer?: false}
 
     facts = Facts.put(saved, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, results)
 
     if facts != saved, do: save(fact.card, facts, walk)
 
-    Enum.each(Events.of_update(fact.card, saved, facts, before, walk), &EventBus.publish/1)
+    events =
+      Events.of_update(fact.card, saved, facts, before, walk) ++
+        Events.of_ending(fact.card, {saved, before}, {facts, walk}, engineer?)
 
-    put_in(cards[fact.card], %{facts: facts, walk: walk, results: results})
+    Enum.each(events, &EventBus.publish/1)
+
+    put_in(cards[fact.card], %{facts: facts, walk: walk, results: results, engineer?: engineer?})
+  end
+
+  # Marks whether the Engineer of each Card runs, from the Engineers Fact, and publishes the Event of each Card whose
+  # work ended and whose Engineer runs where none ran.
+  defp mark_engineers(cards, %{engineers: engineers}) do
+    running = for engineer <- engineers, do: engineer.card
+
+    for {card, %{facts: facts, walk: walk, engineer?: was} = entry} <- cards, into: %{} do
+      now = card in running
+      Enum.each(Events.of_engineer(card, facts, walk, was, now), &EventBus.publish/1)
+      {card, %{entry | engineer?: now}}
+    end
   end
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.

@@ -23,8 +23,9 @@ defmodule Conductor.Inputs.Sensors.Board do
   it. A Gitea error stops the run; the next tick reads the board again.
 
   Then `read/1` reads each Card that the StateKeeper last saw in Build or Review and that left them, such as a Card that
-  the Owner moved back to Draft or into Done (conductor#98). A Card in no column of the Board gets no Fact. Any other
-  Gitea error stops the run, as above. It reads no other Card in Draft or Done (conductor#49).
+  the Owner moved back to Draft or into Done (conductor#98). A Card that the Owner took off the Board gets a `Column`
+  Fact of no column, so the StateKeeper ends its work and no longer names it in Build or Review (conductor#58). Any
+  other Gitea error stops the run, as above. It reads no other Card in Draft or Done (conductor#49).
   """
   @spec read_all() :: :ok
   def read_all do
@@ -39,13 +40,10 @@ defmodule Conductor.Inputs.Sensors.Board do
     Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
   end
 
-  # shortcut: [sc-303f6b27] the Board Sensor reads the whole Board on each run of the Poller for a Card that the Owner
-  # took off the Board while it was in Build or Review, since that Card keeps its last column; the upgrade path is a
-  # `Column` Fact of no column, so `StateKeeper.cards_in/1` no longer names the Card, conductor#123
   defp read_left(card) do
     case read(card) do
       :ok -> :ok
-      {:error, :not_in_project} -> :ok
+      {:error, :not_in_project} -> StateKeeper.update(%Column{card: card, column: nil})
     end
   end
 

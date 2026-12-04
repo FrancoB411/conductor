@@ -29,6 +29,15 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
   and a busy Engineer reads the prompt after its turn.
 
+  `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
+  Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
+  that ends Claude Code tells claude.ai nothing, and the sidebar entry stays for a long time. So it waits up to
+  `stop_wait` milliseconds for the session to end, and only then ends it with `tmux kill-session`. Then it removes the
+  clone and its trust entry in the settings file, unless the clone holds work that is not pushed: a change that is not
+  committed, or a commit that no branch of the remote holds. It judges the work by what the clone pushed, never by the
+  commit IDs of the merge, so a rebase does not keep a clone. A clone that holds such work stays, with a warning.
+  `stop/1` reads what is on the machine before each step, so a second call changes nothing.
+
   `write_settings/2` writes the tool policy into the settings of a session (`engineer/claude_code/policy_settings.ex`,
   conductor#72): the deny rules of the Authorizer policy for its Role, but those that a live grant lifts, and the hook
   that asks the API before each tool call. `start/2` writes the Engineer's settings after the clone and before the
@@ -41,16 +50,20 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   lists the `card-*` sessions of `tmux` with the state line of each.
 
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
-  `keys_pause`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
+  `keys_pause`, `stop_wait`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
   """
 
   # shortcut: [sc-290e5447] the state line is a file that the Poller reads; the upgrade path is conductor#121
   @behaviour Conductor.Adapters.Engineer
 
+  alias Conductor.Adapters.Engineer.ClaudeCode.Clone
   alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
   alias Conductor.Adapters.Engineer.ClaudeCode.Runner
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Prompts
+
+  # The pause in milliseconds between two reads of the session while stop/1 waits for Claude Code to quit.
+  @stop_every 250
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
   @type command :: Runner.command()
@@ -80,6 +93,34 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          # path is the start reads the live grants, as the API does when a grant starts, conductor#126
          :ok <- write_settings(PolicySettings.account(card), []),
          do: Runner.run_all([session_command(card, prompt)])
+  end
+
+  @impl true
+  @doc """
+  Ends the Engineer of `card`: types `/exit` and Enter into its session when it runs, waits up to `stop_wait`
+  milliseconds for Claude Code to quit, and ends the session only when it did not. Then removes the clone and its
+  trust entry, unless the clone holds work that is not pushed.
+  """
+  @spec stop(String.t()) :: :ok | {:error, term()}
+  def stop(card) do
+    with :ok <- end_session(card),
+         do: Clone.remove(dir(card), Path.expand(setting(:claude_settings)))
+  end
+
+  # Types `/exit` into the running session of `card`, then waits for it to end; ends it when it does not.
+  defp end_session(card) do
+    if running?(card) do
+      _typed = Runner.run_all(send_keys(card, [["-l", "/exit"], ["Enter"]]), setting(:keys_pause))
+      ended? = Runner.wait_until(fn -> not running?(card) end, setting(:stop_wait), @stop_every)
+      if ended?, do: :ok, else: kill_session(card)
+    else
+      :ok
+    end
+  end
+
+  # A failed kill fails the Stop Command, and ObanUniqueJob retries it: the retry reads the session again first.
+  defp kill_session(card) do
+    with {:ok, _out} <- Runner.run({:tmux, ["kill-session", "-t", "=" <> session(card)]}), do: :ok
   end
 
   @impl true
@@ -150,11 +191,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @spec clone(String.t()) :: [command()]
   defp clone(card) do
     {repo, _number} = parse(card)
-    dir = dir(card)
-
-    if File.dir?(Path.join(dir, ".git")),
-      do: [],
-      else: [{:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}]
+    Clone.commands("#{setting(:repo_base)}/#{repo}.git", dir(card))
   end
 
   # The tmux session of `card`, which runs claude in its clone with `prompt`.
