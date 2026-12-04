@@ -48,9 +48,13 @@ if (engineer_folder = System.get_env("ENGINEER_FOLDER")) && config_env() not in 
 end
 
 # The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no
-# Board and start no Engineer (AGENTS.md, "Previews").
-config :conductor, Conductor.Runtime.Poller,
-  enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
+# Board and start no Engineer (AGENTS.md, "Previews"). The tests and the laws keep the Poller off, whatever the shell
+# sets: an Engineer's shell inherits BOARD_POLLER_ENABLED=true from the running Conductor, and a Poller pass during a
+# scenario changes the Facts of its Cards (conductor#134).
+if config_env() not in [:test, :laws] do
+  config :conductor, Conductor.Runtime.Poller,
+    enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
+end
 
 # The copy of Conductor on the workstation (conductor#40): Blue or Green, and the commit of a standby. Both copies use
 # one database, DATABASE_PATH (~/conductor/conductor.db), which the start command sets. Dev only: the tests, a PR
