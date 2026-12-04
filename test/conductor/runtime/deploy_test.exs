@@ -115,6 +115,24 @@ defmodule Conductor.Runtime.DeployTest do
     end
   end
 
+  describe "the migrations after the lock (conductor#109)" do
+    test "with no migrations named, a copy runs Conductor's own migrations on the one database", %{
+      tmp_dir: tmp
+    } do
+      world = DeployWorld.home(tmp)
+      DeployWorld.configure(world, "blue", migrate: [dynamic_repo: world.db, log: false])
+
+      assert Deploy.Migrations.run() == :ok
+
+      {:ok, %{rows: rows}} =
+        Ecto.Adapters.SQL.query(world.db, "SELECT name FROM sqlite_master WHERE type = 'table'")
+
+      assert "oban_jobs" in List.flatten(rows)
+      # A second run finds nothing new to run.
+      assert Deploy.Migrations.run() == :ok
+    end
+  end
+
   describe "the token secret across a Deploy (conductor#97)" do
     test "the standby gets the secret of the copy that works, so a token from before the Deploy works after it",
          %{tmp_dir: tmp} do
