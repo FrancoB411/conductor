@@ -37,4 +37,4 @@ The TechLead writes a gap test whenever a table of Storage differs from these ru
 
 ### The Stores of Deploy
 
-Deploy keeps five files in `~/conductor`: a build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new. The build log of a running standby has no bound yet: conductor#110 rotates it ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
+Deploy keeps at most seven files in `~/conductor`: a build log, an old build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new. The server of a running copy adds its output to its build log, which rotates at 10 MB: the full log becomes the old build log. So the two logs of a copy hold at most 20 MB, and the logs of both copies at most 40 MB, after any uptime ([ADR 0036](../../docs/decisions/0036-server-log-rotates.md)).
