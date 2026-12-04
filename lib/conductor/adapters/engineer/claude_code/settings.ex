@@ -16,7 +16,34 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   The Engineers run as the Linux user of Conductor, so it adds the three values to that user's file and keeps every
   other value. It writes the file only when a value is missing, through a temporary file and a rename, so a crash
   never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude Code writes it.
+
+  `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
+  Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
+  `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. Each runs one `sh` command that replaces the
+  state file with one line, `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input>}`, through a temporary
+  file and a rename, so a reader never sees half a line. The temporary file holds the process number of its hook, so two
+  hooks that run at once never write the same temporary file. Each hook sets the file mode creation mask to 077, so the
+  state file has mode 600: it holds the Engineer's messages. The hook writes the time, as the tool's own record:
+  Conductor reads no clock there (guides/architecture/boundary.md, rule 8).
+
+  `PostToolUse` fires after the Owner approves a permission dialog or answers an `AskUserQuestion` dialog, so it ends
+  the asking Stop when the Engineer works again. It replaces the line only when the line is an asking line
+  (`Notification` or `PreToolUse`), and every other tool call writes nothing: so a tool call never hides the sender of
+  the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
+  contents, command output, secrets).
+
+  `state_line/1` reads the line back for `ClaudeCode.engineers/0`.
   """
+
+  # Each hook of the state line, with its matcher: nil for a hook with no matcher.
+  @hooks [
+    {"UserPromptSubmit", nil},
+    {"Stop", nil},
+    {"Notification", "permission_prompt"},
+    {"PreToolUse", "AskUserQuestion"},
+    {"PostToolUse", nil},
+    {"SessionEnd", nil}
+  ]
 
   @doc """
   Trusts the clone `dir`, marks the read dialog seen and declines the offer of the environment scan in the settings file
@@ -27,6 +54,69 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     with {:ok, settings, mode} <- read_settings(path),
          {:ok, accepted} <- accepted(settings, dir, path) do
       if accepted == settings, do: :ok, else: write_settings(path, accepted, mode)
+    end
+  end
+
+  @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`."
+  @spec write_hooks(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
+  def write_hooks(path, state) do
+    file = shell_quote(Path.expand(state))
+
+    hooks =
+      Map.new(@hooks, fn {event, matcher} ->
+        hook = %{"hooks" => [%{"type" => "command", "command" => command(event, file)}]}
+        {event, [if(matcher, do: Map.put(hook, "matcher", matcher), else: hook)]}
+      end)
+
+    with :ok <- mkdir(Path.dirname(path)), do: write_settings(path, %{"hooks" => hooks}, 0o600)
+  end
+
+  # shortcut: two limits of a hook that checks the line and then writes it. Any tool that ends while a dialog is open
+  # ends the asking Stop (a subagent's tool, for one), so the Stop ends before the Owner answers. And a new asking line
+  # that a hook writes between the check and the rename of this hook is lost: the rename writes over it. The
+  # EngineerState Sensor of Card 8 reads the real dialog, and a lock (flock) around the check and the write fixes
+  # the race.
+  # The command of `PostToolUse`: it reads its input and drops it, and replaces an asking line only.
+  defp command("PostToolUse", file),
+    do:
+      "f=#{file}\n" <>
+        ~S"""
+        cat > /dev/null
+        umask 077
+        grep -qE '^\{"at":[0-9]+,"hook":"(Notification|PreToolUse)"' "$f" 2>/dev/null || exit 0
+        t="$f.$$.tmp"
+        printf '{"at":%s,"hook":"PostToolUse","input":{"hook_event_name":"PostToolUse"}}\n' "$(date +%s)" > "$t" && mv "$t" "$f"
+        """
+
+  # The command of every other hook: it replaces the line with the time, its name and its input.
+  defp command(event, file),
+    do:
+      "f=#{file}\nevent=#{event}\n" <>
+        ~S"""
+        umask 077
+        t="$f.$$.tmp"
+        printf '{"at":%s,"hook":"%s","input":%s}\n' "$(date +%s)" "$event" "$(cat)" > "$t" && mv "$t" "$f"
+        """
+
+  @doc "The state line in the state file at `path`, with no line break at its end, or nil before the first line."
+  @spec state_line(Path.t()) :: String.t() | nil
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def state_line(path) do
+    case File.read(path) do
+      {:ok, text} -> String.trim(text)
+      {:error, _reason} -> nil
+    end
+  end
+
+  # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
+  defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp mkdir(dir) do
+    case File.mkdir_p(dir) do
+      :ok -> :ok
+      {:error, reason} -> settings_error(dir, reason)
     end
   end
 

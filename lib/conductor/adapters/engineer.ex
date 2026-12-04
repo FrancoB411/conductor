@@ -1,7 +1,8 @@
 defmodule Conductor.Adapters.Engineer do
   @moduledoc """
-  Starts the Engineer of a Card, gives it a Fresh Start, and tells it that CI ended red (guides/architecture/modules.md,
-  section 7). The StartEngineer, FreshStart and TellEngineer Commands act through it.
+  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red, and lists the running Engineers with
+  their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart and TellEngineer
+  Commands act through it, and the Engineers Sensor reads through it.
 
   Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
@@ -24,6 +25,12 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Tells the Card's running Engineer that CI ended red on `commit`, and keeps its session."
   @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
 
+  @doc """
+  Each running Engineer: its Card, its session and its state line as the tool wrote it, or nil before the first line
+  (conductor#53).
+  """
+  @callback engineers() :: [{card(), session :: String.t(), line :: String.t() | nil}]
+
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
   def running?(card), do: engineer().running?(card)
@@ -39,6 +46,10 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}
   def tell(card, commit), do: engineer().tell(card, commit)
+
+  @doc "Each running Engineer, with its session and its state line."
+  @spec engineers() :: [{card(), String.t(), String.t() | nil}]
+  def engineers, do: engineer().engineers()
 
   defp engineer, do: Application.fetch_env!(:conductor, :engineer)
 end

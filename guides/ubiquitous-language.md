@@ -51,7 +51,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Authenticator** (Actor): Proves who a caller is inside the API, and refuses a caller it cannot prove.
 - **Authorizer** (Actor): Answers whether a Role may run a Command or a Query. Any module may ask it.
 - **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
-- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, TokenCounter and Goals.
+- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, Engineers, TokenCounter and Goals.
 - **Push Sensor** (Thing): A Sensor that sits behind the API, and receives only the webhooks that the API hands it: EngineerState.
 - **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
 - **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
@@ -136,8 +136,11 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Waiting** (Thing): An Engineer whose turn ended while it waits on something: a shell command run through the wrapper, a subagent, or an Event.
 - **Delayed** (Thing): An Engineer whose turn ended while it waits on nothing, and whose Card is not closed.
-- **Wait** (Thing): The Conductor's record of one time an Engineer was Waiting.
-- **Delay** (Thing): The Conductor's record of one time an Engineer was Delayed, or of one action that ran past its time budget.
+- **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it ([decision 0026](../docs/decisions/0026-record-stops-before-checks.md)).
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
+- **state line** (Thing): One line with the newest hook of an Engineer. The Engineers Sensor reads it.
+- **Wait** (Thing): A Stop while the Engineer is Waiting, such as `ci-running`.
+- **Delay** (Thing): A Stop while the Engineer is Delayed (`no-reason`), or an action past its Time budget (`merge-not-run`).
 - **Time budget** (Thing): 3 times the median of the last 20 runs of an action, as `Harness.TimeBudgetSetter` gives it.
 - **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
 - **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.
