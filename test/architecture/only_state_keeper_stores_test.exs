@@ -12,6 +12,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   @allowed [
     "lib/conductor/runtime/state_keeper.ex",
     "lib/conductor/runtime/state_keeper/grants.ex",
+    # The StateKeeper's helper for the `stops` table: only the StateKeeper's StopRecorder calls it (conductor#53).
+    "lib/conductor/runtime/state_keeper/stop_table.ex",
     "lib/conductor/runtime/storage/card_state.ex",
     "lib/conductor/runtime/storage/grant.ex",
     "lib/conductor/runtime/storage/grant_use.ex",

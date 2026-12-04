@@ -1,0 +1,220 @@
+defmodule Conductor.Core.StopsTest do
+  # conductor#53: the Rules that give a Card's Stop its Cause, and the changes to the open Stop on each Clock Fact.
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Stops
+
+  @now ~U[2026-12-01 14:00:00Z]
+  @before ~U[2026-12-01 13:00:00Z]
+
+  defp engineer(hook, fields \\ []),
+    do:
+      struct!(
+        Engineer,
+        [card: "conductor#1", session: "card-conductor-1", hook: hook, at: @before] ++ fields
+      )
+
+  defp view(fields),
+    do:
+      Map.merge(
+        %{stage: :build, ci: nil, engineer: nil, green_since: nil, conductor_error?: false},
+        Map.new(fields)
+      )
+
+  defp open(cause, began_at), do: %{cause: cause, began_at: began_at}
+
+  # The Cause of a new Stop of the Card of `view` at `now`, with its start: nil when the Card moves.
+  defp cause(view, now) do
+    case Stops.changes(nil, view, now) do
+      [{:start, %{cause: cause, began_at: began_at}}] -> {cause, began_at}
+      [] -> nil
+    end
+  end
+
+  describe "the Rules" do
+    # Zero: a Card that no Engineer runs on and that is not in Build or Review is not stopped.
+    test "Zero: a Card in Draft or Done with no session is not stopped" do
+      assert cause(view(stage: :draft), @now) == nil
+      assert cause(view(stage: :done), @now) == nil
+    end
+
+    test "One: a closed Card whose session runs is session-not-ended" do
+      assert cause(view(stage: :done, engineer: engineer("Stop")), @now) ==
+               {"session-not-ended", @now}
+
+      assert cause(view(stage: nil, engineer: engineer("Stop")), @now) ==
+               {"session-not-ended", @now}
+    end
+
+    test "Exceptions: a failed Command of the Card is conductor-error" do
+      assert cause(view(conductor_error?: true, engineer: engineer("Stop")), @now) ==
+               {"conductor-error", @now}
+    end
+
+    test "Boundaries: a green pull request in Review is merge-not-run from 10 minutes on" do
+      green = DateTime.add(@now, -599)
+      assert cause(view(stage: :review, ci: "success", green_since: green), @now) == nil
+
+      green = DateTime.add(@now, -600)
+
+      assert cause(view(stage: :review, ci: "success", green_since: green), @now) ==
+               {"merge-not-run", @now}
+    end
+
+    test "A working Engineer is not stopped, from the time of its prompt" do
+      assert cause(view(engineer: engineer("UserPromptSubmit")), @now) == nil
+      assert cause(view(engineer: engineer("PostToolUse")), @now) == nil
+    end
+
+    test "An Engineer on a dialog, or idle on a question, is owner-decision" do
+      assert cause(view(engineer: engineer("Notification")), @now) == {"owner-decision", @before}
+      assert cause(view(engineer: engineer("PreToolUse")), @now) == {"owner-decision", @before}
+
+      asks = engineer("Stop", text: "Which one do you want?\n")
+      assert cause(view(engineer: asks, ci: "pending"), @now) == {"owner-decision", @before}
+    end
+
+    test "An Engineer that ends its turn on a menu or a question line, with no last question mark, is owner-decision" do
+      for text <- [
+            "Two ways to fix it:\n\n1) One sobelow_skip.\n2) No skip.",
+            "Pick one: 1) A 2) B",
+            "Which one do you want?\n- **A**: the skip.\n- **B**: no skip.",
+            "Do you approve the split?**\n\nA) Yes\nB) No"
+          ] do
+        assert cause(view(engineer: engineer("Stop", text: text)), @now) ==
+                 {"owner-decision", @before},
+               text
+      end
+    end
+
+    test "A report with a numbered list, or with a question in an earlier paragraph, is not owner-decision" do
+      for text <- [
+            "Done:\n\n1. The Rules.\n2. The table.",
+            "Should I split it? No: it fits.\n\nI pushed the fix. CI runs.",
+            "See http://gitea/pulls?state=open for the list."
+          ] do
+        assert cause(view(engineer: engineer("Stop", text: text)), @now) == {"no-reason", @before},
+               text
+      end
+    end
+
+    test "An idle Engineer waits on CI: ci-running, then ci-failed" do
+      idle = engineer("Stop", text: "Pushed.")
+      assert cause(view(engineer: idle, ci: "pending"), @now) == {"ci-running", @before}
+      assert cause(view(engineer: idle, ci: "failure"), @now) == {"ci-failed", @before}
+      assert cause(view(engineer: idle, ci: "error"), @now) == {"ci-failed", @before}
+    end
+
+    test "Simple: an idle Engineer that no Rule matches is no-reason" do
+      assert cause(view(engineer: engineer("Stop", text: "Done.")), @now) ==
+               {"no-reason", @before}
+
+      assert cause(view(engineer: engineer("SessionEnd")), @now) == {"no-reason", @before}
+      assert cause(view(ci: "success"), @now) == {"no-reason", @now}
+    end
+
+    test "Interfaces: an Engineer with no state line yet (no hooks) is not stopped" do
+      assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
+    end
+  end
+
+  describe "changes/3" do
+    test "Zero: no open Stop and no Cause changes nothing" do
+      assert Stops.changes(nil, view(engineer: engineer("UserPromptSubmit")), @now) == []
+    end
+
+    test "One: a new Cause starts a Stop with the Engineer, its last message and its last hook" do
+      idle = engineer("Stop", text: "Done.")
+
+      assert Stops.changes(nil, view(engineer: idle), @now) == [
+               {:start,
+                %{
+                  cause: "no-reason",
+                  began_at: @before,
+                  engineer: "card-conductor-1",
+                  text: "Done.",
+                  last_hook: "Stop"
+                }}
+             ]
+    end
+
+    test "A Cause with no time of its own starts now" do
+      assert [{:start, %{cause: "session-not-ended", began_at: @now}}] =
+               Stops.changes(nil, view(stage: :done, engineer: engineer("Stop")), @now)
+    end
+
+    test "The same Cause from the same time changes nothing" do
+      idle = engineer("Stop", text: "Done.")
+      assert Stops.changes(open("no-reason", @before), view(engineer: idle), @now) == []
+    end
+
+    test "A prompt ends the Stop at its time, by its sender" do
+      for {from, by} <- [
+            {"owner", "owner"},
+            {"tech-lead", "tech-lead"},
+            {"conductor", "conductor"}
+          ] do
+        working = engineer("UserPromptSubmit", at: @now, from: from)
+
+        assert Stops.changes(open("owner-decision", @before), view(engineer: working), @now) ==
+                 [{:end, @now, by}]
+      end
+    end
+
+    test "A tool that runs after a dialog ends the asking Stop at its time, by the Owner" do
+      ran = engineer("PostToolUse", at: @now)
+
+      assert Stops.changes(open("owner-decision", @before), view(engineer: ran), @now) ==
+               [{:end, @now, "owner"}]
+    end
+
+    test "A tool that runs with no dialog before it ends the Stop by the Engineer" do
+      ran = engineer("PostToolUse", at: @now)
+
+      assert Stops.changes(open("no-reason", @before), view(engineer: ran), @now) ==
+               [{:end, @now, "engineer"}]
+    end
+
+    test "The Engineer that worked by itself and stopped again ends the Stop, and starts the next" do
+      again = engineer("Stop", at: @now, text: "Which one?")
+
+      assert [{:end, @now, "engineer"}, {:start, %{cause: "owner-decision", began_at: @now}}] =
+               Stops.changes(open("no-reason", @before), view(engineer: again), @now)
+    end
+
+    test "A Fact of the Card that changes the Cause ends the Stop now, by card-changed" do
+      idle = engineer("Stop", text: "Pushed.")
+
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+               Stops.changes(
+                 open("ci-running", DateTime.add(@before, 60)),
+                 view(engineer: idle, ci: "failure"),
+                 @now
+               )
+    end
+
+    test "A Card with no session whose Cause changes ends the Stop now, by card-changed" do
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", engineer: nil}}] =
+               Stops.changes(open("ci-running", @before), view(ci: "failure"), @now)
+    end
+
+    test "A closed Card ends its Stop by card-closed; its session's end ends session-not-ended" do
+      assert [{:end, @now, "card-closed"}, {:start, %{cause: "session-not-ended"}}] =
+               Stops.changes(
+                 open("merge-not-run", @before),
+                 view(stage: :done, engineer: engineer("Stop")),
+                 @now
+               )
+
+      assert Stops.changes(open("session-not-ended", @before), view(stage: :done), @now) ==
+               [{:end, @now, "session-ended"}]
+    end
+
+    test "Boundaries: a long last message is cut to 4,000 characters" do
+      long = engineer("Stop", text: String.duplicate("a", 5000))
+      assert [{:start, %{text: text}}] = Stops.changes(nil, view(engineer: long), @now)
+      assert String.length(text) == 4000
+    end
+  end
+end

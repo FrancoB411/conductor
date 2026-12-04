@@ -12,5 +12,13 @@ defmodule Conductor.Core do
     deps: [{Conductor, :compile}],
     # The Events and the Facts are structs that pass between the groups, so Core exports each of them (Boundary's mass
     # export, as for Ecto schemas).
-    exports: [CommandNames, CommandPicker, Lifecycle, Approval, {Events, :all}, {Facts, :all}]
+    exports: [
+      CommandNames,
+      CommandPicker,
+      Lifecycle,
+      Approval,
+      Stops,
+      {Events, :all},
+      {Facts, :all}
+    ]
 end

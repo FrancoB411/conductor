@@ -19,7 +19,7 @@ defmodule Conductor.Application do
     ]
 
   alias Conductor.Inputs.API.SettingsJob
-  alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Inputs.PollerPass
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
@@ -56,7 +56,7 @@ defmodule Conductor.Application do
   defp work do
     [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
       SettingsJob.children() ++
-      Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, []))
+      Poller.children(&PollerPass.run/0, Application.get_env(:conductor, Poller, []))
   end
 
   # Tell Phoenix to update the endpoint configuration
