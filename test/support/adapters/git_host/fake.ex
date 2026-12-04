@@ -62,8 +62,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def owner_merges(card),
     do: change(card, &%{put_in(&1, [:pull_request, :merged], true) | state: "closed"})
 
-  @doc "A person closes the Card's issue, with no merge (conductor#171)."
-  @spec close(String.t()) :: :ok
+  # A person closes the Card's issue, with no merge (conductor#171), or the repair of conductor#160 closes it.
+  @impl true
   def close(card), do: change(card, &%{&1 | state: "closed"})
 
   @doc "The labels of the Card."
@@ -145,9 +145,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @impl true
   def merged_on_branch(_card), do: {:ok, nil}
-
-  @impl true
-  def close(_card), do: :ok
 
   @impl true
   def merge(card, head) do
