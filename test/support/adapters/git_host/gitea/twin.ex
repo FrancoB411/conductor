@@ -109,8 +109,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   raw JSON body of an issue event, signed with `secret` as Gitea signs it (`X-Gitea-Signature`, the hex HMAC-SHA256
   of the body). The test posts it to the API (conductor#97).
   """
-  # shortcut: the shape of Gitea's issue event, with no recorded webhook yet; upgrade: dendral/Dendral-Platform#742
-  # lets Gitea reach Conductor and records a real webhook into test/cassettes, and this webhook is built from it.
+  # shortcut: [sc-40a17206] the shape of Gitea's issue event, with no recorded webhook yet; the upgrade path is
+  # Dendral-Platform#742, which lets Gitea reach Conductor, so a real webhook goes into test/cassettes
   @spec issue_webhook(String.t(), String.t()) :: {[{String.t(), String.t()}], String.t()}
   def issue_webhook(card, secret) do
     [repo, number] = String.split(card, "#", parts: 2)

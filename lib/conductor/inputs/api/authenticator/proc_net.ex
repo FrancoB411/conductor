@@ -9,8 +9,8 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
   The word of a request never names its caller: the paths are the kernel's fixed tables.
   """
 
-  # shortcut: TCP and a /proc lookup, so any local process of a Linux user (a browser, a port forward, socat) passes as
-  # that user; upgrade: a Unix socket with SO_PEERCRED, with conductor#107.
+  # shortcut: [sc-d4b5b058] TCP and a /proc lookup, so any local process of a Linux user (a browser, a port forward,
+  # socat) passes as that user; the upgrade path is a Unix socket with SO_PEERCRED, conductor#107
 
   @behaviour Conductor.Inputs.API.Authenticator.LinuxUser
 

@@ -5,7 +5,9 @@
 # each other guide. A change merged to dendral/guides reaches the next session that starts here.
 # Unreachable dendral/guides: prints one line, then the guides of the last fetch, and exits 0, so the session starts.
 # No cache and no fetch: prints one line that names the repo, and exits 0.
-# shortcut: one fetch in the start hook, the full session context (guides, tools, task, at each start and clear) of conductor#81.
+# shortcut: [sc-d91dd0e0] one fetch in the start hook; the upgrade path is the full session context (guides, tools,
+# task, at each start and clear), conductor#81
+#
 # Env: GUIDES_REPO (the git URL of dendral/guides), GUIDES_CACHE (the cache dir). Prints no secret values.
 set -uo pipefail
 REPO=${GUIDES_REPO:-ssh://git@dendral-git/dendral/guides.git}

@@ -81,7 +81,8 @@
           # You can customize the priority of any check
           # Priority values are: `low, normal, high, higher`
           #
-          # shortcut: AliasUsage is off, the generated code and the tests call nested modules in full; turn it on once the app's own code outgrows them
+          # shortcut: [sc-ea63efd1] AliasUsage is off, the generated code and the tests call nested modules in full;
+          # the upgrade path is conductor#124
           {Credo.Check.Design.AliasUsage, false},
           # Copied code fails the build (conductor#23; guides/architecture/changing-code.md).
           # Mass 20 catches a copied 3-line function; 15 flags the usual check-test pipeline (conductor#25, ADR 0006).

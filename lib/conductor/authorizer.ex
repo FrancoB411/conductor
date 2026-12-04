@@ -28,8 +28,8 @@ defmodule Conductor.Authorizer do
   # Each action of the policy, mapped to its LetMe rule name (`:merge_pull_request` to
   # `:conductor_merge_pull_request`). LetMe names a rule `<object>_<action>`, and the callers of the Authorizer name
   # the action alone.
-  # shortcut: one LetMe object, so each action name is unique; key the map by object and action when a second
-  # object comes.
+  # shortcut: [sc-571ef839] one LetMe object, so each action name is unique, and the map keys on the action alone;
+  # the upgrade path is conductor#126
   @rules Map.new(Policy.list_rules(), &{&1.action, &1.name})
 
   @doc """

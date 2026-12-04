@@ -16,10 +16,10 @@ defmodule Conductor.Tokens do
   top-level boundary, so each of them may call it.
   """
 
-  # shortcut: the secret is safe only from processes of other Linux users; every Engineer and the TechLead run as the
-  # Linux user of Conductor, so each can read every token file, and can type `Conductor.Tokens.tech_lead()` into the
-  # iex shell of the tmux session `conductor`, where Conductor runs, and read the token; conductor#107 gives each
-  # Engineer its own Linux user.
+  # shortcut: [sc-7025b700] the secret is safe only from processes of other Linux users; every Engineer and the
+  # TechLead run as the Linux user of Conductor, so each can read every token file, and can type
+  # `Conductor.Tokens.tech_lead()` into the iex shell of the tmux session `conductor`, where Conductor runs, and read
+  # the token; the upgrade path is conductor#107
 
   use Conductor.Boundaries.Declare,
     top_level?: true,

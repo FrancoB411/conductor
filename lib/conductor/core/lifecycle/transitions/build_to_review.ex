@@ -12,7 +12,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
 
   # A Card goes to Review only when CI passed on the newest commit of its pull request (conductor#20). While CI runs,
   # the walk stops at CIEnded, which has no fix, so Conductor waits; a red CI stops it at CIGreen (conductor#66).
-  # shortcut: three CheckSteps, the walking skeleton; each later card adds the CheckSteps of card-lifecycle.md
+  # shortcut: [sc-a832c387] three CheckSteps, the walking skeleton; the upgrade path is conductor#122
   @impl true
   def check_steps, do: [PullRequestOpen, CIEnded, CIGreen]
 end
