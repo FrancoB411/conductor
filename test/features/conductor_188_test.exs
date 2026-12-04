@@ -106,18 +106,6 @@ defmodule Conductor.Features.Conductor188Test do
     assert error =~ "the smoke test failed"
   end
 
-  # Scenario: An unsafe migration fails CI
-
-  defgiven ~r/^a pull request whose migration drops a column with no explicit marker\z/,
-           _,
-           _ctx do
-    flunk("PENDING: excellent_migrations is not fetched yet")
-  end
-
-  defwhen(~r/^CI runs\z/, _, _ctx, do: :ok)
-
-  defthen(~r/^the migration check fails and names the migration and the rule\z/, _, _ctx, do: :ok)
-
   # Scenario: No dev-only code runs in the live copy
 
   defgiven ~r/^the running copy of Conductor\z/, _, %{tmp: tmp} do

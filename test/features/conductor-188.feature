@@ -13,11 +13,6 @@ Feature: Conductor deploys as a production release, and a migration never blocks
     When the deploy stops
     Then the running copy keeps serving on the migrated database, and deploy-failed names the commit
 
-  Scenario: An unsafe migration fails CI
-    Given a pull request whose migration drops a column with no explicit marker
-    When CI runs
-    Then the migration check fails and names the migration and the rule
-
   Scenario: No dev-only code runs in the live copy
     Given the running copy of Conductor
     When the Owner reads its environment

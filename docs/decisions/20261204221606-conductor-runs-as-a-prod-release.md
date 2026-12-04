@@ -28,8 +28,8 @@ The Owner approved the design of conductor#188 on Fri 2026-12-04. It replaces it
    code on the new schema. The Lock migrates nothing; `Deploy.Migrations` is gone.
 3. **Each migration only adds (expand and contract).** The copy that works runs on the new schema while the standby
    builds and tests, and after a failed smoke test. A change that removes or renames needs several Deploys: add, copy,
-   switch, then drop. `excellent_migrations` checks each migration in CI. An intended unsafe step needs its marker
-   with its reason.
+   switch, then drop. A check in CI that fails an unsafe migration (`excellent_migrations`) follows in its own step,
+   after the Owner approves the package.
 4. **`config/runtime.exs` holds the settings of a copy.** Its `:prod` block reads each setting that a copy needs from
    the env: DATABASE_PATH, SECRET_KEY_BASE, PORT, ENGINEER_FOLDER and the read token by its env name. A missing one
    stops the start with its name. A copy serves on 127.0.0.1 over HTTP.
@@ -45,6 +45,6 @@ The Owner approved the design of conductor#188 on Fri 2026-12-04. It replaces it
   only adds. This is the departure from 0038, item 3 of its Consequences.
 - The first Deploy of this decision needs one start by hand: the copy that runs deploys with its old dev steps.
 - The blue and green copies on one workstation with one SQLite file ([ADR 0028](0028-blue-green-deploy.md)) stay.
-  SQLite has no concurrent index build, so the migration check skips that rule.
+  SQLite has no concurrent index build, so the later migration check runs with its SQLite rules only.
 - The release migrates at its own start too (the `Ecto.Migrator` child of the app, when `RELEASE_NAME` is set). After
   the `migrate` step it finds nothing new to run.

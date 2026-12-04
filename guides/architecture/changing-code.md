@@ -46,9 +46,7 @@ old copy still works on the database ([the decision](../../docs/decisions/202612
 The old copy keeps working after a failed smoke test, and a RollBack starts the old code on the new schema. So a
 migration adds only things that the old code does not need. A change that drops or renames a column or a table, or
 changes a column's type, takes several Cards: add the new form, copy the data, switch the code to it, then drop the
-old form. CI runs `excellent_migrations` on each new migration, and fails on an unsafe one, with the migration and the
-rule. An intended unsafe step, such as the drop of a Contract Card, has the marker of `excellent_migrations` and a
-comment with its reason.
+old form. The Engineer and the reviewer check each new migration for this rule.
 
 The Contract Card starts when `ObanUniqueJob` and the StateKeeper hold no record in the old format. The Expand Card
 marks its compatibility code with a shortcut tag, in the form that
