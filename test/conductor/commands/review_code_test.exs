@@ -81,6 +81,15 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert ask =~ "#{card} at commit c0ffee1"
   end
 
+  test "a guide that the GitHost cannot read stops the review, and the Command gives the error",
+       %{card: card} do
+    Fake.fail_files(:not_found)
+
+    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == {:error, :not_found}
+    assert FakeReviewer.calls(card) == []
+    assert Fake.comments(card) == {:ok, []}
+  end
+
   test "an Engineer's Scope may not run the code review", %{card: card} do
     engineer = %Scope{account: "engineer-1", role: :engineer}
 

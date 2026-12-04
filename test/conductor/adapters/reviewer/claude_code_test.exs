@@ -22,6 +22,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
     on_exit(fn ->
       Application.put_env(:conductor, ClaudeCode, saved)
       System.delete_env("FAKE_REVIEW_SLEEP")
+      System.delete_env("FAKE_REVIEW_ANSWER")
     end)
 
     :ok
@@ -62,5 +63,35 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
     {micros, result} = :timer.tc(fn -> ClaudeCode.review("conductor#165", "prompt", "ask") end)
     assert result == {:error, :timeout}
     assert micros < 15_000_000
+  end
+
+  test "a call that exits with an error gives its exit code and its output" do
+    System.put_env("FAKE_REVIEW_ANSWER", "exit")
+
+    assert ClaudeCode.review("conductor#165", "prompt", "ask") ==
+             {:error, {:claude, 3, "claude: out of credits"}}
+  end
+
+  test "an answer that reports an error gives its subtype and its result" do
+    System.put_env("FAKE_REVIEW_ANSWER", "is_error")
+
+    assert ClaudeCode.review("conductor#165", "prompt", "ask") ==
+             {:error, {:claude, "error_max_turns", "Too many turns"}}
+  end
+
+  test "an answer that is not JSON gives the start of the output" do
+    System.put_env("FAKE_REVIEW_ANSWER", "not_json")
+
+    assert ClaudeCode.review("conductor#165", "prompt", "ask") ==
+             {:error, {:claude, :not_json, "not json\n"}}
+  end
+
+  test "an answer with no model usage names the model of the config, or the default" do
+    System.put_env("FAKE_REVIEW_ANSWER", "no_usage")
+    assert {:ok, %{model: "default"}} = ClaudeCode.review("conductor#165", "prompt", "ask")
+
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :model, "opus"))
+    assert {:ok, %{model: "opus"}} = ClaudeCode.review("conductor#165", "prompt", "ask")
   end
 end

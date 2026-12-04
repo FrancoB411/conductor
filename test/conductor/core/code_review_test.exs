@@ -10,6 +10,7 @@ defmodule Conductor.Core.CodeReviewTest do
   alias Conductor.Core.CodeReview
   alias Conductor.Core.CodeReview.Checklist
   alias Conductor.Core.CodeReview.Comment
+  alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Facts.CodeReview, as: Review
 
   @spec_text """
@@ -126,6 +127,14 @@ defmodule Conductor.Core.CodeReviewTest do
   end
 
   describe "the citation check (unit)" do
+    test "a line under a hunk header that the diff reader cannot read is no line of the diff" do
+      assert Diff.lines(@diff) ==
+               MapSet.new(["lib/report.ex:1", "lib/report.ex:2", "lib/report.ex:3"])
+
+      assert Diff.lines("+++ b/lib/report.ex\n@@ not a hunk @@\n+  def lines(card), do: [card]") ==
+               MapSet.new()
+    end
+
     test "a Fail row blocks when its quote is in its own row's text and it names a line of the diff" do
       result =
         answer([

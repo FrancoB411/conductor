@@ -188,7 +188,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def blockers(_card), do: {:ok, []}
 
   @impl true
-  def file(_repo, _branch, _path), do: {:ok, %{text: "", commit: nil}}
+  def file(_repo, _branch, _path) do
+    case Agent.get(__MODULE__, &Map.get(&1, :file_error)) do
+      nil -> {:ok, %{text: "", commit: nil}}
+      reason -> {:error, reason}
+    end
+  end
+
+  @doc "Each later read of a file answers `{:error, reason}`, as Gitea answers when it cannot give the file."
+  @spec fail_files(term()) :: :ok
+  def fail_files(reason), do: Agent.update(__MODULE__, &Map.put(&1, :file_error, reason))
 
   @impl true
   def write_file(_repo, _branch, _path, _text, _message), do: :ok
