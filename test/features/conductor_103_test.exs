@@ -63,7 +63,7 @@ defmodule Conductor.Features.Conductor103Test do
     [_repo, number] = String.split(card, "#")
 
     assert prompt =~
-             "A branch */#{number}-* and a pull request that closes #{card} may hold earlier work"
+             "A branch */#{number}-* and a pull request whose body says `Closes ##{number}` may hold earlier work"
 
     :ok
   end

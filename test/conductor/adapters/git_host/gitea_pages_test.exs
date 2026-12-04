@@ -10,15 +10,19 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
 
   alias Conductor.Adapters.GitHost.Gitea
 
-  test "reads a list page by page until it finds the pull request" do
+  # dendral/conductor#160: the timeline of conductor#5 has 6 items, so with a page size of 2 the third page is full,
+  # and Gitea answers the fourth, empty page with `null`.
+  test "reads a Card's timeline page by page, and an empty page ends it" do
     with_page_size(2, fn ->
       with_gitea_stub("gitea_pull_request_pages", fn ->
         assert {:ok, %{number: 10, merged: true}} = Gitea.pull_request("conductor#5")
       end)
     end)
 
-    assert Enum.any?(requests("gitea_pull_request_pages"), &(elem(&1, 1) =~ "/pulls")) and
-             length(requests("gitea_pull_request_pages")) > 3
+    pages =
+      for {"GET", uri, _body} <- requests("gitea_pull_request_pages"), uri =~ "/timeline", do: uri
+
+    assert length(pages) == 4
   end
 
   test "lists a column page by page, with the Cards of each repo of the org" do

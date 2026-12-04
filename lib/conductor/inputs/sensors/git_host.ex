@@ -80,6 +80,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
   defp fact(card, nil), do: %PullRequest{card: card}
 
+  defp fact(card, %{number: nil, unlinked: unlinked}),
+    do: %PullRequest{card: card, unlinked: unlinked}
+
   defp fact(card, pull_request),
     do: %PullRequest{
       card: card,

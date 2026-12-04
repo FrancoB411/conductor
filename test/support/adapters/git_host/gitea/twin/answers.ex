@@ -6,7 +6,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   The state of one test org: the org and Board names of the Gitea Adapter's config, the ids and titles of the Board's
   columns, the next issue id, each repository with its Cards (issues, each with its state, title, text, labels,
-  comments and the Cards it depends on), pull requests (each with the files it changes) and CI results, its branches
+  comments and the Cards it depends on), pull requests (each with the files it changes and the link that Gitea sets
+  from it to its Card) and CI results, its branches
   with their files (master first), and the failures on demand. A Card in no column of the Board has the column nil.
   """
 
@@ -103,20 +104,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   @doc """
-  The state with a new open pull request whose body closes the Card, at `head`, that changes `files`. It has the next
-  number.
+  The state with a new open pull request of the Card, at `head`, that changes `files`. It has the next number. The
+  options: `body` (default `Closes #<n>` and one more line) and `branch` (default `feature/<n>-work`). The twin links it
+  to the Card by Gitea's rule (`link/3`).
   """
-  @spec open_pull(map(), String.t(), String.t(), [String.t()]) :: map()
-  def open_pull(state, card, head, files \\ []) do
-    {repo, _number} = parse(card)
+  @spec open_pull(map(), String.t(), String.t(), [String.t()], keyword()) :: map()
+  def open_pull(state, card, head, files \\ [], options \\ []) do
+    {repo, card_number} = parse(card)
     number = state.repos[repo].next + 1
+    body = Keyword.get(options, :body, "Closes ##{card_number}\n\nThe Engineer's pull request.")
 
     pull = %{
       number: number,
       card: card,
       head: head,
-      ref: "feature/#{repo}",
-      body: "Closes #{state.org}/#{card}\n\nThe Engineer's pull request.",
+      ref: Keyword.get(options, :branch, "feature/#{card_number}-work"),
+      body: body,
+      link: link(body, state.org, card),
       state: "open",
       merged: false,
       files: files
@@ -125,6 +129,41 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     state
     |> put_in([:repos, repo, :next], number)
     |> put_in([:repos, repo, :pulls, number], pull)
+  end
+
+  @doc """
+  The state with `body` as the body of the Card's newest pull request. Gitea links it again by its rule, and an edit
+  that removes the close keyword sets a `closes` link to `neutered`.
+  """
+  @spec put_pull_body(map(), String.t(), String.t()) :: map()
+  def put_pull_body(state, card, body) do
+    {repo, _number} = parse(card)
+    pull = newest_pull(state, card)
+
+    link =
+      case {pull.link, link(body, state.org, card)} do
+        {"closes", nil} -> "neutered"
+        {old, nil} -> old
+        {_old, new} -> new
+      end
+
+    put_in(state, [:repos, repo, :pulls, pull.number], %{pull | body: body, link: link})
+  end
+
+  # Gitea's rule (modules/references/references.go): a close keyword, in any case, with an optional colon, then `#<n>`
+  # for an issue of the pull request's own repo, or `<owner>/<repo>#<n>`, on any line. A body that closes the Card
+  # gives `closes`; any other body gives no link. `<repo>#<n>` is no reference to Gitea.
+  @close ~r/(?:^|[\s(\[])(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved):?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)(?!\w)/im
+
+  defp link(body, org, card) do
+    {repo, number} = parse(card)
+
+    closes? =
+      Enum.any?(Regex.scan(@close, body), fn [_all, owner_repo, n] ->
+        owner_repo in ["", "#{org}/#{repo}"] and n == "#{number}"
+      end)
+
+    if closes?, do: "closes"
   end
 
   @doc "The state with CI result `ci` on the newest commit of the Card's newest pull request."
@@ -138,7 +177,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec merge_newest(map(), String.t()) :: map()
   def merge_newest(state, card) do
     {repo, _number} = parse(card)
-    update_in(state, [:repos, repo, :pulls, newest_pull(state, card).number], &merged/1)
+    merge_pull(state, repo, newest_pull(state, card))
+  end
+
+  @doc "The state with the Card's newest pull request closed with no merge."
+  @spec close_newest(map(), String.t()) :: map()
+  def close_newest(state, card) do
+    {repo, _number} = parse(card)
+    put_in(state, [:repos, repo, :pulls, newest_pull(state, card).number, :state], "closed")
   end
 
   @doc "The state with the Card `card` depending on the Card `blocker`: `card` waits on it."
@@ -368,12 +414,40 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
-    case r.issues[String.to_integer(n)] do
-      nil -> {@not_found, state}
-      issue -> {{200, Map.put(issue_json(state, repo, issue), "body", issue.body)}, state}
-    end
+  # Gitea's timeline of an issue: here only the `pull_ref` item of each pull request that names the Card, with the link
+  # that Gitea set (`ref_action`) and the pull request as `ref_issue`.
+  defp repo_answer(state, :timeline, repo, r, %{"number" => n} = params) do
+    with_item(state, r.issues, n, fn issue ->
+      items =
+        for pull <- pulls(state, repo),
+            pull.card == "#{repo}##{issue.number}",
+            pull.link != nil,
+            do: pull_ref_json(state, repo, pull)
+
+      {{200, page(items, params)}, state}
+    end)
   end
+
+  defp repo_answer(state, :pull, repo, r, %{"number" => n}),
+    do: with_item(state, r.pulls, n, &{{200, pull_json(state, repo, &1)}, state})
+
+  # Gitea's edit of an issue answers 201 with the issue.
+  defp repo_answer(state, :edit_issue, repo, r, %{"number" => n} = params) do
+    with_item(state, r.issues, n, fn issue ->
+      issue = %{issue | state: Map.get(params, "state", issue.state)}
+      state = put_in(state, [:repos, repo, :issues, issue.number], issue)
+      {{201, Map.put(issue_json(state, repo, issue), "body", issue.body)}, state}
+    end)
+  end
+
+  defp repo_answer(state, :issue, repo, r, %{"number" => n}),
+    do:
+      with_item(
+        state,
+        r.issues,
+        n,
+        &{{200, Map.put(issue_json(state, repo, &1), "body", &1.body)}, state}
+      )
 
   defp repo_answer(state, :comments, repo, r, %{"number" => n, "body" => body}) do
     case r.issues[String.to_integer(n)] do
@@ -441,7 +515,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       %{state: "open"} = pull ->
         # Gitea refuses a merge at a commit that is no longer the newest (the head check).
         if pull.head == params["head_commit_id"],
-          do: {{200, ""}, put_in(state, [:repos, repo, :pulls, pull.number], merged(pull))},
+          do: {{200, ""}, merge_pull(state, repo, pull)},
           else: {{409, %{"message" => "head out of date"}}, state}
 
       _closed ->
@@ -449,7 +523,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  defp merged(pull), do: %{pull | state: "closed", merged: true}
+  # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
+  defp merge_pull(state, repo, pull) do
+    state =
+      put_in(state, [:repos, repo, :pulls, pull.number], %{pull | state: "closed", merged: true})
+
+    case pull do
+      %{link: "closes", card: card} -> close(state, card)
+      _unlinked -> state
+    end
+  end
 
   # Why Gitea refuses a write of a file, or nil when it takes it: a wrong branch, a create of a file that exists, or a
   # change that names another blob.
@@ -504,6 +587,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     |> Enum.sort_by(& &1["id"])
   end
 
+  # The answer of `answer` to the issue or pull request numbered `n` of `items`, or 404 when there is none.
+  defp with_item(state, items, n, answer) do
+    case items[String.to_integer(n)] do
+      nil -> {@not_found, state}
+      item -> answer.(item)
+    end
+  end
+
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
 
   # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
@@ -540,12 +631,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
       "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
-      "repository" => %{
-        "name" => repo,
-        "owner" => state.org,
-        "full_name" => "#{state.org}/#{repo}"
-      }
+      "repository" => repository_json(state, repo)
     }
+
+  defp repository_json(state, repo),
+    do: %{"name" => repo, "owner" => state.org, "full_name" => "#{state.org}/#{repo}"}
 
   defp label_json(state, repo, name),
     do: %{"name" => name, "url" => "/api/v1/repos/#{state.org}/#{repo}/labels/#{name}"}
@@ -556,7 +646,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "state" => pull.state,
       "merged" => pull.merged,
       "body" => pull.body,
-      "head" => %{"sha" => pull.head, "ref" => pull.ref}
+      "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref}
+    }
+
+  defp pull_ref_json(state, repo, pull),
+    do: %{
+      "type" => "pull_ref",
+      "ref_action" => pull.link,
+      "ref_issue" => %{
+        "number" => pull.number,
+        "state" => pull.state,
+        "pull_request" => %{"merged" => pull.merged},
+        "repository" => repository_json(state, repo)
+      }
     }
 
   defp parse(card) do

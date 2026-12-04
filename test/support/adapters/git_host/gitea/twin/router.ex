@@ -61,6 +61,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues", number], "GET"),
     do: {:issue, %{"org" => org, "repo" => repo, "number" => number}}
 
+  defp match(["api", "v1", "repos", org, repo, "issues", number], "PATCH"),
+    do: {:edit_issue, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "timeline"], "GET"),
+    do: {:timeline, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls", number], "GET"),
+    do: {:pull, %{"org" => org, "repo" => repo, "number" => number}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
     do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}
 

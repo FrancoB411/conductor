@@ -16,9 +16,10 @@ defmodule Conductor.Features.Conductor17Test do
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
 
-  # Commit A of throwaway pull request 28 of conductor#19, from cassette-branch into cassette-master: the Engineer of
-  # conductor#19 pushed commit B after it, then recorded the merge at A with the reviewer's token.
-  @commit_a "38a5192f982212e484690d5bd62198d082f2393a"
+  # Commit A of throwaway pull request 184, which Gitea links to conductor#19, from cassette-branch into
+  # cassette-master: the Engineer of conductor#160 pushed commit B after it, then recorded the merge at A with the
+  # reviewer's token.
+  @commit_a "b19f879dc7daf057d3f96c5f29d69b1734cea95f"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -57,7 +58,8 @@ defmodule Conductor.Features.Conductor17Test do
   defthen ~r/^Conductor shows the pull request with its newest commit and the CI result success\z/,
           _,
           %{card: card} do
-    # conductor#15 was merged in pull request 16, whose body's first line is "Closes dendral/conductor#15".
+    # conductor#15 was merged in pull request 16, whose body's first line is "Closes dendral/conductor#15": Gitea links
+    # it to the Card with `closes`.
     assert %PullRequest{
              number: 16,
              head: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",

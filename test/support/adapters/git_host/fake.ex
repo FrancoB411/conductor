@@ -74,7 +74,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec open_pull_request(String.t(), String.t()) :: :ok
   def open_pull_request(card, head),
     do:
-      change(card, &%{&1 | pull_request: %{number: 1, head: head, ci: "pending", merged: false}})
+      change(
+        card,
+        &%{
+          &1
+          | pull_request: %{number: 1, head: head, ci: "pending", merged: false, unlinked: nil}
+        }
+      )
 
   @doc "CI passes on the Card's pull request."
   @spec ci_passed(String.t()) :: :ok
@@ -136,6 +142,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @impl true
   def pull_request(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :pull_request]))}
+
+  @impl true
+  def merged_on_branch(_card), do: {:ok, nil}
+
+  @impl true
+  def close(_card), do: :ok
 
   @impl true
   def merge(card, head) do
