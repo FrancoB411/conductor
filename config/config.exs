@@ -52,12 +52,11 @@ config :conductor, Conductor.Runtime.Deploy,
     ~w(git fetch --quiet origin master),
     ["git", "checkout", "--quiet", "--force", "--detach", :commit],
     ~w(mix deps.get),
-    ~w(mix compile),
-    # shortcut: the standby migrates the live database before its smoke test, so each migration must keep the commit
-    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: conductor#109
-    # migrates after the hand-over.
-    ~w(mix ecto.migrate)
+    ~w(mix compile)
   ],
+  # The copy migrates only after it takes the lock (Conductor.Runtime.Deploy.Lock, conductor#109): options of
+  # Ecto.Migrator.run/4 on top of the copy's own migrations.
+  migrate: [],
   server: ~w(mix phx.server)
 
 # The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in

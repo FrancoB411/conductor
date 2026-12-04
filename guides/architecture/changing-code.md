@@ -41,8 +41,10 @@ copy of Conductor. In Conductor, that data and those callers are:
   Cards.
 - **Outside callers:** an Engineer session, and a `mix` task.
 
-A migration only adds to the database. During a Deploy, the old copy keeps running on the database that the Deploy
-migrates. So a migration adds only things that the old code does not read ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
+A migration only adds to the database. The new copy migrates only after the old copy stopped its work and let go of
+the lock ([ADR 0036](../../docs/decisions/0036-migrate-after-the-hand-over.md)), but a RollBack starts the old code on
+the new schema. So a migration adds only things that the old code does not read. The smoke test of the new copy runs
+before its migrations, so its page and its Board read must not need the tables that its migrations add.
 
 The Contract Card starts when `ObanUniqueJob` and the StateKeeper hold no record in the old format. The Expand Card
 marks its compatibility code with a shortcut tag, in the form that

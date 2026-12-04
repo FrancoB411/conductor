@@ -1,9 +1,11 @@
 defmodule Conductor.DeployWorld do
   @moduledoc """
   A Deploy home in a temporary folder, for the tests of conductor#40: the remote of master (a bare repo with commit
-  A), the clone `repo`, and the worktrees `blue` and `green` at commit A, as the start command makes them. It points
-  `config :conductor, Conductor.Runtime.Deploy` at the home, and puts the old config back when the test ends.
-  The stand-ins of config/test.exs build and start a copy (test/fixtures/shell/deploy/).
+  A), the clone `repo`, the worktrees `blue` and `green` at commit A, as the start command makes them, and the one
+  database of both copies, `<home>/conductor.db`, which a Repo of its own opens outside the sandbox of the tests. It
+  points `config :conductor, Conductor.Runtime.Deploy` at the home, so a copy that takes the lock migrates that
+  database (conductor#109) with the migrations that a test gives, and puts the old config back when the test ends. The stand-ins of config/test.exs build
+  and start a copy (test/fixtures/shell/deploy/).
   """
 
   # Its own top-level boundary: only the tests of conductor#40 call it.
@@ -12,12 +14,16 @@ defmodule Conductor.DeployWorld do
     deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Runtime],
     exports: []
 
-  import ExUnit.Callbacks, only: [on_exit: 1]
+  import ExUnit.Callbacks, only: [on_exit: 1, start_supervised!: 1]
 
   alias Conductor.Adapters.Shell
   alias Conductor.Runtime.Deploy
+  alias Conductor.Runtime.Storage.Repo
 
-  @doc "A new Deploy home in `tmp`: `%{home, origin, work, a}`, with `a` the commit of master."
+  @doc """
+  A new Deploy home in `tmp`: `%{home, origin, work, a, db}`, with `a` the commit of master and `db` the Repo of the
+  database of the home.
+  """
   def home(tmp) do
     origin = Path.join(tmp, "origin.git")
     work = Path.join(tmp, "work")
@@ -42,7 +48,17 @@ defmodule Conductor.DeployWorld do
           ])
 
     on_exit(fn -> for copy <- ~w(blue green), do: stop_copy(home, copy) end)
-    Map.put(ctx, :a, a)
+
+    db =
+      start_supervised!(
+        {Repo,
+         name: nil,
+         database: Path.join(home, "conductor.db"),
+         pool: DBConnection.ConnectionPool,
+         pool_size: 1}
+      )
+
+    Map.merge(ctx, %{a: a, db: db})
   end
 
   @doc "Pushes a new commit to master that adds the file `name`, and gives its sha."
@@ -61,15 +77,21 @@ defmodule Conductor.DeployWorld do
     git!(dir, ~w(checkout --quiet --force --detach) ++ [commit])
   end
 
-  @doc "Makes this Conductor the copy `copy` of the home of `ctx`, with the settings `more`, for this test only."
+  @doc """
+  Makes this Conductor the copy `copy` of the home of `ctx`, with the settings `more`, for this test only. A copy that
+  takes the lock runs the migrations of `more` on the database of the home, or none.
+  """
   def configure(ctx, copy, more \\ []) do
     old = Application.fetch_env!(:conductor, Deploy)
     on_exit(fn -> Application.put_env(:conductor, Deploy, old) end)
 
+    migrate =
+      if db = ctx[:db], do: [migrate: [migrations: [], dynamic_repo: db, log: false]], else: []
+
     Application.put_env(
       :conductor,
       Deploy,
-      Keyword.merge(old, [home: ctx.home, copy: copy] ++ more)
+      Keyword.merge(old, Keyword.merge([home: ctx.home, copy: copy] ++ migrate, more))
     )
   end
 

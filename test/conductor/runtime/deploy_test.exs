@@ -106,9 +106,10 @@ defmodule Conductor.Runtime.DeployTest do
       assert config[Deploy][:copy] == nil
     end
 
-    test "the standby migrates the one database in its build, before its server starts and runs its smoke test" do
+    test "the build of a standby compiles, and migrates nothing: the copy migrates after it takes the lock" do
       deploy = Config.Reader.read!("config/config.exs", env: :dev)[:conductor][Deploy]
-      assert List.last(deploy[:build]) == ~w(mix ecto.migrate)
+      assert List.last(deploy[:build]) == ~w(mix compile)
+      refute ~w(mix ecto.migrate) in deploy[:build]
       assert deploy[:server] == ~w(mix phx.server)
       assert deploy[:ports] == %{"blue" => 4011, "green" => 4012}
     end

@@ -60,7 +60,7 @@ flowchart TB
 
 1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds a new commit in the free copy, and starts that copy as the standby.
 2. **The standby runs a smoke test.** The standby checks its web page and reads the Board. It does no work until it holds the lock.
-3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
+3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock, runs its migrations, and starts the work. So a failed build or smoke test never changes the database ([ADR 0036](../../docs/decisions/0036-migrate-after-the-hand-over.md)).
 4. **Conductor recovers from failed self-updates.** If the build or the smoke test fails, Conductor stops the standby and keeps the working copy. It writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
 5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing.
 

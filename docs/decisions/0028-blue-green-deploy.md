@@ -4,7 +4,7 @@
 
 **Status:** accepted. It replaces items 2 and 3 of [0009](0009-start-command.md), and the port of item 7. The Owner
 decided the ports, the folder and the one Card on Wed 2026-12-02 (conductor#40, "Agree"). The Owner put the Shell
-Adapter in this Card on Thu 2026-12-03.
+Adapter in this Card on Thu 2026-12-03. [0036](0036-migrate-after-the-hand-over.md) replaces item 11, and the migrate step of item 4.
 
 ## Context
 
