@@ -1,0 +1,166 @@
+defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
+  @moduledoc """
+  A failed write of the `stops` table never crashes the StateKeeper or the Poller pass, and the end of a Stop and the
+  start of the next go in one transaction (conductor#53). A SQLite trigger that refuses each new row stands in for a
+  busy database. A permission dialog gives an `owner-decision` Stop that the Owner's approval ends.
+  """
+
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
+  use ExUnit.Case, async: false
+
+  import Conductor.BoardActions, only: [drag_into_build: 1]
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+
+  alias Conductor.BoardActions
+  alias Conductor.FakeEngineer
+  alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.Stops
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Runtime.Storage.Stop
+
+  @t0 ~U[2026-12-01 05:13:00Z]
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    BoardActions.start_board()
+  end
+
+  test "a refused start keeps the open Stop open, logs the error, and the StateKeeper goes on", %{
+    card: card
+  } do
+    drag_into_build(card)
+    stop_line(card, @t0, "Done.")
+    StopsPass.run(DateTime.add(@t0, 10))
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
+
+    Repo.query!("""
+    CREATE TRIGGER stops_busy BEFORE INSERT ON stops
+    BEGIN SELECT RAISE(ABORT, 'database is busy'); END
+    """)
+
+    keeper = Process.whereis(StateKeeper)
+
+    # The Engineer stops again on a question: the no-reason Stop ends, and an owner-decision Stop starts.
+    stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
+
+    log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
+
+    assert log =~ "The StateKeeper could not record the Stops of #{card}: database is busy"
+    assert Process.whereis(StateKeeper) == keeper
+    # The end did not go without the start.
+    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
+
+    Repo.query!("DROP TRIGGER stops_busy")
+    StopsPass.run(DateTime.add(@t0, 80))
+
+    assert [%Stop{cause: "no-reason", ended_by: "engineer"}, %Stop{cause: "owner-decision"}] =
+             stops(card)
+  end
+
+  test "a permission dialog is an owner-decision Stop, and the tool that runs after the approval ends it by the Owner",
+       %{card: card} do
+    drag_into_build(card)
+    hook_line(card, @t0, %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go."})
+    StopsPass.run(DateTime.add(@t0, 5))
+    assert stops(card) == []
+
+    # The Engineer asks for a permission: the Notification hook writes the line.
+    hook_line(card, DateTime.add(@t0, 30), %{
+      "hook_event_name" => "Notification",
+      "notification_type" => "permission_prompt",
+      "message" => "Claude needs your permission to use Bash"
+    })
+
+    StopsPass.run(DateTime.add(@t0, 40))
+
+    assert [%Stop{cause: "owner-decision", ended_at: nil, last_hook: "Notification"}] =
+             stops(card)
+
+    # The Owner approves 5 minutes later, and the tool runs: the PostToolUse hook writes the line.
+    approved = DateTime.add(@t0, 330)
+    hook_line(card, approved, %{"hook_event_name" => "PostToolUse", "tool_name" => "Bash"})
+    StopsPass.run(DateTime.add(@t0, 340))
+
+    assert [%Stop{cause: "owner-decision", ended_at: ^approved, ended_by: "owner"}] =
+             stops(card)
+
+    # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended.
+    hook_line(card, DateTime.add(@t0, 600), %{
+      "hook_event_name" => "Stop",
+      "last_assistant_message" => "Done."
+    })
+
+    StopsPass.run(DateTime.add(@t0, 610))
+
+    assert [%Stop{ended_by: "owner"}, %Stop{cause: "no-reason", ended_at: nil}] =
+             stops(card)
+  end
+
+  test "a table that cannot be read logs the error, and the StateKeeper goes on", %{card: card} do
+    # The StateKeeper runs for all the tests and deletes the old Stops once a day: a day of no other test makes it try.
+    day = ~U[2030-06-15 12:00:00Z]
+    drag_into_build(card)
+    stop_line(card, day, "Done.")
+    Repo.query!("ALTER TABLE stops RENAME TO stops_away")
+
+    log = capture_log(fn -> StopsPass.run(DateTime.add(day, 10)) end)
+
+    assert log =~ "The StateKeeper could not read the open Stops"
+    assert log =~ "The StateKeeper could not delete the old Stops"
+
+    # StopsPass.run/1 waits for the writes: a write after the test's sandbox ends would exit the StateKeeper.
+    assert :ok = StopsPass.run(DateTime.add(day, 20))
+  end
+
+  test "a failed read of the Stops gives an error and leaves the StateKeeper running", %{
+    card: card
+  } do
+    keeper = Process.whereis(StateKeeper)
+    Repo.query!("ALTER TABLE stops RENAME TO stops_away")
+
+    log = capture_log(fn -> assert Stops.of_card(card) == {:error, :read_failed} end)
+
+    assert log =~ "The StateKeeper could not read the Stops of #{card}"
+    assert Process.whereis(StateKeeper) == keeper
+  end
+
+  test "a StateKeeper that stops before it answers gives an error, not an exit, to the reader", %{
+    card: card
+  } do
+    keeper = Process.whereis(StateKeeper)
+    ref = Process.monitor(keeper)
+
+    # The suspended StateKeeper keeps the read in its queue; the trace tells the test when the read is there.
+    :ok = :sys.suspend(keeper)
+    1 = :erlang.trace(keeper, true, [:receive])
+    read = Task.async(fn -> Stops.of_card(card) end)
+    assert_receive {:trace, ^keeper, :receive, {:"$gen_call", _from, {:stops_of, ^card}}}
+
+    Process.exit(keeper, :kill)
+
+    assert {:error, {:exit, {:killed, _call}}} = Task.await(read)
+    assert_receive {:DOWN, ^ref, :process, ^keeper, :killed}
+
+    # The supervisor of the work (conductor#40) starts a new StateKeeper for the next tests. Its answer comes after
+    # the restart, so the new StateKeeper has its name.
+    _children = Supervisor.which_children(Conductor.WorkSupervisor)
+    assert is_pid(Process.whereis(StateKeeper))
+  end
+
+  defp stop_line(card, at, message),
+    do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})
+
+  defp hook_line(card, at, input),
+    do:
+      FakeEngineer.write_line(
+        card,
+        Jason.encode!(%{"at" => DateTime.to_unix(at), "input" => input})
+      )
+
+  # The Stops of `card`, from a read that must not fail.
+  defp stops(card) do
+    {:ok, stops} = Stops.of_card(card)
+    stops
+  end
+end
