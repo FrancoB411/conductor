@@ -20,7 +20,7 @@ df=$app/Dockerfile
 [ -f "$df" ] || { echo "FAIL: $app has migrations but no Dockerfile. Its last line must be: $use"; exit 1; }
 
 # Docker runs the last CMD at column 0. An indented CMD continues a HEALTHCHECK, so it does not count.
-# shortcut: [sc-4a2f40fc] reads CMD only, not an ENTRYPOINT script; the upgrade path is conductor#109
+# shortcut: [sc-4a2f40fc] reads CMD only, not an ENTRYPOINT script; the upgrade path is conductor#124
 line=$(grep -nE '^CMD[[:space:]]' "$df" | tail -1)
 [ -n "$line" ] || { echo "FAIL: $df has no CMD. Use: $use"; exit 1; }
 
