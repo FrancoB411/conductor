@@ -187,8 +187,11 @@ defmodule Conductor.StartCommand do
     |> Map.new()
   end
 
-  @doc "The app config of config/config.exs and config/runtime.exs, as Conductor loads them with the env vars `env`."
-  def config(env) do
+  @doc """
+  The app config of config/config.exs and config/runtime.exs, as Conductor loads them in the Mix env `mix_env` with
+  the env vars `env`.
+  """
+  def config(env, mix_env \\ :dev) do
     saved = Map.new(@names, &{&1, System.get_env(&1)})
 
     try do
@@ -196,8 +199,8 @@ defmodule Conductor.StartCommand do
       System.put_env(env)
 
       Config.Reader.merge(
-        Config.Reader.read!("config/config.exs", env: :dev),
-        Config.Reader.read!("config/runtime.exs", env: :dev)
+        Config.Reader.read!("config/config.exs", env: mix_env),
+        Config.Reader.read!("config/runtime.exs", env: mix_env)
       )[:conductor]
     after
       Enum.each(saved, fn
