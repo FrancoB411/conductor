@@ -12,8 +12,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ## Rules
 
-The rules of a ubiquitous language are the same in every repo: read
-[dendral/guides `ubiquitous-language.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). This file holds Conductor's words.
+The rules for the ubiquitous language are in
+[dendral/guides `ubiquitous-language.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). This file lists the words Conductor uses.
 
 ---
 

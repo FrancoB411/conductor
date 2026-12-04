@@ -2,10 +2,10 @@
 
 ## How to Change Code
 
-The steps of every code change, and the rule of one pull request or two Cards, are universal: read
-[dendral/guides `changing-code.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md). This guide holds what is Conductor's own: the data and
-the callers that make a change need two Cards, and the checks that keep Conductor's code simple. The audit of step 1
-compares the code with [Modules](modules.md) and [Boundary](boundary.md).
+The steps of a code change are in [dendral/guides `changing-code.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md). That guide also tells
+when a change needs one pull request and when it needs two Cards. This guide holds the rules that apply only to
+Conductor: the data and the callers that make a change need two Cards, and the checks that keep the code of Conductor
+simple. In step 1, the audit compares the code with [Modules](modules.md) and [Boundary](boundary.md).
 
 ---
 
@@ -33,28 +33,31 @@ For test helpers in `lib/`, read [dendral/guides `how-we-work.md`, section 2](ht
 
 ## When Conductor Needs Two Cards
 
-A change needs two Cards, Expand and Contract, when the new version must read data that the old version saved, or
-when an outside caller updates apart from the running Conductor copy. In Conductor, that data and those callers are:
+A change needs two Cards, Expand and Contract, in two cases. In the first case, the new version must read data that
+the old version saved. In the second case, a caller outside Conductor updates at a different time from the running
+copy of Conductor. In Conductor, that data and those callers are:
 
 - **Saved data:** saved Facts, marker comments, fingerprints, queued Commands, and a `CheckStep` rule that judges open
   Cards.
 - **Outside callers:** an Engineer session, and a `mix` task.
 
-A migration only expands. The old copy keeps running on the database that a Deploy migrates. So a migration adds
-only what the old code does not read ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
+A migration only adds to the database. During a Deploy, the old copy keeps running on the database that the Deploy
+migrates. So a migration adds only things that the old code does not read ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 11).
 
-The Contract Card starts once `ObanUniqueJob` and the StateKeeper hold no record in the old format. The shortcut tag
-of the Expand Card follows [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags). The
-TechLead lists the tag in the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts`
-only when the Engineer removes the shortcut tag from the repo.
+The Contract Card starts when `ObanUniqueJob` and the StateKeeper hold no record in the old format. The Expand Card
+marks its compatibility code with a shortcut tag, in the form that
+[Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags) gives. The TechLead lists that tag in
+the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts` only after the Engineer
+removes the tag from the repo.
 
 ---
 
 ## Applying Expand and Contract to New CheckSteps
 
-A new `CheckStep` or a stricter validation rule follows [Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
-In Conductor, the warning of Expand is a warning that the `CheckStep` posts on the Card instead of recording `Fail`.
-The Owner starts the Contract Card once Conductor records zero warnings on open Cards.
+To add a new `CheckStep` or to make a validation rule stricter, follow
+[Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+In Conductor, the Expand Card makes the `CheckStep` post a warning on the Card instead of recording `Fail`. When
+Conductor records no warnings on open Cards, the Owner starts the Contract Card.
 
 ---
 
@@ -65,8 +68,12 @@ Pick the check tool that matches the scope of the rule:
 - **Boundary definition (`boundary` file):** Guards calls between parts of Conductor. It answers whether one part may call another part at all (for example, blocking Commands from calling the StateKeeper).
 - **Credo checks:** Guard rules finer than a module call—rules about one function or one code pattern inside a file that the `boundary` file cannot express (such as `OnlyClockUpdatesTime` for `StateKeeper.update_time/1`, `OnlyClockReadsTime` for runtime clock reads, and `NoNowOption` for `:now` options).
 
-In one pull request, the Engineer adds the rule as a failure at once, so the compiler or Credo fails the build on every remaining crossing. The TechLead lists every crossing or pattern match of the rule in the audit of step 1 of [How to Change Code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#how-to-change-code).
+In one pull request, the Engineer adds the rule so that it fails at once. Then the compiler or Credo fails the build
+on every crossing that is left. In the audit of step 1 of
+[How to Change Code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#how-to-change-code), the TechLead lists every crossing
+or pattern match of the rule.
 
-When two Cards are required, both tools follow [Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
-The warning of Expand is `exit_status: 0` in Credo. The rule stays in the `boundary` file or Credo after the Contract
-Card, so a new crossing fails the build later.
+When the change needs two Cards, both tools follow
+[Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+In Credo, the Expand Card sets `exit_status: 0`, so the rule only warns. After the Contract Card, the rule stays in
+the `boundary` file or in Credo, so a later crossing fails the build.

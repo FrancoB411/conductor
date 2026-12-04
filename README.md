@@ -13,11 +13,12 @@ Gitea fills the repo name in the files listed in `.gitea/template`, and in the p
 ## Start
 
 - `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
-  ([ADR 0009](docs/decisions/0009-start-command.md)). It stops no Engineer session and not the harness.
-- Run it only on the workstation, the machine that runs the Poller
-  ([ADR 0012](docs/decisions/0012-workstation-home-with-nix.md)). Run `tmux ls` first: a second machine with the
-  Poller on starts a second Engineer on each Card.
-- `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` picks Elixir,
-  Erlang and tmux. With no `nix` on `PATH`, it warns once and uses the `mix` and `tmux` of `PATH`.
-- Change the start of Conductor in `Conductor.Start` (Elixir), not in `scripts/start.sh`, which keeps only the
+  ([ADR 0009](docs/decisions/0009-start-command.md)). It does not stop the Engineer sessions or the harness.
+- Run `make start` only on the workstation. The workstation is the machine that runs the Poller
+  ([ADR 0012](docs/decisions/0012-workstation-home-with-nix.md)). Run `tmux ls` first. If a second machine also runs
+  the Poller, each Card gets a second Engineer.
+- `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` sets the
+  versions of Elixir, Erlang and tmux. If `nix` is not on `PATH`, `make start` shows one warning and uses the `mix`
+  and `tmux` on `PATH`.
+- To change how Conductor starts, edit `Conductor.Start` (Elixir). Do not edit `scripts/start.sh`: it only does the
   bootstrap ([ADR 0018](docs/decisions/0018-start-logic-in-a-mix-task.md)).
