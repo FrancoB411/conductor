@@ -51,7 +51,7 @@ flowchart LR
   conductor_161["conductor#161: A roadmap redraw does not put every open Card's pull request behind master"]
   conductor_165["conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops"]
   conductor_171["conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop"]
-  conductor_173["conductor#173: An Engineer whose tool rules block its Card's deliverable is caught before Build"]
+  conductor_173["conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -104,7 +104,7 @@ flowchart LR
 - conductor#161: A roadmap redraw does not put every open Card's pull request behind master
 - conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops
 - conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop
-- conductor#173: An Engineer whose tool rules block its Card's deliverable is caught before Build
+- conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it
 
 ## Layer 1
 
