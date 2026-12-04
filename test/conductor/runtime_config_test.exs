@@ -48,4 +48,26 @@ defmodule Conductor.RuntimeConfigTest do
   test "with no ENGINEER_FOLDER, the Engineer folder stays the one of config/config.exs" do
     assert StartCommand.config(%{})[ClaudeCode][:folder] == "/var/lib/conductor/engineers"
   end
+
+  # A local `mix test` must not point the tests at the real Engineer folder of the shell (conductor#118).
+  test "in the tests, ENGINEER_FOLDER changes neither the Engineer folder nor the token folder of config/test.exs" do
+    with_folder =
+      StartCommand.config(%{"ENGINEER_FOLDER" => "/home/u/conductor-engineers"}, :test)
+
+    without = StartCommand.config(%{}, :test)
+
+    assert with_folder[ClaudeCode][:folder] == without[ClaudeCode][:folder]
+    assert with_folder[Conductor.Tokens][:folder] == Path.expand("_build/test/.tokens")
+  end
+
+  # The laws env is the test env with Lynx (config/laws.exs, ADR 0023), and an Engineer runs it locally too.
+  test "in the laws env, ENGINEER_FOLDER changes neither the Engineer folder nor the token folder" do
+    with_folder =
+      StartCommand.config(%{"ENGINEER_FOLDER" => "/home/u/conductor-engineers"}, :laws)
+
+    without = StartCommand.config(%{}, :laws)
+
+    assert with_folder[ClaudeCode][:folder] == without[ClaudeCode][:folder]
+    assert with_folder[Conductor.Tokens][:folder] == Path.expand("_build/test/.tokens")
+  end
 end
