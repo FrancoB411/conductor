@@ -58,9 +58,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
     },
-    # shortcut: every session runs as the Linux user of Conductor and can read every token file, so the rule refuses
-    # each command that names the hook script, the token folder or the route of the chat; upgrade: conductor#107 gives
-    # each Card its own Linux user, which cannot read the TechLead's token.
+    # shortcut: [sc-748420fc] every session runs as the Linux user of Conductor and can read every token file, so the
+    # rule refuses each command that names the hook script, the token folder or the route of the chat; the upgrade
+    # path is a Linux user for each Card, which cannot read the TechLead's token, conductor#107
     %{
       id: :forge_owner_line,
       use:
@@ -114,8 +114,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
   def refuses?(:edit_agents_md, call),
     do: writes?(call, ~r/(>>?|\btee\b(\s+-a)?)\s*\S*\bAGENTS\.md(\s|\z)/, ~r/\s\S*\bAGENTS\.md\z/)
 
-  # shortcut: the Gitea tool names labels by id, so the rule refuses each label removal on a Card that has the label
-  # Irreversible, and a shell command only when it names the label; upgrade: the Card Fact keeps each label's id.
+  # shortcut: [sc-bf3ef1ab] the Gitea tool names labels by id, so the rule refuses each label removal on a Card that
+  # has the label Irreversible, and a shell command only when it names the label; the upgrade path is the Card Fact
+  # keeps each label's id, conductor#126
   # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form here, and the coverage run of CI fails.
   def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call),
     do: Enum.member?(@label_removals, input["method"]) and "Irreversible" in call.labels

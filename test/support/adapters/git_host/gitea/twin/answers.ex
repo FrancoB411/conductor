@@ -285,6 +285,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           %{
             "context" => "PR QA / test (pull_request)",
             "status" => ci,
+            "description" => "",
             "target_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1"
           }
         ]
