@@ -97,6 +97,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
       assert {:error, "Gitea answered 500: " <> _} = Gitea.file("graphs", "graph", "GRAPH.md")
     end
 
+    test "a failed read of the file stops the write, and makes no branch", %{card: card} do
+      Twin.fail(card, :contents, 500)
+
+      assert {:error, "Gitea answered 500: " <> _} =
+               Gitea.write_file("graphs", "graph", "GRAPH.md", "one\n", "Redraw")
+
+      assert Twin.branch("graphs", "graph") == nil
+    end
+
     test "a failed make of the branch stops the write", %{card: card} do
       Twin.fail(card, :create_branch, 500)
 
