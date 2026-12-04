@@ -37,7 +37,9 @@ defmodule Conductor.Features.Conductor134Test do
 
     # Each Poller of that config, with a name of its own: the app of this run may hold the name of the Poller.
     for _poller <- Poller.children(&PollerPass.run/0, config) do
-      start_supervised!(Poller.child_spec(run: &PollerPass.run/0, every: 5, name: __MODULE__.Poller))
+      start_supervised!(
+        Poller.child_spec(run: &PollerPass.run/0, every: 5, name: __MODULE__.Poller)
+      )
     end
 
     :ok
@@ -81,6 +83,7 @@ defmodule Conductor.Features.Conductor134Test do
     Process.sleep(:rand.uniform(10))
 
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+
     with {:ok, _pid} <- Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper),
          do: StateKeeperReads.stage(card)
   end
