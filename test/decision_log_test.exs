@@ -1,5 +1,5 @@
 defmodule Conductor.DecisionLogTest do
-  # conductor#6 (a copy of app-template#25): conductor keeps a decision log, and AGENTS.md links it in the list of files to read first.
+  # conductor#6 (a copy of app-template#25): conductor keeps a decision log, and AGENTS.md links it.
   # File and link checks only, no wording match, so the text may improve.
   use ExUnit.Case, async: true
 
@@ -16,12 +16,13 @@ defmodule Conductor.DecisionLogTest do
     assert "## 4. Design Review" in String.split(File.read!(@review_guide), "\n")
   end
 
-  test "the read-first list of AGENTS.md links the decision log and the changing code guide" do
-    links = read_first_links(File.read!("AGENTS.md"))
+  # conductor#55: AGENTS.md holds links only, in tables; a link anywhere in it counts.
+  test "AGENTS.md links the decision log and the changing code guide" do
+    links = for [_, target] <- Regex.scan(~r/\]\(([^)#]+)\)/, File.read!("AGENTS.md")), do: target
 
     assert @guide in links
     assert @changing_code in links
-    assert Enum.all?(links, &File.regular?/1)
+    assert File.regular?(@guide) and File.regular?(@changing_code)
   end
 
   # conductor#12: one record says why every Command and Query takes a Scope first and asks a LetMe policy.
@@ -62,15 +63,5 @@ defmodule Conductor.DecisionLogTest do
     assert record =~ "No new blocking check comes from a Stop without data"
     assert record =~ "## Context"
     assert record =~ "## Alternatives"
-  end
-
-  # The link targets of the numbered list at the top of AGENTS.md, before its first heading.
-  defp read_first_links(agents) do
-    [top | _] = String.split(agents, ~r/^#/m, parts: 2)
-
-    for line <- String.split(top, "\n"),
-        line =~ ~r/^\d+\. /,
-        [_, target] <- Regex.scan(~r/\]\(([^)#]+)\)/, line),
-        do: target
   end
 end

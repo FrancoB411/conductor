@@ -11,7 +11,7 @@ The design moves three goals forward:
 - **Reliability.** The coding tool's own settings keep each deny rule, so a broken hook still refuses the command.
 
 conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-policy.md),
-[ADR 0030](../../docs/decisions/0030-tool-policy-build.md)). Section 5 waits for the EngineerState Sensor.
+[ADR 0034](../../docs/decisions/0034-tool-policy-build.md)). Section 5 waits for the EngineerState Sensor.
 
 ---
 

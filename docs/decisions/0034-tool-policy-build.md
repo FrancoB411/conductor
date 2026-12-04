@@ -1,4 +1,4 @@
-# 0030: The Build of the Tool Policy: Local Settings, a Hook per Session, and the Owner's Grant from the TechLead's Chat
+# 0034: The Build of the Tool Policy: Local Settings, a Hook per Session, and the Owner's Grant from the TechLead's Chat
 
 **Date:** Thu 2026-12-03
 

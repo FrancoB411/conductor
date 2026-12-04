@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
     Owner grants in plain words.
 
   Claude Code reads this file again when it changes, while the session runs; it reads a file of `--settings` only at
-  its start. So a grant that lifts a rule takes effect in the running session (docs/decisions/0030-tool-policy-build.md).
+  its start. So a grant that lifts a rule takes effect in the running session (docs/decisions/0034-tool-policy-build.md).
 
   It keeps every other value of the file, such as the permissions that the session approved, and writes the file
   through a temporary file and a rename. In a git clone it adds the file to `.git/info/exclude`, so no commit of the

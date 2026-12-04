@@ -192,7 +192,7 @@ defmodule Conductor.MixProject do
       # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). Only in the laws env: its compile
       # builds Lean with `lake`, which only the Nix devShell has (ADR 0023).
       {:lynx, "~> 0.2", only: :laws},
-      # Builds test data with the app's factory module (test/support/factory.ex; engineering-guidelines.md, "Test data").
+      # Builds test data with the app's factory module (test/support/factory.ex; dendral/guides testing.md, "The Data States").
       {:ex_machina, "~> 2.8", only: [:test, :laws]},
       # Replaces a module's function in a test; test/test_helper.exs lists the modules to copy.
       {:mimic, "~> 2.0", only: [:test, :laws]},
