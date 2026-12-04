@@ -8,10 +8,11 @@ defmodule Conductor.Runtime.Deploy.Standby do
     the `build` steps of the config in the free copy's folder, all within `build_secs` (4 minutes): fetch master,
     check out the commit, get the deps, and compile. The build migrates nothing: the copy migrates after it takes the
     lock (`Conductor.Runtime.Deploy.Lock`). Each step's output goes to the build log of the copy, which the Deploy
-    writes new. Then it runs the `server` command of the config in the free copy, in a session of its own, with
-    `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment; the
-    standby keeps DATABASE_PATH, so both copies use one database. The server alone also gets the secret of the tokens
-    (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works after it.
+    writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config in the free
+    copy, in a session of its own, with `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on
+    top of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server
+    alone also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the
+    Deploy works after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
   - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
   """
@@ -30,15 +31,21 @@ defmodule Conductor.Runtime.Deploy.Standby do
   def start(copy, commit) do
     log = Copy.build_log(copy)
     File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
+    File.rm(Copy.old_build_log(copy))
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
-    # shortcut: [sc-c2b5f055] the server's output goes to the build log, which grows with the uptime of the copy until
-    # its next Deploy writes it new; the upgrade path is conductor#110
-    #
     # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
-    with :ok <- build(copy, commit, env, log),
-         do: Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)
+    # The server's output goes to the build log, which rotates at `log_bytes` (conductor#110).
+    with :ok <- build(copy, commit, env, log) do
+      Shell.start(
+        Copy.config(:server),
+        Copy.dir(copy),
+        env ++ Tokens.hand_over_env(),
+        log,
+        Copy.config(:log_bytes)
+      )
+    end
   end
 
   defp env(copy, commit) do

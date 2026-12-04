@@ -67,27 +67,46 @@ defmodule Conductor.Adapters.ShellTest do
     end
   end
 
+  # The rotate-log.sh processes that write `log`, from /proc: CI's image has no pgrep.
+  defp rotators(log) do
+    for cmdline <- Path.wildcard("/proc/[0-9]*/cmdline"),
+        {:ok, text} <- [File.read(cmdline)],
+        args = String.split(text, <<0>>),
+        Enum.any?(args, &String.ends_with?(&1, "rotate-log.sh")) and log in args,
+        do: cmdline
+  end
+
+  # The rotate-log.sh of `log` reads the end of its input once the copy is gone, and exits.
+  defp assert_no_rotator(log) do
+    gone = fn -> if rotators(log) == [], do: :ok, else: {:error, "rotate-log.sh still runs"} end
+    assert :ok = Conductor.Runtime.Poller.wait_until(gone, every: 10, limit: 5_000)
+  end
+
   describe "start and stop" do
     test "a started copy runs in a session of its own until it is stopped, and logs to its file",
          %{tmp_dir: tmp} do
       log = Path.join(tmp, "build-green.log")
-      assert {:ok, pid} = Shell.start(["sh", "-c", "echo started; exec sleep 30"], tmp, [], log)
+
+      assert {:ok, pid} =
+               Shell.start(["sh", "-c", "echo started; exec sleep 30"], tmp, [], log, 1_000)
 
       check = fn -> if File.read(log) == {:ok, "started\n"}, do: :ok, else: {:error, "no log"} end
       assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
       assert Shell.alive?(pid)
+      assert [_rotator] = rotators(log)
       # The copy leads its own session, so it outlives the copy that started it.
       assert File.read!("/proc/#{pid}/stat") |> String.split() |> Enum.at(5) ==
                Integer.to_string(pid)
 
       assert Shell.stop(pid) == :ok
       refute Shell.alive?(pid)
+      assert_no_rotator(log)
     end
 
     test "a copy that ignores TERM is killed", %{tmp_dir: tmp} do
       log = Path.join(tmp, "build-blue.log")
       script = "trap '' TERM; echo ready; while :; do sleep 1; done"
-      assert {:ok, pid} = Shell.start(["sh", "-c", script], tmp, [], log)
+      assert {:ok, pid} = Shell.start(["sh", "-c", script], tmp, [], log, 1_000)
 
       ready = fn ->
         if File.read(log) == {:ok, "ready\n"}, do: :ok, else: {:error, "not ready"}
@@ -97,6 +116,65 @@ defmodule Conductor.Adapters.ShellTest do
 
       assert Shell.stop(pid) == :ok
       refute Shell.alive?(pid)
+      assert_no_rotator(log)
+    end
+
+    test "a copy that ends by itself ends its rotate-log.sh too", %{tmp_dir: tmp} do
+      log = Path.join(tmp, "build-green.log")
+      assert {:ok, pid} = Shell.start(["sh", "-c", "echo done"], tmp, [], log, 1_000)
+
+      assert_no_rotator(log)
+      refute Shell.alive?(pid)
+      assert File.read!(log) == "done\n"
+    end
+
+    test "build output over the size of the log is cut to its last bytes, so the two logs keep their bound",
+         %{tmp_dir: tmp} do
+      log = Path.join(tmp, "build-green.log")
+      # 33 bytes of build output, over the size of 20 bytes.
+      File.write!(log, String.duplicate("0123456789\n", 3))
+      assert {:ok, pid} = Shell.start(["sh", "-c", "echo next; exec sleep 30"], tmp, [], log, 20)
+
+      check = fn ->
+        if File.read(log) == {:ok, "next\n"}, do: :ok, else: {:error, "no cut"}
+      end
+
+      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert File.read!(log <> ".1") == "23456789\n0123456789\n"
+      assert Shell.stop(pid) == :ok
+    end
+
+    test "the log of a started copy rotates at its size: a line that does not fit moves the log to <log>.1",
+         %{tmp_dir: tmp} do
+      log = Path.join(tmp, "build-green.log")
+      File.write!(log, "built\n")
+
+      # 6 bytes of build output, then 3 lines of 4 bytes fit in 20 bytes; the 4th line rotates the log.
+      script = "printf 'aaa\\nbbb\\nccc\\nddd\\n'; exec sleep 30"
+      assert {:ok, pid} = Shell.start(["sh", "-c", script], tmp, [], log, 20)
+
+      check = fn ->
+        if File.read(log) == {:ok, "ddd\n"}, do: :ok, else: {:error, "no rotation"}
+      end
+
+      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert File.read!(log <> ".1") == "built\naaa\nbbb\nccc\n"
+      assert Shell.stop(pid) == :ok
+      refute Shell.alive?(pid)
+    end
+
+    test "a line longer than the size of the log is cut to that size", %{tmp_dir: tmp} do
+      log = Path.join(tmp, "build-blue.log")
+      script = "printf '%050d\\n' 7; echo next"
+      assert {:ok, pid} = Shell.start(["sh", "-c", script], tmp, [], log, 10)
+
+      check = fn ->
+        if File.read(log) == {:ok, "next\n"}, do: :ok, else: {:error, "no rotation"}
+      end
+
+      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert File.read!(log <> ".1") == String.duplicate("0", 9) <> "\n"
+      assert Shell.stop(pid) == :ok
     end
 
     test "a process that does not run is not alive, and its stop is ok" do

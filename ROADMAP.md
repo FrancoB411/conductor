@@ -49,5 +49,4 @@ The guides and the decision log name these later Cards. Each gets a place on the
   ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
 - A message to the TechLead on a failed Deploy, after Card 7.
 - A newer master commit stops a running Deploy.
-- The build log of a standby rotates at a fixed size ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
 - Conductor starts at boot (conductor#39, ADR 0009).

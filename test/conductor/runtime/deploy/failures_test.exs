@@ -311,5 +311,15 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       refute File.read!(Copy.build_log("green")) =~ second
       assert deploy_files(world) == ["build-green.log"]
     end
+
+    test "a Deploy deletes the old build log of its copy (conductor#110)", %{tmp_dir: tmp} do
+      world = blue(tmp)
+      File.write!(Copy.old_build_log("green"), "the old server output\n")
+      c = DeployWorld.commit(world, "BUILD_FAILS")
+
+      assert {:error, _why} = deploy("green", c)
+      refute File.exists?(Copy.old_build_log("green"))
+      assert deploy_files(world) == ["build-green.log"]
+    end
   end
 end
