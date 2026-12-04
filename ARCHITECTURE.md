@@ -5,8 +5,7 @@ The messaging rules (ask, answer, ack and resolved, and escalation to the owner)
 
 ## Terms
 
-The app's own terms ([dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design)). The Messaging terms are the harness's: this table does
-not redefine them.
+The app's own terms ([dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design)). The Messaging terms are the harness's.
 
 | Term | Meaning |
 | --- | --- |
