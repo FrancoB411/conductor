@@ -6,17 +6,23 @@ defmodule Conductor.Commands.StopEngineer do
   the Engineer the way a person does, and removes the Card's clone when it holds no work that is not pushed. The
   Adapter works from what is on the machine, so a second run, such as a retry after a restart, changes nothing more.
   The Adapter's module in config knows the tool; this Command knows none.
+
+  Then it removes the `Building` label of the Card through the GitHost, which StartEngineer added (conductor#83). A
+  Card with no such label stays as it is, so a second run changes nothing more.
   """
 
   use Conductor.Command
 
   alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Scope
 
-  @doc "Ends the Engineer of `card`, when `scope` may end it."
+  @doc "Ends the Engineer of `card` and removes its `Building` label, when `scope` may end it."
   @spec run(Scope.t(), %{card: String.t()}) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card}) do
-    with :ok <- Authorizer.authorize(scope, :stop_engineer, card), do: Engineer.stop(card)
+    with :ok <- Authorizer.authorize(scope, :stop_engineer, card),
+         :ok <- Engineer.stop(card),
+         do: GitHost.remove_label(card, "Building")
   end
 end

@@ -17,6 +17,13 @@ defmodule Conductor.Core.Stops do
   8. Nothing above matches: `no-reason`, a Delay.
 
   An Engineer with no state line (it started with no hooks) gives no Stop from Rule 5 on: Conductor cannot tell.
+
+  Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner
+  must act, or Conductor has a bug. A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
+  TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's open Stop:
+  it shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its
+  end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1` the comment of a
+  Delay.
   """
 
   alias Conductor.Core.Facts.Engineer
@@ -25,6 +32,33 @@ defmodule Conductor.Core.Stops do
 
   # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
   @merge_budget 600
+  # The time budget of each Cause in seconds, or nil for none. merge-not-run starts 10 minutes after the green CI
+  # (@merge_budget), so it is a Delay at once.
+  # shortcut: [sc-575d0ad9] fixed time budgets for each Cause; the upgrade path is conductor#94
+  @budgets %{
+    "no-reason" => 600,
+    "owner-decision" => 1800,
+    "ci-running" => 1800,
+    "ci-failed" => 900,
+    "conductor-error" => 1800,
+    "merge-not-run" => 0,
+    "session-not-ended" => nil
+  }
+
+  # The words of each Cause on the Card, after "Now: ".
+  @words %{
+    "no-reason" => "stopped",
+    "owner-decision" => "waiting on the Owner",
+    "ci-running" => "waiting on CI",
+    "ci-failed" => "CI failed",
+    "conductor-error" => "Conductor error",
+    "merge-not-run" => "waiting on the merge",
+    "session-not-ended" => "session not ended"
+  }
+
+  # The time after which a Stop shows on the Card, in seconds: a shorter Stop shows nothing.
+  @shown_after 120
+
   # The longest text that a Stop keeps, so a row stays small.
   @text_length 4000
 
@@ -51,6 +85,12 @@ defmodule Conductor.Core.Stops do
           required(:began_at) => DateTime.t(),
           optional(atom()) => term()
         }
+
+  @typedoc """
+  What the Owner sees of an open Stop at a Clock Fact: it shows on the Card, it became a Delay, or it ended after it
+  showed or became a Delay.
+  """
+  @type notice :: :shown | :delayed | :ended
 
   @typedoc "One change to the Stops of a Card: end the open Stop at a time, by someone or something; start a new one."
   @type change :: {:end, DateTime.t(), String.t()} | {:start, map()}
@@ -80,6 +120,60 @@ defmodule Conductor.Core.Stops do
         [{:end, now, ended_by(open, cause, view)} | start(cause, now, view)]
     end
   end
+
+  @doc """
+  The notices of `open`, the open Stop of a Card or nil, when `changes` (of `changes/3`) are written at `now`. An end
+  gives `:ended` when the Stop showed or became a Delay. A Stop that stays open gives `:delayed` when it passes its
+  time budget with no `delayed_at` yet, and `:shown` from 2 minutes on.
+  """
+  @spec notices(open() | nil, [change()], DateTime.t()) :: [notice()]
+  def notices(nil, _changes, _now), do: []
+
+  def notices(open, [{:end, at, _by} | _starts], _now) do
+    if shown?(open, at) or Map.get(open, :delayed_at) != nil, do: [:ended], else: []
+  end
+
+  def notices(open, [], now) do
+    delayed =
+      if delayed?(open, now) and Map.get(open, :delayed_at) == nil, do: [:delayed], else: []
+
+    if shown?(open, now), do: [:shown | delayed], else: delayed
+  end
+
+  # True when `open` has passed the time budget of its Cause at `now`.
+  defp delayed?(open, now) do
+    left = time_left(open, now)
+    left != nil and left <= 0
+  end
+
+  @doc "The seconds left of the time budget of `open` at `now`: below 0 past it, nil for a Cause with no budget."
+  @spec time_left(open(), DateTime.t()) :: integer() | nil
+  def time_left(%{cause: cause, began_at: began_at}, now) do
+    case @budgets[cause] do
+      nil -> nil
+      budget -> budget - DateTime.diff(now, began_at)
+    end
+  end
+
+  @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`.)
+  @spec words(String.t()) :: String.t()
+  def words(cause), do: Map.fetch!(@words, cause)
+
+  @doc ~s(The `Now:` label of the Card at `notice` of `open`: `"Now: working"` at its end, else the words of its Cause.)
+  @spec label(notice(), open()) :: String.t()
+  def label(:ended, _open), do: "Now: working"
+  def label(_notice, %{cause: cause}), do: "Now: " <> words(cause)
+
+  @doc "The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start."
+  @spec alert(open()) :: String.t()
+  def alert(%{cause: cause, began_at: began_at}),
+    do:
+      "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
+        Calendar.strftime(began_at, "%Y-%m-%d %H:%M UTC") <>
+        ", past the time budget of its Cause. The Owner must act, or Conductor has a bug. " <>
+        "Conductor removes the `Delay` label when the Stop ends."
+
+  defp shown?(%{began_at: began_at}, at), do: DateTime.diff(at, began_at) >= @shown_after
 
   # The Cause of the Card of `view` at `now`, or nil when the Card moves, with the time that the state began when the
   # Card knows it, or nil.

@@ -139,9 +139,11 @@ The rules for the ubiquitous language are in
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it ([decision 0026](../docs/decisions/0026-record-stops-before-checks.md)).
 - **Cause** (Thing): Why a Card stops: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
 - **state line** (Thing): One line with the newest hook of an Engineer. The Engineers Sensor reads it.
-- **Wait** (Thing): A Stop while the Engineer is Waiting, such as `ci-running`.
-- **Delay** (Thing): A Stop while the Engineer is Delayed (`no-reason`), or an action past its Time budget (`merge-not-run`).
-- **Time budget** (Thing): 3 times the median of the last 20 runs of an action, as `Harness.TimeBudgetSetter` gives it.
+- **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
+- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. Each Delay means that the Owner must act, or that Conductor has a bug ([the decision](../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
+- **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` has none, so it is never a Delay.
+- **To-do list** (Thing): The open Stops that need one Role. The Owner's list holds only Delays, at most one for each Card. The TechLead's list holds the Waits, the least time left first.
+- **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.
 - **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
 - **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.
 

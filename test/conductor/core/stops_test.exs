@@ -217,4 +217,70 @@ defmodule Conductor.Core.StopsTest do
       assert String.length(text) == 4000
     end
   end
+
+  # conductor#83: the time budget of each Cause, and what the Owner sees of an open Stop at each Clock Fact.
+  describe "notices/3" do
+    test "Zero: no open Stop gives no notice" do
+      assert Stops.notices(nil, [{:start, %{cause: "no-reason", began_at: @now}}], @now) == []
+    end
+
+    test "Boundaries: a Stop shows on the Card from 2 minutes on" do
+      assert Stops.notices(open("ci-running", @now), [], DateTime.add(@now, 119)) == []
+      assert Stops.notices(open("ci-running", @now), [], DateTime.add(@now, 120)) == [:shown]
+    end
+
+    test "Boundaries: a Stop becomes a Delay at its time budget, and only once" do
+      at_budget = DateTime.add(@now, 600)
+
+      assert Stops.notices(open("no-reason", @now), [], DateTime.add(at_budget, -1)) == [:shown]
+      assert Stops.notices(open("no-reason", @now), [], at_budget) == [:shown, :delayed]
+
+      delayed = Map.put(open("no-reason", @now), :delayed_at, at_budget)
+      assert Stops.notices(delayed, [], DateTime.add(at_budget, 10)) == [:shown]
+    end
+
+    test "Each Cause has its time budget; merge-not-run is a Delay at once" do
+      budgets = %{
+        "no-reason" => 600,
+        "owner-decision" => 1800,
+        "ci-running" => 1800,
+        "ci-failed" => 900,
+        "conductor-error" => 1800,
+        "merge-not-run" => 0
+      }
+
+      for {cause, budget} <- budgets,
+          do: assert(Stops.time_left(open(cause, @before), @before) == budget, cause)
+
+      assert Stops.notices(open("merge-not-run", @now), [], @now) == [:delayed]
+    end
+
+    test "Interfaces: session-not-ended has no time budget, so it never becomes a Delay" do
+      assert Stops.time_left(open("session-not-ended", @before), @now) == nil
+      assert Stops.notices(open("session-not-ended", @before), [], @now) == [:shown]
+    end
+
+    test "Simple: the end of a Stop that showed, or that became a Delay, gives :ended" do
+      ended = [{:end, DateTime.add(@now, 30), "owner"}]
+      assert Stops.notices(open("no-reason", @now), ended, DateTime.add(@now, 40)) == []
+
+      long = [{:end, DateTime.add(@now, 120), "owner"}]
+      assert Stops.notices(open("no-reason", @now), long, DateTime.add(@now, 130)) == [:ended]
+
+      delayed = Map.put(open("merge-not-run", @now), :delayed_at, @now)
+      assert Stops.notices(delayed, ended, DateTime.add(@now, 40)) == [:ended]
+    end
+
+    test "The label shows the words of the Cause, and Now: working at the end" do
+      assert Stops.label(:shown, open("ci-running", @now)) == "Now: waiting on CI"
+      assert Stops.label(:ended, open("ci-running", @now)) == "Now: working"
+    end
+
+    test "The alert names the Cause and the start of the Stop" do
+      alert = Stops.alert(open("owner-decision", ~U[2026-12-04 15:00:00Z]))
+      assert alert =~ "waiting on the Owner"
+      assert alert =~ "`owner-decision`"
+      assert alert =~ "2026-12-04 15:00 UTC"
+    end
+  end
 end

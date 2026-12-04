@@ -65,6 +65,29 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
+  @doc """
+  Removes the label named `label` from the Card's issue (conductor#83). Gitea removes a label of an issue by its id
+  only, so it reads the issue's labels first: a Card with no such label sends no remove.
+  """
+  @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
+  def remove_label(card, label) do
+    {repo, number} = parse(card)
+
+    with {:ok, issue} <- issue(card) do
+      case Enum.find(issue["labels"] || [], &(&1["name"] == label)) do
+        nil -> :ok
+        %{"id" => id} -> send_remove(repo, number, id)
+      end
+    end
+  end
+
+  defp send_remove(repo, number, id) do
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/labels/#{id}"
+    response = Req.delete!(req(:read_token), url: path)
+    if response.status == 204, do: :ok, else: {:error, why(response)}
+  end
+
+  @impl true
   @doc "The text of the Card's issue, the names of its labels, and the time of its newest edit."
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do

@@ -165,7 +165,7 @@ Moves a Card from `Draft` to `Build`.
 
 Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a CheckStep: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md), [0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)).
 
-**The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. `Building` and `Irreversible` are the only two labels.
+**The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The Stop Command removes it when the Conductor ends the Engineer of a Card in Done or off the Board. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. The `Now:` labels and the `Delay` label show the Owner what a Card is doing ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)); the Conductor never reads them either.
 
 ### BuildToReview
 

@@ -64,6 +64,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
     do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}
 
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "labels", id], "DELETE"),
+    do: {:remove_label, %{"org" => org, "repo" => repo, "number" => number, "id" => id}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "comments"], "POST"),
     do: {:comments, %{"org" => org, "repo" => repo, "number" => number}}
 

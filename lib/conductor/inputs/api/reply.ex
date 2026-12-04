@@ -13,7 +13,8 @@ defmodule Conductor.Inputs.API.Reply do
     405 => "method_not_allowed",
     409 => "dropped",
     422 => "unprocessable",
-    502 => "bad_gateway"
+    502 => "bad_gateway",
+    503 => "unavailable"
   }
 
   @doc "Sends `body` as JSON with `status`."

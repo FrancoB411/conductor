@@ -178,7 +178,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
-  of the routes of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status`, `:merge`, `:contents` or `:create_branch`.
+  of the routes of one Card: `:issue`, `:labels`, `:remove_label`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status`, `:merge`, `:contents` or `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})

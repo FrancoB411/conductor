@@ -44,4 +44,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     assert Gitea.add_label(other, "Building") == :ok
     assert {:error, "Gitea answered 500: " <> _message} = Gitea.add_label(card, "Building")
   end
+
+  # conductor#83: Gitea removes a label of an issue by its id, so the Adapter reads the issue's labels first.
+  test "remove_label removes the label by its id, and sends no remove for a label the Card lacks",
+       %{card: card} do
+    Twin.label(card, "Building")
+    Twin.label(card, "Delay")
+
+    assert Gitea.remove_label(card, "Building") == :ok
+    assert Twin.labels(card) == ["Delay"]
+
+    Twin.fail(card, :remove_label, 500)
+    assert Gitea.remove_label(card, "Building") == :ok
+    assert {:error, "Gitea answered 500: " <> _message} = Gitea.remove_label(card, "Delay")
+    assert Gitea.remove_label(card, "Delay") == :ok
+    assert Twin.labels(card) == []
+  end
 end

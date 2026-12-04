@@ -11,13 +11,16 @@ defmodule Conductor.Inputs.API.QueryRoute do
   @spec init(term()) :: term()
   def init(opts), do: opts
 
-  @doc "Runs the Query that the path names with the proved Scope, and answers its result, 403, 404 or 422."
+  @doc "Runs the Query that the path names with the proved Scope, and answers its result, 403, 404, 422 or 503."
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def call(%{path_params: %{"name" => "who_am_i"}} = conn, _opts),
     do: answer(conn, Queries.WhoAmI.run(conn.assigns.scope), "who_am_i")
 
   def call(%{path_params: %{"name" => "tech_lead_token"}} = conn, _opts),
     do: answer(conn, Queries.TechLeadToken.run(conn.assigns.scope), "read_tech_lead_token")
+
+  def call(%{path_params: %{"name" => "to_do"}} = conn, _opts),
+    do: answer(conn, Queries.ToDo.run(conn.assigns.scope), "read_to_do")
 
   def call(%{path_params: %{"name" => "card"}, params: %{"card" => card}} = conn, _opts)
       when is_binary(card),
@@ -33,4 +36,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
 
   defp answer(conn, {:error, :unauthorized}, action),
     do: Reply.refuse(conn, 403, "the Role #{conn.assigns.scope.role} may not #{action}")
+
+  defp answer(conn, {:error, reason}, action),
+    do: Reply.refuse(conn, 503, "Conductor could not #{action}: #{inspect(reason)}")
 end

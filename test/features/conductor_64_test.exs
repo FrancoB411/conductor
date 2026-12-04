@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.ObanUniqueJob
@@ -134,6 +135,8 @@ defmodule Conductor.Features.Conductor64Test do
         }) ++
         CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"}) ++
         CommandPicker.stop(%WorkEnded{card: card, why: :done, engineer?: true}) ++
+        CommandPicker.show(stop_changed(card, :shown)) ++
+        CommandPicker.show(stop_changed(card, :delayed)) ++
         CommandPicker.report(%InputChanged{
           card: card,
           key: "story:abc",
@@ -216,4 +219,14 @@ defmodule Conductor.Features.Conductor64Test do
     assert Map.keys(failed) == [:no_merge_without_permission]
     assert Conductor.Laws.message(failed) =~ "law no_merge_without_permission failed"
   end
+
+  # A change of the open Stop of `card` that the Owner sees (conductor#83).
+  defp stop_changed(card, change),
+    do: %StopChanged{
+      card: card,
+      stop: 1,
+      change: change,
+      label: "Now: waiting on CI",
+      comment: "A Delay."
+    }
 end

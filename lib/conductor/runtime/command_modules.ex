@@ -10,6 +10,8 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.RedrawRoadmap
   alias Conductor.Commands.ReportChange
+  alias Conductor.Commands.ReportDelay
+  alias Conductor.Commands.ShowState
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.StopEngineer
   alias Conductor.Commands.TellEngineer
@@ -25,7 +27,9 @@ defmodule Conductor.Runtime.CommandModules do
     report_change: ReportChange,
     write_settings: WriteSettings,
     redraw_roadmap: RedrawRoadmap,
-    stop_engineer: StopEngineer
+    stop_engineer: StopEngineer,
+    show_state: ShowState,
+    report_delay: ReportDelay
   ]
 
   # The check uses list operators only, so the module depends on no more modules than it runs (Credo's
