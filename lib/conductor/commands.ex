@@ -16,6 +16,7 @@ defmodule Conductor.Commands do
       RedrawRoadmap,
       ReportChange,
       StartEngineer,
+      StopEngineer,
       TellEngineer,
       WriteSettings
     ]

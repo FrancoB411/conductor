@@ -57,6 +57,23 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
+  @doc """
+  Removes the trust entry of the clone `dir` from the settings file at `path`, when the file has one (conductor#58).
+  Every other value stays.
+  """
+  @spec forget_clone(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
+  def forget_clone(path, dir) do
+    with {:ok, settings, mode} <- read(path) do
+      case settings do
+        %{"projects" => %{^dir => _entry} = projects} ->
+          write(path, %{settings | "projects" => Map.delete(projects, dir)}, mode)
+
+        _no_entry ->
+          :ok
+      end
+    end
+  end
+
   @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`."
   @spec write_hooks(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
   def write_hooks(path, state) do

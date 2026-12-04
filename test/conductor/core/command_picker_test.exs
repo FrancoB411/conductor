@@ -5,6 +5,7 @@ defmodule Conductor.Core.CommandPickerTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.WorkEnded
 
   # The start of the Engineer that each Event of a Card in Build gives (conductor#103).
   @start %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
@@ -188,6 +189,15 @@ defmodule Conductor.Core.CommandPickerTest do
         assert for(%{command: :fresh_start} = command <- CommandPicker.pick(event), do: command) ==
                  []
       end
+    end
+  end
+
+  test "the end of a Card's work gives one Stop Command with the Card as its fingerprint, only when its Engineer runs (conductor#58)" do
+    stop = %{command: :stop_engineer, card: "c#1", fingerprint: "c#1:stop_engineer"}
+
+    for why <- [:done, :off_board] do
+      assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: true}) == [stop]
+      assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: false}) == []
     end
   end
 end

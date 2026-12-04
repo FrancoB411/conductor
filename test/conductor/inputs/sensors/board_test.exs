@@ -6,6 +6,7 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
 
   setup tags do
@@ -77,11 +78,12 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     assert StateKeeperReads.stage(card) == :draft
   end
 
-  test "Exceptions: a Card that the Owner took off the Board gets no Fact, and the reconcile goes on",
+  test "Exceptions: a Card that the Owner took off the Board gets a Fact of no column, and the reconcile goes on (conductor#58)",
        %{card: card} do
     Twin.take_off_board(card)
     assert :ok = Board.read_all()
-    assert StateKeeperReads.facts(card).column == "Build"
+    assert StateKeeperReads.facts(card) |> Map.fetch!(:column) == nil
+    refute card in StateKeeper.cards_in(["Build", "Review"])
   end
 
   # One run of the board reconcile, then ObanUniqueJob runs each Command picked (Oban runs no queue in the tests).

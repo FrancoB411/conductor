@@ -74,7 +74,8 @@ config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git. claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
-# keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session.
+# keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session. stop_wait is the
+# longest wait in milliseconds for Claude Code to quit after "/exit", before the Stop ends its tmux session (conductor#58).
 # api_urls are the addresses of the API that the hook of each session asks before each tool call (conductor#72), in
 # order: the ports of Blue and Green, since either copy may run. hook_secs is the hook's whole wait for them.
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
@@ -82,6 +83,7 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   repo_base: "ssh://git@dendral-git/dendral",
   claude_settings: "~/.claude.json",
   keys_pause: 500,
+  stop_wait: 20_000,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
   # door), conductor#132
   api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],

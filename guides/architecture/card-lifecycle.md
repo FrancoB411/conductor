@@ -281,6 +281,15 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 
 The Fresh Start is not an Iteration budget. The StateKeeper counts failed commits, not fix tries. The CommandPicker never picks Escalate. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
 
+### The end of an Engineer
+
+When the work of a Card ends, the Conductor ends its Engineer, so the Owner's Sidebar shows only the Engineers of Cards that are not done:
+
+1. The work of a Card ends when its Walk gives `Done`, or when the Owner takes the Card off the Board. The StateKeeper then publishes a `WorkEnded` Event. It publishes it again when the Engineers Sensor first finds the Card's Engineer running, as after a restart of the Conductor.
+2. When the Engineer runs, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once.
+3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
+4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the Sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
+
 ### Run a CheckStep at Will
 
 A checkstep can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any CheckStep.

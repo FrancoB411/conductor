@@ -54,6 +54,7 @@ The rules for the ubiquitous language are in
 - **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
 - **RootSecretKeeper** (Actor): Keeps the root secret in its file when no `SECRET_KEY_BASE` is set, so every token stays valid after a restart.
 - **TechLeadTokenWriter** (Actor): Writes a new TechLead token into the TechLead's home at start and once a day.
+- **Sidebar** (Thing): The list of Remote Control sessions in the Claude desktop app, where the Owner sees each Engineer ([ADR 0013](../docs/decisions/0013-engineer-remote-control.md)).
 - **Engineer folder** (Thing): The folder that holds the clone of each Card. Conductor trusts each clone in it, not the folder: Claude Code looks for trust only up to the git root of the clone.
 - **EngineerUser** (Thing): The Linux user of an Engineer, and the list of those users. Every module that needs it reads it here.
 - **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)).
@@ -123,6 +124,8 @@ The rules for the ubiquitous language are in
 - **Escalate** (Thing): The Command that asks the Owner for help, when a CheckStep gives Out of budget.
 - **Fresh Start** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
+- **Stop Command** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended: the Card got to Done, or the Owner took it off the Board. The Engineer Adapter types `/exit` first, and removes the Card's clone when the clone holds no work that is not pushed ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
+- **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
 ### CheckSteps

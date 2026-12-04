@@ -20,7 +20,7 @@ defmodule Conductor.Core.Facts do
   @type t :: %{
           optional(:card) => Card.t(),
           optional(:approved) => Card.t(),
-          optional(:column) => String.t(),
+          optional(:column) => String.t() | nil,
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t()
         }
