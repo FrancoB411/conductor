@@ -679,6 +679,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       refute File.exists?(dir)
     end
 
+    test "a clone that git cannot read stays, as work that may not be pushed", %{dir: dir} do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.rm!(Path.join([dir, ".git", "HEAD"]))
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+      assert File.dir?(Path.join(dir, ".git"))
+    end
+
     test "a second stop, with no session and no clone, changes nothing", %{tmp_dir: tmp} do
       :ok = ClaudeCode.start("conductor#7", prompt())
       System.put_env("FAKE_TMUX_QUITS", "1")

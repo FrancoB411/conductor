@@ -118,12 +118,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     end
   end
 
-  # A session that ended between the last read and the kill counts as ended.
+  # A failed kill fails the Stop Command, and ObanUniqueJob retries it: the retry reads the session again first.
   defp kill_session(card) do
-    case Runner.run({:tmux, ["kill-session", "-t", "=" <> session(card)]}) do
-      {:ok, _out} -> :ok
-      error -> if running?(card), do: error, else: :ok
-    end
+    with {:ok, _out} <- Runner.run({:tmux, ["kill-session", "-t", "=" <> session(card)]}), do: :ok
   end
 
   @impl true

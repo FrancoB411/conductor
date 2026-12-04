@@ -43,11 +43,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
   # `:none` when `dir` holds no clone, or a clone whose work is all pushed; else the work that is not pushed.
   defp unpushed(dir) do
     if clone?(dir) do
-      with {:ok, ""} <- Runner.run({:git, ["-C", dir, "status", "--porcelain"]}),
+      # The git folder of the clone by name, so git never reads a repo above a clone that it cannot read.
+      git = ["--git-dir", Path.join(dir, ".git"), "--work-tree", dir]
+
+      with {:ok, ""} <- Runner.run({:git, git ++ ["status", "--porcelain"]}),
            {:ok, ""} <-
-             Runner.run(
-               {:git, ["-C", dir, "log", "--branches", "--not", "--remotes", "--oneline"]}
-             ) do
+             Runner.run({:git, git ++ ["log", "--branches", "--not", "--remotes", "--oneline"]}) do
         :none
       else
         {:ok, out} -> {:work, String.trim(out)}
