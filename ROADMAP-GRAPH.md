@@ -1,172 +1,108 @@
-Drawn by hand on Fri 2026-12-04, 10:18 AM EST, from the Gitea dependencies, until conductor#73 draws it.
+<!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
 # Roadmap Graph
 
-An arrow `A --> B` means B waits on A.
-A solid arrow is a Gitea issue dependency.
-A dotted arrow `A -.-> B` is not in Gitea yet. It comes from [ROADMAP.md](ROADMAP.md) or from the text of a Card. The list "Edges not in Gitea" below gives the source of each one.
-A closed Card has no node, and its edges go.
-Each open Card is a node. The Cards with no edge stand in the grid "Cards with no edge" at the bottom.
-Each node shows the Card's column on the Conductor Board: "(Draft)", "(in Build)", "(in Review)", or "(no column)" for a Card that is on no column.
-The fill shows the column too: grey for Draft, yellow for Build, green for Review, white for no column.
-A node with a thick border waits on nothing open (layer 0): it can go into Build now.
-The graph, layers and cycles come from a topological sort of the solid and the dotted arrows.
-The design of this file: [conductor#73](http://127.0.0.1:3000/dendral/conductor/issues/73).
+Conductor draws this graph from the dependencies of the open Cards in the GitHost.
+An arrow `A --> B` means that B waits on A. A closed Card has no node.
+Layer 0 holds the Cards that wait on no open Card: they can go into Build now. A thick border marks them.
+A Card of a later layer waits on a Card of the layer before it.
 
 ```mermaid
 flowchart LR
-  n13["#13 Remind the Engineer to update card, design doc and decision log (Draft)"]
-  n49["#49 A failed check tries to pass; stop only for a person's decision (no column)"]
-  n57["#57 Engineer works from the latest Card state (no column)"]
-  n68["#68 TechLead restarts when its context fills (no column)"]
-  n81["#81 Each AI session gets its context at each start (Draft)"]
-  n121["#121 EngineerState Sensor: working, idle or asking from the hooks (Draft)"]
-  n135["#135 Property tests for every law of the Core (no column)"]
-  n136["#136 Fable run 1: this week's Stops ranked, each with a design fix (no column)"]
-  n137["#137 Fable run 2: the law catalog of the Core (no column)"]
-  n138["#138 Fable run 3: guide lines to delete (no column)"]
-  n139["#139 Tonight's Fable runs leave three reviewed specifications (no column)"]
-  dp738["Dendral-Platform#738 TechLead start loads the newest hand-off (no column)"]
-  c9["C9 Lane view (no Card)"]
-  after["After: check lists (no Card)"]
-
-  n57 --> n49
-  dp738 --> n81
-  n121 -.-> n57
-  n121 -.-> n68
-  n121 -.-> n13
-  n13 -.-> c9
-  c9 -.-> after
-  n137 -.-> n135
-  n136 -.-> n139
-  n137 -.-> n139
-  n138 -.-> n139
-
-  subgraph grid["Cards with no edge"]
-    n46["#46 Landing page on port 4010 (no column)"]
-    n51["#51 Decision records view (gated) (no column)"]
-    n54["#54 Checks on the pull request; old words out (no column)"]
-    n58["#58 End the Engineer when its Card is done (no column)"]
-    n59["#59 Action log with reasons (no column)"]
-    n70["#70 Risk Check ranks the Ready Cards (no column)"]
-    n73["#73 Conductor redraws ROADMAP-GRAPH.md (no column)"]
-    n75["#75 One module for every tmux call (Draft)"]
-    n78["#78 Communication follows the style guide (Draft)"]
-    n83["#83 Each Card shows its activity; a Delay alerts the Owner (Draft)"]
-    n94["#94 TechLead reads the Punch list through the API; merge budget from history (Draft)"]
-    n106["#106 Parallel Cards never pick the same decision number (in Review)"]
-    n107["#107 Each Engineer runs as its own Linux user (Draft)"]
-    n109["#109 A migration runs after the hand-over (in Review)"]
-    n110["#110 The server log rotates at a fixed size (in Review)"]
-    n114["#114 A new Erlang or Elixir version goes live with no restart by hand (no column)"]
-    n115["#115 All settings from Conductor's own .env (Draft)"]
-    n117["#117 Record each Engineer session's exit and token counts, even after a crash (Draft)"]
-    n122["#122 Each Transition runs every CheckStep of card-lifecycle.md (Draft)"]
-    n123["#123 Board Sensor: few Gitea calls; a Card off the Board leaves its column (Draft)"]
-    n124["#124 Secret Scan verifies gitleaks; Credo checks; migrate check reads ENTRYPOINT (Draft)"]
-    n126["#126 Tool policy closes the gaps of its first build (Draft)"]
-    n127["#127 Every cassette passes the secret filter (Draft)"]
-    n132["#132 The front door: one fixed address on port 4010 (Draft)"]
-    n133["#133 A locked file matches only by its whole name (Draft)"]
-    n134["#134 Card 40's hand-over scenario passes on every run (Draft)"]
-    n140["#140 Gitea adapter tests pass on a slow or busy machine (no column)"]
-    at35["app-template#35 A new app lists its settings in .env.example (Draft)"]
-    aas6["alton-atland-site#6 A surprise last button on links.altonatland.com (in Build)"]
-    n46 ~~~ n51 ~~~ n54 ~~~ n58 ~~~ n59 ~~~ n70 ~~~ n73 ~~~ n75
-    n78 ~~~ n83 ~~~ n94 ~~~ n106 ~~~ n107 ~~~ n109 ~~~ n110 ~~~ n114
-    n115 ~~~ n117 ~~~ n122 ~~~ n123 ~~~ n124 ~~~ n126 ~~~ n127 ~~~ n132
-    n133 ~~~ n134 ~~~ n140 ~~~ at35 ~~~ aas6
-  end
-
-  classDef draft fill:#e5e5e5,color:#000
-  classDef build fill:#fff2a8,color:#000
-  classDef review fill:#c8f0c8,color:#000
-  classDef nocolumn fill:#ffffff,color:#000
+  Dendral_Platform_738["Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired"]
+  conductor_13["conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date"]
+  conductor_46["conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page"]
+  conductor_49["conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make"]
+  conductor_51["conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it"]
+  conductor_54["conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor"]
+  conductor_57["conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt"]
+  conductor_58["conductor#58: When a Card is done, Conductor ends its Engineer, and the Engineer leaves the Owner's sidebar"]
+  conductor_59["conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read"]
+  conductor_68["conductor#68: The TechLead session restarts when its context fills, and the restart fires"]
+  conductor_70["conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build"]
+  conductor_75["conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it"]
+  conductor_78["conductor#78: Communication in Conductor follows the communication style guide"]
+  conductor_81["conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task"]
+  conductor_83["conductor#83: Each Card shows what it is doing and for how long, and each Delay alerts the Owner"]
+  conductor_94["conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history"]
+  conductor_107["conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token"]
+  conductor_114["conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand"]
+  conductor_115["conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup"]
+  conductor_117["conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash"]
+  conductor_121["conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)"]
+  conductor_122["conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may"]
+  conductor_123["conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column"]
+  conductor_124["conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT"]
+  conductor_126["conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper"]
+  conductor_127["conductor#127: Every recorded cassette passes the secret filter, so no token or address reaches the repo"]
+  conductor_132["conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)"]
+  conductor_133["conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count"]
+  conductor_134["conductor#134: Card 40's hand-over scenario passes on every run, so a red CI on it always means a real bug"]
+  conductor_135["conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check"]
+  conductor_136["conductor#136: The Owner sees this week's Stops ranked by the time they cost, each with one design fix"]
+  conductor_137["conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it"]
+  conductor_138["conductor#138: The Owner sees each guide line that contradicts, repeats, or has no purpose, as a list of candidates to delete"]
+  conductor_139["conductor#139: Tonight's Fable runs leave three reviewed specifications that Conductor builds from"]
+  conductor_140["conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine"]
+  conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
+  conductor_121 --> conductor_13
+  conductor_57 --> conductor_49
+  conductor_121 --> conductor_68
+  Dendral_Platform_738 --> conductor_81
+  conductor_137 --> conductor_135
+  conductor_138 --> conductor_139
+  conductor_137 --> conductor_139
+  conductor_136 --> conductor_139
   classDef ready stroke-width:4px
-  class n13,n81,n121,n75,n78,n83,n94,n107,n115,n117,n122,n123,n124,n126,n127,n132,n133,n134,at35 draft
-  class aas6 build
-  class n106,n109,n110 review
-  class n49,n57,n68,n135,n136,n137,n138,n139,dp738,c9,after,n46,n51,n54,n58,n59,n70,n73,n114,n140 nocolumn
-  class n121,n136,n137,n138,dp738,n46,n51,n54,n58,n59,n70,n73,n75,n78,n83,n94,n106,n107,n109,n110,n114,n115,n117,n122,n123,n124,n126,n127,n132,n133,n134,n140,at35,aas6 ready
+  class Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_58,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_134,conductor_136,conductor_137,conductor_138,conductor_140,conductor_141 ready
 ```
 
-## Edges not in Gitea
+## Layer 0
 
-These dotted arrows have no Gitea issue dependency yet. The TechLead sets each one in Gitea, or the Owner removes it.
+- Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
+- conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
+- conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
+- conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor
+- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
+- conductor#58: When a Card is done, Conductor ends its Engineer, and the Engineer leaves the Owner's sidebar
+- conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
+- conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
+- conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
+- conductor#78: Communication in Conductor follows the communication style guide
+- conductor#83: Each Card shows what it is doing and for how long, and each Delay alerts the Owner
+- conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
+- conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
+- conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
+- conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup
+- conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash
+- conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
+- conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
+- conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
+- conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
+- conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
+- conductor#127: Every recorded cassette passes the secret filter, so no token or address reaches the repo
+- conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
+- conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
+- conductor#134: Card 40's hand-over scenario passes on every run, so a red CI on it always means a real bug
+- conductor#136: The Owner sees this week's Stops ranked by the time they cost, each with one design fix
+- conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it
+- conductor#138: The Owner sees each guide line that contradicts, repeats, or has no purpose, as a list of candidates to delete
+- conductor#140: The Gitea adapter tests pass the same way on a slow or busy machine
+- conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 
-- #121 -.-> #57, #121 -.-> #68 and #121 -.-> #13: #121 is Card 8 of ROADMAP.md, the EngineerState Sensor. The graph of Wed 2026-12-02 drew Card 8 before #57 and #68, and the "Depends On" of #68 names Card 8. ROADMAP.md puts Card 8.1 (#13) after Card 8.
-- #13 -.-> C9 -.-> After: the order of the path in ROADMAP.md.
-- #137 -.-> #135: the text of #135 and #137. #135 builds its property tests from the law catalog of #137, after the Owner reviews it.
-- #136, #137, #138 -.-> #139: #139 is the parent of the three Fable runs. It is done when the three runs are reviewed.
+## Layer 1
 
-## Cards with no edge
+- conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
+- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
+- conductor#68: The TechLead session restarts when its context fills, and the restart fires
+- conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
+- conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
+- conductor#139: Tonight's Fable runs leave three reviewed specifications that Conductor builds from
 
-These open Cards wait on nothing open and block nothing, so they stand in the grid at the bottom of the graph. Each one can go into Build now.
+## The longest chain
 
-- #46 Landing page on port 4010 (no column)
-- #51 Decision records view (gated) (no column)
-- #54 Checks on the pull request; old words out (no column)
-- #58 End the Engineer when its Card is done (no column)
-- #59 Action log with reasons (no column)
-- #70 Risk Check ranks the Ready Cards (no column)
-- #73 Conductor redraws ROADMAP-GRAPH.md (no column)
-- #75 One module for every tmux call (Draft)
-- #78 Communication follows the style guide (Draft)
-- #83 Each Card shows its activity; a Delay alerts the Owner (Draft)
-- #94 TechLead reads the Punch list through the API; merge budget from history (Draft)
-- #106 Parallel Cards never pick the same decision number (in Review)
-- #107 Each Engineer runs as its own Linux user (Draft)
-- #109 A migration runs after the hand-over (in Review)
-- #110 The server log rotates at a fixed size (in Review)
-- #114 A new Erlang or Elixir version goes live with no restart by hand (no column)
-- #115 All settings from Conductor's own .env (Draft)
-- #117 Record each Engineer session's exit and token counts, even after a crash (Draft)
-- #122 Each Transition runs every CheckStep of card-lifecycle.md (Draft)
-- #123 Board Sensor: few Gitea calls; a Card off the Board leaves its column (Draft)
-- #124 Secret Scan verifies gitleaks; Credo checks; migrate check reads ENTRYPOINT (Draft)
-- #126 Tool policy closes the gaps of its first build (Draft)
-- #127 Every cassette passes the secret filter (Draft)
-- #132 The front door: one fixed address on port 4010 (Draft)
-- #133 A locked file matches only by its whole name (Draft)
-- #134 Card 40's hand-over scenario passes on every run (Draft)
-- #140 Gitea adapter tests pass on a slow or busy machine (no column)
-- app-template#35 A new app lists its settings in .env.example (Draft)
-- alton-atland-site#6 A surprise last button on links.altonatland.com (in Build)
-
-## Cards of other repos
-
-- app-template#35 is on the Conductor Board, in Draft. It has no edge.
-- alton-atland-site#6 is on the Conductor Board, in Build. It has no edge.
-- Dendral-Platform#738 is open. conductor#81 waits on it in Gitea.
-- Dendral-Platform#741 is open, but it has no node: it waited only on conductor#55, which is closed, and it is not on the Conductor Board.
-- Dendral-Platform#742 is open, but it has no node: it waited only on conductor#97, which is closed, and it is not on the Conductor Board.
-
-## Layers
-
-Layer 0 waits on nothing open. A node in layer k waits only on nodes in lower layers.
-
-| Layer | Nodes |
-|---|---|
-| 0 | #46, #51 (gated), #54, #58, #59, #70, #73, #75, #78, #83, #94, #106, #107, #109, #110, #114, #115, #117, #121, #122, #123, #124, #126, #127, #132, #133, #134, #136, #137, #138, #140, app-template#35, alton-atland-site#6, Dendral-Platform#738 |
-| 1 | #13, #57, #68, #81, #135, #139 |
-| 2 | #49, C9 |
-| 3 | After |
+conductor#121 --> conductor#13 (2 Cards)
 
 ## Cycles
 
-The graph has no cycle.
-
-## Longest chain
-
-#121 → #13 → C9 → After (four steps). All its arrows are dotted.
-#121 → #57 → #49 is next (three steps). Only its last arrow is in Gitea.
-#137 → #135 and Dendral-Platform#738 → #81 have two steps each.
-
-## Steps with no Card
-
-These steps of [ROADMAP.md](ROADMAP.md) have no Card yet. C9 and After are nodes in the graph, with the edges that ROADMAP.md gives.
-
-- C9: the lane view. It comes after Card 8.1 (#13).
-- After: the check lists per type label. It comes after C9.
-- RollBack and the label scope names: ROADMAP.md gives these steps no edge to an open Card, so the graph does not show them.
-- C8 has a Card now: #121.
+None.
