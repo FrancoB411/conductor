@@ -228,8 +228,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # "" and does not count.
   defp ci(statuses), do: statuses |> Enum.filter(&actions_job?/1) |> combined()
 
-  defp actions_job?(%{"target_url" => url}), do: is_binary(url) and url =~ @actions_run
-  defp actions_job?(_status), do: false
+  defp actions_job?(%{"target_url" => url}), do: url =~ @actions_run
 
   defp combined([]), do: nil
 
@@ -256,10 +255,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp passed?(%{"status" => state}), do: state in ~w(success skipped warning)
   defp pending?(%{"status" => state}), do: state == "pending"
 
-  defp cancelled?(%{"description" => text}) when is_binary(text),
-    do: String.starts_with?(text, "Canceled")
-
-  defp cancelled?(_status), do: false
+  defp cancelled?(%{"description" => text}), do: String.starts_with?(text, "Canceled")
 
   @impl true
   @doc """

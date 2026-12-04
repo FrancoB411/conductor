@@ -18,8 +18,9 @@ result ([ADR 0020](0020-tell-engineer-on-red-ci.md)).
 1. **The GitHost Adapter reads a cancelled run as no result while a newer run goes on.** When each red Gitea Actions
    job of the commit was cancelled, and another job of the commit is `pending`, the Adapter gives the CI result
    `pending`. `CIEnded` then fails, and Conductor waits for the newer run.
-2. **A cancel with no newer run stays red.** When no job of the commit is pending, the Adapter gives `failure`. A run that somebody cancelled by hand, or that Gitea cancelled, gets the red-CI message, so the Card never
-   waits for a human to notice.
+2. **A cancel with no newer run stays red.** When no job of the commit is pending, the Adapter gives `failure`. A run
+   that somebody cancelled by hand, or that Gitea cancelled, gets the red-CI message, so the Card never waits for a
+   human to notice.
 3. **A real failure stays red.** When one red job was not cancelled, the Adapter gives `failure`.
 4. **The Adapter finds a cancelled job by its description** (`Canceled` at the start), in the status answer it already
    reads. Rejected: a read of the Actions runs of the commit. It is one more call for each Card on each tick, and the
