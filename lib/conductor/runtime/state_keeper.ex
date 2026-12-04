@@ -106,6 +106,13 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec update(Facts.fact() | StopRecorder.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
+  @doc """
+  The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
+  columns (conductor#98).
+  """
+  @spec cards_in([binary()]) :: [binary()]
+  def cards_in(columns), do: GenServer.call(__MODULE__, {:cards_in, columns})
+
   @impl true
   def init(nil) do
     cards =
@@ -143,6 +150,12 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:withdraw, account, at}, _from, state),
     do: {:reply, Grants.withdraw(account, at), state}
+
+  def handle_call({:cards_in, columns}, _from, state),
+    do:
+      {:reply,
+       for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card),
+       state}
 
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}

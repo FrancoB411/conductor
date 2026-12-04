@@ -114,8 +114,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
 
+  # A Card in no column, or one the test GitHost does not hold, is not on the Board, as the Gitea module answers.
   @impl true
-  def column(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :column]))}
+  def column(card) do
+    case Agent.get(__MODULE__, &get_in(&1, [card, :column])) do
+      nil -> {:error, :not_in_project}
+      column -> {:ok, column}
+    end
+  end
 
   @impl true
   def pull_request(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :pull_request]))}

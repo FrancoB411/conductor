@@ -39,11 +39,8 @@ defmodule Conductor.Core.Approval do
   @doc """
   `facts` with the Owner's approval recorded: the `:card` Fact copied as the `:approved` Fact, when the Card is in
   Build or a later column and no approval is recorded yet. A Card in another column, such as Draft, has no approval:
-  the Owner's next move into Build approves it again. Other `facts` stay as they are.
-
-  shortcut: the Board Sensor reads no Card in Draft, so in production no `Column` Fact of Draft comes and a Card that
-  comes back keeps its first copy. Upgrade Card: conductor#98, the withdraw to Draft (ADR 0024,
-  Consequences).
+  the Owner's next move into Build approves it again. The Board Sensor reads the column of a Card that left Build and
+  Review, so the `Column` Fact of Draft comes (conductor#98). Other `facts` stay as they are.
   """
   @spec approve(map()) :: map()
   def approve(%{column: column} = facts) when column not in @moved,
