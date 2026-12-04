@@ -14,7 +14,8 @@
 #     clone (dendral/conductor#39). With no nix, it warns once and uses the tools of PATH.
 #  6. It runs `mix deps.get && mix conductor.start` there, with CONDUCTOR_COPY=blue and the one database of both
 #     copies, DATABASE_PATH (~/conductor/conductor.db). Mix compiles Blue first, so a copy that does not compile starts
-#     nothing. The task migrates, stops the tmux session conductor only, and starts the new one.
+#     nothing. The task builds the release of Blue (MIX_ENV=prod), stops the tmux session conductor only, migrates
+#     with the release, and starts the release in a new session (dendral/conductor#188).
 # Env: CONDUCTOR_REPO (default ssh://git@dendral-git/dendral/conductor.git); PORT and ENGINEER_FOLDER reach the task.
 set -euo pipefail
 

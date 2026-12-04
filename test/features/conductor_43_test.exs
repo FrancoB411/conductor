@@ -65,7 +65,7 @@ defmodule Conductor.Features.Conductor43Test do
       |> String.split("\n")
       |> Enum.reject(&(&1 =~ ~r/^\s*(#|echo )/))
 
-    refute Enum.any?(code_lines, &(&1 =~ ~r/\btmux\b|ecto\.migrate/))
+    refute Enum.any?(code_lines, &(&1 =~ ~r/\btmux\b|migrate|mix release/))
   end
 
   defthen ~r/^the Mix task starts Conductor in the tmux session conductor\z/, _, ctx do
@@ -73,9 +73,8 @@ defmodule Conductor.Features.Conductor43Test do
     run = StartCommand.assert_built(ctx)
 
     assert StartCommand.lines(ctx.sessions) == ["conductor"]
-    assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
+    new = StartCommand.assert_server_in_dev_shell(ctx, @develop, run)
     assert new =~ "new-session -d -s conductor -c #{run} "
-    assert String.ends_with?(new, "nix #{@develop} #{run} --command iex -S mix phx.server")
 
     short = String.slice(ctx.master, 0, 7)
     assert Enum.any?(said, &(&1 =~ "at #{short} of master" and &1 =~ "port 4011"))

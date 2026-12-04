@@ -70,4 +70,60 @@ defmodule Conductor.RuntimeConfigTest do
     assert with_folder[ClaudeCode][:folder] == without[ClaudeCode][:folder]
     assert with_folder[Conductor.Tokens][:folder] == Path.expand("_build/test/.tokens")
   end
+
+  # conductor#188: a copy runs as a release of MIX_ENV=prod, and its config comes from the env vars of the start and
+  # the Deploy.
+  describe "the prod config of a copy" do
+    @copy %{
+      "CONDUCTOR_COPY" => "blue",
+      "DATABASE_PATH" => "/home/u/conductor/conductor.db",
+      "SECRET_KEY_BASE" => "a-secret-key-value",
+      "PORT" => "4011",
+      "ENGINEER_FOLDER" => "/home/u/conductor-engineers",
+      "GITEA_TOKEN" => "read-value"
+    }
+
+    test "with every setting, it serves on the loopback over HTTP, from the folders and database of the env" do
+      config = StartCommand.config(@copy, :prod)
+      endpoint = config[ConductorWeb.Endpoint]
+
+      assert endpoint[:http][:ip] == {127, 0, 0, 1}
+      assert endpoint[:http][:port] == 4011
+      assert endpoint[:url] == [host: "localhost", port: 4011, scheme: "http"]
+      assert endpoint[:check_origin] == :conn
+      assert endpoint[:secret_key_base] == "a-secret-key-value"
+      assert config[Conductor.Runtime.Storage.Repo][:database] == "/home/u/conductor/conductor.db"
+      assert config[ClaudeCode][:folder] == "/home/u/conductor-engineers"
+      assert config[Conductor.Tokens][:folder] == "/home/u/conductor-engineers/.tokens"
+      assert config[Gitea][:read_token] == "read-value"
+    end
+
+    test "the harness's read token is enough" do
+      env =
+        @copy |> Map.delete("GITEA_TOKEN") |> Map.put("harness_gitea_tech_lead_token", "read-h")
+
+      assert StartCommand.config(env, :prod)[Gitea][:read_token] == "read-h"
+    end
+
+    test "a missing setting stops the start, and the error names it and no value" do
+      for name <- ~w(DATABASE_PATH SECRET_KEY_BASE PORT ENGINEER_FOLDER GITEA_TOKEN) do
+        # An empty PORT fails earlier, in the port line of every env.
+        empty = if name == "PORT", do: [], else: [Map.put(@copy, name, "")]
+
+        for missing <- [Map.delete(@copy, name) | empty] do
+          error = assert_raise RuntimeError, fn -> StartCommand.config(missing, :prod) end
+          assert error.message =~ "environment variable #{name} is missing"
+          refute error.message =~ "a-secret-key-value"
+          refute error.message =~ "read-value"
+        end
+      end
+    end
+
+    test "a release that is no copy needs no port, Engineer folder or token, and keeps the https URL" do
+      env = Map.take(@copy, ~w(DATABASE_PATH SECRET_KEY_BASE))
+      endpoint = StartCommand.config(env, :prod)[ConductorWeb.Endpoint]
+      assert endpoint[:url] == [host: "example.com", port: 443, scheme: "https"]
+      assert endpoint[:http][:ip] == {0, 0, 0, 0, 0, 0, 0, 0}
+    end
+  end
 end

@@ -2,7 +2,9 @@
 # A stand-in for the server of a copy in the tests of conductor#40 (config/test.exs): a standby that a Deploy starts in
 # the folder of its copy, <home>/<copy>. It writes its pid to <home>/<copy>.pid, so a test can stop it, and its
 # DATABASE_PATH to <home>/<copy>.database, so a test sees the database it got, and the token secret it got to
-# <home>/<copy>.secret, so a test checks the hand-over of the secret (conductor#97). Then it writes
+# <home>/<copy>.secret, so a test checks the hand-over of the secret (conductor#97). It writes its MIX_ENV and
+# PHX_SERVER to <home>/<copy>.env, and the commit whose migration ran before it started to <home>/<copy>.found
+# (conductor#188). Then it writes
 # the result of its smoke test, as Conductor.Runtime.Deploy.Tester does: an error, and it exits, when the commit holds
 # the file SMOKE_FAILS. Else it waits for the lock file, takes it, writes its copy and commit into it, as
 # Conductor.Runtime.Deploy.Lock does, and holds it.
@@ -11,6 +13,9 @@ smoke=$home/smoke-$CONDUCTOR_COPY
 echo $$ > "$home/$CONDUCTOR_COPY.pid"
 echo "$DATABASE_PATH" > "$home/$CONDUCTOR_COPY.database"
 printf '%s' "$CONDUCTOR_TOKEN_SECRET" > "$home/$CONDUCTOR_COPY.secret"
+# conductor#188: the Mix env and the server flag it got, and the commit whose migration it found at its start.
+printf '%s %s\n' "$MIX_ENV" "$PHX_SERVER" > "$home/$CONDUCTOR_COPY.env"
+cat "$home/$CONDUCTOR_COPY.migrated" > "$home/$CONDUCTOR_COPY.found" 2>/dev/null || : > "$home/$CONDUCTOR_COPY.found"
 if [ -e SMOKE_FAILS ]; then
   printf '%s\nerror: its web page: the page answered HTTP 500\n' "$CONDUCTOR_STANDBY" > "$smoke.new"
   mv "$smoke.new" "$smoke"

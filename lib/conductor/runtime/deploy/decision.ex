@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.Deploy.Decision do
   @moduledoc """
   The pure decisions of Deploy (conductor#40), with no process and no I/O: what to do with the newest master commit,
-  the text of the failed-commit file, and the build steps of a commit.
+  the text of the failed-commit file, and the steps of the Deploy of a commit.
   """
 
   @typedoc "What Deploy does with the newest master commit."
@@ -58,12 +58,19 @@ defmodule Conductor.Runtime.Deploy.Decision do
   end
 
   @doc """
-  The build steps of `commit`: the steps of the config, with the commit in place of `:commit`.
+  The steps of the Deploy of `commit`, in order: the `checkout` steps with the commit in place of `:commit`, the
+  `build` steps, then the `migrate` command (conductor#188).
 
-      iex> Conductor.Runtime.Deploy.Decision.steps([["git", "checkout", :commit], ["mix", "compile"]], "abc")
-      [["git", "checkout", "abc"], ["mix", "compile"]]
+      iex> Conductor.Runtime.Deploy.Decision.steps("abc", [["git", "checkout", :commit]], [["mix", "release"]], ["bin/c", "eval", "m()"])
+      [["git", "checkout", "abc"], ["mix", "release"], ["bin/c", "eval", "m()"]]
   """
-  @spec steps([[String.t() | :commit]], String.t()) :: [[String.t()]]
-  def steps(steps, commit),
-    do: Enum.map(steps, fn step -> Enum.map(step, &if(&1 == :commit, do: commit, else: &1)) end)
+  @spec steps(String.t(), [[String.t() | :commit]], [[String.t()]], [String.t()]) :: [
+          [String.t()]
+        ]
+  def steps(commit, checkout, build, migrate) do
+    checkout =
+      Enum.map(checkout, fn step -> Enum.map(step, &if(&1 == :commit, do: commit, else: &1)) end)
+
+    checkout ++ build ++ [migrate]
+  end
 end

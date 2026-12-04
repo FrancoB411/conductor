@@ -56,14 +56,17 @@ if config_env() not in [:test, :laws] do
     enabled: System.get_env("BOARD_POLLER_ENABLED") == "true"
 end
 
-# The copy of Conductor on the workstation (conductor#40): Blue or Green, and the commit of a standby. Both copies use
-# one database, DATABASE_PATH (~/conductor/conductor.db), which the start command sets. Dev only: the tests, a PR
-# preview and production are no copy.
-if config_env() == :dev do
+# The copy of Conductor on the workstation (conductor#40): Blue or Green, and the commit of a standby. Each copy runs
+# as a release of MIX_ENV=prod (conductor#188); both use one database, DATABASE_PATH (~/conductor/conductor.db), which
+# the start command sets. The tests and the laws are no copy, whatever the shell sets: an Engineer's shell inherits
+# CONDUCTOR_COPY from the running Conductor.
+if config_env() not in [:test, :laws] do
   config :conductor, Conductor.Runtime.Deploy,
     copy: System.get_env("CONDUCTOR_COPY"),
     standby: System.get_env("CONDUCTOR_STANDBY")
+end
 
+if config_env() == :dev do
   if database_path = System.get_env("DATABASE_PATH") do
     config :conductor, Conductor.Runtime.Storage.Repo, database: database_path
   end
@@ -87,12 +90,19 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  database_path =
-    System.get_env("DATABASE_PATH") ||
-      raise """
-      environment variable DATABASE_PATH is missing.
-      For example: /etc/conductor/conductor.db
-      """
+  # Each setting that the release needs (conductor#188). A missing one stops the start, and the error names it, never
+  # a value.
+  required = fn name, example ->
+    case System.get_env(name) do
+      value when value in [nil, ""] ->
+        raise "environment variable #{name} is missing. For example: #{example}"
+
+      value ->
+        value
+    end
+  end
+
+  database_path = required.("DATABASE_PATH", "~/conductor/conductor.db")
 
   config :conductor, Conductor.Runtime.Storage.Repo,
     database: database_path,
@@ -103,27 +113,41 @@ if config_env() == :prod do
   # want to use a different value for prod and you most likely don't want
   # to check this value into version control, so we use an environment
   # variable instead.
-  secret_key_base =
-    System.get_env("SECRET_KEY_BASE") ||
-      raise """
-      environment variable SECRET_KEY_BASE is missing.
-      You can generate one by calling: mix phx.gen.secret
-      """
-
-  host = System.get_env("PHX_HOST") || "example.com"
+  secret_key_base = required.("SECRET_KEY_BASE", "the output of mix phx.gen.secret")
 
   config :conductor, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
-  config :conductor, ConductorWeb.Endpoint,
-    url: [host: host, port: 443, scheme: "https"],
-    http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
-    ],
-    secret_key_base: secret_key_base
+  config :conductor, ConductorWeb.Endpoint, secret_key_base: secret_key_base
+
+  if System.get_env("CONDUCTOR_COPY") in [nil, ""] do
+    host = System.get_env("PHX_HOST") || "example.com"
+
+    config :conductor, ConductorWeb.Endpoint,
+      url: [host: host, port: 443, scheme: "https"],
+      http: [
+        # Enable IPv6 and bind on all interfaces.
+        # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
+        # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
+        # for details about using IPv6 vs IPv4 and loopback vs public addresses.
+        ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      ]
+  else
+    # A copy on the workstation (conductor#188): the settings that `make start` and a Deploy give it. The port, the
+    # Engineer folder and the read token by its env name, which a copy cannot run without. It serves the Owner's
+    # browser on the workstation only, over HTTP, as the dev copy did.
+    port = required.("PORT", "4011")
+    _folder = required.("ENGINEER_FOLDER", "~/conductor-engineers")
+
+    if System.get_env("GITEA_TOKEN") in [nil, ""] and
+         System.get_env("harness_gitea_tech_lead_token") in [nil, ""] do
+      raise "environment variable GITEA_TOKEN is missing, and harness_gitea_tech_lead_token too. " <>
+              "For example: the harness's session file, ~/.config/dendral/session.env"
+    end
+
+    config :conductor, ConductorWeb.Endpoint,
+      url: [host: "localhost", port: String.to_integer(port), scheme: "http"],
+      http: [ip: {127, 0, 0, 1}]
+  end
 
   # ## SSL Support
   #

@@ -14,7 +14,8 @@ defmodule Conductor.StartCommand do
   import ExUnit.Assertions, only: [assert: 1, assert: 2]
 
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token
-            ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH)
+            ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH
+            PHX_SERVER PHX_HOST SECRET_KEY_BASE)
 
   @doc "A new home in `tmp`: the remote of master with one commit, and the files of the two stand-ins."
   def home(tmp) do
@@ -85,7 +86,8 @@ defmodule Conductor.StartCommand do
 
   @doc """
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
-  the stand-in `mix`, the stand-in `tmux`, and a migration that writes `<run copy> ecto.migrate` to the mix log.
+  the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
+  and a migration that writes `<run copy> migrate` there.
   `opts` replace the options of the run, such as `:wait_ms` or `:env`. It gives `%{result, said, calls}`: the result,
   each line the run said, and each command it ran, as `[program | args]`.
   """
@@ -110,7 +112,8 @@ defmodule Conductor.StartCommand do
     defaults = [
       env: env_of(File.read!(ctx.mix_env)),
       cmd: cmd,
-      migrate: fn -> File.write!(ctx.mix_log, "#{run_dir(ctx)} ecto.migrate\n", [:append]) end,
+      build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
+      migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
       say: &send(test, {:start_said, &1})
     ]
 
@@ -150,8 +153,8 @@ defmodule Conductor.StartCommand do
   defp fixtures, do: Path.expand("test/fixtures/shell")
 
   @doc """
-  Asserts that the start command exited 0, and that the run copy ran `mix deps.get`, `mix conductor.start` and its
-  `ecto.migrate`, in order. Returns the run copy.
+  Asserts that the start command exited 0, and that the run copy ran `mix deps.get`, `mix conductor.start`, the build
+  of its release and its migration, in order. Returns the run copy.
   """
   def assert_built(%{code: code, out: out} = ctx) do
     assert code == 0, out
@@ -160,10 +163,28 @@ defmodule Conductor.StartCommand do
     assert lines(ctx.mix_log) == [
              "#{run} deps.get",
              "#{run} conductor.start",
-             "#{run} ecto.migrate"
+             "#{run} release",
+             "#{run} migrate"
            ]
 
     run
+  end
+
+  @doc """
+  The server command that the start runs in the tmux session, as one line: the release's in config/config.exs
+  (conductor#188), the stand-in copy of config/test.exs in the tests.
+  """
+  def server,
+    do: Enum.join(Application.fetch_env!(:conductor, Conductor.Runtime.Deploy)[:server], " ")
+
+  @doc """
+  Asserts that the start made one tmux session, which runs the server in the devShell `develop` (the arguments of the
+  stand-in `nix` before the run copy) of the run copy `run`. Returns its `new-session` line.
+  """
+  def assert_server_in_dev_shell(ctx, develop, run) do
+    assert [new] = Enum.filter(lines(ctx.tmux_log), &(&1 =~ "new-session"))
+    assert String.ends_with?(new, "nix #{develop} #{run} --command #{server()}")
+    new
   end
 
   @doc "The run copy of the start command in `home`: the copy Blue (conductor#40)."

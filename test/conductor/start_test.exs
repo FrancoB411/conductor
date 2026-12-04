@@ -21,7 +21,14 @@ defmodule Conductor.StartTest do
     defaults = [
       env: %{"HOME" => tmp, "PATH" => "/no/such/folder"},
       cmd: cmd,
-      migrate: fn -> send(test, :migrated) end,
+      build: fn run, env ->
+        send(test, {:built, run, env})
+        :ok
+      end,
+      migrate: fn run, env ->
+        send(test, {:migrated, run, env})
+        :ok
+      end,
       say: &send(test, {:said, &1})
     ]
 
@@ -48,10 +55,14 @@ defmodule Conductor.StartTest do
     } do
       env = %{"HOME" => tmp, "PATH" => "/bin", "GITEA_TOKEN" => "read-x", "GITEA_URL" => ""}
       assert :ok = start(tmp, env: env)
-      assert_received :migrated
+      assert_received {:built, run, [{"MIX_ENV", "prod"}]}
+      assert run == tmp <> "/conductor/blue"
+      assert_received {:migrated, ^run, migrate_env}
+      assert {"DATABASE_PATH", tmp <> "/conductor/conductor.db"} in migrate_env
 
       assert List.flatten(exported(tmp)) ==
-               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH GITEA_TOKEN)
+               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER) ++
+                 ~w(SECRET_KEY_BASE GITEA_TOKEN)
 
       assert {:ok, %File.Stat{mode: mode}} = File.stat(tmp <> "/conductor/blue.env")
       assert Bitwise.band(mode, 0o777) == 0o600
@@ -84,8 +95,8 @@ defmodule Conductor.StartTest do
       assert :ok = start(tmp, env: env)
 
       assert List.flatten(exported(tmp)) ==
-               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH) ++
-                 tokens
+               ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER) ++
+                 ~w(SECRET_KEY_BASE) ++ tokens
 
       conductor = StartCommand.conductor_env(%{home: tmp})
       assert Enum.all?(tokens, &(conductor[&1] == odd))
@@ -225,7 +236,11 @@ defmodule Conductor.StartTest do
       old_db(tmp)
       test = self()
       db = Path.join(tmp, "conductor/conductor.db")
-      migrate = fn -> send(test, {:migrated, File.read(db)}) end
+
+      migrate = fn _run, _env ->
+        send(test, {:migrated, File.read(db)})
+        :ok
+      end
 
       assert :ok = start(tmp, cmd: stop_checks_no_database(tmp), migrate: migrate)
       assert_received {:at_stop, false}
@@ -287,7 +302,100 @@ defmodule Conductor.StartTest do
       assert reason =~ "was not copied to #{tmp}/conductor/conductor.db"
       assert reason =~ "Conductor does not start."
       refute_received {:started, _args}
-      refute_received :migrated
+      refute_received {:migrated, _run, _env}
+    end
+  end
+
+  # conductor#188: the start builds and migrates the release of Blue, and starts it.
+  describe "the release" do
+    test "a build that fails stops nothing, migrates nothing and starts nothing, and says why", %{
+      tmp_dir: tmp
+    } do
+      test = self()
+
+      cmd = fn program, args ->
+        send(test, {:cmd, [program | args]})
+        {"", 0}
+      end
+
+      build = fn _run, _env ->
+        {:error, "mix release failed with exit 1. Conductor does not start."}
+      end
+
+      assert {:error, reason} = start(tmp, cmd: cmd, build: build)
+      assert ("start: " <> reason) in said()
+      refute_received {:cmd, ["tmux" | _args]}
+      refute_received {:migrated, _run, _env}
+      refute File.exists?(tmp <> "/conductor/blue.env")
+    end
+
+    test "a migration that fails starts no session", %{tmp_dir: tmp} do
+      test = self()
+
+      cmd = fn program, args ->
+        send(test, {:cmd, [program | args]})
+        {"", 0}
+      end
+
+      migrate = fn _run, _env ->
+        {:error, "the migration failed with exit 1. Conductor does not start."}
+      end
+
+      assert {:error, "the migration failed" <> _} = start(tmp, cmd: cmd, migrate: migrate)
+      refute_received {:cmd, ["tmux", "new-session" | _args]}
+    end
+
+    test "the session runs the server of the release", %{tmp_dir: tmp} do
+      test = self()
+
+      cmd = fn
+        "git", _ ->
+          {"abc1234\n", 0}
+
+        program, args ->
+          send(test, {:cmd, [program | args]})
+          {"", 1}
+      end
+
+      start(tmp, cmd: cmd)
+      assert_received {:cmd, ["tmux", "new-session" | args]}
+
+      # The tests start the stand-in server of config/test.exs; config/config.exs gives the release's
+      # (test/conductor/runtime/deploy_test.exs).
+      assert Enum.join(args, " ") =~ ~r/ #{StartCommand.server()}\z/
+    end
+
+    test "the first start makes the secret key, mode 600, and each later start reads the same key",
+         %{
+           tmp_dir: tmp
+         } do
+      env = %{"HOME" => tmp, "PATH" => "/bin"}
+      assert :ok = start(tmp, env: env)
+      key_file = tmp <> "/conductor/secret-key-base"
+      assert {:ok, %File.Stat{mode: mode}} = File.stat(key_file)
+      assert Bitwise.band(mode, 0o777) == 0o600
+      key = String.trim(File.read!(key_file))
+      assert byte_size(key) >= 64
+      assert StartCommand.conductor_env(%{home: tmp})["SECRET_KEY_BASE"] == key
+
+      assert :ok = start(tmp, env: env)
+      assert StartCommand.conductor_env(%{home: tmp})["SECRET_KEY_BASE"] == key
+      refute Enum.any?(said(), &(&1 =~ key))
+    end
+
+    test "a SECRET_KEY_BASE of the env comes first, and no key file is made", %{tmp_dir: tmp} do
+      env = %{"HOME" => tmp, "PATH" => "/bin", "SECRET_KEY_BASE" => "from-the-env"}
+      assert :ok = start(tmp, env: env)
+      assert StartCommand.conductor_env(%{home: tmp})["SECRET_KEY_BASE"] == "from-the-env"
+      refute File.exists?(tmp <> "/conductor/secret-key-base")
+    end
+
+    test "a key file that cannot be written starts nothing, and names the file", %{tmp_dir: tmp} do
+      # The key file is a folder: it cannot be read as a key.
+      File.mkdir_p!(tmp <> "/conductor/secret-key-base")
+      assert {:error, reason} = start(tmp, [])
+      assert reason =~ "the key file #{tmp}/conductor/secret-key-base was not read or written"
+      refute File.exists?(tmp <> "/conductor/blue.env")
     end
   end
 end

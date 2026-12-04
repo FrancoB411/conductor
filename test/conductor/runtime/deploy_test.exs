@@ -106,29 +106,51 @@ defmodule Conductor.Runtime.DeployTest do
       assert config[Deploy][:copy] == nil
     end
 
-    test "the build of a standby compiles, and migrates nothing: the copy migrates after it takes the lock" do
-      deploy = Config.Reader.read!("config/config.exs", env: :dev)[:conductor][Deploy]
-      assert List.last(deploy[:build]) == ~w(mix compile)
-      refute ~w(mix ecto.migrate) in deploy[:build]
-      assert deploy[:server] == ~w(mix phx.server)
+    test "a standby builds a release of MIX_ENV=prod, migrates with it, and starts it (conductor#188)" do
+      deploy = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
+
+      assert deploy[:build] == [
+               ~w(mix deps.get --only prod),
+               ~w(mix compile),
+               ~w(mix assets.deploy),
+               ~w(mix release --overwrite)
+             ]
+
+      assert deploy[:migrate] == [
+               "_build/prod/rel/conductor/bin/conductor",
+               "eval",
+               "Conductor.Release.migrate()"
+             ]
+
+      assert deploy[:server] == ~w(_build/prod/rel/conductor/bin/conductor start)
       assert deploy[:ports] == %{"blue" => 4011, "green" => 4012}
     end
-  end
 
-  describe "the migrations after the lock (conductor#109)" do
-    test "with no migrations named, a copy runs the migrations in priv/repo/migrations on the one database",
-         %{tmp_dir: tmp} do
-      world = DeployWorld.home(tmp)
-      DeployWorld.configure(world, "blue", migrate: [dynamic_repo: world.db, log: false])
+    test "the steps of a Deploy: the checkout with its commit, the build, then the migration" do
+      steps =
+        Decision.steps("abc", [["git", "checkout", :commit]], [~w(mix release)], ~w(bin/c eval m))
 
-      assert Deploy.Migrations.run(world.a) == :ok
+      assert steps == [~w(git checkout abc), ~w(mix release), ~w(bin/c eval m)]
+    end
 
-      {:ok, %{rows: rows}} =
-        Ecto.Adapters.SQL.query(world.db, "SELECT name FROM sqlite_master WHERE type = 'table'")
+    test "in prod, CONDUCTOR_COPY and CONDUCTOR_STANDBY set the copy, as in dev" do
+      config =
+        StartCommand.config(
+          %{
+            "CONDUCTOR_COPY" => "green",
+            "CONDUCTOR_STANDBY" => "abc",
+            "DATABASE_PATH" => "/home/u/conductor/conductor.db",
+            "SECRET_KEY_BASE" => String.duplicate("k", 64),
+            "PORT" => "4012",
+            "ENGINEER_FOLDER" => "/home/u/conductor-engineers",
+            "GITEA_TOKEN" => "read-x"
+          },
+          :prod
+        )
 
-      assert "oban_jobs" in List.flatten(rows)
-      # A second run finds nothing new to run.
-      assert Deploy.Migrations.run(world.a) == :ok
+      assert config[Deploy][:copy] == "green"
+      assert config[Deploy][:standby] == "abc"
+      assert config[Conductor.Runtime.Storage.Repo][:database] == "/home/u/conductor/conductor.db"
     end
   end
 
