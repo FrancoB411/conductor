@@ -75,7 +75,7 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: "~/.claude.json",
   keys_pause: 500,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
-  # door), conductor#126
+  # door), conductor#132
   api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
   hook_secs: 2
 

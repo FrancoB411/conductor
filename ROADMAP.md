@@ -44,7 +44,8 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
-- The front door: one fixed address on port 4010, and a status command that names the working copy.
+- The front door: one fixed address on port 4010, and a status command that names the working copy
+  ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
 - A message to the TechLead on a failed Deploy, after Card 7.
 - A newer master commit stops a running Deploy.
 - The build log of a standby rotates at a fixed size ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
