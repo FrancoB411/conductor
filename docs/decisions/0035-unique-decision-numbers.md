@@ -16,22 +16,28 @@ The Card allowed two designs:
 ## Decision
 
 Conductor uses the check. The workflow `decision-numbers.yml` runs `scripts/check-decision-numbers.sh` on each pull
-request, also on a docs-only one. The check fails when the pull request adds a record whose number master or an
-older open pull request (a lower pull request number) holds already. It names that record and that pull request.
-The older pull request keeps the number, so two pull requests never both fail on one number.
+request, also on a docs-only one. `scripts/open-pull-requests.sh` reads the open pull requests from the Gitea API, and
+fails the run when the API does not answer with a JSON list. The check fails when the pull request adds a record whose
+number master or another open pull request holds already. It names that record and that pull request.
+
+Of two open pull requests with one number, the one whose record commit came later fails. A tie goes to the lower pull
+request number. So the pull request that took the number first stays green, and the other one fails, in whichever
+order their CI runs come.
 
 We rejected the Card number in the file name:
 
-- The decision-log guide of dendral/guides sets the numbering for every repo. A new name scheme in Conductor alone
-  changes a locked file, or makes Conductor differ from the other repos.
+- The numbering rule needs a change to the decision-log guide, which dendral/guides owns. A new name scheme in
+  Conductor alone makes Conductor differ from the other repos.
 - One Card can write two records, so the Card number alone is not unique either.
 - The log stays in decision order, and the links to the old records keep their names.
 
 ## Consequences
 
-- A second pull request with a used number fails CI and names the first, so its Engineer takes the next free number
-  before a review. Each link points to one record.
-- The check reads the open pull requests from the Gitea API with the token of the CI run.
-- A younger pull request can take a number first and merge first. Then the older pull request fails on master, and
-  its Engineer renumbers it. The check never lets two records with one number merge.
-- The check does not rename the two records numbered 0020 on master. A new record never takes 0020.
+- A pull request that takes a used number fails CI and names the pull request that took it first, so its Engineer
+  takes the next free number before a review. Each link points to one record.
+- The check reads the open pull requests from the Gitea API with the token of the CI run. When the API fails, the
+  run fails; it never passes on an empty list.
+- The commit time comes from the machine that made the commit. A record commit made earlier but pushed after the
+  other pull request's last CI run leaves both pull requests green. When one of them merges, the PR current check
+  makes the other merge master, and its new run then fails on the record that master holds.
+- The two records numbered 0020 on master keep their names. The check fails a new record numbered 0020.
