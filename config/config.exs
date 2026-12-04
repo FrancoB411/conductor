@@ -52,12 +52,11 @@ config :conductor, Conductor.Runtime.Deploy,
     ~w(git fetch --quiet origin master),
     ["git", "checkout", "--quiet", "--force", "--detach", :commit],
     ~w(mix deps.get),
-    ~w(mix compile),
-    # shortcut: [sc-12e56754] the standby migrates the live database before its smoke test, so each migration must keep
-    # the commit before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); the upgrade
-    # path is conductor#109, which migrates after the hand-over
-    ~w(mix ecto.migrate)
+    ~w(mix compile)
   ],
+  # The copy migrates only after it takes the lock (Conductor.Runtime.Deploy.Lock, conductor#109): options of
+  # Ecto.Migrator.run/4 on top of the migrations in the copy's priv/repo/migrations.
+  migrate: [],
   server: ~w(mix phx.server)
 
 # The locked files (conductor#84, conductor#99): an Engineer changes one only when the Card names it at the Owner's move
