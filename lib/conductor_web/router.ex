@@ -16,20 +16,15 @@ defmodule ConductorWeb.Router do
     }
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
   scope "/", ConductorWeb do
     pipe_through :browser
 
     get "/", PageController, :home
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", ConductorWeb do
-  #   pipe_through :api
-  # end
+  # The API: every Command, Query and webhook enters Conductor here, and only here (conductor#97). Its routes live in
+  # Conductor.Inputs.API.Router.
+  forward "/api", Conductor.Inputs.API.Router
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:conductor, :dev_routes) do

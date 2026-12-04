@@ -61,22 +61,38 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
            |> Enum.any?(&match?(%{"response" => %{"body_json" => %{"state" => "failure"}}}, &1))
   end
 
-  # dendral/conductor#108: bracewater#29 was merged in pull request 31, whose review checks failed on its newest commit.
-  test "reads a check that failed as a red CI" do
+  # dendral/conductor#108: recorded after a CI run on the newest commit of the pull request of conductor#108, which was
+  # behind master: the `PR current` job failed, and the `PR QA / laws` job was still pending.
+  test "reads a job that failed as a red CI, also while another job is pending" do
     with_gitea_stub("gitea_pull_request_failed", fn ->
-      assert {:ok, %{ci: "failure", number: 31}} = Gitea.pull_request("bracewater#29")
+      assert {:ok, %{ci: "failure", number: 112}} = Gitea.pull_request("conductor#108")
     end)
+
+    assert Enum.any?(recorded_statuses("gitea_pull_request_failed"), &(&1["status"] == "pending"))
   end
 
-  # dendral/conductor#108: the statuses of the cancelled cassette, with the failed review checks of bracewater#29.
-  # A check that really failed keeps the CI red next to a cancelled run.
-  test "reads a cancelled run next to a check that failed as a red CI" do
+  # dendral/conductor#108: the statuses of the cancelled cassette, with those of the failed cassette. A job that really
+  # failed keeps the CI red next to a cancelled run.
+  test "reads a cancelled run next to a job that failed as a red CI" do
     statuses =
       recorded_statuses("gitea_pull_request_cancelled") ++
         recorded_statuses("gitea_pull_request_failed")
 
     with_statuses(statuses, fn ->
       assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
+    end)
+  end
+
+  # dendral/conductor#103 and dendral/conductor#108: the statuses of the cancelled cassette, with those of the `hold`
+  # cassette of app-template#28. The `hold` status failed, but no Gitea Actions job wrote it, so it does not count, and
+  # the cancelled run is still no result.
+  test "reads a cancelled run next to a failed status that no job wrote as a pending CI" do
+    statuses =
+      recorded_statuses("gitea_pull_request_cancelled") ++
+        Enum.filter(recorded_statuses("gitea_pull_request_hold"), &(&1["context"] == "hold"))
+
+    with_statuses(statuses, fn ->
+      assert {:ok, %{ci: "pending"}} = Gitea.pull_request("conductor#108")
     end)
   end
 

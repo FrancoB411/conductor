@@ -14,7 +14,7 @@ defmodule Conductor.Commands.TellEngineerTest do
   end
 
   test "tells the running Engineer of the Card about the red commit" do
-    FakeEngineer.start("conductor#7")
+    FakeEngineer.start("conductor#7", "The first prompt.")
 
     assert TellEngineer.run(Scope.system(), %{card: "conductor#7", commit: "c0ffee1"}) == :ok
     assert FakeEngineer.prompts() == [{"conductor#7", "c0ffee1"}]
@@ -29,7 +29,7 @@ defmodule Conductor.Commands.TellEngineerTest do
   end
 
   test "an Engineer's Scope may not tell an Engineer" do
-    FakeEngineer.start("conductor#7")
+    FakeEngineer.start("conductor#7", "The first prompt.")
     engineer = %Scope{account: "engineer-1", role: :engineer}
 
     assert TellEngineer.run(engineer, %{card: "conductor#7", commit: "c0ffee1"}) ==

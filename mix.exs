@@ -67,6 +67,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
+        # shortcut: only the tests read the Stops until dendral/conductor#94 calls it from the API and removes this line.
+        {Conductor.Runtime.StateKeeper, :stops_of, 1},
         # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
         # Card to Draft; conductor#49 removes this line.
         {Conductor.Adapters.GitHost, :add, 2},
@@ -86,6 +88,24 @@ defmodule Conductor.MixProject do
         {Conductor.Release, :rollback, 2},
         # LetMe calls it by name for each `allow role:` of Conductor.Authorizer.Policy.
         {Conductor.Authorizer.Policy.Checks, :role, 3},
+        # LetMe calls it by name for each `own_card: true` of Conductor.Authorizer.Policy.
+        {Conductor.Authorizer.Policy.Checks, :own_card, 3},
+        # Plug.Parsers of the endpoint calls it by its {module, function, args}, and mix_unused sees no call.
+        {Conductor.Inputs.API.RawBody, :read_body, 2},
+        # Phoenix makes the functions of the API router and calls them by name.
+        Conductor.Inputs.API.Router,
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.Authenticator, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.QueryRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.CommandRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.GiteaWebhook, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.NoRoute, :_, :_},
+        # The Authenticator calls the module of its `linux_user` config, and mix_unused sees no call by name.
+        {Conductor.Inputs.API.Authenticator.ProcNet, :_, :_},
         # Ecto makes each function of the Repo.
         Conductor.Runtime.Storage.Repo,
         # Swoosh makes each function of the Mailer.

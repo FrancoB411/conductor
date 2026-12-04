@@ -7,8 +7,8 @@
 # 2.1.316 (conductor#96): the offer shows once auto mode blocked 5 tool calls (autoModeEnvSetup.denials), unless
 # "Don't show again" (dismissed) or "Not now" in the last 7 days (dismissedAt, in milliseconds) declined it. The real
 # gate also needs a server flag and 5 starts; the stand-in takes both as true. Else it shows its first prompt at work:
-# the last argument, after the flags --name and --remote-control. When Claude Code changes its version, check the trust
-# rule with scripts/test-claude-trust.sh (it passed on 2.1.316 too).
+# the last argument, after the flags --name, --remote-control and --settings. When Claude Code changes its version,
+# check the trust rule with scripts/test-claude-trust.sh (it passed on 2.1.316 too).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)

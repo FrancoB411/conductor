@@ -12,15 +12,22 @@ defmodule Conductor.Application do
       ConductorWeb,
       Conductor.Runtime,
       Conductor.Runtime.Deploy,
-      Conductor.Inputs
+      Conductor.Inputs,
+      Conductor.Tokens
     ]
 
-  alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Inputs.PollerPass
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
   @impl true
   def start(_type, _args) do
+    # The secret of the tokens lives only in memory. A start by hand makes a new one, which ends every token; a standby
+    # takes the secret of the copy that started it. Conductor writes a TechLead token for the TechLead's session
+    # (conductor#97).
+    :ok = Conductor.Tokens.start_secret()
+    :ok = Conductor.Tokens.write_tech_lead()
+
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
     # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
     # never run a reconcile or an Oban queue at once.
@@ -44,7 +51,7 @@ defmodule Conductor.Application do
   # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order.
   defp work do
     [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
-      Poller.children(&Board.read_all/0, Application.get_env(:conductor, Poller, []))
+      Poller.children(&PollerPass.run/0, Application.get_env(:conductor, Poller, []))
   end
 
   # Tell Phoenix to update the endpoint configuration

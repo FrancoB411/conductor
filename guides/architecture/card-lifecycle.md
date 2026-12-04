@@ -163,7 +163,7 @@ Moves a Card from `Draft` to `Build`.
 
 **Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
 
-Until the Engineer limit is built, every Card in `Build` gets an Engineer. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md)).
+Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a CheckStep: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md), [0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)).
 
 **The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. `Building` and `Irreversible` are the only two labels.
 
@@ -182,7 +182,7 @@ Moves a Card from `Build` to `Review`.
 | 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
 | 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
-| 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
+| 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count ([0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)). The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
 
 ### ReviewToDone
 
@@ -264,7 +264,7 @@ flowchart TB
 When CI ends red on a commit of a Card's pull request, the Conductor tells the Card's Engineer once, so the Card never waits for a human to notice:
 
 1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
-   A cancelled run is no result while a newer run goes on: the GitHost Adapter then reports CI as `pending` ([ADR 0032](../../docs/decisions/0032-cancelled-ci-run-is-no-result.md)).
+   A cancelled job is no result while a newer job goes on: the GitHost Adapter then reports CI as `pending` ([ADR 0032](../../docs/decisions/0032-cancelled-ci-run-is-no-result.md)).
 2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
 3. The Engineer Adapter types a prompt into the Engineer's session. The prompt names the red commit, and tells the Engineer to read the failed checks, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
 4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.

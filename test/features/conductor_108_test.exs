@@ -40,10 +40,10 @@ defmodule Conductor.Features.Conductor108Test do
 
   # Scenario: A real failure
 
-  # Recorded with a read-only call on the pull request of bracewater#29 (pull request 31, merged): the review
-  # checks of its newest commit failed, and no run of it was cancelled.
+  # Recorded with a read-only call on the pull request of conductor#108, after a CI run on its newest commit, which was
+  # behind master: the `PR current` job failed, no job was cancelled, and one job was still pending.
   defgiven ~r/^a commit with a check that failed\z/, _, _ do
-    {:ok, %{card: "bracewater#29", cassette: "gitea_pull_request_failed"}}
+    {:ok, %{card: "conductor#108", cassette: "gitea_pull_request_failed"}}
   end
 
   # The Sensor reads the Card two times, as two ticks of the Poller do, so a second read of a red commit shows that
@@ -52,7 +52,7 @@ defmodule Conductor.Features.Conductor108Test do
   defwhen ~r/^the GitHost Sensor reads the pull request\z/,
           _,
           %{card: card, cassette: cassette} do
-    FakeEngineer.start(card)
+    FakeEngineer.start(card, "first prompt")
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
