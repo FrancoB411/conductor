@@ -52,7 +52,7 @@ flowchart LR
     n78["#78 Communication follows the style guide (Draft)"]
     n94["#94 TechLead reads the Punch list through the API; merge budget from history (Draft)"]
     n99["#99 Each repo names its own locked files (Draft)"]
-    n106["#106 Parallel Cards never pick the same decision number (Draft)"]
+    n106["#106 Parallel Cards never pick the same decision number (in Build)"]
     n107["#107 Each Engineer runs as its own Linux user (Draft)"]
     n108["#108 A cancelled CI run is not red CI (in Review)"]
     n109["#109 A migration runs after the hand-over (Draft)"]
@@ -73,8 +73,8 @@ flowchart LR
   classDef review fill:#c8f0c8,color:#000
   classDef nocolumn fill:#ffffff,color:#000
   classDef ready stroke-width:4px
-  class n13,n81,n83,n117,n75,n78,n94,n99,n106,n107,n109,n110,n115,n118,at35 draft
-  class n119,at28 build
+  class n13,n81,n83,n117,n75,n78,n94,n99,n107,n109,n110,n115,n118,at35 draft
+  class n106,n119,at28 build
   class n72,n108 review
   class n46,n49,n52,n57,n68,dp738,n51,n54,n58,n59,n70,n73,n114,c8,c9,after nocolumn
   class n46,n72,dp738,c8,n51,n54,n58,n59,n70,n73,n75,n78,n94,n99,n106,n107,n108,n109,n110,n114,n115,n118,n119,at28,at35 ready
