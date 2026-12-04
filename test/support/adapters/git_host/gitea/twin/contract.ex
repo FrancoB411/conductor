@@ -44,6 +44,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     contents: [["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
     labels: [],
+    remove_label: [],
     move: [],
     add: [],
     merge: []
@@ -179,6 +180,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:labels, _recorded, seed),
     do: post(repo_path(seed.repo, "/issues/1/labels"), %{labels: ["Building"]})
+
+  # The remove of the seeded label, by the id that the twin's read of the issue gives.
+  defp send_call(:remove_label, _recorded, seed) do
+    {200, %{"labels" => [%{"id" => id}]}} = get(repo_path(seed.repo, "/issues/1"), %{})
+    send_twin(:delete, repo_path(seed.repo, "/issues/1/labels/#{id}"), [])
+  end
 
   # The recorded 404 is a call about a repository that does not exist.
   defp send_call(:pulls, %{status: 404} = recorded, _seed),

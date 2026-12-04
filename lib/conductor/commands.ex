@@ -15,6 +15,8 @@ defmodule Conductor.Commands do
       MoveCard,
       RedrawRoadmap,
       ReportChange,
+      ReportDelay,
+      ShowState,
       StartEngineer,
       StopEngineer,
       TellEngineer,

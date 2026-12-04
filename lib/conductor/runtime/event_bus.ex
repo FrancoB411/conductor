@@ -5,6 +5,9 @@ defmodule Conductor.Runtime.EventBus do
   `InputChanged` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
+  A `StopChanged` Event goes to the subscribers and to the CommandPicker, which picks the Command that shows the Card's
+  state or alerts the Owner of a Delay (conductor#83).
+
   A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it (conductor#58). For a Card
   that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
   Command runs for a Card that the Owner removed.
@@ -17,6 +20,7 @@ defmodule Conductor.Runtime.EventBus do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Runtime.ObanUniqueJob
 
@@ -24,8 +28,13 @@ defmodule Conductor.Runtime.EventBus do
   @topic "events"
 
   @doc "Delivers `event` to the subscribers, and hands the Commands the CommandPicker picks from it to ObanUniqueJob."
-  @spec publish(CardChanged.t() | InputChanged.t() | DependenciesChanged.t() | WorkEnded.t()) ::
-          :ok
+  @spec publish(
+          CardChanged.t()
+          | InputChanged.t()
+          | DependenciesChanged.t()
+          | WorkEnded.t()
+          | StopChanged.t()
+        ) :: :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
@@ -36,6 +45,11 @@ defmodule Conductor.Runtime.EventBus do
 
   def publish(%DependenciesChanged{} = event),
     do: Enum.each(CommandPicker.redraw(event), &ObanUniqueJob.enqueue/1)
+
+  def publish(%StopChanged{} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    Enum.each(CommandPicker.show(event), &ObanUniqueJob.enqueue/1)
+  end
 
   # The cancel comes before the Stop Command, and spares it.
   def publish(%WorkEnded{card: card, why: why} = event) do

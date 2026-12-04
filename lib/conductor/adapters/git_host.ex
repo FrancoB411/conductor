@@ -1,7 +1,8 @@
 defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
-  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label, the
+  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the StopEngineer
+  Command removes it, the ShowState and ReportDelay Commands add and remove the `Now:` and `Delay` labels (conductor#83), the
   MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The GitHost Sensor reads the
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). `add/2` adds one Card that
@@ -75,6 +76,9 @@ defmodule Conductor.Adapters.GitHost do
 
   @doc "Adds the label named `label` to the Card."
   @callback add_label(card(), label :: String.t()) :: :ok | {:error, term()}
+
+  @doc "Removes the label named `label` from the Card; `:ok` when the Card has no such label (conductor#83)."
+  @callback remove_label(card(), label :: String.t()) :: :ok | {:error, term()}
 
   @doc "Moves the Card into the Board column named `column`."
   @callback move(card(), column :: String.t()) :: :ok | {:error, term()}
@@ -174,6 +178,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Adds `label` to the Card."
   @spec add_label(card(), String.t()) :: :ok | {:error, term()}
   def add_label(card, label), do: host().add_label(card, label)
+
+  @doc "Removes `label` from the Card."
+  @spec remove_label(card(), String.t()) :: :ok | {:error, term()}
+  def remove_label(card, label), do: host().remove_label(card, label)
 
   @doc "Moves the Card into `column`."
   @spec move(card(), String.t()) :: :ok | {:error, term()}

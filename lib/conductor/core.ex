@@ -18,6 +18,7 @@ defmodule Conductor.Core do
       Lifecycle,
       Approval,
       Stops,
+      ToDo,
       {Events, :all},
       {Facts, :all}
     ]

@@ -1,8 +1,10 @@
 defmodule Conductor.Architecture.StopsChangeNothingTest do
   @moduledoc """
-  A Stop changes nothing on its Card (conductor#53, scenario 5): the Rules and the StateKeeper's helper that writes the
-  Stops name no EventBus, no Command and no Adapter, so no change of a Stop can publish an Event or run a Command. The
-  scenario tests one run; this test holds for every run.
+  A Stop changes nothing on its Card by itself (conductor#53, scenario 5): the Rules and the StateKeeper's helpers that
+  write the Stops name no EventBus, no Command and no Adapter, so they publish no Event and run no Command. Only the
+  StateKeeper publishes the `StopChanged` Events that the StopRecorder returns: a Stop that showed on its Card, a Delay,
+  and their end (conductor#83, docs/decisions/20261204204344-a-delay-starts-one-alert.md). The scenario tests one run;
+  this test holds for every run.
   """
 
   use ExUnit.Case, async: true

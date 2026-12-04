@@ -6,7 +6,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   At each Clock Fact it builds the view of each Card, asks `Conductor.Core.Stops` for the changes, and writes them
   through `StateKeeper.StopTable`, which logs a failed read or write and never crashes the StateKeeper. It writes only
-  the `stops` table: no Fact, no Event, no Command.
+  the `stops` table: no Fact and no Command.
+
+  It also asks `Conductor.Core.Stops.notices/3` what the Owner must see of each open Stop (conductor#83). It writes
+  `delayed_at` once, when the Stop passes its time budget, and returns one `StopChanged` Event for each notice; the
+  StateKeeper publishes them. It names no EventBus, so it publishes nothing itself. It keeps the ids of the Stops that
+  it showed, in memory only, so a shown Stop gives its Event once. After a restart the first Clock Fact gives the Event
+  of each long open Stop again, and ObanUniqueJob drops the repeated Command. It keeps the time of the last Clock Fact
+  too, so the to-do list of a Role (`Conductor.Core.ToDo`) reads the time from the Clock, not from the system.
 
   It owns the size of the table (guides/architecture/capacity.md): one open Stop for each Card at most (a unique index),
   and once a day it deletes the Stops that ended more than 56 days ago (`Conductor.Runtime.Storage.Stop` states the
@@ -14,7 +21,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   its Time budget again.
   """
 
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Stops
+  alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.StopTable
 
   # The days that the table keeps a Stop after its end.
@@ -28,32 +37,55 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
-  request green, and the day of the last delete.
+  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, and the time of the
+  last Clock Fact.
   """
-  @type t :: %{engineers: list(), green: map(), cleaned_on: term()}
+  @type t :: %{
+          engineers: list(),
+          green: map(),
+          cleaned_on: term(),
+          shown: MapSet.t(),
+          now: DateTime.t() | nil
+        }
 
   @typedoc "One row of the `stops` table."
   @type stop :: Conductor.Runtime.Storage.Stop.t()
 
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
-  def new, do: %{engineers: [], green: %{}, cleaned_on: nil}
+  def new, do: %{engineers: [], green: %{}, cleaned_on: nil, shown: MapSet.new(), now: nil}
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable
 
-  @doc """
-  Keeps the Engineers of an `Engineers` Fact. At a `Clock` Fact, writes the changes to the Stops at its time of each
-  Card that `cards` (the StateKeeper's Cards) holds, that an Engineer runs on, or that has an open Stop, then deletes
-  the old Stops once a day.
-  """
-  @spec update(t(), fact(), map()) :: t()
-  def update(stops, %{engineers: engineers}, _cards), do: %{stops | engineers: engineers}
+  @doc "Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact."
+  @spec keep_engineers(t(), %{required(:engineers) => list()}) :: t()
+  def keep_engineers(stops, %{engineers: engineers}), do: %{stops | engineers: engineers}
 
+  @doc """
+  At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
+  holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Gives the
+  `StopChanged` Events of the Clock Fact, for the StateKeeper to publish.
+  """
+  @spec update(t(), %{required(:now) => DateTime.t()}, map()) :: {t(), [StopChanged.t()]}
   def update(stops, %{now: now}, cards) do
     green = green_since(cards, stops.green, now)
-    record(cards, Map.new(stops.engineers, &{&1.card, &1}), green, now)
-    %{stops | green: green, cleaned_on: clean(stops.cleaned_on, now)}
+    events = record(cards, Map.new(stops.engineers, &{&1.card, &1}), green, now)
+    {events, shown} = once(events, stops.shown)
+
+    {%{stops | green: green, cleaned_on: clean(stops.cleaned_on, now), shown: shown, now: now},
+     events}
+  end
+
+  @doc """
+  The to-do list of `role` (`Conductor.Core.ToDo`) from the open Stops, at the time of the last Clock Fact: `[]` before
+  the first one. `:error` when the read fails.
+  """
+  @spec to_do(t(), ToDo.role()) :: {:ok, [ToDo.item()]} | :error
+  def to_do(%{now: nil}, _role), do: {:ok, []}
+
+  def to_do(%{now: now}, role) do
+    with {:ok, open} <- StopTable.open(), do: {:ok, ToDo.for_role(Map.values(open), role, now)}
   end
 
   # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
@@ -63,8 +95,52 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       known = %{cards: cards, engineers: engineers, green: green, errors: errors}
 
       for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
-          do: StopTable.write(card, open[card], Stops.changes(open[card], view(card, known), now))
+          event <- record_card(card, open[card], view(card, known), now),
+          do: event
+    else
+      :error -> []
     end
+  end
+
+  # Writes the changes of one Card, and the Delay of its open Stop, and gives the Events of its notices. A failed write
+  # gives no Event: the next Clock Fact tries again.
+  defp record_card(card, open, view, now) do
+    changes = Stops.changes(open, view, now)
+    notices = Stops.notices(open, changes, now)
+
+    with :ok <- StopTable.write(card, open, changes),
+         :ok <- delay(open, notices, now) do
+      for notice <- notices,
+          do: %StopChanged{
+            card: card,
+            stop: open.id,
+            change: notice,
+            label: Stops.label(notice, open),
+            comment: if(notice == :delayed, do: Stops.alert(open))
+          }
+    else
+      :error -> []
+    end
+  end
+
+  defp delay(open, notices, now),
+    do: if(:delayed in notices, do: StopTable.delay(open, now), else: :ok)
+
+  # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends. A Stop is known by its Card and
+  # its id: SQLite can give the id of a deleted row to a new one.
+  defp once(events, shown) do
+    events = Enum.reject(events, &(&1.change == :shown and {&1.card, &1.stop} in shown))
+
+    Enum.reduce(events, {events, shown}, fn
+      %{change: :shown} = event, {events, shown} ->
+        {events, MapSet.put(shown, {event.card, event.stop})}
+
+      %{change: :ended} = event, {events, shown} ->
+        {events, MapSet.delete(shown, {event.card, event.stop})}
+
+      _event, acc ->
+        acc
+    end)
   end
 
   # What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`).

@@ -62,6 +62,17 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     if result == :error, do: :error, else: :ok
   end
 
+  @doc "Saves `open` as a Delay from `at`: it writes `delayed_at` (conductor#83)."
+  @spec delay(Stop.t(), DateTime.t()) :: :ok | :error
+  def delay(open, at) do
+    result =
+      safely("save the Delay of #{open.card}", fn ->
+        Repo.update!(Ecto.Changeset.change(open, delayed_at: at))
+      end)
+
+    if result == :error, do: :error, else: :ok
+  end
+
   @doc "Deletes the Stops that ended before `oldest`."
   @spec delete_ended_before(DateTime.t()) :: :ok | :error
   def delete_ended_before(oldest) do

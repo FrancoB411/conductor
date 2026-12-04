@@ -37,7 +37,10 @@ defmodule Conductor.Runtime.StateKeeper do
   after the reply, so the Poller pass does not wait for the writes. A later call waits in the StateKeeper's queue until
   the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
   the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
-  Card and publishes no Event, so it starts no Command.
+  Card. After the writes it publishes the `StopChanged` Events that the helper gives (conductor#83): a Stop that shows
+  on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
+  show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
+  Stops and the time of the last Clock Fact.
 
   From each `Engineers` Fact it also marks, for each Card it keeps, whether the Card's Engineer runs, in memory only
   (conductor#58). When the work of a Card ends (Done, or off the Board), and when a later `Engineers` Fact first names
@@ -104,9 +107,21 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   # shortcut: [sc-dfc9f740] only the tests read the Stops; the upgrade path is conductor#94
   @spec stops_of(binary()) :: {:ok, [StopRecorder.stop()]} | {:error, term()}
-  def stops_of(card) do
-    case GenServer.call(__MODULE__, {:stops_of, card}) do
-      {:ok, stops} -> {:ok, stops}
+  def stops_of(card), do: read_stops({:stops_of, card})
+
+  @doc """
+  The to-do list of `role` (`Conductor.Core.ToDo`), at the time of the last Clock Fact: `[]` before the first one
+  (conductor#83). The StateKeeper reads the open Stops in its own process, as `stops_of/1` does, and a failed read
+  gives `{:error, reason}`.
+  """
+  @spec to_do(:owner | :tech_lead) :: {:ok, [map()]} | {:error, term()}
+  def to_do(role), do: read_stops({:to_do, role})
+
+  # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
+  # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
+  defp read_stops(request) do
+    case GenServer.call(__MODULE__, request) do
+      {:ok, result} -> {:ok, result}
       :error -> {:error, :read_failed}
     end
   catch
@@ -196,16 +211,23 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
   def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
     cards = mark_engineers(state.cards, fact)
-    {:reply, :ok, %{state | cards: cards, stops: StopRecorder.update(state.stops, fact, cards)}}
+    {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
   end
 
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
     do: {:reply, StopRecorder.of_card(card), state}
 
+  # The to-do list of one Role, for to_do/1.
+  def handle_call({:to_do, role}, _from, state),
+    do: {:reply, StopRecorder.to_do(state.stops, role), state}
+
   @impl true
-  def handle_continue({:stops, fact}, state),
-    do: {:noreply, %{state | stops: StopRecorder.update(state.stops, fact, state.cards)}}
+  def handle_continue({:stops, fact}, state) do
+    {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
+    Enum.each(events, &EventBus.publish/1)
+    {:noreply, %{state | stops: stops}}
+  end
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
   # when the Card's work ends. A Card that the start marked as behind its column publishes its walk as new, once.

@@ -216,13 +216,7 @@ defmodule Conductor.Features.Conductor53Test do
     assert causes(card42) == [{"session-not-ended", "session-ended"}]
   end
 
-  # The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code.
-  defp line(hook, at, input),
-    do:
-      Jason.encode!(%{
-        "at" => DateTime.to_unix(at),
-        "input" => Map.put(input, "hook_event_name", hook)
-      })
+  defp line(hook, at, input), do: FakeEngineer.state_line(hook, at, input)
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 
