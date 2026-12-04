@@ -29,10 +29,17 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
   and a busy Engineer reads the prompt after its turn.
 
+  `start/1` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
+  `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
+  replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time, the hook's name and its input
+  (`ClaudeCode.Settings`). `engineers/0`
+  lists the `card-*` sessions of `tmux` with the state line of each.
+
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
   `keys_pause`, with fixed defaults in config/config.exs.
   """
 
+  # shortcut: the state line is a file that the Poller reads, Card 8 replaces it with a webhook to the API.
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Runner
@@ -58,6 +65,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   def start(card, prompt) do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
+         :ok <- Settings.write_hooks(hooks_file(card), state_file(card)),
          # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file;
          # upgrade: conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
          :ok <- Conductor.Tokens.write_engineer(card),
@@ -78,6 +86,32 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
     Runner.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
   end
+
+  @impl true
+  @doc """
+  Each `card-<repo>-<n>` session of `tmux`, with its Card and the state line in its file, or nil before the first
+  line. A `card-` session whose name does not end in `-<digits>` after a repo name is not a Card's, so it is not
+  listed. No `tmux` server means no session.
+  """
+  @spec engineers() :: [{String.t(), String.t(), String.t() | nil}]
+  def engineers do
+    case Runner.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
+      {:ok, out} ->
+        for "card-" <> name = session <- String.split(out, "\n", trim: true),
+            name =~ ~r/\A.+-\d+\z/,
+            card = card_of(name),
+            do: {card, session, Settings.state_line(state_file(card))}
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  # The Card of the session name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
+  defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
+
+  defp hooks_file(card), do: dir(card) <> ".settings.json"
+  defp state_file(card), do: dir(card) <> ".state"
 
   # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/2 calls it; the tests read
   # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
@@ -105,7 +139,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     session =
       {:tmux,
        ["new-session", "-d", "-s", name, "-c", dir] ++
-         ["claude", "--name", name, "--remote-control", name, prompt]}
+         ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
+         [prompt]}
 
     if File.dir?(Path.join(dir, ".git")), do: [session], else: [clone, session]
   end

@@ -50,6 +50,20 @@ defmodule Conductor.DecisionLogTest do
     assert record =~ "## Alternatives"
   end
 
+  # conductor#53: one record states the Owner's rule on Stops: record first, and no new blocking check without data.
+  test "one record states that everything that stops a Card is a bug, and that Conductor records each Stop first" do
+    records =
+      for file <- Path.wildcard("docs/decisions/[0-9][0-9][0-9][0-9]-*.md"),
+          text = File.read!(file),
+          text =~ "Everything that stops a Card is a bug",
+          do: text
+
+    assert [record] = records
+    assert record =~ "No new blocking check comes from a Stop without data"
+    assert record =~ "## Context"
+    assert record =~ "## Alternatives"
+  end
+
   # The link targets of the numbered list at the top of AGENTS.md, before its first heading.
   defp read_first_links(agents) do
     [top | _] = String.split(agents, ~r/^#/m, parts: 2)

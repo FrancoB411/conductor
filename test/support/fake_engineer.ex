@@ -46,6 +46,34 @@ defmodule Conductor.FakeEngineer do
         for {:start, card, prompt} <- Enum.reverse(events), do: {card, prompt}
       end)
 
+  @doc "Each call of Conductor on the test Engineer, in order: each start, Fresh Start and prompt."
+  @spec calls() :: [term()]
+  def calls,
+    do:
+      Agent.get(__MODULE__, fn events ->
+        for event <- Enum.reverse(events), not line?(event), do: event
+      end)
+
+  @doc "Writes `line` as the state line of the Engineer of `card`, as its hooks do (conductor#53)."
+  @spec write_line(String.t(), String.t()) :: :ok
+  def write_line(card, line), do: Agent.update(__MODULE__, &[{:line, card, line} | &1])
+
+  @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
+  @spec session(String.t()) :: String.t()
+  def session(card), do: "card-" <> String.replace(card, "#", "-")
+
+  @impl true
+  def engineers do
+    # Newest first, so the first line of a Card that it finds is its state line.
+    events = Agent.get(__MODULE__, & &1)
+    started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
+    for card <- started, do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
+  end
+
+  defp line?(event), do: match?({:line, _card, _line}, event)
+  defp line_of({:line, card, line}, card), do: line
+  defp line_of(_event, _card), do: nil
+
   @impl true
   def running?(card), do: card in starts()
 
