@@ -1,0 +1,48 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-04T15:49:14.948778Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "ref=master",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/contents/NO-SUCH-FILE.md"
+      },
+      "response": {
+        "body_json": {
+          "message": "object does not exist [id: , rel_path: NO-SUCH-FILE.md]",
+          "url": "http://127.0.0.1:3000/api/swagger"
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "111"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 15:49:14 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 404
+      }
+    }
+  ],
+  "version": "2.0"
+}

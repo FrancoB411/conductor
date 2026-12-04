@@ -8,10 +8,13 @@ defmodule Conductor.Core.Events do
     (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
     commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
     second comment.
+
+  `of_dependencies/2` gives the Event of a new `Dependencies` Fact, the dependencies of the open Cards (conductor#73).
   """
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Facts
 
@@ -24,6 +27,16 @@ defmodule Conductor.Core.Events do
         ]
   def of_update(card, saved, facts, before, walk),
     do: card_changed(card, saved, facts, before, walk) ++ inputs_changed(card, saved, facts)
+
+  @doc """
+  The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one
+  (nil before the first), none when it is the same.
+  """
+  @spec of_dependencies(Facts.Dependencies.t() | nil, Facts.Dependencies.t()) :: [
+          DependenciesChanged.t()
+        ]
+  def of_dependencies(same, same), do: []
+  def of_dependencies(_saved, fact), do: [%DependenciesChanged{dependencies: fact}]
 
   defp card_changed(card, saved, facts, before, walk) do
     failed = Facts.failed_commits(facts)

@@ -12,9 +12,20 @@ defmodule Conductor.Core.Fingerprinter do
 
   @doc "The fingerprint, `v1:<hex>`, of the Facts in `facts` that `check_step` names."
   @spec fingerprint(module(), map()) :: String.t()
-  def fingerprint(check_step, facts) do
-    named = Enum.map(check_step.facts(), &[Atom.to_string(&1), canonical(Map.get(facts, &1))])
-    json = Jason.encode!([inspect(check_step) | named])
+  def fingerprint(check_step, facts),
+    do:
+      hash([
+        inspect(check_step)
+        | Enum.map(check_step.facts(), &[Atom.to_string(&1), Map.get(facts, &1)])
+      ])
+
+  @doc """
+  The fingerprint, `v1:<hex>`, of `value` written as canonical JSON, as for a CheckStep: the CommandPicker's redraw of
+  the roadmap graph keys its Command with it (conductor#73).
+  """
+  @spec hash(term()) :: String.t()
+  def hash(value) do
+    json = Jason.encode!(canonical(value))
     "v1:" <> Base.encode16(:crypto.hash(:sha256, json), case: :lower)
   end
 

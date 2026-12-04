@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.FreshStart
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
+  alias Conductor.Commands.RedrawRoadmap
   alias Conductor.Commands.ReportChange
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.TellEngineer
@@ -22,7 +23,8 @@ defmodule Conductor.Runtime.CommandModules do
     fresh_start: FreshStart,
     move_card: MoveCard,
     report_change: ReportChange,
-    write_settings: WriteSettings
+    write_settings: WriteSettings,
+    redraw_roadmap: RedrawRoadmap
   ]
 
   # The check uses list operators only, so the module depends on no more modules than it runs (Credo's

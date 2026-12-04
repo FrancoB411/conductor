@@ -191,6 +191,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec fail_board(atom(), 500 | 404 | :timeout) :: :ok
   def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})
 
+  @doc "The Owner or the TechLead makes the Card `card` depend on the Card `blocker`: `card` waits on it."
+  @spec depend(String.t(), String.t()) :: :ok
+  def depend(card, blocker), do: update(&{:ok, Answers.put_blocker(&1, card, blocker)})
+
+  @doc "The Card's issue closes, as a merge of its pull request closes it."
+  @spec close(String.t()) :: :ok
+  def close(card), do: update(&{:ok, Answers.close(&1, card)})
+
+  @doc "A person pushes a commit to master of `repo` that writes `text` to the file at `path`."
+  @spec commit_file(String.t(), String.t(), String.t()) :: :ok
+  def commit_file(repo, path, text), do: update(&{:ok, Answers.commit_file(&1, repo, path, text)})
+
+  @doc "The text of the file at `path` on master of `repo`, or nil when master has no such file."
+  @spec file(String.t(), String.t()) :: String.t() | nil
+  def file(repo, path), do: read(&Answers.file(&1, repo, path))
+
+  @doc "Every pull request of `repo`, open or closed, oldest first."
+  @spec pulls(String.t()) :: [map()]
+  def pulls(repo), do: read(&Answers.pulls(&1, repo))
+
   @doc "The column title of the Card, or nil for a Card in no column of the Board."
   @spec column(String.t()) :: String.t() | nil
   def column(card), do: read(&Answers.issue(&1, card).column)

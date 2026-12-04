@@ -22,6 +22,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     status: [["state"], ["statuses"]],
     issue: [["id"], ["body"], ["labels"], ["updated_at"]],
     pull_files: [["filename"]],
+    repo_issues: [["number"], ["title"]],
+    dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
+    contents: [["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
     labels: [],
     move: [],
@@ -142,6 +145,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:pulls, recorded, seed) do
     if recorded.query["state"] == "closed", do: Twin.owner_merges(seed.card)
     get(repo_path(seed.repo, "/pulls"), recorded.query)
+  end
+
+  defp send_call(:repo_issues, recorded, seed),
+    do: get(repo_path(seed.repo, "/issues"), recorded.query)
+
+  # The seeded Card waits on a second Card, which is closed, as the recorded blockers are.
+  defp send_call(:dependencies, _recorded, seed) do
+    blocker = Twin.add_card(seed.repo)
+    Twin.close(blocker)
+    Twin.depend(seed.card, blocker)
+    get(repo_path(seed.repo, "/issues/1/dependencies"), %{})
+  end
+
+  # The recorded 404 is a file that master lacks.
+  defp send_call(:contents, %{status: 404} = recorded, seed),
+    do: get(repo_path(seed.repo, "/contents/NO-SUCH-FILE.md"), recorded.query)
+
+  defp send_call(:contents, recorded, seed) do
+    Twin.commit_file(seed.repo, "ROADMAP-GRAPH.md", "# Roadmap Graph\n")
+    get(repo_path(seed.repo, "/contents/ROADMAP-GRAPH.md"), recorded.query)
   end
 
   defp send_call(:status, _recorded, seed),

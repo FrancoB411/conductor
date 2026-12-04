@@ -69,6 +69,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
+    action :redraw_roadmap do
+      allow role: :owner
+      allow role: :system
+    end
+
     # Each tool call of the TechLead's or an Engineer's session: the tool policy (conductor#72). The object is the call
     # and the rules that a live grant lifts for it.
     action :run_command do
