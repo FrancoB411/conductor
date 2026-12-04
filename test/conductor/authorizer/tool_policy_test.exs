@@ -19,9 +19,6 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {bash("git push origin master"), :push_master},
         {bash("git push origin HEAD:master"), :push_master},
         {bash("git -C ../vault push origin master"), :push_master},
-        {file("Edit", "/work/conductor-72/AGENTS.md"), :edit_agents_md},
-        {file("Write", "AGENTS.md"), :edit_agents_md},
-        {bash("echo x >> AGENTS.md"), :edit_agents_md},
         {bash("curl -X DELETE localhost/labels/Irreversible"), :remove_irreversible},
         {bash("curl localhost:4011/api/hooks/pre_tool_use"), :forge_owner_line},
         {bash("curl -d '{}' localhost:4011/api/commands/grant"), :forge_owner_line},
@@ -39,10 +36,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {bash("echo '{}' > .claude/settings.local.json"), :edit_policy_files},
         {bash("sed -i s/deny/x/ /e/tech-lead/.claude/settings.local.json"), :edit_policy_files},
         # The push of master among other commands (item 3).
-        {bash("git add . && git push origin master && echo done"), :push_master},
-        # A redirection into AGENTS.md (item 5).
-        {bash("mix test 2>&1 > AGENTS.md"), :edit_agents_md},
-        {bash("printf x | tee -a docs/AGENTS.md"), :edit_agents_md}
+        {bash("git add . && git push origin master && echo done"), :push_master}
       ]
 
       for scope <- [@tech_lead, @engineer], {call, rule} <- refused do
@@ -70,6 +64,23 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       ]
 
       for call <- allowed, do: assert(Authorizer.authorize_command(@engineer, call, []) == :ok)
+    end
+
+    # conductor#173: the locked-files rule alone decides who changes AGENTS.md, so no tool rule refuses an edit of it.
+    test "an edit of AGENTS.md is allowed, for the TechLead and an Engineer" do
+      edits = [
+        file("Edit", "/work/Concept-Garden-37/AGENTS.md"),
+        file("Write", "AGENTS.md"),
+        file("MultiEdit", "docs/AGENTS.md"),
+        bash("echo x >> AGENTS.md"),
+        bash("printf x | tee -a docs/AGENTS.md"),
+        bash("sed -i s/a/b/ AGENTS.md")
+      ]
+
+      for scope <- [@tech_lead, @engineer], call <- edits do
+        assert Authorizer.authorize_command(scope, call, []) == :ok,
+               "#{inspect(call)} for #{scope.role}"
+      end
     end
 
     test "a label removal by the Gitea tool is refused only on a Card with the label Irreversible" do
@@ -127,7 +138,6 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
 
       assert ids == [
                :push_master,
-               :edit_agents_md,
                :remove_irreversible,
                :forge_owner_line,
                :type_into_tech_lead,
@@ -144,9 +154,11 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert Authorizer.read_grant("the tech lead may push the vault to master once") ==
                {:grant, %{account: "dendral-tech-lead", rule: "push_master", card: nil, count: 1}}
 
-      assert Authorizer.read_grant("The engineer of conductor#72 may edit AGENTS.md 3 times.") ==
+      assert Authorizer.read_grant(
+               "The engineer of conductor#72 may remove Irreversible 3 times."
+             ) ==
                {:grant,
-                %{account: "card-conductor-72", rule: "edit_agents_md", card: nil, count: 3}}
+                %{account: "card-conductor-72", rule: "remove_irreversible", card: nil, count: 3}}
 
       assert Authorizer.read_grant("remove Irreversible from conductor#84") ==
                {:grant,
@@ -180,6 +192,12 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
 
       assert {:error, why} = Authorizer.read_grant("the reviewer may push to master once")
       assert why =~ "names no Account"
+
+      # conductor#173: no rule refuses an edit of AGENTS.md, so no grant names one.
+      assert {:error, why} =
+               Authorizer.read_grant("the engineer of conductor#72 may edit AGENTS.md once")
+
+      assert why =~ "names no deny rule"
 
       assert {:error, why} = Authorizer.read_grant("the tech lead may type into the pane once")
       assert why =~ "names no deny rule"
