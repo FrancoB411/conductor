@@ -60,7 +60,8 @@ config :conductor, :engineer, Conductor.FakeEngineer
 # the build folder, never the real ~/.claude.json of the user who runs the tests (conductor#42).
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
-  keys_pause: 0
+  keys_pause: 0,
+  stop_wait: 100
 
 # The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97). Its name
 # is .tokens, as in the Engineer folder, so the tool policy sees a token file by the same name (conductor#72).

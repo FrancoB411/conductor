@@ -7,8 +7,11 @@ defmodule Conductor.Runtime.StateKeeperTest do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Conductor.DataCase, async: false
 
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Runtime.EventBus
@@ -84,6 +87,56 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
     assert StateKeeperReads.stage(card) == :done
     refute Repo.get(CardState, card)
+  end
+
+  describe "the end of a Card's work (conductor#58)" do
+    setup %{card: card} do
+      :ok = StateKeeperReads.subscribe_to_events()
+      :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+      :ok
+    end
+
+    test "a Card that reaches Done with no Engineer known yet, as after a restart, ends its work when the Engineers Fact names its Engineer",
+         %{card: card} do
+      :ok =
+        StateKeeper.update(%PullRequest{
+          card: card,
+          number: 7,
+          head: "c1",
+          ci: "success",
+          merged: true
+        })
+
+      assert_received {:event, %WorkEnded{card: ^card, why: :done, engineer?: false}}
+
+      :ok = StateKeeper.update(engineers([card]))
+      assert_received {:event, %WorkEnded{card: ^card, why: :done, engineer?: true}}
+
+      # The same Engineers again publish nothing.
+      :ok = StateKeeper.update(engineers([card]))
+      refute_received {:event, %WorkEnded{}}
+    end
+
+    test "a Card off the Board keeps its row with no column, so a restart ends its work again", %{
+      card: card
+    } do
+      :ok = StateKeeper.update(engineers([card]))
+      :ok = StateKeeper.update(%Column{card: card, column: nil})
+      assert_received {:event, %WorkEnded{card: ^card, why: :off_board, engineer?: true}}
+      assert %{facts: %{"column" => nil}} = Repo.get(CardState, card)
+      refute card in StateKeeper.cards_in(["Build", "Review"])
+
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      :ok = StateKeeper.update(engineers([card]))
+      assert_received {:event, %WorkEnded{card: ^card, why: :off_board, engineer?: true}}
+    end
+
+    test "a Card whose work goes on publishes no such Event", %{card: card} do
+      :ok = StateKeeper.update(engineers([card]))
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      refute_received {:event, %WorkEnded{}}
+    end
   end
 
   describe "the failed commits (conductor#33)" do
@@ -163,4 +216,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
       assert StateKeeper.live_grants(account, 160) == {[], []}
     end
   end
+
+  defp engineers(cards),
+    do: %Engineers{
+      engineers: for(card <- cards, do: %Engineer{card: card, session: "card-" <> card})
+    }
 end

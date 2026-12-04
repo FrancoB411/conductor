@@ -578,6 +578,118 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     out
   end
 
+  describe "stop/1 (conductor#58)" do
+    setup do
+      on_exit(fn -> System.delete_env("FAKE_TMUX_QUITS") end)
+    end
+
+    test "types /exit and Enter, and runs no kill-session when Claude Code quits", %{tmp_dir: tmp} do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(tmp, "tmux.log"), "")
+      System.put_env("FAKE_TMUX_QUITS", "1")
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+
+      log = File.read!(Path.join(tmp, "tmux.log"))
+
+      assert log =~
+               "send-keys -t =card-conductor-7: -l /exit\nsend-keys -t =card-conductor-7: Enter\n"
+
+      refute log =~ "kill-session"
+      refute ClaudeCode.running?("conductor#7")
+    end
+
+    test "runs kill-session after the wait when Claude Code does not quit", %{tmp_dir: tmp} do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+
+      [typed, killed] =
+        String.split(
+          File.read!(Path.join(tmp, "tmux.log")),
+          "send-keys -t =card-conductor-7: Enter\n"
+        )
+
+      assert typed =~ "send-keys -t =card-conductor-7: -l /exit"
+      assert killed =~ "kill-session -t =card-conductor-7"
+      refute ClaudeCode.running?("conductor#7")
+    end
+
+    test "removes the clone and its trust entry, and keeps every other value", %{
+      dir: dir,
+      settings: settings
+    } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      other = %{"hasTrustDialogAccepted" => true}
+      json = settings |> File.read!() |> Jason.decode!() |> put_in(["projects", "/other"], other)
+      File.write!(settings, Jason.encode!(json))
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+
+      refute File.exists?(dir)
+      projects = settings |> File.read!() |> Jason.decode!() |> Map.fetch!("projects")
+      assert projects == %{"/other" => other}
+    end
+
+    test "a clone with a change that is not committed stays, with its trust entry", %{
+      dir: dir,
+      settings: settings
+    } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(dir, "work.txt"), "unpushed work")
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+
+      assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
+      assert settings |> File.read!() |> Jason.decode!() |> get_in(["projects", Path.expand(dir)])
+      refute ClaudeCode.running?("conductor#7")
+    end
+
+    test "a clone with a commit that no remote branch holds stays; a pushed commit, even rebased, does not",
+         %{
+           dir: dir
+         } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+
+      git = fn args ->
+        {_out, 0} = System.cmd("git", ["-C", dir | args], stderr_to_stdout: true)
+      end
+
+      git.([
+        "-c",
+        "user.name=e",
+        "-c",
+        "user.email=e@x",
+        "commit",
+        "--allow-empty",
+        "-q",
+        "-m",
+        "work"
+      ])
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+      assert File.dir?(dir)
+
+      # The Engineer pushed its branch: the merged pull request holds the work, whatever its commit IDs on master.
+      git.(["push", "-q", "origin", "HEAD:refs/heads/7-work"])
+      git.(["fetch", "-q", "origin"])
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+      refute File.exists?(dir)
+    end
+
+    test "a second stop, with no session and no clone, changes nothing", %{tmp_dir: tmp} do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      System.put_env("FAKE_TMUX_QUITS", "1")
+      assert ClaudeCode.stop("conductor#7") == :ok
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      assert ClaudeCode.stop("conductor#7") == :ok
+      assert File.read!(Path.join(tmp, "tmux.log")) == "has-session -t =card-conductor-7\n"
+    end
+  end
+
   # The first prompt of conductor#7, which the Engineer Adapter fills and passes to the module (conductor#103).
   defp prompt, do: Prompts.fill("engineer/first", card: "conductor#7", number: "7")
 end

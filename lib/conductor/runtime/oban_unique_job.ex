@@ -14,6 +14,8 @@ defmodule Conductor.Runtime.ObanUniqueJob do
     queue: :default,
     unique: [period: :infinity, keys: [:card, :command, :fingerprint]]
 
+  import Ecto.Query, only: [from: 2]
+
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Runtime.CommandModules
@@ -27,6 +29,25 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
     {:ok, job} = Oban.insert(new(command))
     if job.conflict?, do: :dropped, else: :ok
+  end
+
+  @doc """
+  Cancels each Command of `card` that has not run yet, or that runs now, but the Stop Command: the Owner took the Card
+  off the Board, so no Command may run for it (conductor#58). A Command that ran stays as it is.
+  """
+  @spec cancel_queued(String.t()) :: :ok
+  def cancel_queued(card) do
+    {:ok, _count} =
+      Oban.cancel_all_jobs(
+        from(job in Oban.Job,
+          where: job.worker == ^inspect(__MODULE__),
+          where: job.state in ["available", "scheduled", "retryable", "executing"],
+          where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+          where: fragment("json_extract(?, '$.command')", job.args) != "stop_engineer"
+        )
+      )
+
+    :ok
   end
 
   @impl Oban.Worker

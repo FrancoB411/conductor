@@ -1,7 +1,8 @@
 defmodule Conductor.FakeEngineer do
   @moduledoc """
   The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and each Fresh Start with the
-  first prompt it got, and each prompt of a red CI, and runs nothing. The tests
+  first prompt it got, each prompt of a red CI and each stop, and runs nothing. An Engineer runs from its start until
+  its stop. The tests
   name it as the Engineer Adapter in config/test.exs, so the StartEngineer Command acts on it as it would on a tool.
   """
 
@@ -33,6 +34,12 @@ defmodule Conductor.FakeEngineer do
       Agent.get(__MODULE__, fn events ->
         for {:tell, card, commit} <- Enum.reverse(events), do: {card, commit}
       end)
+
+  @doc "Each Card whose running Engineer stopped, in order (conductor#58)."
+  @spec stops() :: [String.t()]
+  def stops,
+    do:
+      Agent.get(__MODULE__, fn events -> for {:stop, card} <- Enum.reverse(events), do: card end)
 
   @doc "Each Card whose Engineer started, in order."
   @spec starts() :: [String.t()]
@@ -67,15 +74,33 @@ defmodule Conductor.FakeEngineer do
     # Newest first, so the first line of a Card that it finds is its state line.
     events = Agent.get(__MODULE__, & &1)
     started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
-    for card <- started, do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
+
+    for card <- started,
+        running?(card),
+        do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
   end
 
   defp line?(event), do: match?({:line, _card, _line}, event)
   defp line_of({:line, card, line}, card), do: line
   defp line_of(_event, _card), do: nil
 
+  # The newest start or stop of the Card tells whether its Engineer runs.
   @impl true
-  def running?(card), do: card in starts()
+  def running?(card),
+    do:
+      Agent.get(__MODULE__, fn events ->
+        Enum.find_value(events, false, fn
+          {:start, ^card, _prompt} -> true
+          {:stop, ^card} -> :stopped
+          _other -> nil
+        end) == true
+      end)
+
+  # Records a stop only for a running Engineer, as a real Engineer that does not run has nothing to end.
+  @impl true
+  def stop(card) do
+    if running?(card), do: Agent.update(__MODULE__, &[{:stop, card} | &1]), else: :ok
+  end
 
   @impl true
   def start(card, prompt), do: Agent.update(__MODULE__, &[{:start, card, prompt} | &1])

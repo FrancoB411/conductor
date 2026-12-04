@@ -1,8 +1,8 @@
 defmodule Conductor.Adapters.Engineer do
   @moduledoc """
-  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red, and lists the running Engineers with
-  their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart and TellEngineer
-  Commands act through it, and the Engineers Sensor reads through it.
+  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red, ends it, and lists the running
+  Engineers with their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart,
+  TellEngineer and StopEngineer Commands act through it, and the Engineers Sensor reads through it.
 
   Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
@@ -32,6 +32,12 @@ defmodule Conductor.Adapters.Engineer do
   @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
 
   @doc """
+  Ends the Engineer of the Card the way a person does, when it runs, then removes the Card's clone, unless the clone
+  holds work that is not pushed (conductor#58). It works from what is on the machine, so a second call changes nothing.
+  """
+  @callback stop(card()) :: :ok | {:error, term()}
+
+  @doc """
   Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's): the deny rules of the
   tool policy but those of `lifted`, and the hook that asks the API before each tool call (conductor#72).
   """
@@ -59,6 +65,10 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}
   def tell(card, commit), do: engineer().tell(card, commit)
+
+  @doc "Ends the Engineer of `card` when it runs, and removes its clone when the clone holds no work that is not pushed."
+  @spec stop(card()) :: :ok | {:error, term()}
+  def stop(card), do: engineer().stop(card)
 
   @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
   @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}

@@ -26,6 +26,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The end of a Card's Engineer: its Card got to Done, or the Owner took it off the Board (conductor#58).
+    action :stop_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The Fresh Start of a Card's Engineer: CI failed on a second commit of the Card's pull request.
     action :fresh_start do
       allow role: :owner

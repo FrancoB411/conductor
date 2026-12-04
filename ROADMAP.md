@@ -39,7 +39,7 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The TechLead's restart ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68)): the TechLead session restarts from its hand-off when its
   context fills, not on a clock. Deprioritized: Claude Code compacts at 400k tokens. Revisit when the Owner swaps the model provider.
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
-- The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
+- The Engineer Commands for one Card: restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
 - `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md), with the missing CheckSteps of the other Transitions ([conductor#122](http://127.0.0.1:3000/dendral/conductor/issues/122), Draft).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).

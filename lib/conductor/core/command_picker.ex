@@ -31,6 +31,7 @@ defmodule Conductor.Core.CommandPicker do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Roadmap
 
   @typedoc """
@@ -39,11 +40,11 @@ defmodule Conductor.Core.CommandPicker do
   """
   @type command :: %{
           required(:command) => atom(),
-          required(:card) => String.t(),
-          required(:fingerprint) => String.t(),
-          optional(:head) => String.t(),
-          optional(:column) => String.t(),
-          optional(:text) => String.t()
+          required(:card) => binary(),
+          required(:fingerprint) => binary(),
+          optional(:head) => binary(),
+          optional(:column) => binary(),
+          optional(:text) => binary()
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -54,6 +55,7 @@ defmodule Conductor.Core.CommandPicker do
   @move_card CommandNames.name!(:move_card)
   @report_change CommandNames.name!(:report_change)
   @redraw_roadmap CommandNames.name!(:redraw_roadmap)
+  @stop_engineer CommandNames.name!(:stop_engineer)
 
   # The Board column of each Stage, in the order of the Stages.
   @columns [draft: "Draft", build: "Build", review: "Review", done: "Done"]
@@ -97,6 +99,18 @@ defmodule Conductor.Core.CommandPicker do
         [%{command: @redraw_roadmap, card: "roadmap", fingerprint: fingerprint, text: text}]
     end
   end
+
+  @doc """
+  The Command for `event`, the end of a Card's work (conductor#58): `:stop_engineer`, which ends the Card's Engineer,
+  when the Engineer runs, and none when it does not. Its fingerprint is `<card>:stop_engineer`, so ObanUniqueJob ends
+  the Engineer of a Card once, however many Events of the Card come. `pick/2` does not call it, so the laws of `pick/2`
+  stay as they are.
+  """
+  @spec stop(WorkEnded.t()) :: [command()]
+  def stop(%WorkEnded{card: card, engineer?: true}),
+    do: [%{command: @stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}]
+
+  def stop(%WorkEnded{}), do: []
 
   defp start(%CardChanged{card: card, stage: :build}),
     do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]
