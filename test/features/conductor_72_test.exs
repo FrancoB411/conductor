@@ -331,7 +331,9 @@ defmodule Conductor.Features.Conductor72Test do
     owner = as(conn, LinuxUserHeader.owner(), nil)
 
     json_response(
-      command(owner, "grant", %{"line" => "the tech lead may edit AGENTS.md for conductor#9 once"}),
+      command(owner, "grant", %{
+        "line" => "the tech lead may push the vault to master for conductor#9 once"
+      }),
       201
     )
 

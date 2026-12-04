@@ -88,7 +88,6 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
       allow role: :engineer
       deny refused_by: :push_master
-      deny refused_by: :edit_agents_md
       deny refused_by: :remove_irreversible
       deny refused_by: :forge_owner_line
       deny refused_by: :type_into_tech_lead

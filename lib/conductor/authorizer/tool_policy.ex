@@ -43,14 +43,6 @@ defmodule Conductor.Authorizer.ToolPolicy do
       grant: ~r/\bpush\b.*\bmaster\b/i
     },
     %{
-      id: :edit_agents_md,
-      use:
-        "AGENTS.md holds links only: put the text in a guide (guides/), in a module's docs, or in the decision log " <>
-          "(docs/decisions/), then go on with the Card.",
-      settings: ["Edit(**/AGENTS.md)", "Write(**/AGENTS.md)"],
-      grant: ~r/\b(edit|write|change)\b.*\bAGENTS\.md\b/i
-    },
-    %{
       id: :remove_irreversible,
       use:
         "only the Owner removes the label Irreversible: ask the Owner to write \"remove Irreversible from <repo>#<n>\" " <>
@@ -107,12 +99,6 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @spec refuses?(atom(), call()) :: boolean()
   def refuses?(:push_master, call),
     do: Enum.any?(commands(call), &(&1 =~ ~r/\Agit\b.*\bpush\b.*\bmaster\b/))
-
-  def refuses?(:edit_agents_md, %{tool: tool, input: input}) when tool in @file_tools,
-    do: Path.basename(path(input)) == "AGENTS.md"
-
-  def refuses?(:edit_agents_md, call),
-    do: writes?(call, ~r/(>>?|\btee\b(\s+-a)?)\s*\S*\bAGENTS\.md(\s|\z)/, ~r/\s\S*\bAGENTS\.md\z/)
 
   # shortcut: [sc-bf3ef1ab] the Gitea tool names labels by id, so the rule refuses each label removal on a Card that
   # has the label Irreversible, and a shell command only when it names the label; the upgrade path is the Card Fact
