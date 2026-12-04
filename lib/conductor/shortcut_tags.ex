@@ -48,7 +48,9 @@ defmodule Conductor.ShortcutTags do
     end
   end
 
-  # The tags of the file `path` of `dir`, each with its path.
+  # The tags of the file `path` of `dir`, each with its path. `path` comes from `git ls-files` of the work tree that CI
+  # or the Engineer checked out, never from a Card or a user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   defp tags_of(dir, path) do
     case File.read(Path.join(dir, path)) do
       {:ok, text} ->
