@@ -54,8 +54,8 @@ defmodule Conductor.Core.Roadmap do
 
   @doc """
   The text of the graph of `dependencies`, and the key of its redraw: `{text, fingerprint}`, or `:drawn` when the file
-  on master holds that text already. The fingerprint is the hash of the text and of the commit that last changed the
-  file on master, so each write of the file gives the next redraw a new key.
+  on its branch holds that text already. The fingerprint is the hash of the text and of the commit that last changed
+  the file on its branch, so each write of the file gives the next redraw a new key.
   """
   @spec redraw(Dependencies.t()) :: {String.t(), String.t()} | :drawn
   def redraw(%Dependencies{cards: cards, drawn: drawn, commit: commit}) do

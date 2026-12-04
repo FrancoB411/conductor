@@ -1,8 +1,9 @@
 # Conductor Roadmap
 
 The order of Conductor's Cards comes from their dependencies in Gitea, not from a list written by hand.
-Conductor draws [the dependency graph of the open Cards](ROADMAP-GRAPH.md) from them each time a dependency changes or
-a Card closes (conductor#73). To change the order, change a dependency in Gitea.
+Conductor draws [the dependency graph of the open Cards](http://127.0.0.1:3000/dendral/conductor/src/branch/roadmap-graph/ROADMAP-GRAPH.md)
+from them each time a dependency changes or a Card closes (conductor#73). It writes the graph on its own branch,
+`roadmap-graph`, so a redraw never moves master (conductor#161). To change the order, change a dependency in Gitea.
 This file holds the order rule, and the open steps that the graph does not show yet, such as a step with no Card.
 A Card's pull request deletes its own step from this file. Built steps live in the closed Cards and the decision log.
 

@@ -160,9 +160,9 @@ config :conductor, Conductor.Inputs.API.Authenticator, owner: "francob411"
 config :conductor, Conductor.Inputs.API, write_grant_max_min: 30
 
 # The roadmap graph (conductor#73): the GitHost Sensor reads the dependencies of the open Cards of `repo` on each run of
-# the Poller, and the RedrawRoadmap Command writes the graph to the file `path` of that repo. config/test.exs sets it to
-# nil, so no Poller pass of a test reads it.
-config :conductor, :roadmap, repo: "conductor", path: "ROADMAP-GRAPH.md"
+# the Poller, and the RedrawRoadmap Command writes the graph to the file `path` on the branch `branch` of that repo, not
+# on master (conductor#161). config/test.exs sets it to nil, so no Poller pass of a test reads it.
+config :conductor, :roadmap, repo: "conductor", branch: "roadmap-graph", path: "ROADMAP-GRAPH.md"
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

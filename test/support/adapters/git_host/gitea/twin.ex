@@ -178,7 +178,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
-  of the routes of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status` or `:merge`.
+  of the routes of one Card: `:issue`, `:labels`, `:comments`, `:move`, `:add`, `:pulls`, `:pull_files`, `:status`, `:merge`, `:contents` or `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
@@ -202,9 +202,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec commit_file(String.t(), String.t(), String.t()) :: :ok
   def commit_file(repo, path, text), do: update(&{:ok, Answers.commit_file(&1, repo, path, text)})
 
-  @doc "The text of the file at `path` on master of `repo`, or nil when master has no such file."
-  @spec file(String.t(), String.t()) :: String.t() | nil
-  def file(repo, path), do: read(&Answers.file(&1, repo, path))
+  @doc "The text of the file at `path` on `branch` of `repo`, or nil when the branch has no such file."
+  @spec file(String.t(), String.t(), String.t()) :: String.t() | nil
+  def file(repo, branch, path), do: read(&Answers.file(&1, repo, branch, path))
+
+  @doc "The files of `branch` of `repo`, each with its text, blob and commit, or nil when the repo lacks the branch."
+  @spec branch(String.t(), String.t()) :: map() | nil
+  def branch(repo, branch), do: read(&Answers.branch(&1, repo, branch))
 
   @doc "Every pull request of `repo`, open or closed, oldest first."
   @spec pulls(String.t()) :: [map()]

@@ -151,7 +151,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
     do: change(card, &%{&1 | labels: Enum.uniq([label | &1.labels])})
 
   # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
-  # no dependencies and no files, and proposes nothing.
+  # no dependencies and no files, and writes nothing.
   @impl true
   def open_cards(_repo), do: {:ok, []}
 
@@ -159,10 +159,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def blockers(_card), do: {:ok, []}
 
   @impl true
-  def file(_repo, _path), do: {:ok, %{text: "", commit: nil}}
+  def file(_repo, _branch, _path), do: {:ok, %{text: "", commit: nil}}
 
   @impl true
-  def propose_file(_repo, _path, _text, _title), do: :ok
+  def write_file(_repo, _branch, _path, _text, _message), do: :ok
 
   defp change(card, fun), do: Agent.update(__MODULE__, &Map.update!(&1, card, fun))
 end

@@ -55,14 +55,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
          {%{"GET" => :contents, "POST" => :create_file, "PUT" => :update_file}[method],
           %{"org" => org, "repo" => repo, "path" => Enum.join(path, "/")}}
 
-  defp match(["api", "v1", "repos", org, repo, "pulls"], "POST"),
-    do: {:create_pull, %{"org" => org, "repo" => repo}}
-
-  defp match(["api", "v1", "repos", org, repo, "pulls", number], "PATCH"),
-    do: {:edit_pull, %{"org" => org, "repo" => repo, "number" => number}}
-
-  defp match(["api", "v1", "repos", org, repo, "branches" | branch], "DELETE"),
-    do: {:delete_branch, %{"org" => org, "repo" => repo, "branch" => Enum.join(branch, "/")}}
+  defp match(["api", "v1", "repos", org, repo, "branches"], "POST"),
+    do: {:create_branch, %{"org" => org, "repo" => repo}}
 
   defp match(["api", "v1", "repos", org, repo, "issues", number], "GET"),
     do: {:issue, %{"org" => org, "repo" => repo, "number" => number}}

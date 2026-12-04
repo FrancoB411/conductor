@@ -10,11 +10,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   adds an issue in no column to a column by its global id too.
 
   For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `blockers/1` reads the
-  dependencies of an issue, `file/2` reads a file on master, and `propose_file/4` writes a file on a new branch, opens a
-  pull request and asks Gitea to merge it when its checks pass (`merge_when_checks_succeed`).
+  dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
+  with no pull request, and makes the branch from master when it is missing (conductor#161).
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
-  the label, the move, the add and the comment),
+  the label, the move, the add, the comment and the write of the roadmap graph file),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
   50 when it is not set).
@@ -185,11 +185,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The file at `path` on master of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."
-  @spec file(String.t(), String.t()) ::
+  @doc "The file at `path` on `branch` of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."
+  @spec file(String.t(), String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.file()} | {:error, term()}
-  def file(repo, path) do
-    case contents(repo, path) do
+  def file(repo, branch, path) do
+    case contents(repo, branch, path) do
       {:ok, nil} -> {:ok, %{text: "", commit: nil}}
       {:ok, file} -> {:ok, %{text: decode(file["content"]), commit: file["last_commit_sha"]}}
       error -> error
@@ -198,73 +198,40 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Proposes `text` as the file at `path` of `repo`: Gitea writes it on a new branch from master, named after the file
-  and the text, the read token opens a pull request titled `title`, and the merge token asks Gitea to merge it when
-  its checks pass and to delete the branch. An open pull request of that branch means the text is proposed already, so
-  it does nothing. It closes each older open proposal of the file, and deletes its branch, first, so the two never
-  conflict.
+  Writes `text` to the file at `path` on `branch` of `repo`, in one commit with the message `message`, with no pull
+  request. When the branch lacks the file, the branch may be missing too: Gitea makes it from master (a 409 means it
+  exists), and the write reads the file again, since master may hold it. Its spec is the callback's.
   """
-  @spec propose_file(String.t(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
-  def propose_file(repo, path, text, title) do
-    prefix = "conductor-redraw-#{String.replace(path, ~r/[^A-Za-z0-9]/, "-")}-"
+  def write_file(repo, branch, path, text, message) do
+    write = %{repo: repo, branch: branch, path: path, text: text, message: message}
 
-    branch =
-      prefix <> String.slice(Base.encode16(:crypto.hash(:sha256, text), case: :lower), 0, 12)
+    case contents(repo, branch, path) do
+      {:ok, nil} ->
+        with :ok <- new_branch(repo, branch),
+             {:ok, file} <- contents(repo, branch, path),
+             do: put_file(write, file)
 
-    pulls = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
+      {:ok, file} ->
+        put_file(write, file)
 
-    proposal = %{repo: repo, path: path, text: text, title: title, branch: branch}
-
-    with {:ok, open} <- all(pulls, state: "open") do
-      older = Enum.filter(open, &String.starts_with?(&1["head"]["ref"], prefix))
-
-      if Enum.any?(older, &(&1["head"]["ref"] == branch)),
-        do: :ok,
-        else: replace(proposal, older)
+      error ->
+        error
     end
   end
 
-  defp replace(proposal, older) do
-    with :ok <- close_all(proposal.repo, older),
-         {:ok, file} <- contents(proposal.repo, proposal.path),
-         :ok <- write(proposal, file),
-         {:ok, number} <- new_pull(proposal),
-         do: merge_when_green(proposal.repo, number)
-  end
+  defp new_branch(repo, branch) do
+    response =
+      Req.post!(req(:read_token),
+        url: "/api/v1/repos/#{setting(:org)}/#{repo}/branches",
+        json: %{new_branch_name: branch, old_ref_name: "master"}
+      )
 
-  defp close_all(repo, pulls) do
-    Enum.reduce_while(pulls, :ok, fn pull, :ok ->
-      case close(repo, pull) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
-
-  defp close(repo, %{"number" => number, "head" => %{"ref" => ref}}) do
-    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
-
-    closed =
-      Req.patch!(req(:read_token), url: "#{base}/pulls/#{number}", json: %{state: "closed"})
-
-    deleted = Req.delete!(req(:read_token), url: "#{base}/branches/#{ref}")
-
-    cond do
-      closed.status != 201 -> {:error, why(closed)}
-      deleted.status not in [204, 404] -> {:error, why(deleted)}
-      true -> :ok
-    end
+    if response.status in [201, 409], do: :ok, else: {:error, why(response)}
   end
 
   # Gitea creates a new file with POST and changes a file with PUT, which names the blob it changes.
-  defp write(%{repo: repo, path: path} = proposal, file) do
-    json = %{
-      content: Base.encode64(proposal.text),
-      message: proposal.title,
-      branch: "master",
-      new_branch: proposal.branch
-    }
-
+  defp put_file(%{repo: repo, path: path} = write, file) do
+    json = %{content: Base.encode64(write.text), message: write.message, branch: write.branch}
     url = "/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}"
 
     response =
@@ -276,29 +243,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     if response.status in [200, 201], do: :ok, else: {:error, why(response)}
   end
 
-  defp new_pull(%{repo: repo, branch: branch, title: title}) do
-    response =
-      Req.post!(req(:read_token),
-        url: "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
-        json: %{base: "master", head: branch, title: title, body: "#{title} (conductor#73)."}
-      )
-
-    if response.status == 201, do: {:ok, response.body["number"]}, else: {:error, why(response)}
-  end
-
-  defp merge_when_green(repo, number) do
-    response =
-      Req.post!(req(:merge_token),
-        url: "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/merge",
-        json: %{Do: "merge", merge_when_checks_succeed: true, delete_branch_after_merge: true}
-      )
-
-    if response.status in 200..299, do: :ok, else: {:error, why(response)}
-  end
-
-  # The file at `path` on master as Gitea's contents read gives it, or nil when master has no such file.
-  defp contents(repo, path) do
-    case get("/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}", ref: "master") do
+  # The file at `path` on `branch` as Gitea's contents read gives it, or nil when the branch or the file is missing.
+  defp contents(repo, branch, path) do
+    case get("/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}", ref: branch) do
       {:error, "Gitea answered 404" <> _} -> {:ok, nil}
       read -> read
     end

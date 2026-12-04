@@ -1,7 +1,7 @@
 defmodule Conductor.Core.RoadmapTest do
   @moduledoc """
   The roadmap graph is a pure function of the dependencies of the open Cards (conductor#73,
-  lib/conductor/core/roadmap.ex), and the CommandPicker picks its redraw only when master does not hold the new graph.
+  lib/conductor/core/roadmap.ex), and the CommandPicker picks its redraw only when the roadmap branch does not hold the new graph.
   The edge lists below are recorded from the dependencies of the real Cards of Fri 2026-12-04 (ROADMAP-GRAPH.md).
   """
 
@@ -81,11 +81,11 @@ defmodule Conductor.Core.RoadmapTest do
   end
 
   describe "CommandPicker.redraw/1" do
-    test "picks no Command when master holds the graph already" do
+    test "picks no Command when the roadmap branch holds the graph already" do
       assert CommandPicker.redraw(changed(@chain, draw(@chain), "c1")) == []
     end
 
-    test "picks the redraw with the new text, keyed by the text and the commit of the file on master" do
+    test "picks the redraw with the new text, keyed by the text and the commit of the file on its branch" do
       assert [%{command: :redraw_roadmap, card: "roadmap", fingerprint: first, text: text}] =
                CommandPicker.redraw(changed(@chain, "", nil))
 
@@ -103,7 +103,7 @@ defmodule Conductor.Core.RoadmapTest do
     end
   end
 
-  # The text that Roadmap draws for `cards`, when master has no graph file yet.
+  # The text that Roadmap draws for `cards`, when the roadmap branch has no graph file yet.
   defp draw(cards) do
     {text, _fingerprint} = Roadmap.redraw(%Dependencies{cards: cards, drawn: "", commit: nil})
     text
