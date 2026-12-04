@@ -33,8 +33,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
-    # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
-    # Deploy writes it new; upgrade: conductor#110 rotates the log of a copy at a fixed size.
+    # shortcut: [sc-c2b5f055] the server's output goes to the build log, which grows with the uptime of the copy until
+    # its next Deploy writes it new; the upgrade path is conductor#110
+    #
     # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
     with :ok <- build(copy, commit, env, log),
          do: Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)

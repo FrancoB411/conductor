@@ -8,6 +8,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     only: [with_gitea_stub: 2, requests: 1, read: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
 
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
@@ -43,6 +44,66 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     with_gitea_stub("gitea_pull_request_pending", fn ->
       assert {:ok, %{ci: "pending"} = pull_request} = Gitea.pull_request("conductor#66")
       assert CIEnded.check(%{pull_request: pull_request}) == :fail
+    end)
+  end
+
+  # dendral/conductor#108: recorded after a close and reopen of the pull request of conductor#108. CI's concurrency rule
+  # cancelled the older runs on its newest commit, and Gitea's combined state of the commit was `failure`.
+  test "reads a cancelled run as a pending CI, so Conductor waits for the newer run" do
+    with_gitea_stub("gitea_pull_request_cancelled", fn ->
+      assert {:ok, %{ci: "pending"} = pull_request} =
+               Gitea.pull_request("conductor#108")
+
+      assert CIEnded.check(%{pull_request: pull_request}) == :fail
+    end)
+
+    assert read("gitea_pull_request_cancelled")["interactions"]
+           |> Enum.any?(&match?(%{"response" => %{"body_json" => %{"state" => "failure"}}}, &1))
+  end
+
+  # dendral/conductor#108: recorded after a CI run on the newest commit of the pull request of conductor#108, which was
+  # behind master: the `PR current` job failed, and the `PR QA / laws` job was still pending.
+  test "reads a job that failed as a red CI, also while another job is pending" do
+    with_gitea_stub("gitea_pull_request_failed", fn ->
+      assert {:ok, %{ci: "failure", number: 112}} = Gitea.pull_request("conductor#108")
+    end)
+
+    assert Enum.any?(recorded_statuses("gitea_pull_request_failed"), &(&1["status"] == "pending"))
+  end
+
+  # dendral/conductor#108: the statuses of the cancelled cassette, with those of the failed cassette. A job that really
+  # failed keeps the CI red next to a cancelled run.
+  test "reads a cancelled run next to a job that failed as a red CI" do
+    statuses =
+      recorded_statuses("gitea_pull_request_cancelled") ++
+        recorded_statuses("gitea_pull_request_failed")
+
+    with_statuses(statuses, fn ->
+      assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
+    end)
+  end
+
+  # dendral/conductor#103 and dendral/conductor#108: the statuses of the cancelled cassette, with those of the `hold`
+  # cassette of app-template#28. The `hold` status failed, but no Gitea Actions job wrote it, so it does not count, and
+  # the cancelled run is still no result.
+  test "reads a cancelled run next to a failed status that no job wrote as a pending CI" do
+    statuses =
+      recorded_statuses("gitea_pull_request_cancelled") ++
+        Enum.filter(recorded_statuses("gitea_pull_request_hold"), &(&1["context"] == "hold"))
+
+    with_statuses(statuses, fn ->
+      assert {:ok, %{ci: "pending"}} = Gitea.pull_request("conductor#108")
+    end)
+  end
+
+  # dendral/conductor#108: the statuses of the cancelled cassette with no pending check, as after a cancel by hand: no
+  # newer run goes on, so the CI is red and the Engineer hears of it.
+  test "reads a cancelled run with no pending check as a red CI" do
+    statuses =
+      Enum.reject(recorded_statuses("gitea_pull_request_cancelled"), &(&1["status"] == "pending"))
+
+    with_statuses(statuses, fn ->
+      assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
     end)
   end
 
@@ -233,9 +294,50 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
       refute text =~ ~r/token=(?!<REDACTED>)\w/, "#{path} holds a token"
 
-      assert Enum.uniq(Regex.scan(~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, text)) --
+      # The decoded strings, not the file's text: in the text, an escape such as `\n@PHOENIX.md` looks like an address.
+      strings = name |> read() |> strings() |> Enum.join(" ")
+
+      assert Enum.uniq(Regex.scan(~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, strings)) --
                [["user@example.com"]] == [],
              path
     end
+  end
+
+  defp strings(value) when is_binary(value), do: [value]
+  defp strings(value) when is_map(value), do: value |> Map.values() |> Enum.flat_map(&strings/1)
+  defp strings(value) when is_list(value), do: Enum.flat_map(value, &strings/1)
+  defp strings(_value), do: []
+
+  # The statuses of the combined status answer that cassette `name` recorded.
+  defp recorded_statuses(name) do
+    Enum.find_value(read(name)["interactions"], fn
+      %{"response" => %{"body_json" => %{"statuses" => statuses}}} -> statuses
+      _other -> nil
+    end)
+  end
+
+  # Runs `fun` with the answers of the cancelled cassette, but with `statuses` in its combined status answer, whose
+  # state is `failure`, as Gitea's for a commit with a red status.
+  defp with_statuses(statuses, fun) do
+    interactions = read("gitea_pull_request_cancelled")["interactions"]
+
+    Req.Test.stub(Gitea, fn conn ->
+      recorded =
+        Enum.find(interactions, fn %{"request" => request} ->
+          URI.parse(request["uri"]).path == conn.request_path and
+            URI.decode_query(request["query_string"]) == URI.decode_query(conn.query_string)
+        end)
+
+      body = recorded["response"]["body_json"]
+
+      body =
+        if String.ends_with?(conn.request_path, "/status"),
+          do: %{body | "state" => "failure", "statuses" => statuses},
+          else: body
+
+      Req.Test.json(conn, body)
+    end)
+
+    Route.cassette(fun)
   end
 end

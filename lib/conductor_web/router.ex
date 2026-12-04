@@ -8,8 +8,8 @@ defmodule ConductorWeb.Router do
     plug :put_root_layout, html: {ConductorWeb.Layouts, :root}
     plug :protect_from_forgery
 
-    # shortcut: 'unsafe-inline' scripts and styles, because the generated root layout sets the theme with an inline
-    # script; move it into assets/js/app.js and drop 'unsafe-inline' from script-src
+    # shortcut: [sc-43d9c0a1] 'unsafe-inline' scripts and styles, because the generated root layout sets the theme with
+    # an inline script; the upgrade path is conductor#46, which replaces the generated page and its layout
     plug :put_secure_browser_headers, %{
       "content-security-policy" =>
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
