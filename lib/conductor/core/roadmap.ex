@@ -206,11 +206,10 @@ defmodule Conductor.Core.Roadmap do
 
   defp sort(cards), do: Enum.sort_by(cards, &key/1)
 
-  # Cards sort by repo, then by number as a number, so conductor#9 comes before conductor#10.
+  # Cards sort by repo, then by number as a number, so conductor#9 comes before conductor#10. Each Card's name holds
+  # a `#`: the GitHost names it `<repo>#<number>`.
   defp key(card) do
-    case String.split(card, "#", parts: 2) do
-      [repo, number] -> {repo, String.to_integer(number)}
-      [name] -> {name, 0}
-    end
+    [repo, number] = String.split(card, "#", parts: 2)
+    {repo, String.to_integer(number)}
   end
 end

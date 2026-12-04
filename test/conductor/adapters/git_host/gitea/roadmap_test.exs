@@ -88,5 +88,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
 
       assert Twin.file("graphs", "GRAPH.md") == "two\n"
     end
+
+    test "a failed read of the file is an error, not an empty file", %{card: card} do
+      Twin.fail(card, :contents, 500)
+      assert {:error, "Gitea answered 500: " <> _} = Gitea.file("graphs", "GRAPH.md")
+    end
+
+    test "a failed close of an older proposal stops the new proposal", %{card: card} do
+      Twin.fail(card, :merge, 500)
+      assert {:error, _} = Gitea.propose_file("graphs", "GRAPH.md", "one\n", "Redraw")
+
+      Twin.fail(card, :edit_pull, 500)
+
+      assert {:error, "Gitea answered 500: " <> _} =
+               Gitea.propose_file("graphs", "GRAPH.md", "two\n", "Redraw")
+
+      assert [%{state: "open"}] = Twin.pulls("graphs")
+      assert Twin.file("graphs", "GRAPH.md") == nil
+    end
   end
 end

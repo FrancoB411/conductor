@@ -173,11 +173,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     with {:ok, issues} <- all("/api/v1/repos/#{org}/#{repo}/issues/#{number}/dependencies") do
       {:ok,
        for issue <- issues do
-         name =
-           case String.split(issue["repository"]["full_name"], "/", parts: 2) do
-             [^org, repo] -> repo
-             _other_org -> issue["repository"]["full_name"]
-           end
+         name = String.trim_leading(issue["repository"]["full_name"], "#{org}/")
 
          %{
            card: "#{name}##{issue["number"]}",
