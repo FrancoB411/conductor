@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor73Test do
   alias Conductor.Inputs.Sensors
 
   @file_path "ROADMAP-GRAPH.md"
+  @branch "roadmap-graph"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -22,7 +23,7 @@ defmodule Conductor.Features.Conductor73Test do
     # Each scenario has a repository of its own, so the StateKeeper sees a new graph in each.
     repo = "roadmap-#{System.unique_integer([:positive])}"
     saved = Application.get_env(:conductor, :roadmap)
-    Application.put_env(:conductor, :roadmap, repo: repo, path: @file_path)
+    Application.put_env(:conductor, :roadmap, repo: repo, branch: @branch, path: @file_path)
     on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
 
     a = Twin.add_card(repo)
@@ -47,7 +48,7 @@ defmodule Conductor.Features.Conductor73Test do
     :ok
   end
 
-  defthen ~r/^ROADMAP-GRAPH.md on master shows an arrow from B to A, and A one layer after B\z/,
+  defthen ~r/^ROADMAP-GRAPH.md on the roadmap-graph branch shows an arrow from B to A, and A one layer after B\z/,
           _,
           %{repo: repo, a: a, b: b} do
     graph = graph(repo)
@@ -81,14 +82,14 @@ defmodule Conductor.Features.Conductor73Test do
     assert layer(graph, a) == 0
   end
 
-  # Scenario: No change, no pull request
+  # Scenario: No change, no write
 
   defgiven ~r/^the dependencies did not change since the last graph\z/,
            _,
            %{repo: repo, a: a, b: b} do
     Twin.depend(a, b)
     reconcile()
-    {:ok, %{pulls: Twin.pulls(repo), graph: graph(repo)}}
+    {:ok, %{branch: Twin.branch(repo, @branch)}}
   end
 
   defwhen ~r/^the reconcile runs\z/, _, _ do
@@ -97,10 +98,9 @@ defmodule Conductor.Features.Conductor73Test do
     :ok
   end
 
-  defthen ~r/^Conductor writes nothing\z/, _, %{repo: repo, pulls: pulls, graph: graph} do
-    assert length(pulls) == 1
-    assert Twin.pulls(repo) == pulls
-    assert graph(repo) == graph
+  defthen ~r/^Conductor writes nothing\z/, _, %{repo: repo, branch: branch} do
+    assert Twin.branch(repo, @branch) == branch
+    assert Twin.pulls(repo) == []
   end
 
   # Scenario: A cycle is named
@@ -128,7 +128,8 @@ defmodule Conductor.Features.Conductor73Test do
     Oban.drain_queue(queue: :default)
   end
 
-  defp graph(repo), do: Twin.file(repo, @file_path) || flunk("no #{@file_path} on master")
+  defp graph(repo),
+    do: Twin.file(repo, @branch, @file_path) || flunk("no #{@file_path} on #{@branch}")
 
   # The arrow of the mermaid graph from `from` to `to`.
   defp arrow(from, to), do: "#{node_id(from)} --> #{node_id(to)}"

@@ -6,14 +6,14 @@ Feature: Conductor redraws the roadmap graph from the dependencies
   Scenario: A new dependency redraws the graph
     Given Card A has no dependency
     When the Owner makes Card A depend on Card B
-    Then ROADMAP-GRAPH.md on master shows an arrow from B to A, and A one layer after B
+    Then ROADMAP-GRAPH.md on the roadmap-graph branch shows an arrow from B to A, and A one layer after B
 
   Scenario: A merge redraws the graph
     Given Card A depends on Card B
     When Card B merges and closes
     Then the graph has no node for B, and A moves up one layer
 
-  Scenario: No change, no pull request
+  Scenario: No change, no write
     Given the dependencies did not change since the last graph
     When the reconcile runs
     Then Conductor writes nothing

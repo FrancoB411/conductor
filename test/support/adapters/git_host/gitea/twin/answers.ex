@@ -163,14 +163,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:repos, repo, :branches, "master", path], file)
   end
 
-  @doc "The text of the file at `path` on master of `repo`, or nil when it has none."
-  @spec file(map(), String.t(), String.t()) :: String.t() | nil
-  def file(state, repo, path) do
-    case state.repos[repo].branches["master"][path] do
+  @doc "The text of the file at `path` on `branch` of `repo`, or nil when it has none."
+  @spec file(map(), String.t(), String.t(), String.t()) :: String.t() | nil
+  def file(state, repo, branch, path) do
+    case branch(state, repo, branch)[path] do
       nil -> nil
       file -> file.text
     end
   end
+
+  @doc "The files of `branch` of `repo`, each with its text, blob and commit, or nil when the repo lacks the branch."
+  @spec branch(map(), String.t(), String.t()) :: map() | nil
+  def branch(state, repo, branch), do: state.repos[repo].branches[branch]
 
   @doc "Every pull request of `repo`, open or closed, oldest first."
   @spec pulls(map(), String.t()) :: [map()]
@@ -339,8 +343,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # POST creates a file that the branch lacks; PUT changes a file and names its blob. Each writes on `new_branch`,
-  # which the call makes from `branch`.
+  # POST creates a file that the branch lacks; PUT changes a file and names its blob. Each writes on `branch`, or on
+  # `new_branch` when the call names one, which the call makes from `branch`.
   defp repo_answer(state, route, repo, r, params) when route in [:create_file, :update_file] do
     base = r.branches[params["branch"]]
 
@@ -350,52 +354,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  defp repo_answer(state, :create_pull, repo, r, %{"head" => ref} = params) do
-    case r.branches[ref] do
-      nil ->
+  # Gitea makes a branch from `old_ref_name`, or answers 409 when the branch exists.
+  defp repo_answer(state, :create_branch, repo, r, %{"new_branch_name" => name} = params) do
+    cond do
+      Map.has_key?(r.branches, name) ->
+        {{409, %{"message" => "The branch already exists."}}, state}
+
+      base = r.branches[Map.get(params, "old_ref_name", "master")] ->
+        {{201, %{"name" => name}}, put_in(state, [:repos, repo, :branches, name], base)}
+
+      true ->
         {@not_found, state}
-
-      files ->
-        changed = for {path, file} <- files, r.branches["master"][path] != file, do: path
-        number = r.next + 1
-
-        pull = %{
-          number: number,
-          card: nil,
-          head: files |> Map.values() |> Enum.map(& &1.commit) |> Enum.max(),
-          ref: ref,
-          body: params["body"],
-          state: "open",
-          merged: false,
-          files: changed
-        }
-
-        state =
-          state
-          |> put_in([:repos, repo, :next], number)
-          |> put_in([:repos, repo, :pulls, number], pull)
-
-        {{201, pull_json(state, repo, pull)}, state}
     end
-  end
-
-  defp repo_answer(state, :edit_pull, repo, r, %{"number" => n} = params) do
-    case r.pulls[String.to_integer(n)] do
-      nil ->
-        {@not_found, state}
-
-      pull ->
-        pull = %{pull | state: Map.get(params, "state", pull.state)}
-
-        {{201, pull_json(state, repo, pull)},
-         put_in(state, [:repos, repo, :pulls, pull.number], pull)}
-    end
-  end
-
-  defp repo_answer(state, :delete_branch, repo, r, %{"branch" => branch}) do
-    if Map.has_key?(r.branches, branch) and branch != "master",
-      do: {{204, ""}, update_in(state, [:repos, repo, :branches], &Map.delete(&1, branch))},
-      else: {@not_found, state}
   end
 
   defp repo_answer(state, :issue, repo, r, %{"number" => n}) do
@@ -463,21 +433,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp repo_answer(state, :merge, _repo, _r, params) when not is_map_key(params, "Do"),
     do: {{422, %{"message" => "[Do]: Required"}}, state}
 
-  # A merge when the checks pass: CI skips each check of a pull request that changes only text, so the twin merges it at
-  # once, puts its files on master with a new commit, and deletes its branch.
-  defp repo_answer(state, :merge, repo, r, %{"number" => n, "merge_when_checks_succeed" => true}) do
-    case r.pulls[String.to_integer(n)] do
-      %{state: "open"} = pull ->
-        {{200, ""}, merge_branch(state, repo, pull)}
-
-      nil ->
-        {@not_found, state}
-
-      _closed ->
-        {{405, %{"message" => "The PR is closed"}}, state}
-    end
-  end
-
   defp repo_answer(state, :merge, repo, r, %{"number" => n} = params) do
     case r.pulls[String.to_integer(n)] do
       nil ->
@@ -499,7 +454,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # Why Gitea refuses a write of a file, or nil when it takes it: a wrong branch, a create of a file that exists, or a
   # change that names another blob.
   defp write_refusal(route, r, base, params) do
-    if base == nil or Map.has_key?(r.branches, params["new_branch"]),
+    if base == nil or Map.has_key?(r.branches, params["new_branch"] || :none),
       do: "branch #{params["branch"]} or #{params["new_branch"]} is wrong",
       else: file_refusal(route, base[params["path"]], params)
   end
@@ -514,29 +469,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp file_refusal(:update_file, _file, params),
     do: "sha does not match [given: #{params["sha"]}]"
 
-  # The state with `params["content"]` written to the file at `params["path"]` on a new branch made from `base`.
+  # The state with `params["content"]` written to the file at `params["path"]` of `base`, on `new_branch` or `branch`.
   defp write_file(state, route, repo, base, %{"path" => path} = params) do
     {commit, state} = next_commit(state, repo)
     text = Base.decode64!(params["content"])
     written = %{text: text, sha: blob_sha(text), commit: commit}
 
     state =
-      put_in(state, [:repos, repo, :branches, params["new_branch"]], Map.put(base, path, written))
+      put_in(
+        state,
+        [:repos, repo, :branches, params["new_branch"] || params["branch"]],
+        Map.put(base, path, written)
+      )
 
     json = %{"content" => %{"path" => path, "sha" => written.sha}, "commit" => %{"sha" => commit}}
     {{if(route == :create_file, do: 201, else: 200), json}, state}
-  end
-
-  # The state with the open pull request `pull` merged: its files on master with a new commit, and its branch deleted.
-  defp merge_branch(state, repo, %{ref: ref} = pull) do
-    {commit, state} = next_commit(state, repo)
-    branch = state.repos[repo].branches[ref]
-    files = for path <- pull.files, into: %{}, do: {path, %{branch[path] | commit: commit}}
-
-    state
-    |> update_in([:repos, repo, :branches, "master"], &Map.merge(&1, files))
-    |> update_in([:repos, repo, :branches], &Map.delete(&1, ref))
-    |> put_in([:repos, repo, :pulls, pull.number], merged(pull))
   end
 
   # A new commit of `repo`: `{sha, new_state}`.

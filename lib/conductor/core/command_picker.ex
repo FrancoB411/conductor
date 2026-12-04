@@ -83,8 +83,8 @@ defmodule Conductor.Core.CommandPicker do
 
   @doc """
   The Command for `event`, a change of the dependencies of the open Cards (conductor#73): `:redraw_roadmap`, which
-  writes the newly drawn graph to the roadmap graph file, or none when master holds that text already. Its Card is
-  `roadmap`, and its fingerprint is the hash of the new text and of the commit that last changed the file on master.
+  writes the newly drawn graph to the roadmap graph file, or none when its branch holds that text already. Its Card is
+  `roadmap`, and its fingerprint is the hash of the new text and of the commit that last changed the file on its branch.
   So ObanUniqueJob drops a repeat while that commit stays, and the same graph drawn again after a later write, such as
   an arrow that comes, goes and comes back, still gets its Command. `pick/2` does not call it, so the laws of `pick/2`
   stay as they are.

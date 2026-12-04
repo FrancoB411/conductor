@@ -5,8 +5,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   The text comes first, so the StateKeeper knows the Card's label before it reads a green pull request. It reads
   through the GitHost Adapter and changes nothing.
 
-  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on
-  master, and sends them as one `Dependencies` Fact (conductor#73).
+  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on its
+  branch, and sends them as one `Dependencies` Fact (conductor#73, conductor#161).
   """
 
   alias Conductor.Adapters.GitHost
@@ -33,9 +33,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   end
 
   @doc """
-  Reads each open Card of the roadmap repo with the Cards it waits on, and the roadmap graph file on master, and sends
-  them to the StateKeeper as one `Dependencies` Fact. The config names the repo and the file
-  (`config :conductor, :roadmap`). A closed blocker goes. An open blocker of another repo is a Card of the graph too,
+  Reads each open Card of the roadmap repo with the Cards it waits on, and the roadmap graph file on the roadmap
+  branch, and sends them to the StateKeeper as one `Dependencies` Fact. The config names the repo, the branch and the
+  file (`config :conductor, :roadmap`). A closed blocker goes. An open blocker of another repo is a Card of the graph too,
   with no blockers of its own: the Sensor reads one dependency list for each open Card of the roadmap repo only, on
   each run (the Open Question of conductor#73 sets the bound).
   """
@@ -44,7 +44,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     roadmap = Application.fetch_env!(:conductor, :roadmap)
     repo = Keyword.fetch!(roadmap, :repo)
     {:ok, open} = GitHost.open_cards(repo)
-    {:ok, file} = GitHost.file(repo, Keyword.fetch!(roadmap, :path))
+
+    {:ok, file} =
+      GitHost.file(repo, Keyword.fetch!(roadmap, :branch), Keyword.fetch!(roadmap, :path))
 
     StateKeeper.update(%Dependencies{
       cards: open |> Enum.map(&with_blockers/1) |> Map.new() |> add_other_repos(),

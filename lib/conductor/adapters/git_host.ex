@@ -3,8 +3,8 @@ defmodule Conductor.Adapters.GitHost do
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
   Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label, the
   MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The GitHost Sensor reads the
-  dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command proposes a new
-  graph file through it (conductor#73). `add/2` adds one Card that
+  dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
+  graph file on its own branch through it (conductor#73, conductor#161). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card (conductor#49). No code calls it yet.
 
@@ -65,7 +65,7 @@ defmodule Conductor.Adapters.GitHost do
   @typedoc "A Card that another Card waits on: its title, and whether it is still open."
   @type blocker :: %{card: card(), title: String.t(), open: boolean()}
 
-  @typedoc ~s(A file on master: its text, and the commit that last changed it; `""` and nil when master has no such file.)
+  @typedoc ~s(A file on a branch: its text, and the commit that last changed it; `""` and nil when it has no such file.)
   @type file :: %{text: String.t(), commit: String.t() | nil}
 
   @doc "The open Cards of the repo `repo` of the org, each with its title (conductor#73)."
@@ -74,19 +74,23 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Cards that the Card waits on: the dependencies of its issue, open or closed, in any repo (conductor#73)."
   @callback blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
 
-  @doc "The file at `path` on master of the repo `repo` (conductor#73)."
-  @callback file(repo :: String.t(), path :: String.t()) :: {:ok, file()} | {:error, term()}
+  @doc """
+  The file at `path` on the branch `branch` of the repo `repo` (conductor#73): `""` and nil when the branch or the file
+  is missing.
+  """
+  @callback file(repo :: String.t(), branch :: String.t(), path :: String.t()) ::
+              {:ok, file()} | {:error, term()}
 
   @doc """
-  Proposes `text` as the file at `path` of the repo `repo`, in a pull request titled `title` that the Git host merges
-  when its checks pass (conductor#73). It closes an older open proposal of the same file first, and proposes nothing
-  when an open proposal holds `text` already, so a second run does no harm.
+  Writes `text` to the file at `path` on the branch `branch` of the repo `repo`, in one commit with the message
+  `message`, with no pull request (conductor#161). It makes the branch from master when the repo lacks it.
   """
-  @callback propose_file(
+  @callback write_file(
               repo :: String.t(),
+              branch :: String.t(),
               path :: String.t(),
               text :: String.t(),
-              title :: String.t()
+              message :: String.t()
             ) ::
               :ok | {:error, term()}
 
@@ -98,13 +102,15 @@ defmodule Conductor.Adapters.GitHost do
   @spec blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
   def blockers(card), do: host().blockers(card)
 
-  @doc "The file at `path` on master of `repo`."
-  @spec file(String.t(), String.t()) :: {:ok, file()} | {:error, term()}
-  def file(repo, path), do: host().file(repo, path)
+  @doc "The file at `path` on `branch` of `repo`."
+  @spec file(String.t(), String.t(), String.t()) :: {:ok, file()} | {:error, term()}
+  def file(repo, branch, path), do: host().file(repo, branch, path)
 
-  @doc "Proposes `text` as the file at `path` of `repo`, in a pull request titled `title` that merges when green."
-  @spec propose_file(String.t(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
-  def propose_file(repo, path, text, title), do: host().propose_file(repo, path, text, title)
+  @doc "Writes `text` to the file at `path` on `branch` of `repo`, and makes the branch from master when it is missing."
+  @spec write_file(String.t(), String.t(), String.t(), String.t(), String.t()) ::
+          :ok | {:error, term()}
+  def write_file(repo, branch, path, text, message),
+    do: host().write_file(repo, branch, path, text, message)
 
   @doc "The text and the label names of the Card."
   @spec card(card()) :: {:ok, card_text()} | {:error, term()}
