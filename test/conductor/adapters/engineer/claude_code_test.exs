@@ -295,7 +295,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       log = File.read!(Path.join(tmp, "tmux.log"))
 
       assert log =~
-               "A branch */7-* and a pull request that closes conductor#7 may hold earlier work"
+               "A branch */7-* and a pull request whose body says `Closes #7` may hold earlier work"
 
       assert log =~
                "Judge that work against the Card: keep what serves the Card, and change what does not."
@@ -346,7 +346,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
         Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
 
       assert prompt =~ "commit c0ffee1"
-      assert prompt =~ "closes conductor#7"
+      assert prompt =~ "conductor#7, whose body says `Closes #7`"
       assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
     end
   end

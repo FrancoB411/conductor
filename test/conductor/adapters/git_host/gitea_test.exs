@@ -26,7 +26,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
-  test "reads the merged pull request whose first line closes the Card, with the CI result of its newest commit" do
+  # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's
+  # timeline with `ref_action` `closes`. Recorded with read-only calls on Fri 2026-12-04.
+
+  test "reads the merged pull request that Gitea links to the Card, with the CI result of its newest commit" do
     with_gitea_stub("gitea_pull_request_merged", fn ->
       assert Gitea.pull_request("conductor#15") ==
                {:ok,
@@ -34,9 +37,48 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   number: 16,
                   head: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",
                   ci: "success",
-                  merged: true
+                  merged: true,
+                  unlinked: nil
                 }}
     end)
+  end
+
+  # Pull request 120 says `Closes #106` on its first line: the form that Conductor's old rule did not read.
+  test "reads the pull request that says Closes #<n>, as Gitea links it" do
+    with_gitea_stub("gitea_pull_request_linked", fn ->
+      assert {:ok, %{number: 120, merged: true, unlinked: nil}} =
+               Gitea.pull_request("conductor#106")
+    end)
+
+    assert "closes" in ref_actions("gitea_pull_request_linked")
+  end
+
+  # Pull request 144 said `Closes #141`, and an edit made it `Closes conductor#141.`: Gitea set its link to `neutered`,
+  # and its merge did not close conductor#141.
+  test "a pull request whose link Gitea set to neutered is not the Card's pull request" do
+    with_gitea_stub("gitea_pull_request_neutered", fn ->
+      assert Gitea.pull_request("conductor#141") == {:ok, nil}
+    end)
+
+    assert ref_actions("gitea_pull_request_neutered") == ["neutered"]
+  end
+
+  # app-template#28 has two pull requests that Gitea links with `closes`, 29 and 32, and one that only names it (47).
+  test "of many linked pull requests, the merged one with the highest number counts, and a mere reference does not" do
+    with_gitea_stub("gitea_pull_request_hold", fn ->
+      assert {:ok, %{number: 32}} = Gitea.pull_request("app-template#28")
+    end)
+
+    assert Enum.sort(ref_actions("gitea_pull_request_hold")) == ["closes", "closes", "none"]
+  end
+
+  # Gitea answers an edit of an issue with 201. Recorded on conductor#15, which was closed already, so the call changed
+  # nothing.
+  test "closes a Card's issue" do
+    with_gitea_stub("gitea_close", fn -> assert Gitea.close("conductor#15") == :ok end)
+
+    assert [{"PATCH", uri, %{"state" => "closed"}}] = requests("gitea_close")
+    assert uri =~ ~r{/repos/dendral/conductor/issues/15\z}
   end
 
   # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
@@ -107,6 +149,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
+  # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
       assert Gitea.pull_request("conductor#70") == {:ok, nil}
@@ -129,28 +172,29 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert Enum.all?(requests("gitea_merge_no_open_pull"), &(elem(&1, 0) == "GET"))
   end
 
-  # dendral/conductor#19: both merges were recorded with the reviewer's token on throwaway pull request 28, from
-  # cassette-branch into cassette-master: first at the older commit A, then at the newest commit B.
+  # dendral/conductor#19 and #160: both merges were recorded with the reviewer's token on throwaway pull request 184,
+  # from cassette-branch into cassette-master, which Gitea links to conductor#19: first at the older commit A, then at
+  # the newest commit B.
 
   test "the merge at the newest commit merges the pull request" do
     with_gitea_stub("gitea_merge_ok", fn ->
-      assert Gitea.merge("conductor#19", "5205e8906b63c4551aeb9e66f3b859d61f3328dc") ==
+      assert Gitea.merge("conductor#19", "1c37893abcdee6491443bcdca230627d3021d1f5") ==
                :ok
     end)
 
     assert [{"POST", uri, body}] =
              Enum.filter(requests("gitea_merge_ok"), &(elem(&1, 0) == "POST"))
 
-    assert uri =~ ~r{/repos/dendral/conductor/pulls/28/merge\z}
+    assert uri =~ ~r{/repos/dendral/conductor/pulls/184/merge\z}
 
     assert body == %{
              "Do" => "merge",
-             "head_commit_id" => "5205e8906b63c4551aeb9e66f3b859d61f3328dc"
+             "head_commit_id" => "1c37893abcdee6491443bcdca230627d3021d1f5"
            }
   end
 
   test "Gitea refuses the merge at an older commit for the head check, and the error names the commit" do
-    head = "38a5192f982212e484690d5bd62198d082f2393a"
+    head = "b19f879dc7daf057d3f96c5f29d69b1734cea95f"
 
     with_gitea_stub("gitea_merge_refused_head", fn ->
       assert {:error, {:not_merged, ^head, "Gitea answered 409: " <> why}} =
@@ -309,6 +353,15 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   defp strings(value) when is_map(value), do: value |> Map.values() |> Enum.flat_map(&strings/1)
   defp strings(value) when is_list(value), do: Enum.flat_map(value, &strings/1)
   defp strings(_value), do: []
+
+  # The `ref_action` of each `pull_ref` item of the timeline that cassette `name` recorded.
+  defp ref_actions(name) do
+    for %{"request" => %{"uri" => uri}, "response" => %{"body_json" => items}} <-
+          read(name)["interactions"],
+        String.ends_with?(uri, "/timeline"),
+        %{"type" => "pull_ref", "ref_action" => action} <- items,
+        do: action
+  end
 
   # The statuses of the combined status answer that cassette `name` recorded.
   defp recorded_statuses(name) do

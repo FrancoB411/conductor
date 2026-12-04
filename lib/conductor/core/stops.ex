@@ -15,15 +15,18 @@ defmodule Conductor.Core.Stops do
   4. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
   5. The Engineer works: not stopped.
   6. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  7. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  8. Nothing above matches: `no-reason`, a Delay.
+  7. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+     not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
+     links it, `Closes #<n>`.
+  8. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  9. Nothing above matches: `no-reason`, a Delay.
 
   An Engineer with no state line (it started with no hooks) gives no Stop from Rule 5 on: Conductor cannot tell.
   """
 
   alias Conductor.Core.Facts.Engineer
 
-  @causes ~w(owner-decision ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
+  @causes ~w(owner-decision pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
 
   # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
   @merge_budget 600
@@ -36,16 +39,18 @@ defmodule Conductor.Core.Stops do
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), whether its issue is closed, its CI result, the Engineer of its running session (nil for none), the time since its pull request is green in
-  Review, and whether Oban runs a failed Command of the Card again.
+  of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
+  to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
+  the time since its pull request is green in Review, and whether Oban runs a failed Command of the Card again.
   """
   @type view :: %{
-          stage: atom() | nil,
-          closed?: boolean(),
-          ci: String.t() | nil,
-          engineer: Engineer.t() | nil,
-          green_since: DateTime.t() | nil,
-          conductor_error?: boolean()
+          required(:stage) => atom() | nil,
+          required(:closed?) => boolean(),
+          required(:ci) => String.t() | nil,
+          optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
+          required(:engineer) => Engineer.t() | nil,
+          required(:green_since) => DateTime.t() | nil,
+          required(:conductor_error?) => boolean()
         }
 
   @typedoc "The open Stop of a Card: its Cause and its start."
@@ -108,17 +113,18 @@ defmodule Conductor.Core.Stops do
   defp cause(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @asking,
     do: {"owner-decision", at}
 
-  defp cause(%{engineer: engineer, ci: ci}, _now),
-    do: {idle(engineer, ci), engineer && engineer.at}
+  defp cause(%{engineer: engineer} = view, _now),
+    do: {idle(engineer, view), engineer && engineer.at}
 
   # The Cause of an idle Engineer, or of a Card with no session.
-  defp idle(%Engineer{hook: "Stop", text: text}, ci) when is_binary(text) and text != "" do
-    if asks?(text), do: "owner-decision", else: idle(nil, ci)
+  defp idle(%Engineer{hook: "Stop", text: text}, view) when is_binary(text) and text != "" do
+    if asks?(text), do: "owner-decision", else: idle(nil, view)
   end
 
-  defp idle(_engineer, "pending"), do: "ci-running"
-  defp idle(_engineer, ci) when ci in @ci_red, do: "ci-failed"
-  defp idle(_engineer, _ci), do: "no-reason"
+  defp idle(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
+  defp idle(_engineer, %{ci: "pending"}), do: "ci-running"
+  defp idle(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
+  defp idle(_engineer, _view), do: "no-reason"
 
   # shortcut: [sc-ffc56b16] text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items
   # counts as a menu; the upgrade path is conductor#94
@@ -134,17 +140,28 @@ defmodule Conductor.Core.Stops do
 
   defp start(nil, _at, _view), do: []
 
-  defp start(cause, at, %{engineer: engineer}) when cause in @causes,
+  defp start(cause, at, %{engineer: engineer} = view) when cause in @causes,
     do: [
       {:start,
        %{
          cause: cause,
          began_at: at,
          engineer: engineer && engineer.session,
-         text: engineer && engineer.text && String.slice(engineer.text, 0, @text_length),
+         text: text(cause, view),
          last_hook: engineer && engineer.hook
        }}
     ]
+
+  # The text of a Stop: the form that links an unlinked pull request, else the Engineer's last message.
+  defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
+    [_repo, number] = String.split(card, "#", parts: 2)
+
+    "Gitea does not link pull request ##{pull} to #{card}, so its merge would not close the Card. " <>
+      "Write `Closes ##{number}` on the first line of its body."
+  end
+
+  defp text(_cause, %{engineer: engineer}),
+    do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
 
   # Who or what ended `open`: the sender of the prompt that started a turn; the Owner, who answered the dialog of an
   # asking Stop, after which a tool ran; the Engineer, which worked by itself and stopped again; the close of the Card
