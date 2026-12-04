@@ -1,7 +1,5 @@
 # A New Decision Record Takes a UTC Timestamp as Its Name
 
-**Date:** Fri 2026-12-04
-
 ## Context
 
 The decision-log guide says: take the highest number in the log, and add one. That rule reads master only, and
@@ -29,5 +27,6 @@ The old records keep their numbered names, so every link to them still works.
 - A pull request never has to renumber its record, and a link to a new record never points to another record.
 - The numbered records (0001 to 0037) sort before the timestamped records, so the folder stays in decision order.
 - A link to a new record names the whole file, not a short number such as "ADR 0035".
+- A new record has no "Date:" line: the timestamp in its name is its one date. The old records keep theirs.
 - The decision-log guide of dendral/guides still says "take the highest number, and add one". Conductor cannot
   change that file, so `docs/decisions/README.md` states the new rule until the Owner changes the guide.
