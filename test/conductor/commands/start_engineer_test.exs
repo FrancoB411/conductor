@@ -23,7 +23,7 @@ defmodule Conductor.Commands.StartEngineerTest do
   end
 
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
-    FakeEngineer.start("conductor#7")
+    FakeEngineer.start("conductor#7", "The first prompt.")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert FakeEngineer.starts() == ["conductor#7"]

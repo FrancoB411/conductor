@@ -1,8 +1,8 @@
 #!/bin/sh
 # A stand-in for tmux in the tests of Conductor.Adapters.Shell.Local and of scripts/start.sh (CI has no tmux). It
 # writes each call to the file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name
-# per line. list-panes prints the file FAKE_TMUX_PANES: the process of each pane, one per line. When
-# FAKE_TMUX_SCREENS names a folder, new-session runs its command in its folder, and writes what the command shows to
+# per line, which list-sessions prints. list-panes prints the file FAKE_TMUX_PANES: the process of each pane, one per
+# line. When FAKE_TMUX_SCREENS names a folder, new-session runs its command in its folder, and writes what the command shows to
 # the file of the session in that folder: the screen of the session.
 echo "$*" >> "$FAKE_TMUX_LOG"
 case "$1" in
@@ -16,6 +16,9 @@ case "$1" in
       shift 6
       (cd "$dir" && "$@") > "$FAKE_TMUX_SCREENS/$session" 2>&1
     fi ;;
+  list-sessions)
+    [ -s "$FAKE_TMUX_SESSIONS" ] || { echo "no server running"; exit 1; }
+    cat "$FAKE_TMUX_SESSIONS" ;;
   list-panes)
     cat "$FAKE_TMUX_PANES" 2>/dev/null || true ;;
   kill-session)

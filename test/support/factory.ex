@@ -1,6 +1,6 @@
 defmodule Conductor.Factory do
   @moduledoc """
-  Builds the app's test data (engineering-guidelines.md, "Test data"): `build(:thing)`, `build_list(3, :thing)`.
+  Builds the app's test data (dendral/guides `testing.md`, "The Data States"): `build(:thing)`, `build_list(3, :thing)`.
 
   Add one `<thing>_factory/0` per schema, from the extremes of real production data. `insert/1` writes through the
   app's Repo.

@@ -1,0 +1,812 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-03T16:48:03.101060Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/issues/28"
+      },
+      "response": {
+        "body_json": {
+          "assets": [],
+          "assignee": null,
+          "assignees": null,
+          "body": "Approved: \"Why did you put a concern about production code and test helpers in the agents MD? That should be in the engineering guidelines.\" (Owner, TechLead chat, Tue 2026-12-01)\n\nFiled by the TechLead on the Owner's word. conductor ADR 0016 (`docs/decisions/0016-no-test-helpers-in-lib.md`, from conductor#34) holds the decision: \"We don't want test helpers in production code. this is basic software engineering.\" This card puts the rule in `engineering-guidelines.md`, so every app gets it. A change goes to the app template, then to every app.\n\n### Now We Can\nEvery Engineer in every app reads one guideline: production code in `lib/` holds no test helpers, and code that only tests call lives in `test/support/`.\n\n### Why It Matters\nIn conductor#34 the Engineer added a function to `lib/` that only tests called. The release carried it, and the reader thought that Conductor used it. The rule was only in conductor's `AGENTS.md`. The Owner wants it in the engineering guidelines, the file that every app holds.\n\n### Story\n```gherkin\nFeature: Production code holds no test helpers\n  As the Owner\n  So that every release ships only the code that production runs\n  I want the engineering guidelines to say where test helpers live\n\n  Scenario: The guidelines say where test helpers live\n    Given the app-template repo after this card\n    When a reader opens engineering-guidelines.md, section 1\n    Then one item says that production code in lib/ holds no test helpers, that code only tests call lives in test/support/, and why\n```\n\n### Runs Repeatedly\nNothing runs repeatedly.\n\n### What It Is\n1. `engineering-guidelines.md`, section 1 \"How we work\": one item \"Ship only the code that production runs\", with the rule and the reason.\n2. `docs/decisions/0002-no-test-helpers-in-lib.md`: the record of the locked-file change, linked to conductor ADR 0016.\n\n### Success Criteria (Definition of Done)\n- `engineering-guidelines.md` holds the item of What It Is 1. Test: none (text only; review)\n- The decision record exists. Test: none (text only; review)\n- CI passes.\n\n### Implementation Plan\n1. Add the item to section 1, after \"Write the least code that does the job\".\n2. Add the decision record.\n3. After merge, the TechLead copies the new `engineering-guidelines.md` to every app (conductor, harness).\n\n### How It Is Monitored\nNot monitored: sessions and reviewers read the guidelines.\n\n### Explicitly Out of Scope\n- A test in the app template that fails on a test helper in `lib/`. Conductor has one (`test/architecture/no_test_helpers_in_lib_test.exs`); the template can get it on its own card.\n\n### Open Questions\nNone.\n\n### Four Goals\n- **Faster iteration:** none. Expect: none\n- **Fewer bugs:** no test-only code in a release. Expect: none\n- **Easier to read:** a reader of `lib/` sees only production code. Expect: none\n- **Reproducible:** every app starts with the same rule. Expect: none\n\n### Closing Checklist\n- [ ] CI passing\n- [ ] `Success Criteria` met\n- [ ] Merged to `master` and branch deleted\n- [ ] `Owner` approved closing\n",
+          "closed_at": null,
+          "comments": 2,
+          "content_version": 0,
+          "created_at": "2026-12-01T15:42:57Z",
+          "due_date": null,
+          "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+          "id": 2446,
+          "is_locked": false,
+          "labels": [
+            {
+              "color": "2f81f7",
+              "description": "A Card in Build that has an Engineer. Conductor sets it and never reads it.",
+              "exclusive": false,
+              "id": 281,
+              "is_archived": false,
+              "name": "Building",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/labels/281"
+            }
+          ],
+          "milestone": null,
+          "number": 28,
+          "original_author": "",
+          "original_author_id": 0,
+          "pin_order": 0,
+          "projects": [
+            {
+              "card_type": "images_and_text",
+              "created_at": "2026-11-28T04:32:02Z",
+              "creator": {
+                "active": false,
+                "avatar_url": "http://127.0.0.1:3000/avatars/c31d759dacbaf71c44e00ffe05376b19",
+                "created": "2026-08-14T00:47:17Z",
+                "description": "",
+                "email": "user@example.com",
+                "followers_count": 0,
+                "following_count": 0,
+                "full_name": "",
+                "html_url": "http://127.0.0.1:3000/franco",
+                "id": 2,
+                "is_admin": false,
+                "language": "",
+                "last_login": "0001-01-01T00:00:00Z",
+                "location": "",
+                "login": "franco",
+                "login_name": "",
+                "prohibit_login": false,
+                "restricted": false,
+                "source_id": 0,
+                "starred_repos_count": 0,
+                "type": "User",
+                "username": "franco",
+                "visibility": "public",
+                "website": ""
+              },
+              "creator_id": 2,
+              "description": "",
+              "html_url": "http://127.0.0.1:3000/dendral/-/projects/5",
+              "id": 5,
+              "is_closed": false,
+              "num_closed_issues": 0,
+              "num_issues": 0,
+              "num_open_issues": 0,
+              "owner_id": 3,
+              "repo_id": 0,
+              "state": "open",
+              "template_type": "none",
+              "title": "Conductor",
+              "type": "organization",
+              "updated_at": "2026-11-28T04:32:02Z"
+            }
+          ],
+          "pull_request": null,
+          "ref": "",
+          "repository": {
+            "full_name": "dendral/app-template",
+            "id": 23,
+            "name": "app-template",
+            "owner": "dendral"
+          },
+          "state": "open",
+          "time_estimate": 0,
+          "title": "Every app ships only the code that production runs: test helpers live in test/support/",
+          "updated_at": "2026-12-03T16:36:01Z",
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/issues/28",
+          "user": {
+            "active": true,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "1970-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "dendral-tech-lead",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Thu, 03 Dec 2026 16:48:03 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-03T16:48:03.178671Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1&state=open",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/pulls"
+      },
+      "response": {
+        "body_json": [
+          {
+            "draft": false,
+            "merged_at": null,
+            "merged": false,
+            "allow_maintainer_edit": true,
+            "merge_commit_sha": null,
+            "merged_by": null,
+            "requested_reviewers_teams": null,
+            "assignee": null,
+            "mergeable": true,
+            "review_comments": 0,
+            "assignees": null,
+            "is_locked": false,
+            "diff_url": "http://127.0.0.1:3000/dendral/app-template/pulls/32.diff",
+            "requested_reviewers": null,
+            "updated_at": "2026-12-03T16:36:01Z",
+            "content_version": 0,
+            "id": 1013,
+            "due_date": null,
+            "number": 32,
+            "merge_base": "08520723c436e501c6a046f2ad55d0b12fa794af",
+            "pin_order": 0,
+            "user": {
+              "active": true,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "1970-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "dendral-tech-lead",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            },
+            "comments": 0,
+            "base": {
+              "label": "master",
+              "ref": "master",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 8,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 6,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/app-template",
+                "original_url": "",
+                "template": true,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-12-03T16:35:52Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 1,
+                "default_update_style": "merge",
+                "name": "app-template",
+                "id": 23,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 378,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/app-template",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/app-template.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/app-template.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-10-24T18:31:30Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/languages"
+              },
+              "repo_id": 23,
+              "sha": "08520723c436e501c6a046f2ad55d0b12fa794af"
+            },
+            "url": "http://127.0.0.1:3000/dendral/app-template/pulls/32",
+            "milestone": null,
+            "closed_at": null,
+            "labels": [],
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/pulls/32",
+            "state": "open",
+            "body": "Closes dendral/app-template#28\n\nThe engineering guidelines now tell every Engineer that production code in `lib/` holds no test helpers.\n\n## What changed\n- `engineering-guidelines.md`, section 1: a new item \"Ship only the code that production runs\", after \"Write the least code that does the job\". The item gives the rule (code that only tests call lives in `test/support/`), and the reason (a helper in `lib/` goes out with each release, and the reader thinks that the app uses it).\n- `docs/decisions/0002-no-test-helpers-in-lib.md`: the record of this change to a locked file. It links conductor ADR 0016.\n- `test/features/app-template-28.feature` and `app_template_28_test.exs`: the Card's scenario, run by Cabbage. The test finds the one item in section 1 that names test helpers, and checks that it names `lib/`, `test/support/` and the release. It checks the paths and key words, not exact sentences, so the wording can change.\n\n## Earlier work\nThe first commit (`0c68913`) is from the old PR #29. It matches the Card, so I kept it. I added the scenario test on top of it.\n\n## Checks\n- The scenario failed on `master`'s guidelines (no item found), and it passes on this branch.\n- `mix precommit` passes after `scripts/fill-template-names.sh` (25 tests: 7 scenarios, 18 tests).\n- `scripts/check-template-names.sh` passes.\n\n## What I did not do\n- No test fails on a test helper in `lib/`. The Card puts that out of scope.\n- The TechLead copies the new `engineering-guidelines.md` to every app (conductor, harness) after the merge.\n- A new app made from the template also gets the new feature file. It passes there, because the app holds the same guidelines.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01QtgYSHj98TcEkXRPcJ6Qzq",
+            "title": "Every app ships only the code that production runs: test helpers live in test/support/",
+            "patch_url": "http://127.0.0.1:3000/dendral/app-template/pulls/32.patch",
+            "head": {
+              "label": "chore/28-production-code-holds-no-test-helpers",
+              "ref": "chore/28-production-code-holds-no-test-helpers",
+              "repo": {
+                "has_packages": true,
+                "open_issues_count": 8,
+                "watchers_count": 4,
+                "mirror_interval": "",
+                "projects_mode": "all",
+                "branch_count": 6,
+                "allow_fast_forward_only_merge": true,
+                "has_wiki": true,
+                "mirror": false,
+                "full_name": "dendral/app-template",
+                "original_url": "",
+                "template": true,
+                "has_projects": true,
+                "autodetect_manual_merge": false,
+                "website": "",
+                "empty": false,
+                "internal": false,
+                "object_format_name": "sha1",
+                "link": "",
+                "archived_at": "1970-01-01T00:00:00Z",
+                "updated_at": "2026-12-03T16:35:52Z",
+                "has_releases": true,
+                "has_actions": true,
+                "description": "",
+                "open_pr_counter": 1,
+                "default_update_style": "merge",
+                "name": "app-template",
+                "id": 23,
+                "private": true,
+                "allow_rebase": true,
+                "allow_rebase_explicit": true,
+                "allow_squash_merge": true,
+                "default_branch": "master",
+                "avatar_url": "",
+                "mirror_updated": "0001-01-01T00:00:00Z",
+                "topics": [],
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template",
+                "allow_merge_commits": true,
+                "has_issues": true,
+                "has_code": true,
+                "size": 378,
+                "owner": {
+                  "active": false,
+                  "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+                  "created": "2026-08-20T04:21:40Z",
+                  "description": "",
+                  "email": "user@example.com",
+                  "followers_count": 0,
+                  "following_count": 0,
+                  "full_name": "",
+                  "html_url": "http://127.0.0.1:3000/dendral",
+                  "id": 3,
+                  "is_admin": false,
+                  "language": "",
+                  "last_login": "0001-01-01T00:00:00Z",
+                  "location": "",
+                  "login": "dendral",
+                  "login_name": "",
+                  "prohibit_login": false,
+                  "restricted": false,
+                  "source_id": 0,
+                  "starred_repos_count": 0,
+                  "type": "Organization",
+                  "username": "dendral",
+                  "visibility": "public",
+                  "website": ""
+                },
+                "allow_manual_merge": false,
+                "allow_rebase_update": true,
+                "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+                "permissions": {
+                  "admin": false,
+                  "pull": true,
+                  "push": true
+                },
+                "default_delete_branch_after_merge": false,
+                "stars_count": 0,
+                "allow_merge_update": true,
+                "language": "",
+                "fork": false,
+                "release_counter": 0,
+                "html_url": "http://127.0.0.1:3000/dendral/app-template",
+                "forks_count": 0,
+                "default_merge_style": "merge",
+                "internal_tracker": {
+                  "allow_only_contributors_to_track_time": true,
+                  "enable_issue_dependencies": true,
+                  "enable_time_tracker": true
+                },
+                "ssh_url": "ssh://user@example.com:22222/dendral/app-template.git",
+                "has_pull_requests": true,
+                "default_allow_maintainer_edit": true,
+                "clone_url": "http://127.0.0.1:3000/dendral/app-template.git",
+                "ignore_whitespace_conflicts": false,
+                "archived": false,
+                "licenses": [],
+                "created_at": "2026-10-24T18:31:30Z",
+                "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/languages"
+              },
+              "repo_id": 23,
+              "sha": "ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            },
+            "created_at": "2026-12-03T16:36:00Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Thu, 03 Dec 2026 16:48:03 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-03T16:48:03.235896Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/commits/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/status"
+      },
+      "response": {
+        "body_json": {
+          "commit_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/commits/ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+          "repository": {
+            "has_packages": true,
+            "open_issues_count": 8,
+            "watchers_count": 4,
+            "mirror_interval": "",
+            "projects_mode": "all",
+            "branch_count": 6,
+            "allow_fast_forward_only_merge": true,
+            "has_wiki": true,
+            "mirror": false,
+            "full_name": "dendral/app-template",
+            "original_url": "",
+            "template": true,
+            "has_projects": true,
+            "autodetect_manual_merge": false,
+            "website": "",
+            "empty": false,
+            "internal": false,
+            "object_format_name": "sha1",
+            "link": "",
+            "archived_at": "1970-01-01T00:00:00Z",
+            "updated_at": "2026-12-03T16:35:52Z",
+            "has_releases": true,
+            "has_actions": true,
+            "description": "",
+            "open_pr_counter": 1,
+            "default_update_style": "merge",
+            "name": "app-template",
+            "id": 23,
+            "private": true,
+            "allow_rebase": true,
+            "allow_rebase_explicit": true,
+            "allow_squash_merge": true,
+            "default_branch": "master",
+            "avatar_url": "",
+            "mirror_updated": "0001-01-01T00:00:00Z",
+            "topics": [],
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template",
+            "allow_merge_commits": true,
+            "has_issues": true,
+            "has_code": true,
+            "size": 378,
+            "owner": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+              "created": "2026-08-20T04:21:40Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral",
+              "id": 3,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "Organization",
+              "username": "dendral",
+              "visibility": "public",
+              "website": ""
+            },
+            "allow_manual_merge": false,
+            "allow_rebase_update": true,
+            "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+            "permissions": {
+              "admin": false,
+              "pull": true,
+              "push": true
+            },
+            "default_delete_branch_after_merge": false,
+            "stars_count": 0,
+            "allow_merge_update": true,
+            "language": "",
+            "fork": false,
+            "release_counter": 0,
+            "html_url": "http://127.0.0.1:3000/dendral/app-template",
+            "forks_count": 0,
+            "default_merge_style": "merge",
+            "internal_tracker": {
+              "allow_only_contributors_to_track_time": true,
+              "enable_issue_dependencies": true,
+              "enable_time_tracker": true
+            },
+            "ssh_url": "ssh://user@example.com:22222/dendral/app-template.git",
+            "has_pull_requests": true,
+            "default_allow_maintainer_edit": true,
+            "clone_url": "http://127.0.0.1:3000/dendral/app-template.git",
+            "ignore_whitespace_conflicts": false,
+            "archived": false,
+            "licenses": [],
+            "created_at": "2026-10-24T18:31:30Z",
+            "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/languages"
+          },
+          "sha": "ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+          "state": "failure",
+          "statuses": [
+            {
+              "context": "hold",
+              "created_at": "2026-12-03T16:36:09Z",
+              "creator": {
+                "active": false,
+                "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+                "created": "2026-10-22T04:07:12Z",
+                "description": "",
+                "email": "user@example.com",
+                "followers_count": 0,
+                "following_count": 0,
+                "full_name": "",
+                "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+                "id": 6,
+                "is_admin": false,
+                "language": "",
+                "last_login": "0001-01-01T00:00:00Z",
+                "location": "",
+                "login": "dendral-tech-lead",
+                "login_name": "",
+                "prohibit_login": false,
+                "restricted": false,
+                "source_id": 0,
+                "starred_repos_count": 0,
+                "type": "User",
+                "username": "dendral-tech-lead",
+                "visibility": "public",
+                "website": ""
+              },
+              "description": "held: the card has a label of the held list",
+              "id": 5,
+              "status": "failure",
+              "target_url": "",
+              "updated_at": "2026-12-03T16:36:09Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/statuses/ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            },
+            {
+              "context": "Code Scan / code-scan (pull_request)",
+              "created_at": "2026-12-03T16:37:26Z",
+              "creator": null,
+              "description": "Successful in 1m0s",
+              "id": 7,
+              "status": "success",
+              "target_url": "/dendral/app-template/actions/runs/16899/jobs/20370",
+              "updated_at": "2026-12-03T16:37:26Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/statuses/ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            },
+            {
+              "context": "PR QA / lint-workflows (pull_request)",
+              "created_at": "2026-12-03T16:37:31Z",
+              "creator": null,
+              "description": "Successful in 5s",
+              "id": 10,
+              "status": "success",
+              "target_url": "/dendral/app-template/actions/runs/16900/jobs/20371",
+              "updated_at": "2026-12-03T16:37:31Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/statuses/ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            },
+            {
+              "context": "Secret Scan / secret-scan (pull_request)",
+              "created_at": "2026-12-03T16:37:36Z",
+              "creator": null,
+              "description": "Successful in 5s",
+              "id": 12,
+              "status": "success",
+              "target_url": "/dendral/app-template/actions/runs/16901/jobs/20373",
+              "updated_at": "2026-12-03T16:37:36Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/statuses/ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            },
+            {
+              "context": "PR QA / test (pull_request)",
+              "created_at": "2026-12-03T16:38:45Z",
+              "creator": null,
+              "description": "Successful in 1m15s",
+              "id": 13,
+              "status": "success",
+              "target_url": "/dendral/app-template/actions/runs/16900/jobs/20372",
+              "updated_at": "2026-12-03T16:38:45Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/statuses/ef6e0d063b217e8cd3e4975599847fb4c3e2af93"
+            }
+          ],
+          "total_count": 5,
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/commits/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/status"
+        },
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Thu, 03 Dec 2026 16:48:03 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "5"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-03T16:48:03.318367Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/pulls/32/files"
+      },
+      "response": {
+        "body_json": [
+          {
+            "additions": 21,
+            "changes": 21,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/contents/docs/decisions/0002-no-test-helpers-in-lib.md?ref=ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+            "deletions": 0,
+            "filename": "docs/decisions/0002-no-test-helpers-in-lib.md",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/src/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/docs/decisions/0002-no-test-helpers-in-lib.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/app-template/raw/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/docs/decisions/0002-no-test-helpers-in-lib.md",
+            "status": "added"
+          },
+          {
+            "additions": 1,
+            "changes": 1,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/contents/engineering-guidelines.md?ref=ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+            "deletions": 0,
+            "filename": "engineering-guidelines.md",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/src/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/engineering-guidelines.md",
+            "raw_url": "http://127.0.0.1:3000/dendral/app-template/raw/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/engineering-guidelines.md",
+            "status": "changed"
+          },
+          {
+            "additions": 10,
+            "changes": 10,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/contents/test/features/app-template-28.feature?ref=ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+            "deletions": 0,
+            "filename": "test/features/app-template-28.feature",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/src/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/test/features/app-template-28.feature",
+            "raw_url": "http://127.0.0.1:3000/dendral/app-template/raw/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/test/features/app-template-28.feature",
+            "status": "added"
+          },
+          {
+            "additions": 28,
+            "changes": 28,
+            "contents_url": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/contents/test/features/app_template_28_test.exs?ref=ef6e0d063b217e8cd3e4975599847fb4c3e2af93",
+            "deletions": 0,
+            "filename": "test/features/app_template_28_test.exs",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/src/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/test/features/app_template_28_test.exs",
+            "raw_url": "http://127.0.0.1:3000/dendral/app-template/raw/commit/ef6e0d063b217e8cd3e4975599847fb4c3e2af93/test/features/app_template_28_test.exs",
+            "status": "added"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count, X-Page, X-PerPage, X-PageCount, X-HasMore"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Thu, 03 Dec 2026 16:48:03 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-hasmore": [
+            "false"
+          ],
+          "x-page": [
+            "1"
+          ],
+          "x-pagecount": [
+            "1"
+          ],
+          "x-perpage": [
+            "50"
+          ],
+          "x-total-count": [
+            "4"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

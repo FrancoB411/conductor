@@ -19,7 +19,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     columns: [["id"], ["title"], ["sorting"]],
     column_issues: [["id"], ["number"], ["repository", "full_name"]],
     pulls: [["number"], ["body"], ["state"], ["merged"], ["head", "sha"]],
-    status: [["state"]],
+    status: [["state"], ["statuses"]],
     issue: [["id"], ["body"], ["labels"], ["updated_at"]],
     pull_files: [["filename"]],
     comments: [],

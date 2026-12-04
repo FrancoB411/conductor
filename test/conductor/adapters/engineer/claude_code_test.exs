@@ -10,6 +10,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.HookRunner
   alias Conductor.Prompts
 
   @moduletag :tmp_dir
@@ -52,7 +53,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     origin: origin,
     tmp_dir: tmp
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert {"#{origin}/conductor.git\n", 0} ==
              System.cmd("git", ["-C", dir, "remote", "get-url", "origin"])
@@ -67,7 +68,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   end
 
   test "each start writes a new Engineer token of the Card that only Conductor's Linux user reads (conductor#97)" do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     file = Path.join(Application.fetch_env!(:conductor, Conductor.Tokens)[:folder], "conductor-7")
     assert Conductor.Tokens.verify(File.read!(file)) == {:ok, {:engineer, "conductor#7"}}
@@ -85,7 +86,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   test "starts the Engineer once: the clone and the session, then running?/1 finds the session",
        %{dir: dir, tmp_dir: tmp} do
     refute ClaudeCode.running?("conductor#7")
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.dir?(Path.join(dir, ".git"))
     assert ClaudeCode.running?("conductor#7")
     refute ClaudeCode.running?("conductor#77")
@@ -94,7 +95,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     assert log =~
              "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
-               "--remote-control card-conductor-7 You are the Engineer of Card conductor#7."
+               "--remote-control card-conductor-7 --settings #{dir}.settings.json " <>
+               "You are the Engineer of Card conductor#7."
 
     assert log =~ "has-session -t =card-conductor-77"
   end
@@ -103,13 +105,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     dir: dir,
     tmp_dir: tmp
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
     # The session ends, so the stand-in tmux starts it again.
     File.write!(Path.join(tmp, "sessions"), "")
     File.rm!(Path.join(tmp, "tmux.log"))
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.read!(Path.join(tmp, "tmux.log")) =~ ~r/\Anew-session -d -s card-conductor-7 /
     assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
   end
@@ -123,7 +125,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       claude_settings: Path.join(tmp, "claude.json")
     )
 
-    assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7")
+    assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7", prompt())
     assert out =~ "none"
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
@@ -141,7 +143,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     File.write!(settings, Jason.encode!(other))
     File.chmod!(settings, 0o640)
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{
@@ -161,7 +163,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     settings: settings,
     dir: dir
   } do
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings)) == %{
              "projects" => %{dir => %{"hasTrustDialogAccepted" => true}},
@@ -176,7 +178,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
        %{settings: settings, dir: dir} do
     File.write!(settings, Jason.encode!(%{"autoModeEnvSetup" => %{"denials" => 5}}))
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     assert Jason.decode!(File.read!(settings))["autoModeEnvSetup"] == %{
              "denials" => 5,
@@ -197,7 +199,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     File.write!(settings, text)
 
-    assert ClaudeCode.start("conductor#7") == :ok
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.read!(settings) == text
   end
 
@@ -213,7 +215,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     } do
       File.write!(settings, unquote(text))
 
-      assert {:error, {:claude_settings, ^settings, _reason}} = ClaudeCode.start("conductor#7")
+      assert {:error, {:claude_settings, ^settings, _reason}} =
+               ClaudeCode.start("conductor#7", prompt())
+
       assert File.read!(settings) == unquote(text)
       refute File.exists?(Path.join(tmp, "tmux.log"))
       refute File.exists?(Path.join([tmp, "engineers", "conductor-7"]))
@@ -228,8 +232,21 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     # A folder at the path of the temporary file stops the write, even for root.
     File.mkdir_p!(settings <> ".conductor")
 
-    assert {:error, {:claude_settings, ^settings, :eisdir}} = ClaudeCode.start("conductor#7")
+    assert {:error, {:claude_settings, ^settings, :eisdir}} =
+             ClaudeCode.start("conductor#7", prompt())
+
     refute File.exists?(settings)
+    refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
+
+  test "a folder of the Engineers that cannot be made starts no session, and the error names it",
+       %{folder: folder, tmp_dir: tmp} do
+    # A file at the path of the folder stops the hooks file of conductor#53.
+    File.write!(folder, "")
+
+    assert {:error, {:claude_settings, ^folder, :enotdir}} =
+             ClaudeCode.start("conductor#7", prompt())
+
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
 
@@ -238,8 +255,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
          %{
            tmp_dir: tmp
          } do
-      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      prompt = prompt()
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
 
       assert File.read!(Path.join(tmp, "tmux.log")) ==
                """
@@ -252,14 +269,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
 
     test "the start and the Fresh Start give the same first prompt", %{tmp_dir: tmp} do
-      prompt = Prompts.fill("engineer/first", card: "conductor#7", number: "7")
+      prompt = prompt()
       log = Path.join(tmp, "tmux.log")
 
-      assert ClaudeCode.start("conductor#7") == :ok
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
       assert String.ends_with?(File.read!(log), " " <> prompt <> "\n")
 
       File.rm!(log)
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
       assert File.read!(log) =~ "-l " <> prompt <> "\n"
     end
 
@@ -267,7 +284,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
          %{
            tmp_dir: tmp
          } do
-      assert ClaudeCode.start("conductor#7") == :ok
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
       log = File.read!(Path.join(tmp, "tmux.log"))
 
       assert log =~
@@ -278,7 +295,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
 
     test "runs the keys in order on the session", %{tmp_dir: tmp} do
-      assert ClaudeCode.fresh_start("conductor#7") == :ok
+      assert ClaudeCode.fresh_start("conductor#7", prompt()) == :ok
 
       keys =
         tmp
@@ -327,6 +344,163 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
   end
 
+  describe "the state line (conductor#53)" do
+    @hooks ~w(Notification PostToolUse PreToolUse SessionEnd Stop UserPromptSubmit)
+
+    test "the start writes the six hooks to a file beside the clone, and claude reads it", %{
+      dir: dir,
+      tmp_dir: tmp
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+      assert Enum.sort(Map.keys(hooks)) == @hooks
+      assert [%{"matcher" => "permission_prompt"}] = hooks["Notification"]
+      assert [%{"matcher" => "AskUserQuestion"}] = hooks["PreToolUse"]
+
+      # After every tool, so the approval of a permission dialog ends its Stop when the tool has run.
+      assert [post] = hooks["PostToolUse"]
+      refute Map.has_key?(post, "matcher")
+      assert [hook] = hooks["Stop"]
+      refute Map.has_key?(hook, "matcher")
+      assert File.stat!(dir <> ".settings.json").mode |> Bitwise.band(0o777) == 0o600
+      assert File.read!(Path.join(tmp, "tmux.log")) =~ "--settings #{dir}.settings.json"
+      # The hooks stay out of the clone, so the Engineer cannot commit them.
+      refute File.exists?(Path.join(dir, ".claude"))
+    end
+
+    test "each hook replaces the state line with one line: the time and the hook input", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
+
+      for input <- [~S({"hook_event_name":"UserPromptSubmit"}), ~S({"hook_event_name":"Stop"})] do
+        {_out, 0} = System.cmd("sh", ["-c", "printf '%s' '#{input}' | sh -c \"$0\"", command])
+      end
+
+      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
+      assert %{"at" => at, "input" => %{"hook_event_name" => "Stop"}} = Jason.decode!(line)
+      assert is_integer(at)
+      assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "hooks that run at once each write a whole line, and leave no temporary file", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
+
+      # A long message keeps each hook writing for a while, so the hooks overlap; a shared temporary file then makes a
+      # hook's `mv` fail, or moves another hook's half line.
+      message = String.duplicate("a", 200_000)
+
+      File.write!(
+        dir <> ".input",
+        Jason.encode!(%{"hook_event_name" => "Stop", "last_assistant_message" => message})
+      )
+
+      run =
+        ~s|for i in $(seq 20); do (sh -c "$0" < "$1" \|\| echo failed) & done; wait|
+
+      assert {"", 0} =
+               System.cmd("sh", ["-c", run, command, dir <> ".input"], stderr_to_stdout: true)
+
+      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
+      assert %{"input" => %{"last_assistant_message" => ^message}} = Jason.decode!(line)
+      assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "a tool call replaces an asking line with the hook name and the time only, in a file of mode 600",
+         %{
+           dir: dir
+         } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "message" => "Claude needs your permission to use Bash"
+      })
+
+      HookRunner.run(hooks, "PostToolUse", %{
+        "hook_event_name" => "PostToolUse",
+        "tool_name" => "Bash",
+        "tool_input" => %{"command" => "cat .env"},
+        "tool_response" => %{"stdout" => "TOKEN=secret"}
+      })
+
+      line = File.read!(dir <> ".state")
+      assert %{"at" => at, "hook" => "PostToolUse", "input" => input} = Jason.decode!(line)
+      assert is_integer(at)
+      assert input == %{"hook_event_name" => "PostToolUse"}
+      refute line =~ "secret"
+      assert File.stat!(dir <> ".state").mode |> Bitwise.band(0o777) == 0o600
+      assert Path.wildcard(dir <> ".state*.tmp") == []
+    end
+
+    test "a tool call writes nothing over a line that is not an asking line", %{dir: dir} do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      prompt = %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go on. from=tech-lead"}
+      HookRunner.run(hooks, "UserPromptSubmit", prompt)
+      before = File.read!(dir <> ".state")
+
+      HookRunner.run(hooks, "PostToolUse", %{
+        "hook_event_name" => "PostToolUse",
+        "tool_name" => "Read"
+      })
+
+      assert File.read!(dir <> ".state") == before
+      assert %{"hook" => "UserPromptSubmit", "input" => ^prompt} = Jason.decode!(before)
+    end
+
+    test "a state file with a single quote in its path still gets its line", %{tmp_dir: tmp} do
+      state = Path.join(tmp, "it's.state")
+      settings = Path.join(tmp, "hooks.json")
+      assert ClaudeCode.Settings.write_hooks(settings, state) == :ok
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        Jason.decode!(File.read!(settings))["hooks"]["Stop"]
+
+      {_out, 0} = System.cmd("sh", ["-c", "echo '{}' | sh -c \"$0\"", command])
+      assert %{"input" => %{}} = Jason.decode!(File.read!(state))
+    end
+
+    test "engineers/0 lists each card-* session with its Card and its state line", %{
+      dir: dir,
+      tmp_dir: tmp
+    } do
+      sessions = [
+        "card-conductor-7",
+        "card-dendral-dashboard-12",
+        "conductor",
+        "card-x",
+        "card-conductor-notes",
+        "card-conductor-7b",
+        "card--7"
+      ]
+
+      File.write!(Path.join(tmp, "sessions"), Enum.join(sessions, "\n") <> "\n")
+      File.mkdir_p!(Path.dirname(dir))
+      File.write!(dir <> ".state", ~S({"at":1,"input":{}}) <> "\n")
+
+      assert ClaudeCode.engineers() == [
+               {"conductor#7", "card-conductor-7", ~S({"at":1,"input":{}})},
+               {"dendral-dashboard#12", "card-dendral-dashboard-12", nil}
+             ]
+    end
+
+    test "engineers/0 is empty when tmux runs no server" do
+      assert ClaudeCode.engineers() == []
+    end
+  end
+
   # The stand-in claude (test/fixtures/shell/claude) shows what Claude Code shows first in the clone.
   defp run_claude(dir, settings) do
     {out, 0} =
@@ -337,4 +511,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     out
   end
+
+  # The first prompt of conductor#7, which the Engineer Adapter fills and passes to the module (conductor#103).
+  defp prompt, do: Prompts.fill("engineer/first", card: "conductor#7", number: "7")
 end

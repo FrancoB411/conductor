@@ -6,6 +6,9 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
+  # The start of the Engineer that each Event of a Card in Build gives (conductor#103).
+  @start %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
+
   test "an Event that names the merge as its fix gives one merge Command of its newest commit, only when the merge is on" do
     event = %CardChanged{
       card: "c#1",
@@ -25,8 +28,8 @@ defmodule Conductor.Core.CommandPickerTest do
     assert CommandPicker.pick(event) == []
   end
 
-  test "an Event with no fix, or with no fingerprint, gives no Command" do
-    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build}) == []
+  test "an Event with no fix, or with no fingerprint, gives no fix Command" do
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build}) == [@start]
 
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, fix: :merge_pull_request},
              merge?: true
@@ -34,18 +37,16 @@ defmodule Conductor.Core.CommandPickerTest do
              []
   end
 
-  test "an Event whose fix starts the Engineer gives one start Command, with the Card's fingerprint" do
-    event = %CardChanged{
-      card: "c#1",
-      stage: :build,
-      fix: :start_engineer,
-      fingerprint: "c#1:start_engineer",
-      column: "Build"
-    }
+  test "each Event of a Card in Build gives one start of its Engineer, with the Card's fingerprint, whatever its fix" do
+    for fix <- [nil, :start_engineer, :tell_engineer] do
+      event = %CardChanged{card: "c#1", stage: :build, fix: fix, column: "Build"}
+      assert CommandPicker.pick(event) == [@start], inspect(fix)
+    end
 
-    assert CommandPicker.pick(event) == [
-             %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
-           ]
+    # A Card in Draft or past Build gets no start.
+    for stage <- [:draft, :review, :done] do
+      assert CommandPicker.pick(%CardChanged{card: "c#1", stage: stage, column: "Done"}) == []
+    end
   end
 
   test "a Stage later than the Card's column gives a move to the column of the Stage, never a move back" do
@@ -62,7 +63,11 @@ defmodule Conductor.Core.CommandPickerTest do
            ]
 
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, column: "Review"}) == []
-    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build, column: "Review"}) == []
+
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build, column: "Review"}) == [
+             @start
+           ]
+
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :done, column: "Backlog"}) == []
   end
 
@@ -86,8 +91,8 @@ defmodule Conductor.Core.CommandPickerTest do
 
   test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do
     for {ci, commands} <- [
-          {"pending", []},
-          {"failure", [%{command: :tell_engineer, card: "c#1", fingerprint: "abc"}]}
+          {"pending", [@start]},
+          {"failure", [@start, %{command: :tell_engineer, card: "c#1", fingerprint: "abc"}]}
         ] do
       pull_request = %Conductor.Core.Facts.PullRequest{
         card: "c#1",
@@ -117,6 +122,7 @@ defmodule Conductor.Core.CommandPickerTest do
       }
 
       assert CommandPicker.pick(event) == [
+               @start,
                %{command: :tell_engineer, card: "c#1", fingerprint: "a"}
              ]
     end
@@ -132,20 +138,21 @@ defmodule Conductor.Core.CommandPickerTest do
       }
 
       assert CommandPicker.pick(event) == [
+               @start,
                %{command: :fresh_start, card: "c#1", fingerprint: "c#1:fresh-start:b"}
              ]
     end
 
-    test "a TellEngineer with no commit gives no Command" do
+    test "a TellEngineer with no commit gives no TellEngineer" do
       event = %CardChanged{card: "c#1", stage: :build, fix: :tell_engineer, column: "Build"}
-      assert CommandPicker.pick(event) == []
+      assert CommandPicker.pick(event) == [@start]
     end
   end
 
   describe "the Fresh Start" do
     test "CI failed on one commit only: no Fresh Start" do
       event = %CardChanged{card: "c#1", stage: :build, column: "Build", failed_commits: ["a"]}
-      assert CommandPicker.pick(event) == []
+      assert CommandPicker.pick(event) == [@start]
     end
 
     test "CI failed on a second commit: one Fresh Start, named for the newest failed commit" do
@@ -158,12 +165,13 @@ defmodule Conductor.Core.CommandPickerTest do
 
       fresh_start = %{command: :fresh_start, card: "c#1", fingerprint: "c#1:fresh-start:b"}
 
-      assert CommandPicker.pick(event) == [fresh_start]
+      assert CommandPicker.pick(event) == [@start, fresh_start]
 
       # The same failed commit, read again, gives the same fingerprint, so ObanUniqueJob drops the repeat.
-      assert CommandPicker.pick(event) == [fresh_start]
+      assert CommandPicker.pick(event) == [@start, fresh_start]
 
       assert CommandPicker.pick(%{event | failed_commits: ["a", "b", "c"]}) == [
+               @start,
                %{fresh_start | fingerprint: "c#1:fresh-start:c"}
              ]
     end

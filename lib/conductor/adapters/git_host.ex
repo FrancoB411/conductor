@@ -73,7 +73,7 @@ defmodule Conductor.Adapters.GitHost do
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
 
-  @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook.)
+  @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}
   def column(card), do: host().column(card)
 

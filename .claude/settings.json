@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && echo 'The Owner expects every reply, Card and document to follow these two files:' && cat .claude/skills/writing-style-guide/SKILL.md .claude/skills/card-writing-guide/SKILL.md"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/guides-start.sh"
           }
         ]
       }

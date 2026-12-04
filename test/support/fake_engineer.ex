@@ -1,7 +1,7 @@
 defmodule Conductor.FakeEngineer do
   @moduledoc """
-  The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start, each Fresh Start and each
-  prompt of a red CI, and runs nothing. The tests
+  The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and each Fresh Start with the
+  first prompt it got, and each prompt of a red CI, and runs nothing. The tests
   name it as the Engineer Adapter in config/test.exs, so the StartEngineer Command acts on it as it would on a tool.
   """
 
@@ -36,20 +36,52 @@ defmodule Conductor.FakeEngineer do
 
   @doc "Each Card whose Engineer started, in order."
   @spec starts() :: [String.t()]
-  def starts,
+  def starts, do: for({card, _prompt} <- first_prompts(), do: card)
+
+  @doc "The first prompt of each start, as `{card, prompt}`, in order (conductor#103)."
+  @spec first_prompts() :: [{String.t(), String.t()}]
+  def first_prompts,
     do:
       Agent.get(__MODULE__, fn events ->
-        for card when is_binary(card) <- Enum.reverse(events), do: card
+        for {:start, card, prompt} <- Enum.reverse(events), do: {card, prompt}
       end)
 
-  @impl true
-  def running?(card), do: Agent.get(__MODULE__, &(card in &1))
+  @doc "Each call of Conductor on the test Engineer, in order: each start, Fresh Start and prompt."
+  @spec calls() :: [term()]
+  def calls,
+    do:
+      Agent.get(__MODULE__, fn events ->
+        for event <- Enum.reverse(events), not line?(event), do: event
+      end)
+
+  @doc "Writes `line` as the state line of the Engineer of `card`, as its hooks do (conductor#53)."
+  @spec write_line(String.t(), String.t()) :: :ok
+  def write_line(card, line), do: Agent.update(__MODULE__, &[{:line, card, line} | &1])
+
+  @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
+  @spec session(String.t()) :: String.t()
+  def session(card), do: "card-" <> String.replace(card, "#", "-")
 
   @impl true
-  def start(card), do: Agent.update(__MODULE__, &[card | &1])
+  def engineers do
+    # Newest first, so the first line of a Card that it finds is its state line.
+    events = Agent.get(__MODULE__, & &1)
+    started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
+    for card <- started, do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
+  end
+
+  defp line?(event), do: match?({:line, _card, _line}, event)
+  defp line_of({:line, card, line}, card), do: line
+  defp line_of(_event, _card), do: nil
 
   @impl true
-  def fresh_start(card), do: Agent.update(__MODULE__, &[{:fresh_start, card} | &1])
+  def running?(card), do: card in starts()
+
+  @impl true
+  def start(card, prompt), do: Agent.update(__MODULE__, &[{:start, card, prompt} | &1])
+
+  @impl true
+  def fresh_start(card, _prompt), do: Agent.update(__MODULE__, &[{:fresh_start, card} | &1])
 
   @impl true
   def tell(card, commit), do: Agent.update(__MODULE__, &[{:tell, card, commit} | &1])

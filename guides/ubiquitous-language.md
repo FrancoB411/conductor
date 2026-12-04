@@ -12,11 +12,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ## Rules
 
-1. **Use one word for each concept.** Give every concept one name. Do not invent synonyms. Different words make readers think there are two features. That confusion leads to duplicate code.
-2. **Name the Actor in every sentence.** Say who acts, what they act on, and the result. See the Actor-and-Thing rule in [`writing-style-guide`](../.claude/skills/writing-style-guide/SKILL.md).
-3. **Match the code to this list.** Name every module, function and fact after its term in this list. When you rename a term here, update the code to match.
-4. **Include every term of the design.** Add a word to this list when a guide or a diagram uses it as a name of a part or a thing of Conductor. A standard computer-science term needs no entry. Put lower-level details of one function in the code documentation, not here.
-5. **Flag missing words.** If a guide or a diagram uses a word that is not in this list, add `MISSING: <word>` to the list. The Owner defines the word or removes it from the guide or the diagram.
+The rules for the ubiquitous language are in
+[dendral/guides `ubiquitous-language.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). This file lists the words Conductor uses.
 
 ---
 
@@ -51,7 +48,7 @@ When everyone uses the same words, people and AI agents avoid confusion.
 - **Authenticator** (Actor): Proves who a caller is inside the API, and refuses a caller it cannot prove.
 - **Authorizer** (Actor): Answers whether a Role may run a Command or a Query. Any module may ask it.
 - **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
-- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, TokenCounter and Goals.
+- **Pull Sensor** (Thing): A Sensor that reads one outside tool through an Adapter: GitHost, Board, Clock, Engineers, TokenCounter and Goals.
 - **Push Sensor** (Thing): A Sensor that sits behind the API, and receives only the webhooks that the API hands it: EngineerState.
 - **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
 - **TokenSigner** (Actor): Signs and checks the engineer token and the TechLead token from the root secret.
@@ -136,8 +133,11 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 - **Waiting** (Thing): An Engineer whose turn ended while it waits on something: a shell command run through the wrapper, a subagent, or an Event.
 - **Delayed** (Thing): An Engineer whose turn ended while it waits on nothing, and whose Card is not closed.
-- **Wait** (Thing): The Conductor's record of one time an Engineer was Waiting.
-- **Delay** (Thing): The Conductor's record of one time an Engineer was Delayed, or of one action that ran past its time budget.
+- **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it ([decision 0026](../docs/decisions/0026-record-stops-before-checks.md)).
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
+- **state line** (Thing): One line with the newest hook of an Engineer. The Engineers Sensor reads it.
+- **Wait** (Thing): A Stop while the Engineer is Waiting, such as `ci-running`.
+- **Delay** (Thing): A Stop while the Engineer is Delayed (`no-reason`), or an action past its Time budget (`merge-not-run`).
 - **Time budget** (Thing): 3 times the median of the last 20 runs of an action, as `Harness.TimeBudgetSetter` gives it.
 - **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
 - **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.
@@ -152,6 +152,6 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 ### Breaking changes
 
-- **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
-- **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-to-use-two-cards-vs-one-pr)).
+- **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
+- **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
 - **Warning** (Thing): The result of a new CheckStep in its Expand Card, posted instead of a Fail ([Changing Code](architecture/changing-code.md#applying-expand-and-contract-to-new-checksteps)).

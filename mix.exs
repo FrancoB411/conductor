@@ -67,6 +67,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
+        # shortcut: only the tests read the Stops until dendral/conductor#94 calls it from the API and removes this line.
+        {Conductor.Runtime.StateKeeper, :stops_of, 1},
         # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
         # Card to Draft; conductor#49 removes this line.
         {Conductor.Adapters.GitHost, :add, 2},
@@ -186,7 +188,7 @@ defmodule Conductor.MixProject do
       # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). Only in the laws env: its compile
       # builds Lean with `lake`, which only the Nix devShell has (ADR 0023).
       {:lynx, "~> 0.2", only: :laws},
-      # Builds test data with the app's factory module (test/support/factory.ex; engineering-guidelines.md, "Test data").
+      # Builds test data with the app's factory module (test/support/factory.ex; dendral/guides testing.md, "The Data States").
       {:ex_machina, "~> 2.8", only: [:test, :laws]},
       # Replaces a module's function in a test; test/test_helper.exs lists the modules to copy.
       {:mimic, "~> 2.0", only: [:test, :laws]},
