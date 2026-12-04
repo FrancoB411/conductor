@@ -43,6 +43,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
     contents: [["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
+    user: [["login"]],
+    issue_comments: [["body"], ["user", "login"]],
+    pull_diff: [],
     labels: [],
     remove_label: [],
     move: [],
@@ -174,6 +177,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:comments, _recorded, seed),
     do:
       post(repo_path(seed.repo, "/issues/1/comments"), %{body: "A change of an approved input."})
+
+  defp send_call(:user, _recorded, _seed), do: get("/api/v1/user", %{})
+
+  defp send_call(:issue_comments, _recorded, seed) do
+    post(repo_path(seed.repo, "/issues/1/comments"), %{body: "Stop: a comment of the twin."})
+    get(repo_path(seed.repo, "/issues/1/comments"), %{})
+  end
+
+  defp send_call(:pull_diff, _recorded, seed),
+    do: get(repo_path(seed.repo, "/pulls/#{seed.pull}.diff"), %{})
 
   defp send_call(:pull_files, recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}/files"), recorded.query)

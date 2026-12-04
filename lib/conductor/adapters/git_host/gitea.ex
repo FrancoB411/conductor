@@ -134,6 +134,29 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
+  The text of each comment on the Card's issue that the account of the read token wrote, oldest first (conductor#165).
+  Conductor writes its comments with that token, so a comment of another account, such as an Engineer's, is not here.
+  """
+  @spec comments(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def comments(card) do
+    {repo, number} = parse(card)
+
+    with {:ok, %{"login" => login}} <- get("/api/v1/user", []),
+         {:ok, comments} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/comments", []),
+         do: {:ok, for(%{"user" => %{"login" => ^login}, "body" => body} <- comments, do: body)}
+  end
+
+  @impl true
+  @doc "The diff of pull request `number` of the Card's repo, as Gitea gives it (conductor#165)."
+  @spec diff(String.t(), pos_integer()) :: {:ok, String.t()} | {:error, term()}
+  def diff(card, number) do
+    {repo, _number} = parse(card)
+    get("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}.diff", [])
+  end
+
+  @impl true
+  @doc """
   Moves the Card into the column titled `title` of the Board project. It reads the Card's column first: it moves
   nothing for a Card in no column of the project, and sends no move for a Card in that column already.
   """

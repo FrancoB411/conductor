@@ -89,6 +89,15 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
   hook_secs: 2
 
+# The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). claude is the
+# program; timeout_secs limits one review; model nil runs the default model of claude, as the Engineer does.
+config :conductor, :reviewer, Conductor.Adapters.Reviewer.ClaudeCode
+
+config :conductor, Conductor.Adapters.Reviewer.ClaudeCode,
+  claude: "claude",
+  timeout_secs: 600,
+  model: nil
+
 # At each start of the copy that does the work, ObanUniqueJob writes the settings of the TechLead's session with the
 # tool policy (conductor#72). The tests turn it off: they hand the Command themselves.
 config :conductor, Conductor.Inputs.API.SettingsJob, at_start: true

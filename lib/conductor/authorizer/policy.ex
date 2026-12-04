@@ -20,6 +20,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The code review of a Card's pull request: the fix Command of the CheckStep CodeReviewPassed (conductor#165).
+    action :review_code do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The start of a Card's Engineer: the fix Command of the CheckStep PullRequestOpen.
     action :start_engineer do
       allow role: :owner

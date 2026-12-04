@@ -1,0 +1,72 @@
+defmodule Conductor.Core.CodeReview.Comment do
+  @moduledoc """
+  The comment that records one code review on the Card (conductor#165): a sentence for the Engineer, the rows, the Score
+  with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
+  `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
+  Conductor writes each comment once and never edits it (guides/architecture/card-lifecycle.md, section 5).
+  """
+
+  alias Conductor.Core.Facts.CodeReview, as: Review
+
+  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+) -->/
+
+  @doc "The comment of `result`, the review of `commit` with the inputs `inputs`."
+  @spec text(Conductor.Core.CodeReview.result(), String.t(), String.t()) :: String.t()
+  def text(result, commit, inputs) do
+    {score, reason} = result.score
+
+    rows =
+      for row <- result.rows,
+          do: cells([row.key, row.result, row.quote, row.where, kind(row), row.reason])
+
+    """
+    #{headline(result, commit)}
+
+    | Row | Result | Quote | Where | Blocks | Reason |
+    | --- | --- | --- | --- | --- | --- |
+    #{Enum.join(rows ++ [cells(["SCORE", score, "", "", "", reason])], "\n")}
+
+    A Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.
+
+    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict} -->
+    """
+  end
+
+  defp kind(%{result: "Fail", blocks?: true}), do: "blocks"
+  defp kind(%{result: "Fail"}), do: "advice"
+  defp kind(_row), do: ""
+
+  defp cells(values),
+    do: "| " <> Enum.map_join(values, " | ", &String.replace(&1, "|", "/")) <> " |"
+
+  defp headline(%{verdict: verdict, round: round, blocking: blocking}, commit) do
+    "Conductor's code review of commit #{commit}, round #{round}: " <>
+      case verdict do
+        "pass" ->
+          "Pass. No row blocks the merge."
+
+        "fail" ->
+          "Fail. These rows block the merge: #{Enum.join(blocking, ", ")}. The Engineer fixes them and pushes."
+
+        "stop" ->
+          "Stop. These rows still block: #{Enum.join(blocking, ", ")}. The fix tries are spent, so the Card waits for the Owner."
+      end
+  end
+
+  @doc """
+  The reviews that the markers of `comments` record, oldest first. Each comment is a text that Conductor wrote on the
+  Card, and a comment with no marker counts for nothing.
+  """
+  @spec reviews(String.t(), [String.t()]) :: [Review.t()]
+  def reviews(card, comments) do
+    for comment <- comments,
+        [_marker, commit, _inputs, round, blocking, verdict] <- Regex.scan(@marker, comment),
+        do: %Review{
+          card: card,
+          commit: commit,
+          round: String.to_integer(round),
+          blocking: String.split(blocking, ",", trim: true),
+          verdict: verdict
+        }
+  end
+end

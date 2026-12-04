@@ -12,16 +12,18 @@ defmodule Conductor.Core.Stops do
      (conductor#171).
   2. A Card in Draft is not stopped: it waits for the Owner's move into Build.
   3. A Command of the Card failed, and Oban runs it again: `conductor-error`.
-  4. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
-  5. The Engineer works: not stopped.
-  6. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  7. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+  4. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
+     `owner-decision` (conductor#165).
+  5. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
+  6. The Engineer works: not stopped.
+  7. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
+  8. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  8. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  9. Nothing above matches: `no-reason`, a Delay.
+  9. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  10. Nothing above matches: `no-reason`, a Delay.
 
-  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 5 on: Conductor cannot tell.
+  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 6 on: Conductor cannot tell.
 
   Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner
   must act, or Conductor has a bug. A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
@@ -75,7 +77,8 @@ defmodule Conductor.Core.Stops do
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
-  the time since its pull request is green in Review, and whether Oban runs a failed Command of the Card again.
+  the time since its pull request is green in Review, whether Oban runs a failed Command of the Card again, and whether
+  the code review of its newest commit spent its budget.
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -84,7 +87,8 @@ defmodule Conductor.Core.Stops do
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
-          required(:conductor_error?) => boolean()
+          required(:conductor_error?) => boolean(),
+          optional(:review_spent?) => boolean()
         }
 
   @typedoc "The open Stop of a Card: its Cause and its start."
@@ -191,6 +195,7 @@ defmodule Conductor.Core.Stops do
 
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
   defp cause(%{conductor_error?: true}, _now), do: {"conductor-error", nil}
+  defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
   # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
   # Time budget and not `owner-decision`; the upgrade path is conductor#94

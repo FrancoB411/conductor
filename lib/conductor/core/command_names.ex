@@ -16,6 +16,7 @@ defmodule Conductor.Core.CommandNames do
     :write_settings,
     :redraw_roadmap,
     :stop_engineer,
+    :review_code,
     :show_state,
     :report_delay
   ]

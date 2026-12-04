@@ -12,8 +12,12 @@ defmodule Conductor.Core.CommandPicker do
     than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
     `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
-    checked;
-  - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build. Its
+    checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
+    fingerprint is that commit. The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
+    review (conductor#165);
+  - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
+    the fix is the Fresh Start of a failed code review, so the Engineer never gets two Fresh Starts for one Event. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
   - `:move_card`, when the Card's Stage is later than its Board column. It carries the column of the Stage
@@ -48,6 +52,7 @@ defmodule Conductor.Core.CommandPicker do
           optional(:head) => binary(),
           optional(:column) => binary(),
           optional(:text) => binary(),
+          optional(:review) => binary(),
           optional(:ended) => boolean()
         }
 
@@ -60,6 +65,7 @@ defmodule Conductor.Core.CommandPicker do
   @report_change CommandNames.name!(:report_change)
   @redraw_roadmap CommandNames.name!(:redraw_roadmap)
   @stop_engineer CommandNames.name!(:stop_engineer)
+  @review_code CommandNames.name!(:review_code)
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
 
@@ -179,6 +185,29 @@ defmodule Conductor.Core.CommandPicker do
        when is_binary(fingerprint),
        do: [%{command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}]
 
+  # The code review of the newest commit, for a Card in Review only (conductor#165).
+  defp fix(
+         %CardChanged{card: card, stage: :review, fix: :review_code, fingerprint: head},
+         _merge?
+       )
+       when is_binary(head),
+       do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+
+  # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
+  defp fix(
+         %CardChanged{card: card, stage: :build, fix: :fresh_start, fingerprint: commit},
+         _merge?
+       )
+       when is_binary(commit),
+       do: [
+         %{
+           command: @fresh_start,
+           card: card,
+           fingerprint: card <> ":review-failed:" <> commit,
+           review: commit
+         }
+       ]
+
   # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
   defp fix(
          %CardChanged{
@@ -194,11 +223,14 @@ defmodule Conductor.Core.CommandPicker do
 
   defp fix(%CardChanged{}, _merge?), do: []
 
+  # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only.
   defp fresh_start(%CardChanged{
          card: card,
          stage: :build,
+         fix: fix,
          failed_commits: [_first, _second | _] = failed
-       }),
+       })
+       when fix != :fresh_start,
        do: [
          %{
            command: @fresh_start,

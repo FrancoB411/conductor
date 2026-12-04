@@ -76,7 +76,8 @@ defmodule Conductor.Features.Conductor79Test do
     jobs =
       from(job in Oban.Job, where: job.state == "available" and job.id != ^old.id)
       |> Repo.all()
-      |> Enum.filter(&(&1.args["card"] == card))
+      # The walk of the Card in Review also picks its code review (conductor#165); this scenario is about the move.
+      |> Enum.filter(&(&1.args["card"] == card and &1.args["command"] == "move_card"))
 
     assert [job] = jobs
 

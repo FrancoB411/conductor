@@ -21,10 +21,14 @@ defmodule Conductor.FakeEngineer do
 
   @doc "Each Card whose Engineer got a Fresh Start, in order."
   @spec fresh_starts() :: [String.t()]
-  def fresh_starts,
+  def fresh_starts, do: for({card, _prompt} <- fresh_start_prompts(), do: card)
+
+  @doc "The prompt of each Fresh Start, as `{card, prompt}`, in order (conductor#165)."
+  @spec fresh_start_prompts() :: [{String.t(), String.t()}]
+  def fresh_start_prompts,
     do:
       Agent.get(__MODULE__, fn events ->
-        for {:fresh_start, card} <- Enum.reverse(events), do: card
+        for {:fresh_start, card, prompt} <- Enum.reverse(events), do: {card, prompt}
       end)
 
   @doc "Each prompt of a red CI, as `{card, commit}`, in order."
@@ -115,7 +119,8 @@ defmodule Conductor.FakeEngineer do
   def start(card, prompt), do: Agent.update(__MODULE__, &[{:start, card, prompt} | &1])
 
   @impl true
-  def fresh_start(card, _prompt), do: Agent.update(__MODULE__, &[{:fresh_start, card} | &1])
+  def fresh_start(card, prompt),
+    do: Agent.update(__MODULE__, &[{:fresh_start, card, prompt} | &1])
 
   # The application writes the TechLead's settings at its start, before a test starts the test Engineer.
   @impl true

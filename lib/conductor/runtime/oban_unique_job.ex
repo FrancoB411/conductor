@@ -59,8 +59,13 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   end
 
   # The params of each Command module's run/2, from the job's args.
-  defp params(:merge_pull_request, %{"card" => card, "head" => head}),
-    do: %{card: card, head: head}
+  defp params(name, %{"card" => card, "head" => head})
+       when name in [:merge_pull_request, :review_code],
+       do: %{card: card, head: head}
+
+  # The Fresh Start of a failed code review names the reviewed commit (conductor#165).
+  defp params(:fresh_start, %{"card" => card, "review" => commit}),
+    do: %{card: card, review: commit}
 
   defp params(:tell_engineer, %{"card" => card, "fingerprint" => commit}),
     do: %{card: card, commit: commit}

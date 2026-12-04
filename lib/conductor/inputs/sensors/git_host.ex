@@ -1,9 +1,10 @@
 defmodule Conductor.Inputs.Sensors.GitHost do
   @moduledoc """
-  Reads a Card (guides/architecture/modules.md, section 1): its text, its labels and the state of its issue, which it sends to the StateKeeper as a
-  `Card` Fact, then its pull request, its CI result and the files it changes, which it sends as a `PullRequest` Fact.
-  The text comes first, so the StateKeeper knows the Card's label before it reads a green pull request. It reads
-  through the GitHost Adapter and changes nothing.
+  Reads a Card (guides/architecture/modules.md, section 1): its text, its labels and the state of its issue, which it
+  sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
+  which it sends as a `CodeReview` Fact (conductor#165), then its pull request, its CI result and the files it changes,
+  which it sends as a `PullRequest` Fact. The text and the review come first, so the StateKeeper knows the Card's label
+  and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
   `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on its
   branch, and sends them as one `Dependencies` Fact (conductor#73, conductor#161).
@@ -13,9 +14,10 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Inputs.Sensors.GitHost.MarkerReader
   alias Conductor.Runtime.StateKeeper
 
-  @doc "Reads the text, the labels and the pull request of `card`, and sends them to the StateKeeper."
+  @doc "Reads the text, the labels, the newest code review and the pull request of `card`, and sends them to the StateKeeper."
   @spec read(String.t()) :: :ok
   def read(card) do
     {:ok, text} = GitHost.card(card)
@@ -29,8 +31,18 @@ defmodule Conductor.Inputs.Sensors.GitHost do
         state: text.state
       })
 
+    :ok = read_review(card)
+
     {:ok, pull_request} = GitHost.pull_request(card)
     StateKeeper.update(fact(card, pull_request))
+  end
+
+  # The newest code review of the Card, from the markers of Conductor's own comments; no Fact for a Card with none.
+  defp read_review(card) do
+    case MarkerReader.code_review(card) do
+      {:ok, nil} -> :ok
+      {:ok, review} -> StateKeeper.update(review)
+    end
   end
 
   @doc """
@@ -42,12 +54,11 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   """
   @spec read_dependencies() :: :ok
   def read_dependencies do
-    roadmap = Application.fetch_env!(:conductor, :roadmap)
-    repo = Keyword.fetch!(roadmap, :repo)
-    {:ok, open} = GitHost.open_cards(repo)
+    %{repo: repo, branch: branch, path: path} =
+      Map.new(Application.fetch_env!(:conductor, :roadmap))
 
-    {:ok, file} =
-      GitHost.file(repo, Keyword.fetch!(roadmap, :branch), Keyword.fetch!(roadmap, :path))
+    {:ok, open} = GitHost.open_cards(repo)
+    {:ok, file} = GitHost.file(repo, branch, path)
 
     StateKeeper.update(%Dependencies{
       cards: open |> Enum.map(&with_blockers/1) |> Map.new() |> add_other_repos(),

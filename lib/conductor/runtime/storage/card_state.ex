@@ -5,6 +5,11 @@ defmodule Conductor.Runtime.Storage.CardState do
   when it starts. Only the StateKeeper calls `Repo` for this table (guides/architecture/boundary.md, rule 11).
 
   The row holds the Facts only, never the walk: the StateKeeper computes the walk from the Facts again.
+
+  It does not hold the `:code_review` Fact (conductor#165): the GitHost Sensor reads it from the Card's comments on
+  each pass, and a RollBack starts the old code on this table, which cannot read a key it does not know
+  (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
+  review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
   """
 
   use Ecto.Schema
@@ -24,7 +29,8 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   @doc "The row that saves `facts` of `card`."
   @spec new(String.t(), Lifecycle.facts()) :: t()
-  def new(card, facts), do: %__MODULE__{card: card, facts: Map.new(facts, &saved/1)}
+  def new(card, facts),
+    do: %__MODULE__{card: card, facts: facts |> Map.delete(:code_review) |> Map.new(&saved/1)}
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()

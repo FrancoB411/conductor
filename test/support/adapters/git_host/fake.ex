@@ -107,10 +107,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec merges(String.t()) :: non_neg_integer()
   def merges(card), do: Agent.get(__MODULE__, &get_in(&1, [card, :merges]))
 
-  @doc "The text of each comment on the Card, oldest first."
-  @spec comments(String.t()) :: [String.t()]
-  def comments(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))
-
   # A Card that the test GitHost does not hold answers an error, as Gitea answers 404, such as a Card of an earlier
   # test that the StateKeeper still keeps.
   @impl true
@@ -130,6 +126,15 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @impl true
   def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
+
+  # The text of each comment on the Card, oldest first. Conductor writes every comment on the test GitHost, so each
+  # is Conductor's own.
+  @impl true
+  def comments(card), do: {:ok, Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))}
+
+  # The pull requests of the test GitHost change no file.
+  @impl true
+  def diff(_card, _number), do: {:ok, ""}
 
   # A Card in no column, or one the test GitHost does not hold, is not on the Board, as the Gitea module answers.
   @impl true
@@ -183,7 +188,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def blockers(_card), do: {:ok, []}
 
   @impl true
-  def file(_repo, _branch, _path), do: {:ok, %{text: "", commit: nil}}
+  def file(_repo, _branch, _path) do
+    case Agent.get(__MODULE__, &Map.get(&1, :file_error)) do
+      nil -> {:ok, %{text: "", commit: nil}}
+      reason -> {:error, reason}
+    end
+  end
+
+  @doc "Each later read of a file answers `{:error, reason}`, as Gitea answers when it cannot give the file."
+  @spec fail_files(term()) :: :ok
+  def fail_files(reason), do: Agent.update(__MODULE__, &Map.put(&1, :file_error, reason))
 
   @impl true
   def write_file(_repo, _branch, _path, _text, _message), do: :ok

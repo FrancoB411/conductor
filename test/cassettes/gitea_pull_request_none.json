@@ -1071,6 +1071,270 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-04T21:08:05.350935Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/user"
+      },
+      "response": {
+        "body_json": {
+          "active": true,
+          "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+          "created": "2026-10-22T04:07:12Z",
+          "description": "",
+          "email": "user@example.com",
+          "followers_count": 0,
+          "following_count": 0,
+          "full_name": "",
+          "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+          "id": 6,
+          "is_admin": false,
+          "language": "",
+          "last_login": "1970-01-01T00:00:00Z",
+          "location": "",
+          "login": "dendral-tech-lead",
+          "login_name": "dendral-tech-lead",
+          "prohibit_login": false,
+          "restricted": false,
+          "source_id": 0,
+          "starred_repos_count": 0,
+          "type": "User",
+          "username": "dendral-tech-lead",
+          "visibility": "public",
+          "website": ""
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "600"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 21:08:05 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-04T21:08:07.036347Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/70/comments"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\nTechLead, Wed 2026-12-02, about 10:35 AM EST. The Owner's design points in the TechLead chat, for the design review of this Card:\n- **When it runs:** \"It should probably run when we drag into build, and then it should actually tag the card deterministically.\" At that point no diff exists, so the first Score comes from the Card text. Conductor sets one label (for example `risk/low`, with the label scope names of Card 6b).\n- **How CI knows which CI to run:** Conductor puts the same label on the pull request; each workflow job reads the labels with an `if:`. Branch protection requires only the checks that the label runs.\n- **When the Score changes:** when any input changes (the Card text, the files of the diff, the `Irreversible` label, the Owner's approval). A diff that does not match the Card's first Score gets a new Score, label and check list.\n- **Depends on:** conductor#71, the Fingerprinter (the every-input rule is in the guides, not in code).",
+            "created_at": "2026-12-02T14:19:15Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/70#issuecomment-44954",
+            "id": 44954,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/70",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-02T14:19:15Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\nTechLead, Wed 2026-12-02, about 11:20 AM EST. Correction of this Card's \"Why It Matters\", first bullet: it is false. Conductor's CI already finds a text-only diff by itself: `.gitea/workflows/pr-qa.yml` lists the changed files and skips the checks when only `*.md`, `guides/`, `docs/` or `LICENSE` changed. No tag is needed. So the scenario \"A text-only Card gets the short check list\" exists today as a path filter; the design review decides if the risk Check replaces it or reads it.",
+            "created_at": "2026-12-02T14:35:33Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/70#issuecomment-44959",
+            "id": 44959,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/70",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-02T14:35:33Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\nTechLead, Wed 2026-12-02, about 11:35 AM EST. The Owner's design for the first version of the risk Check: \"the output should be low risk card calls the expedited command ... That way you can't forget the rule and the only thing the risk scorer does right now, is accelerate rather than block a card.\"\n- A low Score makes the CommandPicker pick an expedited Command: the Card skips the judgment reviews and merges on green CI.\n- Any other Score changes nothing: the Card takes the normal path. The risk Check blocks no Card in this version, so a wrong Score can never stop work.\n- The one danger is a false low Score that speeds a risky Card. The guards: the Score comes from deterministic inputs (the kinds of files the diff changes, the `Irreversible` label), and a diff that does not match the first Score gets a new Score (conductor#71).\n- This replaces the scenario \"An unhandled high risk fails\" for now; blocking on a high risk is a later Card, if the data shows it is needed.",
+            "created_at": "2026-12-02T14:38:42Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/70#issuecomment-44961",
+            "id": 44961,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/70",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-02T14:38:42Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\nTechLead, Wed 2026-12-02, about 11:45 AM EST. The Owner moved this Card off the roadmap path, into \"Not placed yet\": \"if it's just a docs change, the risk assessment doesn't even run. What is the point? So that means we don't need to prioritize it right now.\" Gitea Actions already skips the checks for a docs-only diff (`pr-qa.yml`), so a docs-only Card never needs this Check. It waits until a Card needs it.",
+            "created_at": "2026-12-02T14:42:10Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/70#issuecomment-44963",
+            "id": 44963,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/70",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-02T14:42:10Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 21:08:07 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "4"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

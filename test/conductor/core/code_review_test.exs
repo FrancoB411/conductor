@@ -1,0 +1,309 @@
+defmodule Conductor.Core.CodeReviewTest do
+  @moduledoc """
+  The rules of the code review (dendral/conductor#165; lib/conductor/core/code_review.ex): the closed checklist, the
+  citation check, the blocking set that can only shrink, and the budget of fix tries.
+  """
+
+  use ExUnit.Case, async: true
+  use ExUnitProperties
+
+  alias Conductor.Core.CodeReview
+  alias Conductor.Core.CodeReview.Checklist
+  alias Conductor.Core.CodeReview.Comment
+  alias Conductor.Core.CodeReview.Diff
+  alias Conductor.Core.Facts.CodeReview, as: Review
+
+  @spec_text """
+  ### Story
+  ```gherkin
+  Feature: The Owner reads the report
+    Scenario: The report names the Card
+      Given a Card
+      Then the report names it
+    Scenario: The report lists the tests
+  ```
+
+  ### Success Criteria
+  **User-facing:**
+  - The report names the Card in its first line. Test: unit
+  - The report lists each test of the Card. Test: unit
+
+  ### Implementation Plan
+  - Change `lib/report.ex`.
+  """
+
+  @guide """
+  # Testing
+
+  ## The Scenarios Are the Acceptance Tests
+
+  A test must fail when the change is removed.
+
+  ### A Detail
+
+  Each scenario is one test.
+
+  ## The Levels
+
+  Many unit tests.
+  """
+
+  @diff """
+  diff --git a/lib/report.ex b/lib/report.ex
+  --- a/lib/report.ex
+  +++ b/lib/report.ex
+  @@ -1,3 +1,3 @@
+   defmodule Report do
+  -  def lines(card), do: []
+  +  def lines(card), do: [card]
+   end
+  diff --git a/lib/old.ex b/lib/old.ex
+  --- a/lib/old.ex
+  +++ /dev/null
+  @@ -1 +0,0 @@
+  -defmodule Old, do: nil
+  """
+
+  @rule "RULE testing.md#the-scenarios-are-the-acceptance-tests"
+
+  defp items,
+    do:
+      Checklist.items(@spec_text, %{
+        @rule => Checklist.section(@guide, "the-scenarios-are-the-acceptance-tests")
+      })
+
+  defp answer(rows),
+    do:
+      Enum.join(
+        ["| Row | Result | Quote | Where | Reason |", "| --- | --- | --- | --- | --- |" | rows],
+        "\n"
+      )
+
+  describe "the closed checklist (unit)" do
+    test "one row for each Definition of Done line, each scenario and each guide rule whose section exists" do
+      assert [
+               %{key: "DOD 1", text: "The report names the Card in its first line. Test: unit"},
+               %{key: "DOD 2", text: "The report lists each test of the Card. Test: unit"},
+               %{key: "SCENARIO 1", text: scenario_1},
+               %{key: "SCENARIO 2", text: "Scenario: The report lists the tests"},
+               %{key: @rule, text: rule}
+             ] = items()
+
+      assert scenario_1 ==
+               "Scenario: The report names the Card\nGiven a Card\nThen the report names it"
+
+      # The section runs to the next heading of its level, and keeps its lower headings.
+      assert rule =~ "A test must fail when the change is removed."
+      assert rule =~ "Each scenario is one test."
+      refute rule =~ "Many unit tests."
+    end
+
+    test "a guide rule whose section its repo lacks is left out" do
+      assert Checklist.section("# Other\n\ntext", "the-scenarios-are-the-acceptance-tests") == nil
+      keys = for item <- Checklist.items(@spec_text, %{@rule => nil}), do: item.key
+      assert keys == ["DOD 1", "DOD 2", "SCENARIO 1", "SCENARIO 2"]
+    end
+
+    test "every guide rule is a key of its own" do
+      keys = Enum.map(Checklist.rules(), &Checklist.key/1)
+      assert @rule in keys
+      assert keys == Enum.uniq(keys)
+    end
+
+    test "the review drops every row whose key is not on the checklist" do
+      result =
+        answer([
+          "| DOD 1 | Pass | | | |",
+          "| DESIGN | Fail | The report is clean. | lib/report.ex:2 | Too clever. |",
+          "| DOD 9 | Fail | The report lists each test of the Card. | lib/report.ex:2 | No such line. |",
+          "| SCORE | 7 | | | Fine. |"
+        ])
+        |> CodeReview.judge(items(), @diff, [])
+
+      assert Enum.map(result.rows, & &1.key) == ["DOD 1"]
+      assert result.score == {"7", "Fine."}
+      assert result.verdict == "pass"
+    end
+  end
+
+  describe "the citation check (unit)" do
+    test "a line under a hunk header that the diff reader cannot read is no line of the diff" do
+      assert Diff.lines(@diff) ==
+               MapSet.new(["lib/report.ex:1", "lib/report.ex:2", "lib/report.ex:3"])
+
+      assert Diff.lines("+++ b/lib/report.ex\n@@ not a hunk @@\n+  def lines(card), do: [card]") ==
+               MapSet.new()
+    end
+
+    test "a Fail row blocks when its quote is in its own row's text and it names a line of the diff" do
+      result =
+        answer([
+          "| DOD 2 | Fail | \"The report lists each test of the Card.\" | lib/report.ex:2 | Missing. |"
+        ])
+        |> CodeReview.judge(items(), @diff, [])
+
+      assert result.blocking == ["DOD 2"]
+      assert [%{key: "DOD 2", blocks?: true}] = result.rows
+      assert result.verdict == "fail"
+    end
+
+    test "a Fail row is advice when its quote or its line does not verify" do
+      rows = [
+        # A quote from another row of the Card.
+        "| DOD 1 | Fail | The report lists each test of the Card. | lib/report.ex:2 | Wrong row. |",
+        # A quote that the Card does not hold.
+        "| DOD 2 | Fail | The report is sorted. | lib/report.ex:2 | Made up. |",
+        # A line that the diff does not show, and a line of a deleted file.
+        "| SCENARIO 2 | Fail | The report lists the tests | lib/report.ex:9 | Not in the diff. |",
+        "| #{@rule} | Fail | A test must fail when the change is removed. | lib/old.ex:1 | Deleted. |",
+        # No quote at all.
+        "| SCENARIO 1 | Fail | | lib/report.ex:2 | No citation. |"
+      ]
+
+      result = rows |> answer() |> CodeReview.judge(items(), @diff, [])
+      assert result.blocking == []
+      assert Enum.all?(result.rows, &(not &1.blocks?))
+      assert result.verdict == "pass"
+    end
+
+    test "a quote from a guide rule's section verifies for that rule" do
+      result =
+        answer([
+          "| #{@rule} | Fail | A test must fail when the change is removed. | lib/report.ex:2 | No test. |"
+        ])
+        |> CodeReview.judge(items(), @diff, [])
+
+      assert result.blocking == [@rule]
+    end
+  end
+
+  describe "the rounds (unit)" do
+    @fail_dod_2 "| DOD 2 | Fail | The report lists each test of the Card. | lib/report.ex:2 | Missing. |"
+    @fail_scenario_2 "| SCENARIO 2 | Fail | Scenario: The report lists the tests | lib/report.ex:2 | Missing. |"
+
+    test "a later round cannot add a blocking row" do
+      round_1 = %Review{card: "c#1", commit: "a", round: 1, blocking: ["DOD 2"], verdict: "fail"}
+
+      result =
+        answer([@fail_dod_2, @fail_scenario_2]) |> CodeReview.judge(items(), @diff, [round_1])
+
+      assert result.round == 2
+      assert result.blocking == ["DOD 2"]
+      assert [%{key: "DOD 2", blocks?: true}, %{key: "SCENARIO 2", blocks?: false}] = result.rows
+    end
+
+    test "the review after the last fix try that still blocks stops the Card for the Owner" do
+      history =
+        for round <- [1, 2],
+            do: %Review{
+              card: "c#1",
+              commit: "c#{round}",
+              round: round,
+              blocking: ["DOD 2"],
+              verdict: "fail"
+            }
+
+      result = answer([@fail_dod_2]) |> CodeReview.judge(items(), @diff, history)
+      assert {result.round, result.verdict} == {3, "stop"}
+
+      passed = answer(["| DOD 2 | Pass | | | |"]) |> CodeReview.judge(items(), @diff, history)
+      assert {passed.round, passed.verdict} == {3, "pass"}
+    end
+
+    test "no Score row is recorded as none" do
+      assert CodeReview.judge("No table at all.", items(), @diff, []).score ==
+               {"none", "The Reviewer gave no Score row."}
+    end
+  end
+
+  describe "the blocking set (property)" do
+    @keys ["DOD 1", "DOD 2", "SCENARIO 1", "SCENARIO 2", @rule]
+    @quotes %{
+      "DOD 1" => "The report names the Card in its first line.",
+      "DOD 2" => "The report lists each test of the Card.",
+      "SCENARIO 1" => "Then the report names it",
+      "SCENARIO 2" => "Scenario: The report lists the tests",
+      @rule => "A test must fail when the change is removed."
+    }
+
+    property "the blocking set of each round is a subset of the round before, whatever the Reviewer answers" do
+      row =
+        StreamData.tuple({
+          StreamData.member_of(@keys),
+          StreamData.member_of(["Pass", "Fail"]),
+          StreamData.boolean(),
+          StreamData.member_of(["lib/report.ex:2", "lib/report.ex:9"])
+        })
+
+      check all(
+              rounds <-
+                StreamData.list_of(StreamData.list_of(row, max_length: 6),
+                  min_length: 1,
+                  max_length: 5
+                )
+            ) do
+        Enum.reduce(rounds, [], fn rows, history ->
+          result =
+            rows |> Enum.map(&line/1) |> answer() |> CodeReview.judge(items(), @diff, history)
+
+          case List.last(history) do
+            nil -> :first
+            before -> assert result.blocking -- before.blocking == []
+          end
+
+          assert result.round == length(history) + 1
+          history ++ [review(result, length(history))]
+        end)
+      end
+    end
+
+    defp line({key, result, cite?, where}) do
+      quote = if cite?, do: @quotes[key], else: "Words that no row holds."
+      "| #{key} | #{result} | #{quote} | #{where} | Why. |"
+    end
+
+    # The review that the marker of `result` gives back, as the GitHost Sensor reads it.
+    defp review(result, n) do
+      [review] = Comment.reviews("c#1", [Comment.text(result, "commit-#{n}", "v1:x")])
+      review
+    end
+  end
+
+  describe "the comment and its marker (unit)" do
+    test "the marker gives back the commit, the round, the blocking rows and the verdict" do
+      result =
+        answer([@fail_dod_2, "| SCORE | 6 | | | Add the list. |"])
+        |> CodeReview.judge(items(), @diff, [])
+
+      text = Comment.text(result, "c0ffee1", "v1:abc")
+
+      assert text =~ "round 1: Fail. These rows block the merge: DOD 2."
+
+      assert text =~
+               "| DOD 2 | Fail | The report lists each test of the Card. | lib/report.ex:2 | blocks | Missing. |"
+
+      assert text =~ "| SCORE | 6 |  |  |  | Add the list. |"
+
+      assert [
+               %Review{
+                 card: "c#1",
+                 commit: "c0ffee1",
+                 round: 1,
+                 blocking: ["DOD 2"],
+                 verdict: "fail"
+               }
+             ] =
+               Comment.reviews("c#1", ["A comment with no marker.", text])
+    end
+
+    test "the inputs fingerprint changes with each input" do
+      parts = [commit: "a", spec: "s", guides: [["k", "g1"]], prompt: "p", model: "m"]
+      base = CodeReview.inputs(parts)
+      assert base == CodeReview.inputs(Enum.reverse(parts))
+
+      for {key, other} <- [commit: "b", spec: "t", guides: [["k", "g2"]], prompt: "q", model: "n"] do
+        refute CodeReview.inputs(Keyword.put(parts, key, other)) == base
+      end
+    end
+  end
+end

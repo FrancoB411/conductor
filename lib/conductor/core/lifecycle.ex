@@ -99,5 +99,21 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(:tell_engineer, facts, _fingerprint),
     do: get_in(facts, [:pull_request, Access.key(:head)])
 
+  # The code review runs once for each commit (conductor#165): its fingerprint is the newest commit while no review of
+  # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. The Fresh Start
+  # of a failed review names the reviewed commit, so the Engineer gets one for each failed review.
+  defp fingerprint(
+         :review_code,
+         %{code_review: %{commit: head}, pull_request: %{head: head}},
+         _fp
+       ),
+       do: nil
+
+  defp fingerprint(:review_code, facts, _fingerprint),
+    do: get_in(facts, [:pull_request, Access.key(:head)])
+
+  defp fingerprint(:fresh_start, facts, _fingerprint),
+    do: get_in(facts, [:code_review, Access.key(:commit)])
+
   defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
 end

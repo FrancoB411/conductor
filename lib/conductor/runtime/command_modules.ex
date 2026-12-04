@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.RedrawRoadmap
   alias Conductor.Commands.ReportChange
   alias Conductor.Commands.ReportDelay
+  alias Conductor.Commands.ReviewCode
   alias Conductor.Commands.ShowState
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.StopEngineer
@@ -28,6 +29,7 @@ defmodule Conductor.Runtime.CommandModules do
     write_settings: WriteSettings,
     redraw_roadmap: RedrawRoadmap,
     stop_engineer: StopEngineer,
+    review_code: ReviewCode,
     show_state: ShowState,
     report_delay: ReportDelay
   ]

@@ -65,19 +65,24 @@ For each semantic validation, Conductor saves a full run record: the inputs, the
 
 ## 5. Code Review
 
-When Conductor moves a Card into `Review` and GitHost reports Pass for every CI check, Conductor runs a code review:
+When the Engineer's pull request passes CI, Conductor reviews it against its Card and the guides before it merges. The review advises: the reviewer never edits code, and the Engineer owns every fix. The review is built so that it cannot loop:
 
-1. **Conductor trusts the Card spec.** Conductor takes the validated Card spec as true, and reviews the diff of the pull request.
-2. **Conductor keys each code review on its Facts.** The Fingerprinter builds the fingerprint of each code review from every Fact it reads: the newest commit, the requirements of the Card, and the decisions of the Owner. When any other Fact changes, Conductor keeps the saved result.
-3. **Conductor returns a failed Card to Build.** When Conductor records Fail for the code review, Conductor posts each finding for the Engineer. Conductor then records Fail for the `ReviewNotFailed` CheckStep, and shows the Card in `Build`.
-4. **Conductor limits the tries with the Iteration budget.** Each failed code review counts as one fix try of the `CodeReviewPassed` CheckStep ([Card Lifecycle](card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
-5. **Conductor writes two kinds of row in a review.** The module of each review `CheckStep` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
-   - **Pass/Fail row:** Conductor checks one requirement: a Definition of Done item, a scenario, or the design. Conductor records `Pass` or `Fail`.
-   - **Score row:** Conductor rates the work from 1 to 10. Conductor always writes the reason for the Score.
-   - **Threshold:** When the module states a Threshold, Conductor records `Fail` for a Score below the Threshold. When the module states no Threshold, Conductor records `Pass` at any Score.
-   - **Code review:** When the Score of a code review is below 8, Conductor also writes how to raise the Score above 8.
+1. **Conductor trusts the Card spec.** The reviewer reads the Card, the listed guide rules and the diff, and judges only whether the diff meets them. It does not judge the design of the Card.
+2. **One bounded call.** The Reviewer runs one turn with no tools and a time limit. Everything it reads is in its prompt.
+3. **One review for each commit.** Conductor reviews each newest commit once, and never samples a saved result again. The marker of the review comment records the fingerprint of its inputs: the commit, the Card spec, the commit of each guide, the prompt and the model.
+4. **A closed checklist.** The review writes one row for each Definition of Done line (`DOD n`), one for each scenario (`SCENARIO n`), one for each guide rule of a fixed list (`RULE <guide>#<anchor>`), and one Score row. Conductor drops any other row. There is no design row.
+5. **A Fail row blocks only with a citation that verifies.** A plain code check, not the reviewer, verifies each Fail row: its quote must be in the text of its own checklist row, word for word, and it must name a line of the diff (`file:line`). Any other Fail row is advice.
+6. **The blocking set can only shrink.** The same prompt reads the whole checklist in each round. From round 2 on, a row blocks only when it blocked in the round before. So a later round never adds a blocking row, and the review ends by design. A new fault that breaks a test turns CI red.
+7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` CheckStep, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
+8. **Conductor limits the tries with the Iteration budget.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
 
-   Once a week, Conductor reads every Score row to find code to refactor.
+**Two kinds of row.** The module of each review `CheckStep` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
+
+- **Pass/Fail row:** Conductor checks one requirement: a Definition of Done item, a scenario, or a guide rule. Conductor records `Pass` or `Fail`.
+- **Score row:** Conductor rates the work from 1 to 10. Conductor always writes the reason for the Score. Below 8, the reason says how to raise the Score to 8.
+- **Threshold:** When the module states a Threshold, Conductor records `Fail` for a Score below the Threshold. When the module states no Threshold, Conductor records `Pass` at any Score. The code review states no Threshold: it records its Score, and the Score does not gate the merge.
+
+Once a week, Conductor reads every Score row to find code to refactor.
 
 ---
 
@@ -107,5 +112,6 @@ Developers working on the codebase find these parts in `lib/` and `mix`:
 - **Card validators:** `Harness.Card.Validator` runs `Harness.Card.Validator.Syntactic` and `Harness.Card.Validator.Semantic`.
 - **Fingerprints:** `Conductor.Core.Fingerprinter` hashes the Facts of each CheckStep with `v1:` SHA-256. `Harness.Card.Validator.RunRecorder` and `RunReplayer` manage run logs (`mix harness.semantic_runs`, `mix harness.semantic_replay`).
 - **Draft editing:** `Harness.Commands.EditCard` and `Harness.Card.DraftValidator` validate drafts before saving. `Harness.Card.WritingReminder` stores the whole-card editing rule.
-- **Design review and code review:** `Harness.Commands.DesignReviewer` and `Harness.Commands.ReviewAnswerer` manage design reviews. `Harness.Commands.ReviewRunner` and `Harness.Commands.ReviewToDone.Guard.CodeReviewer` manage code reviews.
+- **Design review:** `Harness.Commands.DesignReviewer` and `Harness.Commands.ReviewAnswerer` manage design reviews.
+- **Code review:** `Conductor.Core.CodeReview` judges each review: its checklist, the citation check, the shrinking blocking set and the budget. The `ReviewCode` Command runs the review through the `Reviewer` Adapter, and writes the review comment. The `MarkerReader` of the GitHost Sensor reads its marker back as the `CodeReview` Fact, which the CheckSteps `ReviewNotFailed` and `CodeReviewPassed` read ([decision](../../docs/decisions/20261204205500-code-review-never-loops.md)).
 - **Shortcut tracking:** CI runs `scripts/check-shortcut-tags.sh`, the format check of [section 6](#6-shortcut-tags), on every pull request. `Conductor.ShortcutTags` reads the tags, by the rules of `Harness.Sensors.ShortcutTagReader`. The fix check `NoShortcuts` is not built yet.

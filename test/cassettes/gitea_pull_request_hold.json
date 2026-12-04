@@ -2042,6 +2042,308 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-04T20:46:00.568763Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/user"
+      },
+      "response": {
+        "body_json": {
+          "active": true,
+          "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+          "created": "2026-10-22T04:07:12Z",
+          "description": "",
+          "email": "user@example.com",
+          "followers_count": 0,
+          "following_count": 0,
+          "full_name": "",
+          "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+          "id": 6,
+          "is_admin": false,
+          "language": "",
+          "last_login": "1970-01-01T00:00:00Z",
+          "location": "",
+          "login": "dendral-tech-lead",
+          "login_name": "dendral-tech-lead",
+          "prohibit_login": false,
+          "restricted": false,
+          "source_id": 0,
+          "starred_repos_count": 0,
+          "type": "User",
+          "username": "dendral-tech-lead",
+          "visibility": "public",
+          "website": ""
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "600"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 20:46:00 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-04T20:46:00.654642Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/app-template/issues/28/comments"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "body": "<!-- card-adopted version=1 id=6c7938f4c2e22993 -->\nThe harness adopts this card from its first event: it reads the card's stage from the markers from here on.",
+            "created_at": "2026-12-01T15:43:22Z",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28#issuecomment-43974",
+            "id": 43974,
+            "issue_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-01T15:43:22Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\n**Stop:** Thu 2026-12-03, from 2:08 AM EST (the Owner's move into Build), still stopped at 2:38 AM EST. Conductor started no Engineer for this Card.\n\n- **Cause:** two Conductor bugs. Conductor never saw this Card leave Build for Draft on Dec 2, so the move back was no change (conductor#98). And Conductor starts an Engineer only for a Card with no open pull request; this Card has the old harness's PR #29, whose stale `hold` status also reads as red CI (conductor#103).\n- **Why it is not moving yet:** only the Owner or Conductor's system Scope may start an Engineer (`commands/start_engineer.ex`, the Authorizer). The TechLead has no way to start one, so it waits for the Owner.\n- **Owner, in the morning:** start this Card's Engineer, or tell the TechLead how to. A new push to the PR's branch also clears the stale `hold` status.\n- **Ended by:** not yet ended.\n",
+            "created_at": "2026-12-03T07:37:54Z",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28#issuecomment-45587",
+            "id": 45587,
+            "issue_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-03T07:39:09Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=tech-lead -->\n**Stop:** Thu 2026-12-03, 11:36 to 11:54 AM EST (18 min). The Engineer asked whether to push an empty commit to clear a `hold` status, and waited.\n\n- **Cause:** the `hold` status it saw was on the old harness PR 29, now closed. Its new PR 32 has no `hold` status, and all four CI checks passed. The question went only to its own pane, where nobody read it: the same gap as conductor#80 (an Engineer's question has no route to whoever can answer it).\n- **How it got moving:** the TechLead answered in the pane: no empty commit, PR 32 is green; finish the Card and report.\n- **Open risk for the merge:** the old harness made every card repo's master rule require a `hold` status (harness#303). If app-template's master rule still requires it, PR 32 cannot merge, because the harness posts no `hold` on a Conductor Card. Only an admin can read the rule.\n- **Ended by:** the TechLead.\n",
+            "created_at": "2026-12-03T16:54:53Z",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28#issuecomment-45831",
+            "id": 45831,
+            "issue_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-03T16:54:53Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "<!-- from=engineer -->\n**Engineer report: PR #32, head `ef6e0d063b217e8cd3e4975599847fb4c3e2af93`.** The work is done. I did not merge.\n\n**Scenario**\n- The guidelines say where test helpers live: **met.** `test/features/app_template_28_test.exs` runs it with Cabbage. The test failed on `master` and passes on the PR. The item is in section 1, right after \"Write the least code that does the job\". It names `lib/`, `test/support/` and the reason: a helper in `lib/` goes out with each release.\n\n**Definition of Done**\n- `engineering-guidelines.md` holds the item \"Ship only the code that production runs\": **met** (review).\n- The decision record `docs/decisions/0002-no-test-helpers-in-lib.md` exists and links conductor ADR 0016: **met** (review).\n- CI passes: **met for the four CI jobs.** test, lint-workflows, code-scan and secret-scan all passed. `make precommit` also passed locally (25 tests).\n\n**Open point:** the commit status API still shows a `hold` status on PR #32's head commit. It is marked `failure` (\"held: the card has a label of the held list\"). The TechLead posted it at 16:36:09, so the PR's combined state reads \"failure\". The Card has only the `Building` label. The TechLead or Conductor must clear this status. The code needs no change for it.\n\n**Not done:** the TechLead copies `engineering-guidelines.md` to conductor and the harness after the merge.",
+            "created_at": "2026-12-03T16:55:00Z",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28#issuecomment-45832",
+            "id": 45832,
+            "issue_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-03T16:55:00Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "Stop: 2:54 PM EST (since about 12:16 PM EST). PR 32 is green on every CI check and merges clean, but the harness posts `hold: failure` (\"held: the card has a label of the held list\") on its head, and the app-template master rule requires `hold` (Dendral-Platform harness/branch-protection.txt:28). So Gitea refuses the merge. The card has only the label Building; the words of the status are wrong.\nCause: two managers govern this repo. The card moves on the Conductor Board, but the harness still decides `hold` for every app-template PR (harness lib/harness/commands/hold_status_poster.ex:1-10: failed \"while its nomination does not hold\", harness#367), and a card the Owner moved into Build on the Conductor Board has no harness nomination. Same reason app-template#33 merged by `make merge-card` (not on the Board) while this one cannot.\nNot moved yet: the TechLead posts no `hold` status by hand (that would bypass a merge gate). The fix is the Owner's choice: drop `hold` from the app-template rule while Conductor manages the repo (a Dendral-Platform PR to branch-protection.txt), or make the harness skip cards on the Conductor Board. The merge is the Owner's in any case.",
+            "created_at": "2026-12-03T19:55:01Z",
+            "html_url": "http://127.0.0.1:3000/dendral/app-template/issues/28#issuecomment-45970",
+            "id": 45970,
+            "issue_url": "http://127.0.0.1:3000/dendral/app-template/issues/28",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-03T19:55:01Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 20:46:00 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "5"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

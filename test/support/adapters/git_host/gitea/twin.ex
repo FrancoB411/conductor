@@ -195,8 +195,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
-  of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`, `:move`,
-  `:add`, `:pulls`, `:pull`, `:pull_files`, `:status`, `:merge`, `:contents` or `:create_branch`.
+  of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
+  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:merge`, `:contents` or
+  `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
@@ -240,9 +241,22 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec labels(String.t()) :: [String.t()]
   def labels(card), do: read(&Answers.issue(&1, card).labels)
 
-  @doc "The text of each comment on the Card, oldest first."
+  @doc "The text of each comment on the Card, oldest first, whatever account wrote it."
   @spec comments(String.t()) :: [String.t()]
-  def comments(card), do: read(&Answers.issue(&1, card).comments)
+  def comments(card),
+    do: read(&for(comment <- Answers.issue(&1, card).comments, do: comment.body))
+
+  @doc "The account `author`, such as an Engineer's, writes the comment `body` on the Card (conductor#165)."
+  @spec comment(String.t(), String.t(), String.t()) :: :ok
+  def comment(card, body, author), do: update(&{:ok, Answers.put_comment(&1, card, body, author)})
+
+  @doc "The diff of the Card's newest pull request becomes `diff` (conductor#165)."
+  @spec diff(String.t(), String.t()) :: :ok
+  def diff(card, diff), do: update(&{:ok, Answers.put_diff(&1, card, diff)})
+
+  @doc "The Engineer pushes `head` to the Card's newest pull request; its diff is now `diff`. CI has not reported on it."
+  @spec push(String.t(), String.t(), String.t()) :: :ok
+  def push(card, head, diff), do: update(&{:ok, Answers.push(&1, card, head, diff)})
 
   @doc "The newest pull request of the Card: its number, head, state and whether it is merged."
   @spec pull_request(String.t()) :: map() | nil

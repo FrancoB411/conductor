@@ -1,0 +1,108 @@
+defmodule Conductor.Core.CodeReview do
+  @moduledoc """
+  Judges one code review of a Card's pull request, as pure functions (conductor#165;
+  guides/architecture/validation-and-review.md, section 5). The ReviewCode Command calls it after its one call of the
+  Reviewer. Its helpers hold the closed checklist (`CodeReview.Checklist`), the lines of the diff (`CodeReview.Diff`),
+  the rows of the Reviewer's answer (`CodeReview.Answer`) and the comment with its marker (`CodeReview.Comment`).
+
+  The review never loops, by design:
+
+  1. **A closed checklist.** The review keeps only the rows of the checklist, and one Score row.
+  2. **A Fail row blocks only with a citation that verifies.** Its quote is in the text of its own checklist row, word
+     for word, and it names a line of the diff (`file:line`). Any other Fail row is advice.
+  3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
+     round before. So a later round never adds a blocking row.
+  4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
+     the verdict is `stop`, and the Card waits for the Owner.
+
+  The Score row is recorded with its reason; it does not gate the merge.
+  """
+
+  alias Conductor.Core.CodeReview.Answer
+  alias Conductor.Core.CodeReview.Diff
+  alias Conductor.Core.Facts.CodeReview, as: Review
+  alias Conductor.Core.Fingerprinter
+
+  # The fix tries of the Engineer: at most three reviews of a Card.
+  @fix_tries 2
+
+  @typedoc "One row of the review: the Reviewer's row, and whether it blocks the merge."
+  @type row :: %{
+          key: String.t(),
+          result: String.t(),
+          quote: String.t(),
+          where: String.t(),
+          reason: String.t(),
+          blocks?: boolean()
+        }
+
+  @typedoc "The result of one review."
+  @type result :: %{
+          rows: [row()],
+          score: {String.t(), String.t()},
+          round: pos_integer(),
+          blocking: [String.t()],
+          verdict: String.t()
+        }
+
+  @doc """
+  The fingerprint of the inputs of one review: the commit, the Card spec, the commit of each guide that the checklist
+  read, the prompt and the model. The marker records it.
+  """
+  @spec inputs(keyword()) :: String.t()
+  def inputs(parts), do: Fingerprinter.hash(["code-review", Map.new(parts)])
+
+  @doc """
+  Judges the Reviewer's `answer` for `items`, the checklist, and `diff`, the diff of the pull request, after the
+  earlier reviews `history` of the Card, oldest first: the rows of the checklist, the Score, the round, the blocking
+  rows and the verdict. In the first round every verified Fail row blocks; in each later round, only those that blocked
+  in the round before.
+  """
+  @spec judge(String.t(), [%{key: String.t(), text: String.t()}], String.t(), [Review.t()]) ::
+          result()
+  def judge(answer, items, diff, history) do
+    texts = Map.new(items, &{&1.key, &1.text})
+    {score, rows} = rows(answer, texts)
+    blocking = rows |> verified(texts, Diff.lines(diff)) |> blocking(Enum.at(history, -1))
+    round = length(history) + 1
+
+    %{
+      rows: Enum.map(rows, &Map.put(&1, :blocks?, &1.key in blocking)),
+      score: score,
+      round: round,
+      blocking: blocking,
+      verdict: verdict(blocking, round)
+    }
+  end
+
+  # The Score of `answer` with its reason, and its rows of the checklist whose texts are `texts`, once each, with a
+  # Pass or a Fail.
+  defp rows(answer, texts) do
+    {score, rows} = answer |> Answer.rows() |> Enum.split_with(&(&1.key == "SCORE"))
+    rows = Enum.uniq_by(rows, & &1.key)
+
+    {score(score),
+     for(row <- rows, Map.has_key?(texts, row.key), row.result in ["Pass", "Fail"], do: row)}
+  end
+
+  # The keys of the Fail rows whose quote is in the text of their own checklist row and which name a line of the diff.
+  defp verified(rows, texts, lines) do
+    for %{result: "Fail", key: key, quote: quote, where: where} <- rows,
+        squeeze(quote) != "",
+        String.contains?(squeeze(texts[key]), squeeze(quote)),
+        where in lines,
+        do: key
+  end
+
+  defp squeeze(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
+
+  defp blocking(fails, nil), do: fails
+  defp blocking(fails, %Review{blocking: before}), do: Enum.filter(fails, &(&1 in before))
+
+  defp verdict([], _round), do: "pass"
+  defp verdict(_blocking, round) when round > @fix_tries, do: "stop"
+  defp verdict(_blocking, _round), do: "fail"
+
+  defp score([%{result: score, reason: reason} | _rest]), do: {score, reason}
+  defp score([]), do: {"none", "The Reviewer gave no Score row."}
+end

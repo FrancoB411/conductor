@@ -86,7 +86,7 @@ defmodule Conductor.Features.Conductor83Test do
     assert [%Stop{cause: "no-reason", delayed_at: delayed}] = stops(card)
     assert delayed == later(@t0, 10 * 60 + 10)
     assert "Delay" in Fake.labels(card)
-    assert [comment] = Fake.comments(card)
+    assert {:ok, [comment]} = Fake.comments(card)
     assert comment =~ "no-reason"
     assert comment =~ "2026-12-04 15:00 UTC"
     {:ok, %{delayed: delayed}}
@@ -97,7 +97,7 @@ defmodule Conductor.Features.Conductor83Test do
           %{card: card, delayed: delayed} do
     pass(later(@t0, 12 * 60))
     assert [%Stop{delayed_at: ^delayed}] = stops(card)
-    assert length(Fake.comments(card)) == 1
+    assert {:ok, [_comment]} = Fake.comments(card)
     assert Enum.count(Fake.labels(card), &(&1 == "Delay")) == 1
     :ok
   end
@@ -117,7 +117,7 @@ defmodule Conductor.Features.Conductor83Test do
   defthen ~r/^the Card gets no "Delay" label and no comment\z/, _, %{card: card} do
     refute "Delay" in Fake.labels(card)
     refute Enum.any?(Fake.labels(card), &String.starts_with?(&1, "Now: "))
-    assert Fake.comments(card) == []
+    assert Fake.comments(card) == {:ok, []}
     :ok
   end
 
@@ -187,7 +187,7 @@ defmodule Conductor.Features.Conductor83Test do
 
   defthen ~r/^the "Delay" label leaves the Card\z/, _, %{card: card} do
     refute "Delay" in Fake.labels(card)
-    assert length(Fake.comments(card)) == 1
+    assert {:ok, [_comment]} = Fake.comments(card)
     assert "Now: working" in Fake.labels(card)
     :ok
   end

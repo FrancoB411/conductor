@@ -3,6 +3,9 @@ defmodule Conductor.Core.Facts do
   Puts each Fact that a Sensor sends into the Facts of its Card (guides/architecture/loop-and-state.md, section 4). The
   StateKeeper keeps the Facts; this module calculates them, as pure functions.
 
+  A `CodeReview` Fact is the newest code review of the Card (conductor#165); a Card with no review has no
+  `:code_review` key.
+
   A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
   `:failed_commits` key, so its Facts stay as before.
 
@@ -12,6 +15,7 @@ defmodule Conductor.Core.Facts do
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -22,11 +26,12 @@ defmodule Conductor.Core.Facts do
           optional(:approved) => Card.t(),
           optional(:column) => String.t() | nil,
           optional(:pull_request) => PullRequest.t(),
-          optional(:failed_commits) => FailedCommits.t()
+          optional(:failed_commits) => FailedCommits.t(),
+          optional(:code_review) => CodeReview.t()
         }
 
   @typedoc "A Fact that a Sensor sends."
-  @type fact :: Card.t() | Column.t() | PullRequest.t()
+  @type fact :: Card.t() | Column.t() | PullRequest.t() | CodeReview.t()
 
   @doc """
   `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
@@ -38,6 +43,8 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Card{} = card), do: Map.put(facts, :card, card)
 
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
+
+  defp put_fact(facts, %CodeReview{} = review), do: Map.put(facts, :code_review, review)
 
   defp put_fact(facts, %PullRequest{} = pull_request) do
     facts = Map.put(facts, :pull_request, pull_request)

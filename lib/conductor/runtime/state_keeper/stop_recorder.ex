@@ -152,9 +152,19 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      conductor_error?: card in known.errors
+      conductor_error?: card in known.errors,
+      review_spent?: review_spent?(get_in(known.cards, [card, :facts]))
     }
   end
+
+  # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
+  defp review_spent?(%{
+         code_review: %{commit: head, verdict: "stop"},
+         pull_request: %{head: head}
+       }),
+       do: true
+
+  defp review_spent?(_facts), do: false
 
   # The open pull request on the Card's branch that the Git host does not link to the Card, or nil (conductor#160).
   defp unlinked(card, %{unlinked: pull}) when is_integer(pull), do: %{card: card, pull: pull}
