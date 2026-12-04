@@ -21,27 +21,53 @@ defmodule Conductor.Inputs.Sensors.Board do
   Fact goes to the StateKeeper. The pull request comes first: a Card new to the StateKeeper then has its pull request
   when its column arrives, so no walk of a Card with a pull request stops for want of one, and no Engineer starts for
   it. A Gitea error stops the run; the next tick reads the board again.
+
+  Then `read/1` reads each Card that the StateKeeper last saw in Build or Review and that left them, such as a Card that
+  the Owner moved back to Draft or into Done (conductor#98). A Card in no column of the Board gets no Fact. Any other
+  Gitea error stops the run, as above. It reads no other Card in Draft or Done (conductor#49).
   """
   @spec read_all() :: :ok
   def read_all do
-    for column <- @columns,
-        {:ok, cards} = GitHost.cards_in(column),
-        card <- cards do
-      :ok = Sensors.GitHost.read(card)
-      :ok = StateKeeper.update(%Column{card: card, column: column})
-    end
+    seen =
+      for column <- @columns,
+          {:ok, cards} = GitHost.cards_in(column),
+          card <- cards do
+        report(card, column)
+        card
+      end
 
-    :ok
+    Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
+  end
+
+  # shortcut: the Board Sensor reads the whole Board on each run of the Poller for a Card that the Owner took off
+  # the Board while it was in Build or Review, since that Card keeps its last column; the upgrade sends a `Column` Fact
+  # of no column, so `StateKeeper.cards_in/1` no longer names the Card.
+  defp read_left(card) do
+    case read(card) do
+      :ok -> :ok
+      {:error, :not_in_project} -> :ok
+    end
+  end
+
+  # The pull request first, then the column (see `read_all/0`).
+  defp report(card, column) do
+    :ok = Sensors.GitHost.read(card)
+    :ok = StateKeeper.update(%Column{card: card, column: column})
   end
 
   @doc """
-  Reads one Card, as the reconcile reads each Card: its pull request, then its column. Gives the error of the GitHost
-  Adapter, such as `{:error, :not_in_project}` for a Card that is not on the Board, and then sends no Fact.
+  Reads one Card: its column first. A Card in Draft gets its `Column` Fact alone and at once: the Owner's move back to
+  Draft stops the Card, so no newer pull request, such as one with a green CI, may first walk the Card on its old
+  column and merge it (conductor#98). A Card in another column gets its pull request first, then its `Column` Fact, as
+  the reconcile reads each Card, so a Card that the Owner merged and moved into Done reaches Done. Gives the error of
+  the GitHost Adapter, such as `{:error, :not_in_project}` for a Card that is not on the Board, and then sends no Fact.
   """
   @spec read(String.t()) :: :ok | {:error, term()}
   def read(card) do
-    with {:ok, column} <- GitHost.column(card),
-         :ok <- Sensors.GitHost.read(card),
-         do: StateKeeper.update(%Column{card: card, column: column})
+    case GitHost.column(card) do
+      {:ok, "Draft"} -> StateKeeper.update(%Column{card: card, column: "Draft"})
+      {:ok, column} -> report(card, column)
+      error -> error
+    end
   end
 end
