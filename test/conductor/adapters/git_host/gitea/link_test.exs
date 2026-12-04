@@ -94,6 +94,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     assert number == Twin.pull_request(card).number
   end
 
+  test "Exceptions: a failed read of the open pull requests is an error of the Gitea Adapter", %{
+    card: card
+  } do
+    Twin.fail(card, :pulls, 500)
+    assert {:error, "Gitea answered 500: " <> _message} = Gitea.pull_request(card)
+  end
+
   test "merged_on_branch/1 finds the merged pull request on the Card's branch, linked or not", %{
     card: card
   } do
