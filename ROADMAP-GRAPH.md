@@ -46,7 +46,6 @@ flowchart LR
   conductor_150["conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds"]
   conductor_153["conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step"]
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
-  conductor_165["conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
@@ -63,7 +62,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_165,conductor_182 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182 ready
 ```
 
 ## Layer 0
@@ -95,7 +94,6 @@ flowchart LR
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
-- conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 
 ## Layer 1
