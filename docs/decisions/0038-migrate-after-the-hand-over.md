@@ -1,4 +1,4 @@
-# 0036: The Copy That Takes the Lock Runs the Migrations, Before It Starts Its Work
+# 0038: The Copy That Takes the Lock Runs the Migrations, Before It Starts Its Work
 
 **Date:** Fri 2026-12-04
 

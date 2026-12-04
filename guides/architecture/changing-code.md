@@ -42,7 +42,7 @@ copy of Conductor. In Conductor, that data and those callers are:
 - **Outside callers:** an Engineer session, and a `mix` task.
 
 A migration only adds to the database. The new copy migrates only after the old copy stopped its work and let go of
-the lock ([ADR 0036](../../docs/decisions/0036-migrate-after-the-hand-over.md)), but a RollBack starts the old code on
+the lock ([ADR 0038](../../docs/decisions/0038-migrate-after-the-hand-over.md)), but a RollBack starts the old code on
 the new schema. So a migration adds only things that the old code does not read. The smoke test of the new copy runs
 before its migrations, so its page and its Board read must not need the tables that its migrations add.
 

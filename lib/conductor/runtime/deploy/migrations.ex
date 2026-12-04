@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.Deploy.Migrations do
   @moduledoc """
   The migrations that a copy runs right after it takes the lock, before it starts its work (`Deploy.Lock`,
-  conductor#109, ADR 0036): the copy's own migrations, from its `priv/repo/migrations`, on its started Repo, the one
+  conductor#109, ADR 0038): the copy's own migrations, from its `priv/repo/migrations`, on its started Repo, the one
   database of both copies.
 
   `config :conductor, Conductor.Runtime.Deploy, migrate: [...]` gives options of `Ecto.Migrator.run/4` on top:
