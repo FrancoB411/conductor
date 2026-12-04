@@ -21,11 +21,15 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     origin = Path.join(tmp, "origin")
     {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(origin, "conductor.git")])
 
-    Application.put_env(:conductor, ClaudeCode,
-      folder: Path.join(tmp, "engineers"),
-      repo_base: origin,
-      claude_settings: Path.join(tmp, "claude.json"),
-      keys_pause: 0
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.merge(config,
+        folder: Path.join(tmp, "engineers"),
+        repo_base: origin,
+        claude_settings: Path.join(tmp, "claude.json"),
+        keys_pause: 0
+      )
     )
 
     System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
@@ -119,10 +123,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
   test "a command that fails stops the start, and the error names its program and output", %{
     tmp_dir: tmp
   } do
-    Application.put_env(:conductor, ClaudeCode,
-      folder: Path.join(tmp, "engineers"),
-      repo_base: Path.join(tmp, "none"),
-      claude_settings: Path.join(tmp, "claude.json")
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.merge(Application.fetch_env!(:conductor, ClaudeCode),
+        folder: Path.join(tmp, "engineers"),
+        repo_base: Path.join(tmp, "none")
+      )
     )
 
     assert {:error, {:git, 128, out}} = ClaudeCode.start("conductor#7", prompt())
@@ -344,6 +351,61 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
   end
 
+  describe "the settings of the tool policy (conductor#72)" do
+    test "the start writes the Engineer's deny rules and hook into its clone, and git ignores the file",
+         %{
+           tmp_dir: tmp
+         } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      clone = Path.join(tmp, "engineers/conductor-7")
+
+      settings =
+        clone |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+
+      assert "Bash(git push *master*)" in settings["permissions"]["deny"]
+      assert [%{"matcher" => "*", "hooks" => [hook]}] = settings["hooks"]["PreToolUse"]
+      assert hook["command"] =~ "api_hook.sh' 'pre_tool_use'"
+      assert hook["command"] =~ "conductor-7'"
+      refute Map.has_key?(settings["hooks"], "UserPromptSubmit")
+      assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
+    end
+
+    test "a clone with no exclude file gets one, and a second write adds no second line", %{
+      tmp_dir: tmp
+    } do
+      clone = Path.join(tmp, "engineers/conductor-8")
+      File.mkdir_p!(Path.join(clone, ".git"))
+
+      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"]) == :ok
+
+      exclude = File.read!(Path.join(clone, ".git/info/exclude"))
+      assert length(String.split(exclude, ".claude/settings.local.json")) == 2
+    end
+
+    test "a write keeps the file's other values, and leaves out each lifted rule", %{tmp_dir: tmp} do
+      dir = Path.join(tmp, "engineers/tech-lead")
+      path = Path.join(dir, ".claude/settings.local.json")
+      File.mkdir_p!(Path.dirname(path))
+
+      File.write!(
+        path,
+        Jason.encode!(%{"permissions" => %{"allow" => ["Bash(ls)"]}, "model" => "opus"})
+      )
+
+      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"]) == :ok
+      settings = path |> File.read!() |> Jason.decode!()
+
+      assert settings["model"] == "opus"
+      assert settings["permissions"]["allow"] == ["Bash(ls)"]
+      refute "Bash(git push *master*)" in settings["permissions"]["deny"]
+      assert "Edit(**/AGENTS.md)" in settings["permissions"]["deny"]
+      assert [%{"hooks" => [prompt]}] = settings["hooks"]["UserPromptSubmit"]
+      assert prompt["command"] =~ "'user_prompt_submit'"
+      assert prompt["command"] =~ "tech-lead'"
+    end
+  end
+
   describe "the state line (conductor#53)" do
     @hooks ~w(Notification PostToolUse PreToolUse SessionEnd Stop UserPromptSubmit)
 
@@ -365,8 +427,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       refute Map.has_key?(hook, "matcher")
       assert File.stat!(dir <> ".settings.json").mode |> Bitwise.band(0o777) == 0o600
       assert File.read!(Path.join(tmp, "tmux.log")) =~ "--settings #{dir}.settings.json"
-      # The hooks stay out of the clone, so the Engineer cannot commit them.
-      refute File.exists?(Path.join(dir, ".claude"))
+
+      # The hooks stay out of the clone, so the Engineer cannot commit them. The clone holds only the settings of the
+      # tool policy (conductor#72), which git ignores: none of them writes the state line.
+      local = Path.join(dir, ".claude/settings.local.json")
+      refute File.read!(local) =~ ".state"
+      assert File.read!(Path.join(dir, ".git/info/exclude")) =~ ".claude/settings.local.json"
     end
 
     test "each hook replaces the state line with one line: the time and the hook input", %{

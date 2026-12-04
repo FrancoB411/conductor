@@ -50,5 +50,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:report_change, %{"card" => card, "text" => text}),
     do: %{card: card, text: text}
 
+  # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).
+  defp params(:write_settings, %{"card" => account, "lifted" => lifted}),
+    do: %{account: account, lifted: lifted}
+
   defp params(_name, %{"card" => card}), do: %{card: card}
 end

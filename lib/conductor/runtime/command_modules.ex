@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.ReportChange
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.TellEngineer
+  alias Conductor.Commands.WriteSettings
   alias Conductor.Core.CommandNames
   alias Conductor.Scope
 
@@ -20,7 +21,8 @@ defmodule Conductor.Runtime.CommandModules do
     tell_engineer: TellEngineer,
     fresh_start: FreshStart,
     move_card: MoveCard,
-    report_change: ReportChange
+    report_change: ReportChange,
+    write_settings: WriteSettings
   ]
 
   # The check uses list operators only, so the module depends on no more modules than it runs (Credo's
