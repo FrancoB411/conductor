@@ -1,13 +1,12 @@
 # conductor architecture
 
-The messaging rules (ask, answer, ack and resolved, and escalation to the owner) are the harness's, in
-[engineering-guidelines.md, section 6](engineering-guidelines.md#6-messaging). They have one home there; this file
-does not copy them.
+The messaging rules are in [dendral/guides `how-we-work.md`, section 6](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#6-messaging).
+They cover the ask, the answer, the ack, the resolved message, and escalation to the Owner.
 
 ## Terms
 
-The app's own terms (engineering-guidelines.md, section 3). The Messaging terms are the harness's: this table does
-not redefine them.
+This table lists the words Conductor uses. For why these words matter in the code, see
+[dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design).
 
 | Term | Meaning |
 | --- | --- |
