@@ -116,9 +116,10 @@ defmodule Conductor.Runtime.DeployTest do
   end
 
   describe "the migrations after the lock (conductor#109)" do
-    test "with no migrations named, a copy runs Conductor's own migrations on the one database", %{
-      tmp_dir: tmp
-    } do
+    test "with no migrations named, a copy runs Conductor's own migrations on the one database",
+         %{
+           tmp_dir: tmp
+         } do
       world = DeployWorld.home(tmp)
       DeployWorld.configure(world, "blue", migrate: [dynamic_repo: world.db, log: false])
 
