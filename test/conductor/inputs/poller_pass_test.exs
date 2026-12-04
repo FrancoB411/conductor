@@ -28,7 +28,7 @@ defmodule Conductor.Inputs.PollerPassTest do
   } do
     # The Owner drags the Card into Build, and its Engineer runs: only the pass reads the move.
     Fake.move(card, "Build")
-    FakeEngineer.start(card)
+    FakeEngineer.start(card, "The first prompt.")
 
     line = %{
       "at" => DateTime.to_unix(@at),

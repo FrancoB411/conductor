@@ -20,7 +20,7 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
   setup do
     start_supervised!(FakeEngineer)
     card = "conductor##{System.unique_integer([:positive])}"
-    FakeEngineer.start(card)
+    FakeEngineer.start(card, "The first prompt.")
     {:ok, card: card}
   end
 
