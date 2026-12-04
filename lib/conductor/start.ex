@@ -1,16 +1,22 @@
 defmodule Conductor.Start do
   @moduledoc """
-  The logic of `make start` (ADR 0009, 0012, 0018 and 0028). `mix conductor.start` runs `run/1` in the copy Blue,
-  `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It stops the `tmux` session `conductor` only, and
-  waits at most `:wait_ms` for each old process to exit, so two Pollers never run at once. On the first start of Blue,
-  it copies the database of the old run copy, `~/conductor-run/conductor_dev.db`, to DATABASE_PATH. Then it migrates,
-  writes the env file of the new session, mode 600 before any value goes in, so no token is an argument of a command,
-  and starts the new session. It stops at the first error.
+  The logic of `make start` (ADR 0009, 0012, 0018, 0028 and the decision of conductor#188). `mix conductor.start` runs
+  `run/1` in the copy Blue, `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock
+  (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It builds the
+  release of Blue (`Conductor.Start.Release`), so a commit that does not build leaves the old Conductor running. It
+  stops the `tmux` session `conductor` only, and waits at most `:wait_ms` for each old process to exit, so two Pollers
+  never run at once. On the first start of Blue, it copies the database of the old run copy,
+  `~/conductor-run/conductor_dev.db`, to DATABASE_PATH. Then it takes the secret key of the release, migrates with the
+  release, writes the env file of the new session, mode 600 before any value goes in, so no token is an argument of a
+  command, and starts the release in the new session. It stops at the first error.
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
-  `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:migrate`, `:say` (prints one line),
-  `:wait_ms` (default 15 000) and `:alive?` (default: `/proc/<pid>` exists; the CI image has no `kill` program).
+  `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
+  `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program).
   """
+
+  alias Conductor.Start.Release
 
   @tokens ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
   @no_merge "start: warning: GITEA_REVIEWER_TOKEN and harness_gitea_reviewer_token are not set. Conductor cannot merge."
@@ -32,22 +38,32 @@ defmodule Conductor.Start do
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
 
-    with :ok <- stop(o),
-         :ok <- move_database(o),
-         :ok <- migrate(o),
-         :ok <- write_env_file(o),
-         :ok <- new_session(o) do
-      {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
-      at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
-      o.say.("start: Conductor runs at #{at}.")
-      o.say.("start: to see it, run: tmux attach -t conductor")
-      :ok
-    else
+    case start(o) do
+      :ok ->
+        {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
+        at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
+        o.say.("start: Conductor runs at #{at}.")
+        o.say.("start: to see it, run: tmux attach -t conductor")
+        :ok
+
       {:error, reason} = error ->
         File.rm(o.env_file)
         o.say.("start: " <> reason)
         error
     end
+  end
+
+  # The steps of the start, in order, until the first error. The build comes before the stop, so a commit that does not
+  # build leaves the old Conductor running (conductor#188).
+  defp start(o) do
+    with :ok <- o.build.(o.run, [{"MIX_ENV", "prod"}]),
+         :ok <- stop(o),
+         :ok <- move_database(o),
+         {:ok, env} <- Release.secret_key_base(o.env),
+         o = %{o | env: env},
+         :ok <- o.migrate.(o.run, Map.to_list(o.env)),
+         :ok <- write_env_file(o),
+         do: new_session(o)
   end
 
   # The first start of the copy Blue (ADR 0028) finds no database at DATABASE_PATH. It copies the database of the old
@@ -74,11 +90,6 @@ defmodule Conductor.Start do
            "the database #{old} was not copied to #{db}: #{:file.format_error(why)}. Conductor does not start."}
       end
     end
-  end
-
-  defp migrate(o) do
-    o.migrate.()
-    :ok
   end
 
   # Each file goes to a temporary name first. Only when every file is copied does each get its own name, the database
@@ -111,7 +122,8 @@ defmodule Conductor.Start do
       run: run,
       env_file: run <> ".env",
       old_database: Path.join(env["HOME"], "conductor-run/conductor_dev.db"),
-      dev: dev_shell(env["PATH"], run)
+      dev: dev_shell(env["PATH"], run),
+      server: Release.server()
     })
   end
 
@@ -123,7 +135,8 @@ defmodule Conductor.Start do
     %{
       # coveralls-ignore-start
       cmd: &System.cmd(&1, &2, stderr_to_stdout: true),
-      migrate: fn -> Mix.Task.run("ecto.migrate", []) end,
+      build: &Release.build/2,
+      migrate: &Release.migrate/2,
       # coveralls-ignore-stop
       say: &IO.puts/1,
       wait_ms: 15_000,
@@ -132,7 +145,7 @@ defmodule Conductor.Start do
   end
 
   # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
-  # folder, and the Poller on (ADR 0028).
+  # folder, the Poller on (ADR 0028), and the server of the release on with its secret key (conductor#188).
   defp conductor_env(env) do
     folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
 
@@ -141,7 +154,8 @@ defmodule Conductor.Start do
       "ENGINEER_FOLDER" => folder,
       "BOARD_POLLER_ENABLED" => "true",
       "CONDUCTOR_COPY" => "blue",
-      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db")
+      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db"),
+      "PHX_SERVER" => "true"
     })
   end
 
@@ -159,7 +173,7 @@ defmodule Conductor.Start do
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
-      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH) ++
+      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER SECRET_KEY_BASE) ++
         Enum.reject(@tokens, &blank?(o.env[&1]))
 
     File.mkdir_p!(Path.dirname(o.env_file))
@@ -210,7 +224,7 @@ defmodule Conductor.Start do
   defp new_session(o) do
     args = ~w(new-session -d -s conductor -c) ++ [o.run | @source_env] ++ [o.env_file | o.dev]
 
-    case o.cmd.("tmux", args ++ ~w(iex -S mix phx.server)) do
+    case o.cmd.("tmux", args ++ o.server) do
       {_, 0} -> :ok
       {out, _} -> {:error, "tmux did not start the session conductor: #{String.trim(out)}"}
     end

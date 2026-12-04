@@ -51,8 +51,7 @@ defmodule Conductor.Features.Conductor39Test do
              &String.starts_with?(&1, "#{@develop} #{run} --command ")
            )
 
-    assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
-    assert String.ends_with?(new, "nix #{@develop} #{run} --command iex -S mix phx.server")
+    StartCommand.assert_server_in_dev_shell(ctx, @develop, run)
   end
 
   # Scenario: The run copy's lock picks the tools, not the caller's clone
@@ -84,8 +83,7 @@ defmodule Conductor.Features.Conductor39Test do
     assert nix != []
     assert Enum.all?(nix, &String.starts_with?(&1, "#{@develop} #{run} --command "))
     assert Enum.any?(nix, &(&1 =~ "mix deps.get"))
-    assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
-    assert String.ends_with?(new, "nix #{@develop} #{run} --command iex -S mix phx.server")
+    StartCommand.assert_server_in_dev_shell(ctx, @develop, run)
   end
 
   # Scenario: A devShell that fails leaves the old Conductor running
@@ -128,7 +126,7 @@ defmodule Conductor.Features.Conductor39Test do
     assert StartCommand.lines(ctx.nix_log) == []
 
     assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
-    assert String.ends_with?(new, ".env iex -S mix phx.server")
+    assert String.ends_with?(new, ".env #{StartCommand.server()}")
   end
 
   defthen ~r/^make start prints one warning that names Nix\z/, _, %{out: out} do

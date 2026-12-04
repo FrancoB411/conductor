@@ -33,10 +33,13 @@ config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
 
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
-# from CONDUCTOR_COPY and CONDUCTOR_STANDBY in dev (config/runtime.exs); a Conductor with no copy takes no lock and
-# deploys nothing. Times in milliseconds, except the build and smoke times in seconds. The worst case of a Deploy is
-# one check, the build and the smoke test: 60 s + 240 s + 300 s = 10 minutes (the Success Criterion of conductor#40).
-# `:commit` in a build step is the commit of the Deploy.
+# from CONDUCTOR_COPY and CONDUCTOR_STANDBY (config/runtime.exs); a Conductor with no copy takes no lock and deploys
+# nothing. Times in milliseconds, except the build and smoke times in seconds. The worst case of a Deploy is one check,
+# the build with its migration, and the smoke test: 60 s + 240 s + 300 s = 10 minutes (conductor#40).
+# Each copy runs as a release of MIX_ENV=prod (conductor#188, Phoenix "Deploying with Releases"): the standby runs
+# `checkout`, then `build`, then `migrate`, all with MIX_ENV=prod, before it starts `server` and smoke tests it. The
+# start command (lib/conductor/start.ex) runs the same `build`, `migrate` and `server`. `:commit` in a checkout step is
+# the commit of the Deploy.
 config :conductor, Conductor.Runtime.Deploy,
   home: "~/conductor",
   copy: nil,
@@ -50,16 +53,19 @@ config :conductor, Conductor.Runtime.Deploy,
   error_chars: 2_000,
   # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).
   log_bytes: 10_000_000,
-  build: [
+  checkout: [
     ~w(git fetch --quiet origin master),
-    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
-    ~w(mix deps.get),
-    ~w(mix compile)
+    ["git", "checkout", "--quiet", "--force", "--detach", :commit]
   ],
-  # The copy migrates only after it takes the lock (Conductor.Runtime.Deploy.Lock, conductor#109): options of
-  # Ecto.Migrator.run/4 on top of the migrations in the copy's priv/repo/migrations.
-  migrate: [],
-  server: ~w(mix phx.server)
+  build: [
+    ~w(mix deps.get --only prod),
+    ~w(mix compile),
+    ~w(mix assets.deploy),
+    ~w(mix release --overwrite)
+  ],
+  # Each migration only adds (guides/architecture/changing-code.md), so the copy that works runs on the new schema.
+  migrate: ["_build/prod/rel/conductor/bin/conductor", "eval", "Conductor.Release.migrate()"],
+  server: ~w(_build/prod/rel/conductor/bin/conductor start)
 
 # The locked files (conductor#84, conductor#99): an Engineer changes one only when the Card names it at the Owner's move
 # into Build. `locked_files` gives a repo of the Board its own list; a repo with no list uses `app_template_files`, the

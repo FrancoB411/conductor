@@ -4,15 +4,19 @@ defmodule Conductor.Runtime.Deploy.Standby do
   each part under `Task.Supervisor`, and keeps the process id of the standby between them, so it stops the standby on
   any end of the job but a pass (`Conductor.Runtime.Deploy.Check`).
 
-  - **`start/2`** puts a new master commit in the free copy, builds it and starts it as the standby. The build runs
-    the `build` steps of the config in the free copy's folder, all within `build_secs` (4 minutes): fetch master,
-    check out the commit, get the deps, and compile. The build migrates nothing: the copy migrates after it takes the
-    lock (`Conductor.Runtime.Deploy.Lock`). Each step's output goes to the build log of the copy, which the Deploy
-    writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config in the free
-    copy, in a session of its own, with `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on
-    top of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server
-    alone also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the
-    Deploy works after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
+  - **`start/2`** puts a new master commit in the free copy, builds it as a release of `MIX_ENV=prod`, migrates, and
+    starts it as the standby (conductor#188). It runs the steps of the config in the free copy's folder, all within
+    `build_secs` (4 minutes): the `checkout` steps (fetch master, check out the commit), the `build` steps (get the
+    deps, compile, build the assets and the release), and the `migrate` command (`bin/conductor eval
+    "Conductor.Release.migrate()"`) on the one database of both copies. So the smoke test checks the new code on the
+    new schema. Each migration only adds (guides/architecture/changing-code.md), so the copy that works keeps working
+    when a later step or the smoke test fails. Each step's output goes to the build log of the copy, which the Deploy
+    writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config (the
+    release's `bin/conductor start`) in the free copy, in a session of its own. Each step and the server get
+    `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit), the copy's `PORT`, `MIX_ENV=prod` and `PHX_SERVER=true` on top
+    of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
+    also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works
+    after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
   - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
   """
@@ -53,7 +57,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
       {"CONDUCTOR_COPY", copy},
       {"CONDUCTOR_STANDBY", commit},
       {"PORT", "#{Copy.port(copy)}"},
-      {"MIX_ENV", "dev"}
+      {"MIX_ENV", "prod"},
+      {"PHX_SERVER", "true"}
     ]
   end
 
@@ -63,8 +68,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
     secs = Copy.config(:build_secs)
     deadline = System.monotonic_time(:second) + secs
 
-    Copy.config(:build)
-    |> Decision.steps(commit)
+    commit
+    |> Decision.steps(Copy.config(:checkout), Copy.config(:build), Copy.config(:migrate))
     |> Enum.reduce_while(:ok, fn step, :ok ->
       left = deadline - System.monotonic_time(:second)
 

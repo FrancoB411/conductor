@@ -79,18 +79,16 @@ config :conductor, Conductor.Inputs.API.Authenticator,
   linux_user: Conductor.Test.LinuxUserHeader,
   gitea_webhook_secret: "test webhook secret"
 
-# Deploy in the tests of conductor#40: short waits, and stand-ins for the build and the server of a copy
-# (test/fixtures/shell/deploy/), so no test compiles or starts a real copy. The tests set `home` and `copy`.
+# Deploy in the tests of conductor#40 and conductor#188: short waits, and stand-ins for the build, the migration and the
+# server of a copy (test/fixtures/shell/deploy/), so no test compiles, migrates or starts a real copy. The checkout is
+# the real one of config/config.exs. The tests set `home` and `copy`.
 config :conductor, Conductor.Runtime.Deploy,
   every: 100,
   take_every: 50,
   wait_every: 50,
   smoke_secs: 30,
-  build: [
-    ~w(git fetch --quiet origin master),
-    ["git", "checkout", "--quiet", "--force", "--detach", :commit],
-    [Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]
-  ],
+  build: [[Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]],
+  migrate: [Path.expand("../test/fixtures/shell/deploy/migrate", __DIR__)],
   server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]
 
 # The tests hand the Command write_settings themselves: no start hands it outside the sandbox (conductor#72).

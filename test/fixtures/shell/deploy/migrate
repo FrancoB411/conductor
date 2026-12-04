@@ -1,0 +1,15 @@
+#!/bin/sh
+# A stand-in for the migration of a copy in the tests of conductor#188 (config/test.exs): a real one runs
+# `bin/conductor eval "Conductor.Release.migrate()"` of the release. It runs in the folder of its copy, <home>/<copy>,
+# after the build and before the server starts. When the commit holds the file MIGRATION (a migration that adds a
+# column), it writes the commit to <home>/<copy>.migrated, as the migration changes the one database of both copies.
+# It fails, as a migration that raises, when the commit holds the file MIGRATE_FAILS.
+home=$(dirname "$PWD")
+if [ -e MIGRATE_FAILS ]; then
+  echo "** (Exqlite.Error) duplicate column name: name"
+  exit 1
+fi
+if [ -e MIGRATION ]; then
+  printf '%s\n' "$CONDUCTOR_STANDBY" > "$home/$CONDUCTOR_COPY.migrated"
+fi
+echo "the stand-in migration passed"

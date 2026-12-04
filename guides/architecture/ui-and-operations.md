@@ -59,11 +59,11 @@ flowchart TB
   P-->SRV[Blue takes the lock and does the work]
 ```
 
-1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds a new commit in the free copy, and starts that copy as the standby.
-2. **The standby runs a smoke test.** The standby checks its web page and reads the Board. It does no work until it holds the lock.
-3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock, runs its migrations, and starts the work. So a failed build or smoke test never changes the database ([ADR 0038](../../docs/decisions/0038-migrate-after-the-hand-over.md)).
-4. **Conductor recovers from failed self-updates.** If the build or the smoke test fails, Conductor stops the standby and keeps the working copy. It writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
-5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing.
+1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds the commit in the free copy as a release of `MIX_ENV=prod`, the way Phoenix deploys an app. Then it runs the migrations of the release on the one database, and starts the release as the standby. So no dev-only code runs in a copy ([the decision](../../docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md)).
+2. **The standby runs a smoke test.** The standby checks its web page and reads the Board, on the new schema. It does no work until it holds the lock.
+3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
+4. **Conductor recovers from failed self-updates.** If the build, the migration or the smoke test fails, Conductor stops the standby and keeps the working copy. The working copy keeps working on the migrated database, because each migration only adds ([Changing Code](changing-code.md#when-conductor-needs-two-cards)). Conductor writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
+5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing. Otherwise it builds the release of Blue, migrates, and starts it, with the same steps as a Deploy.
 
 ---
 

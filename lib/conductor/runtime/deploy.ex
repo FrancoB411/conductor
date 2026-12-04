@@ -7,9 +7,8 @@ defmodule Conductor.Runtime.Deploy do
 
   - `Deploy.Supervisor`: the lock and the work of a copy, which the app starts.
   - `Deploy.Lock`: the lock; the work starts only in the copy that holds it.
-  - `Deploy.Migrations`: the migrations that a copy runs after it takes the lock, before its work.
   - `Deploy.Check`: the check of master on the Poller, and the Deploy job.
-  - `Deploy.Standby`: the job: the build, the start and the smoke wait of the free copy.
+  - `Deploy.Standby`: the job: the release build, the migration, the start and the smoke wait of the free copy.
   - `Deploy.Tester`: the smoke test that a standby runs on itself.
   - `Deploy.Decision`: the pure decisions.
   - `Deploy.Copy`: the names, folders, ports and files of the two copies.
