@@ -23,7 +23,6 @@ flowchart LR
   conductor_75["conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it"]
   conductor_78["conductor#78: Communication in Conductor follows the communication style guide"]
   conductor_81["conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task"]
-  conductor_83["conductor#83: Each Card shows what it is doing and for how long, and each Delay alerts the Owner"]
   conductor_94["conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history"]
   conductor_107["conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token"]
   conductor_114["conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand"]
@@ -63,9 +62,8 @@ flowchart LR
   conductor_150 --> conductor_153
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
-  conductor_83 --> conductor_182
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_83,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_165 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_165,conductor_182 ready
 ```
 
 ## Layer 0
@@ -80,7 +78,6 @@ flowchart LR
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
 - conductor#78: Communication in Conductor follows the communication style guide
-- conductor#83: Each Card shows what it is doing and for how long, and each Delay alerts the Owner
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
 - conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
@@ -99,6 +96,7 @@ flowchart LR
 - conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops
+- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 
 ## Layer 1
 
@@ -109,7 +107,6 @@ flowchart LR
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
-- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 
 ## Layer 2
 
