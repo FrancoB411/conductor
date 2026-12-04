@@ -7,6 +7,10 @@ import Config
 # before starting your production server.
 config :conductor, ConductorWeb.Endpoint, cache_static_manifest: "priv/static/cache_manifest.json"
 
+# A LiveView socket is taken only from the host, port and scheme of the page that opened it (conductor#188): a copy on
+# the workstation serves both localhost and 127.0.0.1. It stays here, out of any condition, so Sobelow reads it.
+config :conductor, ConductorWeb.Endpoint, check_origin: :conn
+
 # Force using SSL in production. This also sets the "strict-security-transport" header,
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.

@@ -146,8 +146,7 @@ if config_env() == :prod do
 
     config :conductor, ConductorWeb.Endpoint,
       url: [host: "localhost", port: String.to_integer(port), scheme: "http"],
-      http: [ip: {127, 0, 0, 1}],
-      check_origin: ["//localhost", "//127.0.0.1"]
+      http: [ip: {127, 0, 0, 1}]
   end
 
   # ## SSL Support

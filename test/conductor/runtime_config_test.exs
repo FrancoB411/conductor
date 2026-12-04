@@ -90,7 +90,7 @@ defmodule Conductor.RuntimeConfigTest do
       assert endpoint[:http][:ip] == {127, 0, 0, 1}
       assert endpoint[:http][:port] == 4011
       assert endpoint[:url] == [host: "localhost", port: 4011, scheme: "http"]
-      assert endpoint[:check_origin] == ["//localhost", "//127.0.0.1"]
+      assert endpoint[:check_origin] == :conn
       assert endpoint[:secret_key_base] == "a-secret-key-value"
       assert config[Conductor.Runtime.Storage.Repo][:database] == "/home/u/conductor/conductor.db"
       assert config[ClaudeCode][:folder] == "/home/u/conductor-engineers"
