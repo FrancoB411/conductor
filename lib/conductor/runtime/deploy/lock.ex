@@ -9,9 +9,17 @@ defmodule Conductor.Runtime.Deploy.Lock do
   The copy that takes the lock writes its name and its commit into the lock file, so the start command can name the
   copy that works.
 
-  The Lock tries to take the lock file on the Poller, every `take_every` (1 s), until it gets it. A standby (`CONDUCTOR_STANDBY`, the commit that a Deploy started it for) first runs its smoke test
-    (`Conductor.Runtime.Deploy.Tester`), and only after it passed tries to take the lock. A standby that fails its smoke
-    test exits.
+  The Lock tries to take the lock file on the Poller, every `take_every` (1 s), until it gets it. A standby
+  (`CONDUCTOR_STANDBY`, the commit that a Deploy started it for) first runs its smoke test
+  (`Conductor.Runtime.Deploy.Tester`), and only after it passed tries to take the lock. A standby that fails its smoke
+  test exits.
+
+  The copy that takes the lock runs its migrations on the one database of both copies, before it starts its work
+  (conductor#109). So a failed build or smoke test leaves the database as the copy that works knows it, and the old
+  copy has stopped its work when the schema changes. The smoke test runs on the schema before the migrations.
+  `Conductor.Runtime.Deploy.Migrations` runs them. A copy whose migrations fail writes the commit and the error to the
+  failed-commit file, lets go of the lock and exits. No copy works then. `make start` checks out master and runs the
+  same migration, so only a fixed commit on master brings Conductor back (ADR 0038, item 4).
 
   The hand-over (`hand_over/0`) stops the work first, so Oban lets its running jobs end in its grace period. Then the
   Lock lets go of the lock file, and the copy exits with the `:stop` function that the app gives (`System.stop/1`). A
@@ -24,6 +32,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
 
   alias Conductor.Adapters.Shell
   alias Conductor.Runtime.Deploy.Copy
+  alias Conductor.Runtime.Deploy.Migrations
   alias Conductor.Runtime.Deploy.Tester
 
   @doc """
@@ -111,9 +120,25 @@ defmodule Conductor.Runtime.Deploy.Lock do
 
   defp try_take(state), do: state
 
+  defp hold(state) do
+    case Migrations.run(state.commit) do
+      :ok ->
+        work(state)
+
+      {:error, why} ->
+        Logger.error(
+          "deploy: #{state.copy} holds the lock, and its migrations failed: #{why}; it exits"
+        )
+
+        :ok = Shell.unlock(state.holder)
+        state.stop.(1)
+        %{state | holder: nil, status: :failed}
+    end
+  end
+
   # The path comes from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
-  defp hold(state) do
+  defp work(state) do
     File.write!(Copy.lock_file(), "#{state.copy} #{state.commit}\n")
 
     work = %{

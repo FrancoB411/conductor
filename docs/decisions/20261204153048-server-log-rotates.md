@@ -1,6 +1,4 @@
-# 0036: The Server Log of Each Copy Rotates at 10 MB, With One Old Log
-
-**Date:** Fri 2026-12-04
+# The Server Log of Each Copy Rotates at 10 MB, With One Old Log
 
 **Status:** accepted. The Engineer of conductor#110 made these choices. The Owner checks them at the pull request
 review. This record replaces the consequence of [0028](0028-blue-green-deploy.md) that says the build log of a running
