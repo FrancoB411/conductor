@@ -32,6 +32,13 @@ defmodule Conductor.Adapters.Engineer do
   @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
 
   @doc """
+  Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's): the deny rules of the
+  tool policy but those of `lifted`, and the hook that asks the API before each tool call (conductor#72).
+  """
+  @callback write_settings(account :: String.t(), lifted :: [String.t()]) ::
+              :ok | {:error, term()}
+
+  @doc """
   Each running Engineer: its Card, its session and its state line as the tool wrote it, or nil before the first line
   (conductor#53).
   """
@@ -52,6 +59,10 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}
   def tell(card, commit), do: engineer().tell(card, commit)
+
+  @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
+  @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
+  def write_settings(account, lifted), do: engineer().write_settings(account, lifted)
 
   @doc "Each running Engineer, with its session and its state line."
   @spec engineers() :: [{card(), String.t(), String.t() | nil}]
