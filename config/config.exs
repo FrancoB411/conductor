@@ -48,6 +48,8 @@ config :conductor, Conductor.Runtime.Deploy,
   build_secs: 240,
   smoke_secs: 300,
   error_chars: 2_000,
+  # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).
+  log_bytes: 10_000_000,
   build: [
     ~w(git fetch --quiet origin master),
     ["git", "checkout", "--quiet", "--force", "--detach", :commit],
