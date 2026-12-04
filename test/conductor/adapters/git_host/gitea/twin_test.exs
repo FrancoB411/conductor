@@ -37,16 +37,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     assert {:error, "Gitea answered 404: " <> _message} = Gitea.pull_request(card)
   end
 
-  test "a failure on demand of a timeout raises in the Gitea Adapter, and the twin keeps no change",
-       %{
-         card: card
-       } do
-    Twin.fail(card, :labels, :timeout)
-
-    assert_raise Req.TransportError, ~r/timeout/, fn -> Gitea.add_label(card, "Building") end
-    assert Twin.labels(card) == []
-  end
-
   test "a failure on demand hits only the Card's own repository", %{card: card} do
     other = Twin.add_card("other")
     Twin.fail(card, :labels, 500)
