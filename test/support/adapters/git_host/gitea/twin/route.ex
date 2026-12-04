@@ -62,17 +62,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Route do
     %{request | url: url, options: Map.put(request.options, :plug, {Req.Test, Gitea})}
   end
 
-  # The value of `key` in the dictionary of the calling process, or of the first process that started it.
+  # The value of `key` in the dictionary of the calling process, or of the first process that started it. A Task names
+  # its starter in `$callers`; a process under a test's supervisor, such as the Poller that starts the job of each tick,
+  # names the test in `$ancestors` only.
   defp from_process(key) do
-    Enum.find_value([self() | Process.get(:"$callers", [])], fn
-      pid when pid == self() ->
-        Process.get(key)
+    ancestors = Enum.filter(Process.get(:"$ancestors", []), &is_pid/1)
 
-      pid ->
-        case Process.info(pid, :dictionary) do
-          {:dictionary, dictionary} -> dictionary[key]
-          nil -> nil
-        end
-    end)
+    Enum.find_value([self() | Process.get(:"$callers", [])] ++ ancestors, &in_dictionary(&1, key))
+  end
+
+  defp in_dictionary(pid, key) when pid == self(), do: Process.get(key)
+
+  # The key can be a tuple, which Access refuses on a list: List.keyfind/3 reads any key.
+  defp in_dictionary(pid, key) do
+    with {:dictionary, dictionary} <- Process.info(pid, :dictionary),
+         {^key, value} <- List.keyfind(dictionary, key, 0),
+         do: value
   end
 end
