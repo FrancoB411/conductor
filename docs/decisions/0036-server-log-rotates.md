@@ -18,8 +18,9 @@ must outlive that copy too.
 ## Decision
 
 1. **A small script rotates the log.** `start-copy.sh` pipes the server's output to `rotate-log.sh`, a `sh` loop
-   in a session of its own. The shell's `read` takes one line at a time from the pipe. When a line does not fit in `log_bytes`, it moves the log to `<log>.1` and writes
-   a new log. It cuts a line longer than `log_bytes`.
+   in a session of its own. The shell's `read` takes one line at a time from the pipe. When a line does not fit in
+   `log_bytes`, it moves the log to `<log>.1` and writes a new log. It cuts a line longer than `log_bytes`. When the
+   build output of the Deploy is over `log_bytes`, it keeps the last `log_bytes` of it in `<log>.1` first.
 2. **One old log, and 10 MB each.** `log_bytes` is 10 MB, so the two logs of a copy hold at most 20 MB, and the logs
    of both copies 40 MB, under the 100 MB of rule 5.
 3. **A Deploy deletes the old log.** Each Deploy writes the files of its copy new, the old log too.
@@ -37,5 +38,4 @@ must outlive that copy too.
 ## Consequences
 
 - The build output and the first server lines move to the old log after 10 MB, and leave it after 20 MB.
-- The script writes each line at once, so a reader of the log sees the server's lines as they come. It moves about
-  70,000 lines a second, far more than a server writes.
+- The script writes each line at once, so a reader of the log sees the server's lines as they come.
