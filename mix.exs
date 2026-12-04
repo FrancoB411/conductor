@@ -67,6 +67,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
+        # shortcut: only the tests read the Stops until dendral/conductor#94 calls it from the API and removes this line.
+        {Conductor.Runtime.StateKeeper, :stops_of, 1},
         # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
         # Card to Draft; conductor#49 removes this line.
         {Conductor.Adapters.GitHost, :add, 2},

@@ -17,20 +17,26 @@ defmodule Conductor.StateKeeperReads do
   @doc "The Stage of `card`: `:draft` for a Card with no Facts yet."
   @spec stage(String.t()) :: atom()
   def stage(card) do
-    if walk = get_in(:sys.get_state(@state_keeper), [card, :walk]), do: walk.stage, else: :draft
+    if walk = get_in(:sys.get_state(@state_keeper), [:cards, card, :walk]),
+      do: walk.stage,
+      else: :draft
   end
 
   @doc "The last walk of `card`: its Stage, fix and fingerprint (lib/conductor/core/lifecycle.ex); nil before any Fact."
   @spec walk(String.t()) :: map() | nil
-  def walk(card), do: get_in(:sys.get_state(@state_keeper), [card, :walk])
+  def walk(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :walk])
 
   @doc "The Facts of `card`, by kind (`:column`, `:pull_request`): an empty map for a Card with no Facts yet."
   @spec facts(String.t()) :: map()
-  def facts(card), do: get_in(:sys.get_state(@state_keeper), [card, :facts]) || %{}
+  def facts(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :facts]) || %{}
 
   @doc "The saved result of each CheckStep of `card`, by module: its fingerprint and its result (conductor#71)."
   @spec results(String.t()) :: map()
-  def results(card), do: get_in(:sys.get_state(@state_keeper), [card, :results]) || %{}
+  def results(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :results]) || %{}
+
+  @doc "The Engineers of the newest `Engineers` Fact (conductor#53)."
+  @spec engineers() :: [struct()]
+  def engineers, do: :sys.get_state(@state_keeper).stops.engineers
 
   @doc """
   Puts `result` in place of the saved result of `step` for `card`, and keeps its fingerprint. A pure CheckStep gives
@@ -39,7 +45,10 @@ defmodule Conductor.StateKeeperReads do
   @spec replace_result(String.t(), module(), :pass | :fail) :: :ok
   def replace_result(card, step, result) do
     _state =
-      :sys.replace_state(@state_keeper, &put_in(&1, [card, :results, step, :result], result))
+      :sys.replace_state(
+        @state_keeper,
+        &put_in(&1, [:cards, card, :results, step, :result], result)
+      )
 
     :ok
   end
