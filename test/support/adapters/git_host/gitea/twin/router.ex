@@ -26,6 +26,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   @spec route(String.t(), String.t()) :: {atom(), map()} | nil
   def route(method, path), do: path |> String.split("/", trim: true) |> match(method)
 
+  defp match(["api", "v1", "user"], "GET"), do: {:user, %{}}
+
   defp match(["api", "v1", "orgs", org, "projects"], "GET"), do: {:projects, %{"org" => org}}
 
   defp match(["api", "v1", "orgs", org, "projects", project, "columns"], "GET"),
@@ -66,6 +68,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
   defp match(["api", "v1", "repos", org, repo, "issues", number, "comments"], "POST"),
     do: {:comments, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "comments"], "GET"),
+    do: {:issue_comments, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "pulls", file], "GET"),
+    do:
+      if(String.ends_with?(file, ".diff"),
+        do: {:pull_diff, %{"org" => org, "repo" => repo, "file" => file}}
+      )
 
   defp match(["api", "v1", "repos", org, repo, "pulls", number, "files"], "GET"),
     do: {:pull_files, %{"org" => org, "repo" => repo, "number" => number}}
@@ -111,6 +122,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
       reply(conn, {status, %{"message" => "the Gitea twin failed on demand: #{describe(conn)}"}})
 
   defp reply(conn, {status, ""}), do: send_resp(conn, status, "")
+
+  defp reply(conn, {status, {:text, text}}) do
+    conn
+    |> put_resp_content_type("text/plain")
+    |> send_resp(status, text)
+  end
 
   defp reply(conn, {status, json}) do
     conn

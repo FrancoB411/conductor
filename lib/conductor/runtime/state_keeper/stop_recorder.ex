@@ -74,9 +74,19 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      conductor_error?: card in known.errors
+      conductor_error?: card in known.errors,
+      review_spent?: review_spent?(get_in(known.cards, [card, :facts]))
     }
   end
+
+  # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
+  defp review_spent?(%{
+         code_review: %{commit: head, verdict: "stop"},
+         pull_request: %{head: head}
+       }),
+       do: true
+
+  defp review_spent?(_facts), do: false
 
   # Deletes the Stops that ended more than 56 days before `now`, once a day: it returns the day of the last delete that
   # worked, so a failed delete runs again at the next Clock Fact.

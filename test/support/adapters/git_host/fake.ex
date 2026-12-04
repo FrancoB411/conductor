@@ -95,10 +95,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec merges(String.t()) :: non_neg_integer()
   def merges(card), do: Agent.get(__MODULE__, &get_in(&1, [card, :merges]))
 
-  @doc "The text of each comment on the Card, oldest first."
-  @spec comments(String.t()) :: [String.t()]
-  def comments(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))
-
   @impl true
   def card(card),
     do:
@@ -113,6 +109,15 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @impl true
   def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
+
+  # The text of each comment on the Card, oldest first. Conductor writes every comment on the test GitHost, so each
+  # is Conductor's own.
+  @impl true
+  def comments(card), do: {:ok, Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))}
+
+  # The pull requests of the test GitHost change no file.
+  @impl true
+  def diff(_card, _number), do: {:ok, ""}
 
   # A Card in no column, or one the test GitHost does not hold, is not on the Board, as the Gitea module answers.
   @impl true

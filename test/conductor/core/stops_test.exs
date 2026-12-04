@@ -52,6 +52,21 @@ defmodule Conductor.Core.StopsTest do
                {"conductor-error", @now}
     end
 
+    # conductor#165: the code review after the last fix try still blocks, so the Card waits for the Owner's decision,
+    # not for a merge.
+    test "a Card in Review whose code review spent its budget is owner-decision, before merge-not-run" do
+      green = DateTime.add(@now, -3600)
+      spent = view(stage: :review, ci: "success", green_since: green, review_spent?: true)
+      assert cause(spent, @now) == {"owner-decision", @now}
+
+      # In Build, a failed review sends the Card back to its Engineer: the Rules of the Engineer give the Cause.
+      assert cause(
+               view(stage: :build, review_spent?: true, engineer: engineer("UserPromptSubmit")),
+               @now
+             ) ==
+               nil
+    end
+
     test "Boundaries: a green pull request in Review is merge-not-run from 10 minutes on" do
       green = DateTime.add(@now, -599)
       assert cause(view(stage: :review, ci: "success", green_since: green), @now) == nil

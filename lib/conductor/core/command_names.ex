@@ -15,7 +15,8 @@ defmodule Conductor.Core.CommandNames do
     :report_change,
     :write_settings,
     :redraw_roadmap,
-    :stop_engineer
+    :stop_engineer,
+    :review_code
   ]
 
   @doc "The name of each Command."

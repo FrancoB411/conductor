@@ -47,6 +47,9 @@ defmodule Conductor.Features.Conductor84Test do
     tick(card)
     Twin.open_pull_request(card, "c0ffee1", ["PHOENIX.md", "lib/conductor.ex"])
     Twin.ci(card, "success")
+
+    # Three ticks: the move into Review with the code review, the merge, and the move into Done (conductor#165).
+    tick(card)
     tick(card)
     tick(card)
     :ok
@@ -56,8 +59,8 @@ defmodule Conductor.Features.Conductor84Test do
     assert %{merged: true} = Twin.pull_request(card)
     assert StateKeeperReads.stage(card) == :done
     assert Twin.column(card) == "Done"
-    # Nothing changed since the move, so Conductor wrote nothing on the Card.
-    assert Twin.comments(card) == []
+    # Nothing changed since the move, so Conductor wrote nothing on the Card but its code review.
+    assert changes(card) == []
   end
 
   # Scenario: A change of an approved input is reported, and the Card goes on
@@ -82,7 +85,7 @@ defmodule Conductor.Features.Conductor84Test do
   end
 
   defthen ~r/^Conductor writes on the Card what changed, and the Card goes on\z/, _, %{card: card} do
-    comments = Twin.comments(card)
+    comments = changes(card)
     assert length(comments) == 3
     assert Enum.count(comments, &(&1 =~ "The Story of this Card changed")) == 1
     assert Enum.count(comments, &(&1 =~ "The Irreversible label came onto this Card")) == 1
@@ -147,6 +150,7 @@ defmodule Conductor.Features.Conductor84Test do
     for card <- [card, reversible] do
       tick(card)
       tick(card)
+      tick(card)
     end
 
     :ok
@@ -161,8 +165,8 @@ defmodule Conductor.Features.Conductor84Test do
     tick(card)
     assert StateKeeperReads.stage(card) == :done
     assert Twin.column(card) == "Done"
-    # The label was on the Card at the move, so Conductor wrote nothing on it.
-    assert Twin.comments(card) == []
+    # The label was on the Card at the move, so Conductor wrote nothing on it but its code review.
+    assert changes(card) == []
   end
 
   defthen ~r/^a reversible Card, whose merge the Owner's move into Build authorized, is merged by Conductor when its checks pass\z/,
@@ -178,6 +182,9 @@ defmodule Conductor.Features.Conductor84Test do
     Twin.write_card(card, @text)
     card
   end
+
+  # The comments that Conductor wrote on the Card, but its code reviews (conductor#165).
+  defp changes(card), do: Enum.reject(Twin.comments(card), &(&1 =~ "<!-- code-review "))
 
   # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review, and those that left.
   defp poll do

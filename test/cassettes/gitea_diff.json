@@ -1,0 +1,45 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-04T20:44:09.490657Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/176.diff"
+      },
+      "response": {
+        "body": "diff --git a/ROADMAP-GRAPH.md b/ROADMAP-GRAPH.md\nindex fcbbbd1..5465c2d 100644\n--- a/ROADMAP-GRAPH.md\n+++ b/ROADMAP-GRAPH.md\n@@ -51,7 +51,7 @@ flowchart LR\n   conductor_161[\"conductor#161: A roadmap redraw does not put every open Card's pull request behind master\"]\n   conductor_165[\"conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops\"]\n   conductor_171[\"conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop\"]\n-  conductor_173[\"conductor#173: An Engineer whose tool rules block its Card's deliverable is caught before Build\"]\n+  conductor_173[\"conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it\"]\n   conductor_121 --> conductor_13\n   conductor_57 --> conductor_49\n   conductor_121 --> conductor_68\n@@ -104,7 +104,7 @@ flowchart LR\n - conductor#161: A roadmap redraw does not put every open Card's pull request behind master\n - conductor#165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops\n - conductor#171: A Card whose pull request merged moves to Done, and each Card that waits on the board gets a Stop\n-- conductor#173: An Engineer whose tool rules block its Card's deliverable is caught before Build\n+- conductor#173: An Engineer changes its repo's AGENTS.md when its Card names it, because the locked-files rule is the only rule for it\n \n ## Layer 1\n \n",
+        "body_type": "text",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "1557"
+          ],
+          "content-type": [
+            "text/plain; charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 20:44:09 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

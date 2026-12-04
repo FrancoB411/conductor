@@ -2,7 +2,9 @@ defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
   Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label, the
-  MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The GitHost Sensor reads the
+  MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The ReviewCode Command reads
+  the Card's comments and the diff of its pull request, and writes its review comment, through it; the GitHost Sensor
+  reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
@@ -37,6 +39,15 @@ defmodule Conductor.Adapters.GitHost do
 
   @doc "Writes a comment with the text `body` on the Card."
   @callback add_comment(card(), body :: String.t()) :: :ok | {:error, term()}
+
+  @doc """
+  The text of each comment on the Card that Conductor's own account wrote, oldest first (conductor#165). A comment of
+  any other account, such as an Engineer's, is not in the list, so no Engineer writes a marker that Conductor reads.
+  """
+  @callback comments(card()) :: {:ok, [String.t()]} | {:error, term()}
+
+  @doc "The diff of the pull request numbered `number` of the Card's repo (conductor#165)."
+  @callback diff(card(), number :: pos_integer()) :: {:ok, String.t()} | {:error, term()}
 
   @doc ~s(The Board column of the Card, such as `"Draft"` or `"Build"`.)
   @callback column(card()) :: {:ok, String.t()} | {:error, term()}
@@ -123,6 +134,14 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Writes the comment `body` on the Card."
   @spec add_comment(card(), String.t()) :: :ok | {:error, term()}
   def add_comment(card, body), do: host().add_comment(card, body)
+
+  @doc "The text of each comment that Conductor's own account wrote on the Card, oldest first."
+  @spec comments(card()) :: {:ok, [String.t()]} | {:error, term()}
+  def comments(card), do: host().comments(card)
+
+  @doc "The diff of pull request `number` of the Card's repo."
+  @spec diff(card(), pos_integer()) :: {:ok, String.t()} | {:error, term()}
+  def diff(card, number), do: host().diff(card, number)
 
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}

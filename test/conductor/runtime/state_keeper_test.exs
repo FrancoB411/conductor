@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
@@ -59,6 +60,17 @@ defmodule Conductor.Runtime.StateKeeperTest do
              approved: text,
              pull_request: pull_request
            }
+  end
+
+  # conductor#165: the GitHost Sensor reads the code review again on each pass, and the code before it, after a
+  # RollBack, reads no row that holds it.
+  test "the code review is a Fact of the Card, and its row does not save it", %{card: card} do
+    review = %CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"}
+    :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+    :ok = StateKeeper.update(review)
+
+    assert StateKeeperReads.facts(card).code_review == review
+    assert Repo.get!(CardState, card).facts == %{"column" => "Review"}
   end
 
   test "a row saved before conductor#84 reads a pull request with no files" do

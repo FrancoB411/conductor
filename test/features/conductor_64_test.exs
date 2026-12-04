@@ -133,6 +133,14 @@ defmodule Conductor.Features.Conductor64Test do
           column: "Build"
         }) ++
         CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"}) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :review,
+          fix: :review_code,
+          fingerprint: "c0ffee2",
+          head: "c0ffee2",
+          column: "Review"
+        }) ++
         CommandPicker.stop(%WorkEnded{card: card, why: :done, engineer?: true}) ++
         CommandPicker.report(%InputChanged{
           card: card,

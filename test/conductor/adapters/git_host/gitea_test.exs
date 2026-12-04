@@ -9,6 +9,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
+  alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
 
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
@@ -213,6 +214,31 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert [{"POST", uri, %{"body" => @recorded_comment}}] = requests("gitea_add_comment")
     assert uri =~ ~r{/repos/dendral/conductor/issues/84/comments\z}
+  end
+
+  # dendral/conductor#165: recorded with two read-only calls: the account of the read token, then the comments of
+  # conductor#58, which that account wrote.
+  test "reads the comments that the account of the read token wrote on a Card" do
+    with_gitea_stub("gitea_comments", fn ->
+      assert {:ok, [comment]} = Gitea.comments("conductor#58")
+      assert comment =~ "Stop: Fri 2026-12-04, 11:40 AM EST"
+    end)
+
+    assert [{"GET", user, _none}, {"GET", comments, _no_body}] = requests("gitea_comments")
+    assert user =~ ~r{/api/v1/user\z}
+    assert comments =~ ~r{/repos/dendral/conductor/issues/58/comments\z}
+  end
+
+  # dendral/conductor#165: recorded with a read-only call on merged pull request 176; its second line of the first hunk
+  # changes line 54 of ROADMAP-GRAPH.md.
+  test "reads the diff of a pull request, whose new lines the code review can name" do
+    with_gitea_stub("gitea_diff", fn ->
+      assert {:ok, diff} = Gitea.diff("conductor#173", 176)
+      assert diff =~ "diff --git a/ROADMAP-GRAPH.md b/ROADMAP-GRAPH.md"
+      lines = Diff.lines(diff)
+      assert "ROADMAP-GRAPH.md:54" in lines
+      refute "ROADMAP-GRAPH.md:58" in lines
+    end)
   end
 
   test "moves a Card into a column by the global id of its issue" do

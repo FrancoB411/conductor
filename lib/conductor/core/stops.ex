@@ -10,11 +10,13 @@ defmodule Conductor.Core.Stops do
   1. The Card is closed (Done, or not open in the StateKeeper), and its session runs: `session-not-ended`.
   2. A Card in Draft is not stopped: it waits for the Owner's move into Build.
   3. A Command of the Card failed, and Oban runs it again: `conductor-error`.
-  4. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
-  5. The Engineer works: not stopped.
-  6. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  7. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  8. Nothing above matches: `no-reason`, a Delay.
+  4. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
+     `owner-decision` (conductor#165).
+  5. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
+  6. The Engineer works: not stopped.
+  7. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
+  8. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  9. Nothing above matches: `no-reason`, a Delay.
 
   An Engineer with no state line (it started with no hooks) gives no Stop from Rule 5 on: Conductor cannot tell.
   """
@@ -35,14 +37,16 @@ defmodule Conductor.Core.Stops do
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), its CI result, the Engineer of its running session (nil for none), the time since its pull request is green in
-  Review, and whether Oban runs a failed Command of the Card again.
+  Review, whether Oban runs a failed Command of the Card again, and whether the code review of its newest commit spent
+  its budget.
   """
   @type view :: %{
-          stage: atom() | nil,
-          ci: String.t() | nil,
-          engineer: Engineer.t() | nil,
-          green_since: DateTime.t() | nil,
-          conductor_error?: boolean()
+          required(:stage) => atom() | nil,
+          required(:ci) => String.t() | nil,
+          required(:engineer) => Engineer.t() | nil,
+          required(:green_since) => DateTime.t() | nil,
+          required(:conductor_error?) => boolean(),
+          optional(:review_spent?) => boolean()
         }
 
   @typedoc "The open Stop of a Card: its Cause and its start."
@@ -88,6 +92,7 @@ defmodule Conductor.Core.Stops do
 
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
   defp cause(%{conductor_error?: true}, _now), do: {"conductor-error", nil}
+  defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
   # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
   # Time budget and not `owner-decision`; the upgrade path is conductor#94

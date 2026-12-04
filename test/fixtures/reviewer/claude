@@ -1,0 +1,21 @@
+#!/usr/bin/env elixir
+# A stand-in for claude in the tests of the Claude Code Reviewer (test/conductor/adapters/reviewer/claude_code_test.exs,
+# conductor#165). It answers as `claude -p --output-format json` does: one JSON object whose result holds what it got,
+# its arguments, its folder and the text of its system prompt file, one line each. With FAKE_REVIEW_SLEEP set, it first
+# sleeps that many seconds, so the test sees the time limit end the call.
+if secs = System.get_env("FAKE_REVIEW_SLEEP"), do: Process.sleep(String.to_integer(secs) * 1000)
+
+args = System.argv()
+[file] = for {"--system-prompt-file", i} <- Enum.with_index(args), do: Enum.at(args, i + 1)
+
+result = JSON.encode!(%{args: args, cwd: File.cwd!(), prompt: File.read!(file)})
+
+IO.puts(
+  JSON.encode!(%{
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: result,
+    modelUsage: %{"claude-test-model" => %{inputTokens: 1}}
+  })
+)

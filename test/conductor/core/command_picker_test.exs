@@ -192,6 +192,50 @@ defmodule Conductor.Core.CommandPickerTest do
     end
   end
 
+  describe "the code review (conductor#165)" do
+    test "a Card in Review whose walk stops at the review gives one review of its newest commit" do
+      event = %CardChanged{
+        card: "c#1",
+        stage: :review,
+        column: "Review",
+        fix: :review_code,
+        fingerprint: "abc",
+        head: "abc"
+      }
+
+      review = %{command: :review_code, card: "c#1", fingerprint: "abc", head: "abc"}
+      assert CommandPicker.pick(event) == [review]
+      assert CommandPicker.pick(event, merge?: true) == [review]
+
+      # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
+      assert CommandPicker.pick(%{event | fingerprint: nil}) == []
+      # Only a Card in Review gets the review.
+      assert CommandPicker.pick(%{event | stage: :build, column: "Build"}) == [@start]
+    end
+
+    test "a failed review gives one Fresh Start that names the reviewed commit, and no Fresh Start of red CI" do
+      event = %CardChanged{
+        card: "c#1",
+        stage: :build,
+        column: "Review",
+        fix: :fresh_start,
+        fingerprint: "abc",
+        head: "abc",
+        failed_commits: ["a", "b"]
+      }
+
+      fresh_start = %{
+        command: :fresh_start,
+        card: "c#1",
+        fingerprint: "c#1:review-failed:abc",
+        review: "abc"
+      }
+
+      assert CommandPicker.pick(event) == [@start, fresh_start]
+      assert CommandPicker.pick(%{event | failed_commits: []}) == [@start, fresh_start]
+    end
+  end
+
   test "the end of a Card's work gives one Stop Command with the Card as its fingerprint, only when its Engineer runs (conductor#58)" do
     stop = %{command: :stop_engineer, card: "c#1", fingerprint: "c#1:stop_engineer"}
 

@@ -217,7 +217,9 @@ defmodule Conductor.Core.ApprovalTest do
 
       {changed_walk, _results} = Lifecycle.walk("c#1", changed, %{})
       assert changed_walk.stage == walk.stage
-      assert changed_walk.fix == :merge_pull_request
+
+      # The walk stops at the code review of the newest commit, as before the change (conductor#165).
+      assert changed_walk.fix == :review_code
 
       # Each change gives one InputChanged Event: one comment each.
       events = Events.of_update("c#1", before, changed, walk, changed_walk)

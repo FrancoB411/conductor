@@ -4,6 +4,7 @@ defmodule Conductor.Core.LifecycleTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
 
@@ -14,6 +15,8 @@ defmodule Conductor.Core.LifecycleTest do
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
   # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
   @reversible %Card{card: "c#1", labels: ["Building"]}
+  # Conductor's code review passed the newest commit, abc (conductor#165).
+  @passed %CodeReview{card: "c#1", commit: "abc", round: 1, verdict: "pass"}
 
   # The walk of `facts` with no saved result.
   defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
@@ -43,7 +46,12 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     green = %{@open | ci: "success"}
-    facts = %{column: "Build", card: @reversible, pull_request: green}
+
+    # With no code review of the newest commit, the walk stops at CodeReviewPassed, whose fix reviews that commit.
+    assert walk(%{column: "Build", card: @reversible, pull_request: green}) ==
+             %{stage: :review, fix: :review_code, fingerprint: "abc"}
+
+    facts = %{column: "Build", card: @reversible, pull_request: green, code_review: @passed}
 
     assert walk(facts) == %{
              stage: :review,
@@ -60,7 +68,12 @@ defmodule Conductor.Core.LifecycleTest do
     green = %{@open | ci: "success"}
     irreversible = %{@reversible | labels: ["Building", "Irreversible"]}
 
-    assert walk(%{column: "Review", card: irreversible, pull_request: green}) ==
+    assert walk(%{
+             column: "Review",
+             card: irreversible,
+             pull_request: green,
+             code_review: @passed
+           }) ==
              %{stage: :review, fix: nil, fingerprint: nil}
 
     assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
@@ -69,12 +82,45 @@ defmodule Conductor.Core.LifecycleTest do
     # The org's label `irreversible`, in lowercase, makes the Card wait too.
     lowercase = %{@reversible | labels: ["irreversible"]}
 
-    assert walk(%{column: "Review", card: lowercase, pull_request: green}) ==
+    assert walk(%{column: "Review", card: lowercase, pull_request: green, code_review: @passed}) ==
              %{stage: :review, fix: nil, fingerprint: nil}
 
     # Conductor never merges a Card whose label it has not read.
-    assert walk(%{column: "Review", pull_request: green}) ==
+    assert walk(%{column: "Review", pull_request: green, code_review: @passed}) ==
              %{stage: :review, fix: nil, fingerprint: nil}
+  end
+
+  # conductor#165: the code review of the newest commit decides the walk after CI.
+  test "a failed code review sends the Card back to Build, and a spent budget holds it in Review with no fix" do
+    green = %{@open | ci: "success"}
+    facts = %{column: "Review", card: @reversible, pull_request: green}
+
+    # A failed review with fix tries left: the Card is in Build, and its fix is the Fresh Start that names the commit.
+    failed = %{@passed | verdict: "fail", blocking: ["DOD 2"]}
+
+    assert walk(Map.put(facts, :code_review, failed)) ==
+             %{stage: :build, fix: :fresh_start, fingerprint: "abc"}
+
+    # The review after the last fix try still blocks: the Card waits in Review, and no Command reviews it again.
+    stopped = %{failed | round: 3, verdict: "stop"}
+
+    assert walk(Map.put(facts, :code_review, stopped)) ==
+             %{stage: :review, fix: :review_code, fingerprint: nil}
+
+    # A review of an older commit counts for nothing: the Engineer pushed, so the new commit gets its own review.
+    pushed = %{facts | pull_request: %{green | head: "def"}}
+
+    for review <- [failed, stopped, @passed] do
+      assert walk(Map.put(pushed, :code_review, review)) ==
+               %{stage: :review, fix: :review_code, fingerprint: "def"}
+    end
+
+    # A pull request that the Owner merged reaches Done, whatever its review said.
+    merged = %{facts | pull_request: %{green | merged: true}}
+
+    for review <- [nil, failed, stopped] do
+      assert walk(Map.put(merged, :code_review, review)).stage == :done
+    end
   end
 
   test "the same Facts always give the same Stage" do
@@ -125,7 +171,13 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     test "Boundaries: the merge fingerprint changes with any Fact of the pull request, also when its newest commit does not" do
-      green = %{column: "Review", card: @reversible, pull_request: %{@open | ci: "success"}}
+      green = %{
+        column: "Review",
+        card: @reversible,
+        pull_request: %{@open | ci: "success"},
+        code_review: @passed
+      }
+
       {merge, _results} = Lifecycle.walk("c#1", green, %{})
       reopened = %{green | pull_request: %{green.pull_request | number: 2}}
       {merge_again, _results} = Lifecycle.walk("c#1", reopened, %{})

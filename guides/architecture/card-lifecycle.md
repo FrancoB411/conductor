@@ -178,7 +178,7 @@ Moves a Card from `Build` to `Review`.
 | 3 | `NotDraft` | The Engineer removed `WIP:` from the pull request title. |
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
 | 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. |
-| 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit. |
+| 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit while fix tries are left. On a failed review, the Card shows in `Build`, and its fix is a [Fresh Start](#the-fresh-start) that names the review comment. |
 | 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
 | 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
@@ -198,7 +198,7 @@ Moves a Card from `Review` to `Done`.
 | 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
 | 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
 | 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
-| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements. |
+| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. Its Iteration budget is 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
 | 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
@@ -278,6 +278,8 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the Walk does not change.
 3. When the Card is in Build and CI failed on two or more commits, the CommandPicker picks the **Fresh Start**. Its fingerprint names the newest failed commit, so the Engineer gets one Fresh Start for each failed commit after the first.
 4. The Engineer Adapter stops the Engineer's turn, clears its session and gives it its first prompt again. The first prompt tells the Engineer to read AGENTS.md first, then the Card in full: its story, its scenarios and its Definition of Done. Only then does the Engineer look at the code. Its branch and pull request may hold earlier work. The Engineer judges that work against the Card: it keeps what serves the Card and changes what does not.
+
+A failed code review also gives the Engineer a Fresh Start, once for each failed review: the first prompt comes with a second prompt that names the review comment ([Validation and Review](validation-and-review.md#5-code-review)). That Fresh Start replaces the Fresh Start of red CI for the same Event.
 
 The Fresh Start is not an Iteration budget. The StateKeeper counts failed commits, not fix tries. The CommandPicker never picks Escalate. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
 

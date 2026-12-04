@@ -58,9 +58,21 @@ defmodule Conductor.Adapters.Engineer do
   @spec start(card()) :: :ok | {:error, term()}
   def start(card), do: engineer().start(card, first_prompt(card))
 
-  @doc "Clears the session of the Engineer of `card`, and gives it its first prompt again."
-  @spec fresh_start(card()) :: :ok | {:error, term()}
-  def fresh_start(card), do: engineer().fresh_start(card, first_prompt(card))
+  @doc """
+  Clears the session of the Engineer of `card`, and gives it its first prompt again. When `review` names a commit whose
+  code review failed, the prompt of a failed review, `priv/prompts/engineer/review_failed.md`, follows the first prompt
+  (conductor#165).
+  """
+  @spec fresh_start(card(), String.t() | nil) :: :ok | {:error, term()}
+  def fresh_start(card, nil), do: engineer().fresh_start(card, first_prompt(card))
+
+  def fresh_start(card, review),
+    do:
+      engineer().fresh_start(
+        card,
+        first_prompt(card) <>
+          "\n\n" <> Prompts.fill("engineer/review_failed", card: card, commit: review)
+      )
 
   @doc "Tells the Engineer of `card` that CI ended red on `commit`."
   @spec tell(card(), String.t()) :: :ok | {:error, term()}

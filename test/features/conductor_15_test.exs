@@ -73,6 +73,8 @@ defmodule Conductor.Features.Conductor15Test do
   defwhen ~r/^CI passes on its pull request\z/, _, %{card: card} do
     Fake.ci_passed(card)
     read(card)
+    # The code review of the green commit runs, and the next read finds its Pass (conductor#165).
+    review(card)
     run_commands()
     read(card)
     :ok
@@ -90,6 +92,7 @@ defmodule Conductor.Features.Conductor15Test do
   defgiven ~r/^a Card in Review whose CI passed\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
     in_review(card)
+    review(card)
     assert_receive {:event, %{card: ^card, fix: :merge_pull_request} = event}
     {:ok, %{event: event}}
   end
@@ -147,6 +150,13 @@ defmodule Conductor.Features.Conductor15Test do
     Fake.ci_passed(card)
     read(card)
     assert StateKeeperReads.stage(card) == :review
+  end
+
+  # The code review that the walk picked runs, and the GitHost Sensor reads its Pass (conductor#165): the test
+  # Reviewer passes every pull request.
+  defp review(card) do
+    run_commands()
+    read(card)
   end
 
   # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).

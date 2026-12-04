@@ -14,6 +14,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @project_id 5
   @columns [{21, "Draft"}, {22, "Build"}, {23, "Review"}, {24, "Done"}]
   @not_found {404, %{"message" => "not found"}}
+  # The account of the Gitea Adapter's tokens: the twin checks no token, so each call is this account's
+  # (conductor#165). A test writes a comment of another account with `Twin.comment/3`.
+  @login "conductor"
 
   @doc "The state of a new twin, for the org and Board project of the Gitea Adapter's config."
   @spec new(keyword()) :: map()
@@ -30,18 +33,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @doc "A new Card in Draft in `repo`, which the first Card makes: `{card, new_state}`."
   @spec add_card(map(), String.t()) :: {String.t(), map()}
   def add_card(state, repo) do
-    state =
-      update_in(
-        state.repos,
-        &Map.put_new(&1, repo, %{
-          next: 0,
-          issues: %{},
-          pulls: %{},
-          statuses: %{},
-          branches: %{"master" => %{}},
-          commits: 0
-        })
-      )
+    state = put_repo(state, repo)
 
     number = state.repos[repo].next + 1
 
@@ -66,6 +58,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
     {"#{repo}##{number}", state}
   end
+
+  # The state with the repository `repo`, which it makes when the state lacks it.
+  defp put_repo(state, repo),
+    do:
+      update_in(
+        state.repos,
+        &Map.put_new(&1, repo, %{
+          next: 0,
+          issues: %{},
+          pulls: %{},
+          statuses: %{},
+          branches: %{"master" => %{}},
+          commits: 0
+        })
+      )
 
   @doc "The state with the Board's columns renumbered: the same titles, with the ids `first`, `first + 1` and on."
   @spec renumber_columns(map(), pos_integer()) :: map()
@@ -119,12 +126,39 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       body: "Closes #{state.org}/#{card}\n\nThe Engineer's pull request.",
       state: "open",
       merged: false,
-      files: files
+      files: files,
+      diff: ""
     }
 
     state
     |> put_in([:repos, repo, :next], number)
     |> put_in([:repos, repo, :pulls, number], pull)
+  end
+
+  @doc "The state with `diff` as the diff of the Card's newest pull request (conductor#165)."
+  @spec put_diff(map(), String.t(), String.t()) :: map()
+  def put_diff(state, card, diff), do: update_newest_pull(state, card, &%{&1 | diff: diff})
+
+  @doc "The state with `head` as the newest commit of the Card's newest pull request, whose diff is now `diff`."
+  @spec push(map(), String.t(), String.t(), String.t()) :: map()
+  def push(state, card, head, diff),
+    do: update_newest_pull(state, card, &%{&1 | head: head, diff: diff})
+
+  @doc "The state with a comment `body` on the Card that the account `author` wrote."
+  @spec put_comment(map(), String.t(), String.t(), String.t()) :: map()
+  def put_comment(state, card, body, author) do
+    {repo, number} = parse(card)
+
+    update_in(
+      state,
+      [:repos, repo, :issues, number, :comments],
+      &(&1 ++ [%{body: body, author: author}])
+    )
+  end
+
+  defp update_newest_pull(state, card, fun) do
+    {repo, _number} = parse(card)
+    update_in(state, [:repos, repo, :pulls, newest_pull(state, card).number], fun)
   end
 
   @doc "The state with CI result `ci` on the newest commit of the Card's newest pull request."
@@ -155,10 +189,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:repos, repo, :issues, number, :state], "closed")
   end
 
-  @doc "The state with a new commit on master of `repo` that writes `text` to the file at `path`."
+  @doc """
+  The state with a new commit on master of `repo` that writes `text` to the file at `path`. It makes the repository
+  when the state lacks it, such as dendral/guides.
+  """
   @spec commit_file(map(), String.t(), String.t(), String.t()) :: map()
   def commit_file(state, repo, path, text) do
-    {commit, state} = next_commit(state, repo)
+    {commit, state} = state |> put_repo(repo) |> next_commit(repo)
     file = %{text: text, sha: blob_sha(text), commit: commit}
     put_in(state, [:repos, repo, :branches, "master", path], file)
   end
@@ -228,6 +265,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   query and JSON body merged into `params`. Gives `{{status, json}, new_state}`.
   """
   @spec answer(map(), atom(), map()) :: {{pos_integer(), term()}, map()}
+  def answer(state, :user, _params), do: {{200, %{"login" => @login, "id" => 1}}, state}
+
   def answer(state, route, %{"org" => org} = params) when org == state.org,
     do: org_answer(state, route, params)
 
@@ -381,9 +420,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {@not_found, state}
 
       issue ->
-        comments = issue.comments ++ [body]
+        comments = issue.comments ++ [%{body: body, author: @login}]
         state = put_in(state, [:repos, repo, :issues, issue.number, :comments], comments)
         {{201, %{"id" => length(comments), "body" => body}}, state}
+    end
+  end
+
+  # Gitea lists every comment of an issue, oldest first, each with the account that wrote it.
+  defp repo_answer(state, :issue_comments, _repo, r, %{"number" => n}) do
+    case r.issues[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      issue ->
+        {{200,
+          for(
+            {comment, id} <- Enum.with_index(issue.comments, 1),
+            do: %{"id" => id, "body" => comment.body, "user" => %{"login" => comment.author}}
+          )}, state}
+    end
+  end
+
+  # Gitea gives the diff of a pull request as plain text.
+  defp repo_answer(state, :pull_diff, _repo, r, %{"file" => file}) do
+    case r.pulls[file |> String.replace_suffix(".diff", "") |> String.to_integer()] do
+      nil -> {@not_found, state}
+      pull -> {{200, {:text, pull.diff}}, state}
     end
   end
 
