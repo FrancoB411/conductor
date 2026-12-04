@@ -121,4 +121,46 @@ defmodule Conductor.Runtime.StateKeeperTest do
              }
     end
   end
+
+  describe "the grants of an Account (conductor#72)" do
+    defp grant(account, count, expires_at) do
+      {:ok, grant} =
+        StateKeeper.grant(
+          %{
+            account: account,
+            rule: "push_master",
+            card: nil,
+            count: count,
+            line: "the tech lead may push the vault to master",
+            granted_by: "francob411",
+            via: "terminal",
+            expires_at: expires_at
+          },
+          100
+        )
+
+      grant
+    end
+
+    test "a grant ends when its time limit passes, at the first read after it" do
+      account = "account-#{System.unique_integer([:positive])}"
+      grant = grant(account, 2, 200)
+
+      assert {[%{id: id}], []} = StateKeeper.live_grants(account, 199)
+      assert id == grant.id
+      assert {[], [%{ended_why: "time", ended_at: 200}]} = StateKeeper.live_grants(account, 200)
+      assert StateKeeper.live_grants(account, 201) == {[], []}
+    end
+
+    test "the Owner's withdraw ends each live grant of the Account" do
+      account = "account-#{System.unique_integer([:positive])}"
+      grant(account, 1, 500)
+      grant(account, 3, 500)
+
+      assert [%{ended_why: "withdraw"}, %{ended_why: "withdraw"}] =
+               StateKeeper.withdraw(account, 150)
+
+      assert StateKeeper.live_grants(account, 160) == {[], []}
+    end
+  end
 end

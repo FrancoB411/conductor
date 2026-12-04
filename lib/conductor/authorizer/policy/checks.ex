@@ -1,6 +1,7 @@
 defmodule Conductor.Authorizer.Policy.Checks do
   @moduledoc "The checks that the rules of `Conductor.Authorizer.Policy` name (LetMe check functions)."
 
+  alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
   @doc "True when the Scope holds `role`."
@@ -12,4 +13,15 @@ defmodule Conductor.Authorizer.Policy.Checks do
   @spec own_card(Scope.t(), term(), true) :: boolean()
   def own_card(%Scope{role: :engineer, card: card}, card, true) when is_binary(card), do: true
   def own_card(%Scope{}, _object, true), do: false
+
+  @doc """
+  True when the deny rule `rule` of the tool policy refuses the call of `object` (`%{call: call, lifted: rules}`): the
+  rule matches the call, and no live grant lifts it. An ask with no call refuses nothing.
+  """
+  @spec refused_by(Scope.t(), map(), atom()) :: boolean()
+  def refused_by(%Scope{}, %{call: call, lifted: lifted}, rule),
+    do: rule not in lifted and ToolPolicy.refuses?(rule, call)
+
+  # An ask with no tool call, such as the question of a Role alone, names no command to refuse.
+  def refused_by(%Scope{}, _object, _rule), do: false
 end

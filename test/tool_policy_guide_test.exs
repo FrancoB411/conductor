@@ -1,6 +1,6 @@
 defmodule Conductor.ToolPolicyGuideTest do
   # conductor#11: the guide of the tool policy holds its five parts, in this order. Heading checks only, no wording
-  # match, so the text may improve.
+  # match, so the text may improve. conductor#72 built the policy, so the guide no longer says that nothing is built.
   use ExUnit.Case, async: true
 
   @guide "guides/architecture/tool-policy.md"
@@ -18,5 +18,9 @@ defmodule Conductor.ToolPolicyGuideTest do
              "The Owner's Override",
              "The Events"
            ]
+  end
+
+  test "the guide no longer says that nothing of the tool policy is built (conductor#72)" do
+    refute File.read!(@guide) =~ "Nothing here is built yet"
   end
 end

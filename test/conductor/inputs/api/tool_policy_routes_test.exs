@@ -1,0 +1,160 @@
+defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
+  # conductor#72: the replies of the hook routes and of the Command grant that the scenarios do not reach: each request
+  # that does nothing names why, and the withdraw ends the grants on both paths of the Owner's line.
+  # Not async: the StateKeeper is a named process.
+  use ExUnit.Case, async: false
+  import Ecto.Query, only: [from: 2]
+  import Phoenix.ConnTest
+  import Plug.Conn
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+
+  alias Conductor.Inputs.API.HookRoute
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.GrantUse
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Scope
+  alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Tokens
+
+  @endpoint ConductorWeb.Endpoint
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    conn = build_conn()
+
+    {:ok,
+     owner: as(conn, LinuxUserHeader.owner(), nil),
+     tech_lead: as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())}
+  end
+
+  defp post_json(conn, path, params) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post(path, Jason.encode!(params))
+  end
+
+  defp grant(conn, line), do: post_json(conn, "/api/commands/grant", %{"line" => line})
+
+  test "a request that the hook routes cannot read names why", %{tech_lead: tech_lead} do
+    assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", %{}), 422)["reason"] =~
+             "tool_name"
+
+    assert json_response(post_json(tech_lead, "/api/hooks/user_prompt_submit", %{}), 422)[
+             "reason"
+           ] =~ "prompt"
+
+    assert json_response(post_json(tech_lead, "/api/hooks/stop", %{}), 404)["reason"] =~
+             "no hook named stop"
+
+    assert json_response(get(tech_lead, "/api/hooks/pre_tool_use"), 405)["reason"] =~ "POST"
+  end
+
+  test "a tool call with no tool input names no command a rule refuses", %{tech_lead: tech_lead} do
+    reply = post_json(tech_lead, "/api/hooks/pre_tool_use", %{"tool_name" => "Bash"})
+    assert json_response(reply, 200) == %{"decision" => "allow"}
+  end
+
+  test "a Role that runs no session may not run a command" do
+    conn =
+      :post
+      |> Plug.Test.conn("/hooks/pre_tool_use", %{"tool_name" => "Bash"})
+      |> Map.put(:path_params, %{"name" => "pre_tool_use"})
+      |> assign(:scope, Scope.system())
+      |> HookRoute.call([])
+
+    assert json_response(conn, 403)["reason"] =~ "system may not run_command"
+  end
+
+  test "a Card with no Card Fact has no labels, so no label removal on it meets the rule", %{
+    tech_lead: tech_lead
+  } do
+    card = card_in("Build")
+    assert StateKeeper.labels(card) == []
+    [repo, number] = String.split(card, "#")
+
+    call = %{
+      "tool_name" => "mcp__gitea__issue_write",
+      "tool_input" => %{"method" => "remove_label", "repo" => repo, "issue_number" => number}
+    }
+
+    assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", call), 200) == %{
+             "decision" => "allow"
+           }
+  end
+
+  test "the use of a grant on a file tool records the tool and the file", %{
+    owner: owner,
+    tech_lead: tech_lead
+  } do
+    assert %{"granted" => %{"id" => id}} =
+             json_response(grant(owner, "the tech lead may edit AGENTS.md once"), 201)
+
+    call = %{"tool_name" => "Edit", "tool_input" => %{"file_path" => "/work/AGENTS.md"}}
+    reply = post_json(tech_lead, "/api/hooks/pre_tool_use", call)
+    assert json_response(reply, 200)["decision"] == "allow"
+
+    assert [%{tool: "Edit", command: "Edit /work/AGENTS.md"}] =
+             Repo.all(from(use in GrantUse, where: use.grant_id == ^id))
+  end
+
+  test "the Command grant names a missing line and a line that names no grant", %{owner: owner} do
+    assert json_response(post_json(owner, "/api/commands/grant", %{}), 422)["reason"] =~
+             "parameter line"
+
+    assert json_response(grant(owner, "please look at it"), 422)["reason"] =~ "names no grant"
+  end
+
+  test "the Owner's withdraw ends the live grants, from the terminal and from the TechLead's chat",
+       %{
+         owner: owner,
+         tech_lead: tech_lead
+       } do
+    json_response(grant(owner, "the tech lead may push the vault to master 3 times"), 201)
+
+    assert %{"withdrawn" => [%{"rule" => "push_master"}]} =
+             json_response(grant(owner, "withdraw the grants of the tech lead"), 200)
+
+    json_response(grant(owner, "the tech lead may push the vault to master once"), 201)
+
+    chat = %{"prompt" => "withdraw the grants of the tech lead"}
+
+    assert %{"withdrawn" => [%{"rule" => "push_master"}]} =
+             json_response(post_json(tech_lead, "/api/hooks/user_prompt_submit", chat), 200)
+
+    push = %{"tool_name" => "Bash", "tool_input" => %{"command" => "git push origin master"}}
+
+    assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", push), 200)["decision"] ==
+             "deny"
+  end
+
+  test "a line of the TechLead's chat that names no grant grants nothing, and says why", %{
+    tech_lead: tech_lead
+  } do
+    chat = %{"prompt" => "please review conductor#72"}
+
+    assert %{"granted" => nil, "reason" => reason} =
+             json_response(post_json(tech_lead, "/api/hooks/user_prompt_submit", chat), 200)
+
+    assert reason =~ "names no grant"
+  end
+
+  test "with answer=claude_code, a deny is the output of a Claude Code hook, with the use line as its reason",
+       %{
+         tech_lead: tech_lead
+       } do
+    push = %{"tool_name" => "Bash", "tool_input" => %{"command" => "git push origin master"}}
+    plain = json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", push), 200)
+
+    assert json_response(
+             post_json(tech_lead, "/api/hooks/pre_tool_use?answer=claude_code", push),
+             200
+           ) ==
+             %{
+               "hookSpecificOutput" => %{
+                 "hookEventName" => "PreToolUse",
+                 "permissionDecision" => "deny",
+                 "permissionDecisionReason" => plain["use"]
+               }
+             }
+  end
+end

@@ -4,8 +4,8 @@ defmodule Conductor.Inputs.API.Router do
   only here (guides/architecture/boundary.md, rules 1 and 2). `ConductorWeb.Router` forwards `/api` to it.
 
   Each route needs a proven caller: the Authenticator runs first (401), then the route asks the Authorizer (403). The
-  three kinds have their own method and path: `GET /api/queries/<name>`, `POST /api/commands/<name>` and
-  `POST /api/webhooks/gitea`.
+  four kinds have their own method and path: `GET /api/queries/<name>`, `POST /api/commands/<name>`,
+  `POST /api/hooks/<name>` (the hooks of a session's AI coding tool, conductor#72) and `POST /api/webhooks/gitea`.
   """
 
   use Phoenix.Router, helpers: false
@@ -31,6 +31,7 @@ defmodule Conductor.Inputs.API.Router do
 
     get "/queries/:name", QueryRoute, []
     post "/commands/:name", CommandRoute, []
+    post "/hooks/:name", HookRoute, []
   end
 
   scope "/webhooks", Conductor.Inputs.API do

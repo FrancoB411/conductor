@@ -29,19 +29,25 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
   and a busy Engineer reads the prompt after its turn.
 
-  `start/1` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
+  `write_settings/2` writes the tool policy into the settings of a session (`engineer/claude_code/policy_settings.ex`,
+  conductor#72): the deny rules of the Authorizer policy for its Role, but those that a live grant lifts, and the hook
+  that asks the API before each tool call. `start/2` writes the Engineer's settings after the clone and before the
+  session.
+
+  `start/2` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
   `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
   replaces the state line of the Card, `<folder>/<repo>-<n>.state`, with the time, the hook's name and its input
   (`ClaudeCode.Settings`). `engineers/0`
   lists the `card-*` sessions of `tmux` with the state line of each.
 
-  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings` and
-  `keys_pause`, with fixed defaults in config/config.exs.
+  Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
+  `keys_pause`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
   """
 
   # shortcut: the state line is a file that the Poller reads, Card 8 replaces it with a webhook to the API.
   @behaviour Conductor.Adapters.Engineer
 
+  alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
   alias Conductor.Adapters.Engineer.ClaudeCode.Runner
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Prompts
@@ -58,8 +64,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @impl true
   @doc """
   Accepts Claude Code's one-time dialogs, then runs the commands that start the Engineer of `card` with `prompt` in
-  order, and stops at the first that fails: the clone, unless the folder holds one, then the session. A settings file
-  that it cannot read or write starts no command.
+  order, and stops at the first that fails: the clone, unless the folder holds one, the settings of the tool policy,
+  then the session. A settings file that it cannot read or write starts no command.
   """
   @spec start(String.t(), String.t()) :: :ok | {:error, term()}
   def start(card, prompt) do
@@ -69,8 +75,21 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file;
          # upgrade: conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
          :ok <- Conductor.Tokens.write_engineer(card),
-         do: Runner.run_all(commands(card, prompt))
+         :ok <- Runner.run_all(clone(card)),
+         # shortcut: a new session lifts no rule, even when its Account has a live grant; upgrade: the start reads the
+         # live grants, as the API does when a grant starts.
+         :ok <- write_settings(PolicySettings.account(card), []),
+         do: Runner.run_all([session_command(card, prompt)])
   end
+
+  @impl true
+  @doc """
+  Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's `card-<repo>-<n>`): the deny
+  rules of its Role but those of `lifted`, the hook before each tool call, and for the TechLead the hook of its chat.
+  """
+  @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
+  def write_settings(account, lifted),
+    do: PolicySettings.write(account, lifted, Application.get_env(:conductor, __MODULE__, []))
 
   @impl true
   @doc "Types Escape, `/clear` and `prompt` into the session of `card`, and stops at the first key that fails."
@@ -126,23 +145,27 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     for keys <- keys_list, do: {:tmux, ["send-keys", "-t", target | keys]}
   end
 
-  # Only start/2 calls it. The tests read the commands from the log of the stand-in tmux and from the clone
-  # (docs/decisions/0016-no-test-helpers-in-lib.md).
-  @spec commands(String.t(), String.t()) :: [command()]
-  defp commands(card, prompt) do
+  # The clone of `card`, unless its folder holds one. Only start/2 calls it. The tests read the commands from the log of
+  # the stand-in tmux and from the clone (docs/decisions/0016-no-test-helpers-in-lib.md).
+  @spec clone(String.t()) :: [command()]
+  defp clone(card) do
     {repo, _number} = parse(card)
     dir = dir(card)
-    clone = {:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}
 
+    if File.dir?(Path.join(dir, ".git")),
+      do: [],
+      else: [{:git, ["clone", "--quiet", "#{setting(:repo_base)}/#{repo}.git", dir]}]
+  end
+
+  # The tmux session of `card`, which runs claude in its clone with `prompt`.
+  @spec session_command(String.t(), String.t()) :: command()
+  defp session_command(card, prompt) do
     name = session(card)
 
-    session =
-      {:tmux,
-       ["new-session", "-d", "-s", name, "-c", dir] ++
-         ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
-         [prompt]}
-
-    if File.dir?(Path.join(dir, ".git")), do: [session], else: [clone, session]
+    {:tmux,
+     ["new-session", "-d", "-s", name, "-c", dir(card)] ++
+       ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
+       [prompt]}
   end
 
   # The clone of the Card: `<folder>/<repo>-<n>`.

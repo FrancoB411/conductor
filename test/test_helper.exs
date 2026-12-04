@@ -11,6 +11,7 @@ Mimic.copy(Conductor.Commands.MoveCard)
 Mimic.copy(Conductor.Commands.ReportChange)
 Mimic.copy(Conductor.Commands.StartEngineer)
 Mimic.copy(Conductor.Commands.TellEngineer)
+Mimic.copy(Conductor.Commands.WriteSettings)
 Mimic.copy(Req)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 

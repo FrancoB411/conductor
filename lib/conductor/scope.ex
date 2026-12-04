@@ -27,6 +27,9 @@ defmodule Conductor.Scope do
 
   @type t :: %__MODULE__{account: account(), role: role(), card: card()}
 
+  # The one Account of the TechLead: its token names it, and its grants are Facts of it.
+  @tech_lead_account "dendral-tech-lead"
+
   @enforce_keys [:role]
   defstruct [:account, :role, :card]
 
@@ -49,6 +52,10 @@ defmodule Conductor.Scope do
       role: :engineer,
       card: card
     }
+
+  @doc "The Account of the TechLead."
+  @spec tech_lead_account() :: String.t()
+  def tech_lead_account, do: @tech_lead_account
 
   @doc "The system Scope: the Role `:system` and no Account. The CommandPicker acts with it."
   @spec system() :: t()

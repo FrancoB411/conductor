@@ -12,7 +12,8 @@ defmodule Conductor.Core.CommandNames do
     :tell_engineer,
     :fresh_start,
     :move_card,
-    :report_change
+    :report_change,
+    :write_settings
   ]
 
   @doc "The name of each Command."
