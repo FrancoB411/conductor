@@ -112,13 +112,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
     end
   end
 
-  defp reply(conn, {:fault, :timeout}) do
-    # The Gitea Adapter stops waiting first (receive_timeout in config/test.exs); the twin answers after that.
-    options = Application.fetch_env!(:conductor, Conductor.Adapters.GitHost.Gitea)[:req_options]
-    Process.sleep(options[:receive_timeout] + 500)
-    reply(conn, {:fault, 500})
-  end
-
   defp reply(conn, {:fault, status}),
     do:
       reply(conn, {status, %{"message" => "the Gitea twin failed on demand: #{describe(conn)}"}})

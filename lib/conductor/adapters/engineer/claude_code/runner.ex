@@ -30,6 +30,25 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Runner do
     end)
   end
 
+  @doc """
+  True when `check` gives true within `limit` milliseconds; it asks at once, then after each pause of `every`
+  milliseconds. False when the limit ends first.
+  """
+  @spec wait_until((-> boolean()), integer(), pos_integer()) :: boolean()
+  def wait_until(check, limit, every) do
+    cond do
+      check.() ->
+        true
+
+      limit <= 0 ->
+        false
+
+      true ->
+        Process.sleep(min(every, limit))
+        wait_until(check, limit - every, every)
+    end
+  end
+
   defp result(_program, {out, 0}), do: {:ok, out}
   defp result(program, {out, code}), do: {:error, {program, code, String.trim(out)}}
 end

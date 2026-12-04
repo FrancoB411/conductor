@@ -3,7 +3,8 @@
 # writes each call to the file FAKE_TMUX_LOG, and knows the sessions listed in the file FAKE_TMUX_SESSIONS, one name
 # per line, which list-sessions prints. list-panes prints the file FAKE_TMUX_PANES: the process of each pane, one per
 # line. When FAKE_TMUX_SCREENS names a folder, new-session runs its command in its folder, and writes what the command shows to
-# the file of the session in that folder: the screen of the session.
+# the file of the session in that folder: the screen of the session. When FAKE_TMUX_QUITS is set, send-keys of Enter
+# ends the session, as Claude Code quits after "/exit" (conductor#58).
 echo "$*" >> "$FAKE_TMUX_LOG"
 case "$1" in
   has-session)
@@ -21,6 +22,13 @@ case "$1" in
     cat "$FAKE_TMUX_SESSIONS" ;;
   list-panes)
     cat "$FAKE_TMUX_PANES" 2>/dev/null || true ;;
+  send-keys)
+    if [ -n "$FAKE_TMUX_QUITS" ] && [ "$4" = "Enter" ]; then
+      session=${3#=}
+      session=${session%:}
+      grep -vx "$session" "$FAKE_TMUX_SESSIONS" > "$FAKE_TMUX_SESSIONS.new"
+      mv "$FAKE_TMUX_SESSIONS.new" "$FAKE_TMUX_SESSIONS"
+    fi ;;
   kill-session)
     grep -qx "${3#=}" "$FAKE_TMUX_SESSIONS" 2>/dev/null || { echo "can't find session: ${3#=}"; exit 1; }
     grep -vx "${3#=}" "$FAKE_TMUX_SESSIONS" > "$FAKE_TMUX_SESSIONS.new"
