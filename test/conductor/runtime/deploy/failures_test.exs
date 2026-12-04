@@ -117,9 +117,11 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
       assert Check.check() == :skip
 
+      # The Deploy Poller also runs the check, so the test does not assert the reply of its own call: whoever
+      # calls first starts the second Deploy, and the other caller gets `:skip` (conductor#141).
       File.rm!(failed(world))
-      assert Check.check() == {:deploy, b}
       DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no second Deploy")
+      assert [^b, _why] = String.split(File.read!(failed(world)), "\n", parts: 2)
     end
 
     test "a standby that exits after its smoke test passed takes no lock, and the working copy keeps it",

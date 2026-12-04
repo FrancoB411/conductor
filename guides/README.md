@@ -5,3 +5,13 @@ For the guides that apply to every repo, see [dendral/guides](http://127.0.0.1:3
 For the Elixir and Phoenix guides, see `dendral/app-template`.
 
 The guides help a reader understand Conductor and how it works. For the details of a module's API, read its docs.
+
+## Write for any team
+
+Conductor is open source, so any team can read and reuse its guides, docs and code comments.
+Write guides, docs and code comments in generic words.
+Name roles and things by their generic names: the Owner, a Card, an Engineer, the Git host.
+Do not write team-specific names, hosts, people or private repos.
+
+Links to the shared guides above are allowed for now.
+The Owner decides later whether they stay or whether those guides ship with Conductor.
