@@ -45,13 +45,42 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   end
 
   # The files of the home that Deploy writes; the stand-in copy writes its pid and database files for the tests.
+  # The Deploy files: no folder of the home, no file of the stand-in copy, and not the database.
   defp deploy_files(world),
     do:
-      Enum.sort(
-        File.ls!(world.home) -- ~w(blue green repo lock green.pid green.database green.secret)
-      )
+      world.home
+      |> File.ls!()
+      |> Enum.reject(&String.starts_with?(&1, "conductor.db"))
+      |> Kernel.--(~w(blue green repo lock green.pid green.database green.secret))
+      |> Enum.sort()
 
   defp failed(world), do: Path.join(world.home, "deploy-failed")
+
+  # Blue takes the lock, and its one migration `migration` fails: the failed-commit file names Blue's commit and
+  # holds `why`, no work starts, and Blue lets go of the lock and exits.
+  defp failed_migration(tmp, migration, why) do
+    world = DeployWorld.home(tmp)
+
+    DeployWorld.configure(world, "blue",
+      migrate: [migrations: [{1, migration}], dynamic_repo: world.db, log: false]
+    )
+
+    test = self()
+
+    start_copy([
+      %{id: :work, start: {Agent, :start_link, [fn -> send(test, :work_started) end]}}
+    ])
+
+    assert_receive {:stopped, 1}, 5_000
+    assert DeployWorld.lock_status() == :failed
+    refute DeployWorld.held?(world)
+    refute_received :work_started
+
+    [commit, error] = String.split(File.read!(failed(world)), "\n", parts: 2)
+    assert commit == world.a
+    assert error =~ "the migrations after the hand-over failed: "
+    assert error =~ why
+  end
 
   describe "the check" do
     test "a master that cannot be read deploys nothing, and says why", %{tmp_dir: tmp} do
@@ -204,6 +233,17 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       assert_receive {:stopped, 1}, 5_000
       assert DeployWorld.lock_status() == :failed
       refute_received :work_started
+    end
+
+    test "a copy whose migration raises after it takes the lock records the commit, starts no work and exits",
+         %{tmp_dir: tmp} do
+      # A migration that cannot run: its module does not exist.
+      failed_migration(tmp, Conductor.NoMigration, "Conductor.NoMigration")
+    end
+
+    test "a copy whose migration exits after it takes the lock records the commit, starts no work and exits",
+         %{tmp_dir: tmp} do
+      failed_migration(tmp, Conductor.DeployWorld.ExitingMigration, "the migrations exited")
     end
 
     test "a lock folder that others may open is refused, and the copy holds nothing", %{

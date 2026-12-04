@@ -19,5 +19,5 @@ defmodule Conductor.Inputs.API do
       Conductor.Scope,
       Conductor.Tokens
     ],
-    exports: [Router, Authenticator.LinuxUser]
+    exports: [Router, Authenticator.LinuxUser, SettingsJob]
 end

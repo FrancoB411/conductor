@@ -6,8 +6,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
   - **`start/2`** puts a new master commit in the free copy, builds it and starts it as the standby. The build runs
     the `build` steps of the config in the free copy's folder, all within `build_secs` (4 minutes): fetch master,
-    check out the commit, get the deps, compile, and migrate the one database of both copies, so the standby's code
-    finds its tables before its smoke test. Each step's output goes to the build log of the copy, which the Deploy
+    check out the commit, get the deps, and compile. The build migrates nothing: the copy migrates after it takes the
+    lock (`Conductor.Runtime.Deploy.Lock`). Each step's output goes to the build log of the copy, which the Deploy
     writes new. Then it runs the `server` command of the config in the free copy, in a session of its own, with
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit) and the copy's `PORT` on top of this copy's environment; the
     standby keeps DATABASE_PATH, so both copies use one database. The server alone also gets the secret of the tokens
@@ -33,8 +33,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
-    # shortcut: the server's output goes to the build log, which grows with the uptime of the copy until its next
-    # Deploy writes it new; upgrade: conductor#110 rotates the log of a copy at a fixed size.
+    # shortcut: [sc-c2b5f055] the server's output goes to the build log, which grows with the uptime of the copy until
+    # its next Deploy writes it new; the upgrade path is conductor#110
+    #
     # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
     with :ok <- build(copy, commit, env, log),
          do: Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)

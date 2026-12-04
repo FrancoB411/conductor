@@ -69,16 +69,21 @@ jobs:
       MIX_ENV: test
     steps:
       # Node is needed by the JS actions below; git and a compiler by deps;
-      # python3-pip by diff-cover (pure Python CLI, no server component).
+      # python3-pip by diff-cover (pure Python CLI, no server component); curl by the hook of the tool policy
+      # (priv/adapters/claude_code/api_hook.sh), which the scenarios of conductor#72 run.
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs python3-pip
+          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip
 
       # fetch-depth: 0 so the diff-cover step below can diff the PR's
       # changed lines against origin/master.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Every shortcut tag of the tracked files has an sc- id and an upgrade Card (conductor#119; validation-and-review.md,
+      # section 6). It runs on every PR, text only too, since a doc holds tags: plain elixir, no deps, no network.
+      - name: Shortcut format check
+        run: scripts/check-shortcut-tags.sh
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
       - name: Code changed?
         id: changes

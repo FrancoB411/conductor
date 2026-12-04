@@ -16,19 +16,18 @@ defmodule Conductor.Tokens do
   top-level boundary, so each of them may call it.
   """
 
-  # shortcut: the secret is safe only from processes of other Linux users; every Engineer and the TechLead run as the
-  # Linux user of Conductor, so each can read every token file, and can type `Conductor.Tokens.tech_lead()` into the
-  # iex shell of the tmux session `conductor`, where Conductor runs, and read the token; conductor#107 gives each
-  # Engineer its own Linux user.
+  # shortcut: [sc-7025b700] the secret is safe only from processes of other Linux users; every Engineer and the
+  # TechLead run as the Linux user of Conductor, so each can read every token file, and can type
+  # `Conductor.Tokens.tech_lead()` into the iex shell of the tmux session `conductor`, where Conductor runs, and read
+  # the token; the upgrade path is conductor#107
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}],
+    deps: [{Conductor, :compile}, Conductor.Scope],
     exports: []
 
   @engineer "conductor engineer token"
   @tech_lead "conductor tech lead token"
-  @tech_lead_account "dendral-tech-lead"
 
   @handed "CONDUCTOR_TOKEN_SECRET"
 
@@ -74,7 +73,7 @@ defmodule Conductor.Tokens do
 
   @doc "A new TechLead token."
   @spec tech_lead() :: String.t()
-  def tech_lead, do: Phoenix.Token.sign(secret(), @tech_lead, @tech_lead_account)
+  def tech_lead, do: Phoenix.Token.sign(secret(), @tech_lead, Conductor.Scope.tech_lead_account())
 
   @doc """
   What `token` proves: `{:engineer, card}`, `{:tech_lead, account}`, or `{:error, :invalid}` for a token that no key
@@ -83,23 +82,38 @@ defmodule Conductor.Tokens do
   @spec verify(String.t()) ::
           {:ok, {:engineer, String.t()} | {:tech_lead, String.t()}} | {:error, :invalid}
   def verify(token) do
-    Enum.find_value([engineer: @engineer, tech_lead: @tech_lead], {:error, :invalid}, fn {kind,
-                                                                                          salt} ->
-      case Phoenix.Token.verify(secret(), salt, token, max_age: :infinity) do
-        {:ok, data} -> {:ok, {kind, data}}
-        {:error, _why} -> nil
-      end
-    end)
+    cond do
+      card = signed(@engineer, token) -> {:ok, {:engineer, card}}
+      account = signed(@tech_lead, token) -> {:ok, {:tech_lead, account}}
+      true -> {:error, :invalid}
+    end
+  end
+
+  # The data of `token` when this copy signed it with `salt`; nil when not.
+  defp signed(salt, token) do
+    case Phoenix.Token.verify(secret(), salt, token, max_age: :infinity) do
+      {:ok, data} -> data
+      {:error, _why} -> nil
+    end
   end
 
   defp secret, do: :persistent_term.get(__MODULE__)
+
+  @doc """
+  The token file `name` of the token folder: `tech-lead`, or `<repo>-<n>` for the Engineer of a Card. The hook of a
+  session reads its token there (conductor#72).
+  """
+  @spec file(String.t()) :: Path.t()
+  def file(name), do: Path.join(folder(), name)
+
+  defp folder, do: Application.fetch_env!(:conductor, __MODULE__)[:folder]
 
   # The file `name` of the token folder holds `token`. The file is empty and mode 600 before the token goes in.
   # The path is the token folder of config and a Card's repo and number, or `tech-lead`, never other text of a request.
   # sobelow_skip ["Traversal.FileModule"]
   defp write(name, token) do
-    folder = Application.fetch_env!(:conductor, __MODULE__)[:folder]
-    file = Path.join(folder, name)
+    folder = folder()
+    file = file(name)
 
     with :ok <- File.mkdir_p(folder),
          :ok <- File.chmod(folder, 0o700),

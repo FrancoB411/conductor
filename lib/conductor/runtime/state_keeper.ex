@@ -18,6 +18,11 @@ defmodule Conductor.Runtime.StateKeeper do
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md).
 
+  It also records the Facts of an Account: each grant of the Owner (the `grants` table) and each use of a grant (the
+  `grant_uses` table), and ends a grant at the first of its four ends: its count, its time limit, the Owner's withdraw,
+  or its Card's Done (guides/architecture/tool-policy.md, section 4; conductor#72). Each call that needs the time
+  takes it from the caller, which reads the Clock.
+
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
@@ -33,6 +38,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
@@ -48,12 +54,41 @@ defmodule Conductor.Runtime.StateKeeper do
   def column(card), do: GenServer.call(__MODULE__, {:column, card})
 
   @doc """
+  The labels of `card` that the last `Card` Fact named, or `[]`. The tool policy reads them: only the Owner's word
+  removes the label Irreversible (conductor#72).
+  """
+  @spec labels(binary()) :: [binary()]
+  def labels(card), do: GenServer.call(__MODULE__, {:labels, card})
+
+  @doc "Records a new grant with `fields` (`Conductor.Runtime.Storage.Grant`), granted at `at`."
+  @spec grant(map(), integer()) :: {:ok, Grants.grant()}
+  def grant(fields, at), do: GenServer.call(__MODULE__, {:grant, fields, at})
+
+  @doc """
+  The live grants of `account` at `at`, and the grants that ended at `at` because their time limit passed. A grant
+  that ends this way ends here, at the first read after its time.
+  """
+  @spec live_grants(binary(), integer()) :: {[Grants.grant()], [Grants.grant()]}
+  def live_grants(account, at), do: GenServer.call(__MODULE__, {:live_grants, account, at})
+
+  @doc """
+  Records one use of the live grant `id` at `at` for the tool call `call` (`%{tool: name, command: text}`), and counts
+  it. The grant after the use: it ended (`ended_why: "count"`) when no use is left.
+  """
+  @spec use_grant(integer(), %{tool: binary(), command: binary()}, integer()) :: Grants.grant()
+  def use_grant(id, call, at), do: GenServer.call(__MODULE__, {:use_grant, id, call, at})
+
+  @doc "Ends every live grant of `account` at `at`, as the Owner's withdraw, and gives the grants that ended."
+  @spec withdraw(binary(), integer()) :: [Grants.grant()]
+  def withdraw(account, at), do: GenServer.call(__MODULE__, {:withdraw, account, at})
+
+  @doc """
   The Stops of `card`, the oldest start first, with the open Stop last (conductor#53). The StateKeeper reads them in its
   own process, through its helper `StateKeeper.StopTable`, so the caller never calls `Repo`
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
   SQLite gives `{:error, :read_failed}`, and a StateKeeper that does not answer gives `{:error, {:exit, reason}}`.
   """
-  # shortcut: only the tests read the Stops, dendral/conductor#94 calls it from the API.
+  # shortcut: [sc-dfc9f740] only the tests read the Stops; the upgrade path is conductor#94
   @spec stops_of(binary()) :: {:ok, [StopRecorder.stop()]} | {:error, term()}
   def stops_of(card) do
     case GenServer.call(__MODULE__, {:stops_of, card}) do
@@ -75,7 +110,7 @@ defmodule Conductor.Runtime.StateKeeper do
   The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
   columns (conductor#98).
   """
-  @spec cards_in([String.t()]) :: [String.t()]
+  @spec cards_in([binary()]) :: [binary()]
   def cards_in(columns), do: GenServer.call(__MODULE__, {:cards_in, columns})
 
   @impl true
@@ -93,6 +128,28 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def handle_call({:column, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :column]), state}
+
+  def handle_call({:labels, card}, _from, state) do
+    labels =
+      case get_in(state.cards, [card, :facts, :card]) do
+        %{labels: labels} -> labels
+        nil -> []
+      end
+
+    {:reply, labels, state}
+  end
+
+  def handle_call({:grant, fields, at}, _from, state),
+    do: {:reply, Grants.grant(fields, at), state}
+
+  def handle_call({:live_grants, account, at}, _from, state),
+    do: {:reply, Grants.live(account, at), state}
+
+  def handle_call({:use_grant, id, call, at}, _from, state),
+    do: {:reply, Grants.use(id, call, at), state}
+
+  def handle_call({:withdraw, account, at}, _from, state),
+    do: {:reply, Grants.withdraw(account, at), state}
 
   def handle_call({:cards_in, columns}, _from, state),
     do:
@@ -136,8 +193,11 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
   # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.
-  defp save(card, _facts, %{stage: :done}),
-    do: Repo.delete(%CardState{card: card}, allow_stale: true)
+  # Each grant for the Card ends with it.
+  defp save(card, _facts, %{stage: :done}) do
+    :ok = Grants.end_card(card)
+    Repo.delete(%CardState{card: card}, allow_stale: true)
+  end
 
   defp save(card, facts, _walk),
     do:

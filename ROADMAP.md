@@ -23,9 +23,7 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
 - **The label scope names:** the label scope names (such as `type/`) before a second Check reads a label. The `Reversible`
   CheckStep of conductor#84 reads the label `Irreversible` in any case (conductor has `Irreversible`, the org has
   `irreversible`), and Conductor merges a green, reversible Card (ADR 0024). No Card yet.
-- **The tool policy:** each command of the TechLead or an Engineer passes the Authorizer policy before it runs; a refusal names its tool,
-  and the Owner lifts one with a grant (ADR 0020) ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72), open). It needs the API of conductor#97.
-- **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle. No Card yet.
+- **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle ([conductor#121](http://127.0.0.1:3000/dendral/conductor/issues/121), Draft).
 - **Card 8.1, the design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
   ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
@@ -42,13 +40,13 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The Engineer Commands for one Card: stop, restart, swap the model, swap the harness and reset the connections of one Engineer.
   The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
-- `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md).
+- `SpecValid` and `NoBlockers`, the missing CheckSteps of DraftToBuild (card-lifecycle.md), with the missing CheckSteps of the other Transitions ([conductor#122](http://127.0.0.1:3000/dendral/conductor/issues/122), Draft).
 - The `Building` label goes when an Engineer stops, and the Owner's withdraw to Draft (ADR 0005, Consequences).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
-- The front door: one fixed address on port 4010, and a status command that names the working copy.
+- The front door: one fixed address on port 4010, and a status command that names the working copy
+  ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
 - A message to the TechLead on a failed Deploy, after Card 7.
 - A newer master commit stops a running Deploy.
 - The build log of a standby rotates at a fixed size ([conductor#110](http://127.0.0.1:3000/dendral/conductor/issues/110), open).
-- Migrations run after the hand-over ([conductor#109](http://127.0.0.1:3000/dendral/conductor/issues/109), open).
 - Conductor starts at boot (conductor#39, ADR 0009).

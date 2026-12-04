@@ -67,10 +67,10 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
-        # shortcut: only the tests read the Stops until dendral/conductor#94 calls it from the API and removes this line.
+        # shortcut: [sc-d992c034] only the tests read the Stops; the upgrade path is conductor#94
         {Conductor.Runtime.StateKeeper, :stops_of, 1},
-        # shortcut: no caller in lib/ until conductor#49, where a Command that needs its Card on the Board adds that one
-        # Card to Draft; conductor#49 removes this line.
+        # shortcut: [sc-cc6f72fd] no caller in lib/ yet: a Command that needs its Card on the Board adds that one
+        # Card to Draft; the upgrade path is conductor#49
         {Conductor.Adapters.GitHost, :add, 2},
         # A supervisor calls child_spec/1 by name.
         {:_, :child_spec, 1},
@@ -82,6 +82,8 @@ defmodule Conductor.MixProject do
         {Conductor.Runtime.Deploy.Lock, :start_link, 1},
         # The supervisor of the app calls it, through child_spec/1.
         {ConductorWeb.Telemetry, :start_link, 1},
+        # scripts/check-shortcut-tags.sh calls it with plain elixir, before Mix fetches any dependency (conductor#119).
+        {Conductor.ShortcutTags, :check, 1},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
         {Conductor.Release, :migrate, 0},
         # An operator runs it with bin/conductor eval.
@@ -90,6 +92,8 @@ defmodule Conductor.MixProject do
         {Conductor.Authorizer.Policy.Checks, :role, 3},
         # LetMe calls it by name for each `own_card: true` of Conductor.Authorizer.Policy.
         {Conductor.Authorizer.Policy.Checks, :own_card, 3},
+        # LetMe calls it by name for each `deny refused_by:` of Conductor.Authorizer.Policy (conductor#72).
+        {Conductor.Authorizer.Policy.Checks, :refused_by, 3},
         # Plug.Parsers of the endpoint calls it by its {module, function, args}, and mix_unused sees no call.
         {Conductor.Inputs.API.RawBody, :read_body, 2},
         # Phoenix makes the functions of the API router and calls them by name.
@@ -100,6 +104,8 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.QueryRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.CommandRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.HookRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
@@ -166,7 +172,7 @@ defmodule Conductor.MixProject do
       {:bandit, "~> 1.14"},
       {:jason, "~> 1.4"},
       {:req, "~> 0.5"},
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       {:let_me, "~> 3.0"},
       # Keeps background work as jobs in the app's SQLite database (config/runtime.exs, the oban_jobs migration).
       {:oban, "~> 2.24"},
@@ -182,8 +188,8 @@ defmodule Conductor.MixProject do
       # Property tests.
       {:stream_data, "~> 1.1", only: [:test, :laws]},
       # Runs each card's scenarios (test/features/*.feature) as ExUnit tests (AGENTS.md, "Testing").
-      # shortcut: Cabbage 0.4.1 is little maintained and warns that ExUnit.Case.register_test/4 is deprecated;
-      # fork or replace it if an Elixir or OTP upgrade breaks it
+      # shortcut: [sc-24a77253] Cabbage 0.4.1 is little maintained and warns that ExUnit.Case.register_test/4 is
+      # deprecated; the upgrade path is to fork or replace it when an Elixir or OTP upgrade breaks it, conductor#114
       {:cabbage, "~> 0.4", only: [:test, :laws]},
       # Lynx checks the laws of test/laws/ with Lean, for every input (conductor#64). Only in the laws env: its compile
       # builds Lean with `lake`, which only the Nix devShell has (ADR 0023).

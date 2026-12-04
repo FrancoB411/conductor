@@ -59,8 +59,9 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0
 
-# The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97).
-config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/tokens", __DIR__)
+# The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97). Its name
+# is .tokens, as in the Engineer folder, so the tool policy sees a token file by the same name (conductor#72).
+config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/.tokens", __DIR__)
 
 # The Authenticator reads the Linux user of a test request from a test header (test/support/linux_user_header.ex), not
 # from /proc/net/tcp, and checks the webhooks of the Gitea twin with a test secret (conductor#97).
@@ -82,3 +83,10 @@ config :conductor, Conductor.Runtime.Deploy,
     [Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]
   ],
   server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]
+
+# The tests hand the Command write_settings themselves: no start hands it outside the sandbox (conductor#72).
+config :conductor, Conductor.Inputs.API.SettingsJob, at_start: false
+
+# The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and
+# every other repo uses the app template's list (config/config.exs).
+config :conductor, Conductor.Core.Approval, locked_files: %{"own-list" => ["X.md"]}
