@@ -11,7 +11,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.ReviewToDone do
   def from, do: :review
 
   # Reversible comes before the merge, so an Irreversible Card waits on the Owner's merge (conductor#84).
-  # shortcut: three CheckSteps, the walking skeleton; each later card adds the CheckSteps of card-lifecycle.md
+  # shortcut: [sc-e935e8a8] three CheckSteps, the walking skeleton; the upgrade path is conductor#122
   @impl true
   def check_steps, do: [CIGreen, Reversible, PullRequestMerged]
 end

@@ -198,7 +198,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   open first, then merged, with the CI result of its newest commit. nil when the Card has none.
 
   The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103). A status that a person or a
-  script wrote, such as the `hold` of the old harness, does not change it.
+  script wrote, such as the `hold` of the old harness, does not change it. A cancelled run is no result, not red CI
+  (conductor#108): when each red job of the commit was cancelled, and another job of the commit is pending, the CI
+  result is `pending`.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -224,29 +226,36 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # `pending` for any other mix. Gitea counts a `skipped` or a `warning` job as passed, so they count as passed here
   # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
   # "" and does not count.
-  defp ci(statuses),
-    do:
-      for(
-        %{"status" => state, "target_url" => url} <- statuses,
-        is_binary(url) and url =~ @actions_run,
-        do: state
-      )
-      |> combined()
+  defp ci(statuses), do: statuses |> Enum.filter(&actions_job?/1) |> combined()
+
+  defp actions_job?(%{"target_url" => url}), do: url =~ @actions_run
 
   defp combined([]), do: nil
 
-  defp combined(states) do
+  defp combined(statuses) do
     cond do
-      Enum.any?(states, &red?/1) -> "failure"
-      Enum.all?(states, &passed?/1) -> "success"
+      Enum.any?(statuses, &red?/1) and not cancel_with_newer_run?(statuses) -> "failure"
+      Enum.all?(statuses, &passed?/1) -> "success"
       true -> "pending"
     end
   end
 
+  # A cancelled run is no result while a newer run goes on. A close and reopen of a pull request starts new runs on the
+  # same commit, and CI's concurrency rule cancels the older runs. Gitea writes each cancelled job as a `failure`
+  # status, `Canceled after <time>`. The result stays red when a job really failed, and when no job is pending: a
+  # cancel with no newer run is red, so the Engineer hears of it.
+  defp cancel_with_newer_run?(statuses),
+    do:
+      Enum.any?(statuses, &pending?/1) and
+        statuses |> Enum.filter(&red?/1) |> Enum.all?(&cancelled?/1)
+
   # Each check of `in` is its own function: two of them in one `cond` give code that the `cover` of the tests cannot
   # compile again.
-  defp red?(state), do: state in ~w(error failure)
-  defp passed?(state), do: state in ~w(success skipped warning)
+  defp red?(%{"status" => state}), do: state in ~w(error failure)
+  defp passed?(%{"status" => state}), do: state in ~w(success skipped warning)
+  defp pending?(%{"status" => state}), do: state == "pending"
+
+  defp cancelled?(%{"description" => text}), do: String.starts_with?(text, "Canceled")
 
   @impl true
   @doc """
@@ -321,7 +330,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
-  # shortcut: reads every page until a match, the Poller card may cache the project and its columns
+  # shortcut: [sc-47607d98] reads every page until a match, on each read; the upgrade path is conductor#123
   defp find(path, params, match?, page \\ 1) do
     size = page_size()
 

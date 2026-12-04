@@ -55,9 +55,9 @@ config :conductor, Conductor.Runtime.Deploy,
     ["git", "checkout", "--quiet", "--force", "--detach", :commit],
     ~w(mix deps.get),
     ~w(mix compile),
-    # shortcut: the standby migrates the live database before its smoke test, so each migration must keep the commit
-    # before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); upgrade: conductor#109
-    # migrates after the hand-over.
+    # shortcut: [sc-12e56754] the standby migrates the live database before its smoke test, so each migration must keep
+    # the commit before it working (expand and contract, guides/architecture/changing-code.md; ADR 0028); the upgrade
+    # path is conductor#109, which migrates after the hand-over
     ~w(mix ecto.migrate)
   ],
   server: ~w(mix phx.server)
@@ -83,7 +83,8 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   repo_base: "ssh://git@dendral-git/dendral",
   claude_settings: "~/.claude.json",
   keys_pause: 500,
-  # shortcut: the hook tries both ports; upgrade: the front door gives one fixed address on port 4010.
+  # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
+  # door), conductor#132
   api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
   hook_secs: 2
 

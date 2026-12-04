@@ -147,7 +147,7 @@ defmodule Conductor.Start do
 
   defp blank?(value), do: value in [nil, ""]
 
-  # shortcut: PATH fallback with no Nix, removed when every machine that runs Conductor has Nix for every user.
+  # shortcut: [sc-035fb29a] PATH fallback with no Nix; the upgrade path is conductor#115
   defp dev_shell(path, run) do
     case :os.find_executable(~c"nix", String.to_charlist(path || "")) do
       false -> []

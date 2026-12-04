@@ -44,7 +44,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `keys_pause`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
   """
 
-  # shortcut: the state line is a file that the Poller reads, Card 8 replaces it with a webhook to the API.
+  # shortcut: [sc-290e5447] the state line is a file that the Poller reads; the upgrade path is conductor#121
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
@@ -72,12 +72,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     with :ok <-
            Settings.accept_dialogs(Path.expand(setting(:claude_settings)), Path.expand(dir(card))),
          :ok <- Settings.write_hooks(hooks_file(card), state_file(card)),
-         # shortcut: every Engineer runs as the Linux user of Conductor, so each Engineer can read every token file;
-         # upgrade: conductor#107 gives each Card its own Linux user, and the token goes into that user's home.
+         # shortcut: [sc-d0da917d] every Engineer runs as the Linux user of Conductor, so each Engineer can read every
+         # token file; the upgrade path is conductor#107
          :ok <- Conductor.Tokens.write_engineer(card),
          :ok <- Runner.run_all(clone(card)),
-         # shortcut: a new session lifts no rule, even when its Account has a live grant; upgrade: the start reads the
-         # live grants, as the API does when a grant starts.
+         # shortcut: [sc-af8f3847] a new session lifts no rule, even when its Account has a live grant; the upgrade
+         # path is the start reads the live grants, as the API does when a grant starts, conductor#126
          :ok <- write_settings(PolicySettings.account(card), []),
          do: Runner.run_all([session_command(card, prompt)])
   end
