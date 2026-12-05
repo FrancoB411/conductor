@@ -6,7 +6,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   - the deny rules of the Authorizer policy for the session's Role, as Claude Code's patterns, but those that a live
     grant lifts;
   - the hook (`ClaudeCode.Hook`) before each tool call, and for the TechLead at each line of its chat. The hook reads
-    the session's token file and asks the API.
+    the session's token file and asks the API;
+  - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
+    the Owner decides them.
 
   The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, `<folder>/<repo>-<n>`. The TechLead's is
   the folder `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a
@@ -35,7 +37,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
       SessionSettings.write(Path.join(Keyword.fetch!(config, :folder), name), %{
         deny: deny(role, lifted),
-        hooks: hooks
+        hooks: hooks,
+        values: values(role)
       })
     end
   end
@@ -60,4 +63,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
     do: [{"PreToolUse", "pre_tool_use"}, {"UserPromptSubmit", "user_prompt_submit"}]
 
   defp hooks(:engineer), do: [{"PreToolUse", "pre_tool_use"}]
+
+  # The other settings of each Role's session, by their Claude Code key.
+  defp values(:tech_lead), do: %{}
+  defp values(:engineer), do: %{"promptSuggestionEnabled" => false}
 end
