@@ -1,0 +1,42 @@
+# The shell scripts that Conductor keeps (conductor#227). Each new step of Conductor is Elixir: the build fails on a
+# shell script (a `.sh` file, or a file with the shebang of a shell) that is not on this list.
+# One line per script: `<path>  # <reason>`. A line with no reason fails the build too. Only the Owner adds a line.
+# test/features/conductor_227_test.exs runs the check (Conductor.ShellScripts) in `mix test`, so `mix precommit` and CI.
+
+# The Shell Adapter (guides/architecture/modules.md): OS calls that outlive the copy of Conductor that makes them.
+priv/adapters/shell/start-copy.sh  # setsid starts the server in a session of its own, so it outlives the copy; a later Card moves it to Elixir
+priv/adapters/shell/stop-group.sh  # signals a process group and waits for it; a later Card moves it to Elixir
+# shortcut: [sc-2e9fbbc9] a shell script bounds the server log (capacity rule), replaced by OTP's logger file handler
+# for the app log and the system journal for boot output in card 215; the upgrade path is conductor#215
+priv/adapters/shell/rotate-log.sh  # the Owner's reason: "Seem slike we will need it yes?" (conductor#227 comment 47378, 2026-12-05); it bounds the server log until conductor#215 replaces it
+
+# Claude Code runs a hook command for each tool call; it must start in milliseconds, which a BEAM start does not.
+priv/adapters/claude_code/api_hook.sh  # the PreToolUse and UserPromptSubmit hook of the tool policy (conductor#72)
+
+# The release start files that `mix phx.gen.release` writes; Dockerfile and Deploy call them.
+rel/overlays/bin/migrate  # made by mix phx.gen.release: runs the migrations of the release
+rel/overlays/bin/server  # made by mix phx.gen.release: starts the release with its server on
+
+# The bootstrap: it runs before Elixir and Mix are on the machine (docs/decisions/0018-start-logic-in-a-mix-task.md).
+scripts/start.sh  # the bootstrap of make start; the start logic is the Mix task conductor.start
+scripts/test-start.sh  # CI's check of scripts/start.sh
+scripts/guides-start.sh  # the SessionStart hook of Claude Code (.claude/settings.json), which runs before any Mix build
+
+# CI steps of dendral/app-template, which run before `mix deps.get` or on repos with no Elixir.
+scripts/check-migrate-on-start.sh  # from dendral/app-template: CI fails an image that serves before it migrates
+scripts/test-check-migrate-on-start.sh  # from dendral/app-template: CI's check of check-migrate-on-start.sh
+scripts/check-pr-current.sh  # from dendral/app-template: CI fails a PR whose head does not hold its base
+scripts/check-template-names.sh  # from dendral/app-template: CI checks the template names of .gitea/template
+scripts/fill-template-names.sh  # from dendral/app-template: CI fills the template names as Gitea does
+scripts/code-scan-selfcheck.sh  # from dendral/app-template: CI proves the code scan still finds a bad query
+scripts/seed.sh  # from dendral/app-template: the seed of the preview database
+scripts/check-shortcut-tags.sh  # CI runs Conductor.ShortcutTags with plain elixir before `mix deps.get` (conductor#119)
+scripts/test-claude-trust.sh  # the check of the trust rule on the real claude of PATH (conductor#42)
+
+# Stand-ins for programs in the tests: each stands in for a program that the code calls by its name.
+test/fixtures/shell/build/mix  # stand-in for mix in the tests of scripts/start.sh
+test/fixtures/shell/nix/nix  # stand-in for nix in the tests of scripts/start.sh
+test/fixtures/shell/tmux  # stand-in for tmux, which CI does not have
+test/fixtures/shell/deploy/build  # stand-in for the build of a copy in the Deploy tests
+test/fixtures/shell/deploy/copy  # stand-in for the server of a copy in the Deploy tests
+test/fixtures/shell/deploy/migrate  # stand-in for the migration of a copy in the Deploy tests
