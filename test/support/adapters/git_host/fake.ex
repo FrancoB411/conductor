@@ -46,7 +46,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
       moves: [],
       body: "",
       state: "open",
-      comments: []
+      comments: [],
+      files: []
     }
 
   @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
@@ -122,7 +123,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   @impl true
-  def changed_files(_card, _number), do: {:ok, []}
+  def changed_files(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:files] || []))}
+
+  @doc "The Card's pull request changes the files `files` (conductor#210)."
+  @spec set_files(String.t(), [String.t()]) :: :ok
+  def set_files(card, files), do: change(card, &Map.put(&1, :files, files))
 
   # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
   @impl true

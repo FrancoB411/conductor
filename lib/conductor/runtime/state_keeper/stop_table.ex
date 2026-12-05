@@ -11,8 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   import Ecto.Query, only: [from: 2]
 
-  require Logger
-
+  alias Conductor.Runtime.StateKeeper.Safely
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
 
@@ -90,12 +89,5 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   defp write_one({:start, fields}, card, _open),
     do: Repo.insert!(struct!(Stop, Map.put(fields, :card, card)))
 
-  # `{:ok, result}` of `job`, or `:error` and a log line when it raises.
-  defp safely(what, job) do
-    {:ok, job.()}
-  rescue
-    error ->
-      Logger.error("The StateKeeper could not #{what}: #{Exception.message(error)}")
-      :error
-  end
+  defp safely(what, job), do: Safely.run(what, job)
 end
