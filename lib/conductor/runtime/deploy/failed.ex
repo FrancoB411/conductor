@@ -9,7 +9,8 @@ defmodule Conductor.Runtime.Deploy.Failed do
   - `report/0` hands the failed Deploy to the StateKeeper as a `DeployFailed` Fact, or one with no commit when the file
     names none, and gives the commit, which the check skips. The check of Deploy calls it at each pass and after each
     failure.
-  - `clear/0` deletes the file, when a Deploy passes.
+  - `clear/0` deletes the file when a Deploy passes, and hands the StateKeeper a Fact with no commit.
+  - A file that exists but cannot be read is logged at each check; the StateKeeper keeps the last failed Deploy.
 
   **Bound:** one file of at most about 4 KB. **Remover:** a Deploy that passes deletes it, and a failed Deploy writes it
   new.
@@ -57,9 +58,19 @@ defmodule Conductor.Runtime.Deploy.Failed do
   """
   @spec report() :: String.t() | nil
   def report do
-    fact = struct(DeployFailed, read() || %{})
-    hand(fact)
-    fact.commit
+    case read() do
+      {:ok, failed} ->
+        fact = struct(DeployFailed, failed)
+        hand(fact)
+        fact.commit
+
+      {:error, reason} ->
+        Logger.warning(
+          "deploy: the failed-commit file was not read: #{inspect(reason)}; the StateKeeper keeps the last failed Deploy"
+        )
+
+        nil
+    end
   end
 
   defp hand(fact) do
@@ -71,20 +82,25 @@ defmodule Conductor.Runtime.Deploy.Failed do
       )
   end
 
-  @doc "Deletes the file: a Deploy that passed ends the last failure, so the TechLead's to-do list no longer shows it."
+  @doc """
+  Deletes the file and hands the StateKeeper a `DeployFailed` Fact with no commit: a Deploy that passed ends the last
+  failure, so the TechLead's to-do list no longer shows it.
+  """
   @spec clear() :: :ok
   # sobelow_skip ["Traversal.FileModule"]
   def clear do
     _ = File.rm(Copy.failed_file())
+    _no_commit = report()
     :ok
   end
 
-  # The failed Deploy of the file (`Decision.read_failed/1`), or nil.
+  # The failed Deploy of the file (`Decision.read_failed/1`), an empty map for no file, or the reason of a failed read.
   # sobelow_skip ["Traversal.FileModule"]
   defp read do
     case File.read(Copy.failed_file()) do
-      {:ok, text} -> Decision.read_failed(text)
-      {:error, :enoent} -> nil
+      {:ok, text} -> {:ok, Decision.read_failed(text)}
+      {:error, :enoent} -> {:ok, %{}}
+      {:error, reason} -> {:error, reason}
     end
   end
 end

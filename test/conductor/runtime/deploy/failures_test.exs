@@ -65,6 +65,12 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   # The failed Deploy that the failed-commit file names (conductor#213).
   defp read_failed(world), do: Decision.read_failed(File.read!(failed(world)))
 
+  # The items of the TechLead's to-do list for a failed Deploy (conductor#213).
+  defp deploy_items do
+    {:ok, items} = StateKeeper.to_do(:tech_lead)
+    for %{cause: "deploy-failed"} = item <- items, do: item
+  end
+
   describe "the check" do
     test "a master that cannot be read deploys nothing, and says why", %{tmp_dir: tmp} do
       world = blue(tmp)
@@ -199,6 +205,41 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       Failed.record("green", "abc", "checkout", "git checkout failed with exit 128")
 
       assert %{commit: "abc", step: "checkout", log_tail: ""} = read_failed(world)
+    end
+
+    test "a Deploy that passes after a failed one deletes the file, and the TechLead's list holds no item for it",
+         %{tmp_dir: tmp} = tags do
+      # The StateKeeper reads the database for the to-do list, so the test shares its sandbox with it.
+      Conductor.DataCase.setup_sandbox(tags)
+      world = blue(tmp)
+      start_copy()
+      holding()
+
+      DeployWorld.commit(world, "BUILD_FAILS")
+      DeployWorld.eventually(fn -> deploy_items() != [] end, "no item for the failed Deploy")
+
+      # The next commit builds again, so its Deploy passes and Blue hands over the lock.
+      DeployWorld.remove(world, "BUILD_FAILS")
+      assert_receive {:stopped, 0}, 10_000
+
+      refute File.exists?(failed(world))
+      assert deploy_items() == []
+    end
+
+    test "a failed-commit file that cannot be read is logged, and the StateKeeper keeps the last failed Deploy",
+         %{tmp_dir: tmp} = tags do
+      Conductor.DataCase.setup_sandbox(tags)
+      world = blue(tmp)
+      File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
+      assert Failed.report() == "abc"
+
+      # A folder in place of the file: File.read/1 gives :eisdir.
+      File.rm!(failed(world))
+      File.mkdir!(failed(world))
+
+      log = ExUnit.CaptureLog.capture_log(fn -> assert Failed.report() == nil end)
+      assert log =~ "the failed-commit file was not read: :eisdir"
+      assert [%{commit: "abc"}] = deploy_items()
     end
 
     test "a StateKeeper that does not answer gets no failed Deploy, and the check logs it",
