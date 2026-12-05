@@ -28,7 +28,7 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
   ([card 13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **The lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
-- **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
+- **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review);
   then real checks, one at a time.
 
 ## Not placed yet
