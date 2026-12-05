@@ -42,7 +42,6 @@ flowchart LR
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
-  conductor_205["conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable"]
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
   conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
@@ -76,7 +75,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -100,7 +99,6 @@ flowchart LR
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
-- conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
