@@ -17,6 +17,7 @@ defmodule Conductor.Core do
     # export, as for Ecto schemas).
     exports: [
       {CodeReview, :all},
+      CardSpec,
       CommandNames,
       CommandPicker,
       Lifecycle,

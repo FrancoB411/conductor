@@ -196,9 +196,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       engineer: known.engineers[card],
       green_since: known.green[card],
       conductor_error?: card in known.errors,
-      review_spent?: review_spent?(get_in(known.cards, [card, :facts]))
+      review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
+      spec: spec(get_in(known.cards, [card, :facts]))
     }
   end
+
+  # The rules that the text of a Card in Build or Review breaks (conductor#199): a Card in Draft waits for the Owner's
+  # move, and a Card in Done is closed.
+  defp spec(%{column: column, spec: spec}) when column in ["Build", "Review"], do: spec
+  defp spec(_facts), do: []
 
   # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
   defp review_spent?(%{

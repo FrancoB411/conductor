@@ -12,8 +12,8 @@ defmodule Conductor.Core.NoShortcutsTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Shortcuts
-  alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
+  alias Conductor.Core.Lifecycle.ValidSpec
 
   @tag_ "conductor/sc-0f9566ea"
   @green %PullRequest{card: "c#1", number: 1, head: "c0ffee1", ci: "success"}
@@ -25,7 +25,7 @@ defmodule Conductor.Core.NoShortcutsTest do
 
   defp search(commit, listed, stays), do: %{commit: commit, listed: listed, stays: stays}
 
-  defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
+  defp walk(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(0)
 
   describe "check/1" do
     test "a Card that lists no tag passes, and so does one with no Shortcuts Fact" do

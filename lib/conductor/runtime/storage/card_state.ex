@@ -13,6 +13,9 @@ defmodule Conductor.Runtime.Storage.CardState do
   It does not hold the `:shortcuts` Fact either, for the same reasons (conductor#198): the Sensor reads it from the
   Card's text and comments (`Conductor.Core.Lifecycle.Checks.NoShortcuts` says why no merge comes before that read).
 
+  It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
+  saved `:card` Fact, as `Conductor.Core.Facts` does.
+
   **Bound:** one row of the `card_states` table for each open Card, and one for each Card that the Owner took off the
   Board. On Fri 2026-12-04 the table held 7 rows. After 1,000 Card runs, with 10 open Cards, it holds about 10 rows
   and the rows of the Cards off the Board, under 1 MB (guides/architecture/capacity.md).
@@ -23,6 +26,7 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   use Ecto.Schema
 
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -41,12 +45,18 @@ defmodule Conductor.Runtime.Storage.CardState do
   def new(card, facts),
     do: %__MODULE__{
       card: card,
-      facts: facts |> Map.drop([:code_review, :shortcuts]) |> Map.new(&saved/1)
+      facts: facts |> Map.drop([:code_review, :shortcuts, :spec]) |> Map.new(&saved/1)
     }
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()
-  def facts(%__MODULE__{card: card, facts: saved}), do: Map.new(saved, &read(card, &1))
+  def facts(%__MODULE__{card: card, facts: saved}),
+    do: saved |> Map.new(&read(card, &1)) |> put_spec()
+
+  defp put_spec(%{card: %Card{body: body}} = facts),
+    do: Map.put(facts, :spec, CardSpec.problems(body))
+
+  defp put_spec(facts), do: facts
 
   defp saved({:column, column}), do: {"column", column}
 

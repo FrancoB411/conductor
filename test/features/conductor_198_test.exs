@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor198Test do
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   # A tag in this file would be a tag of this repo, so the texts build "shortcut:" from two parts.
   @mark "short" <> "cut:"
@@ -104,13 +105,19 @@ defmodule Conductor.Features.Conductor198Test do
     assert %{merged: true} = Twin.pull_request(card)
   end
 
-  # A reversible Card whose text holds `line`, moved into Build by the Owner, and its repo. Each test makes its Card in
-  # a repo of its own, since the StateKeeper is one process for all tests; `line` names that repo for `conductor`.
+  # A reversible Card whose text passes SpecValid and holds `line`, moved into Build by the Owner, and its repo. Each
+  # test makes its Card in a repo of its own, since the StateKeeper is one process for all tests; `line` names that repo
+  # for `conductor`.
   defp new_card(line) do
     repo = "conductor-#{System.unique_integer([:positive])}"
     card = Twin.add_card(repo)
     line = String.replace(line, "(conductor)", "(#{repo})")
-    Twin.write_card(card, "### Now We Can\nThe report lists the tests.\n\n#{line}\n")
+
+    Twin.write_card(
+      card,
+      CardText.valid(put: %{"Now We Can" => "The report lists the tests.\n\n" <> line})
+    )
+
     Twin.move(card, "Build")
     tick(card)
     {card, repo}
