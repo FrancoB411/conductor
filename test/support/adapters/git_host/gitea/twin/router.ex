@@ -76,6 +76,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
       else: {:pull, %{"org" => org, "repo" => repo, "number" => number}}
   end
 
+  # The archive of a commit or a branch, such as `<sha>.tar.gz` (conductor#198).
+  defp match(["api", "v1", "repos", org, repo, "archive", archive], "GET"),
+    do: {:archive, %{"org" => org, "repo" => repo, "archive" => archive}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "labels"], "POST"),
     do: {:labels, %{"org" => org, "repo" => repo, "number" => number}}
 
@@ -140,6 +144,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
     conn
     |> put_resp_content_type("text/plain")
     |> send_resp(status, text)
+  end
+
+  defp reply(conn, {status, {:binary, bytes}}) do
+    conn
+    |> put_resp_content_type("application/octet-stream", nil)
+    |> send_resp(status, bytes)
   end
 
   defp reply(conn, {status, json}) do

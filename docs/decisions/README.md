@@ -45,6 +45,7 @@ read a record for the why.
 | The laws of the CommandPicker | [0023](0023-commandpicker-laws-with-lynx.md) |  |
 | The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
 | The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
+| The loops of the Sensors | [Each Sensor on its own Poller](20261205211930-each-sensor-on-its-own-poller.md) | [0026](0026-record-stops-before-checks.md) |
 | The timer scan | [A test, not a Credo check](20261205165627-the-timer-scan-is-a-test.md) |  |
 | A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
@@ -63,13 +64,16 @@ read a record for the why.
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
+| An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
 | Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |
 | The trust of an Engineer's clone | [0014](0014-engineer-clone-trust.md) | [0010](0010-engineer-folder-trust.md) |
 | The offer to teach auto mode | [0025](0025-decline-auto-mode-setup.md) |  |
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
+| Run a Check again | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) | [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
@@ -86,10 +90,12 @@ read a record for the why.
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| The start at boot | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md) | [0009](0009-start-command.md) |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |
-| The server log of a copy | [The server log rotates](20261204153048-server-log-rotates.md) | [0028](0028-blue-green-deploy.md) |
+| The server log of a copy | [Logger bounds the server log](20261205203756-logger-bounds-the-server-log.md) | [The server log rotates](20261204153048-server-log-rotates.md), [0028](0028-blue-green-deploy.md) |
 | A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
 | A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
+| A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |

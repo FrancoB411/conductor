@@ -6,6 +6,7 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.EngineerEnded
+  alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
@@ -287,5 +288,19 @@ defmodule Conductor.Core.CommandPickerTest do
     [first] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "no-line"})
     [later] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T16:00:00Z"})
     assert first.fingerprint != later.fingerprint
+  end
+
+  test "a new Input gives one notice to the Engineer, fingerprinted by its key (conductor#57)" do
+    event = %InputArrived{card: "c#1", key: "comment:7", input: "new_comment", detail: "Go."}
+
+    assert CommandPicker.notify(event) == [
+             %{
+               command: :notify_engineer,
+               card: "c#1",
+               fingerprint: "c#1:input:comment:7",
+               input: "new_comment",
+               text: "Go."
+             }
+           ]
   end
 end

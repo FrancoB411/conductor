@@ -10,9 +10,21 @@ defmodule Conductor.Runtime.Storage.CardState do
   each pass, and a RollBack starts the old code on this table, which cannot read a key it does not know
   (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
   review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
+  It does not hold the `:shortcuts` Fact either, for the same reasons (conductor#198): the Sensor reads it from the
+  Card's text and comments (`Conductor.Core.Lifecycle.Checks.NoShortcuts` says why no merge comes before that read).
 
   It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
   saved `:card` Fact, as `Conductor.Core.Facts` does.
+
+  It does not hold the `:run_again` Fact either (conductor#204): a request to run a Check again lives in memory only,
+  as the saved results of the Checks do, and a restart runs each Check again.
+
+  It holds the ids of the `:comments` Fact only (conductor#57), not their text: a notice needs only the text of a new
+  Comment, which the Sensor reads. The ids go inside the saved Card text, under `comment_ids`, not under a key of
+  their own: a RollBack starts the old code on this table, which reads each key of the Card text that it knows and
+  leaves the others, but cannot read a key of the row that it does not know. So after a restart no Comment that the
+  Engineer heard of comes again, and a row saved before conductor#57 gives no notice for the Comments of its Card
+  until the next read.
 
   **Bound:** one row of the `card_states` table for each open Card, and one for each Card that the Owner took off the
   Board. On Fri 2026-12-04 the table held 7 rows. After 1,000 Card runs, with 10 open Cards, it holds about 10 rows
@@ -26,6 +38,7 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Comments
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
@@ -43,13 +56,33 @@ defmodule Conductor.Runtime.Storage.CardState do
   def new(card, facts),
     do: %__MODULE__{
       card: card,
-      facts: facts |> Map.drop([:code_review, :spec]) |> Map.new(&saved/1)
+      facts:
+        facts
+        |> Map.drop([:code_review, :shortcuts, :spec, :run_again, :comments])
+        |> Map.new(&saved/1)
+        |> put_comment_ids(facts[:comments])
     }
+
+  # The ids of the Card's Comments go in the saved Card text, under `comment_ids` (conductor#57).
+  defp put_comment_ids(%{"card" => saved} = row, %Comments{comments: comments}),
+    do: %{row | "card" => Map.put(saved, "comment_ids", for(comment <- comments, do: comment.id))}
+
+  defp put_comment_ids(row, _comments), do: row
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()
   def facts(%__MODULE__{card: card, facts: saved}),
-    do: saved |> Map.new(&read(card, &1)) |> put_spec()
+    do: saved |> Map.new(&read(card, &1)) |> put_spec() |> put_comments(card, saved)
+
+  # A row saved before conductor#57 holds no `comment_ids`: its Card gets its `:comments` Fact at the next read.
+  defp put_comments(facts, card, %{"card" => %{"comment_ids" => ids}}),
+    do:
+      Map.put(facts, :comments, %Comments{
+        card: card,
+        comments: for(id <- ids, do: %{id: id, body: nil, on: nil})
+      })
+
+  defp put_comments(facts, _card, _saved), do: facts
 
   defp put_spec(%{card: %Card{body: body}} = facts),
     do: Map.put(facts, :spec, CardSpec.problems(body))

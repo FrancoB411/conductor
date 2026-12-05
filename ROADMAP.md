@@ -18,8 +18,6 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
 
 ## The path
 
-- **RollBack:** Conductor switches back to the old copy when the new copy crashes (ui-and-operations.md, section 4).
-  No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before conductor#84, so the flow that merges is tested.
 - **The EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle
@@ -28,7 +26,7 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
   ([card 13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
 - **The lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
-- **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
+- **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review);
   then real checks, one at a time.
 
 ## Not placed yet
@@ -38,14 +36,13 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The TechLead's restart ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68)): the TechLead session restarts from its hand-off when its
   context fills, not on a clock. Deprioritized: Claude Code compacts at 400k tokens. Revisit when the Owner swaps the model provider.
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
-- The Engineer Commands for one Card: restart, swap the model, swap the harness and reset the connections of one Engineer.
-  The other Engineers keep running. The harness has stop and start today (`stop-engineer`, `start-card`).
+- The reset of the connections of one Engineer: which outside tools and which files a reset renews. The restart and the
+  swap of the model or the AI Coding Tool of one Engineer are built (`restart_engineer`, conductor#212).
 - `NoBlockers`, the missing Check of DraftToBuild (card-lifecycle.md; conductor#199 built `SpecValid`), with the missing Checks of the other Transitions ([conductor#122](http://127.0.0.1:3000/dendral/conductor/issues/122), Draft).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
 - The front door: one fixed address on port 4010, and a status command that names the working copy
   ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
-- Conductor starts at boot (conductor#39, ADR 0009).
 
 ## Feature parity
 

@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.EventBus do
   @moduledoc """
   Delivers each Event of the StateKeeper (guides/architecture/loop-and-state.md, step 4): to the Displays that
   subscribe, through `Phoenix.PubSub`, and to the CommandPicker, whose Commands it hands to ObanUniqueJob. An
-  `InputChanged` Event, a `ChecksRan` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
+  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
   A `StopChanged` Event goes to the subscribers and to the CommandPicker, which picks the Command that shows the Card's
@@ -14,6 +14,12 @@ defmodule Conductor.Runtime.EventBus do
 
   An `EngineerEnded` Event goes to the subscribers and to the CommandPicker, which picks the removal of the Card's
   `Building` label from it (conductor#202).
+
+  A `CheckRanAgain` Event follows a `CardChanged` whose walk stops at a Check that the Owner or the TechLead asked to
+  run again (conductor#204). It holds only the fix Command that the CommandPicker picks from that `CardChanged`, with
+  the time of the request added to its fingerprint and named in the Command (`:again`). The EventBus hands that
+  Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
+  and their proofs stay as they are.
 
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
@@ -34,16 +40,24 @@ defmodule Conductor.Runtime.EventBus do
   @spec publish(
           CardChanged.t()
           | InputChanged.t()
+          | %{required(:detail) => binary(), optional(atom()) => term()}
           | DependenciesChanged.t()
           | WorkEnded.t()
           | %{required(:ended) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:checks) => [map()], optional(atom()) => term()}
+          | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+
     Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
   end
+
+  # The CheckRanAgain Event, named by its field `commands`, which no other Event has (conductor#204): only its fix
+  # goes on, with the time of the request in its fingerprint.
+  def publish(%{again: _at, commands: commands}),
+    do: Enum.each(commands, &ObanUniqueJob.enqueue/1)
 
   # The ChecksRan Event, named by its field `checks`, which no other Event has (conductor#54): it goes to the
   # CommandPicker only.
@@ -52,6 +66,11 @@ defmodule Conductor.Runtime.EventBus do
 
   def publish(%InputChanged{} = event),
     do: Enum.each(CommandPicker.report(event), &ObanUniqueJob.enqueue/1)
+
+  # The InputArrived Event, named by its field `detail`, which no other Event has (conductor#57): it goes to the
+  # CommandPicker only.
+  def publish(%{detail: _detail} = event),
+    do: Enum.each(CommandPicker.notify(event), &ObanUniqueJob.enqueue/1)
 
   def publish(%DependenciesChanged{} = event),
     do: Enum.each(CommandPicker.redraw(event), &ObanUniqueJob.enqueue/1)

@@ -76,6 +76,10 @@ A standard computer-science term, such as webhook, query, storage, account, role
 ### Card lifecycle
 
 - **Card** (Thing): One piece of work. The TechLead writes it as a GitHost issue.
+- **Card text** (Thing): The body of a Card's issue: its sections, such as its Story and the list of what it leaves out.
+- **Comment** (Thing): A comment on a Card or on its pull request. The Owner, the TechLead, an Engineer and Conductor each write Comments; a marker such as `from=engineer` names the writer.
+- **Card state** (Thing): The Facts that the StateKeeper holds for a Card: its Card text, the Comments of the Owner and the TechLead, the results of its Checks and its CI result.
+- **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
@@ -91,7 +95,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Fail** (Thing): The result of a Check whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
-- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **SpecValid**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
+- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **SpecValid**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
@@ -101,10 +105,13 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 
 - **StartEngineer** (Thing): The Command that starts the Engineer of a Card in Build, once for each Card ([Card Lifecycle](architecture/card-lifecycle.md#buildtoreview)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
+- **NotifyEngineer** (Thing): The Command that tells the Engineer of a Card in Build of one new Input. It types one short notice into the Engineer's session, only between its turns, and the Engineer keeps its session ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Fresh Start** or **FreshStart** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
+- **RestartEngineer** (Thing): The Command `restart_engineer` that the Owner or the TechLead sends to restart one Card's Engineer in its clone, and that may swap its model or its AI Coding Tool. The other Engineers keep running.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **ReviewCode** (Thing): The Command that runs the code review of the newest commit of a Card's pull request. It is the fix of `CodeReviewPassed` ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
+- **FindShortcuts** (Thing): The Command that searches the code for the shortcut tags that a Card fixes, and writes the tags that stay on the Card. It is the fix of `NoShortcuts` ([Validation and Review](architecture/validation-and-review.md#6-shortcut-tags)).
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.

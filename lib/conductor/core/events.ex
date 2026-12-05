@@ -4,10 +4,13 @@ defmodule Conductor.Core.Events do
   calls `of_update/5` after each Fact, and publishes each Event it gives on the EventBus:
 
   - one `CardChanged`, when the walk of the Card's Transitions changes, or when CI failed on a new commit (conductor#33);
+    after it one `CheckRanAgain`, when the walk names a request to run its stopping Check again (conductor#204);
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
     (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
     commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
     second comment;
+  - one `InputArrived` for each new Input of a Card in Build: a change of its Card text, or a new Comment of the Owner
+    or the TechLead (`Conductor.Core.Notices`, conductor#57);
   - one `WorkEnded` (`of_ending/4`) when the Card's work ends: it got to Done, or the Owner took it off the Board
     (conductor#58).
 
@@ -24,10 +27,11 @@ defmodule Conductor.Core.Events do
   (conductor#171).
   """
 
-  alias Conductor.Core.Approval
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts
@@ -37,10 +41,20 @@ defmodule Conductor.Core.Events do
   the StateKeeper publishes them.
   """
   @spec of_update(String.t(), Facts.t(), Facts.t(), map() | nil, map()) :: [
-          CardChanged.t() | InputChanged.t()
+          CardChanged.t() | CheckRanAgain.t() | InputChanged.t() | InputArrived.t()
         ]
   def of_update(card, saved, facts, before, walk),
-    do: card_changed(card, saved, facts, before, walk) ++ inputs_changed(card, saved, facts)
+    do:
+      ran_again(card_changed(card, saved, facts, before, walk), walk) ++
+        InputChanged.of(card, saved, facts) ++ InputArrived.of(card, saved, facts, walk)
+
+  # The newest commit of the Card's pull request, or nil before the Card has one.
+  defp head(%{pull_request: %{head: head}}), do: head
+  defp head(_facts), do: nil
+
+  # A `CardChanged` whose walk names a request to run its stopping Check again is followed by its `CheckRanAgain`
+  # (conductor#204).
+  defp ran_again(changed, walk), do: changed ++ CheckRanAgain.of(changed, walk)
 
   @doc """
   The Event of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
@@ -145,21 +159,10 @@ defmodule Conductor.Core.Events do
           fix: walk.fix,
           fingerprint: walk.fingerprint,
           column: facts[:column],
-          head: get_in(facts, [:pull_request, Access.key(:head)]),
+          head: head(facts),
           failed_commits: failed
         }
       ],
       else: []
   end
-
-  # Approval.changes/1 names each change with no time, so a later edit of the Card gives no second Event for a change
-  # that stays. The time goes into the key of each new change only.
-  defp inputs_changed(card, saved, facts) do
-    for change <- Approval.changes(facts) -- Approval.changes(saved),
-        do: %InputChanged{card: card, key: change.key <> "@" <> at(facts), text: change.text}
-  end
-
-  # The time of the Card's newest edit and the newest commit of its pull request. A change has a `:card` Fact.
-  defp at(%{card: card} = facts),
-    do: "#{card.updated_at}/#{get_in(facts, [:pull_request, Access.key(:head)])}"
 end

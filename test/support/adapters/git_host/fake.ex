@@ -50,6 +50,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       body: CardText.valid(),
       state: "open",
       comments: [],
+      posts: [],
       files: []
     }
 
@@ -141,12 +142,53 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def post_status(_card, _head, _check, _result), do: :ok
 
   @impl true
-  def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
+  def add_comment(card, body) do
+    case Agent.get_and_update(__MODULE__, &Map.pop(&1, {:comment_error, card})) do
+      nil -> change(card, &%{&1 | comments: [body | &1.comments]})
+      reason -> {:error, reason}
+    end
+  end
+
+  @doc "The next comment on `card` answers `{:error, reason}` and writes nothing, as Gitea does when it is down."
+  @spec fail_comment_once(String.t(), term()) :: :ok
+  def fail_comment_once(card, reason),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:comment_error, card}, reason))
 
   # The text of each comment on the Card, oldest first. Conductor writes every comment on the test GitHost, so each
   # is Conductor's own.
   @impl true
   def comments(card), do: {:ok, Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))}
+
+  @doc """
+  A person posts a comment with the text `body` on the Card (`:card`) or on its pull request (`:pull_request`), such as
+  the TechLead (conductor#57).
+  """
+  @spec post_comment(String.t(), String.t(), :card | :pull_request) :: :ok
+  def post_comment(card, body, on),
+    do:
+      change(
+        card,
+        &%{
+          &1
+          | posts: [
+              %{id: 1_000_000 + System.unique_integer([:positive]), body: body, on: on} | &1.posts
+            ]
+        }
+      )
+
+  # Each comment on the Card, then on its pull request: Conductor's own comments, by their place in the list, and each
+  # comment a person posted, oldest first (conductor#57).
+  @impl true
+  def discussion(card, number) do
+    held = Agent.get(__MODULE__, & &1[card])
+    own = held.comments |> Enum.reverse() |> Enum.with_index(1)
+    posts = Enum.reverse(held.posts)
+
+    {:ok,
+     for({body, id} <- own, do: %{id: id, body: body, on: :card}) ++
+       for(%{on: :card} = post <- posts, do: post) ++
+       for(%{on: :pull_request} = post <- posts, number != nil, do: post)}
+  end
 
   # The pull requests of the test GitHost change no file.
   @impl true
@@ -181,11 +223,28 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
+  # A read of the columns waits first when the test made the GitHost slow, and answers an error when the test made it
+  # fail (conductor#205). The wait runs in the caller, so a Poller that stops the read stops the wait.
   @impl true
   def cards_in(column) do
-    cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
-    {:ok, Enum.sort(cards)}
+    case Agent.get(__MODULE__, &{Map.get(&1, :cards_in_wait), Map.get(&1, :cards_in_error)}) do
+      {_wait, reason} when reason != nil ->
+        {:error, reason}
+
+      {wait, nil} ->
+        if wait, do: Process.sleep(wait)
+        cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
+        {:ok, Enum.sort(cards)}
+    end
   end
+
+  @doc "Each later read of a column waits `ms` milliseconds first, as a slow Gitea does."
+  @spec slow_cards_in(non_neg_integer()) :: :ok
+  def slow_cards_in(ms), do: Agent.update(__MODULE__, &Map.put(&1, :cards_in_wait, ms))
+
+  @doc "Each later read of a column answers `{:error, reason}`, as Gitea answers when it is down."
+  @spec fail_cards_in(term()) :: :ok
+  def fail_cards_in(reason), do: Agent.update(__MODULE__, &Map.put(&1, :cards_in_error, reason))
 
   @impl true
   def add_label(card, label),
@@ -199,6 +258,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # no dependencies and no files, and writes nothing.
   @impl true
   def open_cards(_repo), do: {:ok, []}
+
+  # A commit of the test GitHost holds no file (conductor#198).
+  @impl true
+  def archive(_repo, _ref), do: {:ok, []}
 
   @impl true
   def blockers(_card), do: {:ok, []}

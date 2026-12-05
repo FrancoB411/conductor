@@ -26,6 +26,7 @@ defmodule Conductor.Core do
       Refusals,
       ToDo,
       RefactorList,
+      Shortcuts,
       {Events, :all},
       {Facts, :all}
     ]

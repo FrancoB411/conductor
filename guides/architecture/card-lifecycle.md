@@ -266,11 +266,23 @@ When the work of a Card ends, the Conductor ends its Engineer, so the Owner's si
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
 4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed.
 
-### Run a Check at Will
+### Run a Check Again
 
-A Check can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any Check.
+A Check can keep a saved result that is wrong: an outside tool failed, a model call timed out, or a Fact came late.
+The StateKeeper reuses the saved result while its fingerprint stays the same, so the Card would wait until an input
+changes. So the Owner or the TechLead runs any Check of a Card again with one Command:
 
-So the tech lead knows these commands are available, a list of Check Commands loads at the start of every TechLead session.
+1. The Owner or the TechLead sends `run_check_again` through the API, with the Card and the name of the Check, such as
+   `CodeReviewPassed`. The Authorizer refuses an Engineer.
+2. The StateKeeper records the request as a Fact of the Card, with the time of the Clock. It finds the Check by its name
+   in the list of the Checks, and refuses a name of no Check with that list.
+3. The walk drops the saved result of that Check and runs the Check again.
+4. When that Check stops the Card, the EventBus keys its fix with the time of the request, so ObanUniqueJob runs the
+   fix once more, such as the code review.
+
+The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
+the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and
+the API answers that hook with the list.
 
 ---
 
@@ -278,6 +290,6 @@ So the tech lead knows these commands are available, a list of Check Commands lo
 
 The Conductor stores the history of each Card on its GitHost issue:
 
-- **Append-only comments:** The Conductor writes validation results, design review answers, change reports and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
+- **Append-only comments:** The Conductor writes validation results, change reports and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
 - **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.

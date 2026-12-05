@@ -45,8 +45,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     contents: [["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
     user: [["login"]],
-    issue_comments: [["body"], ["user", "login"]],
+    issue_comments: [["id"], ["body"], ["user", "login"]],
     pull_diff: [],
+    archive: [],
     labels: [],
     remove_label: [],
     move: [],
@@ -188,6 +189,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:pull_diff, _recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}.diff"), %{})
+
+  # The archive of a commit that the twin holds files of (conductor#198).
+  defp send_call(:archive, _recorded, seed) do
+    Twin.commit_tree(seed.repo, "c0ffee1", %{
+      "mix.exs" => "defmodule Conductor.MixProject do\nend\n"
+    })
+
+    get(repo_path(seed.repo, "/archive/c0ffee1.tar.gz"), %{})
+  end
 
   defp send_call(:pull_files, recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}/files"), recorded.query)

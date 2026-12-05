@@ -8,6 +8,18 @@ defmodule Conductor.Inputs.API.CommandRoute do
   It answers 202 when ObanUniqueJob keeps the Command, and 409 when ObanUniqueJob drops it as a repeat of a kept one,
   so a request that did nothing never gets 200. Each name has its own clause; a name with no Command answers 404.
 
+  The Command `run_check_again` (`{"card": ..., "check": ...}`, conductor#204) runs one Check of a Card again. It
+  changes no OutsideWorld, so it does not wait in ObanUniqueJob either: the StateKeeper records it at once, as a Fact
+  of the Card, with the time of the Clock, and the reply names the Check (202). The StateKeeper finds the Check by its
+  name in the list of the Checks, so no text of a request becomes an atom: a name of no Check gets 422 with the list
+  of names, and a Card that the StateKeeper holds no Facts of gets 404.
+
+  The Command `restart_engineer` (`{"card": ..., "model": ..., "tool": ...}`, conductor#212) restarts the Engineer of
+  one Card, and may swap its model or its tool; `model` and `tool` may be left out. The route refuses a Card that is in
+  neither Build nor Review (409), since only those Cards have an Engineer, and a model or a tool that the config does
+  not list (422, with the listed values, `Conductor.Inputs.EngineerChoice`). The fingerprint holds the time of the
+  Clock, so each request restarts once, and a second request in the same second gets 409.
+
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
   (201), the grants that a withdraw ended (200), or why the line names neither (422).
@@ -16,7 +28,10 @@ defmodule Conductor.Inputs.API.CommandRoute do
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.Reply
+  alias Conductor.Inputs.EngineerChoice
+  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper
 
   @doc false
   @spec init(term()) :: term()
@@ -27,6 +42,12 @@ defmodule Conductor.Inputs.API.CommandRoute do
   def call(%{path_params: %{"name" => "start_engineer"}} = conn, _opts),
     do: command(conn, :start_engineer)
 
+  def call(%{path_params: %{"name" => "restart_engineer"}} = conn, _opts),
+    do: restart_engineer(conn, conn.params)
+
+  def call(%{path_params: %{"name" => "run_check_again"}} = conn, _opts),
+    do: run_check_again(conn, conn.params)
+
   def call(%{path_params: %{"name" => "grant"}, params: %{"line" => line}} = conn, _opts)
       when is_binary(line),
       do: granted(conn, Grants.record(conn.assigns.scope, line, "terminal"))
@@ -36,6 +57,95 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   def call(%{path_params: %{"name" => name}} = conn, _opts),
     do: Reply.refuse(conn, 404, "no Command named #{name}")
+
+  defp run_check_again(conn, %{"card" => card, "check" => name})
+       when is_binary(card) and is_binary(name) do
+    scope = conn.assigns.scope
+
+    with :ok <- Authorizer.authorize(scope, :run_check_again, card),
+         :ok <- StateKeeper.run_again(card, name, Clock.now()) do
+      Reply.json(conn, 202, %{ran_again: name, card: card})
+    else
+      {:error, :unauthorized} ->
+        Reply.refuse(conn, 403, "the Role #{scope.role} may not run_check_again on #{card}")
+
+      {:error, {:unknown_check, names}} ->
+        Reply.refuse(
+          conn,
+          422,
+          "no Check named #{name}; the Checks are " <> Enum.join(names, ", ")
+        )
+
+      {:error, :unknown_card} ->
+        Reply.refuse(conn, 404, "Conductor holds no Facts of #{card}")
+    end
+  end
+
+  defp run_check_again(conn, _params),
+    do:
+      Reply.refuse(
+        conn,
+        422,
+        "the Command run_check_again needs the parameters card, as <repo>#<n>, and check, the name of a Check"
+      )
+
+  defp restart_engineer(conn, %{"card" => card} = params) when is_binary(card) do
+    case keep_restart(conn.assigns.scope, card, params["model"], params["tool"]) do
+      :ok -> Reply.json(conn, 202, %{kept: :restart_engineer, card: card})
+      :not_names -> restart_engineer(conn, nil)
+      refused -> refuse_restart(conn, card, refused)
+    end
+  end
+
+  defp restart_engineer(conn, _params),
+    do:
+      Reply.refuse(
+        conn,
+        422,
+        "the Command restart_engineer needs the parameter card, as <repo>#<n>, " <>
+          "and takes model and tool, as names"
+      )
+
+  defp refuse_restart(conn, card, {:error, :unauthorized}),
+    do:
+      Reply.refuse(
+        conn,
+        403,
+        "the Role #{conn.assigns.scope.role} may not restart_engineer on #{card}"
+      )
+
+  defp refuse_restart(conn, card, {:error, :no_engineer}),
+    do: Reply.refuse(conn, 409, "#{card} is in neither Build nor Review, so it has no Engineer")
+
+  defp refuse_restart(conn, card, :dropped),
+    do: Reply.refuse(conn, 409, "a restart_engineer of #{card} is kept already in this second")
+
+  defp refuse_restart(conn, _card, {:error, reason}), do: Reply.refuse(conn, 422, reason)
+
+  # Checks the request in order, then hands the Command to ObanUniqueJob, with the time of the request in its
+  # fingerprint.
+  defp keep_restart(scope, card, model, tool) do
+    with true <- name?(model) and name?(tool),
+         :ok <- Authorizer.authorize(scope, :restart_engineer, card),
+         :ok <- has_engineer(card),
+         :ok <- EngineerChoice.check(model, tool) do
+      EventBus.hand(%{
+        command: :restart_engineer,
+        card: card,
+        model: model,
+        tool: tool,
+        fingerprint: "#{card}:restart_engineer:#{Clock.now()}"
+      })
+    else
+      false -> :not_names
+      error -> error
+    end
+  end
+
+  defp name?(value), do: is_nil(value) or is_binary(value)
+
+  defp has_engineer(card),
+    do: if(StateKeeper.column(card) in ["Build", "Review"], do: :ok, else: {:error, :no_engineer})
 
   defp granted(conn, {:granted, grant}), do: Reply.json(conn, 201, %{granted: grant})
   defp granted(conn, {:withdrawn, ended}), do: Reply.json(conn, 200, %{withdrawn: ended})

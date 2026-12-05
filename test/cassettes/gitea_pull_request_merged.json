@@ -1791,6 +1791,52 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-05T22:22:00.867065Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/16/comments"
+      },
+      "response": {
+        "body_json": [],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "2"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sat, 05 Dec 2026 22:22:00 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "0"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

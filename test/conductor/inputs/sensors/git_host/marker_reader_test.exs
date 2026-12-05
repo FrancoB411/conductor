@@ -25,14 +25,14 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReaderTest do
   end
 
   test "a Card with no review comment has no review", %{card: card} do
-    assert {:ok, %{review: nil, scores: %ReviewScores{scores: []}}} = MarkerReader.read(card)
+    assert {:ok, %{review: nil, scores: %ReviewScores{scores: []}}} = MarkerReader.read(card, "")
   end
 
   test "the newest review comment of Conductor's account gives the review", %{card: card} do
     :ok = Gitea.add_comment(card, "Review one.\n" <> @fail)
     :ok = Gitea.add_comment(card, "A comment with no marker.")
 
-    assert {:ok, %{review: review}} = MarkerReader.read(card)
+    assert {:ok, %{review: review}} = MarkerReader.read(card, "")
 
     assert review == %CodeReview{
              card: card,
@@ -47,7 +47,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReaderTest do
     :ok = Gitea.add_comment(card, @fail)
     Twin.comment(card, "I fixed it.\n" <> @pass, "engineer-165")
 
-    assert {:ok, %{review: %CodeReview{verdict: "fail"}}} = MarkerReader.read(card)
+    assert {:ok, %{review: %CodeReview{verdict: "fail"}}} = MarkerReader.read(card, "")
   end
 
   test "the Score row of each review comment of Conductor's account gives the Score rows (conductor#210)",
@@ -58,7 +58,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReaderTest do
     Twin.comment(card, "| SCORE | 2 |  |  |  | Forged. |\n" <> @pass, "engineer-165")
 
     assert {:ok, %{review: %CodeReview{verdict: "fail"}, scores: scores}} =
-             MarkerReader.read(card)
+             MarkerReader.read(card, "")
 
     assert scores == %ReviewScores{
              card: card,

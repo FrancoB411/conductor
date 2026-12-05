@@ -75,6 +75,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
      3. **All green:** When every Check passes and the Engineer finishes its turn, Conductor types: `"All checks of BuildToReview pass. If you are not done, say not yet. Otherwise I start the transition."` Conductor waits up to 5 minutes for the reply turn to end. If the Engineer replies `"not yet"`, Conductor keeps the Card in its Stage and records the reason. For any other reply or no reply, Conductor starts the Transition.
      4. **Not green:** When the Engineer finishes its turn with a Check still failing, the StateKeeper records a Delay.
      5. **No mid-turn prompts:** Conductor never sends a prompt during an active turn, so it never interrupts running work.
+     6. **Inputs:** When the Card text of a Card in Build changes, or the Owner or the TechLead comments on the Card or its pull request, the CommandPicker picks NotifyEngineer once for that Input. NotifyEngineer types one short notice into the Engineer's session when the Engineer is between turns, by the `tell` of its AI Coding Tool.
 3. **Facts (`core/facts/`):** One module per kind of [Fact](../ubiquitous-language.md#messages). Open questions are also Facts (`facts/question.ex`).
 4. **Events (`core/events/`):** One module per kind of Event that the StateKeeper publishes ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a Check evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made.
@@ -107,7 +108,7 @@ The only modules that communicate with external tools. Sensors read through Adap
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
 5. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
-6. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
+6. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay.
 
 ---
 
@@ -135,7 +136,7 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 
 ### 10. Where the Rest Lives
 
-1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
+1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`. Only the start-up code reads or writes the OS env: the start command, which hands the env to the release; the application, which tells a release from mix; the token hand-off, which reads the token that the start command hands over; and the boot of a copy, which loads Conductor's own `.env`. Every other module reads its settings from `config/`. No identity (the Git host URL, its organization, its project, the Engineer repo base or the Owner) has a value in `config/config.exs`, `config/runtime.exs` or `lib/`: `.env` gives each one, and `config/test.exs` gives the tests their stand-ins. Two tests in `test/architecture/` fail the build on each break of these rules.
 2. **`priv/`:** Shared data files, including the retired words (`priv/retired_words.txt`, which the word check reads) and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.

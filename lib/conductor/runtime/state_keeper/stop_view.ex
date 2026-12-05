@@ -6,7 +6,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again, and the newest refusal
     of the AI Coding Tool's guard of each Card that no prompt answered (`StateKeeper.RefusalRecorder`).
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows.
-  - `to_do/3`: the to-do list of a Role (`Conductor.Core.ToDo`).
+  - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
 
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
@@ -28,7 +28,14 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @type role :: ToDo.role()
 
   @typedoc "One item of a to-do list."
-  @type item :: ToDo.item() | ToDo.deploy_item()
+  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()
+
+  @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
+  @type sensor_reads :: ToDo.sensor_reads()
+
+  @doc "Puts the result of one read of a pull Sensor into `reads` (`Conductor.Core.ToDo.put_read/2`, conductor#205)."
+  @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
+  defdelegate put_read(reads, read), to: ToDo
 
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
@@ -62,13 +69,15 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the last failed Deploy `deploy_failed` first (conductor#213), then
-  the open Stops at `now`, the time of the last Clock Fact; no Stop before the first one. `:error` when the read fails.
+  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last
+  failed Deploy `deploy_failed` (conductor#213) first, then the open Stops at `now`, the time of the last Clock Fact; no
+  Stop before the first one. `:error` when the read fails.
   """
-  @spec to_do(DateTime.t() | nil, map() | nil, role()) :: {:ok, [item()]} | :error
-  def to_do(now, deploy_failed, role) do
+  @spec to_do(DateTime.t() | nil, map() | nil, sensor_reads(), role()) ::
+          {:ok, [item()]} | :error
+  def to_do(now, deploy_failed, sensors, role) do
     with {:ok, items} <- stop_items(now, role),
-         do: {:ok, ToDo.deploy(deploy_failed, role) ++ items}
+         do: {:ok, ToDo.sensors(sensors, role) ++ ToDo.deploy(deploy_failed, role) ++ items}
   end
 
   defp stop_items(nil, _role), do: {:ok, []}

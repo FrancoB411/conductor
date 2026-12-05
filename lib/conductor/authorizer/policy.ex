@@ -27,6 +27,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The search for the shortcut tags that a Card fixes: the fix Command of the Check NoShortcuts (conductor#198).
+    action :find_shortcuts do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The start of a Card's Engineer: the fix Command of the Check PullRequestOpen.
     action :start_engineer do
       allow role: :owner
@@ -45,8 +51,22 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The restart of one Card's Engineer, which may swap its model or its tool (conductor#212): the Owner and the
+    # TechLead send it through the API, and ObanUniqueJob runs it with the system Scope.
+    action :restart_engineer do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The prompt to a Card's Engineer that CI ended red: the fix Command of the Check CIGreen.
     action :tell_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The notice to a Card's Engineer of a new Input: a change of the Card text, or a new Comment (conductor#57).
+    action :notify_engineer do
       allow role: :owner
       allow role: :system
     end
@@ -108,6 +128,19 @@ defmodule Conductor.Authorizer.Policy do
 
     # The Query of the TechLead's weekly refactor list: the lowest code review Scores of the week (conductor#210).
     action :read_refactor_list do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The request to run one Check of a Card again, which drops its saved result (conductor#204): the Owner and the
+    # TechLead only.
+    action :run_check_again do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The text that each TechLead session gets at its start: the Checks it can run again (conductor#204).
+    action :start_session do
       allow role: :owner
       allow role: :tech_lead
     end

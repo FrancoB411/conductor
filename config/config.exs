@@ -31,9 +31,15 @@ config :conductor, Oban,
 # the project and the tokens, from GITEA_URL, GITEA_ORG, GITEA_PROJECT and the GITEA_ tokens of .env.example.
 config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
 
-# The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
-# (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
-config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
+# The Pollers of the Sensors (conductor#205), when enabled (config/runtime.exs: BOARD_POLLER_ENABLED=true in production
+# only): each pull Sensor, such as the board reconcile of the Build and Review columns, reads every 10 seconds, and the
+# Clock every second. The Poller stops a read that runs past 60 seconds: a board reconcile reads each Card of Build and
+# Review, a few Gitea calls each, and ends in a few seconds.
+config :conductor, Conductor.Runtime.Poller,
+  enabled: false,
+  every: 10_000,
+  clock_every: 1_000,
+  timeout: 60_000
 
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
@@ -54,9 +60,14 @@ config :conductor, Conductor.Runtime.Deploy,
   wait_every: 2_000,
   build_secs: 240,
   smoke_secs: 300,
+  # RollBack (conductor#211): after the hand-over, the old copy watches the new copy this long, and takes the lock back
+  # when the new copy crashes in it. 5 minutes: the common bake time of a deploy, and the first 30 Poller passes (10 s)
+  # and 5 checks of master of the new copy. The new copy deploys nothing in it.
+  watch_secs: 300,
   # The failed-commit file keeps at most this many characters of the error, and bytes of the end of the build log.
   error_chars: 2_000,
-  # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).
+  # The build log keeps the last log_bytes of a build, and the server log of a copy moves to its old log at this size
+  # (config/runtime.exs): the two server logs of a copy hold at most 20 MB (guides/architecture/capacity.md).
   log_bytes: 10_000_000,
   checkout: [
     ~w(git fetch --quiet origin master),
@@ -83,6 +94,9 @@ config :conductor, Conductor.Core.Approval,
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
+# The AI coding tools that a restart of one Card's Engineer may swap it to, each name with its module (conductor#212).
+config :conductor, :engineer_tools, %{"claude_code" => Conductor.Adapters.Engineer.ClaudeCode}
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
@@ -97,6 +111,8 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   # of a session that ended from them (conductor#117).
   claude_projects: "~/.claude/projects",
   keys_pause: 500,
+  # The models that a restart of one Card's Engineer may name, as `claude --model` takes them (conductor#212).
+  models: ["opus", "sonnet", "haiku"],
   stop_wait: 20_000,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
   # door), conductor#132

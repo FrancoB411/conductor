@@ -25,9 +25,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `/clear`, then the first prompt it gets, with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
-  `tell/2` types the prompt of a red CI, `priv/prompts/engineer/ci_red.md` with the Card and the commit filled in, then
-  Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
-  and a busy Engineer reads the prompt after its turn.
+  `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
+  notice of a new Input (conductor#57). It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
+  Engineer reads the prompt after its turn. `between_turns?/1` reads the state line of the Card: the Engineer is
+  between turns when the line is that of `Stop`, so the notice of an Input waits for it. An Engineer that sits idle
+  after `Stop` stays between turns: Claude Code's idle `Notification` never replaces that line
+  (`ClaudeCode.Settings.waits_for_prompt?/1`).
 
   `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
   Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
@@ -37,6 +40,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   committed, or a commit that no branch of the remote holds. It judges the work by what the clone pushed, never by the
   commit IDs of the merge, so a rebase does not keep a clone. A clone that holds such work stays, with a warning.
   `stop/1` reads what is on the machine before each step, so a second call changes nothing.
+
+  `restart/3` ends the session as `stop/1` does, keeps the clone, and starts the session again in it, as `start/2`
+  does (conductor#212). A restart that names a model writes it to the model file of the Card,
+  `<folder>/<repo>-<n>.model`, and each start runs `claude` with `--model` on the model of that file, so the Engineer
+  keeps its model after a Fresh Start and after a start that follows a crash. `stop/1` removes the file. `models/0`
+  gives the models of the config, `models`, which a restart may name.
 
   `write_settings/2` writes the tool policy into the settings of a session (`engineer/claude_code/policy_settings.ex`,
   conductor#72): the deny rules of the Authorizer policy for its Role, but those that a live grant lifts, and the hook
@@ -55,7 +64,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `<folder>/<repo>-<n>.log`. The API then counts the tokens of the session with `token_use/2`.
 
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
-  `claude_projects`, `keys_pause`, `stop_wait`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
+  `claude_projects`, `keys_pause`, `stop_wait`, `api_urls`, `hook_secs` and `models`, with fixed defaults in
+  config/config.exs.
   """
 
   # shortcut: [sc-290e5447] the state line is a file that the Poller reads; the upgrade path is conductor#121
@@ -66,7 +76,6 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Adapters.Engineer.ClaudeCode.Wrapper
-  alias Conductor.Prompts
 
   # The pause in milliseconds between two reads of the session while stop/1 waits for Claude Code to quit.
   @stop_every 250
@@ -120,11 +129,35 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @spec stop(String.t()) :: :ok | {:error, term()}
   def stop(card) do
     with :ok <- end_session(card),
-         do: Clone.remove(dir(card), Path.expand(setting(:claude_settings)))
+         :ok <- Clone.remove(dir(card), Path.expand(setting(:claude_settings))),
+         do: Settings.forget_model(model_file(card))
   end
 
-  # Types `/exit` into the running session of `card`, then waits for it to end; ends it when it does not.
-  defp end_session(card) do
+  @impl true
+  @doc """
+  Ends the session of `card` as `stop/1` does, keeps its clone, and starts the session again in the clone with
+  `prompt`. A `model` goes to the model file of the Card first, so this start and each later one run on it; nil keeps
+  the file as it is.
+  """
+  @spec restart(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
+  def restart(card, prompt, model) do
+    with :ok <- end_session(card),
+         :ok <- Settings.write_model(model_file(card), model),
+         do: start(card, prompt)
+  end
+
+  @impl true
+  @doc "The models that a restart may name: `models` of the config."
+  @spec models() :: [String.t()]
+  def models, do: setting(:models)
+
+  @impl true
+  @doc """
+  Types `/exit` into the running session of `card`, then waits up to `stop_wait` milliseconds for it to end, and ends
+  it when it does not. It keeps the clone. With no session, it does nothing.
+  """
+  @spec end_session(String.t()) :: :ok | {:error, term()}
+  def end_session(card) do
     if running?(card) do
       _typed =
         Programs.run_all(send_keys(card, [["-l", "/exit"], ["Enter"]]), setting(:keys_pause))
@@ -158,13 +191,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     do: Programs.run_all(fresh_start_keys(card, prompt), setting(:keys_pause))
 
   @impl true
-  @doc "Types the prompt of a red CI on `commit`, then Enter, into the session of `card`."
+  @doc "Types `text`, then Enter, into the session of `card`."
   @spec tell(String.t(), String.t()) :: :ok | {:error, term()}
-  def tell(card, commit) do
-    {_repo, number} = parse(card)
-    text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
-    Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
-  end
+  def tell(card, text),
+    do: Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
+
+  @impl true
+  @doc """
+  True when the state line of `card` shows that Claude Code ended its turn and waits for a prompt: the line of `Stop`,
+  also after the Engineer sat idle for a while. False with no line, or a line it cannot read.
+  """
+  @spec between_turns?(String.t()) :: boolean()
+  def between_turns?(card), do: Settings.waits_for_prompt?(state_file(card))
 
   @impl true
   @doc """
@@ -190,6 +228,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
 
   defp hooks_file(card), do: dir(card) <> ".settings.json"
+  defp model_file(card), do: dir(card) <> ".model"
+
   defp state_file(card), do: dir(card) <> ".state"
   defp log_file(card), do: dir(card) <> ".log"
 
@@ -221,7 +261,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     token_file = Conductor.Tokens.file(String.replace(card, "#", "-"))
 
     claude =
-      ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card), prompt]
+      ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
+        Settings.model_flags(model_file(card)) ++ [prompt]
 
     {:tmux,
      ["new-session", "-d", "-s", name, "-c", dir(card)] ++

@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
@@ -143,6 +144,14 @@ defmodule Conductor.Features.Conductor64Test do
           head: "c0ffee2",
           column: "Review"
         }) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :review,
+          fix: :find_shortcuts,
+          fingerprint: "c0ffee2:conductor/sc-0f9566ea",
+          head: "c0ffee2",
+          column: "Review"
+        }) ++
         CommandPicker.post(%ChecksRan{
           card: card,
           head: "c0ffee2",
@@ -157,6 +166,12 @@ defmodule Conductor.Features.Conductor64Test do
           key: "story:abc",
           text: "The Story changed."
         }) ++
+        CommandPicker.notify(%InputArrived{
+          card: card,
+          key: "comment:7",
+          input: "new_comment",
+          detail: "Go."
+        }) ++
         Enum.map(
           CommandPicker.redraw(%DependenciesChanged{dependencies: %Dependencies{cards: %{}}}),
           &%{&1 | card: card}
@@ -167,6 +182,14 @@ defmodule Conductor.Features.Conductor64Test do
             card: card,
             fingerprint: "#{card}:grant-1-start",
             lifted: []
+          },
+          # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
+          %{
+            command: :restart_engineer,
+            card: card,
+            fingerprint: "#{card}:restart_engineer:1",
+            model: nil,
+            tool: nil
           }
         ]
 

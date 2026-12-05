@@ -349,15 +349,15 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
   end
 
-  describe "the prompt of a red CI (conductor#66)" do
-    test "types the prompt that names the red commit, then Enter, with no Escape and no /clear",
+  describe "the prompt of a red CI (conductor#66) and the notice of an Input (conductor#57)" do
+    test "types the text it gets, then Enter, with no Escape and no /clear",
          %{
            tmp_dir: tmp
          } do
       prompt =
         Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
 
-      assert ClaudeCode.tell("conductor#7", "c0ffee1") == :ok
+      assert ClaudeCode.tell("conductor#7", prompt) == :ok
 
       assert File.read!(Path.join(tmp, "tmux.log")) ==
                """
@@ -373,6 +373,68 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert prompt =~ "commit c0ffee1"
       assert prompt =~ "conductor#7, whose body says `Closes #7`"
       assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
+    end
+  end
+
+  describe "between turns (conductor#57)" do
+    test "the Engineer is between turns when the last hook that wrote its state line is Stop", %{
+      folder: folder
+    } do
+      state = Path.join(folder, "conductor-7.state")
+      File.mkdir_p!(folder)
+
+      refute ClaudeCode.between_turns?("conductor#7")
+
+      for {hook, between?} <- [
+            {"UserPromptSubmit", false},
+            {"PostToolUse", false},
+            {"Notification", false},
+            {"Stop", true},
+            {"SessionEnd", false}
+          ] do
+        File.write!(state, ~s({"at":1764950000,"hook":"#{hook}","input":{}}\n))
+        assert ClaudeCode.between_turns?("conductor#7") == between?, hook
+      end
+
+      idle =
+        ~s({"at":1764950060,"hook":"Notification","input":{"notification_type":"idle_prompt"}}\n)
+
+      File.write!(state, idle)
+      assert ClaudeCode.between_turns?("conductor#7")
+
+      File.write!(state, "not a line")
+      refute ClaudeCode.between_turns?("conductor#7")
+    end
+
+    test "an Engineer that sits idle after Stop stays between turns until its next prompt", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      HookRunner.run(hooks, "Stop", %{"hook_event_name" => "Stop"})
+      assert ClaudeCode.between_turns?("conductor#7")
+
+      # Claude Code fires this hook when its prompt has waited 60 seconds after the turn.
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "notification_type" => "idle_prompt",
+        "message" => "Claude is waiting for your input"
+      })
+
+      assert %{"hook" => "Stop"} = Jason.decode!(File.read!(dir <> ".state"))
+      assert ClaudeCode.between_turns?("conductor#7")
+
+      HookRunner.run(hooks, "UserPromptSubmit", %{"hook_event_name" => "UserPromptSubmit"})
+      refute ClaudeCode.between_turns?("conductor#7")
+
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "notification_type" => "permission_prompt",
+        "message" => "Claude needs your permission to use Bash"
+      })
+
+      refute ClaudeCode.between_turns?("conductor#7")
     end
   end
 
@@ -537,6 +599,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
       HookRunner.run(hooks, "Notification", %{
         "hook_event_name" => "Notification",
+        "notification_type" => "permission_prompt",
         "message" => "Claude needs your permission to use Bash"
       })
 
@@ -742,6 +805,64 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
       assert ClaudeCode.stop("conductor#7") == :ok
       assert File.read!(Path.join(tmp, "tmux.log")) == "has-session -t =card-conductor-7\n"
+    end
+  end
+
+  describe "restart/3 (conductor#212)" do
+    setup do
+      System.put_env("FAKE_TMUX_QUITS", "1")
+      on_exit(fn -> System.delete_env("FAKE_TMUX_QUITS") end)
+    end
+
+    test "ends the session, keeps the clone, and starts claude again in it on the model it names",
+         %{
+           dir: dir,
+           tmp_dir: tmp
+         } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(dir, "work.txt"), "unpushed work")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      assert ClaudeCode.restart("conductor#7", prompt(), "sonnet") == :ok
+
+      log = File.read!(Path.join(tmp, "tmux.log"))
+      assert log =~ "send-keys -t =card-conductor-7: -l /exit\n"
+
+      assert log =~
+               "--settings #{dir}.settings.json --model sonnet You are the Engineer of Card conductor#7."
+
+      assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
+      assert ClaudeCode.running?("conductor#7")
+    end
+
+    test "a restart with no model keeps the model of the last restart that named one", %{
+      tmp_dir: tmp
+    } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      :ok = ClaudeCode.restart("conductor#7", prompt(), "haiku")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      :ok = ClaudeCode.restart("conductor#7", prompt(), nil)
+      assert File.read!(Path.join(tmp, "tmux.log")) =~ " --model haiku You are the Engineer"
+    end
+
+    test "the stop forgets the model: the next start runs the default model", %{tmp_dir: tmp} do
+      :ok = ClaudeCode.restart("conductor#7", prompt(), "haiku")
+      :ok = ClaudeCode.stop("conductor#7")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      refute File.read!(Path.join(tmp, "tmux.log")) =~ "--model"
+    end
+
+    test "with no session, it starts the Engineer" do
+      assert ClaudeCode.restart("conductor#7", prompt(), nil) == :ok
+      assert ClaudeCode.running?("conductor#7")
+    end
+
+    test "the models come from the config" do
+      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      assert config[:models] == ["opus", "sonnet", "haiku"]
     end
   end
 

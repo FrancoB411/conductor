@@ -1,53 +1,134 @@
 defmodule Conductor.Features.Conductor57Test do
-  # Pending stubs of card 57: the Engineer always works from the latest Card state, without a reminder or a prompt.
-  # The design review comes first, and the Owner picks the design. The Card turns each stub into a Cabbage test first,
-  # then builds until it passes (conductor#138).
-  use Conductor.PendingFeature, file: "conductor-57.feature"
+  # dendral/conductor#57: the Engineer of a Card in Build always works from the latest Card state. When the TechLead or
+  # the Owner comments on the Card or its pull request, or changes the Card text, Conductor types one short notice
+  # into the Engineer's session, and waits until the Engineer is between turns. A changed Check result or CI result
+  # reaches the Engineer once, by the prompt of a red CI or the Fresh Start of a failed review.
+  # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
+  # (test/support/fake_engineer.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
+  # unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
+  # the shared sandbox.
+  use Cabbage.Feature, async: false, file: "conductor-57.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 72), "Engineer feedback", is the one
-  # existing idea to weigh; the Owner picks the design from the Stop data of card 53.
-  # Build: the TechLead lists the options for each input and the Owner picks one; the TechLead writes
-  # docs/decisions/<timestamp>-inputs-reach-the-engineer.md and fills the plan of the Card.
-  # Prove: given the Stops of card 53 with the Cause "an input did not reach the Engineer", when the design review is
-  # complete, then one decision record in docs/decisions/ names the design and the four inputs; the test reads the
-  # record.
-  # Capacity: none. Laws: none.
-  @tag card: 57
-  pending "The design review picks a design from the Stop data"
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 72), "Engineer feedback", item 1:
-  # Conductor types one line into the Engineer's session on a change; guides/architecture/loop-and-state.md#3-sensors
-  # (line 66): the GitHost Sensor reads comments.
-  # Build: a Fact for the new comments of the Owner and the TechLead on the Card and its pull request in
-  # lib/conductor/inputs/sensors/git_host.ex, and a pick of TellEngineer in lib/conductor/core/command_picker.ex,
-  # fingerprinted by the comment.
-  # Prove: given a Card in Build, when the TechLead posts a comment on the Card or its pull request (the test GitHost),
-  # then the test Engineer gets one line with the comment, and no person passes it on.
-  # Capacity: the card_states row keeps the Facts of an open Card. Laws: the CommandPicker laws of test/laws (card 64).
-  @tag card: 57
-  pending "A new comment of the TechLead reaches the Engineer"
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.BoardActions
+  alias Conductor.FakeEngineer
+  alias Conductor.Test.CardText
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 152): when the Story changes after
-  # the move, the Conductor writes one comment and the Card goes on; the Engineer must read the new text.
-  # Build: a Fact for the Card text (the GitHost Sensor reads it already for ReportChange) and the same TellEngineer
-  # pick on a change in Build, fingerprinted by the text.
-  # Prove: given a Card in Build, when the Owner changes the text of the Card, then the test Engineer gets one line
-  # that tells it to read the Card again.
-  # Capacity: none. Laws: the CommandPicker laws of test/laws (card 64).
-  @tag card: 57
-  pending "A change to the Card text in Build reaches the Engineer"
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    BoardActions.start_board()
+  end
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 73), "Immediate updates": Conductor
-  # sends only changed results; guides/architecture/card-lifecycle.md#4-fixes (line 230): a fix runs once for each
-  # new input.
-  # Build: the fingerprint of the line is the changed result, so ObanUniqueJob drops the repeat.
-  # Prove: given a Card in Build, when a Check result or the CI result changes and then shows again, then the test
-  # Engineer gets the change once and nothing for the repeat.
-  # Capacity: none. Laws: the CommandPicker laws of test/laws (card 64).
-  @tag card: 57
-  pending "A changed Check result or CI result reaches the Engineer once"
+  # A Card in Build whose Engineer runs and has an open pull request, as the Owner's drag and the reconcile leave it.
+  # The Engineer works on a turn: its last hook is the prompt it got.
+  defgiven ~r/^a Card in Build\z/, _, %{card: card} do
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    turn(card, "UserPromptSubmit")
+    reconcile()
+    assert FakeEngineer.starts() == [card]
+    :ok
+  end
+
+  # Scenario: A new comment of the TechLead reaches the Engineer
+
+  defwhen ~r/^the TechLead posts a comment on the Card or its pull request\z/, _, %{card: card} do
+    Fake.post_comment(card, "Cover the empty list too.\n\nThanks. <!-- from=tech-lead -->", :card)
+    Fake.post_comment(card, "Rename `go/1` to `run/1`.", :pull_request)
+    reconcile()
+
+    # The Engineer is on a turn: Conductor types nothing into it yet.
+    assert FakeEngineer.notices() == []
+
+    # The turn ends; the notices wait no longer.
+    turn(card, "Stop")
+    run_waiting_commands()
+    reconcile()
+    :ok
+  end
+
+  defthen ~r/^the Engineer acts on the comment with no person passing it on\z/, _, %{card: card} do
+    assert [{^card, on_card}, {^card, on_pull_request}] = FakeEngineer.notices()
+
+    assert on_card =~ "New comment on #{card}: Cover the empty list too. Thanks."
+    assert on_card =~ "Act on it."
+    refute on_card =~ "from=tech-lead"
+
+    assert on_pull_request =~
+             "New comment on the pull request of #{card}: Rename `go/1` to `run/1`."
+
+    # One notice for each comment: the reconcile after the delivery sends nothing again.
+    reconcile()
+    run_waiting_commands()
+    assert length(FakeEngineer.notices()) == 2
+    :ok
+  end
+
+  # Scenario: A change to the Card text in Build reaches the Engineer
+
+  defwhen ~r/^the Owner changes the text of the Card\z/, _, %{card: card} do
+    turn(card, "Stop")
+    Fake.write_card(card, CardText.valid(put: %{"Out of Scope" => "- The Board page."}))
+    reconcile()
+    :ok
+  end
+
+  defthen ~r/^the Engineer works from the new text with no person passing it on\z/, _, %{
+    card: card
+  } do
+    assert [{^card, notice}] = FakeEngineer.notices()
+    assert notice =~ "Card #{card} changed: Out of Scope. Read the Card again"
+
+    # The same text again sends nothing.
+    reconcile()
+    assert length(FakeEngineer.notices()) == 1
+    :ok
+  end
+
+  # Scenario: A changed Check result or CI result reaches the Engineer once
+
+  defwhen ~r/^a Check result or the CI result changes, and then the same result shows again\z/,
+          _,
+          %{card: card} do
+    # The CI result: CI fails on the newest commit, and the same red result shows on the next reconciles.
+    Fake.ci_failed(card)
+    reconcile()
+    reconcile()
+
+    # A Check result: CI passes on a new commit, and Conductor's code review fails it (ReviewNotFailed records Fail).
+    # The same Fail shows on the next reconciles.
+    Fake.push(card, "commit-2")
+    Fake.ci_passed(card)
+
+    Fake.add_comment(
+      card,
+      "<!-- code-review commit=commit-2 inputs=v1:x round=1 blocking=DOD 2 verdict=fail -->"
+    )
+
+    reconcile()
+    reconcile()
+    :ok
+  end
+
+  defthen ~r/^the Engineer receives the change once, and receives nothing for the repeat\z/,
+          _,
+          %{card: card} do
+    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeEngineer.fresh_starts() == [card]
+
+    # Conductor's own comment is no Input: the review reached the Engineer by its Fresh Start only.
+    assert FakeEngineer.notices() == []
+    :ok
+  end
+
+  # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
+  defp turn(card, hook),
+    do: FakeEngineer.write_line(card, FakeEngineer.state_line(hook, DateTime.utc_now(), %{}))
+
+  # Runs each Command that waits for a later time, such as a notice that waited for the end of a turn.
+  defp run_waiting_commands, do: Oban.drain_queue(queue: :default, with_scheduled: true)
 end

@@ -30,12 +30,7 @@ defmodule Conductor.MarkerPosts do
   @spec check([{Path.t(), String.t()}]) :: :ok | {:error, String.t()}
   def check(sources \\ lib_sources()) do
     breaks =
-      for {path, text} <- sources,
-          %{module: module, call: call, line: line} <- Calls.calls(Code.string_to_quoted!(text)),
-          post?(call),
-          not command?(module),
-          not Map.has_key?(@allowed, module),
-          do: "#{path}:#{line}: #{module || "a module"} calls #{call}"
+      for {path, text} <- sources, found <- Calls.breaks(path, text, &break?/1), do: found
 
     case breaks do
       [] ->
@@ -51,6 +46,9 @@ defmodule Conductor.MarkerPosts do
   @doc "Each source file of lib/, as `{path, text}`."
   def lib_sources,
     do: for(path <- Enum.sort(Path.wildcard("lib/**/*.ex")), do: {path, File.read!(path)})
+
+  defp break?(%{module: module, call: call}),
+    do: post?(call) and not command?(module) and not Map.has_key?(@allowed, module)
 
   defp post?(call),
     do:

@@ -13,7 +13,8 @@ defmodule Conductor.Core.CommandPicker do
     `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
     checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
-    fingerprint is that commit. The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
+    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
     commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
     review (conductor#165);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
@@ -24,7 +25,7 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
+  `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
   `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
@@ -54,6 +55,7 @@ defmodule Conductor.Core.CommandPicker do
           optional(:head) => binary(),
           optional(:column) => binary(),
           optional(:text) => binary(),
+          optional(:input) => binary(),
           optional(:review) => binary(),
           optional(:ended) => boolean(),
           optional(:label_only) => true,
@@ -73,6 +75,8 @@ defmodule Conductor.Core.CommandPicker do
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
+  @find_shortcuts CommandNames.name!(:find_shortcuts)
+  @notify_engineer CommandNames.name!(:notify_engineer)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -102,6 +106,27 @@ defmodule Conductor.Core.CommandPicker do
   def report(%InputChanged{card: card, key: key, text: text}),
     do: [
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
+    ]
+
+  @doc """
+  The Command for `event`, an `InputArrived` Event: a new Input of a Card in Build (conductor#57). `:notify_engineer`
+  types the notice of the event's kind of Input (`:input`) with its detail (`:text`) into the session of the Card's
+  Engineer, between its turns. Its fingerprint is
+  `<card>:input:<key>`, so the Engineer hears of each Input once. `pick/2` does not call it, so the laws of `pick/2`
+  stay as they are. The Event goes by its fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec notify(%{card: binary(), key: binary(), input: binary(), detail: binary()}) :: [
+          command()
+        ]
+  def notify(%{card: card, key: key, input: input, detail: detail}),
+    do: [
+      %{
+        command: @notify_engineer,
+        card: card,
+        fingerprint: card <> ":input:" <> key,
+        input: input,
+        text: detail
+      }
     ]
 
   @doc """
@@ -234,6 +259,21 @@ defmodule Conductor.Core.CommandPicker do
        )
        when is_binary(head),
        do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+
+  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198). Its fingerprint
+  # names the commit and the listed tags; the search reads the newest commit of the pull request (`:head`).
+  defp fix(
+         %CardChanged{
+           card: card,
+           stage: :review,
+           fix: :find_shortcuts,
+           fingerprint: fingerprint,
+           head: head
+         },
+         _merge?
+       )
+       when is_binary(fingerprint),
+       do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
   defp fix(

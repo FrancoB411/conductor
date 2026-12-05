@@ -1,7 +1,7 @@
 defmodule Conductor.FakeEngineer do
   @moduledoc """
   The test Engineer: an in-memory Engineer Adapter (an `Agent`) that records each start and each Fresh Start with the
-  first prompt it got, each prompt of a red CI and each stop, and runs nothing. An Engineer runs from its start until
+  first prompt it got, each text it types (a prompt of a red CI or a notice of an Input) and each stop, and runs nothing. An Engineer runs from its start until
   its stop. The tests
   name it as the Engineer Adapter in config/test.exs, so the StartEngineer Command acts on it as it would on a tool.
   """
@@ -15,6 +15,9 @@ defmodule Conductor.FakeEngineer do
   use Agent
 
   @behaviour Conductor.Adapters.Engineer
+
+  # The start of the prompt of a red CI (priv/prompts/engineer/ci_red.md), and the commit it names.
+  @red_ci ~r/\ACI ended red on commit (\S+) /
 
   @spec start_link(term()) :: Agent.on_start()
   def start_link(_arg), do: Agent.start_link(fn -> [] end, name: __MODULE__)
@@ -31,12 +34,24 @@ defmodule Conductor.FakeEngineer do
         for {:fresh_start, card, prompt} <- Enum.reverse(events), do: {card, prompt}
       end)
 
-  @doc "Each prompt of a red CI, as `{card, commit}`, in order."
+  @doc "Each prompt of a red CI, as `{card, commit}`, in order: the commit that the prompt names."
   @spec prompts() :: [{String.t(), String.t()}]
   def prompts,
     do:
+      for(
+        {card, text} <- tells(),
+        [_text, commit] <- [Regex.run(@red_ci, text)],
+        do: {card, commit}
+      )
+
+  @doc "Each notice of a new Input, as `{card, text}`, in order (conductor#57): each text it got but a red CI prompt."
+  @spec notices() :: [{String.t(), String.t()}]
+  def notices, do: for({card, text} <- tells(), not Regex.match?(@red_ci, text), do: {card, text})
+
+  defp tells,
+    do:
       Agent.get(__MODULE__, fn events ->
-        for {:tell, card, commit} <- Enum.reverse(events), do: {card, commit}
+        for {:tell, card, text} <- Enum.reverse(events), do: {card, text}
       end)
 
   @doc "Each Card whose running Engineer stopped, in order (conductor#58)."
@@ -118,6 +133,20 @@ defmodule Conductor.FakeEngineer do
   @impl true
   def start(card, prompt), do: Agent.update(__MODULE__, &[{:start, card, prompt} | &1])
 
+  # A restart is a stop of a running Engineer, then a start; a model goes to its own record (conductor#212).
+  @impl true
+  def restart(card, prompt, model) do
+    :ok = end_session(card)
+    if model, do: Agent.update(__MODULE__, &[{:model, card, model} | &1])
+    start(card, prompt)
+  end
+
+  @impl true
+  def end_session(card), do: stop(card)
+
+  @impl true
+  def models, do: ["opus", "sonnet"]
+
   @impl true
   def fresh_start(card, prompt),
     do: Agent.update(__MODULE__, &[{:fresh_start, card, prompt} | &1])
@@ -131,7 +160,15 @@ defmodule Conductor.FakeEngineer do
   end
 
   @impl true
-  def tell(card, commit), do: Agent.update(__MODULE__, &[{:tell, card, commit} | &1])
+  def tell(card, text), do: Agent.update(__MODULE__, &[{:tell, card, text} | &1])
+
+  # Between turns when the newest state line of the Card is that of the hook `Stop` (conductor#57).
+  @impl true
+  def between_turns?(card) do
+    line = Agent.get(__MODULE__, fn events -> Enum.find_value(events, &line_of(&1, card)) end)
+
+    match?({:ok, %{"input" => %{"hook_event_name" => "Stop"}}}, Jason.decode(line || ""))
+  end
 
   # The test Engineer's sessions write no transcript: they used no token.
   @impl true

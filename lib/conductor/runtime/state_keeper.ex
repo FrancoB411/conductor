@@ -18,6 +18,12 @@ defmodule Conductor.Runtime.StateKeeper do
   It keeps the saved result of each Check of a Card in memory, with the fingerprint of the Facts the Check
   read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each Check again.
 
+  It takes the Owner's or the TechLead's request to run one Check of a Card again (`run_again/3`, conductor#204) as a
+  `RunAgain` Fact of the Card: the walk drops the saved result of that Check and runs it again, and when the Check
+  stops the Card, the new walk names the request, so it publishes `CardChanged` and then `CheckRanAgain`, from which
+  the EventBus hands the fix to ObanUniqueJob once more. It keeps the request in memory only, as it keeps the saved
+  results; a restart runs each Check again.
+
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
   `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
@@ -40,15 +46,17 @@ defmodule Conductor.Runtime.StateKeeper do
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
-  after the reply, so the Poller pass does not wait for the writes. A later call waits in the StateKeeper's queue until
-  the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
-  the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
-  Card. After the writes it publishes the `StopChanged` Events that the helper gives (conductor#83): a Stop that shows
-  on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
+  after the reply, so the Clock's loop does not wait for the writes. A later call waits in the StateKeeper's queue until
+  the writes end, so a read of the Stops sees them; so the writes of one Clock Fact must end within 1 second, the
+  Clock's interval, plus the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop
+  puts nothing in the Facts of a Card. After the writes it publishes the `StopChanged` Events that the helper gives
+  (conductor#83): a Stop that shows on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
   show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
   Stops and the time of the last Clock Fact. It also keeps the newest `DeployFailed` Fact, the last failed Deploy of
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
-  of Deploy sends it at each of its passes, so after a restart the next pass gives it again.
+  of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
+  Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
+  or more first on the Owner's list, as unreachable (conductor#205).
 
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
   rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
@@ -81,6 +89,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   alias Conductor.Core.Events
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper.CardMarks
@@ -180,6 +189,18 @@ defmodule Conductor.Runtime.StateKeeper do
   def refused(refusal), do: GenServer.call(__MODULE__, {:refused, refusal})
 
   @doc """
+  Runs the Check named `name`, such as `CodeReviewPassed`, of `card` again, at the request of the Owner or the
+  TechLead at `at` (conductor#204): `:ok`; `{:error, {:unknown_check, names}}` for a name of no Check, with the name
+  of each Check; or `{:error, :unknown_card}` for a Card with no Facts. The request is a `RunAgain` Fact of the Card.
+  """
+  @spec run_again(binary(), binary(), integer()) ::
+          :ok | {:error, :unknown_card | {:unknown_check, [binary()]}}
+  def run_again(card, name, at) do
+    with {:ok, fact} <- RunAgain.new(card, name, at),
+         do: GenServer.call(__MODULE__, {:run_again, fact})
+  end
+
+  @doc """
   Sets the time to the `now` of `clock`, a `Clock` Fact: the StateKeeper records the Stops of each Card at that time.
   Only the Clock Sensor sets the time; Credo fails the build on any other caller, and on a `Clock` Fact built outside
   the Clock Sensor (`Conductor.Check.OnlyClockUpdatesTime`).
@@ -241,6 +262,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:withdraw, account, at}, _from, state),
     do: {:reply, Grants.withdraw(account, at), state}
 
+  # A request to run a Check of a Card again (conductor#204): only a Card with Facts has a Check to run.
+  def handle_call({:run_again, %{card: card} = fact}, _from, %{cards: cards} = state) do
+    case cards do
+      %{^card => _entry} -> {:reply, :ok, %{state | cards: put_fact(cards, fact)}}
+      _none -> {:reply, {:error, :unknown_card}, state}
+    end
+  end
+
   def handle_call({:cards_in, columns}, _from, state),
     do:
       {:reply,
@@ -273,10 +302,15 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{log_tail: _tail} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_deploy_failed(state.stops, fact)}}
 
+  # The end of one read of a pull Sensor: a Fact of no one Card, for the Owner's to-do list (conductor#205). It names
+  # the Fact by its field `sensor`, which no other Fact has.
+  def handle_call({:update, %{sensor: _sensor} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_sensor_read(state.stops, fact)}}
+
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.
   def handle_call({:update, %{cards: _cards} = fact}, _from, state) do
-    Enum.each(Events.of_dependencies(state.dependencies, fact), &EventBus.publish/1)
+    publish_all(Events.of_dependencies(state.dependencies, fact))
     {:reply, :ok, %{state | dependencies: fact}}
   end
 
@@ -305,7 +339,7 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end
 
@@ -342,6 +376,12 @@ defmodule Conductor.Runtime.StateKeeper do
     })
   end
 
+  # Publishes each Event of `events` on the EventBus, in order.
+  defp publish_all(events) do
+    for event <- events, do: EventBus.publish(event)
+    :ok
+  end
+
   # Publishes the Events of `card` when its Facts and walk go from those of `entry` to `facts` and `walk`.
   defp publish(card, entry, facts, walk) do
     before = if entry.behind?, do: nil, else: entry.walk
@@ -350,14 +390,14 @@ defmodule Conductor.Runtime.StateKeeper do
       Events.of_update(card, entry.facts, facts, before, walk) ++
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     events
   end
 
   # Publishes the Event of the Checks that the walk of `card` ran on its pull request, when they changed (conductor#54).
   defp publish_checks(card, entry, facts, results) do
     events = Events.of_checks(card, {entry.facts, entry.results}, {facts, results})
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     events
   end
 
@@ -365,7 +405,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # marks.
   defp mark_engineers(cards, fact) do
     {cards, events} = CardMarks.mark_engineers(cards, fact)
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     cards
   end
 

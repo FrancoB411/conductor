@@ -60,23 +60,27 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
     }
   end
 
-  # Puts back the app's Engineer, its config and the PATH, and deletes the values of the stand-ins, when the test ends.
+  # Puts back the app's Engineer, its tools, its config and the PATH, and deletes the values of the stand-ins, when the
+  # test ends.
   defp restore_on_exit do
     engineer = Application.fetch_env!(:conductor, :engineer)
+    tools = Application.fetch_env!(:conductor, :engineer_tools)
     config = Application.fetch_env!(:conductor, ClaudeCode)
     path = System.get_env("PATH")
 
     on_exit(fn ->
       Application.put_env(:conductor, :engineer, engineer)
+      Application.put_env(:conductor, :engineer_tools, tools)
       Application.put_env(:conductor, ClaudeCode, config)
       System.put_env("PATH", path)
       Enum.each(@envs, &System.delete_env/1)
     end)
   end
 
-  # ClaudeCode as the Engineer of the app, with `settings` over its config.
+  # ClaudeCode as the Engineer and the only tool of the app, with `settings` over its config.
   defp use_claude_code(settings) do
     Application.put_env(:conductor, :engineer, ClaudeCode)
+    Application.put_env(:conductor, :engineer_tools, %{"claude_code" => ClaudeCode})
     config = Application.fetch_env!(:conductor, ClaudeCode)
     Application.put_env(:conductor, ClaudeCode, Keyword.merge(config, settings))
   end

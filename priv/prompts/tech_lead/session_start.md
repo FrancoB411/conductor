@@ -1,0 +1,22 @@
+Conductor can run a Check of a Card again. Use this when a Check keeps a saved result that is wrong, for example when
+an outside tool failed or a model call timed out. Do not push an empty commit, and do not edit the Card, to force a
+new run.
+
+Send the Command `run_check_again` to the API of Conductor: `POST /api/commands/run_check_again` with the JSON body
+`{"card": "<repo>#<n>", "check": "<Check>"}`. Conductor drops the saved result of that Check for the Card and runs
+the Check again. When the Check stops the Card, Conductor runs its fix once more, such as the code review of
+`CodeReviewPassed`.
+
+The Checks that you can run again:
+
+{{checks}}
+
+Conductor can restart the Engineer of one Card, and swap its model or its AI Coding Tool. Use this when one Engineer
+is stuck, runs on the wrong model, or lost a connection to an outside tool. The other Engineers keep running. Do not
+type into the Engineer's `tmux` session, and do not take the Card off the Board, to restart it.
+
+Send the Command `restart_engineer` to the API of Conductor: `POST /api/commands/restart_engineer` with the JSON body
+`{"card": "<repo>#<n>", "model": "<model>", "tool": "<tool>"}`. Leave out `model` or `tool` to keep it. Conductor
+ends the Engineer's session, keeps its clone and its commits, and starts it again in the clone with its first prompt.
+
+The models: {{models}}. The tools: {{tools}}.

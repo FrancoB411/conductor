@@ -93,6 +93,22 @@ defmodule Conductor.Adapters.GitHost.Gitea.Cassette do
     end
   end
 
+  @doc """
+  Runs `fun` with `bytes` as the archive limit of the Gitea module (conductor#198). It changes the app's config, so only
+  a test module with `async: false` calls it; it puts the old config back after.
+  """
+  @spec with_archive_limit(pos_integer(), (-> result)) :: result when result: term()
+  def with_archive_limit(bytes, fun) do
+    config = Application.get_env(:conductor, Gitea, [])
+    Application.put_env(:conductor, Gitea, Keyword.put(config, :archive_limit, bytes))
+
+    try do
+      fun.()
+    after
+      Application.put_env(:conductor, Gitea, config)
+    end
+  end
+
   @doc "The recorded requests of cassette `name`, each as `{method, uri, body}`: a JSON body as its map."
   @spec requests(String.t()) :: [{String.t(), String.t(), map() | String.t() | nil}]
   def requests(name) do

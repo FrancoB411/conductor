@@ -15,6 +15,11 @@ defmodule Conductor.Core.ToDo do
     error and the end of the build log, each secret redacted (`Conductor.Core.Helpers.Redact`). The file names one
     commit, so the list holds one such item at most, however often Deploy reads master at that commit.
 
+  - **The Owner's list also holds each unreachable Sensor** (conductor#205), first: a pull Sensor with two failed
+    reads in a row. `put_read/2` counts them from each `SensorRead` Fact, and the StateKeeper keeps the counts, in
+    memory only. One item for each Sensor, with its last result and its failures in a row, so the list holds at most
+    one such item for each Sensor. One read that ends takes the item off.
+
   A Card has at most one open Stop (a unique index of the `stops` table), so each list holds a Card once at most, and
   the Owner's list holds at most one Delay for each Card.
   """
@@ -54,6 +59,80 @@ defmodule Conductor.Core.ToDo do
           error: String.t(),
           log_tail: String.t()
         }
+
+  @typedoc """
+  The item of an unreachable Sensor: no Card, the Cause `sensor-unreachable`, the Sensor, its last result (`timeout` or
+  `error`) and its failed reads in a row.
+  """
+  @type sensor_item :: %{
+          card: nil,
+          cause: String.t(),
+          waits_on: String.t(),
+          sensor: atom(),
+          result: atom(),
+          failures: pos_integer()
+        }
+
+  @typedoc "The last result and the failed reads in a row of each pull Sensor, by name: one entry for each Sensor."
+  @type sensor_reads :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
+
+  # The name of each pull Sensor on the Owner's list.
+  @sensor_names %{board: "Board", engineers: "Engineers", git_host: "GitHost"}
+
+  # The failed reads in a row that make a Sensor unreachable.
+  @unreachable_at 2
+
+  @doc """
+  `reads` with the end of one read, a `SensorRead` Fact, put in: a read that ended sets the Sensor's failures to 0,
+  and a timeout or an error adds one.
+
+      iex> alias Conductor.Core.Facts.SensorRead
+      iex> reads = Conductor.Core.ToDo.put_read(%{}, %SensorRead{sensor: :board, result: :timeout})
+      iex> reads = Conductor.Core.ToDo.put_read(reads, %SensorRead{sensor: :board, result: :error})
+      iex> reads.board
+      %{failures: 2, result: :error}
+      iex> Conductor.Core.ToDo.put_read(reads, %SensorRead{sensor: :board, result: :ok}).board
+      %{failures: 0, result: :ok}
+  """
+  @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
+  def put_read(reads, %{sensor: sensor, result: :ok}),
+    do: Map.put(reads, sensor, %{failures: 0, result: :ok})
+
+  def put_read(reads, %{sensor: sensor, result: result}) do
+    failures = get_in(reads, [sensor, :failures]) || 0
+    Map.put(reads, sensor, %{failures: failures + 1, result: result})
+  end
+
+  @doc """
+  The items of the unreachable Sensors of `reads` (`put_read/2`) on the list of `role`, in order of name: one for each
+  for the Owner, and none for the TechLead.
+
+      iex> alias Conductor.Core.Facts.SensorRead
+      iex> reads = Conductor.Core.ToDo.put_read(%{}, %SensorRead{sensor: :board, result: :timeout})
+      iex> Conductor.Core.ToDo.sensors(reads, :owner)
+      []
+      iex> reads = Conductor.Core.ToDo.put_read(reads, %SensorRead{sensor: :board, result: :timeout})
+      iex> [item] = Conductor.Core.ToDo.sensors(reads, :owner)
+      iex> {item.cause, item.waits_on, item.result, item.failures}
+      {"sensor-unreachable", "the Board Sensor cannot read", :timeout, 2}
+      iex> Conductor.Core.ToDo.sensors(reads, :tech_lead)
+      []
+  """
+  @spec sensors(sensor_reads(), role()) :: [sensor_item()]
+  def sensors(reads, :owner) do
+    for {sensor, %{failures: failures}} <- Enum.sort(reads),
+        failures >= @unreachable_at,
+        do: %{
+          card: nil,
+          cause: "sensor-unreachable",
+          waits_on: "the #{Map.get(@sensor_names, sensor, sensor)} Sensor cannot read",
+          sensor: sensor,
+          result: reads[sensor].result,
+          failures: reads[sensor].failures
+        }
+  end
+
+  def sensors(_reads, _role), do: []
 
   @doc ~S"""
   The items of the failed Deploy `failed` on the list of `role`: one for the TechLead while `failed` names a commit,

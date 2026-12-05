@@ -3,11 +3,6 @@ Feature: The Engineer always works from the latest Card state
   So that each change of the Card state reaches its Engineer with no reminder or prompt from a person or an AI session
   I want the Engineer to act on each change of the Card state
 
-  Scenario: The design review picks a design from the Stop data
-    Given the Stops of conductor#53 with the Cause "an input did not reach the Engineer"
-    When the TechLead completes the design review
-    Then the Owner reads the options and picks one design, recorded in one decision record
-
   Scenario: A new comment of the TechLead reaches the Engineer
     Given a Card in Build
     When the TechLead posts a comment on the Card or its pull request
