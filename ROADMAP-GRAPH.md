@@ -39,7 +39,7 @@ flowchart LR
   conductor_135["conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check"]
   conductor_136["conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow"]
   conductor_137["conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it"]
-  conductor_138["conductor#138: The Owner sees where Conductor's code base deviates from its design, with each real break proposed as a card"]
+  conductor_138["conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time"]
   conductor_139["conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it"]
   conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
   conductor_145["conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily"]
@@ -58,6 +58,7 @@ flowchart LR
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
   conductor_202["conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
+  conductor_204["conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -73,7 +74,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204 ready
 ```
 
 ## Layer 0
@@ -117,6 +118,7 @@ flowchart LR
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
 - conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
+- conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
 
 ## Layer 1
 
@@ -130,7 +132,7 @@ flowchart LR
 
 ## Layer 2
 
-- conductor#138: The Owner sees where Conductor's code base deviates from its design, with each real break proposed as a card
+- conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time
 
 ## Layer 3
 
