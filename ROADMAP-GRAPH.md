@@ -94,6 +94,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   conductor_194 --> conductor_195
+  conductor_54 --> conductor_195
   conductor_219 --> conductor_197
   conductor_219 --> conductor_198
   conductor_219 --> conductor_199
@@ -205,7 +206,7 @@ flowchart LR
 
 ## The longest chain
 
-conductor#194 --> conductor#195 --> conductor#219 --> conductor#117 --> conductor#121 --> conductor#13 (6 Cards)
+conductor#54 --> conductor#195 --> conductor#219 --> conductor#117 --> conductor#121 --> conductor#13 (6 Cards)
 
 ## Cycles
 
