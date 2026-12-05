@@ -11,18 +11,20 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 
 | Screen | Design | States | Card | Approved |
 |---|---|---|---|---|
-| Landing page | `landing.html` | page | conductor#46 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
-| Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
-| Public board | `board.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
-| Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
+| Landing page | `landing.html` | page | conductor#46 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
+| Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
+| Public board | `board.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
+| Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 
 The data states ([dendral/guides `testing.md`, "The Data States"](http://127.0.0.1:3000/dendral/guides/src/branch/master/testing.md#the-data-states-zombies)):
 `empty` is no data, `one` one item, `short` a few, `long` more than a screen holds, with long titles, and `error` a
 source that does not answer. The landing page has no data. The Controls page is a form: `empty` is the start values
 before the first save, `saved`, `invalid` a value out of range, and `error` a save that failed.
 
-The Owner approved the four screens in chat with the TechLead on 2026-12-05 with one change, the landing hero's
-animation (the words in each row); the side doc holds the same approval.
+The Owner approved the four screens in chat with the TechLead on 2026-12-05 (the words in each row); the side doc
+holds the same approval. The public board stays read only. The landing page takes the Owner's changes of the Card's
+Design: "the only thing I want to do is I want to make sure that the 3JS animation is still in this design", the still
+picture that fades into the motion, and no flash of unstyled content (below).
 
 ## The landing page's motion and first paint
 
