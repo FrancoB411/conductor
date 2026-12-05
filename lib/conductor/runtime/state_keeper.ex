@@ -82,6 +82,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   alias Conductor.Core.Events
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper.CardMarks
@@ -180,7 +181,7 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec run_again(binary(), binary(), integer()) ::
           :ok | {:error, :unknown_card | {:unknown_check, [binary()]}}
   def run_again(card, name, at) do
-    with {:ok, fact} <- Facts.run_again(card, name, at),
+    with {:ok, fact} <- RunAgain.new(card, name, at),
          do: GenServer.call(__MODULE__, {:run_again, fact})
   end
 
@@ -281,7 +282,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.
   def handle_call({:update, %{cards: _cards} = fact}, _from, state) do
-    Enum.each(Events.of_dependencies(state.dependencies, fact), &EventBus.publish/1)
+    publish_all(Events.of_dependencies(state.dependencies, fact))
     {:reply, :ok, %{state | dependencies: fact}}
   end
 
@@ -310,7 +311,7 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end
 
@@ -347,6 +348,12 @@ defmodule Conductor.Runtime.StateKeeper do
     })
   end
 
+  # Publishes each Event of `events` on the EventBus, in order.
+  defp publish_all(events) do
+    for event <- events, do: EventBus.publish(event)
+    :ok
+  end
+
   # Publishes the Events of `card` when its Facts and walk go from those of `entry` to `facts` and `walk`.
   defp publish(card, entry, facts, walk) do
     before = if entry.behind?, do: nil, else: entry.walk
@@ -355,14 +362,14 @@ defmodule Conductor.Runtime.StateKeeper do
       Events.of_update(card, entry.facts, facts, before, walk) ++
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     events
   end
 
   # Publishes the Event of the Checks that the walk of `card` ran on its pull request, when they changed (conductor#54).
   defp publish_checks(card, entry, facts, results) do
     events = Events.of_checks(card, {entry.facts, entry.results}, {facts, results})
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     events
   end
 
@@ -370,7 +377,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # marks.
   defp mark_engineers(cards, fact) do
     {cards, events} = CardMarks.mark_engineers(cards, fact)
-    Enum.each(events, &EventBus.publish/1)
+    publish_all(events)
     cards
   end
 

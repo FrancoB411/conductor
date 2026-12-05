@@ -10,6 +10,8 @@ defmodule Conductor.Runtime.Storage.CardState do
   each pass, and a RollBack starts the old code on this table, which cannot read a key it does not know
   (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
   review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
+  It does not hold the `:shortcuts` Fact either, for the same reasons (conductor#198): the Sensor reads it from the
+  Card's text and comments (`Conductor.Core.Lifecycle.Checks.NoShortcuts` says why no merge comes before that read).
 
   It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
   saved `:card` Fact, as `Conductor.Core.Facts` does.
@@ -46,7 +48,7 @@ defmodule Conductor.Runtime.Storage.CardState do
   def new(card, facts),
     do: %__MODULE__{
       card: card,
-      facts: facts |> Map.drop([:code_review, :spec, :run_again]) |> Map.new(&saved/1)
+      facts: facts |> Map.drop([:code_review, :shortcuts, :spec, :run_again]) |> Map.new(&saved/1)
     }
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."

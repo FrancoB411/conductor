@@ -24,14 +24,14 @@ defmodule Conductor.Core.RunAgainTest do
 
   describe "the Fact finds its Check by name" do
     test "a Check's name gives its module and the time as text" do
-      assert Facts.run_again("c#1", "CodeReviewPassed", 1_764_800_000) ==
+      assert RunAgain.new("c#1", "CodeReviewPassed", 1_764_800_000) ==
                {:ok, %RunAgain{card: "c#1", check: CodeReviewPassed, at: "1764800000"}}
     end
 
     test "a name of no Check gives the list of names, and makes no atom" do
       name = "NoSuchCheck#{System.unique_integer([:positive])}"
 
-      assert {:error, {:unknown_check, names}} = Facts.run_again("c#1", name, 1)
+      assert {:error, {:unknown_check, names}} = RunAgain.new("c#1", name, 1)
       assert names == Enum.sort(names)
       assert "CodeReviewPassed" in names and "CIGreen" in names
       assert_raise ArgumentError, fn -> String.to_existing_atom(name) end

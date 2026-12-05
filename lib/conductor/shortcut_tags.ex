@@ -13,6 +13,9 @@ defmodule Conductor.ShortcutTags do
   The script runs this module with plain `elixir`, before Mix fetches any dependency, so CI checks a pull request that
   changes only text too. So the module calls no other module of Conductor, and no dependency. It reads only the files
   that git tracks, never the network, so it gives the same answer with or without Gitea.
+
+  The FindShortcuts Command reads the tags of the files of one commit with `tags_in/1`, so the fix check `NoShortcuts`
+  finds a tag by the same rule as the format check (conductor#198).
   """
 
   @start ~r/\A(\s*(?:#+|\/\/|\/\*+|\*|--)?\s*)shortcut:(.*)\z/
@@ -25,7 +28,7 @@ defmodule Conductor.ShortcutTags do
   @skipped ["test/cassettes/"]
 
   @doc """
-  The exit code and the lines of the check of the git work tree `dir`, the one function of the module.
+  The exit code and the lines of the check of the git work tree `dir`.
 
   - Exit 1: one line `<file>:<line>: <problem>` for each tag with no id `[sc-xxxxxxxx]` right after `shortcut:`, or
     with no upgrade Card (`the upgrade path is <repo>#<n>`), then a count. Exit 1 also when git cannot list the files.
@@ -39,7 +42,6 @@ defmodule Conductor.ShortcutTags do
       {out, 0} ->
         out
         |> String.split(<<0>>, trim: true)
-        |> Enum.reject(fn path -> Enum.any?(@skipped, &String.starts_with?(path, &1)) end)
         |> Enum.flat_map(&tags_of(dir, &1))
         |> report()
 
@@ -48,16 +50,34 @@ defmodule Conductor.ShortcutTags do
     end
   end
 
+  @doc """
+  The tags of `files`, each `{path, text}`, as the check reads them: each with its path, its first line, its id and its
+  upgrade Card, or nil for each. The FindShortcuts Command reads the files of a commit with it (conductor#198). A file
+  in `test/cassettes/` and a file that is no text hold no tag.
+  """
+  @spec tags_in([{String.t(), binary()}]) :: [
+          %{
+            path: String.t(),
+            line: pos_integer(),
+            id: String.t() | nil,
+            upgrade_card: String.t() | nil
+          }
+        ]
+  def tags_in(files) do
+    for {path, text} <- files,
+        not Enum.any?(@skipped, &String.starts_with?(path, &1)),
+        String.valid?(text),
+        tag <- tags(text),
+        do: Map.put(tag, :path, path)
+  end
+
   # The tags of the file `path` of `dir`, each with its path. `path` comes from `git ls-files` of the work tree that CI
   # or the Engineer checked out, never from a Card or a user, so Sobelow's traversal finding does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   defp tags_of(dir, path) do
     case File.read(Path.join(dir, path)) do
-      {:ok, text} ->
-        if String.valid?(text), do: Enum.map(tags(text), &Map.put(&1, :path, path)), else: []
-
-      {:error, _} ->
-        []
+      {:ok, text} -> tags_in([{path, text}])
+      {:error, _} -> []
     end
   end
 

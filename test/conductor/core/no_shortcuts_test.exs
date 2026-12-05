@@ -1,0 +1,121 @@
+defmodule Conductor.Core.NoShortcutsTest do
+  @moduledoc """
+  The Check NoShortcuts, its place in ReviewToDone, and the fingerprint of its search (dendral/conductor#198;
+  lib/conductor/core/lifecycle/checks/no_shortcuts.ex). Unit level: pure functions of Facts.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.Shortcuts
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
+  alias Conductor.Core.Lifecycle.ValidSpec
+
+  @tag_ "conductor/sc-0f9566ea"
+  @green %PullRequest{card: "c#1", number: 1, head: "c0ffee1", ci: "success"}
+  @listed %Shortcuts{card: "c#1", listed: [@tag_]}
+
+  # The Facts of a reversible Card in Review, with green CI on c0ffee1, and `shortcuts`.
+  defp facts(shortcuts),
+    do: %{column: "Review", card: %Card{card: "c#1"}, pull_request: @green, shortcuts: shortcuts}
+
+  defp search(commit, listed, stays), do: %{commit: commit, listed: listed, stays: stays}
+
+  defp walk(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(0)
+
+  describe "check/1" do
+    test "a Card that lists no tag passes, and so does one with no Shortcuts Fact" do
+      assert NoShortcuts.check(facts(%Shortcuts{card: "c#1"})) == :pass
+      assert NoShortcuts.check(Map.delete(facts(@listed), :shortcuts)) == :pass
+    end
+
+    test "a search of the newest commit for the listed tags that found none passes" do
+      assert NoShortcuts.check(facts(%{@listed | search: search("c0ffee1", [@tag_], [])})) ==
+               :pass
+    end
+
+    test "a tag that stays, a search of an older commit or of another list, and no search give Fail" do
+      for search <- [
+            search("c0ffee1", [@tag_], [@tag_]),
+            search("0ld", [@tag_], []),
+            search("c0ffee1", [], []),
+            nil
+          ] do
+        assert NoShortcuts.check(facts(%{@listed | search: search})) == :fail
+      end
+    end
+
+    test "it reads the listed tags and the pull request, waits on its search, and names it as its fix" do
+      assert NoShortcuts.facts() == [:shortcuts, :pull_request]
+      assert NoShortcuts.outside_work?()
+      assert NoShortcuts.fix() == :find_shortcuts
+    end
+  end
+
+  test "the Facts keep a Shortcuts Fact only when it lists a tag or names a search, so a dropped list drops the key" do
+    facts = Facts.put(%{}, @listed)
+    assert facts.shortcuts == @listed
+
+    searched = %Shortcuts{card: "c#1", search: search("c0ffee1", [@tag_], [])}
+    assert Facts.put(facts, searched).shortcuts == searched
+
+    refute Map.has_key?(Facts.put(facts, %Shortcuts{card: "c#1"}), :shortcuts)
+  end
+
+  describe "the walk of ReviewToDone" do
+    test "a Card that lists no tag goes on to the code review, with no search" do
+      assert walk(facts(%Shortcuts{card: "c#1"})) ==
+               %{stage: :review, fix: :review_code, fingerprint: "c0ffee1"}
+    end
+
+    test "a listed tag with no search stops the walk at NoShortcuts, whose fingerprint is the commit and the list" do
+      assert walk(facts(@listed)) ==
+               %{stage: :review, fix: :find_shortcuts, fingerprint: "c0ffee1:" <> @tag_}
+    end
+
+    test "after the search of the commit and the list, the walk picks no second search, whatever it found" do
+      stays = facts(%{@listed | search: search("c0ffee1", [@tag_], [@tag_])})
+      assert walk(stays) == %{stage: :review, fix: :find_shortcuts, fingerprint: nil}
+
+      # The same Facts walked again give the same result: the CommandPicker picks the search once.
+      assert walk(stays) == walk(stays)
+      event = %CardChanged{card: "c#1", stage: :review, fix: :find_shortcuts, head: "c0ffee1"}
+      assert CommandPicker.pick(event) == []
+
+      # A new commit, or a new list, gives a new fingerprint, so its search runs.
+      newer = %{stays | pull_request: %{@green | head: "c0ffee2"}}
+      assert walk(newer).fingerprint == "c0ffee2:" <> @tag_
+
+      more = %{stays | shortcuts: %{stays.shortcuts | listed: [@tag_, "harness/sc-0000000a"]}}
+      assert walk(more).fingerprint == "c0ffee1:" <> @tag_ <> ",harness/sc-0000000a"
+    end
+  end
+
+  describe "the CommandPicker" do
+    test "picks the search of a Card in Review by its fingerprint, with the newest commit" do
+      event = %CardChanged{
+        card: "c#1",
+        stage: :review,
+        fix: :find_shortcuts,
+        fingerprint: "c0ffee1:" <> @tag_,
+        head: "c0ffee1"
+      }
+
+      assert CommandPicker.pick(event) == [
+               %{
+                 command: :find_shortcuts,
+                 card: "c#1",
+                 fingerprint: "c0ffee1:" <> @tag_,
+                 head: "c0ffee1"
+               }
+             ]
+
+      # Not for a Card in Build: it gets its Engineer.
+      assert [%{command: :start_engineer}] = CommandPicker.pick(%{event | stage: :build})
+    end
+  end
+end

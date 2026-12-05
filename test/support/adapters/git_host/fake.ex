@@ -200,6 +200,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def open_cards(_repo), do: {:ok, []}
 
+  # A commit of the test GitHost holds no file (conductor#198).
+  @impl true
+  def archive(_repo, _ref), do: {:ok, []}
+
   @impl true
   def blockers(_card), do: {:ok, []}
 

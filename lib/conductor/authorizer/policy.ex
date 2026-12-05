@@ -27,6 +27,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The search for the shortcut tags that a Card fixes: the fix Command of the Check NoShortcuts (conductor#198).
+    action :find_shortcuts do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The start of a Card's Engineer: the fix Command of the Check PullRequestOpen.
     action :start_engineer do
       allow role: :owner
