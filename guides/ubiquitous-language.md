@@ -84,8 +84,6 @@ The rules for the ubiquitous language are in
 - **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a CheckStep evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Decision** (Thing): A CheckStep, or the pick of a Command with the Command's text.
 - **FactReader** (Actor): The one module through which a Decision written in Elixir reads the Facts of a Card. It gives each value, or `unknown` when no Sensor has reported the Fact, and it records each Fact name, value and version that the Decision read.
-- **Trace** (Thing): The record of one run of a Decision: the Facts it read, with their values and versions. The Decision's fingerprint is the hash of its Trace.
-- **Hand list** (Thing): A list of inputs that a person writes, such as `reads:` of a CheckStep, or `trigger:` with `leaves_out:` of a Command rule. A Hand list can miss an input; a Trace cannot.
 - **Helpers** (Thing): The pure shared functions of the core ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 
 ### Runtime
@@ -113,15 +111,12 @@ The rules for the ubiquitous language are in
 - **Check** (Thing): A list of CheckSteps for one Transition, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **CheckStep** (Thing): One test of one or more Facts. The Conductor runs the test, and records Pass or Fail. For a review CheckStep, the Conductor can also record a Score.
 - **Pass** (Thing): The result of a CheckStep whose test holds.
-- **Fail** (Thing): The result of a CheckStep whose test does not hold while it has tries left.
-- **Out of budget** (Thing): The result of a CheckStep that still fails after all the tries of its Iteration budget ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
+- **Fail** (Thing): The result of a CheckStep whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
 - **Next Step** (Thing): The CheckStep after a Pass, or the next Stage after the last CheckStep gives Pass.
 - **Observer** (Thing): A CheckStep template whose pure function evaluates Facts that Sensors bring in ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Runner** (Thing): A CheckStep template for a check that needs outside work first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
-- **Iteration budget** (Thing): The number of fix tries that a CheckStep module allows ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes-iteration-budgets-and-escalation)).
-- **Escalate** (Thing): The Command that asks the Owner for help, when a CheckStep gives Out of budget.
 - **Fresh Start** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
 - **Stop Command** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended: the Card got to Done, or the Owner took it off the Board. The Engineer Adapter types `/exit` first, and removes the Card's clone when the clone holds no work that is not pushed ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
