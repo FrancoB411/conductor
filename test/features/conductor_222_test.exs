@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor222Test do
   alias Conductor.Adapters.Engineer.ClaudeCode
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Clock
+  alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.Test.HookServer
@@ -84,10 +85,14 @@ defmodule Conductor.Features.Conductor222Test do
   defthen ~r/^Conductor records one Wait for the TechLead that quotes the refusal and the Card's line that names the package\z/,
           _,
           %{card: card} do
-    :ok = StateKeeper.update_time(%Clock{now: DateTime.add(DateTime.utc_now(), 60)})
+    now = DateTime.add(DateTime.utc_now(), 60)
+    :ok = StateKeeper.update_time(%Clock{now: now})
 
-    assert {:ok, items} = StateKeeper.to_do(:tech_lead)
-    assert [wait] = Enum.filter(items, &(&1.card == card))
+    # The TechLead's to-do list of this Card's open Stops. The step reads them alone, not the whole list: an open
+    # `pull-request-unlinked` Stop of another test has no words yet, and its read raises (card 135 fixes it).
+    assert {:ok, stops} = StateKeeper.stops_of(card)
+    open = Enum.filter(stops, &(&1.ended_at == nil))
+    assert [wait] = ToDo.for_role(open, :tech_lead, now)
     assert wait.cause == "guard-refused"
     assert wait.delayed_at == nil
     assert wait.text =~ @command

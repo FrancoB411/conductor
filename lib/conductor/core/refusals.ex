@@ -97,8 +97,13 @@ defmodule Conductor.Core.Refusals do
 
     from_command
     |> MapSet.union(from_description)
-    |> MapSet.reject(&(String.length(&1) < 3 or &1 in @verbs))
+    |> MapSet.filter(&naming?/1)
   end
+
+  # True when `word` can name a call: 3 characters or more, and no common verb. A named function, not an `or` in a
+  # capture: Erlang's `cover` cannot instrument that `or`, and the coverage run of CI fails (conductor#222).
+  defp naming?(word) when word in @verbs, do: false
+  defp naming?(word), do: String.length(word) >= 3
 
   defp words(text),
     do: for([word] <- Regex.scan(@word, String.downcase(text)), into: MapSet.new(), do: word)
