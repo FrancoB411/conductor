@@ -77,6 +77,7 @@ read a record for the why.
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |
 | The limit of the copied code check | [0017](0017-copied-code-mass-20.md) | [0006](0006-code-simple-checks.md) |
 | A module with too many jobs | [List modules by one pattern](20261205042011-list-modules-by-one-pattern.md) | [CommandModules](20261204204345-command-modules-lists-commands.md), [0024](0024-two-owner-approvals.md), [0006](0006-code-simple-checks.md) |
+| Where the Command names and modules come from | [Found when Conductor compiles](20261205170116-commands-found-when-conductor-compiles.md) | [List modules by one pattern](20261205042011-list-modules-by-one-pattern.md), [CommandModules](20261204204345-command-modules-lists-commands.md) |
 | Code that nothing calls | [0019](0019-unused-code-fails-the-build.md) | [0006](0006-code-simple-checks.md), [0016](0016-no-test-helpers-in-lib.md) |
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |

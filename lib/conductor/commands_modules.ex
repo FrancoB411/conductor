@@ -4,11 +4,16 @@ defmodule Conductor.Commands do
   (guides/architecture/modules.md, section 3; guides/architecture/boundary.md, rule 5).
 
   The Commands may call the Adapters, the Authorizer and the Scope, and the pure functions that Core exports: the
-  ReviewCode Command judges the Reviewer's answer with `Conductor.Core.CodeReview` (conductor#165).
+  Command of the code review judges the Reviewer's answer with `Conductor.Core.CodeReview` (conductor#165).
 
   Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
   leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
+
+  It exports each Command module. `Conductor.CommandFiles` reads them from `lib/conductor/commands/` when this module
+  compiles, so a new Command edits no list here (conductor#249).
   """
+
+  use Conductor.CommandFiles, [:exports]
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
@@ -19,19 +24,6 @@ defmodule Conductor.Commands do
       Conductor.Core,
       Conductor.Scope
     ],
-    exports: [
-      FreshStart,
-      MergePullRequest,
-      MoveCard,
-      PostChecks,
-      RedrawRoadmap,
-      ReportChange,
-      ReviewCode,
-      ReportDelay,
-      ShowState,
-      StartEngineer,
-      StopEngineer,
-      TellEngineer,
-      WriteSettings
-    ]
+    # The last part of the module name of each Command, read from lib/conductor/commands/ (conductor#249).
+    exports: @command_exports
 end

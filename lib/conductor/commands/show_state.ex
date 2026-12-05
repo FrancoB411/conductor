@@ -11,7 +11,7 @@ defmodule Conductor.Commands.ShowState do
 
   # shortcut: [sc-2e774f7f] Board labels show the state of each Card; the upgrade path is conductor#182
 
-  use Conductor.Command
+  use Conductor.Command, name: :show_state, params: [card: "card", label: "text", ended: "ended"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

@@ -13,7 +13,7 @@ defmodule Conductor.Commands.FreshStart do
   running on the Card, it fails, and ObanUniqueJob tries it again: a Fresh Start that did not happen is never done.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :fresh_start, optional: [review: "review"]
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer

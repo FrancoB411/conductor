@@ -15,7 +15,10 @@ defmodule Conductor.Commands.StopEngineer do
   Engineer runs on the Card again: a removal that waited until after the next start leaves the label of that Engineer.
   """
 
-  use Conductor.Command
+  use Conductor.Command,
+    name: :stop_engineer,
+    optional: [label_only: "label_only"],
+    run_off_board: true
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost

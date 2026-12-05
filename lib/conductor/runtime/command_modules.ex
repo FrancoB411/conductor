@@ -1,51 +1,40 @@
 defmodule Conductor.Runtime.CommandModules do
   @moduledoc """
-  Runs the Command module of each name of `Conductor.Core.CommandNames` (conductor#64). It fails to compile when its
-  map of Command modules does not hold exactly the names of that list, so a new Command name needs its module here.
-  ObanUniqueJob calls it for each job it runs.
+  Runs the Command module of each name of `Conductor.Core.CommandNames` (conductor#64). It reads the name and the module
+  of each Command from `lib/conductor/commands/` when it compiles (`Conductor.CommandFiles`, conductor#249), and makes
+  one static clause of `run/3` for each, so no module is found by its name at run time. It fails to compile when its
+  Command modules do not hold exactly the names of that list. ObanUniqueJob calls it for each job it runs.
   """
 
-  alias Conductor.Commands.FreshStart
-  alias Conductor.Commands.MergePullRequest
-  alias Conductor.Commands.MoveCard
-  alias Conductor.Commands.PostChecks
-  alias Conductor.Commands.RedrawRoadmap
-  alias Conductor.Commands.ReportChange
-  alias Conductor.Commands.ReportDelay
-  alias Conductor.Commands.ReviewCode
-  alias Conductor.Commands.ShowState
-  alias Conductor.Commands.StartEngineer
-  alias Conductor.Commands.StopEngineer
-  alias Conductor.Commands.TellEngineer
-  alias Conductor.Commands.WriteSettings
+  use Conductor.CommandFiles, [:modules, :run_off_board]
+
   alias Conductor.Core.CommandNames
   alias Conductor.Scope
 
-  @modules [
-    start_engineer: StartEngineer,
-    merge_pull_request: MergePullRequest,
-    tell_engineer: TellEngineer,
-    fresh_start: FreshStart,
-    move_card: MoveCard,
-    report_change: ReportChange,
-    write_settings: WriteSettings,
-    redraw_roadmap: RedrawRoadmap,
-    stop_engineer: StopEngineer,
-    review_code: ReviewCode,
-    show_state: ShowState,
-    report_delay: ReportDelay,
-    post_checks: PostChecks
-  ]
-
-  if Enum.sort(Keyword.keys(@modules)) != Enum.sort(CommandNames.all()),
-    do: raise("CommandModules must name a module for each Command of CommandNames")
+  if Enum.sort(Keyword.keys(@command_modules)) != Enum.sort(CommandNames.all()),
+    do:
+      raise(
+        ArgumentError,
+        "CommandModules must hold a module for each Command name of CommandNames"
+      )
 
   # Each Command module matches the Scope itself (the Credo check `Conductor.Check.ScopeFirst`).
-  @doc "Runs the Command module of `name` with `scope` and `params`."
+  @doc """
+  Runs the Command module of `name` with `scope`, and with the params that the module reads from the job's `args`
+  (`use Conductor.Command`, option `params`).
+  """
   @spec run(atom(), Scope.t(), map()) :: :ok | {:error, term()}
-  def run(name, scope, params)
+  def run(name, scope, args)
 
-  for {name, module} <- @modules do
-    def run(unquote(name), scope, params), do: unquote(module).run(scope, params)
+  for {name, module} <- @command_modules do
+    def run(unquote(name), scope, args),
+      do: unquote(module).run(scope, unquote(module).__params__(args))
   end
+
+  @doc """
+  The name of each Command that declares `run_off_board: true`, as its job names it: a removal of its Card from the
+  Board does not cancel it. ObanUniqueJob calls it when it compiles.
+  """
+  @spec run_off_board() :: [String.t()]
+  def run_off_board, do: Enum.map(@command_run_off_board, &Atom.to_string/1)
 end

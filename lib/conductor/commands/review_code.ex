@@ -14,7 +14,7 @@ defmodule Conductor.Commands.ReviewCode do
   It asks the Authorizer first; only the system Scope and the Owner may run the code review.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :review_code, params: [card: "card", head: "head"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.Reviewer
