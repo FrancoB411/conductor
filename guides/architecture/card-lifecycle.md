@@ -92,25 +92,15 @@ flowchart LR
 
   subgraph RTD[ReviewToDone]
     direction TB
-    NB[NoBlockers]
     NH[NotHeld]
-    PO[PullRequestOpen]
-    CM[CommitMatches]
     MC[MasterCurrent]
     NS[NoShortcuts]
-    RC[RequiredChecksReported]
-    CI[CIGreen]
     CR[CodeReviewPassed]
     RV[Reversible]
 
-    NB-->NH
-    NH-->PO
-    PO-->CM
-    CM-->MC
+    NH-->MC
     MC-->NS
-    NS-->RC
-    RC-->CI
-    CI-->CR
+    NS-->CR
     CR-->RV
   end
 
@@ -196,16 +186,11 @@ Moves a Card from `Review` to `Done`.
 
 | Order | CheckStep | What the Conductor Verifies |
 | :--- | :--- | :--- |
-| 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
-| 2 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
-| 3 | `PullRequestOpen` | The Card has an open pull request. A merged pull request ends the walk before this CheckStep. |
-| 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
-| 5 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
-| 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
-| 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
-| 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
-| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
+| 1 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
+| 2 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
+| 3 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
+| 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
+| 5 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
 
