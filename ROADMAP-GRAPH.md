@@ -79,7 +79,6 @@ flowchart LR
   conductor_150 --> conductor_153
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
-  conductor_54 --> conductor_195
   conductor_219 --> conductor_198
   conductor_219 --> conductor_199
   conductor_219 --> conductor_200
@@ -97,7 +96,7 @@ flowchart LR
   conductor_219 --> conductor_215
   conductor_195 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_222,conductor_226,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_195,conductor_212,conductor_222,conductor_226,conductor_234 ready
 ```
 
 ## Layer 0
@@ -127,6 +126,7 @@ flowchart LR
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
+- conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
@@ -138,17 +138,13 @@ flowchart LR
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
-- conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built
+- conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log
 
 ## Layer 2
 
-- conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
-- conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log
-
-## Layer 3
-
 - conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash
+- conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 - conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
 - conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
 - conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
@@ -163,20 +159,20 @@ flowchart LR
 - conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)
 - conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start
 
-## Layer 4
+## Layer 3
 
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
-## Layer 5
+## Layer 4
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 
 ## The longest chain
 
-conductor#54 --> conductor#195 --> conductor#219 --> conductor#117 --> conductor#121 --> conductor#13 (6 Cards)
+conductor#195 --> conductor#219 --> conductor#117 --> conductor#121 --> conductor#13 (5 Cards)
 
 ## Cycles
 
