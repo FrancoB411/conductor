@@ -249,7 +249,7 @@ defmodule Conductor.Core.CommandPicker do
          },
          _merge?
        )
-       when is_binary(fingerprint) and is_binary(head),
+       when is_binary(fingerprint),
        do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
