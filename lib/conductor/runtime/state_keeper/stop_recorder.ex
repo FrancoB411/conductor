@@ -4,7 +4,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   docs/decisions/0026-record-stops-before-checks.md), as the harness's WaitRecorder helps its StateKeeper. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of the table (guides/architecture/boundary.md, rule 11).
 
-  At each Clock Fact it builds the view of each Card, asks `Conductor.Core.Stops` for the changes, and writes them
+  At each Clock Fact it reads the view of each Card through its helper `StateKeeper.StopView`, asks `Conductor.Core.Stops` for the changes, and writes them
   through `StateKeeper.StopTable`, which logs a failed read or write and never crashes the StateKeeper. It writes the
   `stops` table, and the Score tables through `StateKeeper.ScoreRecorder`: no Fact and no Command.
 
@@ -23,13 +23,18 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   It keeps the Facts of no one Card that wait for the next Clock Fact. So it also keeps the newest `ReviewScores` Fact
   of each Card, and at each Clock Fact hands them to its helper `StateKeeper.ScoreRecorder`, which records their Score
   rows and runs the weekly pass of the TechLead's refactor list (conductor#210). The pass gives no Event.
+
+  It hands each refusal by the AI Coding Tool's own guard to its helper `StateKeeper.RefusalRecorder` (conductor#222).
+  At each Clock Fact, the newest refusal of a Card that no prompt answered goes into the view of the Card, so
+  `Conductor.Core.Stops` gives the Wait `guard-refused`.
   """
 
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Stops
-  alias Conductor.Core.ToDo
+  alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
+  alias Conductor.Runtime.StateKeeper.StopView
 
   # The days that the table keeps a Stop after its end.
   @keep_days 56
@@ -89,6 +94,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The TechLead's newest weekly refactor list (`StateKeeper.ScoreRecorder.newest/0`)."
   defdelegate refactor_list(), to: ScoreRecorder, as: :newest
 
+  @typedoc "A refusal by the AI Coding Tool's own guard (conductor#222)."
+  @type refusal :: RefusalRecorder.refusal()
+
+  @doc "Records `refusal` with the Facts of its Card (`StateKeeper.RefusalRecorder.record/2`)."
+  defdelegate record_refusal(refusal, facts), to: RefusalRecorder, as: :record
+
   @doc "Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact."
   @spec keep_engineers(t(), %{required(:engineers) => list()}) :: t()
   def keep_engineers(stops, %{engineers: engineers}), do: %{stops | engineers: engineers}
@@ -116,32 +127,23 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the last failed Deploy first (conductor#213), then the open Stops at
-  the time of the last Clock Fact, none before the first one. `:error` when the read fails.
+  The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.StopView`): the last failed Deploy first
+  (conductor#213), then the open Stops at the time of the last Clock Fact, none before the first one. `:error` when the
+  read fails.
   """
-  @spec to_do(t(), ToDo.role()) :: {:ok, [ToDo.item() | ToDo.deploy_item()]} | :error
-  def to_do(stops, role) do
-    with {:ok, items} <- stop_items(stops, role),
-         do: {:ok, ToDo.deploy(stops.deploy_failed, role) ++ items}
-  end
-
-  defp stop_items(%{now: nil}, _role), do: {:ok, []}
-
-  defp stop_items(%{now: now}, role) do
-    with {:ok, open} <- StopTable.open(), do: {:ok, ToDo.for_role(Map.values(open), role, now)}
-  end
+  @spec to_do(t(), StopView.role()) :: {:ok, [StopView.item()]} | :error
+  def to_do(stops, role), do: StopView.to_do(stops.now, stops.deploy_failed, role)
 
   # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
   defp record(cards, engineers, green, now) do
-    with {:ok, open} <- StopTable.open(),
-         {:ok, errors} <- StopTable.failed_cards() do
-      known = %{cards: cards, engineers: engineers, green: green, errors: errors}
+    case StopView.known(cards, engineers, green) do
+      {:ok, open, known} ->
+        for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
+            event <- record_card(card, open[card], StopView.of(card, known), now),
+            do: event
 
-      for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
-          event <- record_card(card, open[card], view(card, known), now),
-          do: event
-    else
-      :error -> []
+      :error ->
+        []
     end
   end
 
@@ -185,33 +187,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         acc
     end)
   end
-
-  # What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`).
-  defp view(card, known) do
-    %{
-      stage: get_in(known.cards, [card, :walk, :stage]),
-      closed?: get_in(known.cards, [card, :facts, :card, Access.key(:state)]) == "closed",
-      ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
-      unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
-      engineer: known.engineers[card],
-      green_since: known.green[card],
-      conductor_error?: card in known.errors,
-      review_spent?: review_spent?(get_in(known.cards, [card, :facts]))
-    }
-  end
-
-  # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
-  defp review_spent?(%{
-         code_review: %{commit: head, verdict: "stop"},
-         pull_request: %{head: head}
-       }),
-       do: true
-
-  defp review_spent?(_facts), do: false
-
-  # The open pull request on the Card's branch that the Git host does not link to the Card, or nil (conductor#160).
-  defp unlinked(card, %{unlinked: pull}) when is_integer(pull), do: %{card: card, pull: pull}
-  defp unlinked(_card, _pull_request), do: nil
 
   # Deletes the Stops that ended more than 56 days before `now`, once a day: it returns the day of the last delete that
   # worked, so a failed delete runs again at the next Clock Fact.

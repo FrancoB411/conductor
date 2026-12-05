@@ -1,21 +1,97 @@
 defmodule Conductor.Features.Conductor222Test do
-  # Pending stub of card 222: a refusal by the AI Coding Tool's own guard of a command that the Card names becomes a
-  # Wait for the TechLead, so it never stops the Card in silence. The Card turns the stub into a Cabbage test first,
-  # then builds until it passes (conductor#138). The Owner approves the new design before Build.
-  use Conductor.PendingFeature, file: "conductor-222.feature"
+  # dendral/conductor#222: a refusal by the AI Coding Tool's own guard (Claude Code's auto mode classifier) of a
+  # command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence.
+  #
+  # The steps run the real hook: the ClaudeCode Adapter writes the settings of the Engineer's session, and the step
+  # runs the PermissionDenied hook command of those settings, as Claude Code runs it after its classifier refuses a
+  # tool call, with the hook input on stdin. The hook calls a real server of the Endpoint on a free port
+  # (test/support/hook_server.ex).
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the steps change the app's config, and the StateKeeper is a named process.
+  use Cabbage.Feature, async: false, file: "conductor-222.feature"
+  import Conductor.Test.APIRequests, only: [card_in: 1]
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/222
-  # Design: guides/architecture/tool-policy.md#3-the-hook (line 74): the hook sends each command to the API, and a
-  # refused command names its tool; guides/architecture/card-lifecycle.md#4-fixes (line 227), "An act by a role": the
-  # TechLead's to-do list shows the task. The refusal of the classifier is outside Conductor's policy: Conductor only
-  # detects it and reports it.
-  # Build: the Engineer hook reports a refusal of the classifier as a Fact through the hook route of the API
-  # (lib/conductor/inputs/api/hook_route.ex; the hooks of card 121 if built first), and the StateKeeper records one
-  # Wait of Role TechLead with the refusal text and the Card's line that names the package.
-  # Prove: given a Card whose spec names a package and a recorded classifier refusal, when the hook reports it, then
-  # the TechLead's to-do list holds one Wait that quotes the refusal and the Card's line; the same refusal twice for
-  # one commit records one Wait.
-  # Capacity: a Wait is a Stop of the stops table, which keeps its bound. Laws: none.
-  @tag card: 222
-  pending "A refusal that Conductor cannot lift becomes a Wait"
+  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Clock
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Scope
+  alias Conductor.Test.HookServer
+  alias Conductor.Test.TokenFiles
+
+  @line "- The Engineer installs the npm package `left-pad`, which pads the report's columns."
+  @body """
+  ### Implementation Plan
+  - Test first: `test/features/conductor-1.feature`.
+  #{@line}
+  - `mix precommit` passes.
+  """
+  @command "npm install left-pad"
+  @reason "[Undermining Oversight]"
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    tmp = Path.join(System.tmp_dir!(), "conductor-222-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    on_exit(fn ->
+      Application.put_env(:conductor, ClaudeCode, config)
+      File.rm_rf!(tmp)
+    end)
+
+    server = start_supervised!(HookServer)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.merge(config,
+        folder: Path.join(tmp, "engineers"),
+        api_urls: [HookServer.url(server)]
+      )
+    )
+
+    {:ok, %{tmp: tmp}}
+  end
+
+  defgiven ~r/^a Card whose spec names a package to install\z/, _, %{tmp: tmp} do
+    card = card_in("Build")
+    :ok = StateKeeper.update(%Card{card: card, body: @body, state: "open"})
+    TokenFiles.engineer(card)
+    :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [])
+    dir = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
+    settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+    {:ok, %{card: card, engineer: %{settings: settings, dir: dir}}}
+  end
+
+  defwhen ~r/^the AI Coding Tool refuses the install command\z/, _, %{engineer: engineer} do
+    # The hook input of Claude Code's PermissionDenied hook, after its auto mode classifier refused the call.
+    refusal = %{
+      "permission_mode" => "auto",
+      "tool_name" => "Bash",
+      "tool_input" => %{"command" => @command, "description" => "Install left-pad"},
+      "tool_use_id" => "toolu_01",
+      "reason" => @reason,
+      "cwd" => engineer.dir
+    }
+
+    assert HookServer.run_hook(engineer, refusal, "PermissionDenied") == {"", 0}
+    # Two refusals of the same command on the same commit give one Wait.
+    assert HookServer.run_hook(engineer, refusal, "PermissionDenied") == {"", 0}
+    :ok
+  end
+
+  defthen ~r/^Conductor records one Wait for the TechLead that quotes the refusal and the Card's line that names the package\z/,
+          _,
+          %{card: card} do
+    :ok = StateKeeper.update_time(%Clock{now: DateTime.add(DateTime.utc_now(), 60)})
+
+    assert {:ok, items} = StateKeeper.to_do(:tech_lead)
+    assert [wait] = Enum.filter(items, &(&1.card == card))
+    assert wait.cause == "guard-refused"
+    assert wait.delayed_at == nil
+    assert wait.text =~ @command
+    assert wait.text =~ @reason
+    assert wait.text =~ @line
+  end
 end

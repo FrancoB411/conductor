@@ -5,7 +5,8 @@
 > "can you guarantee you won't forget to check that? No you can't. So it's not really a change, It's a promise you can't keep." (the Owner, 2026-11-08)
 
 This guide explains how Conductor decides which commands the TechLead and an Engineer may run. It also explains what
-a refused command tells the session, and how the Owner lifts one refusal in plain text.
+a refused command tells the session, and how the Owner lifts one refusal in plain text. Last, it explains how a
+refusal by the coding tool's own guard, which no rule of the policy lifts, reaches the TechLead (section 6).
 
 The design moves three goals forward:
 
@@ -16,7 +17,7 @@ The design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
-conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor.
+conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor. conductor#222 built section 6.
 
 ---
 
@@ -137,3 +138,24 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 - **The wrapper waits as long as the hook.** The wrapper waits for the API no longer than the hook does (section 3),
   so a session ends in 3 seconds or less after its tool. A report that the API does not take goes to the log of the
   session, beside the Card's clone.
+
+## 6. The Guard of the AI Coding Tool
+
+- **The guard is not the policy.** The AI Coding Tool has a guard of its own: Claude Code's auto mode classifier
+  refuses a call that it judges unsafe. The guard belongs to the tool, so no deny rule, grant or setting of Conductor
+  lifts its refusal. Conductor only learns of the refusal, and tells a person.
+- **The Engineer's hook reports each refusal.** The settings of each Engineer hold a `PermissionDenied` hook. Claude
+  Code runs it after its guard refuses a call. The hook sends the call and the guard's reason to
+  `POST /api/hooks/permission_denied` with the Engineer token, as the hook of section 3 does, and prints nothing: the
+  refusal stands. Only the Engineer of a Card reports, and only for its own Card.
+- **A refusal of a call that the Card names is a Wait for the TechLead.** The Refusals Sensor sends the refusal as a
+  Fact of the Card. The StateKeeper looks for the line of the Card's text that names the call: the line with the most
+  words of the call, such as the name of a package. When a line names the call, the Card gets a Wait with the Cause
+  `guard-refused` on the TechLead's to-do list. The Wait quotes the refused call, the guard's reason and the Card's
+  line. A call that no line of the Card names gives no Wait: the Engineer finds another way by itself.
+- **One call on one commit gives one Wait.** The same call, refused again on the same newest commit of the Card's pull
+  request, records nothing. Before the Card has a pull request, its commit is empty.
+- **A person's prompt ends the Wait.** The Wait holds while the Engineer works on, because only a person decides a
+  refusal that no setting lifts. The TechLead or the Owner answers it with a prompt to the Engineer. The prompt ends
+  the Wait, and the refusal stays answered. A prompt of Conductor ends nothing. As every Wait does, it becomes a Delay
+  for the Owner when its time budget of 30 minutes passes.

@@ -1,11 +1,12 @@
 defmodule Conductor.ToolPolicyGuideTest do
-  # conductor#11: the guide of the tool policy holds its five parts, in this order. Heading checks only, no wording
-  # match, so the text may improve. conductor#72 built the policy, so the guide no longer says that nothing is built.
+  # conductor#11: the guide of the tool policy holds its parts, in this order; conductor#222 added the sixth. Heading
+  # checks only, no wording match, so the text may improve. conductor#72 built the policy, so the guide no longer says
+  # that nothing is built.
   use ExUnit.Case, async: true
 
   @guide "guides/architecture/tool-policy.md"
 
-  test "the guide of the tool policy holds its five headings in order" do
+  test "the guide of the tool policy holds its six headings in order" do
     headings =
       for line <- String.split(File.read!(@guide), "\n"),
           [_, heading] <- [Regex.run(~r/^## \d+\. (.+)\z/, line)],
@@ -16,7 +17,8 @@ defmodule Conductor.ToolPolicyGuideTest do
              "The Adapter",
              "The Hook",
              "The Owner's Override",
-             "The Events"
+             "The Events",
+             "The Guard of the AI Coding Tool"
            ]
   end
 

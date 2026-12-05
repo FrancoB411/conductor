@@ -20,5 +20,5 @@ defmodule Conductor.Inputs do
       Conductor.Authorizer,
       Conductor.Scope
     ],
-    exports: [PollerPass, Sensors.Board, Sensors.Clock, Sensors.SessionEnd]
+    exports: [PollerPass, Sensors.Board, Sensors.Clock, Sensors.Refusals, Sensors.SessionEnd]
 end
