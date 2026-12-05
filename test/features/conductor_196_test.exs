@@ -46,6 +46,8 @@ defmodule Conductor.Features.Conductor196Test do
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :done
     refute Repo.get(CardState, card)
+    # The step into Done deleted the Card's jobs that ran, with its row.
+    assert commands(card, "completed") == []
 
     # Done picks the Commands that end the Card, such as the Stop Command. The next Poller passes run them.
     assert "stop_engineer" in commands(card, "available")

@@ -29,7 +29,7 @@ An unbounded store grows until it causes an unrelated failure, often at night, f
 
 ### How Conductor Keeps the Rules
 
-The module that owns each store declares its size limit and remover in its moduledoc, as a `**Bound:**` paragraph and a `**Remover:**` paragraph. The store test (`test/architecture/stores_declare_bounds_test.exs`) fails, and names the store, when a table of the database or a module that writes a file has no declaration. A module that names a table declares it by its name.
+The module that owns each store declares its size limit and remover in its moduledoc, as a `**Bound:**` paragraph and a `**Remover:**` paragraph. A script or a config file declares its store in its comments. The store test (`test/architecture/stores_declare_bounds_test.exs`) fails, and names the store, when one of these has no declaration: a table of the database, a module that writes a file, a script of `priv/` that sends output into a file, or a config file that gives Logger a file. A module that names a table declares it by its name.
 
 A declaration may say that a store has no remover yet. The store test does not judge the words, so a person reads each "none yet" as a gap.
 
