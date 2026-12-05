@@ -74,7 +74,7 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 5. **A Fail row blocks only with a citation that verifies.** A plain code check, not the reviewer, verifies each Fail row: its quote must be in the text of its own checklist row, word for word, and it must name a line of the diff (`file:line`). Any other Fail row is advice.
 6. **The blocking set can only shrink.** The same prompt reads the whole checklist in each round. From round 2 on, a row blocks only when it blocked in the round before. So a later round never adds a blocking row, and the review ends by design. A new fault that breaks a test turns CI red.
 7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` CheckStep, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
-8. **Conductor limits the tries with the Iteration budget.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
+8. **Conductor limits the tries.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
 
 **Two kinds of row.** The module of each review `CheckStep` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
 

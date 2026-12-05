@@ -204,7 +204,7 @@ Moves a Card from `Review` to `Done`.
 | 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
 | 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
 | 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
-| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. Its Iteration budget is 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
+| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
 | 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
@@ -226,44 +226,21 @@ the CommandPicker picks `close_epic`, which closes the Epic with one comment tha
 
 ---
 
-## 4. Fixes, Iteration Budgets and Escalation
+## 4. Fixes
 
 When a CheckStep gives `Fail`, the CommandPicker picks its fix. A fix is one of these:
 
-- **A wait:** no Command, and no "fix tried" marker. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
+- **A wait:** no Command. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
 - **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
 - **An act by a Role:** a Role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
 
-Each CheckStep module names its **Iteration budget**: the number of fix tries it allows.
+One rule bounds every fix:
 
-1. When a CheckStep fails, the CommandPicker picks two Commands: the fix, and the MarkerWriter, which writes "fix tried" on the Card.
-2. The MarkerReader of the GitHost Sensor reads the Card, and passes that Fact on to the StateKeeper.
-3. The try count is the number of "fix tried" markers since the CheckStep last passed. The StateKeeper counts them from the Card, so a restart gives the same count.
-4. The StateKeeper calls the CheckStep again with the count. The CheckStep gives Pass, Fail with tries left, or Out of budget.
-5. On Out of budget, the CommandPicker picks **Escalate**: it asks the Owner for help and waits for the answer.
+> A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
-```mermaid
-flowchart TB
-  CH[CheckStep]
-  P{Pass}
-  F{Fail}
-  OB{Out of budget}
-  FX[CommandPicker picks the fix and the MarkerWriter]
-  SEN[Sensor reads the Card]
-  SK[(StateKeeper)]
-  ESC[CommandPicker picks Escalate]
-  NX[Next Step]
-
-  CH-->P
-  CH-->F
-  CH-->OB
-  F-->FX
-  FX-.->SEN
-  SEN-->SK
-  SK-->|calls again|CH
-  OB-->ESC
-  P-->NX
-```
+- **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so a repeat of the same input is Dropped. A fix runs again only when its input changes, for example on a new commit.
+- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once ([a Delay starts one alert](../../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
+- **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits ([ADR 0015](../../docs/decisions/0015-fresh-start.md)), and the code review counts its own reviews ([code review never loops](../../docs/decisions/20261204205500-code-review-never-loops.md)).
 
 ### Red CI
 
@@ -287,7 +264,7 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 
 A failed code review also gives the Engineer a Fresh Start, once for each failed review: the first prompt comes with a second prompt that names the review comment ([Validation and Review](validation-and-review.md#5-code-review)). That Fresh Start replaces the Fresh Start of red CI for the same Event.
 
-The Fresh Start is not an Iteration budget. The StateKeeper counts failed commits, not fix tries. The CommandPicker never picks Escalate. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
+The StateKeeper counts failed commits, not fix tries. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
 
 ### The end of an Engineer
 
@@ -312,7 +289,7 @@ The Conductor stores the history of each Card on its GitHost issue:
 
 - **Append-only comments:** The Conductor writes validation results, design review answers, change reports and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
-- **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. The Conductor moves a Card back to `Draft` when it reaches a budget. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
+- **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
 
 ---
 
@@ -320,10 +297,9 @@ The Conductor stores the history of each Card on its GitHost issue:
 
 Developers who work on the codebase find these components in `lib/` and `priv/`:
 
-- **Rule definitions:** Each CheckStep is a module in `lifecycle/check_steps/` with its rule, its fix Command and its Iteration budget. Each Transition is a module in `lifecycle/transitions/` that lists the CheckSteps of its Check. Each Stage is a module in `lifecycle/stages/`. `Conductor.Config.Rules` loads and validates them.
+- **Rule definitions:** Each CheckStep is a module in `lifecycle/check_steps/` with its rule and its fix Command. Each Transition is a module in `lifecycle/transitions/` that lists the CheckSteps of its Check. Each Stage is a module in `lifecycle/stages/`. `Conductor.Config.Rules` loads and validates them.
 - **Stage walk:** `Conductor.Runtime.StateKeeper` runs the Check of each Transition in order, and gives the Card's Stage.
 - **Checks:** `Conductor.Runtime.StateKeeper` calls the CheckSteps of one Check in order, and stops at the first Fail. The CommandPicker picks that CheckStep's fix. The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
 - **Fingerprints:** `Conductor.Core.Fingerprinter` builds the fingerprint of every CheckStep from the Facts it reads.
-- **Iteration budgets:** `Conductor.Runtime.StateKeeper` counts the "fix tried" markers of each CheckStep since it last passed. The CheckStep gives Out of budget when no try is left.
-- **Marker comments:** `Conductor.Inputs.Sensors.GitHost.MarkerReader` reads the marker comments, and `Conductor.Commands.MarkerWriter` posts them.
+- **Marker comments:** `Conductor.Inputs.Sensors.GitHost.MarkerReader` reads the marker comments, and the Command that writes each result posts its comment.
 - **Board sync:** `Harness.Commands.BoardColumnMatcher` moves each Card to the Board column of its calculated Stage.
