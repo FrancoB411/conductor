@@ -2,6 +2,8 @@
 
 ## 1. Purpose and Goals
 
+> "Once I've nominated a card, unless a change is necessary because it fails some sort of major validation, nomination is a yes, unless something is required to change." (the Owner, 2026-11-12)
+
 This document explains how Conductor validates the requirements of a Card before an Engineer starts coding. It also explains how Conductor reviews the code before Conductor merges a pull request.
 
 This design moves three goals forward:
@@ -9,6 +11,8 @@ This design moves three goals forward:
 - **Speed.** Conductor runs fast rule checks first. Conductor stops a bad Card before an Engineer spends tokens on code.
 - **Reliability.** Conductor reviews the code against validated requirements. Conductor holds the merge while shortcut tags remain.
 - **Reproducibility.** The Fingerprinter hashes every Fact that a Check reads. Conductor gets the same result from the same Facts.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---
 

@@ -2,6 +2,8 @@
 
 ## 1. Purpose and Goals
 
+> "A card we can't see or monitor is just waste." (the Owner, 2026-10-20)
+
 This document explains how Displays show live state to the Owner. It also explains how Conductor deploys new versions of itself and how CI runs automated checks.
 
 This design moves four goals forward:
@@ -10,6 +12,8 @@ This design moves four goals forward:
 - **Reliability.** Conductor runs new releases on a standby copy (`Blue` or `Green`) and passes a smoke test before serving traffic.
 - **Speed.** The Owner adjusts runtime Settings on the Controls page without a code deploy.
 - **Reproducibility.** Automated CI checks enforce module boundaries and keep rules and code in sync.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---
 
@@ -22,7 +26,7 @@ Displays are screens that show Events to the Owner and send the Owner's Commands
   1. **Engineer lanes:** Conductor renders one **Lane card** for each active Engineer. Each Lane card shows the Card title, the Engineer status, the elapsed time, and the expected finish time.
   2. **The TechLead's to-do list:** Conductor derives a pure list of **Items** from recorded Facts. Each Item names a Card that needs the TechLead (such as an open question, a failed validation, or a failed start) and shows when the wait began.
   3. **Epic graphs:** For each open `Epic:` Card, Conductor draws a dependency graph of **Graph cards**. Each Graph card shows one status label: `Done`, `In progress`, `Ready`, `Not ready`, or `Unknown`.
-- **Until the Progress page exists, the Board shows the state of each Card.** Conductor puts one `Now: <state>` label on a Card when a Stop of the Card has lasted 2 minutes, such as `Now: waiting on CI`, and `Now: working` when the Stop ends. Gitea's timeline of the Card shows when each label came, so the Owner sees for how long. When a Stop passes the Time budget of its Cause, Conductor saves a Delay, adds the `Delay` label and writes one comment with the Cause and the start. A filter on `Delay` on the Board is the Owner's to-do list. The API query `to_do` gives the to-do list of the caller's role: the Owner gets the Delays, and the TechLead gets the Waits under budget. conductor#182 (the Progress page) replaces the labels ([the decision](../../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
+- **Until the Progress page exists, the Board shows the state of each Card.** Conductor puts one `Now: <state>` label on a Card when a Stop of the Card has lasted 2 minutes, such as `Now: waiting on CI`, and `Now: working` when the Stop ends. Gitea's timeline of the Card shows when each label came, so the Owner sees for how long. When a Stop passes the Time budget of its Cause, Conductor saves a Delay, adds the `Delay` label and writes one comment with the Cause and the start. A filter on `Delay` on the Board is the Owner's to-do list. The API query `to_do` gives the to-do list of the caller's role: the Owner gets the Delays, and the TechLead gets the Waits under budget. conductor#182 (the Progress page) replaces the labels.
 
 ---
 
@@ -39,7 +43,7 @@ Conductor tracks token costs and lets the Owner adjust runtime limits:
 
 ## 4. Blue and Green Deploys and RollBack
 
-Conductor runs two copies on the host: **Blue** (port 4011) and **Green** (port 4012). One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy** ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)).
+Conductor runs two copies on the host: **Blue** (port 4011) and **Green** (port 4012). One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy**.
 
 ```mermaid
 flowchart TB
@@ -59,7 +63,7 @@ flowchart TB
   P-->SRV[Blue takes the lock and does the work]
 ```
 
-1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds the commit in the free copy as a release of `MIX_ENV=prod`, the way Phoenix deploys an app. Then it runs the migrations of the release on the one database, and starts the release as the standby. So no dev-only code runs in a copy ([the decision](../../docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md)).
+1. **Conductor starts the new version on the standby copy.** Every minute, the working copy reads the newest master commit. It builds the commit in the free copy as a release of `MIX_ENV=prod`, the way Phoenix deploys an app. Then it runs the migrations of the release on the one database, and starts the release as the standby. So no dev-only code runs in a copy.
 2. **The standby runs a smoke test.** The standby checks its web page and reads the Board, on the new schema. It does no work until it holds the lock.
 3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
 4. **Conductor recovers from failed self-updates.** If the build, the migration or the smoke test fails, Conductor stops the standby and keeps the working copy. The working copy keeps working on the migrated database, because each migration only adds ([Changing Code](changing-code.md#when-conductor-needs-two-cards)). Conductor writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.

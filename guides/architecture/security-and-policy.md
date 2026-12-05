@@ -2,6 +2,8 @@
 
 ## 1. Purpose and Goals
 
+> "We were trying to control the bots and we built the prison walls around us as well." (the Owner, 2026-10-23)
+
 This document explains how Conductor checks access and protects sensitive changes.
 
 This design moves three goals forward:
@@ -9,6 +11,8 @@ This design moves three goals forward:
 - **Reliability.** One copy of Conductor holds the lock, and only that copy does the work.
 - **Legibility.** The Authenticator proves every caller at the API, in one place. The permissions live in one place, the Authorizer.
 - **Speed.** Each Engineer proves who it is with a signed token for its own Card.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ### The Boundary
 
@@ -44,7 +48,7 @@ Conductor keeps each Engineer apart from the others:
 - **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor first pushes the Engineer's unpushed work, and then deletes the Linux user of the Card ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
 - **A secret in memory signs every token.** No file holds it. A start by hand makes a new secret and ends every token. A Deploy hands the secret to the new copy. Each kind of token has its own salt.
 - **The API refuses a browser.** So a web page cannot act as the Owner.
-- **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review ([decision 0029](../../docs/decisions/0029-api-and-authenticator.md)).
+- **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review.
 - **The Linux user and the token must agree.** A Card's Linux user sends the token of its own Card.
 - **An Engineer token names one Card.** The Authorizer allows an Engineer to send hooks or ask questions only for the Card in its token. The Authorizer refuses a call for any other Card.
 
