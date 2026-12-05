@@ -81,7 +81,8 @@ defmodule Conductor.ShellScripts do
         [] -> ""
       end
 
-    Path.basename(program) in @shells
+    # Enum.member?/2, not `in`: Erlang's cover tool cannot compile the `in` of a list after this case.
+    Enum.member?(@shells, Path.basename(program))
   end
 
   def shell_shebang?(_line), do: false
