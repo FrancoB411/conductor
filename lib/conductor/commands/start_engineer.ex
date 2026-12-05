@@ -8,7 +8,7 @@ defmodule Conductor.Commands.StartEngineer do
   system Scope and the Owner may start an Engineer.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :start_engineer
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost

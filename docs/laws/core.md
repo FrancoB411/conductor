@@ -215,9 +215,11 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 ### 2.1 `Conductor.Core.CommandNames` (`lib/conductor/core/command_names.ex`)
 
 **Law 2.1.1. The list holds each name once, and `name!/1` is the identity on it and raises off it.**
-- Where: `command_names.ex:9-23,34`.
-- Check: unit test over the whole input. Why: one fixed list of 13 atoms (`command_names_test.exs` checks part of it);
-  `Conductor.Runtime.CommandModules` fails to compile when its map differs from the list, which is the static check.
+- Where: `command_names.ex`; the list comes from the name that each module of `lib/conductor/commands/` declares
+  (`Conductor.CommandFiles`, conductor#249), not from a list written by hand.
+- Check: unit test over the whole input. Why: 13 atoms today (`command_names_test.exs` checks part of it);
+  `Conductor.CommandFiles` fails the compile on a name that two modules declare, and `Conductor.Runtime.CommandModules`
+  fails to compile when its modules differ from the list, which are the static checks.
 
 ### 2.2 `Conductor.Core.CommandPicker` (`lib/conductor/core/command_picker.ex`)
 
@@ -294,6 +296,12 @@ gives none; two Facts with the same cards and commit give the same fingerprint.
 - Where: `command_picker.ex:132-140`, `roadmap.ex:61-66`.
 - Check: property test. Why: it rests on the Roadmap's `render/1`, which uses `Enum`; the generator reuses the one of
   Law 7.1.1.
+
+**Law 2.2.11. `unlabel/1` removes the label once for each end of an Engineer.** For any `EngineerEnded` Event,
+`unlabel/1` gives one `:stop_engineer` with `label_only: true` and the fingerprint `<card>:engineer-ended:<ended>`; two
+ends of one Card give two fingerprints.
+- Where: `command_picker.ex`, `unlabel/1`.
+- Check: unit test. Why: one clause; `command_picker_test.exs` has it.
 
 ---
 
@@ -386,6 +394,12 @@ nil or another string: `behind?(%{column: column}, %{stage: stage})` is true if 
 - Where: `events.ex:102-103`.
 - Check: unit test over the whole input. Why: two clauses, equal or not.
 
+**Law 4.1.6. `EngineerEnded` comes when a running Engineer stops while the work goes on.** For any `was`, `now`,
+Facts and walk: `EngineerEnded.of/4` gives one Event if and only if `was` is true, `now` is false and `ended?/2` gives
+false; its `ended` is the ISO 8601 time of the Engineer's last state line, or `no-line`.
+- Where: `engineer_ended.ex`, `of/4`, and `events.ex`, `ended?/2`.
+- Check: unit test over the whole input. Why: two booleans and three kinds of work; `engineer_ended_test.exs` lists them.
+
 ### 4.2 `Conductor.Core.Events.ChecksRan` (`lib/conductor/core/events/checks_ran.ex`)
 
 **Law 4.2.1. One `ChecksRan` when the head or the results of the posted Checks change, and none when they stay.** For
@@ -399,8 +413,8 @@ their last name with `pass` or `fail`, and whose `hash` is `Fingerprinter.hash(c
 
 ### 4.3 The Event structs with no functions
 
-`CardChanged`, `DependenciesChanged`, `InputChanged`, `StopChanged` and `WorkEnded` (`lib/conductor/core/events/*.ex`)
-hold a struct and a type each. They have no law of their own; sections 2 and 4.1 hold the laws that make and read them.
+`CardChanged`, `DependenciesChanged`, `EngineerEnded`, `InputChanged`, `StopChanged` and `WorkEnded`
+(`lib/conductor/core/events/*.ex`) hold a struct and a type each. They have no law of their own; sections 2 and 4.1 hold the laws that make and read them.
 
 ---
 

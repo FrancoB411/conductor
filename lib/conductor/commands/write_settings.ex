@@ -9,7 +9,7 @@ defmodule Conductor.Commands.WriteSettings do
   the Authorizer first; only the system Scope and the Owner may write the settings.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :write_settings, params: [account: "card", lifted: "lifted"]
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer

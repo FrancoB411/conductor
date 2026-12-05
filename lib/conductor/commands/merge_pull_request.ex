@@ -4,7 +4,7 @@ defmodule Conductor.Commands.MergePullRequest do
   It asks the Authorizer first; only the system Scope and the Owner may merge.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :merge_pull_request, params: [card: "card", head: "head"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
