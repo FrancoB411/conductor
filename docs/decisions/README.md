@@ -82,6 +82,7 @@ read a record for the why.
 | Code that nothing calls | [0019](0019-unused-code-fails-the-build.md) | [0006](0006-code-simple-checks.md), [0016](0016-no-test-helpers-in-lib.md) |
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |

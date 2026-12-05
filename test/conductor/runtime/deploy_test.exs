@@ -149,7 +149,12 @@ defmodule Conductor.Runtime.DeployTest do
             "SECRET_KEY_BASE" => String.duplicate("k", 64),
             "PORT" => "4012",
             "ENGINEER_FOLDER" => "/home/u/conductor-engineers",
-            "GITEA_TOKEN" => "read-x"
+            "GITEA_TOKEN" => "read-x",
+            "CONDUCTOR_OWNER" => "ada",
+            "GITEA_URL" => "http://git.example:3000",
+            "GITEA_ORG" => "acme",
+            "GITEA_PROJECT" => "Board",
+            "ENGINEER_REPO_BASE" => "ssh://git@git.example/acme"
           },
           :prod
         )
