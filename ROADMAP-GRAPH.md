@@ -82,7 +82,6 @@ flowchart LR
   Dendral_Platform_738 --> conductor_81
   conductor_219 --> conductor_117
   conductor_117 --> conductor_121
-  conductor_193 --> conductor_122
   conductor_137 --> conductor_135
   conductor_159 --> conductor_139
   conductor_138 --> conductor_139
@@ -108,7 +107,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_212,conductor_213,conductor_214,conductor_216,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_212,conductor_213,conductor_214,conductor_216,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227,conductor_234 ready
 ```
 
 ## Layer 0
@@ -125,6 +124,7 @@ flowchart LR
 - conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
 - conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup
+- conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
 - conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
 - conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
@@ -153,7 +153,6 @@ flowchart LR
 
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
-- conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
