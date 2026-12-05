@@ -17,12 +17,12 @@ defmodule Conductor.Features.Conductor222Test do
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+  alias Conductor.Test.CardText
   alias Conductor.Test.HookServer
   alias Conductor.Test.TokenFiles
 
   @line "- The Engineer installs the npm package `left-pad`, which pads the report's columns."
-  @body """
-  ### Implementation Plan
+  @plan """
   - Test first: `test/features/conductor-1.feature`.
   #{@line}
   - `mix precommit` passes.
@@ -57,7 +57,14 @@ defmodule Conductor.Features.Conductor222Test do
 
   defgiven ~r/^a Card whose spec names a package to install\z/, _, %{tmp: tmp} do
     card = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: card, body: @body, state: "open"})
+
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: CardText.valid(put: %{"Implementation Plan" => @plan}),
+        state: "open"
+      })
+
     TokenFiles.engineer(card)
     :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [])
     dir = Path.join([tmp, "engineers", String.replace(card, "#", "-")])

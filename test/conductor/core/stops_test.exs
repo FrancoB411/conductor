@@ -46,6 +46,24 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(stage: :done), @now) == nil
     end
 
+    # conductor#199: a Card the Owner moved into Build whose text breaks a rule stays in Draft, and waits on the
+    # TechLead's fix of the text, with no budget.
+    test "a Card held in Draft by SpecValid is spec-invalid, and its text names each broken rule" do
+      spec = ["no section ### Story", ~s(Scenario "One" has no Then step)]
+
+      assert [{:start, %{cause: "spec-invalid", began_at: @now, text: text}}] =
+               Stops.changes(nil, view(stage: :draft, spec: spec), @now)
+
+      assert text ==
+               ~s(The Card's text breaks these rules: no section ### Story; Scenario "One" has no Then step.)
+
+      assert Stops.time_left(open("spec-invalid", @before), @now) == nil
+      assert Stops.label(:shown, open("spec-invalid", @before)) == "Now: Card spec invalid"
+
+      # Zero: a Card in Draft whose text breaks no rule is not stopped.
+      assert cause(view(stage: :draft, spec: []), @now) == nil
+    end
+
     test "One: a closed Card whose session runs is session-not-ended" do
       assert cause(view(stage: :done, engineer: engineer("Stop")), @now) ==
                {"session-not-ended", @now}

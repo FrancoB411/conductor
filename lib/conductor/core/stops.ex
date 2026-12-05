@@ -10,38 +10,41 @@ defmodule Conductor.Core.Stops do
   1. The Card is closed (Done, not open in the StateKeeper, or its issue closed in any column), and its session runs:
      `session-not-ended`. The Rule comes before the check of the hooks, so an Engineer with no hooks gets it too
      (conductor#171).
-  2. A Card in Draft is not stopped: it waits for the Owner's move into Build.
-  3. The AI Coding Tool's own guard refused a call that the Card names, and no prompt of the TechLead or of the Owner
+  2. The Owner moved the Card into Build or Review, and its text breaks a syntactic rule, so it stays in Draft
+     (`SpecValid`, conductor#199): `spec-invalid`. Its text names each broken rule. It has no budget, so it stays on
+     the TechLead's to-do list until the TechLead fixes the Card's text.
+  3. A Card in Draft is not stopped: it waits for the Owner's move into Build.
+  4. The AI Coding Tool's own guard refused a call that the Card names, and no prompt of the TechLead or of the Owner
      answered it yet: `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person
      decides, even while the Engineer works on. Its text quotes the refusal and the Card's line
      (`Conductor.Core.Refusals`).
-  4. A Command of the Card failed, and Oban runs it again: `conductor-error`.
-  5. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
+  5. A Command of the Card failed, and Oban runs it again: `conductor-error`.
+  6. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
-  6. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
-  7. The Engineer works: not stopped.
-  8. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  9. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+  7. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
+  8. The Engineer works: not stopped.
+  9. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
+  10. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  10. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  11. Nothing above matches: `no-reason`, a Delay.
+  11. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  12. Nothing above matches: `no-reason`, a Delay.
 
-  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 7 on: Conductor cannot tell.
+  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 8 on: Conductor cannot tell.
 
   Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner
-  must act, or Conductor has a bug. A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
-  TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's open Stop:
-  it shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its
-  end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1` the comment of a
-  Delay.
+  must act, or Conductor has a bug. A `session-not-ended` or a `spec-invalid` Stop has no budget, so it never becomes a
+  Delay: only the TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's
+  open Stop: it shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay
+  once; and its end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1`
+  the comment of a Delay.
   """
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Refusals
 
-  @causes ~w(owner-decision guard-refused pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
+  @causes ~w(owner-decision guard-refused spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
 
   # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
   @merge_budget 600
@@ -56,7 +59,8 @@ defmodule Conductor.Core.Stops do
     "ci-failed" => 900,
     "conductor-error" => 1800,
     "merge-not-run" => 0,
-    "session-not-ended" => nil
+    "session-not-ended" => nil,
+    "spec-invalid" => nil
   }
 
   # The words of each Cause on the Card, after "Now: ".
@@ -68,7 +72,8 @@ defmodule Conductor.Core.Stops do
     "ci-failed" => "CI failed",
     "conductor-error" => "Conductor error",
     "merge-not-run" => "waiting on the merge",
-    "session-not-ended" => "session not ended"
+    "session-not-ended" => "session not ended",
+    "spec-invalid" => "Card spec invalid"
   }
 
   # The time after which a Stop shows on the Card, in seconds: a shorter Stop shows nothing.
@@ -86,8 +91,9 @@ defmodule Conductor.Core.Stops do
   of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, whether Oban runs a failed Command of the Card again, whether
-  the code review of its newest commit spent its budget, and the newest refusal of its AI Coding Tool's guard that no
-  prompt answered yet (nil for none).
+  the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
+  Review breaks (`spec`, [] for none), and the newest refusal of its AI Coding Tool's guard that no prompt answered yet
+  (nil for none).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -98,6 +104,7 @@ defmodule Conductor.Core.Stops do
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error?) => boolean(),
           optional(:review_spent?) => boolean(),
+          optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil
         }
 
@@ -203,6 +210,7 @@ defmodule Conductor.Core.Stops do
        when stage in [nil, :done] or closed?,
        do: {"session-not-ended", nil}
 
+  defp cause(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
 
   defp cause(%{refused: %{at: at}}, _now) when is_integer(at),
@@ -265,8 +273,16 @@ defmodule Conductor.Core.Stops do
        }}
     ]
 
-  # The text of a Stop: the refusal of the guard and the Card's line, the form that links an unlinked pull request,
-  # else the Engineer's last message.
+  # The text of a Stop: each rule that the Card's text breaks, the refusal of the guard and the Card's line, the form
+  # that links an unlinked pull request, else the Engineer's last message.
+  defp text("spec-invalid", %{spec: spec}),
+    do:
+      String.slice(
+        "The Card's text breaks these rules: " <> Enum.join(spec, "; ") <> ".",
+        0,
+        @text_length
+      )
+
   defp text("guard-refused", %{refused: refused}),
     do: refused |> Refusals.text() |> String.slice(0, @text_length)
 

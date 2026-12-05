@@ -21,13 +21,14 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.CheckTemplate
+  alias Conductor.Core.Lifecycle.ValidSpec
 
   @red %{
     column: "Build",
     pull_request: %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
   }
 
-  defp results(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(1)
+  defp results(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(1)
 
   test "the Checks that wait on outside work are the code review and the two that wait on a merge" do
     outside =

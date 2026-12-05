@@ -22,6 +22,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Test.CardText
 
   @t0 ~U[2026-12-01 05:13:00Z]
   @line "- The Engineer installs the npm package `left-pad`."
@@ -30,7 +31,14 @@ defmodule Conductor.Runtime.RefusalWaitTest do
     Conductor.DataCase.setup_sandbox(tags)
     {:ok, %{card: card}} = BoardActions.start_board()
     drag_into_build(card)
-    :ok = StateKeeper.update(%Card{card: card, body: "### Plan\n#{@line}\n", state: "open"})
+
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: CardText.valid(put: %{"Implementation Plan" => @line}),
+        state: "open"
+      })
+
     {:ok, card: card}
   end
 

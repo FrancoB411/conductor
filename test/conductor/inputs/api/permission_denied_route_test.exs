@@ -65,6 +65,12 @@ defmodule Conductor.Inputs.API.PermissionDeniedRouteTest do
 
     assert json_response(report(engineer, other), 200)["why"] ==
              "no line of the Card names the call"
+
+    # A report with no tool input goes as the tool alone.
+    bare = Map.delete(@refusal, "tool_input")
+
+    assert json_response(report(engineer, bare), 200)["why"] ==
+             "no line of the Card names the call"
   end
 
   test "a refusal that the StateKeeper cannot record answers 503", %{engineer: engineer} do

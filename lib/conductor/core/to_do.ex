@@ -7,7 +7,8 @@ defmodule Conductor.Core.ToDo do
     means that the Owner must act, or that Conductor has a bug. The oldest comes first.
   - **The TechLead's list holds the Waits under their budget:** the open Stops that are not Delays yet, so the TechLead
     can end them before they become Delays. The one with the least time left comes first; a Stop with no budget
-    (`session-not-ended`) comes last.
+    (`session-not-ended`, `spec-invalid`) comes last. Each item holds the text of its Stop, such as the rules that the
+    text of a `spec-invalid` Card breaks (conductor#199).
 
   - **The TechLead's list also holds the last failed Deploy of Conductor** (conductor#213), first, while the
     failed-commit file names it (`Conductor.Core.Facts.DeployFailed`): one item with the commit, the failed step, the
@@ -27,8 +28,8 @@ defmodule Conductor.Core.ToDo do
 
   @typedoc """
   One item of a list: the Card, the Cause of its Stop and its words, the text of the Stop (such as the refusal of the
-  AI Coding Tool's guard and the Card's line, conductor#222), the start of the Stop, the time it became a Delay (nil
-  for a Wait), and the seconds left of its time budget (nil for no budget, below 0 for a Delay).
+  AI Coding Tool's guard and the Card's line, conductor#222; nil for none), the start of the Stop, the time it became
+  a Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget, below 0 for a Delay).
   """
   @type item :: %{
           card: String.t(),

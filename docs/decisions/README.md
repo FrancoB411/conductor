@@ -58,6 +58,7 @@ read a record for the why.
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
+| Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |

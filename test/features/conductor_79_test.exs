@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor79Test do
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Commands.MoveCard
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -18,6 +19,7 @@ defmodule Conductor.Features.Conductor79Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Test.CardText
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -32,7 +34,20 @@ defmodule Conductor.Features.Conductor79Test do
     # CI failed on an earlier commit of the pull request, so the Card has FailedCommits too.
     pull_request = %PullRequest{card: card, number: 7, head: "c0ffee1", ci: "success"}
     failed = %FailedCommits{number: 7, heads: ["bad0001"]}
-    facts = %{column: "Build", pull_request: pull_request, failed_commits: failed}
+
+    # Its text passes SpecValid (conductor#199); the row keeps no `:spec` Fact, and the read computes it again. The
+    # Owner's move into Build approved the text as it stands (conductor#84).
+    text = %Card{card: card, body: CardText.valid()}
+
+    facts = %{
+      column: "Build",
+      card: text,
+      approved: text,
+      spec: [],
+      pull_request: pull_request,
+      failed_commits: failed
+    }
+
     Repo.insert!(CardState.new(card, facts))
 
     old =

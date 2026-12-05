@@ -6,11 +6,11 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
-  alias Conductor.Core.Lifecycle
 
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
+  alias Conductor.Core.Lifecycle.ValidSpec
 
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
   # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
@@ -19,7 +19,7 @@ defmodule Conductor.Core.LifecycleTest do
   @passed %CodeReview{card: "c#1", commit: "abc", round: 1, verdict: "pass"}
 
   # The walk of `facts` with no saved result.
-  defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
+  defp walk(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(0)
 
   test "each set of Facts gives its Stage and the fix of the Check that stops it" do
     assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil}
@@ -170,7 +170,7 @@ defmodule Conductor.Core.LifecycleTest do
 
   test "the same Facts always give the same Stage" do
     facts = %{column: "Build", pull_request: %{@open | ci: "success"}}
-    assert Lifecycle.walk("c#1", facts, %{}) == Lifecycle.walk("c#1", facts, %{})
+    assert ValidSpec.walk("c#1", facts, %{}) == ValidSpec.walk("c#1", facts, %{})
   end
 
   describe "the saved results (conductor#71)" do
@@ -179,7 +179,7 @@ defmodule Conductor.Core.LifecycleTest do
 
     test "Zero: with no saved result, the walk runs each Check it reaches and saves its result" do
       facts = %{column: "Build", pull_request: @red}
-      {_walk, results} = Lifecycle.walk("c#1", facts, %{})
+      {_walk, results} = ValidSpec.walk("c#1", facts, %{})
 
       assert results[CIGreen] == %{
                fingerprint: Fingerprinter.fingerprint(CIGreen, facts),
@@ -198,19 +198,19 @@ defmodule Conductor.Core.LifecycleTest do
       }
 
       # CI ended red, so a new run of CIGreen fails; the saved Pass moves the Card on.
-      assert {%{stage: :review}, ^saved} = Lifecycle.walk("c#1", facts, saved) |> keep(CIGreen)
+      assert {%{stage: :review}, ^saved} = ValidSpec.walk("c#1", facts, saved) |> keep(CIGreen)
     end
 
     test "Many: a change of a Fact the Check reads runs it again; a change of another Fact does not" do
       facts = %{column: "Build", pull_request: @red}
-      {_walk, saved} = Lifecycle.walk("c#1", facts, %{})
+      {_walk, saved} = ValidSpec.walk("c#1", facts, %{})
 
-      {walk, results} = Lifecycle.walk("c#1", %{facts | column: "Review"}, saved)
+      {walk, results} = ValidSpec.walk("c#1", %{facts | column: "Review"}, saved)
       assert walk.stage == :build
       assert results[CIGreen] == saved[CIGreen]
 
       green = %{facts | pull_request: %{@open | ci: "success"}}
-      {_walk, results} = Lifecycle.walk("c#1", green, saved)
+      {_walk, results} = ValidSpec.walk("c#1", green, saved)
       assert %{result: :pass} = results[CIGreen]
       refute results[CIGreen].fingerprint == saved[CIGreen].fingerprint
     end
@@ -223,15 +223,15 @@ defmodule Conductor.Core.LifecycleTest do
         code_review: @passed
       }
 
-      {merge, _results} = Lifecycle.walk("c#1", green, %{})
+      {merge, _results} = ValidSpec.walk("c#1", green, %{})
       reopened = %{green | pull_request: %{green.pull_request | number: 2}}
-      {merge_again, _results} = Lifecycle.walk("c#1", reopened, %{})
+      {merge_again, _results} = ValidSpec.walk("c#1", reopened, %{})
 
       assert merge.fix == :merge_pull_request
       assert merge_again.fix == :merge_pull_request
       refute merge.fingerprint == merge_again.fingerprint
       # PullRequestMerged does not read the Board column, so a move keeps the merge fingerprint.
-      {moved, _results} = Lifecycle.walk("c#1", %{green | column: "Build"}, %{})
+      {moved, _results} = ValidSpec.walk("c#1", %{green | column: "Build"}, %{})
       assert moved.fingerprint == merge.fingerprint
     end
   end
