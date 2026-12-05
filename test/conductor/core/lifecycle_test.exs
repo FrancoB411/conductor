@@ -123,6 +123,18 @@ defmodule Conductor.Core.LifecycleTest do
     end
   end
 
+  # conductor#193: ReviewToDone holds no copy of a BuildToReview CheckStep. A new commit in Review stops the walk at a
+  # BuildToReview CheckStep, so the Card shows in Build until that CheckStep passes again.
+  test "a new commit in Review shows the Card in Build while its CI runs or after it fails" do
+    reviewed = %{column: "Review", card: @reversible, code_review: @passed}
+
+    assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def"})) ==
+             %{stage: :build, fix: nil, fingerprint: nil}
+
+    assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def", ci: "failure"})) ==
+             %{stage: :build, fix: :tell_engineer, fingerprint: "def"}
+  end
+
   # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever CheckStep would stop the walk
   # before PullRequestMerged. The Owner's move into Build still comes first: Draft is the Owner's.
   test "a merged pull request gives Done with no fix, in every column after Draft and with every CI result" do
