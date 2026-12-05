@@ -18,6 +18,11 @@ defmodule Conductor.Runtime.StateKeeper do
   It keeps the saved result of each Check of a Card in memory, with the fingerprint of the Facts the Check
   read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each Check again.
 
+  It takes the Owner's or the TechLead's request to run one Check of a Card again (`run_again/3`, conductor#204) as a
+  `RunAgain` Fact of the Card: the walk drops the saved result of that Check and runs it again, and when the Check
+  stops the Card, the new walk names the request, so it publishes `CardChanged` and the CommandPicker picks the fix
+  once more. It keeps the request in memory only, as it keeps the saved results; a restart runs each Check again.
+
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
   `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
@@ -167,6 +172,18 @@ defmodule Conductor.Runtime.StateKeeper do
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
+  Runs the Check named `name`, such as `CodeReviewPassed`, of `card` again, at the request of the Owner or the
+  TechLead at `at` (conductor#204): `:ok`; `{:error, {:unknown_check, names}}` for a name of no Check, with the name
+  of each Check; or `{:error, :unknown_card}` for a Card with no Facts. The request is a `RunAgain` Fact of the Card.
+  """
+  @spec run_again(binary(), binary(), integer()) ::
+          :ok | {:error, :unknown_card | {:unknown_check, [binary()]}}
+  def run_again(card, name, at) do
+    with {:ok, fact} <- Facts.run_again(card, name, at),
+         do: GenServer.call(__MODULE__, {:run_again, fact})
+  end
+
+  @doc """
   Sets the time to the `now` of `clock`, a `Clock` Fact: the StateKeeper records the Stops of each Card at that time.
   Only the Clock Sensor sets the time; Credo fails the build on any other caller, and on a `Clock` Fact built outside
   the Clock Sensor (`Conductor.Check.OnlyClockUpdatesTime`).
@@ -227,6 +244,14 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:withdraw, account, at}, _from, state),
     do: {:reply, Grants.withdraw(account, at), state}
+
+  # A request to run a Check of a Card again (conductor#204): only a Card with Facts has a Check to run.
+  def handle_call({:run_again, %{card: card} = fact}, _from, %{cards: cards} = state) do
+    case cards do
+      %{^card => _entry} -> {:reply, :ok, %{state | cards: put_fact(cards, fact)}}
+      _none -> {:reply, {:error, :unknown_card}, state}
+    end
+  end
 
   def handle_call({:cards_in, columns}, _from, state),
     do:

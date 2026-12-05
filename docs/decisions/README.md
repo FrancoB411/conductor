@@ -68,6 +68,7 @@ read a record for the why.
 | The offer to teach auto mode | [0025](0025-decline-auto-mode-setup.md) |  |
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
+| Run a Check again | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) | [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |

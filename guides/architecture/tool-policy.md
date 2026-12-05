@@ -55,7 +55,9 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 - **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the Engineer
   Adapter (ClaudeCode today) reads the policy and writes the settings of each session, TechLead or Engineer, before
-  the session starts. The settings hold the deny rules and one hook that runs before each tool call.
+  the session starts. The settings hold the deny rules and one hook that runs before each tool call. The TechLead's
+  settings also run the hook at the start of its session: the API answers with the Checks that the TechLead can run
+  again ([Card Lifecycle](card-lifecycle.md#run-a-check-again)).
 - **The settings file is the session's local settings.** ClaudeCode writes `.claude/settings.local.json` in the folder
   of the session. Claude Code reads this file again while the session runs, so a grant takes effect at once. Claude
   Code reads a file of `--settings` only at its start, so ClaudeCode does not use one. The folder of an Engineer is

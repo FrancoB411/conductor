@@ -12,6 +12,11 @@ defmodule Conductor.Core.Lifecycle do
   The walk runs the Checks of each Transition that only read Facts before those that wait on outside work, and keeps
   the order inside each group (`Conductor.Core.Lifecycle.CheckTemplate`).
 
+  A request to run a Check again (the Card's `:run_again` Fact, conductor#204) drops the saved result of that Check:
+  its time joins the Check's fingerprint, so the walk runs the Check again. When that Check stops the walk, the result
+  names the time (`again`), and the CommandPicker keys the fix Command with it, so ObanUniqueJob runs the fix once
+  more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name.
+
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
   result. After each walk it calls `ran/2`, the Checks the walk ran, whose results Conductor posts on the Card's pull
   request (conductor#54).
@@ -29,13 +34,26 @@ defmodule Conductor.Core.Lifecycle do
   @typedoc "The Facts of one Card that the Checks read."
   @type facts :: Conductor.Core.Facts.t()
 
-  @typedoc "The result of a walk: the Stage, the fix Command of the Check that stops it, and that fix's fingerprint."
-  @type result :: %{stage: stage(), fix: atom() | nil, fingerprint: String.t() | nil}
+  @typedoc """
+  The result of a walk: the Stage, the fix Command of the Check that stops it, and that fix's fingerprint. When the
+  Owner or the TechLead asked to run that Check again, `again` names the time of the newest request (conductor#204).
+  """
+  @type result :: %{
+          required(:stage) => stage(),
+          required(:fix) => atom() | nil,
+          required(:fingerprint) => String.t() | nil,
+          optional(:again) => String.t()
+        }
 
   @typedoc "The saved result of each Check, by module, with the fingerprint of the Facts it read."
   @type results :: %{module() => %{fingerprint: String.t(), result: :pass | :fail}}
 
   @transitions [DraftToBuild, BuildToReview, ReviewToDone]
+
+  @doc "Each Check of the three Transitions, once, in the order of the Transitions."
+  @spec checks() :: [module()]
+  def checks,
+    do: Enum.uniq(for transition <- @transitions, check <- transition.checks(), do: check)
 
   @doc """
   The Stage of `card` with `facts`, the fix Command of the first Check that does not pass, and the saved results.
@@ -62,15 +80,7 @@ defmodule Conductor.Core.Lifecycle do
             {:cont, {done, results}}
 
           {{check, fingerprint}, results} ->
-            fix = check.fix()
-
-            stop = %{
-              stage: transition.from(),
-              fix: fix,
-              fingerprint: fingerprint(fix, facts, fingerprint)
-            }
-
-            {:halt, {stop, results}}
+            {:halt, {stop(transition, check, facts, fingerprint), results}}
         end
     end)
   end
@@ -108,24 +118,49 @@ defmodule Conductor.Core.Lifecycle do
   end
 
   # The first of `checks` that does not pass, in the walk's order, with its fingerprint (nil when all pass), and the
-  # results with each Check it ran or reused.
+  # results with each Check it ran or reused. The saved result's fingerprint holds the time of the newest request to
+  # run the Check again, so a new request drops the saved result.
   defp first_fail(checks, facts, results) do
     Enum.reduce_while(CheckTemplate.order(checks), {nil, results}, fn check, {nil, results} ->
       fingerprint = Fingerprinter.fingerprint(check, facts)
+      saved_as = saved_as(fingerprint, again(check, facts))
 
       result =
         case results do
-          %{^check => %{fingerprint: ^fingerprint, result: saved}} -> saved
+          %{^check => %{fingerprint: ^saved_as, result: saved}} -> saved
           _changed -> check.check(facts)
         end
 
-      results = Map.put(results, check, %{fingerprint: fingerprint, result: result})
+      results = Map.put(results, check, %{fingerprint: saved_as, result: result})
 
       if result == :pass,
         do: {:cont, {nil, results}},
         else: {:halt, {{check, fingerprint}, results}}
     end)
   end
+
+  # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, and the time of the
+  # newest request to run `check` again, when one exists.
+  defp stop(transition, check, facts, fingerprint) do
+    fix = check.fix()
+
+    stop = %{
+      stage: transition.from(),
+      fix: fix,
+      fingerprint: fingerprint(fix, facts, fingerprint)
+    }
+
+    case again(check, facts) do
+      nil -> stop
+      at -> Map.put(stop, :again, at)
+    end
+  end
+
+  # The time of the newest request to run `check` again, or nil.
+  defp again(check, facts), do: get_in(facts, [:run_again, check])
+
+  defp saved_as(fingerprint, nil), do: fingerprint
+  defp saved_as(fingerprint, at), do: fingerprint <> ":again-" <> at
 
   # TellEngineer tells the Engineer once for each red commit, so its fingerprint is the newest commit, which
   # TellEngineer names (conductor#66). ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts

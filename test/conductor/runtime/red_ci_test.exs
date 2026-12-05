@@ -51,7 +51,14 @@ defmodule Conductor.Runtime.RedCITest do
                where: fragment("json_extract(?, '$.command')", job.args) == "tell_engineer",
                select: job.args
              )
-           ) == [%{"card" => card, "command" => "tell_engineer", "fingerprint" => "c0ffee1"}]
+           ) == [
+             %{
+               "card" => card,
+               "command" => "tell_engineer",
+               "fingerprint" => "c0ffee1",
+               "commit" => "c0ffee1"
+             }
+           ]
   end
 
   # End-to-end on the walking skeleton: the Poller's loop, the test GitHost and the test Engineer.

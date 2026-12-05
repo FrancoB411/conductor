@@ -112,6 +112,19 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The request to run one Check of a Card again, which drops its saved result (conductor#204): the Owner and the
+    # TechLead only.
+    action :run_check_again do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The text that each TechLead session gets at its start: the Checks it can run again (conductor#204).
+    action :start_session do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
     action :redraw_roadmap do
       allow role: :owner

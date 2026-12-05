@@ -146,7 +146,8 @@ defmodule Conductor.Core.Events do
           fingerprint: walk.fingerprint,
           column: facts[:column],
           head: get_in(facts, [:pull_request, Access.key(:head)]),
-          failed_commits: failed
+          failed_commits: failed,
+          again: walk[:again]
         }
       ],
       else: []

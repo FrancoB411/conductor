@@ -84,8 +84,9 @@ defmodule Conductor.Features.Conductor249Test do
          "fingerprint" => "abc",
          "head" => "abc"
        }, %{card: "c#1", head: "abc"}},
+      # conductor#204 gave TellEngineer the arg `commit`; a job of the older form names the commit by its fingerprint.
       {%{"command" => "tell_engineer", "card" => "c#1", "fingerprint" => "c0ffee1"},
-       %{card: "c#1", commit: "c0ffee1"}},
+       %{card: "c#1", fingerprint: "c0ffee1"}},
       {%{"command" => "fresh_start", "card" => "c#1", "fingerprint" => "c#1:fresh-start:b"},
        %{card: "c#1"}},
       {%{

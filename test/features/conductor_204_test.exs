@@ -89,11 +89,14 @@ defmodule Conductor.Features.Conductor204Test do
     assert %{"ran_again" => "CodeReviewPassed", "card" => ^card} = json_response(reply, 202)
     refute StateKeeperReads.results(card)[CodeReviewPassed].fingerprint == saved
 
-    # One Poller pass runs the review again: the Reviewer answers this time, and the Card merges.
+    # One Poller pass runs the review again: the Reviewer answers this time.
     tick(card)
     assert length(FakeReviewer.calls(card)) == 2
     assert [review] = reviews(card)
     assert review =~ "verdict=pass"
+
+    # The next pass reads the review, and the Card merges.
+    tick(card)
     assert %{merged: true} = Twin.pull_request(card)
   end
 
@@ -101,7 +104,9 @@ defmodule Conductor.Features.Conductor204Test do
 
   defgiven ~r/^an Engineer's Account\z/, _, %{conn: conn} do
     card = card_in("Build")
-    {:ok, %{card: card, engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card))}}
+
+    {:ok,
+     %{card: card, engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card))}}
   end
 
   defwhen ~r/^it sends the same Command\z/, _, %{engineer: engineer, card: card} do
