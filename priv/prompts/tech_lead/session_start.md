@@ -10,3 +10,13 @@ the Check again. When the Check stops the Card, Conductor runs its fix once more
 The Checks that you can run again:
 
 {{checks}}
+
+Conductor can restart the Engineer of one Card, and swap its model or its AI Coding Tool. Use this when one Engineer
+is stuck, runs on the wrong model, or lost a connection to an outside tool. The other Engineers keep running. Do not
+type into the Engineer's `tmux` session, and do not take the Card off the Board, to restart it.
+
+Send the Command `restart_engineer` to the API of Conductor: `POST /api/commands/restart_engineer` with the JSON body
+`{"card": "<repo>#<n>", "model": "<model>", "tool": "<tool>"}`. Leave out `model` or `tool` to keep it. Conductor
+ends the Engineer's session, keeps its clone and its commits, and starts it again in the clone with its first prompt.
+
+The models: {{models}}. The tools: {{tools}}.

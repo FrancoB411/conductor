@@ -71,6 +71,7 @@ read a record for the why.
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
 | Run a Check again | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) | [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |

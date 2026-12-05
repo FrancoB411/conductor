@@ -22,5 +22,12 @@ defmodule Conductor.Inputs do
       Conductor.Scope,
       Conductor.Prompts
     ],
-    exports: [PollerPass, SessionStart, Sensors.Board, Sensors.Clock, Sensors.SessionEnd]
+    exports: [
+      EngineerChoice,
+      PollerPass,
+      SessionStart,
+      Sensors.Board,
+      Sensors.Clock,
+      Sensors.SessionEnd
+    ]
 end

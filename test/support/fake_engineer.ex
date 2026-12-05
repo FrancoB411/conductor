@@ -118,6 +118,20 @@ defmodule Conductor.FakeEngineer do
   @impl true
   def start(card, prompt), do: Agent.update(__MODULE__, &[{:start, card, prompt} | &1])
 
+  # A restart is a stop of a running Engineer, then a start; a model goes to its own record (conductor#212).
+  @impl true
+  def restart(card, prompt, model) do
+    :ok = end_session(card)
+    if model, do: Agent.update(__MODULE__, &[{:model, card, model} | &1])
+    start(card, prompt)
+  end
+
+  @impl true
+  def end_session(card), do: stop(card)
+
+  @impl true
+  def models, do: ["opus", "sonnet"]
+
   @impl true
   def fresh_start(card, prompt),
     do: Agent.update(__MODULE__, &[{:fresh_start, card, prompt} | &1])

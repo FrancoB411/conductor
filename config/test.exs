@@ -61,6 +61,7 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
 
 # The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
 config :conductor, :engineer, Conductor.FakeEngineer
+config :conductor, :engineer_tools, %{"fake" => Conductor.FakeEngineer}
 
 # The Reviewer Adapter: the test Reviewer, which gives the saved answer of each round and runs nothing
 # (test/support/fake_reviewer.ex).
