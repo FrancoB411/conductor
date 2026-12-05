@@ -39,5 +39,11 @@ defmodule Conductor.Core.Facts.CardTest do
 
     assert ToolPolicy.refuses?(:remove_irreversible, Map.put(removal, :labels, [name]))
     refute ToolPolicy.refuses?(:remove_irreversible, Map.put(removal, :labels, ["Building"]))
+
+    # The old unscoped names are not the label (conductor#216).
+    refute ToolPolicy.refuses?(
+             :remove_irreversible,
+             Map.put(removal, :labels, ["Irreversible", "irreversible"])
+           )
   end
 end
