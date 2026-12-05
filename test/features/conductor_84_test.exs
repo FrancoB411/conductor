@@ -75,7 +75,7 @@ defmodule Conductor.Features.Conductor84Test do
 
   defwhen ~r/^its Story, its label or its locked files change\z/, _, %{card: card} do
     Twin.write_card(card, String.replace(@text, "reads the guide", "reads the decision log"))
-    Twin.label(card, "Irreversible")
+    Twin.label(card, "change/irreversible")
     # The pull request changes a locked file that the Card did not name at the move.
     Twin.open_pull_request(card, "c0ffee1", ["PHOENIX.md", "AGENTS.md"])
     Twin.ci(card, "success")
@@ -133,7 +133,7 @@ defmodule Conductor.Features.Conductor84Test do
 
   defgiven ~r/^an Irreversible Card with green CI\z/, _, _ do
     irreversible = new_card()
-    Twin.label(irreversible, "Irreversible")
+    Twin.label(irreversible, "change/irreversible")
     reversible = new_card()
 
     for card <- [irreversible, reversible] do

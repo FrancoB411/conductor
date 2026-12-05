@@ -76,7 +76,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @doc """
   The labels of `card` that the last `Card` Fact named, or `[]`. The tool policy reads them: only the Owner's word
-  removes the label Irreversible (conductor#72).
+  removes the label `change/irreversible` (conductor#72, conductor#216).
   """
   @spec labels(binary()) :: [binary()]
   def labels(card), do: GenServer.call(__MODULE__, {:labels, card})

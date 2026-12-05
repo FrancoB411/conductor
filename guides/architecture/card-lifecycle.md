@@ -139,7 +139,7 @@ flowchart TB
 The Owner approves a Card in two places only:
 
 1. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also approves the merge: Conductor merges the Card when its checks pass.
-2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `Irreversible` label. The Owner merges it. Only the Owner removes the label.
+2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `change/irreversible` label, which it reads by that full scoped name only. The Owner merges it. Only the Owner removes the label.
 
 The Owner moves a Card by a drag, or by a line in the TechLead's chat, such as "move card <n> into Build" or "move card <n> back to Draft". The TechLead then makes the move. The Authorizer ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) proves that the line comes from the Owner. No grant approves a Card.
 
@@ -190,7 +190,7 @@ Moves a Card from `Review` to `Done`.
 | 2 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
 | 3 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
 | 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 5 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
+| 5 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
 

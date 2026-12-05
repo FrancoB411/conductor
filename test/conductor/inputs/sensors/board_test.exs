@@ -34,7 +34,7 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
   test "One: a Card that the Owner merged and moved from Review to Done in one tick reaches Done",
        %{card: card} do
     # An Irreversible Card waits in Review on the Owner's merge.
-    Twin.label(card, "Irreversible")
+    Twin.label(card, "change/irreversible")
     Twin.open_pull_request(card, "c0ffee1", ["lib/conductor.ex"])
     Twin.ci(card, "success")
     reconcile()

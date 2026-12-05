@@ -66,7 +66,7 @@ defmodule Conductor.Core.LifecycleTest do
   # on the Owner's merge, and the Owner's merge passes it.
   test "an Irreversible Card with green CI waits in Review on the Owner's merge" do
     green = %{@open | ci: "success"}
-    irreversible = %{@reversible | labels: ["Building", "Irreversible"]}
+    irreversible = %{@reversible | labels: ["Building", "change/irreversible"]}
 
     assert walk(%{
              column: "Review",
@@ -79,11 +79,12 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
              :done
 
-    # The org's label `irreversible`, in lowercase, makes the Card wait too.
-    lowercase = %{@reversible | labels: ["irreversible"]}
+    # Conductor reads the label by its full scoped name only (conductor#216): the old unscoped names do not hold the
+    # Card.
+    unscoped = %{@reversible | labels: ["Irreversible", "irreversible"]}
 
-    assert walk(%{column: "Review", card: lowercase, pull_request: green, code_review: @passed}) ==
-             %{stage: :review, fix: nil, fingerprint: nil}
+    assert %{fix: :merge_pull_request} =
+             walk(%{column: "Review", card: unscoped, pull_request: green, code_review: @passed})
 
     # Conductor never merges a Card whose label it has not read.
     assert walk(%{column: "Review", pull_request: green, code_review: @passed}) ==
@@ -138,7 +139,7 @@ defmodule Conductor.Core.LifecycleTest do
   # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever CheckStep would stop the walk
   # before PullRequestMerged. The Owner's move into Build still comes first: Draft is the Owner's.
   test "a merged pull request gives Done with no fix, in every column after Draft and with every CI result" do
-    irreversible = %{@reversible | labels: ["Irreversible"]}
+    irreversible = %{@reversible | labels: ["change/irreversible"]}
 
     for column <- ["Build", "Review", "Done"],
         ci <- [nil, "pending", "failure", "error", "success"],

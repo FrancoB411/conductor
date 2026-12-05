@@ -88,7 +88,7 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     tech_lead: tech_lead
   } do
     card = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: card, labels: ["Irreversible"]})
+    :ok = StateKeeper.update(%Card{card: card, labels: ["change/irreversible"]})
     [repo, number] = String.split(card, "#")
 
     assert %{"granted" => %{"id" => id}} =
