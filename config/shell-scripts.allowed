@@ -6,7 +6,9 @@
 # The Shell Adapter (guides/architecture/modules.md): OS calls that outlive the copy of Conductor that makes them.
 priv/adapters/shell/start-copy.sh  # setsid starts the server in a session of its own, so it outlives the copy; a later Card moves it to Elixir
 priv/adapters/shell/stop-group.sh  # signals a process group and waits for it; a later Card moves it to Elixir
-priv/adapters/shell/rotate-log.sh  # the log writer must outlive the copy; conductor#234 swaps it for Erlang's logger_std_h (the TechLead's choice, for the Owner to confirm)
+# shortcut: [sc-2e9fbbc9] a shell script bounds the server log (capacity rule), replaced by OTP's logger file handler
+# for the app log and the system journal for boot output in card 215; the upgrade path is conductor#215
+priv/adapters/shell/rotate-log.sh  # the log writer must outlive the copy; the Owner keeps it until conductor#215 replaces it
 
 # Claude Code runs a hook command for each tool call; it must start in milliseconds, which a BEAM start does not.
 priv/adapters/claude_code/api_hook.sh  # the PreToolUse and UserPromptSubmit hook of the tool policy (conductor#72)

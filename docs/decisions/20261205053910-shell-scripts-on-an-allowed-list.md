@@ -18,8 +18,9 @@ record, the rule was only written, and no check failed a new shell script. Condu
 3. **A shell script is a `.sh` file, or a file with the shebang of a shell** (`sh`, `bash`, `dash`, `zsh`, `ksh`,
    `ash`, also through `env`). A stand-in with `#!/usr/bin/env elixir` is no shell script.
 4. **The list stays true.** A line with no reason fails the build, and so does a line whose script is gone.
-5. **`rotate-log.sh` stays on the list.** conductor#234 swaps it for Erlang's `logger_std_h`. This Card is a CI check,
-   and the swap changes the Deploy (`ROADMAP-DESIGN-REVIEW.md`, "A shell script that rotates the log").
+5. **`rotate-log.sh` stays on the list, with a shortcut tag** (the Owner's choice, 2026-12-05). conductor#215 replaces
+   it: OTP's logger file handler for the app log, and the system journal for boot output. This Card is a CI check, and
+   the swap changes the Deploy (`ROADMAP-DESIGN-REVIEW.md`, "A shell script that rotates the log").
 
 ## Alternatives
 

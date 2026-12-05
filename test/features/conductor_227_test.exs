@@ -45,8 +45,9 @@ defmodule Conductor.Features.Conductor227Test do
     dir = File.cwd!()
     listed = ShellScripts.listed(dir)
     assert {:ok, _reason} = Map.fetch(listed, "scripts/start.sh")
-    # rotate-log.sh stays until card 234 swaps it for Erlang's logger handler.
-    assert listed["priv/adapters/shell/rotate-log.sh"] =~ "conductor#234"
+
+    # rotate-log.sh stays, with its shortcut tag, until card 215 replaces it (the Owner's choice, conductor#227).
+    assert listed["priv/adapters/shell/rotate-log.sh"] =~ "conductor#215"
     {:ok, %{dir: dir}}
   end
 
