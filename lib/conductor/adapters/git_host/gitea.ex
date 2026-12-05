@@ -27,13 +27,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label, the move, the add, the comment and the write of the roadmap graph file),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
-  request to `Req.Test`, which replays the cassette of the test) and `page_size` (the size of a page of a Gitea list,
-  50 when it is not set).
+  request to `Req.Test`, which replays the cassette of the test), `page_size` (the size of a page of a Gitea list,
+  50 when it is not set) and `archive_limit` (the most bytes that the files of one archive may hold, 100 MB when it is
+  not set).
   """
 
   @behaviour Conductor.Adapters.GitHost
 
   @limit 50
+
+  # The most bytes that the files of one archive may hold in all, unpacked (conductor#198).
+  @archive_limit 100_000_000
 
   # The context of each commit status that Conductor posts starts with it (conductor#54).
   @own_status "conductor/"
@@ -250,18 +254,41 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   The files of `ref`, a commit or a branch, of `repo` (conductor#198), from one read of Gitea's gzipped tar archive of
   it: each `{path, text}`, with the path from the root of the repo. Gitea puts each path under `<repo>/`, which this
   read takes off. Its spec is the callback's.
+
+  It reads the size of each file from the archive's table first, and unpacks nothing when the files hold more than
+  `archive_limit` bytes in all (100 MB when it is not set): `{:error, {:archive, {:too_big, bytes}}}`.
   """
   def archive(repo, ref) do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/archive/#{ref}.tar.gz"
     response = Req.get!(req(:read_token), url: path, decode_body: false)
 
-    with 200 <- response.status,
-         {:ok, entries} <- :erl_tar.extract({:binary, response.body}, [:compressed, :memory]) do
+    case response.status do
+      200 -> unpack({:binary, response.body})
+      _other -> {:error, why(response)}
+    end
+  end
+
+  # The files of the gzipped tar `tar`, each with its path from the root of the repo. The archive is unpacked in memory
+  # only after its table shows that its files fit in `archive_limit`, so Sobelow's finding of a tar that exhausts
+  # memory does not apply.
+  # sobelow_skip ["DOS.Tar"]
+  defp unpack(tar) do
+    with {:ok, table} <- :erl_tar.table(tar, [:compressed, :verbose]),
+         :ok <- fits(table),
+         {:ok, entries} <- :erl_tar.extract(tar, [:compressed, :memory]) do
       {:ok, for({name, text} <- entries, do: {name |> to_string() |> unroot(), text})}
     else
-      status when is_integer(status) -> {:error, why(response)}
       {:error, reason} -> {:error, {:archive, reason}}
     end
+  end
+
+  # :ok when the files of the archive's table hold no more than the limit in all.
+  defp fits(table) do
+    bytes = table |> Enum.map(&elem(&1, 2)) |> Enum.sum()
+
+    if bytes <= (setting(:archive_limit) || @archive_limit),
+      do: :ok,
+      else: {:error, {:too_big, bytes}}
   end
 
   # The path of an archive entry with its first segment, the `<repo>/` folder, taken off.
