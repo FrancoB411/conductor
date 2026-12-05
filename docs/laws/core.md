@@ -196,3 +196,276 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 - Check: unit test over the whole input. Why: two modules hold the same list `["Build", "Review", "Done"]` by hand;
   the test lists the four columns, nil and one other string.
 
+---
+
+## 2. The CommandPicker and its names
+
+### 2.1 `Conductor.Core.CommandNames` (`lib/conductor/core/command_names.ex`)
+
+**Law 2.1.1. The list holds each name once, and `name!/1` is the identity on it and raises off it.**
+- Where: `command_names.ex:9-23,34`.
+- Check: unit test over the whole input. Why: one fixed list of 13 atoms (`command_names_test.exs` checks part of it);
+  `Conductor.Runtime.CommandModules` fails to compile when its map differs from the list, which is the static check.
+
+### 2.2 `Conductor.Core.CommandPicker` (`lib/conductor/core/command_picker.ex`)
+
+Three laws of `pick/2` have Lean proofs already (`test/laws/support/command_picker_laws.ex`): no merge without the
+caller's permission; at most three Commands and no two of one kind; a move carries the column of its Stage. The laws
+below add to them. Each law of `pick/2` takes `requires:` as the three do: a Stage of the four, a `fix` atom, a
+fingerprint, a column and a head of nil or a binary, and failed commits as a list of binaries.
+
+**Law 2.2.1. Every picked Command is well-formed.** For any Event of any kind, each Command that `pick/2`, `report/1`,
+`post/1`, `redraw/1`, `stop/1` or `show/1` gives has a `command` in `CommandNames.all/0`, a `card` binary and a
+`fingerprint` binary that starts with the `card` (or with `roadmap` for the redraw).
+- Where: `command_picker.ex:88-184`.
+- Check: property test. Why: six functions and five Event kinds; `redraw/1` calls the Roadmap, which uses `Enum`, so one
+  property covers them all where a Lynx proof cannot.
+
+**Law 2.2.2. Only a Card in Build gets the start of its Engineer, and every Card in Build gets it.** For any Event,
+`pick/2` gives one `:start_engineer` if and only if `stage == :build`, with the fingerprint `<card>:start_engineer`.
+- Where: `command_picker.ex:189-192`.
+- Check: Lynx proof. Why: the start of an Engineer acts outside Conductor, the code is two clauses in the translated
+  subset, and the proof joins the three in the same file at the cost of one theorem.
+
+**Law 2.2.3. The merge names the head and comes only from a Card in Review.** For any Event with `merge?: true`,
+`pick/2` gives `:merge_pull_request` if and only if `stage == :review`, `fix == :merge_pull_request` and the
+fingerprint is a binary; the Command's `head` is the Event's `head` and its fingerprint the Event's.
+- Where: `command_picker.ex:196-207`.
+- Check: Lynx proof. Why: the merge is the one Command that cannot be undone; the existing law covers `merge?: false`
+  only, and the `true` side is one more clause of the same translated function.
+
+**Law 2.2.4. The code review runs only on a Card in Review, once for each commit.** For any Event, `pick/2` gives
+`:review_code` if and only if `stage == :review`, `fix == :review_code` and the fingerprint is a binary; then `head`
+and `fingerprint` of the Command are both that fingerprint.
+- Where: `command_picker.ex:210-215`.
+- Check: Lynx proof. Why: the review spends a model call outside Conductor; one clause in the subset.
+
+**Law 2.2.5. At most one Fresh Start, and its fingerprint names its cause.** For any Event, `pick/2` gives at most one
+`:fresh_start`. With `stage == :build`, `fix == :fresh_start` and a binary fingerprint `c`, it is the review's, with
+fingerprint `<card>:review-failed:<c>` and `review: c`. Else with `stage == :build` and two or more failed commits, it
+is the red CI's, with fingerprint `<card>:fresh-start:<newest failed commit>`. Else there is none.
+- Where: `command_picker.ex:218-230,248-263`.
+- Check: Lynx proof. Why: a Fresh Start clears an Engineer's session (ADR 0015), the clauses are in the subset, and the
+  existing "no two of one kind" law proves the "at most one" half already, so the proof is the "which one" half.
+- Candidate bug (type-level): `List.last(failed)` is nil when the newest failed commit is nil, and `<>` raises. See
+  Law 3.1.3 for the input; the GitHost Sensor gives no nil head today (`sensors/git_host.ex:101`).
+
+**Law 2.2.6. TellEngineer and the Fresh Start of red CI never come together.** For any Event, `pick/2` gives
+`:tell_engineer` only when the fix is `:tell_engineer`, the fingerprint is a binary and fewer than two commits failed;
+so no Event gives both `:tell_engineer` and a `:fresh_start` of red CI.
+- Where: `command_picker.ex:233-243,248-254`.
+- Check: Lynx proof. Why: card-lifecycle.md "Red CI" rule 5 says it in words; the two guards are in the subset, and a
+  proof keeps the two numbers (`< 2`, `[_, _ | _]`) from drifting apart.
+
+**Law 2.2.7. A move goes forward only, to the column of the Stage, and never from or to a column of no Stage.** For any
+Event, `pick/2` gives `:move_card` if and only if the Stage's rank is above the column's rank in `@columns`; the
+Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
+- Where: `command_picker.ex:265-302`.
+- Check: unit test over the whole input. Why: four Stages and six columns (the four, nil and one other string) make 24
+  inputs; the existing Lynx law proves the carried column, and `command_picker_test.exs:55,117` list part of the 24.
+
+**Law 2.2.8. `show/1` gives one Command, keyed by the Stop and the change.** For any `StopChanged` Event, `show/1` gives
+one Command: `:report_delay` with the Event's comment for `:delayed`, else `:show_state` with the Event's label and
+`ended: change == :ended`; the three fingerprints `<card>:delay:<stop>`, `<card>:now:<stop>` and `<card>:now-end:<stop>`
+differ for one Stop.
+- Where: `command_picker.ex:170-187`.
+- Check: unit test over the whole input. Why: three changes, one Command each.
+
+**Law 2.2.9. `stop/1` ends the Engineer only when it runs.** For any `WorkEnded` Event, `stop/1` gives one
+`:stop_engineer` with the fingerprint `<card>:stop_engineer` when `engineer?` is true, and none when false.
+- Where: `command_picker.ex:149-152`.
+- Check: unit test over the whole input. Why: one boolean; `command_picker_test.exs:267` has it.
+
+**Law 2.2.10. `redraw/1` gives a Command if and only if the drawn text differs.** For any `Dependencies` Fact,
+`redraw/1` gives one `:redraw_roadmap` whose `text` is the rendered graph, unless `drawn` equals that text, when it
+gives none; two Facts with the same cards and commit give the same fingerprint.
+- Where: `command_picker.ex:132-140`, `roadmap.ex:61-66`.
+- Check: property test. Why: it rests on the Roadmap's `render/1`, which uses `Enum`; the generator reuses the one of
+  Law 7.1.1.
+
+---
+
+## 3. The Facts
+
+### 3.1 `Conductor.Core.Facts` and `Conductor.Core.Facts.FailedCommits` (`lib/conductor/core/facts.ex`, `facts/failed_commits.ex`)
+
+**Law 3.1.1. `put/2` changes its own key, the failed commits and the approval, and nothing else.** For any Facts and any
+Fact, `put(facts, fact)` equals `facts` on every key but the Fact's own kind, `:failed_commits` and `:approved`.
+- Where: `facts.ex:41-56`.
+- Check: property test. Why: a put is `Map.put` and two helpers; the property over any Facts and any Fact is one
+  `check all` and guards every later Fact kind that an Engineer adds.
+
+**Law 3.1.2. A second put of the same Fact changes nothing.** For any Facts and any Fact,
+`put(put(facts, fact), fact) == put(facts, fact)`.
+- Where: `facts.ex:41-56`, `failed_commits.ex:20-31`.
+- Check: property test. Why: the Sensors read the same Fact on every pass; a repeat must add no failed commit and no
+  second approval (`failed_commits_test.exs:12` checks one repeat).
+
+**Law 3.1.3. The failed commits are the distinct red heads of the current pull request, oldest first, and the key goes
+when none failed.** For any sequence of `PullRequest` Facts put in turn: `failed_commits/1` holds each head once; a
+head is in it only when a Fact with that `number`, that `head` and a `ci` of `failure` or `error` came since the last
+change of `number`; the order is the order of first failure; `:failed_commits` is absent when the list is empty.
+- Where: `failed_commits.ex:20-31`, `facts.ex:49-56`.
+- Check: property test. Why: a fold over a generated sequence of Facts with few numbers and heads tries the resets and
+  repeats that the four unit tests (`failed_commits_test.exs`) list one each.
+- Candidate bug (type-level): a `PullRequest` with a `number`, `ci: "failure"` and `head: nil` puts nil in the list.
+  Input: put `%PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}`, then
+  `%PullRequest{card: "c#1", number: 1, head: nil, ci: "failure"}`; `failed_commits/1` gives `["abc", nil]`, and
+  `CommandPicker.pick/2` of a Build Event with those failed commits raises `ArgumentError` at
+  `command_picker.ex:259`. The type `t:Conductor.Core.Facts.PullRequest.t/0` allows the nil head; the Sensor gives one
+  only with `number: nil` today. The law's `requires:` or `record/2` should refuse a nil head.
+
+### 3.2 `Conductor.Core.Facts.Card` (`lib/conductor/core/facts/card.ex`)
+
+**Law 3.2.1. `irreversible?/1` is true if and only if the list holds `change/irreversible`.** Any other label, such as
+`irreversible` without its scope, counts for nothing.
+- Where: `card.ex:25-29`.
+- Check: unit test over the whole input. Why: one string; `card_test.exs:20` has it, with the tool policy's name.
+
+### 3.3 The Fact structs with no functions
+
+`Clock`, `CodeReview`, `Column`, `Dependencies`, `DeployFailed`, `Engineer`, `Engineers` and `PullRequest`
+(`lib/conductor/core/facts/*.ex`) hold a struct and a type each, and no function. They have no law of their own. The
+laws that read them are in sections 1, 2, 4, 5 and 6. One static check holds for all: each struct's `@enforce_keys`
+names its Card where the Fact belongs to one Card (`Card`, `CodeReview`, `Column`, `Engineer`, `PullRequest`), so no
+Fact of no Card reaches the StateKeeper. Check: unit test over the whole input (eight modules).
+
+---
+
+## 4. The Events
+
+### 4.1 `Conductor.Core.Events` (`lib/conductor/core/events.ex`)
+
+**Law 4.1.1. At most one `CardChanged` for one update, and only on a change.** For any `saved`, `facts`, `before` and
+`walk`: `of_update/5` gives one `CardChanged` if and only if `walk != before` or the failed commits differ; its
+fields are the walk's `stage`, `fix` and `fingerprint`, the `:column` of `facts`, the head of its pull request and
+its failed commits.
+- Where: `events.ex:128-144`.
+- Check: property test. Why: the Event is the CommandPicker's whole input; a property over generated pairs of Facts and
+  walks checks every field against its source, and `walk != before` is a map comparison that Lynx does not translate.
+
+**Law 4.1.2. Each `InputChanged` names one new change, and no change twice.** For any `saved` and `facts`: the
+`InputChanged` Events of `of_update/5` are one for each change in `Approval.changes(facts) -- Approval.changes(saved)`;
+their keys are distinct; with `saved == facts` there are none.
+- Where: `events.ex:148-155`.
+- Check: property test. Why: the list difference and the key with the time are three lines, but they decide whether the
+  Owner reads a comment once or on every pass; a property over generated Card bodies and labels tries both.
+
+**Law 4.1.3. `WorkEnded` comes once when the work ends, and once more when the Engineer of an ended Card appears.** For
+any before and now: `of_work/3` gives none while the work goes on; one Event when the work goes from going on to
+ended; one Event when the work is ended on both sides and `engineer?` goes from false to true; none otherwise.
+`of_ending/4` and `of_engineer/5` call it with `ended/2`: `:done` for a walk in Done, `:off_board` for a column of nil,
+and nil otherwise, in that order.
+- Where: `events.ex:50-59,111-126`.
+- Check: unit test over the whole input. Why: `work` is `{:done | :off_board | nil, boolean}`, so before and now make 36
+  pairs; one test lists them all.
+
+**Law 4.1.4. `behind?/2` and the CommandPicker's move agree.** For each Stage of the four and each column of the four,
+nil or another string: `behind?(%{column: column}, %{stage: stage})` is true if and only if
+`CommandPicker.pick(%CardChanged{card: c, stage: stage, column: column})` holds a `:move_card`.
+- Where: `events.ex:75-93`, `command_picker.ex:76-81,280-302`.
+- Check: unit test over the whole input. Why: two modules hold the same rank table by hand; 24 inputs.
+- Candidate bug: `behind?/2` raises `FunctionClauseError` at `events.ex:89` for a Stage outside the four, where the
+  CommandPicker gives no move (ADR 0023, point 5). Input: `Events.behind?(%{column: "Build"}, %{stage: :other})`. A
+  saved walk holds a Stage of the four, so the StateKeeper does not hit it today. `behind?/2` should give false, as
+  `later?/2` does.
+
+**Law 4.1.5. `of_dependencies/2` gives one Event if and only if the Fact changed.**
+- Where: `events.ex:102-103`.
+- Check: unit test over the whole input. Why: two clauses, equal or not.
+
+### 4.2 `Conductor.Core.Events.ChecksRan` (`lib/conductor/core/events/checks_ran.ex`)
+
+**Law 4.2.1. One `ChecksRan` when the head or the results of the posted Checks change, and none when they stay.** For
+any before and now: `of/3` gives none when `posted/2` gives the same for both, none when the pull request has no head
+or no Check after `DraftToBuild` ran, and one Event otherwise, whose `checks` are the Checks of `Lifecycle.ran/2` by
+their last name with `pass` or `fail`, and whose `hash` is `Fingerprinter.hash(checks)`.
+- Where: `checks_ran.ex:31-60`.
+- Check: property test. Why: the Event posts a commit status outside Conductor, and its input is two walks' results;
+  the generator of Law 1.1.8 gives them. A result of nil posts the text `nil` (`checks_ran.ex:53`); Law 1.1.8 keeps
+  nil out when the results come from the same walk.
+
+### 4.3 The Event structs with no functions
+
+`CardChanged`, `DependenciesChanged`, `InputChanged`, `StopChanged` and `WorkEnded` (`lib/conductor/core/events/*.ex`)
+hold a struct and a type each. They have no law of their own; sections 2 and 4.1 hold the laws that make and read them.
+
+---
+
+## 5. The Fingerprinter and the approval
+
+### 5.1 `Conductor.Core.Fingerprinter` (`lib/conductor/core/fingerprinter.ex`)
+
+**Law 5.1.1. The same value always gives the same hash, of the form `v1:` and 64 lower-case hex signs.**
+- Where: `fingerprinter.ex:27-30`.
+- Check: property test. Why: `:crypto` and Jason are outside Lynx's subset; the property over any JSON-shaped term is
+  one `check all`.
+
+**Law 5.1.2. The hash does not see the kind of line end, the spaces at the end of a line, or the order of a map's keys;
+it sees every other change.** For any texts `a` and `b` that differ only in `\r\n` against `\n` or in spaces before a
+line end, `hash(a) == hash(b)`; for any map, any order of its entries gives one hash; for any two values whose
+canonical forms differ, the hashes differ (up to a collision of SHA-256).
+- Where: `fingerprinter.ex:34-50`.
+- Check: property test. Why: `fingerprinter_test.exs:52-69` lists one case each; the property tries generated texts
+  with mixed line ends and nested maps. Note: `canonical/1` removes spaces only (`~r/ +$/m`); `Approval.story/1`
+  removes spaces and tabs (`approval.ex:149`). Both hold as written; the two rules differ.
+
+**Law 5.1.3. A Fact the Check does not name never changes its fingerprint; a change of a named Fact does.** For each
+Check and any Facts: `fingerprint(check, facts) == fingerprint(check, Map.take(facts, check.facts()))`; and for any
+change of a named Fact's value, the fingerprint changes. Two Checks that name the same Facts give two fingerprints.
+- Where: `fingerprinter.ex:15-20`.
+- Check: property test. Why: this law is what makes a saved result reusable (Law 1.1.2); `fingerprinter_test.exs:29-45`
+  lists three inputs.
+
+**Law 5.1.4. A named Fact of nil and an absent named Fact give one fingerprint.** For each Check and any Facts and name
+in `check.facts()`: `fingerprint(check, Map.put(facts, name, nil)) == fingerprint(check, Map.delete(facts, name))`.
+- Where: `fingerprinter.ex:19` (`Map.get`).
+- Check: property test. Why: with Law 1.2.3 it says the walk may reuse one result for both; the catalog states it so
+  card 135 tests the pair together.
+
+### 5.2 `Conductor.Core.Approval` (`lib/conductor/core/approval.ex`)
+
+**Law 5.2.1. `approve/1` is idempotent and changes only `:approved`.** For any Facts,
+`approve(approve(facts)) == approve(facts)`, and `approve(facts)` equals `facts` on every key but `:approved`.
+- Where: `approval.ex:44-52`.
+- Check: property test. Why: four clauses on a map; `Facts.put/2` calls it after every Fact, so the law must hold for
+  any Facts shape, which a generator gives and four unit tests do not.
+
+**Law 5.2.2. The approval is the Card as it stood at the move, and it stays while the column stays past Draft.** For any
+Facts: after `approve/1`, `:approved` is present if and only if the column is `Build`, `Review` or `Done` and either
+`:approved` was present or `:card` is present; when `:approved` was present and the column stays past Draft, it is
+unchanged, whatever the new `:card`; a column of Draft, nil or another string removes it.
+- Where: `approval.ex:25,44-52`.
+- Check: property test. Why: the approval is the Owner's first approval; a sequence of generated Column and Card Facts
+  through `Facts.put/2` tries each order (`approval_test.exs:42-75` lists four).
+
+**Law 5.2.3. `changes/1` is empty before the move and when nothing changed, and names each change once by a stable
+key.** For any Facts without `:approved`, `changes(facts) == []`. For any Facts with `:approved == :card` and a pull
+request that changes no locked file the Card did not name, `changes(facts) == []`. For any Facts, the keys of
+`changes(facts)` are distinct, each `input` is `:story`, `:label` or `:locked_file`, and each `text` holds the
+marker `<!-- approved-input-changed input=<input> -->`.
+- Where: `approval.ex:60-65,136-144`.
+- Check: property test. Why: the keys are what `Events.inputs_changed/3` compares, so a repeat key would comment twice
+  and a changing key would comment on every pass.
+
+**Law 5.2.4. The Story change sees the gherkin fence only, and not its line ends or trailing spaces.** For any body `b`
+and any `b2` that differs from `b` outside the `### Story` fence, or only in `\r\n` against `\n` or in spaces and tabs
+before a line end, `story_change/2` gives none; a change inside the fence gives one, with key `story:<12 hex>`.
+- Where: `approval.ex:67-79,148-158`.
+- Check: property test. Why: the Regex over generated bodies with and without a fence, with mixed line ends, is what
+  `approval_test.exs:82-96` lists one of each.
+
+**Law 5.2.5. The label change follows `Card.irreversible?/1` on both sides.** For any approved and current Cards:
+`label_change/2` is empty when `irreversible?` agrees on both; one change with key `label:irreversible` when it went
+false to true; one with `label:reversible` when true to false.
+- Where: `approval.ex:81-104`.
+- Check: unit test over the whole input. Why: four pairs of booleans; `approval_test.exs:97-117` has three.
+
+**Law 5.2.6. A locked file gives one change if and only if the pull request changes it and the approved text does not
+name it.** For any approved Card of repo `r`, any list of files and any body: the changes are one for each file in
+both `pull_request.files` and the locked list of `r` (its own list, else the app template's) whose path is not a
+substring of the approved body; the key is `locked_file:<path>`; a pull request of nil gives none.
+- Where: `approval.ex:106-134`.
+- Check: property test. Why: three filters and two lists from config; a generator of file lists with and without the
+  locked names, and bodies with and without them, covers what `approval_test.exs:118-163` lists.
+
