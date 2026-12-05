@@ -45,16 +45,18 @@ defmodule Conductor.Features.Conductor196Test do
     assert Fake.merges(card) == 1
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :done
+    refute Repo.get(CardState, card)
+
+    # Done picks the Commands that end the Card, such as the Stop Command. The next Poller passes run them.
+    assert "stop_engineer" in commands(card, "available")
+    pass()
+    pass()
+    refute FakeEngineer.running?(card)
     :ok
   end
 
-  defthen ~r/^the jobs table holds no job of that Card that ran before Done\z/, _, %{card: card} do
-    refute Repo.get(CardState, card)
-    assert commands(card, "completed") == []
-
-    # Done picks the Commands that end the Card, such as the Stop Command. They wait to run, so they stay; the
-    # Pruner removes each after it ran (scenario 2).
-    assert "stop_engineer" in commands(card, "available")
+  defthen ~r/^the jobs table holds no job of that Card\z/, _, %{card: card} do
+    assert all_commands(card) == []
     :ok
   end
 
@@ -132,6 +134,17 @@ defmodule Conductor.Features.Conductor196Test do
 
   defp max_age,
     do: Application.fetch_env!(:conductor, Oban)[:pruner][:max_age] |> Oban.Period.to_seconds()
+
+  # The Commands of all jobs of `card`, in any state, sorted.
+  defp all_commands(card) do
+    Repo.all(
+      from(job in Oban.Job,
+        where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+        select: fragment("json_extract(?, '$.command')", job.args)
+      )
+    )
+    |> Enum.sort()
+  end
 
   # The Commands of the jobs of `card` in `state`, sorted.
   defp commands(card, state) do

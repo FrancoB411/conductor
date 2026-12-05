@@ -17,10 +17,12 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   after 1,000 Card runs, with 10 open Cards, the table holds about 10 x 15 + 30 x 25 = 900 jobs. A job holds about 3 KB
   on average, so the table holds about 3 MB (docs/decisions/20261205042153-done-card-jobs-go.md).
 
-  **Remover:** two removers. When a Card steps into Done, the StateKeeper deletes its row and has `delete_ran/1`
-  delete the Card's jobs that ran, in one transaction. Oban's Pruner (`pruner` in config/config.exs) deletes each job
-  that ran more than 30 days ago: the jobs that name no Card, the jobs that Done picks, and the jobs of a Card that
-  left the Board with no Done. A job that waits or retries stays until it runs or Oban discards it.
+  **Remover:** two removers. When a Card steps into Done, the StateKeeper deletes its row and has
+  `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. Then, at each `Engineers` Fact, it has
+  the Remover delete the jobs of the Card that ran since, until no job of the Card waits: so the Commands that Done
+  picks, such as the Stop Command, go after they run. Oban's Pruner (`pruner` in config/config.exs) deletes each job that ran more than 30
+  days ago: the jobs that name no Card, and the jobs of a Card that left the Board with no Done, or that reached Done
+  just before a restart. A job that waits or retries stays until it runs or Oban discards it.
   """
 
   use Oban.Worker,
@@ -57,24 +59,6 @@ defmodule Conductor.Runtime.ObanUniqueJob do
           where: job.state in ["available", "scheduled", "retryable", "executing"],
           where: fragment("json_extract(?, '$.card')", job.args) == ^card,
           where: fragment("json_extract(?, '$.command')", job.args) != "stop_engineer"
-        )
-      )
-
-    :ok
-  end
-
-  @doc """
-  Deletes each job of `card` that ran: completed, cancelled or discarded. The StateKeeper calls it when the Card steps
-  into Done, so the jobs of a Done Card go with its row. A job that waits, retries or runs stays: it has still to run.
-  """
-  @spec delete_ran(String.t()) :: :ok
-  def delete_ran(card) do
-    {:ok, _count} =
-      Oban.delete_all_jobs(
-        from(job in Oban.Job,
-          where: job.worker == ^inspect(__MODULE__),
-          where: job.state in ["completed", "cancelled", "discarded"],
-          where: fragment("json_extract(?, '$.card')", job.args) == ^card
         )
       )
 

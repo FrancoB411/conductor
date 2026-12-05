@@ -15,7 +15,7 @@ config :conductor,
 # `executing` after 30 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
 # ADR 0028). 30 minutes is far longer than any Command runs. No Cron.
 # The jobs table holds about 900 jobs after 1,000 Card runs (ObanUniqueJob states the bound): the StateKeeper deletes
-# the jobs that ran of a Card that reaches Done, and the Pruner deletes each job that ran more than 30 days ago
+# the jobs of a Card that reaches Done after they ran, and the Pruner deletes each job that ran more than 30 days ago
 # (conductor#196, docs/decisions/20261205042153-done-card-jobs-go.md).
 config :conductor, Oban,
   repo: Conductor.Runtime.Storage.Repo,

@@ -6,7 +6,7 @@ Feature: Oban's jobs table is bounded
   Scenario: The jobs of a Done Card go with its row
     Given a Card with completed jobs
     When the Card's Walk gives Done and the StateKeeper deletes its card_states row
-    Then the jobs table holds no job of that Card that ran before Done
+    Then the jobs table holds no job of that Card
 
   Scenario: An open Card keeps its start job
     Given a Card in Build whose start_engineer job completed

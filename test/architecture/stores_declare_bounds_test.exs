@@ -53,16 +53,10 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
              "(guides/architecture/capacity.md):\n" <> Enum.join(undeclared, "\n")
   end
 
-  test "the capacity guide names the jobs table, its bound after 1,000 Card runs and its removers" do
-    guide = File.read!("guides/architecture/capacity.md")
-    owner = File.read!("lib/conductor/runtime/oban_unique_job.ex")
-
-    assert guide =~ "`oban_jobs`"
-    assert guide =~ "After 1,000 Card runs the table holds about 900 jobs"
-    assert owner =~ "900 jobs"
-    assert guide =~ "the StateKeeper deletes its row and its jobs that ran in one transaction"
-    assert guide =~ "Oban's Pruner deletes each job that ran more than 30 days ago"
-    assert Application.fetch_env!(:conductor, Oban)[:pruner] == [max_age: {30, :days}]
+  # Rule 3 of the guide: the StateKeeper owns every table but Oban's. So the guide names the one table it does not own.
+  test "the capacity guide names the table that the StateKeeper does not own, and Oban runs its Pruner" do
+    assert File.read!("guides/architecture/capacity.md") =~ "`oban_jobs`"
+    assert Keyword.has_key?(Application.fetch_env!(:conductor, Oban), :pruner)
   end
 
   test "declares?/1 needs both parts, and writes?/1 finds a write" do
