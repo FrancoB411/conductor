@@ -42,7 +42,7 @@ flowchart LR
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_198["conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)"]
   conductor_199["conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)"]
-  conductor_200["conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin"]
+  conductor_200["conductor#200: Conductor's guides point to the design review that the TechLead follows by hand in dendral/guides, and no longer describe one that Conductor runs"]
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_204["conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command"]
@@ -104,7 +104,7 @@ flowchart LR
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
 - conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
-- conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
+- conductor#200: Conductor's guides point to the design review that the TechLead follows by hand in dendral/guides, and no longer describe one that Conductor runs
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
 - conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
 - conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
