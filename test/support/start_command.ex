@@ -227,10 +227,14 @@ defmodule Conductor.StartCommand do
   the env vars `env`.
   """
   def config(env, mix_env \\ :dev) do
-    saved = Map.new(@names, &{&1, System.get_env(&1)})
+    # HOME too: a copy reads ~/conductor/.env at its boot, and no test may read the .env of the real home. With no
+    # HOME in `env`, the home is a folder that is not there.
+    names = ["HOME" | @names]
+    saved = Map.new(names, &{&1, System.get_env(&1)})
 
     try do
       Enum.each(@names, &System.delete_env/1)
+      System.put_env("HOME", "/nonexistent/conductor-test-home")
       System.put_env(env)
 
       Config.Reader.merge(

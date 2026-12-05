@@ -23,6 +23,13 @@ end
 config :conductor, ConductorWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# A copy of Conductor on the workstation reads Conductor's own settings, ~/conductor/.env, at each boot, before any
+# setting below (conductor#115, Conductor.Runtime.Deploy.Settings). So the copy gets the same settings whoever starts
+# it: make start, a Deploy, or the Deploy of an older copy whose env holds no setting of the file.
+if config_env() == :prod and System.get_env("CONDUCTOR_COPY") not in [nil, ""] do
+  Conductor.Runtime.Deploy.Settings.load(Path.join(System.fetch_env!("HOME"), "conductor/.env"))
+end
+
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
 # reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md). Every name
 # here is in .env.example; no secret and no identity has a default in code (dendral/guides configuration.md, ADR

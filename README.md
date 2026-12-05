@@ -28,7 +28,7 @@ Claude Code, logged in, for the Engineers. Nix gives Elixir, Erlang and tmux: th
 Engineer session keeps running ([ADR 0009](docs/decisions/0009-start-command.md)).
 
 - `make start` stops with the name of each setting that has no value, and with no Nix on `PATH`.
-- `make start` reads `~/conductor/.env`, and each Deploy reads it again. To change a setting,
+- `make start` reads `~/conductor/.env`, and each copy of Conductor reads it again when it starts. To change a setting,
   edit the file (the [decision log](docs/decisions/README.md), "Conductor's settings").
 - Run Conductor on one machine only. If a second machine also runs the Poller, each Card gets a second Engineer.
 - To change how Conductor starts, edit `Conductor.Start` (Elixir). Do not edit `scripts/start.sh`: it only does the

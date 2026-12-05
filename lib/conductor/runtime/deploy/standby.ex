@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
     writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config (the
     release's `bin/conductor start`) in the free copy, in a session of its own. Each step and the server get
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit), the copy's `PORT`, `MIX_ENV=prod` and `PHX_SERVER=true` on top
-    of the settings of `<home>/.env` (`Copy.with_settings/1`) and of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
+    of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
     also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works
     after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
   - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
@@ -71,15 +71,14 @@ defmodule Conductor.Runtime.Deploy.Standby do
     end
   end
 
-  # The settings of `<home>/.env` as the file is now, with the names of this copy on top (conductor#115).
   defp env(copy, commit) do
-    Copy.with_settings([
+    [
       {"CONDUCTOR_COPY", copy},
       {"CONDUCTOR_STANDBY", commit},
       {"PORT", "#{Copy.port(copy)}"},
       {"MIX_ENV", "prod"},
       {"PHX_SERVER", "true"}
-    ])
+    ]
   end
 
   # The log path comes from the app's config, never from a Card or a user.

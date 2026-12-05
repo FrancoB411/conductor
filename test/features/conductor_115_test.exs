@@ -2,15 +2,14 @@ defmodule Conductor.Features.Conductor115Test do
   # dendral/conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run
   # it with no Dendral setup. The third scenario is the README part of the release (the TechLead's comment of
   # 2026-12-05). Each start runs the real `make start` in a temporary home (test/support/start_command.ex), with the
-  # stand-in nix, mix and tmux, then the logic of the Mix task conductor.start; so no real Conductor starts. A Deploy
-  # reads the .env with Conductor.Runtime.Deploy.Settings. The real start on a fresh machine,
-  # with a real Nix that downloads the tools, is the smoke test of the Card.
+  # stand-in nix, mix and tmux, then the logic of the Mix task conductor.start; so no real Conductor starts. Each copy
+  # reads the .env again at its boot (config/runtime.exs, Conductor.Runtime.Deploy.Settings). The real start on a fresh
+  # machine, with a real Nix that downloads the tools, is the smoke test of the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: steps load config/runtime.exs with process-wide env vars.
   use Cabbage.Feature, async: false, file: "conductor-115.feature"
 
   alias Conductor.Adapters.GitHost.Gitea
-  alias Conductor.Runtime.Deploy.Settings
   alias Conductor.StartCommand
 
   @moduletag :tmp_dir
@@ -39,7 +38,12 @@ defmodule Conductor.Features.Conductor115Test do
   defwhen ~r/^Conductor starts\z/, _, ctx do
     # Both starts: make start, and a release that loads config/runtime.exs with the env of a copy and no Owner.
     settings = Map.merge(@copy, settings_of(ctx) |> Map.delete("CONDUCTOR_OWNER"))
-    release = assert_raise RuntimeError, fn -> StartCommand.config(settings, :prod) end
+
+    release =
+      assert_raise RuntimeError, fn ->
+        StartCommand.config(Map.put(settings, "HOME", ctx.home), :prod)
+      end
+
     {:ok, ctx |> StartCommand.make_start() |> Map.put(:release, release)}
   end
 
@@ -83,13 +87,25 @@ defmodule Conductor.Features.Conductor115Test do
     assert StartCommand.lines(ctx.sessions) == ["conductor"]
     values = Map.get(ctx, :values, settings_of(ctx))
 
-    # Blue gets the settings of the .env from make start. A Deploy of Green reads the .env again (Deploy.Settings), on
-    # top of the env of Blue; the port and the name of Green stay.
-    blue = StartCommand.conductor_env(ctx)
-    copy = [{"CONDUCTOR_COPY", "green"}, {"PORT", "4012"}]
-    green = Map.merge(blue, Map.new(Settings.with_file(StartCommand.env_path(ctx), copy)))
-    assert green["PORT"] == "4012"
-    assert green["CONDUCTOR_COPY"] == "green"
+    # Blue gets the settings of the .env from make start. A Deploy starts Green with the env of the copy that works,
+    # and the names of Green on top. That copy may run older code, whose env holds no setting of the .env: only the
+    # harness's tokens and the names that make start gave the copy. Green reads the .env at its boot, so it gets the
+    # same settings, and keeps its port and name.
+    blue = StartCommand.conductor_env(ctx) |> Map.put("HOME", ctx.home)
+
+    green = %{
+      "HOME" => ctx.home,
+      "CONDUCTOR_COPY" => "green",
+      "PORT" => "4012",
+      "DATABASE_PATH" => blue["DATABASE_PATH"],
+      "SECRET_KEY_BASE" => blue["SECRET_KEY_BASE"],
+      "ENGINEER_FOLDER" => blue["ENGINEER_FOLDER"],
+      "GITEA_TOKEN" => "an-older-token",
+      "harness_gitea_reviewer_token" => "a-harness-token"
+    }
+
+    assert StartCommand.config(green, :prod)[Conductor.Runtime.Deploy][:copy] == "green"
+    assert StartCommand.config(green, :prod)[ConductorWeb.Endpoint][:url][:port] == 4012
 
     for env <- [blue, green] do
       config = StartCommand.config(env, :prod)
