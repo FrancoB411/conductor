@@ -19,6 +19,9 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The StateKeeper's helper for the `review_scores` and `refactor_lists` tables: only the StateKeeper's ScoreRecorder
     # calls it (conductor#210).
     "lib/conductor/runtime/state_keeper/refactor_table.ex",
+    # The StateKeeper's helper for the `refusals` table: only the StateKeeper's RefusalRecorder calls it, and CardTable
+    # deletes the rows of a Done Card (conductor#222).
+    "lib/conductor/runtime/state_keeper/refusal_table.ex",
     # The remover of Oban's jobs table, which reads it through `Oban.Repo` (guides/architecture/capacity.md, rule 3;
     # conductor#196).
     "lib/conductor/runtime/oban_unique_job/remover.ex",

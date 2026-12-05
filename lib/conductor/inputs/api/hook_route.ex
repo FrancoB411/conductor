@@ -18,7 +18,8 @@ defmodule Conductor.Inputs.API.HookRoute do
     hook script prints the reply as it is.
 
   The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
-  (conductor#117).
+  (conductor#117), and so has its hook `permission_denied`, `Conductor.Inputs.API.PermissionDeniedRoute`
+  (conductor#222).
   """
 
   alias Conductor.Authorizer
