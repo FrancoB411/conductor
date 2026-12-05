@@ -50,6 +50,7 @@ flowchart LR
   conductor_193["conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview"]
   conductor_194["conductor#194: An agent reads one fix rule in Card Lifecycle: a fix runs once for each new input, and a Card that does not move is a Delay"]
   conductor_195["conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built"]
+  conductor_196["conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -65,7 +66,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196 ready
 ```
 
 ## Layer 0
@@ -101,6 +102,7 @@ flowchart LR
 - conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview
 - conductor#194: An agent reads one fix rule in Card Lifecycle: a fix runs once for each new input, and a Card that does not move is a Delay
 - conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built
+- conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs
 
 ## Layer 1
 
