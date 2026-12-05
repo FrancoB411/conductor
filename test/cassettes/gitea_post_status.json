@@ -1,0 +1,90 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-05T07:13:51.456776Z",
+      "request": {
+        "body_json": {
+          "context": "conductor/CIEnded",
+          "description": "fail",
+          "state": "failure"
+        },
+        "body_type": "json",
+        "headers": {
+          "accept": [
+            "application/json"
+          ],
+          "content-type": [
+            "application/json"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "POST",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/c56999d4ea00448862b98baf98d39a49f8999d3d"
+      },
+      "response": {
+        "body_json": {
+          "context": "conductor/CIEnded",
+          "created_at": "2026-12-05T07:13:51Z",
+          "creator": {
+            "active": false,
+            "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+            "created": "2026-10-22T04:07:12Z",
+            "description": "",
+            "email": "user@example.com",
+            "followers_count": 0,
+            "following_count": 0,
+            "full_name": "",
+            "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+            "id": 6,
+            "is_admin": false,
+            "language": "",
+            "last_login": "0001-01-01T00:00:00Z",
+            "location": "",
+            "login": "dendral-tech-lead",
+            "login_name": "",
+            "prohibit_login": false,
+            "restricted": false,
+            "source_id": 0,
+            "starred_repos_count": 0,
+            "type": "User",
+            "username": "dendral-tech-lead",
+            "visibility": "public",
+            "website": ""
+          },
+          "description": "fail",
+          "id": 16,
+          "status": "failure",
+          "target_url": "",
+          "updated_at": "2026-12-05T07:13:51Z",
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/c56999d4ea00448862b98baf98d39a49f8999d3d"
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "881"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sat, 05 Dec 2026 07:13:51 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 201
+      }
+    }
+  ],
+  "version": "2.0"
+}

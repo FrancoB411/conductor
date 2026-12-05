@@ -488,9 +488,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp ci(statuses),
     do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1) |> combined()
 
-  # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link.
+  # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link. Gitea gives each status
+  # its context.
   defp own?(%{"context" => context}), do: String.starts_with?(context, @own_status)
-  defp own?(_status), do: false
 
   defp actions_job?(%{"target_url" => url}), do: url =~ @actions_run
 
