@@ -48,6 +48,7 @@ flowchart LR
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
   conductor_248["conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product"]
   conductor_260["conductor#260: The Engineer gets each check its Card names as a task and the exact fix when one is missing, so each rule has its check and no Card waits on a gate"]
+  conductor_271["conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner"]
   guides_11["guides#11: Each Card names the check that keeps each rule it adds, so a rule never depends on someone noticing a break"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
@@ -67,7 +68,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_222,conductor_234,conductor_245,conductor_248,conductor_271,guides_11 ready
 ```
 
 ## Layer 0
@@ -98,6 +99,7 @@ flowchart LR
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
+- conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - guides#11: Each Card names the check that keeps each rule it adds, so a rule never depends on someone noticing a break
 
 ## Layer 1
