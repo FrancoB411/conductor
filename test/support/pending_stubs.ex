@@ -36,7 +36,7 @@ defmodule Conductor.PendingStubs do
         scenario: scenario,
         card: first(comment, ~r/^@tag card: (\d+)\z/, &String.to_integer/1),
         link: first(comment, ~r/^# Card: (\S+)\z/),
-        guide: first(comment, ~r/^# Design: (guides\/[\w\-.\/]+\.md#[\w\-]+)/),
+        guide: first(comment, ~r/^# Design: .*?(guides\/[\w\-.\/]+\.md#[\w\-]+)/),
         instructions: for("# " <> text <- comment, not (text =~ ~r/^(Card|Design): /), do: text)
       }
     end

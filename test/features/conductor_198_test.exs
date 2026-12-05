@@ -7,7 +7,7 @@ defmodule Conductor.Features.Conductor198Test do
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/198
   # Design: guides/architecture/validation-and-review.md#6-shortcut-tags (line 89), "Shortcut fix check"; the
   # NoShortcuts row of guides/architecture/card-lifecycle.md#reviewtodone (line 185).
-  # Build: lib/conductor/core/lifecycle/check_steps/no_shortcuts.ex in transitions/review_to_done.ex after
+  # Build: lib/conductor/core/lifecycle/checks/no_shortcuts.ex in transitions/review_to_done.ex after
   # MasterCurrent, and lib/conductor/commands/find_shortcuts.ex, which searches the newest commit and posts a marker
   # that the MarkerReader reads back as a Fact (the pattern of ReviewCode).
   # Prove: given a Card in Review whose body lists a tag that the newest commit holds, when the Walk runs
