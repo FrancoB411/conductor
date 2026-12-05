@@ -75,7 +75,6 @@ flowchart LR
   conductor_57 --> conductor_49
   conductor_219 --> conductor_57
   conductor_121 --> conductor_68
-  conductor_216 --> conductor_70
   Dendral_Platform_738 --> conductor_81
   conductor_219 --> conductor_117
   conductor_117 --> conductor_121
@@ -104,7 +103,7 @@ flowchart LR
   conductor_219 --> conductor_215
   conductor_195 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_214,conductor_216,conductor_222,conductor_224,conductor_225,conductor_226,conductor_227,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_214,conductor_216,conductor_222,conductor_224,conductor_225,conductor_226,conductor_227,conductor_234 ready
 ```
 
 ## Layer 0
@@ -115,6 +114,7 @@ flowchart LR
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
 - conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
+- conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
 - conductor#78: Communication in Conductor follows the communication style guide
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
@@ -145,7 +145,6 @@ flowchart LR
 
 ## Layer 1
 
-- conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
