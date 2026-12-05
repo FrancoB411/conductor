@@ -12,8 +12,10 @@ defmodule Conductor.Runtime.Deploy.Check do
   - **replace:** a Deploy of an older commit runs (conductor#214). The check keeps the newest master it read, and the
     job asks it before each step, so the Deploy stops at its next step: before a build step, before the start of the
     standby, or on its smoke wait, whose last read comes before the hand-over. The check then stops the standby,
-    records no failure, and decides again at once, so a Deploy of the newest master starts with no wait. A Deploy
-    whose hand-over started ends it: the new copy reads master on its first check and deploys the newer commit.
+    records no failure, and decides again at once, so a Deploy of the newest master starts with no wait.
+  - **hand-over:** a Deploy whose hand-over started ends it (conductor#214). The check asks the Lock to hand over, and
+    runs until the Lock stops the work. A check in that time reads no master and gives `:skip`, so it starts no
+    Deploy in the copy that takes the lock. The new copy reads master on its first check and deploys the newer commit.
   - **deploy:** the Deploy job runs in two parts under `Task.Supervisor`: `Standby.start/3` builds the commit in the
     free copy and starts it as the standby, and `Standby.smoke/4` waits for its smoke test.
 
@@ -54,10 +56,13 @@ defmodule Conductor.Runtime.Deploy.Check do
     Process.flag(:trap_exit, true)
     copy = Copy.current()
     {:ok, running} = Shell.head(Copy.dir(copy))
-    {:ok, %{copy: copy, jobs: jobs, running: running, job: nil, master: nil}}
+    {:ok, %{copy: copy, jobs: jobs, running: running, job: nil, master: nil, handed_over: false}}
   end
 
   @impl true
+  # The hand-over started: the check decides nothing, and the new copy deploys a newer master (conductor#214).
+  def handle_call(:check, _from, %{handed_over: true} = state), do: {:reply, :skip, state}
+
   def handle_call(:check, _from, state) do
     case Shell.master(Copy.dir(state.copy)) do
       {:ok, master} ->
@@ -155,7 +160,7 @@ defmodule Conductor.Runtime.Deploy.Check do
 
       Failed.clear()
       Lock.hand_over()
-      %{state | job: nil}
+      %{state | job: nil, handed_over: true}
     else
       next({:error, "smoke test", "the standby exited after its smoke test passed"}, job, state)
     end

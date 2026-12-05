@@ -35,7 +35,7 @@ defmodule Conductor.Features.Conductor110Test do
     world = DeployWorld.home(tmp)
     DeployWorld.configure(world, "blue", server: ["sh", "-c", @server], log_bytes: @size)
     b = DeployWorld.commit(world, "b.txt")
-    assert {:ok, pid} = Standby.start("green", b)
+    assert {:ok, pid} = Standby.start("green", b, fn -> false end)
     on_exit(fn -> Conductor.Adapters.Shell.stop(pid) end)
     log = Copy.build_log("green")
 

@@ -39,7 +39,7 @@ defmodule Conductor.Runtime.Deploy.NewerCommitTest do
          %{tmp_dir: tmp} do
       world = blue(tmp)
       b = DeployWorld.commit(world, "b.txt")
-      {:ok, pid} = Standby.start("green", b)
+      {:ok, pid} = Standby.start("green", b, fn -> false end)
 
       assert Standby.smoke("green", b, pid, fn -> true end) == :stopped
       Shell.stop(pid)

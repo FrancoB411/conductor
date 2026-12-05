@@ -168,8 +168,8 @@ defmodule Conductor.Runtime.DeployTest do
       token = Tokens.tech_lead()
       b = DeployWorld.commit(world, "b.txt")
 
-      {:ok, pid} = Standby.start("green", b)
-      assert Standby.smoke("green", b, pid) == :ok
+      {:ok, pid} = Standby.start("green", b, fn -> false end)
+      assert Standby.smoke("green", b, pid, fn -> false end) == :ok
       Shell.stop(pid)
 
       # The new copy starts as the app starts: it takes the secret that the copy before it handed over.

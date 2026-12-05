@@ -4,7 +4,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
   each part under `Task.Supervisor`, and keeps the process id of the standby between them, so it stops the standby on
   any end of the job but a pass (`Conductor.Runtime.Deploy.Check`).
 
-  - **`start/2`** puts a new master commit in the free copy, builds it as a release of `MIX_ENV=prod`, migrates, and
+  - **`start/3`** puts a new master commit in the free copy, builds it as a release of `MIX_ENV=prod`, migrates, and
     starts it as the standby (conductor#188). It runs the steps of the config in the free copy's folder, all within
     `build_secs` (4 minutes): the `checkout` steps (fetch master, check out the commit), the `build` steps (get the
     deps, compile, build the assets and the release), and the `migrate` command (`bin/conductor eval
@@ -50,7 +50,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
           {:ok, pos_integer()} | {:error, String.t(), String.t()} | :stopped
   # The paths come from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
-  def start(copy, commit, moved? \\ fn -> false end) do
+  def start(copy, commit, moved?) do
     log = Copy.build_log(copy)
     File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
     File.rm(Copy.old_build_log(copy))
@@ -142,7 +142,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
   """
   @spec smoke(Copy.t(), String.t(), pos_integer(), moved?()) ::
           :ok | {:error, String.t()} | :stopped
-  def smoke(copy, commit, pid, moved? \\ fn -> false end) do
+  def smoke(copy, commit, pid, moved?) do
     secs = Copy.config(:smoke_secs)
 
     ended = fn ->

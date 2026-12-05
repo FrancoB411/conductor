@@ -11,6 +11,8 @@ defmodule Conductor.Features.Conductor214Test do
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Check
+  alias Conductor.Runtime.Deploy.Lock
+  alias Conductor.Runtime.Deploy.Tester
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -82,25 +84,48 @@ defmodule Conductor.Features.Conductor214Test do
 
   # Scenario: Master moves after the hand-over starts
 
+  # The hand-over starts when the check asks the Lock to hand over, and ends when this VM stops (`{:stopped, 0}`). The
+  # test suspends the Lock, so the hand-over stays started while master moves: the Lock stops the work only on resume.
   defgiven ~r/^a Deploy of commit A whose hand-over has started\z/, _, %{tmp: tmp} do
     world = DeployWorld.home(tmp)
     start_copy(world, "blue")
+    :sys.suspend(Lock)
+    on_exit(fn -> if Process.whereis(Lock), do: :sys.resume(Lock) end)
     a = DeployWorld.commit(world, "a.txt")
-    # Blue's hand-over: it stopped its work, let go of the lock, and ends itself.
-    assert_receive {:stopped, 0}, 20_000
+
+    # The standby of A passed its smoke test, and the check asked the Lock to hand over.
+    DeployWorld.eventually(
+      fn ->
+        match?(%{commit: ^a, result: :ok}, Tester.read("green")) and
+          :sys.get_state(Check).job == nil
+      end,
+      "the check did not hand over at A"
+    )
+
+    refute_received {:stopped, _code}
     {:ok, %{world: world, a: a}}
   end
 
   defwhen ~r/^master moves to commit B\z/, _, %{world: world} do
-    {:ok, %{b: DeployWorld.commit(world, "b.txt")}}
+    b = DeployWorld.commit(world, "b.txt")
+    # The Poller's next check of Blue reads master during the hand-over.
+    {:ok, %{b: b, decision: Check.check()}}
   end
 
   defthen ~r/^the hand-over of A ends, and a Deploy of B follows\z/, _, %{
     world: world,
     a: a,
-    b: b
+    b: b,
+    decision: decision
   } do
-    # The hand-over of A ends: the standby of A takes the lock, though master moved.
+    # Blue starts no Deploy of B in Green, the copy that takes the lock.
+    assert decision == :skip
+    assert Shell.head(Path.join(world.home, "green")) == {:ok, a}
+
+    # The hand-over of A ends: Blue stops, and the standby of A takes the lock, though master moved.
+    :sys.resume(Lock)
+    assert_receive {:stopped, 0}, 20_000
+
     DeployWorld.eventually(
       fn -> DeployWorld.lock_line(world) == "green #{a}" end,
       "Green holds no lock at A"

@@ -19,7 +19,9 @@ the worktree, and a killed migration leaves its work half done.
    once, so the Deploy of the newest commit starts with no wait of 60 s. It writes the build log of the free copy new.
 3. **A migration that ran stays.** Each migration only adds ([Changing Code](../../guides/architecture/changing-code.md)),
    so the working copy keeps working on it, and the Deploy of the newer commit runs its own migrations.
-4. **A hand-over that started ends.** The new copy reads master at its first check, and deploys the newer commit.
+4. **A hand-over that started ends.** The check asks the Lock to hand over, and runs until the Lock stops the work.
+   A check in that time reads no master and starts no Deploy, because the free copy is now the copy that takes the
+   lock. The new copy reads master at its first check, and deploys the newer commit.
 5. **Master that moves back stops the Deploy too.** When master moves back to the commit that runs, the Deploy of the
    newer commit stops, and the check is idle. So an older commit never goes live after a newer one.
 
