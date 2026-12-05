@@ -43,7 +43,6 @@ flowchart LR
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
-  conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
   conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
@@ -72,7 +71,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -98,7 +97,6 @@ flowchart LR
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
-- conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
