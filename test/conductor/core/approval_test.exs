@@ -94,13 +94,13 @@ defmodule Conductor.Core.ApprovalTest do
       assert Approval.changes(Facts.put(moved(), %{@card | body: crlf})) == []
     end
 
-    test "the label matches in any case: the org's label `irreversible` makes the Card wait too" do
-      facts = Facts.put(moved(), %{@card | labels: ["Building", "irreversible"]})
-      assert [%{input: :label, key: "label:irreversible"}] = Approval.changes(facts)
+    test "the label matches by its full scoped name only: the old unscoped names are no change (conductor#216)" do
+      facts = Facts.put(moved(), %{@card | labels: ["Building", "Irreversible", "irreversible"]})
+      assert Approval.changes(facts) == []
     end
 
     test "the Irreversible label that comes after the move gives one change, and makes the Card wait on the merge" do
-      facts = Facts.put(moved(), %{@card | labels: ["Building", "Irreversible"]})
+      facts = Facts.put(moved(), %{@card | labels: ["Building", "change/irreversible"]})
 
       assert [%{input: :label, key: "label:irreversible", text: text}] = Approval.changes(facts)
       assert text =~ "The Card waits on the Owner's merge."
@@ -109,7 +109,7 @@ defmodule Conductor.Core.ApprovalTest do
     test "the Irreversible label that goes after the move gives one change" do
       facts =
         %{column: "Build"}
-        |> Facts.put(%{@card | labels: ["Irreversible"]})
+        |> Facts.put(%{@card | labels: ["change/irreversible"]})
         |> Facts.put(@card)
 
       assert [%{input: :label, key: "label:reversible"}] = Approval.changes(facts)
@@ -166,7 +166,10 @@ defmodule Conductor.Core.ApprovalTest do
     test "a change gives one InputChanged Event once, and its Command writes one comment" do
       saved = moved()
       at = "2026-12-03T07:00:00Z"
-      facts = Facts.put(saved, %{@card | labels: ["Building", "Irreversible"], updated_at: at})
+
+      facts =
+        Facts.put(saved, %{@card | labels: ["Building", "change/irreversible"], updated_at: at})
+
       {walk, _results} = Lifecycle.walk("c#1", facts, %{})
 
       # The key holds the time of the Card's newest edit and the newest commit of its pull request.
@@ -190,7 +193,7 @@ defmodule Conductor.Core.ApprovalTest do
     end
 
     test "a change that is undone and done again gives a second comment" do
-      irreversible = %{@card | labels: ["Building", "Irreversible"]}
+      irreversible = %{@card | labels: ["Building", "change/irreversible"]}
       changed = Facts.put(moved(), %{irreversible | updated_at: "2026-12-03T07:00:00Z"})
       undone = Facts.put(changed, %{@card | updated_at: "2026-12-03T07:01:00Z"})
       again = Facts.put(undone, %{irreversible | updated_at: "2026-12-03T07:02:00Z"})
