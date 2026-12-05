@@ -71,6 +71,7 @@ flowchart LR
   conductor_214["conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build"]
   conductor_215["conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start"]
   conductor_216["conductor#216: Conductor reads each label by its scope name, such as type/, so a second Check that reads a label never mistakes one label for another"]
+  conductor_217["conductor#217: An agent reads guides that name only built modules, describe the Clock as it runs, and use the Owner's goal and card names"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -86,7 +87,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212,conductor_213,conductor_214,conductor_215,conductor_216 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212,conductor_213,conductor_214,conductor_215,conductor_216,conductor_217 ready
 ```
 
 ## Layer 0
@@ -143,6 +144,7 @@ flowchart LR
 - conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
 - conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start
 - conductor#216: Conductor reads each label by its scope name, such as type/, so a second Check that reads a label never mistakes one label for another
+- conductor#217: An agent reads guides that name only built modules, describe the Clock as it runs, and use the Owner's goal and card names
 
 ## Layer 1
 
