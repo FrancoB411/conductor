@@ -1,7 +1,9 @@
 # capture_log: Cabbage logs each step; the log shows only for a failed test.
 # exclude: the laws of conductor#64 need Lean; the laws job runs them with `MIX_ENV=laws mix test --only laws`.
 # The checks on the real Claude Code need claude, tmux and a login, which CI lacks: `mix test --only real_claude`.
-ExUnit.start(capture_log: true, exclude: [:laws, :real_claude])
+# A pending stub names a Card that is not built yet (conductor#138, test/support/pending_feature.ex): `mix test --only
+# pending` lists what is left, and the Card turns its stubs into real tests.
+ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)

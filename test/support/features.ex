@@ -1,10 +1,10 @@
 defmodule Conductor.Features do
   @moduledoc """
-  Finds the feature files that no Cabbage test runs (AGENTS.md, "Testing").
+  Finds the feature files that no Cabbage test and no pending stub runs (AGENTS.md, "Testing").
 
   A module compiled from `use Cabbage.Feature, file: ...` keeps no `file:`, so a feature file counts as run when
-  one loaded Cabbage module has a scenario test for each of its scenarios, by name and line, and no other.
-  That also proves each scenario of the file became a test.
+  one loaded module has a scenario test for each of its scenarios, by name and line, and no other: a Cabbage module,
+  or a stub of `Conductor.PendingFeature` (conductor#138). That also proves each scenario of the file became a test.
   """
 
   @doc "The folder Cabbage reads feature files from (its `:features` setting, default `test/features/`)."
@@ -27,10 +27,9 @@ defmodule Conductor.Features do
         do: Path.relative_to(path, dir)
   end
 
-  @doc "Every loaded module that uses `Cabbage.Feature` and runs at least one scenario."
+  @doc "Every loaded test module that runs at least one scenario: a Cabbage module or a pending stub."
   def loaded do
     for {module, _} <- :code.all_loaded(),
-        function_exported?(module, :raw_steps, 0),
         function_exported?(module, :__ex_unit__, 0),
         MapSet.size(module_scenarios(module)) > 0,
         do: module
@@ -42,7 +41,7 @@ defmodule Conductor.Features do
     MapSet.new(feature.scenarios, &{&1.name, &1.line})
   end
 
-  @doc "The scenarios a Cabbage module runs as `{name, line}`, one for each of its scenario tests."
+  @doc "The scenarios a module runs as `{name, line}`, one for each of its scenario tests."
   def module_scenarios(module) do
     for %{tags: %{test_type: :scenario} = tags} <- module.__ex_unit__().tests,
         into: MapSet.new(),
