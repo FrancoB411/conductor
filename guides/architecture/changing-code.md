@@ -31,6 +31,12 @@ For test helpers in `lib/`, read [dendral/guides `how-we-work.md`, section 2](ht
 
 ---
 
+## No New Shell Script
+
+Conductor is a Phoenix app, so each new step is Elixir. Shell scripts are hard to test and to change, and they grow in number. The build fails on a shell script that is not on the allowed list, [`config/shell-scripts.allowed`](../../config/shell-scripts.allowed). A shell script is a `.sh` file, or a file whose first line is the shebang of a shell. The failure names each such script and the list. The Engineer rewrites the step in Elixir. When a step cannot be Elixir, for example a bootstrap that runs before Elixir is on the machine, the Owner adds the script to the list with its reason. The list holds one line for each script, with its reason after a `#`. A line with no reason fails the build, and so does a line whose script is gone. The [decision record](../../docs/decisions/20261205053910-shell-scripts-on-an-allowed-list.md) tells why the check works as it does.
+
+---
+
 ## When Conductor Needs Two Cards
 
 A change needs two Cards, Expand and Contract, in two cases. In the first case, the new version must read data that
