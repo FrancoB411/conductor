@@ -15,9 +15,6 @@ defmodule Conductor.Core.Helpers.Redact do
 
   @mask "[REDACTED]"
 
-  # The words in a name that make its value a secret.
-  @names "[A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"
-
   # The rules in a function, not a module attribute: a compiled Regex may not be stored at compile time on OTP 28.
   defp rules,
     do: [
@@ -25,11 +22,9 @@ defmodule Conductor.Core.Helpers.Redact do
       {~r/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/, "\\1 #{@mask}"},
       # Any other Authorization header value.
       {~r/\b(Authorization\s*:\s*)(?!Bearer\b|Basic\b)[^\s,;]+/i, "\\1#{@mask}"},
-      # NAME=value, NAME: value, "name": "value": a secret by its name.
-      {Regex.compile!(
-         ~s/\\b(#{@names})("?\\s*[=:]\\s*"?)(?!\\[REDACTED\\]|Bearer\\b|Basic\\b)[^\\s"',;&]+/,
-         "i"
-       ), "\\1\\2#{@mask}"},
+      # NAME=value, NAME: value, "name": "value": a secret by its name, a name that holds one of the secret words.
+      {~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b)[^\s"',;&]+/i,
+       "\\1\\2#{@mask}"},
       # The password of a URL.
       {~r/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:)[^\s@\/]+@/i, "\\1#{@mask}@"}
     ]
