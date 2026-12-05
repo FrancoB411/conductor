@@ -2,7 +2,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
   @moduledoc """
   The token count of a Claude Code session from its transcripts (lib/conductor/adapters/engineer/claude_code/
   transcript.ex, conductor#117). The contract test reads a transcript that Claude Code 2.1.316 wrote for a real session
-  (test/fixtures/transcripts/one-line-per-message.jsonl, with its large request and attachment lines left out). Its
+  (test/fixtures/transcripts/one-line-per-message.jsonl, with its request and attachment lines left out). Its
   numbers are the sums of its two replies, and the same as the totals that Claude Code wrote for the session's model in
   its `cost-state` line.
   """
