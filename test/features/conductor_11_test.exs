@@ -59,7 +59,7 @@ defmodule Conductor.Features.Conductor11Test do
           %{sections: sections} do
     override = Map.fetch!(sections, "The Owner's Override")
     assert override =~ "Owner"
-    assert override =~ "Account"
+    assert override =~ "account"
     assert override =~ "ends"
     assert override =~ "Fact"
     assert override =~ "StateKeeper"

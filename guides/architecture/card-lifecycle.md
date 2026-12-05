@@ -115,13 +115,13 @@ flowchart LR
 ```
  The Conductor runs each Check in order:
 
-- When a Check gives **Pass**, the Conductor goes to the **Next Step**.
+- When a Check gives **Pass**, the Conductor runs the next Check.
 - When every Check of a Transition gives **Pass**, the Conductor moves the Card to the next Stage.
 - When a Check gives **Fail**, the Conductor stops the walk, and the CommandPicker picks the fix Command of that Check.
 
 ```mermaid
 flowchart TB
-  NX[Next Step]
+  NX[next Check]
   subgraph CS[ ]
     direction TB
     CH[Check]
@@ -206,7 +206,7 @@ When the Engineer pushes a new commit to a pull request in `Review`, or its CI f
 
 The Feature is the `gherkin` fence under the Epic card's `### Epic` heading; syntactic validation fails each Card of
 an Epic whose Feature is not well formed. Every Engineer of a Card of the Epic gets the Feature in its first
-instructions. Its Scenarios run as the Epic test, a Gap test until every Scenario passes. The first Card of the Epic
+instructions. Its Scenarios run as the Epic test, which fails until every Scenario passes. The first Card of the Epic
 writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it. When a
 Card of the Epic merges and the Epic test on the merge commit matches the newest Feature and carries no `:gap` tag,
 the CommandPicker picks `close_epic`, which closes the Epic with one comment that names the merge.
@@ -219,13 +219,13 @@ When a Check gives `Fail`, the CommandPicker picks its fix. A fix is one of thes
 
 - **A wait:** no Command. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
 - **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
-- **An act by a Role:** a Role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
+- **An act by a role:** a role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
 
 One rule bounds every fix:
 
 > A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
-- **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so a repeat of the same input is Dropped. A fix runs again only when its input changes, for example on a new commit.
+- **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so it drops a repeat of the same input. A fix runs again only when its input changes, for example on a new commit.
 - **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once ([a Delay starts one alert](../../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits ([ADR 0015](../../docs/decisions/0015-fresh-start.md)), and the code review counts its own reviews ([code review never loops](../../docs/decisions/20261204205500-code-review-never-loops.md)).
 
@@ -255,12 +255,12 @@ The StateKeeper counts failed commits, not fix tries. What happens at a third fa
 
 ### The end of an Engineer
 
-When the work of a Card ends, the Conductor ends its Engineer, so the Owner's Sidebar shows only the Engineers of Cards that are not done:
+When the work of a Card ends, the Conductor ends its Engineer, so the Owner's sidebar shows only the Engineers of Cards that are not done:
 
 1. The work of a Card ends when its Walk gives `Done`, or when the Owner takes the Card off the Board. The StateKeeper then publishes a `WorkEnded` Event. It publishes it again when the Engineers Sensor first finds the Card's Engineer running, as after a restart of the Conductor.
 2. When the Engineer runs, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once.
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
-4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the Sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
+4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
 
 ### Run a Check at Will
 

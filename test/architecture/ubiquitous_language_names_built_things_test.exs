@@ -1,0 +1,209 @@
+defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
+  @moduledoc """
+  The ubiquitous language names only built things (conductor#195). An agent that reads a term of an unbuilt part,
+  such as `FactReader`, looks for its module, then writes it. So the list keeps the about 50 terms of the design
+  review (conductor#145, Part 5) beside the name of each Check and Command, which the term check
+  (`Conductor.TermParity`) requires. A term of an unbuilt part leaves the list; a guide that still uses it marks it
+  `MISSING` (shared rule 5), and the open Card that builds the part adds the term back.
+
+  A guide writes a deleted standard term (webhook, query, storage, account, role, scope) in lower case, as a plain
+  word, so the deleted-term test finds only its use as a term, in capitals. The shared changing-code guide defines
+  Expand and Contract, so the list marks each one `MISSING` with a link to that guide, and a guide may still use it.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.TermParity
+
+  @owner_words ["Stop", "Delay", "Fresh Start", "Irreversible"]
+
+  # The about 50 terms of the design review (conductor#145, Part 5, section 2, last paragraph). Part 5
+  # names the Check template by its old name (conductor#54).
+  @part_5_terms ~w(Conductor Owner TechLead Engineer API Authenticator Authorizer Sensor Adapter Command Fact Event
+                   StateKeeper EventBus CommandPicker ObanUniqueJob Fingerprint Fingerprinter Card Stage Draft Build
+                   Review Done Transition Walk Check Pass Fail FailedCommits Stop Cause Wait Delay Blue Green Deploy
+                   Standby Lock RollBack Building Irreversible) ++
+                  [
+                    "Check template",
+                    "Fresh Start",
+                    "Stop Command",
+                    "Off the Board",
+                    "Time budget",
+                    "To-do list",
+                    "Now label"
+                  ]
+
+  # The built names that the list keeps beyond Part 5, each for its reason. Shared rule 4 keeps a word that a guide
+  # uses as the name of a part.
+  @kept_beyond_part_5 %{
+    "OutsideWorld" => "rule 4: the guides name it 19 times",
+    "GitHost" => "rule 4: the guides name the GitHost and its Sensor",
+    "Board" => "rule 4: the guides name the Board and its Sensor",
+    "Clock" => "rule 4: the guides name the Clock and its Sensor",
+    "AI Coding Tool" => "rule 4: the guides name it 17 times",
+    "Boundary" => "rule 4: a guide of that name, and its rules",
+    "Score" => "rule 4: the code review gives one",
+    "Threshold" => "rule 4: the code review passes at it",
+    "Poller" => "the Card's plan shortens it to one sentence",
+    "Start command" => "the Card's plan shortens it to one sentence",
+    "MarkerReader" => "the Card's plan does not delete it",
+    "Owner approval" => "the Card's plan does not delete it",
+    "Engineer folder" => "the Card's plan does not delete it"
+  }
+
+  # Each deleted term, with the pattern that finds a guide's use of it.
+  @deleted_terms [
+    {"Target design", ~r/Target design/i},
+    {"Gap", ~r/\bGap\b|\bgap tests?\b/},
+    {"TokenSigner", ~r/TokenSigner/},
+    {"RootSecretKeeper", ~r/RootSecretKeeper/},
+    {"TechLeadTokenWriter", ~r/TechLeadTokenWriter/},
+    {"EngineerUser", ~r/EngineerUser/},
+    {"FactReader", ~r/FactReader/},
+    {"Decision", ~r/\bDecisions?\b/},
+    {"Telemetry", ~r/\bTelemetry\b/},
+    {"TokenCounter", ~r/TokenCounter/},
+    {"Goals Sensor", ~r/Goals Sensor|sensors\/goals|\[Goals\]/},
+    {"Helpers", ~r/\bHelpers\b/},
+    {"Wake Command", ~r/Wake Command/i},
+    {"Delivered", ~r/\bDelivered\b/},
+    {"Waiting", ~r/\bWaiting\b|`waiting`/},
+    {"Delayed", ~r/\bDelayed\b|`delayed`/},
+    {"Epic", ~r/\bEpic/},
+    {"Warning", ~r/\bWarnings?\b/},
+    {"Update", ~r/\bUpdates?\b/},
+    {"Pull Sensor", ~r/Pull Sensor/},
+    {"Push Sensor", ~r/Push Sensor/},
+    {"Dropped", ~r/\bDropped\b/},
+    {"Next Step", ~r/Next Step/},
+    {"state line", ~r/state line/i},
+    {"Sidebar", ~r/Sidebar/},
+    {"EngineerState", ~r/EngineerState/},
+    {"Displays", ~r/\bDisplays?\b/},
+    {"Settings", ~r/\bSettings\b/},
+    {"Card spec", ~r/Card spec/},
+    {"Rules", ~r/\*\*Rules\b|config\/rules/},
+    {"Webhook", ~r/\bWebhooks?\b/},
+    {"Query", ~r/\bQuery\b|\bQueries\b/},
+    {"Storage", ~r/\bStorage\b/},
+    {"Account", ~r/\bAccounts?\b/},
+    {"Role", ~r/\bRoles?\b/},
+    {"Scope", ~r/\bScopes?\b/},
+    {"Expand", ~r/\bExpand\b/},
+    {"Contract", ~r/\bContract\b/}
+  ]
+
+  defp list, do: File.read!(TermParity.guide())
+
+  defp guides do
+    for path <- Path.wildcard("guides/architecture/*.md") ++ ["README.md", "ARCHITECTURE.md"],
+        into: "" do
+      File.read!(path)
+    end
+  end
+
+  # Each term that a line `MISSING: <term> (<why>)` of the list marks.
+  defp missing_terms do
+    for [term] <- Regex.scan(~r/MISSING: ([^(.\n]+)/, list(), capture: :all_but_first),
+        do: String.trim(term)
+  end
+
+  # A guide uses a term when one of its lines holds each word of the term, in any form: "the Owner's approval" uses
+  # Owner approval.
+  defp uses?(lines, term) do
+    words = for word <- String.split(term), do: ~r/\b#{Regex.escape(word)}/i
+    Enum.any?(lines, fn line -> Enum.all?(words, &(line =~ &1)) end)
+  end
+
+  defp terms(text),
+    do: Regex.scan(~r/\*\*([^*]+)\*\*/, text, capture: :all_but_first) |> Enum.map(&hd/1)
+
+  # The terms of the list beside the Check and Command names.
+  defp kept do
+    names = MapSet.new(TermParity.names(), fn {_module, term} -> term end)
+    list() |> terms() |> Enum.uniq() |> Enum.reject(&(&1 in names))
+  end
+
+  # The Actors of the Boundary, Core and Runtime sections: each one names a module.
+  defp module_actors do
+    for section <- ["Boundary", "Core", "Runtime"],
+        [_, text] <- Regex.scan(~r/### #{section}\n(.*?)(?=\n###)/s, list()),
+        [term] <- Regex.scan(~r/^- \*\*([^*]+)\*\* \(Actor\)/m, text, capture: :all_but_first),
+        do: term
+  end
+
+  # The last part of each module name of the app, and each folder of `lib/`, in lower case, without `_`.
+  defp module_parts do
+    modules =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          [name] <- Regex.scan(~r/defmodule ([\w.]+)/, File.read!(path), capture: :all_but_first),
+          do: name |> String.split(".") |> List.last()
+
+    folders = for path <- Path.wildcard("lib/**"), File.dir?(path), do: Path.basename(path)
+
+    MapSet.new(modules ++ folders, &(&1 |> String.replace("_", "") |> String.downcase()))
+  end
+
+  describe "Feature: The ubiquitous language names only built things" do
+    test "Scenario: No term names an unbuilt part" do
+      # Given the pruned list, when an agent reads each term,
+      # then each term is used by a guide paragraph that describes built code, or by an open Card.
+      lines = String.split(guides(), "\n")
+
+      for term <- kept() do
+        assert uses?(lines, term),
+               "No guide uses the term #{term}: delete it from #{TermParity.guide()}"
+      end
+
+      parts = module_parts()
+
+      for term <- module_actors() do
+        assert String.downcase(term) in parts or (String.downcase(term) <> "s") in parts,
+               "#{TermParity.guide()} names the Actor #{term}, but no module of lib/ has its name"
+      end
+    end
+
+    test "Scenario: The Owner's words stay" do
+      # Given the pruned list, when the Owner reads it,
+      # then Stop, Delay, Fresh Start and Irreversible are in it.
+      terms = terms(list())
+
+      for word <- @owner_words,
+          do: assert(word in terms, "#{TermParity.guide()} lacks the Owner's word #{word}")
+    end
+  end
+
+  test "the list keeps the about 50 terms of Part 5, and each other term for its reason" do
+    assert length(@part_5_terms) in 45..55
+
+    expected = MapSet.new(@part_5_terms ++ Map.keys(@kept_beyond_part_5))
+    kept = MapSet.new(kept())
+
+    assert MapSet.difference(kept, expected) == MapSet.new(),
+           "#{TermParity.guide()} keeps terms that neither Part 5 nor a reason keeps: delete them, or state the reason"
+
+    assert MapSet.difference(expected, kept) == MapSet.new(),
+           "#{TermParity.guide()} lacks terms that Part 5 or a reason keeps"
+  end
+
+  test "no guide uses a deleted term, unless the list marks it MISSING" do
+    missing = MapSet.new(missing_terms())
+
+    for path <- Path.wildcard("guides/**/*.md"),
+        {term, pattern} <- @deleted_terms,
+        term not in missing,
+        {line, number} <- Enum.with_index(String.split(File.read!(path), "\n"), 1) do
+      refute line =~ pattern,
+             "#{path}:#{number} uses the deleted term #{term}: rewrite it, or mark it MISSING"
+    end
+  end
+
+  test "each MISSING mark names a deleted term" do
+    deleted = MapSet.new(@deleted_terms, &elem(&1, 0))
+
+    for term <- missing_terms() do
+      assert term in deleted,
+             "#{TermParity.guide()} marks #{term} MISSING, but no test deletes it"
+    end
+  end
+end

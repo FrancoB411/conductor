@@ -18,16 +18,16 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
 ## 1. The Rule
 
 - **A refused command is a deny rule of the Authorizer policy.** The Authorizer policy (LetMe) holds one action for
-  a command that a session runs. The policy allows that action for the TechLead Role and for the Engineer Role. Each
-  deny rule of the action refuses one command pattern for one Role, for example `git push origin master` for the
+  a command that a session runs. The policy allows that action for the TechLead role and for the Engineer role. Each
+  deny rule of the action refuses one command pattern for one role, for example `git push origin master` for the
   TechLead.
 - **Each deny rule names `use`.** The `use` line is one line. It names the tool that does the job and how to call it,
   for example "use `~/projects/dendral-platform/scripts/push-note.sh`: it pushes a note to master for you". When no tool does the job, the `use`
   line says why the policy refuses the command.
 - **The tool is an allow rule of the same policy.** The policy allows the tool that a `use` line names. No second
   list exists: no shell list in the harness, and no list in a skill.
-- **The policy still denies by default.** The Authorizer refuses the command action for every other Role and for a
-  session that it cannot prove. A Command or a Query that the policy does not name stays refused, as before.
+- **The policy still denies by default.** The Authorizer refuses the command action for every other role and for a
+  session that it cannot prove. A Command or a query that the policy does not name stays refused, as before.
 - **The deny rules today.** The TechLead and each Engineer may not do these five things:
   - push to master (`use`: `~/projects/dendral-platform/scripts/push-note.sh` for a note, the Card's pull request for
     code). The rule reads the arguments of the `git push` command only, so a pull request whose base is master passes;
@@ -41,7 +41,7 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
   file. Until conductor#107 gives each Card its own Linux user, the rules refuse each command that names the token
   folder, the hook script or the route of the chat. A refusal never
   stops the Card: the session reads the `use` line and goes on.
-- **A deny rule can name one Role and how the command runs.** The TechLead may not run a long command, such as
+- **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's
   `run_in_background` is not true ([the decision](../../docs/decisions/20261205060630-long-command-in-the-background.md)).
@@ -73,7 +73,7 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
   ([Security and Policy](security-and-policy.md#3-engineer-isolation-and-tokens)). The route is
   `POST /api/hooks/pre_tool_use`. The hook tries the port of Blue, then the port of Green, because either copy can
   run.
-- **The Authenticator and the Authorizer answer.** The Authenticator checks the token and builds the Scope. The
+- **The Authenticator and the Authorizer answer.** The Authenticator checks the token and builds the scope. The
   Authorizer answers allow, or deny with the `use` line of the rule.
 - **The hook prints the `use` line.** On a deny, the hook prints the `use` line as the reason of the refusal. The coding
   tool shows the reason to the session, so the session calls the named tool next.
@@ -95,16 +95,16 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
   - `withdraw the grants of <who>`.
 
   Any other line of the chat grants nothing.
-- **Only the Owner Role grants.** The Authorizer refuses the `grant` Command for every other Role. The TechLead or an
+- **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
   Engineer can ask the Owner for a grant.
-- **One grant covers one Account and one rule.** A grant names the Account that it covers, the deny rule that it
+- **One grant covers one account and one rule.** A grant names the account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
 - **A grant ends at the first of four events.** The count of uses runs out. Its Card reaches Done. Its time limit
   (`write_grant_max_min`) passes. The Owner withdraws it.
-- **The StateKeeper records each grant as a Fact of the Account.** It keeps each grant and each use of a grant in the
-  store of the Facts of an Account, with the time and the reason of its end. A grant for a Card ends when the Card
-  reaches Done. A grant whose time limit passes ends at the next command of its Account.
-- **The Authorizer reads the grant.** A deny rule with a live grant for the Account answers allow, and the Authorizer
+- **The StateKeeper records each grant as a Fact of the account.** It keeps each grant and each use of a grant in the
+  store of the Facts of an account, with the time and the reason of its end. A grant for a Card ends when the Card
+  reaches Done. A grant whose time limit passes ends at the next command of its account.
+- **The Authorizer reads the grant.** A deny rule with a live grant for the account answers allow, and the Authorizer
   records the use.
 - **The Adapter closes the one gap.** The deny rule of the settings would refuse a granted command. So the Adapter
   writes no deny rule for a command that has a live grant, and writes the deny rule again when the grant ends. The

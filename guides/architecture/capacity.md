@@ -33,7 +33,7 @@ The module that owns each store declares its size limit and remover in its modul
 
 A declaration may say that a store has no remover yet. The store test does not judge the words, so a person reads each "none yet" as a gap.
 
-The TechLead writes a gap test whenever a table of Storage differs from these rules, then an Engineer changes the table until the gap test passes.
+The TechLead writes a failing test whenever a table of storage differs from these rules, then an Engineer changes the table until the test passes.
 
 ---
 

@@ -38,7 +38,7 @@ Conductor saves the result of each validation and review. Conductor uses a saved
 2. The Fingerprinter builds the key as [Modules](modules.md#5-conductorcore-libconductorcore) says (`v1:<hex>`).
 3. For Card validation, Conductor uses three Facts: the Card spec, the `SpecValid` Check module, and the model name of the AI Coding Tool.
 
-Conductor writes each result as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)), with the key in its `inputs=` field. While the key stays the same, the StateKeeper reuses the saved result ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)), so the CommandPicker picks no Command that calls the AI Coding Tool.
+Conductor writes each result as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)), with the key in its `inputs=` field. While the key stays the same, the StateKeeper reuses the saved result ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)), so the CommandPicker picks no Command that calls the AI Coding Tool.
 
 For each semantic validation, Conductor saves a full run record: the inputs, the instructions, the response, and the findings. When Conductor records a different result for the same text, the TechLead compares or replays the runs with CLI tools.
 
@@ -52,14 +52,14 @@ For each semantic validation, Conductor saves a full run record: the inputs, the
 
 **How reviewers tag each finding.** The reviewer gives each finding two tags:
 - **Severity:** Mark a bug, a conflict, or a major edge case as `blocking`. Mark all other findings as `advice`. The review passes when no finding has `blocking`.
-- **Origin:** Mark a finding as `design` when it improves the target design. Mark a finding as `completeness` when a caller, a reader, or an edge case is missing. Mark a finding as `self-made` when the last edit caused the issue.
+- **Origin:** Mark a finding as `design` when it improves the design. Mark a finding as `completeness` when a caller, a reader, or an edge case is missing. Mark a finding as `self-made` when the last edit caused the issue.
 
 **How to answer a review.**
 1. Read the code and the `Card`. Improve the design instead of making quick patches just to pass the review.
 2. Post your reply in a decisions comment. A decisions comment does not start a new review.
-3. Edit the `Card` text only to rewrite a section from the target design.
+3. Edit the `Card` text only to rewrite a section from the design.
 
-**How to keep the loop healthy.** Watch for fewer `self-made` findings in each round. When a round has mostly `self-made` findings, stop patching. Rewrite the section once from the target design, or send the remaining choices to the `Engineer` as decisions.
+**How to keep the loop healthy.** Watch for fewer `self-made` findings in each round. When a round has mostly `self-made` findings, stop patching. Rewrite the section once from the design, or send the remaining choices to the `Engineer` as decisions.
 
 ---
 
