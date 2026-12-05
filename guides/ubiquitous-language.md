@@ -110,7 +110,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.
 - **ShowState** (Thing): The Command that puts the Now label on a Card.
-- **ReportDelay** (Thing): The Command that adds the `Delay` label to a Card and writes its one comment.
+- **ReportDelay** (Thing): The Command that adds the `Delay` label to a Card, sends the Owner one message through Activepieces, and writes its one comment.
 - **RedrawRoadmap** (Thing): The Command that writes the newly drawn roadmap graph to its file on its own branch.
 - **WriteSettings** (Thing): The Command that writes the settings of the AI Coding Tool of one Engineer or the TechLead, from the tool policy and its live grants.
 
@@ -119,7 +119,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
 - **Cause** (Thing): Why a Card stops: `owner-decision`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
-- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. Each Delay means that the Owner must act, or that Conductor has a bug.
+- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label, one email and one comment. Each Delay means that the Owner must act, or that Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` and `spec-invalid` have none, so they are never a Delay.
 - **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card. The TechLead's list holds the Waits, the least time left first.
 - **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.

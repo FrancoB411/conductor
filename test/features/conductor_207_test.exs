@@ -1,29 +1,149 @@
 defmodule Conductor.Features.Conductor207Test do
-  # Pending stubs of card 207: the Owner gets each Delay alert as a message outside Gitea, sent through the
-  # Activepieces Adapter. The Card turns each stub into a Cabbage test first, then builds until it passes
-  # (conductor#138).
-  use Conductor.PendingFeature, file: "conductor-207.feature"
+  # dendral/conductor#207: each Delay alerts the Owner with one message outside Gitea, an email that an Activepieces
+  # flow sends. The ReportDelay Command posts it through the Activepieces Adapter, with the
+  # `Delay` label and the comment of conductor#83.
+  # The scenarios run as the tests of conductor#83 do: the board reconcile on the test GitHost
+  # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer
+  # (test/support/fake_engineer.ex), and one Poller pass at a fixed time, then each Command it picked. The flow is the
+  # recorded real answer of test/cassettes/activepieces_alert.json (Conductor.Adapters.Activepieces.Flow).
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and the steps change the
+  # config of the Activepieces Adapter.
+  use Cabbage.Feature, async: false, file: "conductor-207.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/207
-  # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 110), the Activepieces
-  # Adapter; the Delay rule of guides/architecture/card-lifecycle.md#4-fixes (line 233), "A Delay, not a count".
-  # Build: lib/conductor/adapters/activepieces.ex with one notify/1 call (Req; the URL from config/runtime.exs and
-  # .env.example), called by lib/conductor/commands/report_delay.ex after the label and the comment; a recorded answer
-  # in test/cassettes/ with no URL and no token in it.
-  # Prove: given a Stop of Cause ci-running past its Time budget, when the StateKeeper records the Delay, then the
-  # Adapter posts one message that names the Card, the Cause and the start; run ReportDelay twice for the same Delay
-  # and the Adapter posts once (fingerprint: the Delay). Contract test: the cassette and the Adapter agree.
-  # Capacity: none. Laws: none.
-  @tag card: 207
-  pending "A Delay sends one message"
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import ExUnit.CaptureLog
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/207
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 29): the Delay label and
-  # the one comment are the alert of today.
-  # Build: the same Command: with no URL in the config, it keeps the label and the comment and logs one warning.
-  # Prove: given no Activepieces URL in the settings, when a Delay is recorded, then the Card has the Delay label and
-  # one comment, the Adapter is not called, and the log holds one warning (capture_log).
-  # Capacity: none. Laws: none.
-  @tag card: 207
-  pending "No URL set sends nothing and fails nothing"
+  alias Conductor.Adapters.Activepieces.Flow
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.BoardActions
+  alias Conductor.Commands.ReportDelay
+  alias Conductor.FakeEngineer
+  alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.Stops
+  alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Scope
+
+  # Fri 2026-12-04, 10:00 AM EST: the Engineer pushes and ends its turn while CI runs.
+  @t0 ~U[2026-12-04 15:00:00Z]
+
+  # The time budget of ci-running is 30 minutes (docs/decisions/20261204204344-a-delay-starts-one-alert.md).
+  @past_budget 30 * 60 + 10
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    BoardActions.start_board()
+  end
+
+  # Scenario: A Delay sends one message
+
+  defgiven ~r/^a Stop of Cause ci-running that passes its Time budget\z/, _, %{card: card} do
+    open_ci_running(card)
+  end
+
+  defwhen ~r/^the StateKeeper records the Delay\z/, _, _context do
+    Flow.with_flow(fn -> pass(later(@t0, @past_budget)) end)
+  end
+
+  defthen ~r/^the Activepieces Adapter posts one message that names the Card, the Cause and the start\z/,
+          _,
+          %{card: card} do
+    assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
+    assert_received {:alert_flow_got, %{"subject" => subject, "text" => text}}
+    assert subject =~ card
+    assert text =~ card
+    assert text =~ "ci-running"
+    assert text =~ "2026-12-04 15:00 UTC"
+    refute text =~ "<!--"
+    refute_received {:alert_flow_got, _message}
+
+    # The alert on the Board stays as conductor#83 built it.
+    assert "Delay" in Fake.labels(card)
+    assert {:ok, [comment]} = Fake.comments(card)
+
+    # A restart gives the Event of the open Delay again, and the Command runs twice more by hand: the Owner gets no
+    # second message, and the Card no second comment.
+    Flow.with_flow(fn ->
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      reconcile()
+      pass(later(@t0, @past_budget + 60))
+
+      assert :ok = ReportDelay.run(Scope.system(), %{card: card, text: comment})
+      assert :ok = ReportDelay.run(Scope.system(), %{card: card, text: comment})
+    end)
+
+    refute_received {:alert_flow_got, _message}
+    assert {:ok, [^comment]} = Fake.comments(card)
+    :ok
+  end
+
+  # Scenario: No URL set sends nothing and fails nothing
+
+  defgiven ~r/^no Activepieces URL in the settings\z/, _, %{card: card} do
+    open_ci_running(card)
+  end
+
+  defwhen ~r/^a Delay is recorded\z/, _, _context do
+    spy = fn conn ->
+      send(self(), {:alert_flow_got, :any})
+      Plug.Conn.send_resp(conn, 200, "{}")
+    end
+
+    log =
+      capture_log(fn ->
+        Flow.with_config([url: nil, req_options: [plug: spy]], fn ->
+          pass(later(@t0, @past_budget))
+        end)
+      end)
+
+    {:ok, %{log: log}}
+  end
+
+  defthen ~r/^Conductor adds the label and the comment as today, and logs one warning\z/,
+          _,
+          %{card: card, log: log} do
+    assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
+    assert "Delay" in Fake.labels(card)
+    assert {:ok, [comment]} = Fake.comments(card)
+    assert comment =~ "ci-running"
+    refute_received {:alert_flow_got, _message}
+
+    assert [warning] = Regex.scan(~r/\[warning\].*/, log)
+    assert hd(warning) =~ card
+    assert hd(warning) =~ "ACTIVEPIECES_ALERT_URL"
+    :ok
+  end
+
+  # The Card is in Build with an open pull request whose CI runs, and its Engineer ends its turn at t0.
+  defp open_ci_running(card) do
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, "pending")
+    reconcile()
+
+    FakeEngineer.write_line(
+      card,
+      FakeEngineer.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+    )
+
+    pass(later(@t0, 10))
+    assert [%Stop{cause: "ci-running", began_at: @t0, delayed_at: nil}] = stops(card)
+    :ok
+  end
+
+  # One Poller pass at `now`, then each Command it picked.
+  defp pass(now) do
+    StopsPass.run(now)
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+
+  defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  defp stops(card) do
+    {:ok, stops} = Stops.of_card(card)
+    stops
+  end
 end
