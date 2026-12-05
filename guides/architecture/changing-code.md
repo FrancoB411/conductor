@@ -78,7 +78,7 @@ Conductor records no warnings on open Cards, the Owner starts the Contract Card.
 Pick the check tool that matches the scope of the rule:
 
 - **Boundary definition (`boundary` file):** Guards calls between parts of Conductor. It answers whether one part may call another part at all (for example, blocking Commands from calling the StateKeeper).
-- **Credo checks:** Guard rules finer than a module call—rules about one function or one code pattern inside a file that the `boundary` file cannot express (such as `OnlyClockUpdatesTime` for `StateKeeper.update_time/1`, `OnlyClockReadsTime` for runtime clock reads, and `NoNowOption` for `:now` options).
+- **Credo checks:** Guard rules finer than a module call—rules about one function or one code pattern inside a file that the `boundary` file cannot express (such as `OnlyClockUpdatesTime` for `StateKeeper.update_time/1` and the `Clock` Fact, `OnlyClockReadsTime` for runtime clock reads, and `NoNowOption` for `:now` options).
 
 In one pull request, the Engineer adds the rule so that it fails at once. Then the compiler or Credo fails the build
 on every crossing that is left. In the audit of step 1 of

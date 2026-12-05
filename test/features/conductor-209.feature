@@ -13,6 +13,16 @@ Feature: The build keeps the rules the guides name
     When Credo runs
     Then OnlyClockUpdatesTime fails and names the module and the line
 
+  Scenario: A function takes a :now option
+    Given a module that passes the time to a function as a :now option
+    When Credo runs
+    Then NoNowOption fails and names the module and the line
+
+  Scenario: A module outside the Commands posts a marker comment
+    Given a module that is not a Command and calls GitHost.add_comment/2
+    When CI runs
+    Then the marker posts test fails and names the module and the line
+
   Scenario: A new timer with no entry fails the build
     Given a module that adds Process.send_after with no entry in the timer scan
     When CI runs

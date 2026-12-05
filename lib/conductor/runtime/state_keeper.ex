@@ -143,6 +143,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
+  Sets the time to the `now` of `clock`, a `Clock` Fact: the StateKeeper records the Stops of each Card at that time.
+  Only the Clock Sensor sets the time; Credo fails the build on any other caller, and on a `Clock` Fact built outside
+  the Clock Sensor (`Conductor.Check.OnlyClockUpdatesTime`).
+  """
+  @spec update_time(%{required(:now) => term()}) :: :ok
+  def update_time(%{now: _now} = clock), do: update(clock)
+
+  @doc """
   The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
   columns (conductor#98).
   """

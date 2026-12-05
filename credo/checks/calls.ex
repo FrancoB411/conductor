@@ -2,21 +2,25 @@ defmodule Conductor.Check.Calls do
   @moduledoc """
   The one walk through a syntax tree for the custom Credo checks of Conductor (`credo/checks/`).
 
-  `calls/1` gives each function call in a source as `%{module, call, args, line}`:
+  `calls/1` gives each function call in a source as `%{module, function, call, args, line}`:
 
   - `module` is the name of the module that holds the call (`"Conductor.Core.Card"`), or nil outside a module;
+  - `function` is the name and arity of the function that holds the call (`"wait/3"`), or nil outside a function;
   - `call` is `"Module.function"` for a remote call, with its alias resolved (`alias Foo.Bar` makes `Bar.x` into
     `"Foo.Bar.x"`), or `"function"` for a local call; an Erlang module keeps its colon (`":erlang.apply"`);
   - `args` is the list of argument nodes; a capture (`&Mod.fun/2`) gives `:capture`;
+  - a struct (`%Mod{...}`) counts as the call `"%Mod"`, with its alias resolved, and its fields as its one argument;
   - `line` is the line of the call.
 
   A call through a variable (`mod.fun()`) has no name, so it shows nowhere: `Conductor.Check.NoDynamicCall` fails the
   build on the ways to build that variable.
   """
 
+  @defs [:def, :defp, :defmacro, :defmacrop]
+
   @doc "Each call in `ast`, in order of line."
   def calls(ast) do
-    {_ast, {_stack, _aliases, found}} = Macro.traverse(ast, {[], %{}, []}, &pre/2, &post/2)
+    {_ast, {_stack, _aliases, found, _functions}} = Macro.traverse(ast, {[], %{}, [], []}, &pre/2, &post/2)
     Enum.sort_by(found, & &1.line)
   end
 
@@ -32,44 +36,72 @@ defmodule Conductor.Check.Calls do
     end
   end
 
-  defp pre({:defmodule, _, [{:__aliases__, _, parts} | _]} = node, {stack, aliases, found}) do
+  defp pre(node, {stack, aliases, found, functions}) do
+    functions = if function = function(node), do: [function | functions], else: functions
+    {node, {stack, aliases, found}} = pre_call(node, {stack, aliases, found}, List.first(functions))
+    {node, {stack, aliases, found, functions}}
+  end
+
+  defp post(node, {stack, aliases, found, functions}) do
+    functions = if function(node), do: tl(functions), else: functions
+    stack = if match?({:defmodule, _, [{:__aliases__, _, _} | _]}, node), do: tl(stack), else: stack
+    {node, {stack, aliases, found, functions}}
+  end
+
+  # The name and arity of the function that `node` defines, or nil when it defines none.
+  defp function({kind, _, [{:when, _, [head | _]} | _]}) when kind in @defs, do: name_arity(head)
+  defp function({kind, _, [head | _]}) when kind in @defs, do: name_arity(head)
+  defp function(_node), do: nil
+
+  defp name_arity({name, _, args}) when is_atom(name), do: "#{name}/#{length(List.wrap(args))}"
+  defp name_arity(_head), do: nil
+
+  defp pre_call({:defmodule, _, [{:__aliases__, _, parts} | _]} = node, {stack, aliases, found}, _function) do
     name = Enum.map_join(parts, ".", &to_string/1)
     full = if stack == [], do: name, else: hd(stack) <> "." <> name
     {node, {[full | stack], aliases, found}}
   end
 
-  defp pre({:alias, _, [{:__aliases__, _, parts}, [as: {:__aliases__, _, [as]}]]} = node, {stack, aliases, found}),
+  defp pre_call({:alias, _, [{:__aliases__, _, parts}, [as: {:__aliases__, _, [as]}]]} = node, {stack, aliases, found}, _f),
     do: {node, {stack, Map.put(aliases, as, parts), found}}
 
-  defp pre({:alias, _, [{:__aliases__, _, parts}]} = node, {stack, aliases, found}),
+  defp pre_call({:alias, _, [{:__aliases__, _, parts}]} = node, {stack, aliases, found}, _function),
     do: {node, {stack, Map.put(aliases, List.last(parts), parts), found}}
 
   # a capture: `&Mod.fun/2` or `&fun/2`; the walk goes no further into it, so the call counts once
-  defp pre({:&, meta, [{:/, _, [target, arity]}]} = node, {stack, aliases, found}) when is_integer(arity) do
+  defp pre_call({:&, meta, [{:/, _, [target, arity]}]} = node, {stack, aliases, found}, function)
+       when is_integer(arity) do
     case capture_name(target, aliases) do
       nil -> {node, {stack, aliases, found}}
-      name -> {{:&, meta, []}, {stack, aliases, [entry(stack, name, :capture, meta) | found]}}
+      name -> {{:&, meta, []}, {stack, aliases, [entry(stack, function, name, :capture, meta) | found]}}
     end
   end
 
-  defp pre({{:., _, [mod, fun]}, meta, args} = node, {stack, aliases, found}) when is_atom(fun) and is_list(args) do
+  # a struct: `%Mod{...}` gives the call `"%Mod"`, with its alias resolved, and its fields as the one argument
+  defp pre_call({:%, meta, [{:__aliases__, _, _} = mod, fields]} = node, {stack, aliases, found}, function) do
     case module_name(mod, aliases) do
       nil -> {node, {stack, aliases, found}}
-      name -> {node, {stack, aliases, [entry(stack, "#{name}.#{fun}", args, meta) | found]}}
+      name -> {node, {stack, aliases, [entry(stack, function, "%" <> name, [fields], meta) | found]}}
     end
   end
 
-  defp pre({fun, meta, args} = node, {stack, aliases, found})
-       when is_atom(fun) and is_list(args) and fun not in [:__aliases__, :__block__, :., :&] do
-    {node, {stack, aliases, [entry(stack, Atom.to_string(fun), args, meta) | found]}}
+  defp pre_call({{:., _, [mod, fun]}, meta, args} = node, {stack, aliases, found}, function)
+       when is_atom(fun) and is_list(args) do
+    case module_name(mod, aliases) do
+      nil -> {node, {stack, aliases, found}}
+      name -> {node, {stack, aliases, [entry(stack, function, "#{name}.#{fun}", args, meta) | found]}}
+    end
   end
 
-  defp pre(node, acc), do: {node, acc}
+  defp pre_call({fun, meta, args} = node, {stack, aliases, found}, function)
+       when is_atom(fun) and is_list(args) and fun not in [:__aliases__, :__block__, :., :&] do
+    {node, {stack, aliases, [entry(stack, function, Atom.to_string(fun), args, meta) | found]}}
+  end
 
-  defp post({:defmodule, _, _} = node, {[_ | stack], aliases, found}), do: {node, {stack, aliases, found}}
-  defp post(node, acc), do: {node, acc}
+  defp pre_call(node, acc, _function), do: {node, acc}
 
-  defp entry(stack, call, args, meta), do: %{module: List.first(stack), call: call, args: args, line: meta[:line]}
+  defp entry(stack, function, call, args, meta),
+    do: %{module: List.first(stack), function: function, call: call, args: args, line: meta[:line]}
 
   defp capture_name({{:., _, [mod, fun]}, _, _}, aliases) when is_atom(fun) do
     case module_name(mod, aliases) do
