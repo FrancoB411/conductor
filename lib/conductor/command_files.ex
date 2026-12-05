@@ -15,25 +15,17 @@ defmodule Conductor.CommandFiles do
   - `:run_off_board`: the name of each Command that declares `run_off_board: true`, which a removal of its Card from the
     Board does not cancel.
 
-  It fails the compile, and names the file, when a file holds no module, or its module declares no Command name; and
-  it names the Command name that two modules declare. The caller compiles again when a file of the folder changes, comes
-  or goes.
+  It fails the compile when a file holds no Command module with a name, or when two modules declare one Command name
+  (`Conductor.CommandFiles.Source`). The caller compiles again when a file of the folder changes, comes or goes.
   """
+
+  alias Conductor.CommandFiles.Source
 
   @glob Path.expand("commands/*.ex", __DIR__)
 
   defmacro __using__(parts) do
     files = @glob |> Path.wildcard() |> Enum.sort()
-    commands = Enum.map(files, &read!/1)
-    names = Enum.map(commands, & &1.name)
-
-    case names -- Enum.uniq(names) do
-      [] ->
-        :ok
-
-      [name | _] ->
-        raise ArgumentError, "two Command modules declare the Command name #{inspect(name)}"
-    end
+    commands = Source.commands!(files)
 
     quote do
       for file <- unquote(files), do: Module.put_attribute(__MODULE__, :external_resource, file)
@@ -71,38 +63,4 @@ defmodule Conductor.CommandFiles do
   defp part(:run_off_board, commands),
     do:
       for(command <- commands, Keyword.get(command.opts, :run_off_board, false), do: command.name)
-
-  # The name, the module (its alias parts) and the `use` options of the one Command module of `file`. The path is a file
-  # of the fixed glob `@glob` under this source folder, read when a module compiles, never text of a request, so
-  # Sobelow's traversal finding does not apply.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp read!(file) do
-    {_ast, found} =
-      file
-      |> File.read!()
-      |> Code.string_to_quoted!(file: file)
-      |> Macro.prewalk(%{}, &find/2)
-
-    case found do
-      %{module: _module, name: name} = command when is_atom(name) and not is_nil(name) ->
-        command
-
-      %{module: module} ->
-        raise ArgumentError,
-              "#{Enum.join(module, ".")} (#{Path.relative_to_cwd(file)}) declares no Command name: " <>
-                "write `use Conductor.Command, name: :<name>`"
-
-      _found ->
-        raise ArgumentError, "#{Path.relative_to_cwd(file)} holds no Command module"
-    end
-  end
-
-  defp find({:defmodule, _, [{:__aliases__, _, module} | _]} = ast, found),
-    do: {ast, Map.put_new(found, :module, module)}
-
-  defp find({:use, _, [{:__aliases__, _, [:Conductor, :Command]}, opts]} = ast, found)
-       when is_list(opts),
-       do: {ast, Map.merge(found, %{name: opts[:name], opts: opts})}
-
-  defp find(ast, found), do: {ast, found}
 end
