@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor249Test do
   # Scenario: A new Command edits no shared list
 
   defgiven ~r/^the Command modules in lib\/conductor\/commands\/\z/, _, _ do
-    assert length(SharedCommandFiles.names()) == 13
+    assert length(SharedCommandFiles.names()) >= 13
     :ok
   end
 
@@ -144,8 +144,10 @@ defmodule Conductor.Features.Conductor249Test do
        }, %{card: "c#1", head: "abc", checks: []}}
     ]
 
-    assert jobs |> Enum.map(&elem(&1, 0)["command"]) |> Enum.uniq() |> Enum.sort() ==
-             CommandNames.all() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
+    # A subset, not equal: a new Command adds its own file and does not edit this list.
+    todays = jobs |> Enum.map(&elem(&1, 0)["command"]) |> MapSet.new()
+    assert MapSet.size(todays) == 13
+    assert MapSet.subset?(todays, CommandNames.all() |> MapSet.new(&Atom.to_string/1))
 
     {:ok, %{jobs: jobs}}
   end
