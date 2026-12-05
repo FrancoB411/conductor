@@ -19,7 +19,7 @@ record, the rule was only written, and no check failed a new shell script. Condu
    `ash`, also through `env`). A stand-in with `#!/usr/bin/env elixir` is no shell script.
 4. **The list stays true.** A line with no reason fails the build, and so does a line whose script is gone.
 5. **`rotate-log.sh` stays on the list, with a shortcut tag.** The Owner chose it on 2026-12-05, with the reason
-   "Seems like we will need it", and asked: "Add the replacement with shortcut tags now". conductor#215 replaces
+   "Seem slike we will need it yes?" (as written), and asked: "Add the replacement with shortcut tags now". conductor#215 replaces
    it: OTP's logger file handler for the app log, and the system journal for boot output. This Card is a CI check, and
    the swap changes the Deploy (`ROADMAP-DESIGN-REVIEW.md`, "A shell script that rotates the log").
 

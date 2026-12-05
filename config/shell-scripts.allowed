@@ -8,7 +8,7 @@ priv/adapters/shell/start-copy.sh  # setsid starts the server in a session of it
 priv/adapters/shell/stop-group.sh  # signals a process group and waits for it; a later Card moves it to Elixir
 # shortcut: [sc-2e9fbbc9] a shell script bounds the server log (capacity rule), replaced by OTP's logger file handler
 # for the app log and the system journal for boot output in card 215; the upgrade path is conductor#215
-priv/adapters/shell/rotate-log.sh  # the Owner's reason: "Seems like we will need it" (conductor#227, 2026-12-05); it bounds the server log until conductor#215 replaces it
+priv/adapters/shell/rotate-log.sh  # the Owner's reason: "Seem slike we will need it yes?" (conductor#227 comment 47378, 2026-12-05); it bounds the server log until conductor#215 replaces it
 
 # Claude Code runs a hook command for each tool call; it must start in milliseconds, which a BEAM start does not.
 priv/adapters/claude_code/api_hook.sh  # the PreToolUse and UserPromptSubmit hook of the tool policy (conductor#72)
