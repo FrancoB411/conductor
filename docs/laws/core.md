@@ -587,3 +587,181 @@ header `+++ /dev/null` adds nothing until the next `+++ ` header; a line before 
   line 3. Git and the Gitea diff write the context line as `" "`. Also an added line whose text starts with `++ ` reads
   as a file header: `lines("+++ b/a.ex\n@@ -1,2 +1,2 @@\n a\n+++ x\n+c\n")` gives `a.ex:1` only.
 
+---
+
+## 7. The Stops and the to-do list
+
+### 7.1 `Conductor.Core.Stops` (`lib/conductor/core/stops.ex`)
+
+**Law 7.1.1. Every Cause that a Stop can start with has words and a budget entry.** For each cause in `@causes`:
+`words(cause)` gives a binary, and `@budgets` holds the key (a budget or nil). And `cause/2` gives only a cause of
+`@causes` or nil, for any view.
+- Where: `stops.ex:38,45-53,56-64,173`.
+- Check: unit test over the whole input. Why: eight fixed strings in three tables; `stops_test.exs:302` lists six of
+  them.
+- **Candidate bug (confirmed, production path):** `pull-request-unlinked` is in `@causes` and in a Rule
+  (`stops.ex:224`) but not in `@words` nor in `@budgets`. Input: an open Stop
+  `%{card: "c#1", cause: "pull-request-unlinked", began_at: <now minus 120 s>}`; `notices(open, [], now)` gives
+  `[:shown]`, then `label(:shown, open)` raises `KeyError` at `stops.ex:173`, in the StopRecorder's pass
+  (`runtime/state_keeper/stop_recorder.ex:139`). `ToDo.for_role([open], :tech_lead, now)` raises the same `KeyError`
+  (`to_do.ex:108`). And `time_left/2` gives nil, so the Stop never becomes a Delay, which the module's doc reserves for
+  `session-not-ended`. The fix adds the two entries; card 135 decides the budget with the Owner (card 160 names the
+  Stop as one that "tells the watch").
+
+**Law 7.1.2. `changes/3` gives nothing, or one end followed by at most one start, and the start follows the end at the
+same time.** For any open Stop or nil, any view and any `now`: the result is `[]`, `[{:start, s}]` (only with no open
+Stop), `[{:end, t, by}]` or `[{:end, t, by}, {:start, s}]` with `s.began_at == t`; a start's `cause` is in `@causes`;
+with an open Stop, the result is `[]` if and only if the Cause stays and no later start time is known.
+- Where: `stops.ex:117-134,241-253`.
+- Check: property test. Why: the StateKeeper writes these changes to the `stops` table, and a second start or a start
+  that precedes its end would break the one-open-Stop index; a generator of views (Stage, hooks, CI, times around
+  `now`) tries the orders that 14 unit tests list one each.
+
+**Law 7.1.3. The first Rule that matches gives the Cause.** For any view: a running session of a closed Card gives
+`session-not-ended` before any other Rule; a Card outside Build and Review gives nil otherwise; then
+`conductor-error`; then `owner-decision` for a spent review in Review; then `merge-not-run` for a green pull request
+in Review from 10 minutes on, else nil; then an Engineer with no hook gives nil; a working hook nil, an asking hook
+`owner-decision`; then the idle rules in order: an asking last message, `pull-request-unlinked` in Build,
+`ci-running`, `ci-failed`, `no-reason`.
+- Where: `stops.ex:193-227`.
+- Check: property test. Why: the Rules are an ordered `cond` over seven fields; the property re-states the table as a
+  reference function and compares on generated views, so a new Rule in the wrong place fails at once.
+
+**Law 7.1.4. A notice is `:ended` only with an end, `:delayed` at most once per Stop, and `:shown` from 2 minutes on.**
+For any open Stop, changes and `now`: `notices/3` is `[]` with no open Stop; with an end it is `[:ended]` if and only if
+the Stop was shown at the end time or has `delayed_at`; with no change it holds `:shown` if and only if 120 seconds
+passed since `began_at`, and `:delayed` if and only if `time_left <= 0` and `delayed_at` is nil.
+- Where: `stops.ex:143-168,189`.
+- Check: property test. Why: the CommandPicker turns each notice into a Command the Owner sees; a generator of times
+  around the two thresholds and the budget of each Cause tries the boundaries.
+
+**Law 7.1.5. `time_left/2` is the budget minus the age, or nil for a Cause with no budget.**
+- Where: `stops.ex:164-168`.
+- Check: unit test over the whole input. Why: one subtraction per Cause; `stops_test.exs:302-321` has it.
+
+**Law 7.1.6. The text of a Stop is at most 4,000 signs, and the unlinked text names the pull request and the Card.**
+For any view, `start/3` gives a `text` of nil or of at most `@text_length` graphemes; for `pull-request-unlinked` it
+holds `##<pull>` and `Closes #<number>`.
+- Where: `stops.ex:70,256-264`.
+- Check: unit test over the whole input. Why: a slice and one format string; `stops_test.exs:274` has the slice.
+
+**Law 7.1.7. `ended_by/3` names who ended the Stop.** For any open Stop, next Cause and view: a prompt gives its sender;
+a tool after an asking Stop gives `owner`; a tool otherwise gives `engineer`; an Engineer whose time moved past the
+start gives `engineer`; a closed Card gives `card-closed`, or `session-ended` for a `session-not-ended` Stop; else
+`card-changed`.
+- Where: `stops.ex:269-285`.
+- Check: property test. Why: six clauses over four fields; `stops_test.exs:212-272` lists one each.
+- Candidate bug (low): a prompt whose state line has no sender gives `ended_by` nil, where the type says a binary.
+  Input: an open `no-reason` Stop, and a view whose Engineer has `hook: "UserPromptSubmit"` and `from: nil`;
+  `changes/3` gives `[{:end, at, nil}]`. The hook writes `from` on each prompt today.
+
+**Law 7.1.8. `asks?/1` reads the last paragraph only.** For any text: it is true if and only if the last paragraph has
+a line that ends in `?` (with markdown marks after it), or holds two or more items `1)` or `A)`.
+- Where: `stops.ex:234-238`.
+- Check: property test. Why: a heuristic over any Engineer text (shortcut `sc-ffc56b16`); generated texts with the
+  question in an earlier paragraph, and lists of one and of two items, keep it honest.
+
+### 7.2 `Conductor.Core.ToDo` (`lib/conductor/core/to_do.ex`)
+
+**Law 7.2.1. The two lists partition the open Stops.** For any open Stops and `now`: each Stop is in exactly one of
+`for_role(open, :owner, now)` and `for_role(open, :tech_lead, now)`; the Owner's list is the Stops with `delayed_at`,
+oldest `began_at` first; the TechLead's list is the rest, least `time_left` first, nil last; each item's `waits_on` is
+`Stops.words(cause)` and its `time_left` is `Stops.time_left(stop, now)`.
+- Where: `to_do.ex:87-113`.
+- Check: property test. Why: two filters and two sorts; the partition and the sort order over generated Stops of every
+  Cause is one `check all`, and it trips on Law 7.1.1's missing words at once.
+
+**Law 7.2.2. The failed Deploy is one item for the TechLead, redacted, and none for the Owner.** For any `DeployFailed`
+and role: `deploy/2` gives `[]` when `commit` is nil or the role is `:owner`; else one item whose `error` and
+`log_tail` equal `Redact.redact/1` of the Fact's (with `""` for nil).
+- Where: `to_do.ex:70-83`.
+- Check: unit test over the whole input. Why: two booleans; the doctest and `to_do_test.exs:65-99` have it, and Law 9.1
+  proves the redaction.
+
+---
+
+## 8. The roadmap
+
+### 8.1 `Conductor.Core.Roadmap` (`lib/conductor/core/roadmap.ex`)
+
+The graph is private (`graph/1`); the laws read it through `redraw/1` with `drawn: ""`, or card 135 makes `graph/1`
+public for the tests only if the Owner agrees (the unused-code check then needs a caller in `lib/`; the doc of
+`redraw/1` says the text holds the layers, the chain and the cycles, so the laws can read the text instead).
+
+**Law 8.1.1. Each open Card is in exactly one place: a layer, a cycle, or waiting on a cycle.** For any cards map: every
+key is in exactly one layer of `layers`, or in `unplaced`; `cycles` are disjoint subsets of `unplaced`; each unplaced
+Card not in a cycle has a path of edges from a cycle.
+- Where: `roadmap.ex:38-53,83-111`.
+- Check: property test. Why: the layer pass and the cycle search are two recursions over `Enum`; a generator of random
+  graphs of 0 to 12 Cards with random blockers, including closed blockers and self-loops, is the cheapest proof.
+
+**Law 8.1.2. A Card's layer is one more than the latest layer of its blockers, and layer 0 waits on no open Card.** For
+any cards map and any placed Card: its layer equals `max(layers of its open blockers) + 1`, or 0 with none.
+- Where: `roadmap.ex:83-92`.
+- Check: property test. Why: the same generator as Law 8.1.1 checks the definition against the result.
+
+**Law 8.1.3. The longest chain has one Card per layer, each waiting on the one before.** For any cards map with placed
+Cards: `length(chain) == length(layers)`, `Enum.at(chain, i)` is in layer `i`, and each consecutive pair is an edge.
+- Where: `roadmap.ex:115-127`.
+- Check: property test. Why: `back/4` picks the first blocker of layer `n - 1` in sorted order; the property proves one
+  exists for every graph.
+
+**Law 8.1.4. Edges join open Cards only, once each; a blocker that is no open Card has no arrow.**
+- Where: `roadmap.ex:69-76`.
+- Check: property test. Why: part of the same `check all` as Law 8.1.1 (`roadmap_test.exs:68` lists one closed Card).
+
+**Law 8.1.5. `redraw/1` is `:drawn` if and only if `drawn` equals the rendered text, and the text is a function of the
+cards alone.** For any `Dependencies` Fact: `redraw(%{fact | drawn: text}) == :drawn` where `{text, _} = redraw(fact)`
+with `drawn: ""`; two Facts with equal `cards` render one text; the fingerprint changes with `commit`.
+- Where: `roadmap.ex:61-66`.
+- Check: property test. Why: a redraw writes a file to the Git host; the Command must stop when the file is current.
+
+**Law 8.1.6. Cards sort by repo, then by number as a number.** For any list of names `<repo>#<n>`, `sort/1` orders by
+`{repo, n}`, so `conductor#9` comes before `conductor#10`.
+- Where: `roadmap.ex:207-214`.
+- Check: property test. Why: one `sort_by`, but every list of the text uses it. Precondition: each name holds `#` and a
+  number; `key/1` raises `MatchError` on `"nohash"` and `ArgumentError` on `"repo#x"`. The GitHost Sensor names each
+  Card so (`roadmap.ex:210`), so the law's generator does too.
+
+---
+
+## 9. The helpers
+
+### 9.1 `Conductor.Core.Helpers.Redact` (`lib/conductor/core/helpers/redact.ex`)
+
+**Law 9.1.1. `redact/1` is idempotent, and a text with no secret form is unchanged.** For any text,
+`redact(redact(text)) == redact(text)`; for any text with no `Bearer`, `Basic`, `Authorization`, secret word before
+`=` or `:`, or `://user:password@`, `redact(text) == text`.
+- Where: `redact.ex:19-30,47-51`.
+- Check: property test. Why: four Regexes in a reduce; the lookaheads at `redact.ex:26` are what make it idempotent, and
+  generated texts find a form that re-redacts the mask.
+
+**Law 9.1.2. The secret value of each form is gone from the result.** For any secret value `s` of the signs each form
+allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic s`, `Authorization: s`, `TOKEN=s`,
+`"api_key": "s"`, `?token=s` or `https://u:s@h/` does not contain `s`, and the text around it is unchanged.
+- Where: `redact.ex:19-30`.
+- Check: property test. Why: the Owner reads the result in the to-do list; a generator of values from each rule's own
+  sign class is the proof that no value of that class leaks (the five doctests list one each).
+- Limit, not a bug: a value with a sign the form does not allow is cut at that sign: `redact("TOKEN=ab,cd;ef&gh")`
+  gives `"TOKEN=[REDACTED],cd;ef&gh"`. The doc says a secret of no listed form stays; the law's generator uses the
+  rule's class.
+
+---
+
+## 10. The candidate bugs, with their inputs
+
+Each one reproduced on `origin/master` at `9dbe916` with `MIX_ENV=test mix run`. The first is the one that matters.
+
+| # | Law | Input | What happens | Weight |
+| --- | --- | --- | --- | --- |
+| 1 | 7.1.1 | An open Stop with `cause: "pull-request-unlinked"` that lasted 120 seconds | `Stops.label(:shown, open)` raises `KeyError` (`stops.ex:173`); `ToDo.for_role/3` for the TechLead raises the same; `time_left/2` is nil, so it never becomes a Delay | Production: every unlinked pull request that stands 2 minutes |
+| 2 | 6.1.3 | `history = [a review with verdict "pass"]`, then an answer with a verified Fail row | `judge/4` gives `pass`; no later review of the Card can block | Design question for the Owner |
+| 3 | 6.1.4 | `\| DOD 1 \| Maybe \| \| \| \|` then `\| DOD 1 \| Fail \| <quote> \| lib/a.ex:2 \| r \|` | `rows: []`: the valid row goes | Low; the Reviewer's prompt asks for one row per key |
+| 4 | 3.1.3, 2.2.5 | Two `PullRequest` Facts of number 1 with `ci: "failure"`, heads `"abc"` then nil | `failed_commits/1` is `["abc", nil]`; `pick/2` of a Build Event raises `ArgumentError` (`command_picker.ex:259`) | Type-level; the Sensor gives no nil head with a number today |
+| 5 | 4.1.4 | `Events.behind?(%{column: "Build"}, %{stage: :other})` | `FunctionClauseError` (`events.ex:89`), where `CommandPicker.pick/2` gives no move | Type-level; a saved walk holds a Stage of the four |
+| 6 | 6.3.2 | `section("## A\ntext\n```\n# x\n```\nmore\n## B\n", "a")` | `"## A\ntext\n```"`: the fenced `#` ends the section | Low; no rule section holds such a fence |
+| 7 | 6.5.1 | A hunk with an empty context line `""`, or an added line that starts with `++ ` | Later line numbers are one short; or the rest of the hunk goes | Low; Git writes `" "`, and the form is rare |
+| 8 | 7.1.7 | A prompt whose state line has `from: nil` | The Stop's `ended_by` is nil, not a binary | Low; the hook writes `from` |
+
+Card 135 fixes 1 in its first pull request (two map entries and a budget the Owner picks), fixes 3, 5 and 8 where the
+fix is one clause, and puts 2, 4, 6 and 7 under "For the Owner".
