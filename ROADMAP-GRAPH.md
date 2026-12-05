@@ -56,6 +56,7 @@ flowchart LR
   conductor_199["conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)"]
   conductor_200["conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin"]
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
+  conductor_202["conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -71,7 +72,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202 ready
 ```
 
 ## Layer 0
@@ -113,6 +114,7 @@ flowchart LR
 - conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
 - conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
+- conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops
 
 ## Layer 1
 
