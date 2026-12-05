@@ -324,6 +324,33 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
+  # dendral/conductor#198: recorded with one read-only call: the archive of the first commit of conductor, whose 113
+  # files are small. Gitea puts each path under `conductor/`, which the read takes off. The cassette's email filter
+  # changed 9 bytes of the gzipped answer that looked like an address, so the cassette holds the answer as Gitea sent
+  # it; its files hold no email address and no token.
+  @first_commit "c563242bb2ca9de002dfa93d7f2b6d97fc5e6ec4"
+
+  test "reads the files of a commit from its archive, each with its path from the root of the repo" do
+    with_gitea_stub("gitea_archive", fn ->
+      assert {:ok, files} = Gitea.archive("conductor", @first_commit)
+      assert length(files) == 113
+      assert {"mix.exs", text} = List.keyfind(files, "mix.exs", 0)
+      assert text =~ "defmodule Conductor.MixProject"
+      assert List.keymember?(files, ".claude/settings.json", 0)
+    end)
+
+    assert [{"GET", uri, _no_body}] = requests("gitea_archive")
+    assert uri =~ ~r{/repos/dendral/conductor/archive/#{@first_commit}\.tar\.gz\z}
+  end
+
+  # dendral/conductor#198: an answer that is no gzipped tar is an error that names the archive, not a crash.
+  test "an archive that is no gzipped tar is an error" do
+    Req.Test.stub(Gitea, &Plug.Conn.send_resp(&1, 200, "not a tar"))
+
+    assert {:error, {:archive, _reason}} =
+             Route.cassette(fn -> Gitea.archive("conductor", "c0ffee1") end)
+  end
+
   test "moves a Card into a column by the global id of its issue" do
     with_gitea_stub("gitea_move", fn ->
       assert Gitea.move("conductor#21", "Build") == :ok

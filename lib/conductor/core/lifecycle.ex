@@ -149,6 +149,26 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(:review_code, facts, _fingerprint),
     do: get_in(facts, [:pull_request, Access.key(:head)])
 
+  # The search for the shortcut tags that the Card fixes runs once for each commit and list (conductor#198): its
+  # fingerprint is the newest commit and the listed tags while no search of both exists, and nil after, so the
+  # CommandPicker never picks a second search of one commit and list. The walk reaches ReviewToDone only with a commit.
+  defp fingerprint(
+         :find_shortcuts,
+         %{
+           shortcuts: %{listed: listed, search: %{commit: head, listed: listed}},
+           pull_request: %{head: head}
+         },
+         _fp
+       ),
+       do: nil
+
+  defp fingerprint(
+         :find_shortcuts,
+         %{shortcuts: %{listed: listed}, pull_request: %{head: head}},
+         _fp
+       ),
+       do: head <> ":" <> Enum.join(listed, ",")
+
   defp fingerprint(:fresh_start, facts, _fingerprint),
     do: get_in(facts, [:code_review, Access.key(:commit)])
 

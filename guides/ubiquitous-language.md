@@ -91,7 +91,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Fail** (Thing): The result of a Check whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
-- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
+- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
@@ -105,6 +105,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **ReviewCode** (Thing): The Command that runs the code review of the newest commit of a Card's pull request. It is the fix of `CodeReviewPassed` ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
+- **FindShortcuts** (Thing): The Command that searches the code for the shortcut tags that a Card fixes, and writes the tags that stay on the Card. It is the fix of `NoShortcuts` ([Validation and Review](architecture/validation-and-review.md#6-shortcut-tags)).
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.

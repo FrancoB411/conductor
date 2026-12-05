@@ -13,6 +13,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
+  `archive/2` reads the files of one commit from Gitea's archive of it, for the search of the shortcut tags that a Card
+  fixes (conductor#198).
+
   `post_status/4` posts the result of one Check on a commit as a Gitea commit status `conductor/<Check>`
   (conductor#54). The CI result that `pull_request/1` reads leaves those statuses out, so Conductor's own post never
   changes CIGreen.
@@ -241,6 +244,28 @@ defmodule Conductor.Adapters.GitHost.Gitea do
        end}
     end
   end
+
+  @impl true
+  @doc """
+  The files of `ref`, a commit or a branch, of `repo` (conductor#198), from one read of Gitea's gzipped tar archive of
+  it: each `{path, text}`, with the path from the root of the repo. Gitea puts each path under `<repo>/`, which this
+  read takes off. Its spec is the callback's.
+  """
+  def archive(repo, ref) do
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/archive/#{ref}.tar.gz"
+    response = Req.get!(req(:read_token), url: path, decode_body: false)
+
+    with 200 <- response.status,
+         {:ok, entries} <- :erl_tar.extract({:binary, response.body}, [:compressed, :memory]) do
+      {:ok, for({name, text} <- entries, do: {name |> to_string() |> unroot(), text})}
+    else
+      status when is_integer(status) -> {:error, why(response)}
+      {:error, reason} -> {:error, {:archive, reason}}
+    end
+  end
+
+  # The path of an archive entry with its first segment, the `<repo>/` folder, taken off.
+  defp unroot(name), do: name |> String.split("/", parts: 2) |> List.last()
 
   @impl true
   @doc "The file at `path` on `branch` of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."

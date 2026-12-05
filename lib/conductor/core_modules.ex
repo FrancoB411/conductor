@@ -24,6 +24,7 @@ defmodule Conductor.Core do
       Stops,
       ToDo,
       RefactorList,
+      Shortcuts,
       {Events, :all},
       {Facts, :all}
     ]

@@ -256,6 +256,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec commit_file(String.t(), String.t(), String.t()) :: :ok
   def commit_file(repo, path, text), do: update(&{:ok, Answers.commit_file(&1, repo, path, text)})
 
+  @doc """
+  The Engineer's commit `sha` of `repo` holds `files`, a map of each path to its text, and no other file
+  (conductor#198). The archive of `sha` gives them.
+  """
+  @spec commit_tree(String.t(), String.t(), %{String.t() => String.t()}) :: :ok
+  def commit_tree(repo, sha, files), do: update(&{:ok, Answers.put_tree(&1, repo, sha, files)})
+
   @doc "The text of the file at `path` on `branch` of `repo`, or nil when the branch has no such file."
   @spec file(String.t(), String.t(), String.t()) :: String.t() | nil
   def file(repo, branch, path), do: read(&Answers.file(&1, repo, branch, path))
