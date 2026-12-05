@@ -41,8 +41,8 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped. A failed build gives
   # `{:error, step, why}`, a failed smoke test `{:error, why}`.
   defp deploy(copy, commit) do
-    with {:ok, pid} <- Standby.start(copy, commit),
-         {:error, _why} = error <- Standby.smoke(copy, commit, pid) do
+    with {:ok, pid} <- Standby.start(copy, commit, fn -> false end),
+         {:error, _why} = error <- Standby.smoke(copy, commit, pid, fn -> false end) do
       Shell.stop(pid)
       error
     end

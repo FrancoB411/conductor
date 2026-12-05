@@ -1,6 +1,14 @@
 #!/bin/sh
 # A stand-in for the build of a copy in the tests of conductor#40 (config/test.exs): a real build compiles Conductor
 # for minutes. It fails, as code that does not compile, when the commit of the Deploy holds the file BUILD_FAILS.
+# conductor#214: when the commit holds the file BUILD_WAITS, it runs until the test makes the file <home>/go (20 s at
+# most), as a long build does while master moves.
+home=$(dirname "$PWD")
+if [ -e BUILD_WAITS ]; then
+  echo "the stand-in build waits for $home/go"
+  i=0
+  while [ ! -e "$home/go" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+fi
 if [ -e BUILD_FAILS ]; then
   echo "** (CompileError) lib/conductor.ex:1: undefined function broken/0"
   exit 1

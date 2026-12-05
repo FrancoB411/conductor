@@ -65,10 +65,17 @@ defmodule Conductor.DeployWorld do
     String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
   end
 
-  @doc "Pushes a new commit to master that deletes the file `name`, and gives its sha."
-  def remove(ctx, name) do
-    git!(ctx.work, ["rm", "--quiet", name])
-    git!(ctx.work, ~w(-c user.name=t -c user.email=t@t commit --quiet -m) ++ ["remove #{name}"])
+  @doc "Pushes a new commit to master that deletes the file `name`, or each file of a list, and gives its sha."
+  def remove(ctx, names) do
+    names = List.wrap(names)
+    git!(ctx.work, ["rm", "--quiet" | names])
+
+    git!(
+      ctx.work,
+      ~w(-c user.name=t -c user.email=t@t commit --quiet -m) ++
+        ["remove #{Enum.join(names, " ")}"]
+    )
+
     git!(ctx.work, ~w(push --quiet origin master))
     String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
   end

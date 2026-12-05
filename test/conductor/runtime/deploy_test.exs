@@ -22,13 +22,15 @@ defmodule Conductor.Runtime.DeployTest do
   @moduletag :tmp_dir
 
   describe "decide/2" do
-    test "gives idle, skip or deploy for each set of inputs" do
+    test "gives idle, skip, deploy or replace for each set of inputs" do
       cases = [
         {%{running: "a", failed: nil, job: nil}, "a", :idle},
         {%{running: "a", failed: "a", job: nil}, "a", :idle},
         {%{running: "a", failed: "b", job: nil}, "b", :skip},
         {%{running: "a", failed: nil, job: "b"}, "b", :skip},
-        {%{running: "a", failed: "b", job: "c"}, "d", :skip},
+        {%{running: "a", failed: "b", job: "c"}, "d", {:replace, "d"}},
+        {%{running: "a", failed: nil, job: "b"}, "a", {:replace, "a"}},
+        {%{running: "a", failed: "c", job: "b"}, "c", {:replace, "c"}},
         {%{running: "a", failed: "b", job: nil}, "c", {:deploy, "c"}},
         {%{running: "a", failed: nil, job: nil}, "b", {:deploy, "b"}}
       ]
@@ -166,8 +168,8 @@ defmodule Conductor.Runtime.DeployTest do
       token = Tokens.tech_lead()
       b = DeployWorld.commit(world, "b.txt")
 
-      {:ok, pid} = Standby.start("green", b)
-      assert Standby.smoke("green", b, pid) == :ok
+      {:ok, pid} = Standby.start("green", b, fn -> false end)
+      assert Standby.smoke("green", b, pid, fn -> false end) == :ok
       Shell.stop(pid)
 
       # The new copy starts as the app starts: it takes the secret that the copy before it handed over.

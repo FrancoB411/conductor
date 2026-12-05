@@ -4,7 +4,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
   each part under `Task.Supervisor`, and keeps the process id of the standby between them, so it stops the standby on
   any end of the job but a pass (`Conductor.Runtime.Deploy.Check`).
 
-  - **`start/2`** puts a new master commit in the free copy, builds it as a release of `MIX_ENV=prod`, migrates, and
+  - **`start/3`** puts a new master commit in the free copy, builds it as a release of `MIX_ENV=prod`, migrates, and
     starts it as the standby (conductor#188). It runs the steps of the config in the free copy's folder, all within
     `build_secs` (4 minutes): the `checkout` steps (fetch master, check out the commit), the `build` steps (get the
     deps, compile, build the assets and the release), and the `migrate` command (`bin/conductor eval
@@ -17,8 +17,13 @@ defmodule Conductor.Runtime.Deploy.Standby do
     of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
     also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works
     after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
-  - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
+  - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
+
+  **A newer commit (conductor#214):** each part gets `moved?`, which tells if master moved past the commit. Each part
+  asks it before each step of the build, before the start of the server, and on each read of the smoke wait, and gives
+  `:stopped` when it is true. A step that runs ends first, so no command stops halfway, and a migration of the commit
+  that ran stays: each migration only adds, and the Deploy of the newer commit runs its own.
 
   **Bound:** the build log of a copy rotates at `log_bytes` (10 MB), so the two logs of a copy hold at most 20 MB.
   `Conductor.Runtime.Deploy.Copy` states the bound of every Deploy file (guides/architecture/capacity.md).
@@ -33,14 +38,19 @@ defmodule Conductor.Runtime.Deploy.Standby do
   alias Conductor.Runtime.Poller
   alias Conductor.Tokens
 
+  @typedoc "Tells if master moved past the commit of the Deploy (conductor#214)."
+  @type moved? :: (-> boolean())
+
   @doc """
-  Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}`, or `{:error, step, why}`
-  with the part of the failed step: `checkout`, `build` or `migrate` (conductor#213).
+  Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}`, `{:error, step, why}` with
+  the part of the failed step: `checkout`, `build` or `migrate` (conductor#213), or `:stopped` when master moved before
+  a step or before the start of the server (conductor#214).
   """
-  @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t(), String.t()}
+  @spec start(Copy.t(), String.t(), moved?()) ::
+          {:ok, pos_integer()} | {:error, String.t(), String.t()} | :stopped
   # The paths come from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
-  def start(copy, commit) do
+  def start(copy, commit, moved?) do
     log = Copy.build_log(copy)
     File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
     File.rm(Copy.old_build_log(copy))
@@ -49,7 +59,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
     # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
     # The server's output goes to the build log, which rotates at `log_bytes` (conductor#110).
-    with :ok <- build(copy, commit, env, log) do
+    with :ok <- build(copy, commit, env, log, moved?),
+         :ok <- go_on(moved?, log) do
       Shell.start(
         Copy.config(:server),
         Copy.dir(copy),
@@ -72,26 +83,47 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
   # The log path comes from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
-  defp build(copy, commit, env, log) do
+  defp build(copy, commit, env, log, moved?) do
     secs = Copy.config(:build_secs)
     deadline = System.monotonic_time(:second) + secs
+    run = %{dir: Copy.dir(copy), env: env, log: log, secs: secs, deadline: deadline}
 
     commit
     |> Decision.steps(Copy.config(:checkout), Copy.config(:build), Copy.config(:migrate))
     |> Enum.reduce_while(:ok, fn {part, step}, :ok ->
-      left = deadline - System.monotonic_time(:second)
-
-      result =
-        if left > 0, do: Shell.run(step, Copy.dir(copy), env, left), else: {:error, :late, ""}
-
-      {out, outcome} = outcome(result, step, secs)
-      File.write!(log, "$ #{Enum.join(step, " ")}\n#{out}", [:append])
-
-      case outcome do
-        :ok -> {:cont, :ok}
-        {:error, why} -> {:halt, {:error, part, why}}
+      case go_on(moved?, log) do
+        :ok -> step(part, step, run)
+        :stopped -> {:halt, :stopped}
       end
     end)
+  end
+
+  # One step of the build, in the folder `run.dir`, within the time left until `run.deadline`.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp step(part, step, run) do
+    left = run.deadline - System.monotonic_time(:second)
+
+    result =
+      if left > 0, do: Shell.run(step, run.dir, run.env, left), else: {:error, :late, ""}
+
+    {out, outcome} = outcome(result, step, run.secs)
+    File.write!(run.log, "$ #{Enum.join(step, " ")}\n#{out}", [:append])
+
+    case outcome do
+      :ok -> {:cont, :ok}
+      {:error, why} -> {:halt, {:error, part, why}}
+    end
+  end
+
+  # Master moved past the commit: the Deploy stops here, and says so in its build log (conductor#214).
+  # sobelow_skip ["Traversal.FileModule"]
+  defp go_on(moved?, log) do
+    if moved?.() do
+      File.write!(log, "master moved to a newer commit: this Deploy stops\n", [:append])
+      :stopped
+    else
+      :ok
+    end
   end
 
   defp outcome({:ok, out}, _step, _secs), do: {out, :ok}
@@ -104,21 +136,27 @@ defmodule Conductor.Runtime.Deploy.Standby do
     do: {out, {:error, "#{Enum.join(step, " ")} failed with exit #{code}"}}
 
   @doc """
-  Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed, or
-  `{:error, why}`.
+  Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed,
+  `{:error, why}`, or `:stopped` when master moved past the commit (conductor#214), even after a pass, so the
+  standby never takes the lock for an old commit.
   """
-  @spec smoke(Copy.t(), String.t(), pos_integer()) :: :ok | {:error, String.t()}
-  def smoke(copy, commit, pid) do
+  @spec smoke(Copy.t(), String.t(), pos_integer(), moved?()) ::
+          :ok | {:error, String.t()} | :stopped
+  def smoke(copy, commit, pid, moved?) do
     secs = Copy.config(:smoke_secs)
 
     ended = fn ->
-      if match?(%{commit: ^commit}, Tester.read(copy)) or not Shell.alive?(pid),
+      if match?(%{commit: ^commit}, Tester.read(copy)) or not Shell.alive?(pid) or moved?.(),
         do: :ok,
         else: {:error, :running}
     end
 
     _ = Poller.wait_until(ended, every: Copy.config(:wait_every), limit: secs * 1000)
 
+    if moved?.(), do: :stopped, else: smoke_result(copy, commit, pid, secs)
+  end
+
+  defp smoke_result(copy, commit, pid, secs) do
     case Tester.read(copy) do
       %{commit: ^commit, result: :ok} -> :ok
       %{commit: ^commit, result: {:error, why}} -> {:error, "the smoke test failed: #{why}"}
