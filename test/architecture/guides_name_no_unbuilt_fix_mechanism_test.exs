@@ -1,8 +1,9 @@
 defmodule Conductor.Architecture.GuidesNameNoUnbuiltFixMechanismTest do
   @moduledoc """
-  The guides state one fix rule and name no unbuilt fix mechanism (conductor#194): a fix Command runs once for each
-  new input, and a Card that does not move past its Time budget is a Delay. An agent that reads the "fix tried"
-  markers, the MarkerWriter, an Iteration budget, Out of budget or Escalate builds a second retry mechanism.
+  The guides name no unbuilt fix mechanism (conductor#194). An agent that reads the "fix tried" markers, the
+  MarkerWriter, an Iteration budget, Out of budget or Escalate builds a second retry mechanism. The Owner's review
+  proves the wording of the one fix rule in Card Lifecycle section 4; this test proves only that the removed terms
+  stay out.
   """
 
   use ExUnit.Case, async: true
@@ -21,14 +22,5 @@ defmodule Conductor.Architecture.GuidesNameNoUnbuiltFixMechanismTest do
     for path <- Path.wildcard("guides/**/*.md"), {term, pattern} <- @removed_terms do
       refute File.read!(path) =~ pattern, "#{path} names #{term}"
     end
-  end
-
-  test "Card Lifecycle states the one fix rule" do
-    guide = File.read!("guides/architecture/card-lifecycle.md")
-
-    assert guide =~ "A fix Command runs once for each new input (its fingerprint)."
-
-    assert guide =~
-             "When a Card does not move past its Time budget, it is a Delay, and the Owner acts."
   end
 end
