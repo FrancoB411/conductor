@@ -266,21 +266,6 @@ When the work of a Card ends, the Conductor ends its Engineer, so the Owner's si
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
 4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed.
 
-### Restart One Engineer
-
-One Engineer can get stuck, run on the wrong model, or lose its connection to an outside tool. So the Owner or the
-TechLead restarts that Engineer with one Command, and the other Engineers keep running:
-
-1. The Owner or the TechLead sends `restart_engineer` through the API, with the Card, and with a model or an AI Coding
-   Tool when the Engineer swaps it. The Authorizer refuses an Engineer.
-2. The API refuses a Card that is in neither Build nor Review, since it has no Engineer. It refuses a model or a tool
-   that the config does not list, and names the listed values.
-3. The Engineer Adapter ends the Engineer's session the way a person does, and keeps the clone, so no work is lost.
-   Then it starts the Engineer again in the clone with its first prompt, on the new model or the new tool.
-
-The Engineer keeps its new model until its work ends. Each TechLead session gets the Command, the models and the tools
-at its start, with the Checks that it can run again.
-
 ### Run a Check Again
 
 A Check can keep a saved result that is wrong: an outside tool failed, a model call timed out, or a Fact came late.

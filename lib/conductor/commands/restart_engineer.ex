@@ -1,7 +1,7 @@
 defmodule Conductor.Commands.RestartEngineer do
   @moduledoc """
   Restarts the Engineer of one Card, and may swap its model or its AI Coding Tool (conductor#212;
-  guides/architecture/card-lifecycle.md, "Restart one Engineer"). The Owner or the TechLead sends it through the API
+  docs/decisions/20261205211830-restart-one-engineer.md). The Owner or the TechLead sends it through the API
   when one Engineer is stuck, runs on the wrong model, or lost a connection; the other Engineers keep running.
 
   The Engineer Adapter ends the session of the Card's Engineer, keeps its clone, so no work is lost
