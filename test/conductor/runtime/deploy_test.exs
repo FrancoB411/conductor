@@ -130,7 +130,11 @@ defmodule Conductor.Runtime.DeployTest do
       steps =
         Decision.steps("abc", [["git", "checkout", :commit]], [~w(mix release)], ~w(bin/c eval m))
 
-      assert steps == [~w(git checkout abc), ~w(mix release), ~w(bin/c eval m)]
+      assert steps == [
+               {"checkout", ~w(git checkout abc)},
+               {"build", ~w(mix release)},
+               {"migrate", ~w(bin/c eval m)}
+             ]
     end
 
     test "in prod, CONDUCTOR_COPY and CONDUCTOR_STANDBY set the copy, as in dev" do

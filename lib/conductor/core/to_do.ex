@@ -9,10 +9,17 @@ defmodule Conductor.Core.ToDo do
     can end them before they become Delays. The one with the least time left comes first; a Stop with no budget
     (`session-not-ended`) comes last.
 
+  - **The TechLead's list also holds the last failed Deploy of Conductor** (conductor#213), first, while the
+    failed-commit file names it (`Conductor.Core.Facts.DeployFailed`): one item with the commit, the failed step, the
+    error and the end of the build log, each secret redacted (`Conductor.Core.Helpers.Redact`). The file names one
+    commit, so the list holds one such item at most, however often Deploy reads master at that commit.
+
   A Card has at most one open Stop (a unique index of the `stops` table), so each list holds a Card once at most, and
   the Owner's list holds at most one Delay for each Card.
   """
 
+  alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.Stops
 
   @typedoc "The Role whose list to give."
@@ -30,6 +37,50 @@ defmodule Conductor.Core.ToDo do
           delayed_at: DateTime.t() | nil,
           time_left: integer() | nil
         }
+
+  @typedoc """
+  The item of a failed Deploy: no Card, the Cause `deploy-failed`, and the commit, the step, the error and the end of the
+  build log, redacted.
+  """
+  @type deploy_item :: %{
+          card: nil,
+          cause: String.t(),
+          waits_on: String.t(),
+          commit: String.t(),
+          step: String.t(),
+          error: String.t(),
+          log_tail: String.t()
+        }
+
+  @doc ~S"""
+  The items of the failed Deploy `failed` on the list of `role`: one for the TechLead while `failed` names a commit,
+  and none for the Owner. Each secret in the error and the log tail is redacted.
+
+      iex> alias Conductor.Core.Facts.DeployFailed
+      iex> failed = %DeployFailed{commit: "abc", step: "build", error: "mix compile failed with exit 1", log_tail: "TOKEN=t0k\n"}
+      iex> [item] = Conductor.Core.ToDo.deploy(failed, :tech_lead)
+      iex> {item.cause, item.commit, item.step, item.log_tail}
+      {"deploy-failed", "abc", "build", "TOKEN=[REDACTED]\n"}
+      iex> Conductor.Core.ToDo.deploy(failed, :owner)
+      []
+      iex> Conductor.Core.ToDo.deploy(%DeployFailed{}, :tech_lead)
+      []
+  """
+  @spec deploy(DeployFailed.t() | nil, role()) :: [deploy_item()]
+  def deploy(%DeployFailed{commit: commit} = failed, :tech_lead) when is_binary(commit),
+    do: [
+      %{
+        card: nil,
+        cause: "deploy-failed",
+        waits_on: "a failed Deploy of Conductor",
+        commit: commit,
+        step: failed.step,
+        error: Redact.redact(failed.error || ""),
+        log_tail: Redact.redact(failed.log_tail || "")
+      }
+    ]
+
+  def deploy(_failed, _role), do: []
 
   @doc "The to-do list of `role` from `open`, the open Stops, at `now`."
   @spec for_role([Stops.open()], role(), DateTime.t()) :: [item()]
