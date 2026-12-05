@@ -1,10 +1,10 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen do
+defmodule Conductor.Core.Lifecycle.Checks.PullRequestOpen do
   @moduledoc """
   Passes when the Card has a pull request. The Engineer opens it, so no fix Command: the CommandPicker starts the
-  Engineer of every Card in Build, whatever CheckStep stops its walk (conductor#103), and Conductor waits.
+  Engineer of every Card in Build, whatever Check stops its walk (conductor#103), and Conductor waits.
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   # The pull request and its number.
   @impl true
@@ -16,4 +16,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen do
 
   @impl true
   def fix, do: nil
+
+  # It only reads Facts.
+  @impl true
+  def outside_work?, do: false
 end

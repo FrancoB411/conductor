@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor71Test do
   # dendral/conductor#71: a Check runs again when any Fact it reads changes. The Fingerprinter hashes every Fact that a
-  # CheckStep names, and the StateKeeper reuses a saved result while that fingerprint stays the same.
+  # Check names, and the StateKeeper reuses a saved result while that fingerprint stays the same.
   # Each step runs the real Fingerprinter, the real StateKeeper and the real fingerprint lists check.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
@@ -9,7 +9,7 @@ defmodule Conductor.Features.Conductor71Test do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Fingerprinter
-  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.FingerprintLists
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
@@ -21,8 +21,8 @@ defmodule Conductor.Features.Conductor71Test do
 
   # Scenario: The same Facts give the same fingerprint
 
-  defgiven ~r/^a CheckStep and its Facts\z/, _, _state do
-    {:ok, %{step: Conductor.CardTextCheckStep, text: "### Story\nThe Owner moves the Card.\n"}}
+  defgiven ~r/^a Check and its Facts\z/, _, _state do
+    {:ok, %{step: Conductor.CardTextCheck, text: "### Story\nThe Owner moves the Card.\n"}}
   end
 
   defwhen ~r/^the Fingerprinter hashes them twice, once with CRLF line ends and trailing spaces\z/,
@@ -49,7 +49,7 @@ defmodule Conductor.Features.Conductor71Test do
   # Scenario: A Fact the Check does not read changes nothing
 
   # CI failed on the newest commit of the Card's pull request, so the StateKeeper saved the result Fail of CIGreen.
-  defgiven ~r/^a CheckStep with a saved result\z/, _, %{card: card} do
+  defgiven ~r/^a Check with a saved result\z/, _, %{card: card} do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: "failure"})
     assert %{result: :fail} = saved = StateKeeperReads.results(card)[CIGreen]
@@ -61,7 +61,7 @@ defmodule Conductor.Features.Conductor71Test do
     :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: "success"})
   end
 
-  defthen ~r/^the StateKeeper runs the CheckStep again\z/, _, %{card: card, saved: saved} do
+  defthen ~r/^the StateKeeper runs the Check again\z/, _, %{card: card, saved: saved} do
     assert %{result: :pass, fingerprint: fingerprint} = StateKeeperReads.results(card)[CIGreen]
     refute fingerprint == saved.fingerprint
     assert StateKeeperReads.facts(card).pull_request.head == "c1"
@@ -69,9 +69,9 @@ defmodule Conductor.Features.Conductor71Test do
     :ok
   end
 
-  # The Owner drags the Card into another column; CIGreen does not read the column. A pure CheckStep gives the same
+  # The Owner drags the Card into another column; CIGreen does not read the column. A pure Check gives the same
   # result each time, so the step first marks the saved result Pass: only a reuse keeps that mark.
-  defwhen ~r/^a Fact that the CheckStep does not read changes\z/, _, %{card: card} do
+  defwhen ~r/^a Fact that the Check does not read changes\z/, _, %{card: card} do
     :ok = StateKeeperReads.replace_result(card, CIGreen, :pass)
     :ok = StateKeeper.update(%Column{card: card, column: "Review"})
   end
@@ -83,20 +83,20 @@ defmodule Conductor.Features.Conductor71Test do
     :ok
   end
 
-  # Scenario: A CheckStep that names no Facts fails the build
+  # Scenario: A Check that names no Facts fails the build
 
-  defgiven ~r/^a CheckStep module that does not name the Facts it reads\z/, _, _state do
-    {:ok, %{module: Conductor.UnnamedCheckStep}}
+  defgiven ~r/^a Check module that does not name the Facts it reads\z/, _, _state do
+    {:ok, %{module: Conductor.UnnamedCheck}}
   end
 
-  # The architecture test runs the same check on the CheckSteps of lib/ (test/architecture/fingerprint_lists_test.exs).
+  # The architecture test runs the same check on the Checks of lib/ (test/architecture/fingerprint_lists_test.exs).
   defwhen ~r/^the architecture test runs\z/, _, %{module: module} do
     {:ok, %{check: FingerprintLists.check([CIGreen, module])}}
   end
 
   defthen ~r/^the build fails and names the module\z/, _, %{check: check} do
     assert {:error, message} = check
-    assert message =~ "Conductor.UnnamedCheckStep"
+    assert message =~ "Conductor.UnnamedCheck"
     refute message =~ "CIGreen"
     :ok
   end

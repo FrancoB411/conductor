@@ -3,10 +3,10 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
 
   @behaviour Conductor.Core.Lifecycle.Transition
 
-  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
-  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
-  alias Conductor.Core.Lifecycle.CheckSteps.PullRequestOpen
-  alias Conductor.Core.Lifecycle.CheckSteps.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
   @impl true
   def from, do: :build
@@ -14,7 +14,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   # A Card goes to Review only when CI passed on the newest commit of its pull request (conductor#20). While CI runs,
   # the walk stops at CIEnded, which has no fix, so Conductor waits; a red CI stops it at CIGreen (conductor#66). A
   # failed code review of the newest commit keeps the Card in Build (conductor#165).
-  # shortcut: [sc-a832c387] four CheckSteps, the walking skeleton; the upgrade path is conductor#122
+  # shortcut: [sc-a832c387] four Checks, the walking skeleton; the upgrade path is conductor#122
   @impl true
-  def check_steps, do: [PullRequestOpen, ReviewNotFailed, CIEnded, CIGreen]
+  def checks, do: [PullRequestOpen, ReviewNotFailed, CIEnded, CIGreen]
 end

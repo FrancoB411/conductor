@@ -1,26 +1,26 @@
 defmodule Conductor.Core.Fingerprinter do
   @moduledoc """
-  Makes the fingerprint of a CheckStep from every Fact it reads (guides/architecture/modules.md, section 5, item 5).
-  The CheckStep names those Facts in `facts/0`. The Fingerprinter writes the CheckStep and each named Fact, by name and
+  Makes the fingerprint of a Check from every Fact it reads (guides/architecture/modules.md, section 5, item 5).
+  The Check names those Facts in `facts/0`. The Fingerprinter writes the Check and each named Fact, by name and
   value, as one canonical JSON array: map keys sorted, CRLF line ends changed to LF, and the spaces at the end of each
   line removed. It hashes the bytes with SHA-256, and gives `v1:<hex>`.
 
-  The same Facts always give the same fingerprint, and a change of any named Fact gives a new one. A Fact the CheckStep
+  The same Facts always give the same fingerprint, and a change of any named Fact gives a new one. A Fact the Check
   does not name never changes it. `Lifecycle.walk/3` compares the fingerprints, and the StateKeeper keeps the saved
   results.
   """
 
-  @doc "The fingerprint, `v1:<hex>`, of the Facts in `facts` that `check_step` names."
+  @doc "The fingerprint, `v1:<hex>`, of the Facts in `facts` that `check` names."
   @spec fingerprint(module(), map()) :: String.t()
-  def fingerprint(check_step, facts),
+  def fingerprint(check, facts),
     do:
       hash([
-        inspect(check_step)
-        | Enum.map(check_step.facts(), &[Atom.to_string(&1), Map.get(facts, &1)])
+        inspect(check)
+        | Enum.map(check.facts(), &[Atom.to_string(&1), Map.get(facts, &1)])
       ])
 
   @doc """
-  The fingerprint, `v1:<hex>`, of `value` written as canonical JSON, as for a CheckStep: the CommandPicker's redraw of
+  The fingerprint, `v1:<hex>`, of `value` written as canonical JSON, as for a Check: the CommandPicker's redraw of
   the roadmap graph keys its Command with it (conductor#73).
   """
   @spec hash(term()) :: String.t()

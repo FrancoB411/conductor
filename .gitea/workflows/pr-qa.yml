@@ -84,6 +84,10 @@ jobs:
       # section 6). It runs on every PR, text only too, since a doc holds tags: plain elixir, no deps, no network.
       - name: Shortcut format check
         run: scripts/check-shortcut-tags.sh
+      # No word of priv/retired_words.txt is back (conductor#54; ui-and-operations.md). It runs on every PR, text only
+      # too, since a guide holds words: plain elixir, no deps, no network.
+      - name: Word check
+        run: elixir scripts/check-retired-words.exs
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
       - name: Code changed?
         id: changes

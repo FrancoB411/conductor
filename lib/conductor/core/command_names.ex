@@ -18,7 +18,8 @@ defmodule Conductor.Core.CommandNames do
     :stop_engineer,
     :review_code,
     :show_state,
-    :report_delay
+    :report_delay,
+    :post_checks
   ]
 
   @doc "The name of each Command."

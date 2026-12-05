@@ -9,8 +9,8 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle
 
   alias Conductor.Core.Fingerprinter
-  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
-  alias Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
 
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
   # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
@@ -21,7 +21,7 @@ defmodule Conductor.Core.LifecycleTest do
   # The walk of `facts` with no saved result.
   defp walk(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(0)
 
-  test "each set of Facts gives its Stage and the fix of the CheckStep that stops it" do
+  test "each set of Facts gives its Stage and the fix of the Check that stops it" do
     assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil}
     assert walk(%{column: "Draft"}).stage == :draft
 
@@ -62,7 +62,7 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(%{column: "Build", pull_request: %{green | merged: true}}).stage == :done
   end
 
-  # conductor#84: the CheckStep Reversible stops an Irreversible Card before the merge, with no fix: Conductor waits
+  # conductor#84: the Check Reversible stops an Irreversible Card before the merge, with no fix: Conductor waits
   # on the Owner's merge, and the Owner's merge passes it.
   test "an Irreversible Card with green CI waits in Review on the Owner's merge" do
     green = %{@open | ci: "success"}
@@ -124,7 +124,7 @@ defmodule Conductor.Core.LifecycleTest do
     end
   end
 
-  # conductor#193: ReviewToDone holds no copy of a BuildToReview CheckStep, so a new head in Review stops the walk at
+  # conductor#193: ReviewToDone holds no copy of a BuildToReview Check, so a new head in Review stops the walk at
   # BuildToReview (test/features/conductor-193.feature, scenario 2).
   test "a new head in Review gives Build while its CI runs or after it fails" do
     reviewed = %{column: "Review", card: @reversible, code_review: @passed}
@@ -136,7 +136,7 @@ defmodule Conductor.Core.LifecycleTest do
              %{stage: :build, fix: :tell_engineer, fingerprint: "def"}
   end
 
-  # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever CheckStep would stop the walk
+  # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever Check would stop the walk
   # before PullRequestMerged. The Owner's move into Build still comes first: Draft is the Owner's.
   test "a merged pull request gives Done with no fix, in every column after Draft and with every CI result" do
     irreversible = %{@reversible | labels: ["change/irreversible"]}
@@ -164,7 +164,7 @@ defmodule Conductor.Core.LifecycleTest do
       assert walk(%{column: column, pull_request: merged}).stage == :draft, inspect(column)
     end
 
-    # Zero: a pull request that is not merged walks the CheckSteps as before.
+    # Zero: a pull request that is not merged walks the Checks as before.
     assert walk(%{column: "Build", pull_request: %{@open | ci: nil}}).stage == :build
   end
 
@@ -177,7 +177,7 @@ defmodule Conductor.Core.LifecycleTest do
     # CI ended red: the walk passes CIEnded and stops at CIGreen.
     @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
 
-    test "Zero: with no saved result, the walk runs each CheckStep it reaches and saves its result" do
+    test "Zero: with no saved result, the walk runs each Check it reaches and saves its result" do
       facts = %{column: "Build", pull_request: @red}
       {_walk, results} = Lifecycle.walk("c#1", facts, %{})
 
@@ -201,7 +201,7 @@ defmodule Conductor.Core.LifecycleTest do
       assert {%{stage: :review}, ^saved} = Lifecycle.walk("c#1", facts, saved) |> keep(CIGreen)
     end
 
-    test "Many: a change of a Fact the CheckStep reads runs it again; a change of another Fact does not" do
+    test "Many: a change of a Fact the Check reads runs it again; a change of another Fact does not" do
       facts = %{column: "Build", pull_request: @red}
       {_walk, saved} = Lifecycle.walk("c#1", facts, %{})
 

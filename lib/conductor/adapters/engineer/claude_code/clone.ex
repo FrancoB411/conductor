@@ -16,13 +16,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
   warning asks a person to push or delete it.
   """
 
-  alias Conductor.Adapters.Engineer.ClaudeCode.Runner
+  alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
 
   require Logger
 
   @doc "The command that clones `source` into `dir`, in a list; an empty list when `dir` holds a clone already."
-  @spec commands(String.t(), Path.t()) :: [Runner.command()]
+  @spec commands(String.t(), Path.t()) :: [Programs.command()]
   def commands(source, dir),
     do: if(clone?(dir), do: [], else: [{:git, ["clone", "--quiet", source, dir]}])
 
@@ -53,9 +53,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
       # The git folder of the clone by name, so git never reads a repo above a clone that it cannot read.
       git = ["--git-dir", Path.join(dir, ".git"), "--work-tree", dir]
 
-      with {:ok, ""} <- Runner.run({:git, git ++ ["status", "--porcelain"]}),
+      with {:ok, ""} <- Programs.run({:git, git ++ ["status", "--porcelain"]}),
            {:ok, ""} <-
-             Runner.run({:git, git ++ ["log", "--branches", "--not", "--remotes", "--oneline"]}) do
+             Programs.run({:git, git ++ ["log", "--branches", "--not", "--remotes", "--oneline"]}) do
         :none
       else
         {:ok, out} -> {:work, String.trim(out)}

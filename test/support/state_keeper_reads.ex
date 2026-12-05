@@ -30,7 +30,7 @@ defmodule Conductor.StateKeeperReads do
   @spec facts(String.t()) :: map()
   def facts(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :facts]) || %{}
 
-  @doc "The saved result of each CheckStep of `card`, by module: its fingerprint and its result (conductor#71)."
+  @doc "The saved result of each Check of `card`, by module: its fingerprint and its result (conductor#71)."
   @spec results(String.t()) :: map()
   def results(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :results]) || %{}
 
@@ -39,7 +39,7 @@ defmodule Conductor.StateKeeperReads do
   def engineers, do: :sys.get_state(@state_keeper).stops.engineers
 
   @doc """
-  Puts `result` in place of the saved result of `step` for `card`, and keeps its fingerprint. A pure CheckStep gives
+  Puts `result` in place of the saved result of `step` for `card`, and keeps its fingerprint. A pure Check gives
   the same result each time it runs, so only a changed saved result tells a reuse from a new run.
   """
   @spec replace_result(String.t(), module(), :pass | :fail) :: :ok

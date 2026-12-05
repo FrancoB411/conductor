@@ -1,6 +1,6 @@
 defmodule Conductor.Commands.MergePullRequest do
   @moduledoc """
-  Merges a Card's pull request through the GitHost Adapter: the fix Command of the CheckStep `PullRequestMerged`.
+  Merges a Card's pull request through the GitHost Adapter: the fix Command of the Check `PullRequestMerged`.
   It asks the Authorizer first; only the system Scope and the Owner may merge.
   """
 

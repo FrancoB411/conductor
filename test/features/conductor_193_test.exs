@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor193Test do
-  # dendral/conductor#193: ReviewToDone lists only the CheckSteps that are new in Review. The Walk stops at the first
-  # Fail, so a Card in Review passed every CheckStep of BuildToReview already; a copy of one in ReviewToDone is a
+  # dendral/conductor#193: ReviewToDone lists only the Checks that are new in Review. The Walk stops at the first
+  # Fail, so a Card in Review passed every Check of BuildToReview already; a copy of one in ReviewToDone is a
   # second place for one rule. Scenario 1 reads the tables of the guide. Scenario 2 runs the Poller pass on the test
   # GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_engineer.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -23,7 +23,7 @@ defmodule Conductor.Features.Conductor193Test do
     BoardActions.start_board()
   end
 
-  # Scenario: The ReviewToDone table holds no CheckStep of BuildToReview
+  # Scenario: The ReviewToDone table holds no Check of BuildToReview
 
   defgiven ~r/^the tables of card-lifecycle.md\z/, _, _context do
     {:ok, %{guide: File.read!(@guide)}}
@@ -32,13 +32,13 @@ defmodule Conductor.Features.Conductor193Test do
   defwhen ~r/^an agent compares the ReviewToDone rows with the BuildToReview rows\z/,
           _,
           %{guide: guide} do
-    build_to_review = check_steps(guide, "BuildToReview")
-    review_to_done = check_steps(guide, "ReviewToDone")
+    build_to_review = checks(guide, "BuildToReview")
+    review_to_done = checks(guide, "ReviewToDone")
     assert build_to_review != [] and review_to_done != []
     {:ok, %{in_both: Enum.filter(review_to_done, &(&1 in build_to_review))}}
   end
 
-  defthen ~r/^no CheckStep name is in both tables\z/, _, %{in_both: in_both} do
+  defthen ~r/^no Check name is in both tables\z/, _, %{in_both: in_both} do
     assert in_both == [], "ReviewToDone repeats #{inspect(in_both)}"
     :ok
   end
@@ -64,19 +64,19 @@ defmodule Conductor.Features.Conductor193Test do
     :ok
   end
 
-  defthen ~r/^the Walk stops at a BuildToReview CheckStep and the Card shows in Build\z/,
+  defthen ~r/^the Walk stops at a BuildToReview Check and the Card shows in Build\z/,
           _,
           %{card: card} do
     failed = for {step, %{result: :fail}} <- StateKeeperReads.results(card), do: step
-    assert Enum.any?(failed, &(&1 in BuildToReview.check_steps()))
+    assert Enum.any?(failed, &(&1 in BuildToReview.checks()))
 
     # Conductor shows a Card by its Stage. It moves a Card on the Board forward only, so the column stays Review.
     assert StateKeeperReads.stage(card) == :build
     :ok
   end
 
-  # The CheckStep names of the table under the `### <transition>` heading, in order.
-  defp check_steps(guide, transition) do
+  # The Check names of the table under the `### <transition>` heading, in order.
+  defp checks(guide, transition) do
     [_, section] = Regex.run(~r/^### #{transition}\n(.*?)(?=^### )/ms, guide)
 
     ~r/^\| \d+ \| `(\w+)` \|/m

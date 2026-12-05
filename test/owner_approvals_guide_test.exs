@@ -39,12 +39,12 @@ defmodule Conductor.OwnerApprovalsGuideTest do
     assert offending == []
   end
 
-  test "no sentence names a grant of the Owner for a Card, a commit, an edit or a CheckStep" do
+  test "no sentence names a grant of the Owner for a Card, a commit, an edit or a Check" do
     offending =
       for guide <- @guides,
           sentence <- sentences(guide),
           sentence =~ ~r/grant/i,
-          sentence =~ ~r/Card|commit|edit|CheckStep/,
+          sentence =~ ~r/Card|commit|edit|Check/,
           not (sentence =~ ~r/\bno grant\b|never/i),
           do: "#{guide}: #{sentence}"
 

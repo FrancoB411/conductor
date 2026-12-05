@@ -29,7 +29,7 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 
 1. **The Authorizer denies by default.** It refuses an action unless a rule of its policy allows it. The API answers `403` to a refused request.
 2. **The Authenticator finds the Account from the kernel.** It reads the system user that owns the local connection and maps it to an Account. The Authorizer maps each Account to a Role.
-3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
+3. **The Authorizer checks the Role.** Its policy names the Commands and Queries that each Role may call, such as PostChecks, which posts each Check's result on a Card's pull request. The Roles are the Owner, the TechLead and the Engineer. The Owner may call every action.
 4. **The Authenticator checks the token.** For a script call, it checks the Engineer token or the TechLead token, and answers `401` for a missing, expired or invalid token.
 5. **The Authorizer checks the grant.** The tool policy is data: a list of deny rules. When a deny rule matches a command, the Authorizer asks the StateKeeper for a live grant of the Owner for that command. A live grant lets the command run.
 6. **The Authorizer checks each command of a session.** The same policy says which commands the TechLead and an Engineer may run, and names the tool that replaces each refused command. The Owner lifts one refusal with a grant. [The Tool Policy](tool-policy.md) explains the rules, the hook and the override.

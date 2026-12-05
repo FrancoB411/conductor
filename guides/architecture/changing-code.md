@@ -37,7 +37,7 @@ A change needs two Cards, Expand and Contract, in two cases. In the first case, 
 the old version saved. In the second case, a caller outside Conductor updates at a different time from the running
 copy of Conductor. In Conductor, that data and those callers are:
 
-- **Saved data:** saved Facts, marker comments, fingerprints, queued Commands, and a `CheckStep` rule that judges open
+- **Saved data:** saved Facts, marker comments, fingerprints, queued Commands, and a `Check` rule that judges open
   Cards.
 - **Outside callers:** an Engineer session, and a `mix` task.
 
@@ -56,11 +56,11 @@ removes the tag from the repo.
 
 ---
 
-## Applying Expand and Contract to New CheckSteps
+## Applying Expand and Contract to New Checks
 
-To add a new `CheckStep` or to make a validation rule stricter, follow
+To add a new `Check` or to make a validation rule stricter, follow
 [Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
-In Conductor, the Expand Card makes the `CheckStep` post a warning on the Card instead of recording `Fail`. When
+In Conductor, the Expand Card makes the `Check` post a warning on the Card instead of recording `Fail`. When
 Conductor records no warnings on open Cards, the Owner starts the Contract Card.
 
 ---

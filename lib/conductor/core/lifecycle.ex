@@ -1,19 +1,24 @@
 defmodule Conductor.Core.Lifecycle do
   @moduledoc """
   Walks the three Transitions of a Card in order (guides/architecture/card-lifecycle.md, section 2). The Card's Stage
-  is the Stage before the first Transition whose Check does not pass, and `done` when all three pass. The CheckStep
+  is the Stage before the first Transition with a Check that does not pass, and `done` when all three pass. The Check
   that stops the walk names its fix Command (section 4).
 
   A merged pull request ends the walk once `DraftToBuild` passes: the Card is `done`, with no fix, whoever merged it,
   whatever its CI result, in Build, Review or Done (conductor#171; docs/decisions/20261204203015-a-merge-ends-the-card.md).
-  The Owner's move into Build and the merge are the Owner's two approvals, so no CheckStep runs after the merge. A
+  The Owner's move into Build and the merge are the Owner's two approvals, so no Check runs after the merge. A
   Card in Draft stays the Owner's.
 
+  The walk runs the Checks of each Transition that only read Facts before those that wait on outside work, and keeps
+  the order inside each group (`Conductor.Core.Lifecycle.CheckTemplate`).
+
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
-  result.
+  result. After each walk it calls `ran/2`, the Checks the walk ran, whose results Conductor posts on the Card's pull
+  request (conductor#54).
   """
 
   alias Conductor.Core.Fingerprinter
+  alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
@@ -21,25 +26,25 @@ defmodule Conductor.Core.Lifecycle do
   @typedoc "The four Stages of a Card."
   @type stage :: :draft | :build | :review | :done
 
-  @typedoc "The Facts of one Card that the CheckSteps read."
+  @typedoc "The Facts of one Card that the Checks read."
   @type facts :: Conductor.Core.Facts.t()
 
-  @typedoc "The result of a walk: the Stage, the fix Command of the CheckStep that stops it, and that fix's fingerprint."
+  @typedoc "The result of a walk: the Stage, the fix Command of the Check that stops it, and that fix's fingerprint."
   @type result :: %{stage: stage(), fix: atom() | nil, fingerprint: String.t() | nil}
 
-  @typedoc "The saved result of each CheckStep, by module, with the fingerprint of the Facts it read."
+  @typedoc "The saved result of each Check, by module, with the fingerprint of the Facts it read."
   @type results :: %{module() => %{fingerprint: String.t(), result: :pass | :fail}}
 
   @transitions [DraftToBuild, BuildToReview, ReviewToDone]
 
   @doc """
-  The Stage of `card` with `facts`, the fix Command of the first CheckStep that does not pass, and the saved results.
+  The Stage of `card` with `facts`, the fix Command of the first Check that does not pass, and the saved results.
 
-  For each CheckStep it walks, it reuses the result in `saved` while the fingerprint of the Facts the CheckStep reads
-  stays the same, and runs the CheckStep again when it changes (conductor#71). The results it gives hold `saved` with
-  the result of each CheckStep it walked, so they hold at most one result for each CheckStep.
+  For each Check it walks, it reuses the result in `saved` while the fingerprint of the Facts the Check reads
+  stays the same, and runs the Check again when it changes (conductor#71). The results it gives hold `saved` with
+  the result of each Check it walked, so they hold at most one result for each Check.
 
-  A merged pull request gives `done` with no fix once `DraftToBuild` passes, and runs no later CheckStep.
+  A merged pull request gives `done` with no fix once `DraftToBuild` passes, and runs no later Check.
 
   No fingerprint names the Card since conductor#103, so the walk does not read `card`; the callers name it still.
   """
@@ -52,12 +57,12 @@ defmodule Conductor.Core.Lifecycle do
         {:halt, {done, results}}
 
       transition, {done, results} ->
-        case first_fail(transition.check_steps(), facts, results) do
+        case first_fail(transition.checks(), facts, results) do
           {nil, results} ->
             {:cont, {done, results}}
 
-          {{step, fingerprint}, results} ->
-            fix = step.fix()
+          {{check, fingerprint}, results} ->
+            fix = check.fix()
 
             stop = %{
               stage: transition.from(),
@@ -70,29 +75,61 @@ defmodule Conductor.Core.Lifecycle do
     end)
   end
 
-  # The first of `steps` that does not pass, with its fingerprint (nil when all pass), and the results with each step
-  # it ran or reused.
-  defp first_fail(steps, facts, results) do
-    Enum.reduce_while(steps, {nil, results}, fn step, {nil, results} ->
-      fingerprint = Fingerprinter.fingerprint(step, facts)
+  @doc """
+  The Checks that the walk of `facts` ran after `DraftToBuild`, in the order it ran them, each with its result in
+  `results`, the results that `walk/3` gave for the same Facts. The walk stops at the first Check that does not pass,
+  so the list ends there. It is empty when a Check of `DraftToBuild` does not pass, and when the pull request is
+  merged: then no Check after `DraftToBuild` runs. The Checks of `DraftToBuild` have no commit, so the list leaves
+  them out (conductor#54). A Check of two Transitions, such as `CIGreen`, is in the list once.
+  """
+  @spec ran(facts(), results()) :: [{module(), :pass | :fail}]
+  def ran(%{pull_request: %{merged: true}}, _results), do: []
+
+  def ran(_facts, results) do
+    @transitions
+    |> Enum.reduce_while([], fn transition, ran ->
+      case results_until_fail(transition, results) do
+        {:pass, checks} -> {:cont, ran ++ checks}
+        {:fail, checks} -> {:halt, ran ++ checks}
+      end
+    end)
+    |> Enum.reject(fn {check, _result} -> check in DraftToBuild.checks() end)
+    |> Enum.uniq_by(fn {check, _result} -> check end)
+  end
+
+  # The saved result of each Check of `transition`, in the walk's order, up to the first that does not pass.
+  defp results_until_fail(transition, results) do
+    Enum.reduce_while(CheckTemplate.order(transition.checks()), {:pass, []}, fn check,
+                                                                                {:pass, ran} ->
+      result = get_in(results, [check, :result])
+      ran = ran ++ [{check, result}]
+      if result == :pass, do: {:cont, {:pass, ran}}, else: {:halt, {:fail, ran}}
+    end)
+  end
+
+  # The first of `checks` that does not pass, in the walk's order, with its fingerprint (nil when all pass), and the
+  # results with each Check it ran or reused.
+  defp first_fail(checks, facts, results) do
+    Enum.reduce_while(CheckTemplate.order(checks), {nil, results}, fn check, {nil, results} ->
+      fingerprint = Fingerprinter.fingerprint(check, facts)
 
       result =
         case results do
-          %{^step => %{fingerprint: ^fingerprint, result: saved}} -> saved
-          _changed -> step.check(facts)
+          %{^check => %{fingerprint: ^fingerprint, result: saved}} -> saved
+          _changed -> check.check(facts)
         end
 
-      results = Map.put(results, step, %{fingerprint: fingerprint, result: result})
+      results = Map.put(results, check, %{fingerprint: fingerprint, result: result})
 
       if result == :pass,
         do: {:cont, {nil, results}},
-        else: {:halt, {{step, fingerprint}, results}}
+        else: {:halt, {{check, fingerprint}, results}}
     end)
   end
 
   # TellEngineer tells the Engineer once for each red commit, so its fingerprint is the newest commit, which
   # TellEngineer names (conductor#66). ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts
-  # that its CheckStep reads. No CheckStep starts the Engineer: the CommandPicker starts it from the Stage
+  # that its Check reads. No Check starts the Engineer: the CommandPicker starts it from the Stage
   # (conductor#103).
   defp fingerprint(nil, _facts, _fingerprint), do: nil
 

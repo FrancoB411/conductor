@@ -9,7 +9,7 @@ defmodule Conductor.Core.Approval do
   the Facts hold the Card's text in Build or a later column. A Card that goes back to Draft loses its copy, so the next
   move into Build approves the Card as it then stands. `changes/1` compares the Card's newest inputs with that
   copy. Each change goes on the Card as one comment, and the Card goes on: the Owner stops it with a move back to
-  Draft. The CheckStep `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's
+  Draft. The Check `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's
   merge.
   """
 

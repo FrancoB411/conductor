@@ -6,7 +6,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.CITest do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
-  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
 
   test "a skipped or a warning Gitea Actions job is a passed check, so CI ends green" do
     Twin.new_org()

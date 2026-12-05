@@ -37,6 +37,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     ],
     edit_issue: [],
     status: [["state"], ["statuses"]],
+    post_status: [],
     issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
@@ -231,6 +232,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:status, _recorded, seed),
     do: get(repo_path(seed.repo, "/commits/c0ffee1/status"), %{})
+
+  # A commit status that Conductor posts on the newest commit (conductor#54).
+  defp send_call(:post_status, _recorded, seed),
+    do:
+      post(repo_path(seed.repo, "/statuses/c0ffee1"), %{
+        context: "conductor/CIEnded",
+        state: "failure",
+        description: "fail"
+      })
 
   # The recorded 409 is a merge at a commit that is no longer the newest.
   defp send_call(:merge, %{status: 409}, seed),

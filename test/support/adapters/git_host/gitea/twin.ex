@@ -189,6 +189,41 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec ci(String.t(), String.t()) :: :ok
   def ci(card, state), do: update(&{:ok, Answers.put_ci(&1, card, state)})
 
+  @doc """
+  The newest state of each commit status that Conductor posted on the newest commit of the Card's pull request, by
+  context, such as `%{"conductor/CIGreen" => "failure"}` (conductor#54).
+  """
+  @spec statuses(String.t()) :: %{String.t() => String.t()}
+  def statuses(card), do: read(&Answers.statuses(&1, card))
+
+  @doc """
+  The description of each commit status posted on the newest commit of the Card's pull request, by context
+  (conductor#54).
+  """
+  @spec descriptions(String.t()) :: %{String.t() => String.t()}
+  def descriptions(card), do: read(&Answers.descriptions(&1, card))
+
+  @doc """
+  A person or a script posts the commit status `context` with the state `state` and the link `target_url` on the
+  newest commit of the Card's pull request (conductor#54).
+  """
+  @spec post_status(String.t(), String.t(), String.t(), String.t()) :: :ok
+  def post_status(card, context, state, target_url),
+    do:
+      update(
+        &{:ok,
+         Answers.post_status(&1, card, %{
+           "context" => context,
+           "status" => state,
+           "description" => "",
+           "target_url" => target_url
+         })}
+      )
+
+  @doc "How many commit statuses Conductor posted on the Card's repo, on any commit (conductor#54)."
+  @spec status_posts(String.t()) :: non_neg_integer()
+  def status_posts(card), do: read(&Answers.status_posts(&1, card))
+
   @doc "The Owner merges the Card's pull request."
   @spec owner_merges(String.t()) :: :ok
   def owner_merges(card), do: update(&{:ok, Answers.merge_newest(&1, card)})
@@ -196,7 +231,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
   of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
-  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:merge`, `:contents` or
+  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:contents` or
   `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok

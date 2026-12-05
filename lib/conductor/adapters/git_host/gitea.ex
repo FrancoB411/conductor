@@ -13,6 +13,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
+  `post_status/4` posts the result of one Check on a commit as a Gitea commit status `conductor/<Check>`
+  (conductor#54). The CI result that `pull_request/1` reads leaves those statuses out, so Conductor's own post never
+  changes CIGreen.
+
   A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160). For the one-time
   repair of conductor#160, `merged_on_branch/1` finds a merged pull request on the Card's branch, and `close/1` closes
   the Card's issue.
@@ -27,6 +31,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @behaviour Conductor.Adapters.GitHost
 
   @limit 50
+
+  # The context of each commit status that Conductor posts starts with it (conductor#54).
+  @own_status "conductor/"
 
   # The target url of a commit status that a Gitea Actions job wrote: `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
   @actions_run ~r{/actions/runs/\d+/jobs/\d+\z}
@@ -363,7 +370,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   With no link, an open pull request on the Card's branch (`*/<n>-*` or `<n>-*`, ADR 0015) is `unlinked`: the Card has
   no pull request (`number` nil), and `unlinked` names the one that Gitea does not link. nil when the Card has neither.
 
-  The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103). A status that a person or a
+  The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103), and never a status that
+  Conductor posted, whose context starts with `conductor/` (conductor#54). A status that a person or a
   script wrote, such as the `hold` of the old harness, does not change it. A cancelled run is no result, not red CI
   (conductor#108): when each red job of the commit was cancelled, and another job of the commit is pending, the CI
   result is `pending`.
@@ -445,12 +453,44 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp on_branch?(pull, number),
     do: String.match?(pull["head"]["label"] || pull["head"]["ref"] || "", ~r{(?:\A|/)#{number}-})
 
+  @impl true
+  @doc """
+  Posts the result of the Check `check` on the commit `head` of the Card's repo: the commit status `conductor/<check>`,
+  with the state `success`, `failure`, or `error` for `:out_of_budget`, and the description `pass`, `fail`,
+  `out of budget`, or `<score>/<max>, pass` (or `, fail`) for a Score against its Threshold.
+  """
+  @spec post_status(String.t(), String.t(), String.t(), Conductor.Adapters.GitHost.check_result()) ::
+          :ok | {:error, term()}
+  def post_status(card, head, check, result) do
+    {repo, _number} = parse(card)
+    {state, description} = status(result)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/statuses/#{head}"
+    json = %{context: @own_status <> check, state: state, description: description}
+    response = Req.post!(req(:read_token), url: path, json: json)
+    if response.status == 201, do: :ok, else: {:error, why(response)}
+  end
+
+  # The state and the description of the commit status of one result.
+  defp status(:pass), do: {"success", "pass"}
+  defp status(:fail), do: {"failure", "fail"}
+  defp status(:out_of_budget), do: {"error", "out of budget"}
+
+  defp status(%{score: score, max: max, threshold: threshold}) do
+    {state, word} = if score >= threshold, do: {"success", "pass"}, else: {"failure", "fail"}
+    {state, "#{score}/#{max}, #{word}"}
+  end
+
   # The CI result of the statuses of a commit that a Gitea Actions job wrote: nil with none, `failure` when one of them
   # failed or gave an error (each reader of the result treats the two alike), `success` when each one passed, and
   # `pending` for any other mix. Gitea counts a `skipped` or a `warning` job as passed, so they count as passed here
   # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
   # "" and does not count.
-  defp ci(statuses), do: statuses |> Enum.filter(&actions_job?/1) |> combined()
+  defp ci(statuses),
+    do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1) |> combined()
+
+  # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link. Gitea gives each status
+  # its context.
+  defp own?(%{"context" => context}), do: String.starts_with?(context, @own_status)
 
   defp actions_job?(%{"target_url" => url}), do: url =~ @actions_run
 

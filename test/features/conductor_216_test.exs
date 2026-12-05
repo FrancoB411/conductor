@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor216Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.Core.Lifecycle.CheckSteps.Reversible
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.GiteaLabels
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor216Test do
     {:ok, %{card: labeled_card([org_label]), org_label: org_label}}
   end
 
-  defwhen ~r/^the Reversible CheckStep runs\z/, _, %{card: card} do
+  defwhen ~r/^the Reversible Check runs\z/, _, %{card: card} do
     {:ok, %{result: Reversible.check(StateKeeperReads.facts(card))}}
   end
 

@@ -16,12 +16,15 @@ defmodule Conductor.Core.Events do
   `of_engineer/5` gives the `WorkEnded` Event of a Card whose work ended when a new `Engineers` Fact first names its
   running Engineer (conductor#58).
 
+  `of_checks/3` gives the `ChecksRan` Event of a walk that ran Checks on a Card's pull request (conductor#54).
+
   `behind?/2` tells the StateKeeper, at its start, which saved Card waits on a move to the column of its Stage
   (conductor#171).
   """
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.WorkEnded
@@ -54,6 +57,14 @@ defmodule Conductor.Core.Events do
   @spec of_engineer(String.t(), Facts.t(), map() | nil, boolean(), boolean()) :: [WorkEnded.t()]
   def of_engineer(card, facts, walk, was, now),
     do: of_work(card, {ended(facts, walk), was}, {ended(facts, walk), now})
+
+  @doc """
+  The Event of `card` when its Facts and saved Check results go from `before` to `now`, each `{facts, results}`
+  (conductor#54): one `ChecksRan` when the walk ran Checks on the newest commit of the Card's pull request, and the
+  commit or the results changed (`Conductor.Core.Events.ChecksRan.of/3`).
+  """
+  @spec of_checks(String.t(), {Facts.t(), map()}, {Facts.t(), map()}) :: [ChecksRan.t()]
+  defdelegate of_checks(card, before, now), to: ChecksRan, as: :of
 
   @doc """
   True when the saved `facts` and `walk` of a Card put its Stage later than its column, so the CommandPicker moves it:
@@ -119,15 +130,15 @@ defmodule Conductor.Core.Events do
 
     if walk != before or failed != Facts.failed_commits(saved),
       do: [
-        struct!(
-          CardChanged,
-          Map.merge(walk, %{
-            card: card,
-            column: facts[:column],
-            head: get_in(facts, [:pull_request, Access.key(:head)]),
-            failed_commits: failed
-          })
-        )
+        %CardChanged{
+          card: card,
+          stage: walk.stage,
+          fix: walk.fix,
+          fingerprint: walk.fingerprint,
+          column: facts[:column],
+          head: get_in(facts, [:pull_request, Access.key(:head)]),
+          failed_commits: failed
+        }
       ],
       else: []
   end

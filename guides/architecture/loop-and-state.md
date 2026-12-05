@@ -130,7 +130,7 @@ flowchart TD
 - **Only the StateKeeper publishes Card Events.** When a Fact of a Card changes, the StateKeeper calculates its Stage again and publishes one past-tense Event (for example `CardChanged`, `CiPassed` or `PrMerged`) on the EventBus.
 - **Displays subscribe before they load state.** [UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page) gives the order.
 - **The CommandPicker is a pure function.** It picks Commands from Events only ([Modules](modules.md#5-conductorcore-libconductorcore)).
-- **Fingerprints stop duplicate Commands.** The Fingerprinter creates a fingerprint by hashing a CheckStep input. The CheckStep only recomputes the input if the fingerprint changes. ObanUniqueJob saves each Command in SQLite, keyed by Card, Command and fingerprint. When the CommandPicker picks the same Command for the same fingerprint again, ObanUniqueJob drops the repeat.
+- **Fingerprints stop duplicate Commands.** The Fingerprinter creates a fingerprint by hashing a Check input. The Check only recomputes the input if the fingerprint changes. ObanUniqueJob saves each Command in SQLite, keyed by Card, Command and fingerprint. When the CommandPicker picks the same Command for the same fingerprint again, ObanUniqueJob drops the repeat.
 - **Commands are safe to run twice.** When the Conductor restarts while ObanUniqueJob runs a Command, the next active copy runs the Command again. Each Command first checks the target state, or writes a marker that is the same on a second run, so a second run does no harm.
 
 ---

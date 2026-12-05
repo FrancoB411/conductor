@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.FreshStart
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
+  alias Conductor.Commands.PostChecks
   alias Conductor.Commands.RedrawRoadmap
   alias Conductor.Commands.ReportChange
   alias Conductor.Commands.ReportDelay
@@ -32,7 +33,8 @@ defmodule Conductor.Runtime.CommandModules do
     stop_engineer: StopEngineer,
     review_code: ReviewCode,
     show_state: ShowState,
-    report_delay: ReportDelay
+    report_delay: ReportDelay,
+    post_checks: PostChecks
   ]
 
   if Enum.sort(Keyword.keys(@modules)) != Enum.sort(CommandNames.all()),

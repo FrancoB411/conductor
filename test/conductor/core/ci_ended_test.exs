@@ -1,13 +1,13 @@
 defmodule Conductor.Core.CIEndedTest do
   @moduledoc """
   CIEnded passes only when CI ended, green or red, on the newest commit of the Card's pull request (conductor#66;
-  lib/conductor/core/lifecycle/check_steps/ci_ended.ex).
+  lib/conductor/core/lifecycle/checks/ci_ended.ex).
   """
 
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.PullRequest
-  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
 
   test "passes on success, failure and error, and fails on every state of a CI that runs or has not started" do
     for {ci, result} <- [

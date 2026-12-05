@@ -1,0 +1,12 @@
+# The retired words of Conductor (conductor#54; docs/decisions/, "Check and Check template"): one line each, the old
+# word and the word that replaces it. The word check (Conductor.RetiredWords, which CI runs through
+# scripts/check-retired-words.exs) fails the build on each old word in lib, guides, docs, priv, test, config and ROADMAP.md.
+CheckStep, Check
+CheckSteps, Checks
+check_step, check
+check_steps, checks
+checkstep, Check
+Runner, Check template
+Runners, Check templates
+Observer, Check template
+Observers, Check templates

@@ -124,6 +124,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def changed_files(_card, _number), do: {:ok, []}
 
+  # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
+  @impl true
+  def post_status(_card, _head, _check, _result), do: :ok
+
   @impl true
   def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
 

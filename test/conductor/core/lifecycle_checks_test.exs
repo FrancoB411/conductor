@@ -1,0 +1,94 @@
+defmodule Conductor.Core.LifecycleChecksTest do
+  @moduledoc """
+  The walk runs the Checks that only read Facts before those that wait on outside work, and `Lifecycle.ran/2` gives
+  each Check the walk ran, which `ChecksRan` posts (lib/conductor/core/lifecycle.ex,
+  lib/conductor/core/events/checks_ran.ex; conductor#54).
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.Events
+  alias Conductor.Core.Events.ChecksRan
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
+  alias Conductor.Core.Lifecycle.Checks.Reversible
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.CheckTemplate
+
+  @red %{
+    column: "Build",
+    pull_request: %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+  }
+
+  defp results(facts), do: "c#1" |> Lifecycle.walk(facts, %{}) |> elem(1)
+
+  test "the Checks that wait on outside work are the code review and the two that wait on a merge" do
+    outside =
+      for check <- [CodeReviewPassed, PullRequestMerged, Reversible], do: check.outside_work?()
+
+    reads =
+      for check <- [MovedIntoBuild, PullRequestOpen, ReviewNotFailed, CIEnded, CIGreen],
+          do: check.outside_work?()
+
+    assert Enum.all?(outside)
+    refute Enum.any?(reads)
+  end
+
+  test "the walk runs the Checks that only read Facts first, and keeps the order inside each group" do
+    assert CheckTemplate.order([CodeReviewPassed, CIGreen, PullRequestMerged, CIEnded]) ==
+             [CIGreen, CIEnded, CodeReviewPassed, PullRequestMerged]
+  end
+
+  test "ran/2 gives each Check the walk ran after DraftToBuild, up to the first that does not pass" do
+    assert Lifecycle.ran(@red, results(@red)) == [
+             {PullRequestOpen, :pass},
+             {ReviewNotFailed, :pass},
+             {CIEnded, :pass},
+             {CIGreen, :fail}
+           ]
+
+    # A green CI walks on into ReviewToDone: CIGreen, a Check of both Transitions, is in the list once.
+    green = put_in(@red.pull_request.ci, "success")
+    green = Map.put(green, :card, %Card{card: "c#1", labels: []})
+
+    assert Lifecycle.ran(green, results(green)) == [
+             {PullRequestOpen, :pass},
+             {ReviewNotFailed, :pass},
+             {CIEnded, :pass},
+             {CIGreen, :pass},
+             {CodeReviewPassed, :fail}
+           ]
+  end
+
+  test "ran/2 gives no Check for a Card in Draft, nor for a merged pull request" do
+    draft = %{@red | column: "Draft"}
+    assert Lifecycle.ran(draft, results(draft)) == []
+
+    merged = put_in(@red.pull_request.merged, true)
+    assert Lifecycle.ran(merged, results(merged)) == []
+  end
+
+  test "of_checks/3 gives one ChecksRan when the results or the commit change, and none when they stay" do
+    now = {@red, results(@red)}
+
+    assert [%ChecksRan{card: "c#1", head: "abc", checks: checks, hash: "v1:" <> _hex}] =
+             Events.of_checks("c#1", {%{}, %{}}, now)
+
+    assert List.last(checks) == %{"check" => "CIGreen", "result" => "fail"}
+    assert Events.of_checks("c#1", now, now) == []
+
+    pushed = put_in(@red.pull_request.head, "def")
+    assert [%ChecksRan{head: "def"}] = Events.of_checks("c#1", now, {pushed, results(pushed)})
+
+    # No commit, no Event.
+    none = %{column: "Build"}
+    assert Events.of_checks("c#1", now, {none, results(none)}) == []
+  end
+end

@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Core.CodeReview.Diff
-  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
 
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
                       "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
@@ -25,6 +25,43 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     with_gitea_stub("gitea_merge_other_project", fn ->
       assert Gitea.column("harness#564") == {:error, :not_in_project}
     end)
+  end
+
+  # dendral/conductor#54: the Gitea Adapter posts the result of a Check as a commit status. Recorded on Sat 2026-12-05
+  # on the first commit of the pull request of conductor#54, while its CI ran, so the Check CIEnded failed then.
+  @own_commit "c56999d4ea00448862b98baf98d39a49f8999d3d"
+
+  test "posts the result of a Check on a commit as the status conductor/<Check>" do
+    with_gitea_stub("gitea_post_status", fn ->
+      assert Gitea.post_status("conductor#54", @own_commit, "CIEnded", :fail) == :ok
+    end)
+
+    assert [{"POST", uri, body}] = requests("gitea_post_status")
+    assert uri =~ "/repos/dendral/conductor/statuses/#{@own_commit}"
+
+    assert body == %{
+             "context" => "conductor/CIEnded",
+             "state" => "failure",
+             "description" => "fail"
+           }
+  end
+
+  # Gitea's combined state of the commit is `failure`, from the status conductor/CIEnded; the CI jobs still ran.
+  test "the CI result of a pull request leaves out the conductor/ statuses that Gitea counts in its combined state" do
+    with_gitea_stub("gitea_pull_request_own_status", fn ->
+      assert {:ok, %{number: 240, head: @own_commit, ci: "pending"}} =
+               Gitea.pull_request("conductor#54")
+    end)
+
+    [status] =
+      for %{"request" => %{"uri" => uri}, "response" => %{"body_json" => body}} <-
+            read("gitea_pull_request_own_status")["interactions"],
+          String.ends_with?(uri, "/status"),
+          do: body
+
+    assert %{"state" => "failure", "statuses" => statuses} = status
+
+    assert %{"status" => "failure"} = Enum.find(statuses, &(&1["context"] == "conductor/CIEnded"))
   end
 
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's

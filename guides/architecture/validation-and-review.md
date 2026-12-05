@@ -8,7 +8,7 @@ This design moves three goals forward:
 
 - **Speed.** Conductor runs fast rule checks first. Conductor stops a bad Card before an Engineer spends tokens on code.
 - **Reliability.** Conductor reviews the code against validated requirements. Conductor holds the merge while shortcut tags remain.
-- **Reproducibility.** The Fingerprinter hashes every Fact that a CheckStep reads. Conductor gets the same result from the same Facts.
+- **Reproducibility.** The Fingerprinter hashes every Fact that a Check reads. Conductor gets the same result from the same Facts.
 
 ---
 
@@ -23,8 +23,8 @@ Before an Engineer builds a Card, Conductor validates the **Card spec**. The Car
 
 ### How Conductor Uses Validation Results
 
-- **Conductor blocks on syntactic validation.** Conductor records Pass for the `SpecValid` CheckStep of [`DraftToBuild`](card-lifecycle.md#drafttobuild) when Conductor records Pass for syntactic validation.
-- **Conductor warns on semantic validation.** When Conductor records Fail for semantic validation, Conductor posts the findings as a comment for the TechLead. Conductor then runs the next CheckStep.
+- **Conductor blocks on syntactic validation.** Conductor records Pass for the `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) when Conductor records Pass for syntactic validation.
+- **Conductor warns on semantic validation.** When Conductor records Fail for semantic validation, Conductor posts the findings as a comment for the TechLead. Conductor then runs the next Check.
 - **Conductor sends failures to the TechLead.** When Conductor records Fail for a Card in `Draft`, `Build`, or `Review`, the [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the Card as an Item.
 - **Conductor checks each edit before it saves it.** The TechLead edits a Card with the `edit-card` Command. Conductor checks the draft, reminds the TechLead to update the whole Card, and saves it. If the Card is in Build or later, Conductor also writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 
@@ -34,9 +34,9 @@ Before an Engineer builds a Card, Conductor validates the **Card spec**. The Car
 
 Conductor saves the result of each validation and review. Conductor uses a saved result again while its Facts stay the same:
 
-1. The Fingerprinter builds the fingerprint of a CheckStep from every Fact that the CheckStep reads.
+1. The Fingerprinter builds the fingerprint of a Check from every Fact that the Check reads.
 2. The Fingerprinter builds the key as [Modules](modules.md#5-conductorcore-libconductorcore) says (`v1:<hex>`).
-3. For Card validation, Conductor uses three Facts: the Card spec, the `SpecValid` CheckStep module, and the model name of the AI Coding Tool.
+3. For Card validation, Conductor uses three Facts: the Card spec, the `SpecValid` Check module, and the model name of the AI Coding Tool.
 
 Conductor writes each result as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)), with the key in its `inputs=` field. While the key stays the same, the StateKeeper reuses the saved result ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)), so the CommandPicker picks no Command that calls the AI Coding Tool.
 
@@ -73,10 +73,10 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 4. **A closed checklist.** The review writes one row for each Definition of Done line (`DOD n`), one for each scenario (`SCENARIO n`), one for each guide rule of a fixed list (`RULE <guide>#<anchor>`), and one Score row. Conductor drops any other row. There is no design row.
 5. **A Fail row blocks only with a citation that verifies.** A plain code check, not the reviewer, verifies each Fail row: its quote must be in the text of its own checklist row, word for word, and it must name a line of the diff (`file:line`). Any other Fail row is advice.
 6. **The blocking set can only shrink.** The same prompt reads the whole checklist in each round. From round 2 on, a row blocks only when it blocked in the round before. So a later round never adds a blocking row, and the review ends by design. A new fault that breaks a test turns CI red.
-7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` CheckStep, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
+7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` Check, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
 8. **Conductor limits the tries.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
 
-**Two kinds of row.** The module of each review `CheckStep` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
+**Two kinds of row.** The module of each review `Check` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
 
 - **Pass/Fail row:** Conductor checks one requirement: a Definition of Done item, a scenario, or a guide rule. Conductor records `Pass` or `Fail`.
 - **Score row:** Conductor rates the work from 1 to 10. Conductor always writes the reason for the Score. Below 8, the reason says how to raise the Score to 8.
@@ -91,7 +91,7 @@ Once a week, Conductor reads every Score row to find code to refactor.
 When an Engineer or the TechLead adds a deliberate shortcut, they write a **shortcut tag** in a code comment or a documentation line, in this form: `shortcut: [sc-xxxxxxxx] <ceiling>; the upgrade path is <repo>#<n>`.
 
 - **Format check in CI:** On every pull request, CI runs `scripts/check-shortcut-tags.sh`, which scans the tracked files for shortcut tags. CI fails when a shortcut tag has no valid `sc-` ID or no target Card. The check reads only local files and uses no network access.
-- **Shortcut fix check:** To fix a shortcut, the TechLead or the Owner writes `Fixes shortcuts: [sc-...] (<repo>)` in the body of the Card that fixes it. The `NoShortcuts` CheckStep of `ReviewToDone` is a Runner. A Command searches the target repo for each listed shortcut tag, and posts the tags it finds on the Card. The CheckStep gives Fail when any listed tag stays in the code.
+- **Shortcut fix check:** To fix a shortcut, the TechLead or the Owner writes `Fixes shortcuts: [sc-...] (<repo>)` in the body of the Card that fixes it. The `NoShortcuts` Check of `ReviewToDone` waits on outside work. A Command searches the target repo for each listed shortcut tag, and posts the tags it finds on the Card. The Check gives Fail when any listed tag stays in the code.
 - **Expand and Contract:** The Expand Card of a breaking change marks its compatibility code with a shortcut tag. The Contract Card fixes that shortcut. See [Changing Code](changing-code.md#when-conductor-needs-two-cards).
 
 ---

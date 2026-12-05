@@ -84,6 +84,8 @@ defmodule Conductor.MixProject do
         {ConductorWeb.Telemetry, :start_link, 1},
         # scripts/check-shortcut-tags.sh calls it with plain elixir, before Mix fetches any dependency (conductor#119).
         {Conductor.ShortcutTags, :check, 1},
+        # scripts/check-retired-words.exs calls it with plain elixir, before Mix fetches any dependency (conductor#54).
+        {Conductor.RetiredWords, :check, 1},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
         {Conductor.Release, :migrate, 0},
         # An operator runs it with bin/conductor eval.

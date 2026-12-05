@@ -1,6 +1,6 @@
 defmodule Conductor.Commands.StartEngineer do
   @moduledoc """
-  Starts the Engineer of a Card: the fix Command of the CheckStep `PullRequestOpen` (docs/decisions/0005-engineer-start.md).
+  Starts the Engineer of a Card: the fix Command of the Check `PullRequestOpen` (docs/decisions/0005-engineer-start.md).
 
   It asks the Engineer Adapter whether an Engineer runs on the Card. When none runs, the Adapter starts one in the
   Card's own clone. Then the Card gets the `Building` label. So a restart of Conductor never starts a second Engineer.
