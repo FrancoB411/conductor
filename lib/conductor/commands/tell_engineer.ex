@@ -10,7 +10,7 @@ defmodule Conductor.Commands.TellEngineer do
   the Card, it fails, and ObanUniqueJob tries it again, as the Fresh Start does.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :tell_engineer, params: [card: "card", commit: "fingerprint"]
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer

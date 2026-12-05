@@ -11,7 +11,7 @@ defmodule Conductor.Commands.StopEngineer do
   Card with no such label stays as it is, so a second run changes nothing more.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :stop_engineer, run_off_board: true
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost

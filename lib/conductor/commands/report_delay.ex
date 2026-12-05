@@ -10,7 +10,7 @@ defmodule Conductor.Commands.ReportDelay do
 
   # shortcut: [sc-e64da578] the Delay label and a comment alert the Owner; the upgrade path is conductor#182
 
-  use Conductor.Command
+  use Conductor.Command, name: :report_delay, params: [card: "card", text: "text"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

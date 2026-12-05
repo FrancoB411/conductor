@@ -43,7 +43,7 @@ The pages (Displays). `ConductorWeb` is its own boundary, apart from `Conductor.
 
 ### 3. `Conductor.Commands` (`lib/conductor/commands/`)
 
-One module per Command. A Command that writes a result posts it as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). `ObanUniqueJob` runs every Command as Conductor's only path out to the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). A Command owns no files and no scripts; it calls an Adapter function, and the Adapter performs the work.
+One module per Command. A Command that writes a result posts it as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). `ObanUniqueJob` runs every Command as Conductor's only path out to the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). A Command owns no files and no scripts; it calls an Adapter function, and the Adapter performs the work. Each Command is one module that names itself (`use Conductor.Command, name: ...`) and declares the params it reads from its job. Conductor finds each Command in `lib/conductor/commands/` when it compiles, so a new Command is one new file and edits no shared list.
 
 ---
 
