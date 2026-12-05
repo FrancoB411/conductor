@@ -17,21 +17,32 @@ defmodule Conductor.Features.Conductor165Test do
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   # The Card's text as the TechLead writes it: its Story with three scenarios, and two Definition of Done lines.
-  @text """
-  ### Story
-  ```gherkin
+  # A Card whose text passes SpecValid (conductor#199): the text of `CardText.valid/1` with this Story.
+  @story """
   Feature: The Owner reads the report
     Scenario: The report names the Card
+      Given a Card
+      When the report runs
+      Then the report holds it
     Scenario: The report lists the tests
+      Given a Card
+      When the report runs
+      Then the report holds it
     Scenario: The report shows the Score
-  ```
-
-  ### Success Criteria
-  - The report names the Card in its first line. Test: unit
-  - The report lists each test of the Card. Test: unit
+      Given a Card
+      When the report runs
+      Then the report holds it
   """
+  @text CardText.valid(
+          story: @story,
+          put: %{
+            "Success Criteria" =>
+              "- The report names the Card in its first line. Test: unit\n- The report lists each test of the Card. Test: unit"
+          }
+        )
 
   # The diff of each commit: line 2 of lib/report.ex is new.
   @diff """

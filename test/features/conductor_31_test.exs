@@ -17,11 +17,7 @@ defmodule Conductor.Features.Conductor31Test do
   setup %{tmp_dir: tmp} do
     ctx = StartCommand.home(tmp)
 
-    StartCommand.session_file(ctx, [
-      "GITEA_TOKEN=read-31",
-      "harness_gitea_reviewer_token=merge-31"
-    ])
-
+    StartCommand.env_file(ctx, ["GITEA_TOKEN=read-31", "GITEA_REVIEWER_TOKEN=merge-31"])
     {:ok, ctx}
   end
 
@@ -86,16 +82,12 @@ defmodule Conductor.Features.Conductor31Test do
     assert {_out, 0} = System.cmd("sh", ["-c", "kill -0 #{harness}"])
   end
 
-  # Scenario: Conductor reads the harness's tokens itself
+  # Scenario: Conductor reads its tokens from its own .env (conductor#115 replaced the harness's session file)
 
-  defgiven ~r/^the session file holds the harness's read and merge tokens, and no GITEA_ variable is set\z/,
+  defgiven ~r/^Conductor's .env holds the read and merge tokens, and no GITEA_ variable is set\z/,
            _,
            ctx do
-    StartCommand.session_file(ctx, [
-      "harness_gitea_tech_lead_token=read-31",
-      "harness_gitea_reviewer_token=merge-31"
-    ])
-
+    StartCommand.env_file(ctx, ["GITEA_TOKEN=read-31", "GITEA_REVIEWER_TOKEN=merge-31"])
     :ok
   end
 
@@ -104,8 +96,6 @@ defmodule Conductor.Features.Conductor31Test do
           %{code: code, out: out} = ctx do
     assert code == 0, out
     env = StartCommand.conductor_env(ctx)
-    refute Map.has_key?(env, "GITEA_TOKEN")
-    refute Map.has_key?(env, "GITEA_REVIEWER_TOKEN")
 
     gitea = StartCommand.config(env)[Conductor.Adapters.GitHost.Gitea]
     assert gitea[:read_token] == "read-31"
@@ -164,8 +154,8 @@ defmodule Conductor.Features.Conductor31Test do
 
   # Scenario: The start command refuses with no token
 
-  defgiven ~r/^no read token in the environment or the session file\z/, _, ctx do
-    StartCommand.session_file(ctx, ["harness_gitea_reviewer_token=merge-31"])
+  defgiven ~r/^no read token in the environment or in .env\z/, _, ctx do
+    StartCommand.env_file(ctx, ["GITEA_REVIEWER_TOKEN=merge-31"])
     File.write!(ctx.sessions, "conductor\n")
     :ok
   end

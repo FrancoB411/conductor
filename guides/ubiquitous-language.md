@@ -91,13 +91,13 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Fail** (Thing): The result of a Check whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
-- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
+- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **SpecValid**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
 ### Commands
 
-Each Command of the one list `Conductor.Core.CommandNames` is a term here; the term check fails the build on a Command or a Check with no term.
+Each Command of the one list `Conductor.Core.CommandNames` is a term here. That list comes from the name that each Command module declares, not from a list written by hand; the term check fails the build on a Command or a Check with no term.
 
 - **StartEngineer** (Thing): The Command that starts the Engineer of a Card in Build, once for each Card ([Card Lifecycle](architecture/card-lifecycle.md#buildtoreview)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
@@ -105,6 +105,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here; the t
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **ReviewCode** (Thing): The Command that runs the code review of the newest commit of a Card's pull request. It is the fix of `CodeReviewPassed` ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
+- **FindShortcuts** (Thing): The Command that searches the code for the shortcut tags that a Card fixes, and writes the tags that stay on the Card. It is the fix of `NoShortcuts` ([Validation and Review](architecture/validation-and-review.md#6-shortcut-tags)).
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.
@@ -116,10 +117,10 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here; the t
 ### Stops
 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
-- **Cause** (Thing): Why a Card stops: `owner-decision`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
 - **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. Each Delay means that the Owner must act, or that Conductor has a bug.
-- **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` has none, so it is never a Delay.
+- **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` and `spec-invalid` have none, so they are never a Delay.
 - **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card. The TechLead's list holds the Waits, the least time left first.
 - **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.
 

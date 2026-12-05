@@ -24,8 +24,11 @@ defmodule Conductor.Start do
 
   alias Conductor.Start.Release
 
-  @tokens ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
-  @no_merge "start: warning: GITEA_REVIEWER_TOKEN and harness_gitea_reviewer_token are not set. Conductor cannot merge."
+  # The settings of .env.example, besides those above, that the new session gets when they are set: scripts/start.sh
+  # reads them from ~/conductor/.env, or the shell of make start sets them (conductor#115).
+  @settings ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET
+               ENGINEER_REPO_BASE CONDUCTOR_OWNER)
+  @no_merge "start: warning: GITEA_REVIEWER_TOKEN is not set. Conductor cannot merge."
   @nix ["--extra-experimental-features", "nix-command flakes", "develop"]
   # The new session reads the env file, deletes it, and runs the rest of its arguments.
   @source_env ["bash", "-c", ~S(. "$0" && rm -f "$0" && exec "$@")]
@@ -39,8 +42,7 @@ defmodule Conductor.Start do
   def run(opts) do
     o = options(opts)
 
-    if blank?(o.env["GITEA_REVIEWER_TOKEN"]) and blank?(o.env["harness_gitea_reviewer_token"]),
-      do: o.say.(@no_merge)
+    if blank?(o.env["GITEA_REVIEWER_TOKEN"]), do: o.say.(@no_merge)
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
 
@@ -128,7 +130,7 @@ defmodule Conductor.Start do
       run: run,
       env_file: run <> ".env",
       old_database: Path.join(env["HOME"], "conductor-run/conductor_dev.db"),
-      dev: dev_shell(env["PATH"], run),
+      dev: ["nix" | @nix] ++ [run, "--command"],
       server: Release.server()
     })
   end
@@ -153,34 +155,30 @@ defmodule Conductor.Start do
   # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
   # folder, the Poller on (ADR 0028), and the server of the release on with its secret key (conductor#188).
   defp conductor_env(env) do
-    folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
+    folder = present(env, "ENGINEER_FOLDER") || Path.join(env["HOME"], "conductor-engineers")
 
     Map.merge(env, %{
-      "PORT" => env["PORT"] || "4011",
+      "PORT" => present(env, "PORT") || "4011",
       "ENGINEER_FOLDER" => folder,
       "BOARD_POLLER_ENABLED" => "true",
       "CONDUCTOR_COPY" => "blue",
-      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db"),
+      "DATABASE_PATH" =>
+        present(env, "DATABASE_PATH") || Path.join(env["HOME"], "conductor/conductor.db"),
       "PHX_SERVER" => "true"
     })
   end
 
-  defp blank?(value), do: value in [nil, ""]
+  # The value of `name`, or nil when it is empty: a copy of .env.example may hold `NAME=` (conductor#115).
+  defp present(env, name), do: if(not blank?(env[name]), do: env[name])
 
-  # shortcut: [sc-035fb29a] PATH fallback with no Nix; the upgrade path is conductor#115
-  defp dev_shell(path, run) do
-    case :os.find_executable(~c"nix", String.to_charlist(path || "")) do
-      false -> []
-      nix -> [to_string(nix) | @nix] ++ [run, "--command"]
-    end
-  end
+  defp blank?(value), do: value in [nil, ""]
 
   # The path is the run copy's, from HOME, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
       ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER SECRET_KEY_BASE) ++
-        Enum.reject(@tokens, &blank?(o.env[&1]))
+        Enum.reject(@settings, &blank?(o.env[&1]))
 
     File.mkdir_p!(Path.dirname(o.env_file))
     File.write!(o.env_file, "")

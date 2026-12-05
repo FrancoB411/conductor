@@ -1,19 +1,23 @@
 defmodule ProdSettings do
   @moduledoc """
-  Checks config/prod-env.names against the code (dendral/Dendral-Platform#415).
+  Checks .env.example against the code (dendral/Dendral-Platform#415, conductor#115).
   Unit tests never load config/runtime.exs the way a release does, so a setting
   production lacks shows only after a deploy; these checks show it in CI.
   """
 
-  @doc "The listed names, each with its marks (`:compose`, `:coolify`)."
+  @doc """
+  The listed names, each with its marks (`:compose`, `:coolify`). A name is the start of a line, before `=` or a space,
+  or after `# ` and before `=`: an optional setting that .env.example lists commented out. Any other comment is no name.
+  """
   def names(path) do
     for line <- File.read!(path) |> String.split("\n"),
-        [name | _] <- [String.split(line)],
-        not String.starts_with?(name, "#") do
+        [_, name] <- [Regex.run(~r/^(?:#\s*)?([A-Z][A-Z0-9_]*)=/, line) || plain(line)] do
       marks = for mark <- ~w(compose coolify), line =~ ~r/#\s*#{mark}\b/, do: String.to_atom(mark)
       {name, marks}
     end
   end
+
+  defp plain(line), do: Regex.run(~r/^([A-Z][A-Z0-9_]*)(?:\s|\z)/, line)
 
   @doc """
   Loads `runtime_path` for `:prod` with a placeholder for each listed name.
@@ -49,7 +53,10 @@ defmodule ProdSettings do
     end
   end
 
-  @doc "The listed names, not marked `# compose`, that no file under `dirs` reads as `\"NAME\"`."
+  @doc """
+  The listed names, not marked `# compose`, that no file under `dirs` reads: as `"NAME"`, or as a dollar sign and
+  `{NAME` in a script. This file holds no dollar sign: Gitea's fill changes each one in test/**.
+  """
   def unused(names, dirs) do
     text =
       dirs
@@ -59,7 +66,7 @@ defmodule ProdSettings do
 
     for {name, marks} <- names,
         :compose not in marks,
-        not String.contains?(text, ~s("#{name}")),
+        not String.contains?(text, [~s("#{name}"), <<36, ?{>> <> name]),
         do: name
   end
 
@@ -77,16 +84,16 @@ defmodule ProdSettingsTest do
   @fixtures "test/fixtures/prod_settings"
 
   describe "the app" do
-    setup do: %{names: ProdSettings.names("config/prod-env.names")}
+    setup do: %{names: ProdSettings.names(".env.example")}
 
-    test "config/runtime.exs gets every setting it needs from config/prod-env.names", %{
+    test "config/runtime.exs gets every setting it needs from .env.example", %{
       names: names
     } do
       assert ProdSettings.missing("config/runtime.exs", names) == :ok
     end
 
-    test "config/prod-env.names lists no name the code does not read", %{names: names} do
-      assert ProdSettings.unused(names, ["config", "lib"]) == []
+    test ".env.example lists no name the code does not read", %{names: names} do
+      assert ProdSettings.unused(names, ["config", "lib", "scripts"]) == []
     end
   end
 

@@ -13,7 +13,8 @@ defmodule Conductor.Core.CommandPicker do
     `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
     checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
-    fingerprint is that commit. The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
+    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
     commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
     review (conductor#165);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
@@ -24,7 +25,8 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `show/1` picks the Command of a change of a Card's open Stop (conductor#83).
+  `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
+  `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -43,7 +45,8 @@ defmodule Conductor.Core.CommandPicker do
 
   @typedoc """
   A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
-  commit it merges, and for the move the column it moves the Card into.
+  commit it merges, for the move the column it moves the Card into, and for the Stop Command at the end of an Engineer
+  whose work goes on, `label_only` (conductor#202).
   """
   @type command :: %{
           required(:command) => atom(),
@@ -54,6 +57,7 @@ defmodule Conductor.Core.CommandPicker do
           optional(:text) => binary(),
           optional(:review) => binary(),
           optional(:ended) => boolean(),
+          optional(:label_only) => true,
           optional(:checks) => [%{required(binary()) => binary()}]
         }
 
@@ -70,6 +74,7 @@ defmodule Conductor.Core.CommandPicker do
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
+  @find_shortcuts CommandNames.name!(:find_shortcuts)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -152,6 +157,24 @@ defmodule Conductor.Core.CommandPicker do
   def stop(%WorkEnded{}), do: []
 
   @doc """
+  The Command for `event`, the end of the Engineer of a Card whose work goes on (conductor#202):
+  `:stop_engineer` with `label_only: true`, which ends no Engineer and only removes the Card's `Building` label. Its
+  fingerprint is `<card>:engineer-ended:<end>`, with the end that the Event names, so ObanUniqueJob removes the label
+  once for each end of an Engineer. `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes by its
+  fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec unlabel(%{card: binary(), ended: binary()}) :: [command()]
+  def unlabel(%{card: card, ended: ended}),
+    do: [
+      %{
+        command: @stop_engineer,
+        card: card,
+        label_only: true,
+        fingerprint: card <> ":engineer-ended:" <> ended
+      }
+    ]
+
+  @doc """
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
 
   - `:shown`: `:show_state`, which puts the Event's `Now:` label on the Card in place of its other `Now:` label. Its
@@ -213,6 +236,21 @@ defmodule Conductor.Core.CommandPicker do
        )
        when is_binary(head),
        do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+
+  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198). Its fingerprint
+  # names the commit and the listed tags; the search reads the newest commit of the pull request (`:head`).
+  defp fix(
+         %CardChanged{
+           card: card,
+           stage: :review,
+           fix: :find_shortcuts,
+           fingerprint: fingerprint,
+           head: head
+         },
+         _merge?
+       )
+       when is_binary(fingerprint),
+       do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
   defp fix(

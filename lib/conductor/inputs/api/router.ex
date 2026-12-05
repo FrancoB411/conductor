@@ -31,6 +31,8 @@ defmodule Conductor.Inputs.API.Router do
 
     get "/queries/:name", QueryRoute, []
     post "/commands/:name", CommandRoute, []
+    # The end of an Engineer session (conductor#117), before the other hooks.
+    post "/hooks/session_end", SessionEndRoute, []
     post "/hooks/:name", HookRoute, []
   end
 

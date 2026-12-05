@@ -143,6 +143,14 @@ defmodule Conductor.Features.Conductor64Test do
           head: "c0ffee2",
           column: "Review"
         }) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :review,
+          fix: :find_shortcuts,
+          fingerprint: "c0ffee2:conductor/sc-0f9566ea",
+          head: "c0ffee2",
+          column: "Review"
+        }) ++
         CommandPicker.post(%ChecksRan{
           card: card,
           head: "c0ffee2",

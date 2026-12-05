@@ -12,11 +12,13 @@ defmodule Conductor.Features.Conductor108Test do
 
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2]
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
   @waits %{stage: :build, fix: nil, fingerprint: nil}
@@ -56,6 +58,10 @@ defmodule Conductor.Features.Conductor108Test do
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
+
+    # The recorded text of conductor#108 predates the required sections of SpecValid (conductor#199): the TechLead's
+    # fix of the text comes before the walk goes on.
+    :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
     Oban.drain_queue(queue: :default)
     :ok

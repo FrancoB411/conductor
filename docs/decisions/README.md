@@ -58,6 +58,7 @@ read a record for the why.
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
+| Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
@@ -69,6 +70,7 @@ read a record for the why.
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
 | The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |
@@ -77,9 +79,11 @@ read a record for the why.
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |
 | The limit of the copied code check | [0017](0017-copied-code-mass-20.md) | [0006](0006-code-simple-checks.md) |
 | A module with too many jobs | [List modules by one pattern](20261205042011-list-modules-by-one-pattern.md) | [CommandModules](20261204204345-command-modules-lists-commands.md), [0024](0024-two-owner-approvals.md), [0006](0006-code-simple-checks.md) |
+| Where the Command names and modules come from | [Found when Conductor compiles](20261205170116-commands-found-when-conductor-compiles.md) | [List modules by one pattern](20261205042011-list-modules-by-one-pattern.md), [CommandModules](20261204204345-command-modules-lists-commands.md) |
 | Code that nothing calls | [0019](0019-unused-code-fails-the-build.md) | [0006](0006-code-simple-checks.md), [0016](0016-no-test-helpers-in-lib.md) |
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |

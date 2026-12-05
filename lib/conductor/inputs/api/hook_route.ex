@@ -11,6 +11,9 @@ defmodule Conductor.Inputs.API.HookRoute do
   - `user_prompt_submit`: each line of the TechLead's chat. A line that names a grant or a withdraw is the Owner's
     (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent, grants nothing, and the reply says why.
     Only the TechLead's session sends it: the Owner writes in the TechLead's chat.
+
+  The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
+  (conductor#117).
   """
 
   alias Conductor.Authorizer

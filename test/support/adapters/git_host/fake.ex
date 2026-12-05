@@ -8,12 +8,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # Its own top-level boundary: a test GitHost implements the GitHost Adapter, and nothing else calls it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Test.CardText],
     exports: []
 
   use Agent
 
   @behaviour Conductor.Adapters.GitHost
+
+  alias Conductor.Test.CardText
 
   @spec start_link(term()) :: Agent.on_start()
   def start_link(_arg), do: Agent.start_link(fn -> %{} end, name: __MODULE__)
@@ -44,10 +46,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
       merges: 0,
       labels: [],
       moves: [],
-      body: "",
+      # A text that passes SpecValid (conductor#199), so a Card in Build gets its Engineer.
+      body: CardText.valid(),
       state: "open",
-      comments: []
+      comments: [],
+      files: []
     }
+
+  @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
+  @spec write_card(String.t(), String.t()) :: :ok
+  def write_card(card, body), do: change(card, &%{&1 | body: body})
 
   @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
   @impl true
@@ -122,7 +130,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   @impl true
-  def changed_files(_card, _number), do: {:ok, []}
+  def changed_files(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:files] || []))}
+
+  @doc "The Card's pull request changes the files `files` (conductor#210)."
+  @spec set_files(String.t(), [String.t()]) :: :ok
+  def set_files(card, files), do: change(card, &Map.put(&1, :files, files))
 
   # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
   @impl true
@@ -187,6 +199,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # no dependencies and no files, and writes nothing.
   @impl true
   def open_cards(_repo), do: {:ok, []}
+
+  # A commit of the test GitHost holds no file (conductor#198).
+  @impl true
+  def archive(_repo, _ref), do: {:ok, []}
 
   @impl true
   def blockers(_card), do: {:ok, []}

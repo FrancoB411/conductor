@@ -7,7 +7,7 @@ defmodule Conductor.Commands.ReportChange do
   It asks the Authorizer first; only the system Scope and the Owner may report a change.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :report_change, params: [card: "card", text: "text"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

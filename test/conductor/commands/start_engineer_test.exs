@@ -46,7 +46,10 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert done.stage == :done
 
     reopened = %PullRequest{card: card, number: 2, head: "def", ci: "pending"}
-    {walk, _results} = Lifecycle.walk(card, %{column: "Build", pull_request: reopened}, %{})
+
+    {walk, _results} =
+      Lifecycle.walk(card, %{column: "Build", spec: [], pull_request: reopened}, %{})
+
     assert walk.stage == :build
 
     event = %CardChanged{card: card, stage: walk.stage, fix: walk.fix, column: "Build"}

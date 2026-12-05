@@ -18,19 +18,19 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 ## 2. Card Validation
 
-Before an Engineer builds a Card, Conductor validates the **Card spec**. The Card spec is the title, body, decision comments, and linked epic goals of the Card. Conductor runs two validations in order, from cheapest to most expensive:
+Before an Engineer builds a Card, Conductor validates the **Card spec**: the text of the Card. The `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) runs plain code rules ([conductor#199](http://127.0.0.1:3000/dendral/conductor/issues/199)):
 
-1. **Syntactic validation.** Conductor runs plain code rules. Conductor checks the required sections, epic links, and Gherkin story syntax. When Conductor records **Fail**, Conductor stops there.
-2. **Semantic validation.** Conductor gives the Card spec to the AI Coding Tool in an empty folder. The Card spec is the only input. Conductor looks for two problems:
-   - **Contradictions:** two statements in the Card that cannot both be true. Conductor counts different words for the same concept, added detail, and defined terms as valid.
-   - **Gaps:** a story scenario with a missing Definition of Done item, or an Owner decision (`<!-- owner-decision -->`) that the TechLead has not added to the Card text.
+1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Implementation Plan` and the section of what is out of scope.
+2. **A well-formed Story.** The Story holds a `gherkin` code block. Gherkin, the parser of the feature tests, reads it. The Story has a `Feature:` line and a Scenario, and each Scenario has a Given, a When and a Then step.
 
 ### How Conductor Uses Validation Results
 
-- **Conductor blocks on syntactic validation.** Conductor records Pass for the `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) when Conductor records Pass for syntactic validation.
-- **Conductor warns on semantic validation.** When Conductor records Fail for semantic validation, Conductor posts the findings as a comment for the TechLead. Conductor then runs the next Check.
-- **Conductor sends failures to the TechLead.** When Conductor records Fail for a Card in `Draft`, `Build`, or `Review`, the [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the Card as an Item.
-- **Conductor checks each edit before it saves it.** The TechLead edits a Card with the `edit-card` Command. Conductor checks the draft, reminds the TechLead to update the whole Card, and saves it. If the Card is in Build or later, Conductor also writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
+- **Conductor blocks on the rules.** When the Card's text breaks a rule, `SpecValid` records Fail. The Card stays in `Draft`, so no Engineer starts, even after the Owner moves it into Build.
+- **Conductor sends failures to the TechLead.** The Card gets a `spec-invalid` Stop whose text names each broken rule. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows it. The Stop has no time budget, so it never becomes a Delay.
+- **The TechLead fixes the text.** No Command fixes the Card. The TechLead edits the Card's text, and the next walk passes the Card.
+- **The move into Build approves the Card as it stands.** When its Story changes after the move, Conductor writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
+
+Conductor runs no semantic check of the Card spec by the AI Coding Tool. The Owner decided to build the rules only (conductor#199).
 
 ---
 
@@ -40,11 +40,9 @@ Conductor saves the result of each validation and review. Conductor uses a saved
 
 1. The Fingerprinter builds the fingerprint of a Check from every Fact that the Check reads.
 2. The Fingerprinter builds the key as [Modules](modules.md#5-conductorcore-libconductorcore) says (`v1:<hex>`).
-3. For Card validation, Conductor uses three Facts: the Card spec, the `SpecValid` Check module, and the model name of the AI Coding Tool.
+3. For Card validation, the fingerprint of `SpecValid` holds the rules that the Card's text breaks and the Card's pull request. The StateKeeper keeps the result.
 
 Conductor writes each result as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)), with the key in its `inputs=` field. While the key stays the same, the StateKeeper reuses the saved result ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)), so the CommandPicker picks no Command that calls the AI Coding Tool.
-
-For each semantic validation, Conductor saves a full run record: the inputs, the instructions, the response, and the findings. When Conductor records a different result for the same text, the TechLead compares or replays the runs with CLI tools.
 
 ---
 
@@ -73,7 +71,11 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 - **Score row:** Conductor rates the work from 1 to 10. Conductor always writes the reason for the Score. Below 8, the reason says how to raise the Score to 8.
 - **Threshold:** When the module states a Threshold, Conductor records `Fail` for a Score below the Threshold. When the module states no Threshold, Conductor records `Pass` at any Score. The code review states no Threshold: it records its Score, and the Score does not gate the merge.
 
-Once a week, Conductor reads every Score row to find code to refactor.
+**The weekly refactor list.** The Score of the code review gates nothing, so Conductor reads every Score row once a week to find code to refactor:
+
+- The GitHost Sensor reads the Score row of each review comment as a Fact, and the StateKeeper records it at the time of the next `Clock` Fact.
+- At the first `Clock` Fact of a week, the StateKeeper saves the list of the week before: the 10 lowest Scores, the lowest first, each with its reason and the files of its pull request. The week is the fingerprint of the list, so the list is saved once. A week with no review gives an empty list, and no Command runs.
+- The TechLead reads the newest list with the API query `refactor_list`, and proposes refactor Cards from it.
 
 ---
 

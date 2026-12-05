@@ -77,14 +77,15 @@ defmodule Conductor.StartTest do
       assert File.dir?(tmp <> "/conductor-engineers")
     end
 
-    test "many: each token name that is set, and a value with quotes and dollar signs reads back the same",
+    test "many: each setting that is set, and a value with quotes and dollar signs reads back the same",
          %{
            tmp_dir: tmp
          } do
       odd = ~s(it's "x" \\#{<<36>>}y\nz)
 
       tokens =
-        ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
+        ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET) ++
+          ~w(ENGINEER_REPO_BASE CONDUCTOR_OWNER)
 
       env =
         Map.merge(
