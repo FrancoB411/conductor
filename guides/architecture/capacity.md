@@ -39,7 +39,7 @@ The TechLead writes a gap test whenever a table of Storage differs from these ru
 
 ### The Stores of Deploy
 
-Deploy keeps at most seven files in `~/conductor`: a build log, an old build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new, and deletes the old build log of its copy. The server of a running copy adds its output to its build log, which rotates at 10 MB: the full log becomes the old build log. Build output over 10 MB keeps only its last 10 MB. So the two logs of a copy hold at most 20 MB, and the logs of both copies at most 40 MB, after any uptime ([the decision](../../docs/decisions/20261204153048-server-log-rotates.md)).
+Deploy keeps at most seven files in `~/conductor`: a build log, an old build log and a smoke result for each copy, and `deploy-failed`, which holds at most about 4 KB: the error and the end of the build log, at most 2,000 characters each. Each Deploy writes them new and deletes the old build log of its copy. A Deploy that passes deletes `deploy-failed`. The server of a running copy adds its output to its build log, which rotates at 10 MB: the full log becomes the old build log. Build output over 10 MB keeps only its last 10 MB. So the two logs of a copy hold at most 20 MB, and the logs of both copies at most 40 MB, after any uptime ([the decision](../../docs/decisions/20261204153048-server-log-rotates.md)).
 
 ---
 

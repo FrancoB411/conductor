@@ -12,6 +12,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Check
   alias Conductor.Runtime.Deploy.Copy
+  alias Conductor.Runtime.Deploy.Decision
   alias Conductor.Runtime.Deploy.Standby
 
   @moduletag :tmp_dir
@@ -35,7 +36,8 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
     )
   end
 
-  # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped.
+  # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped. A failed build gives
+  # `{:error, step, why}`, a failed smoke test `{:error, why}`.
   defp deploy(copy, commit) do
     with {:ok, pid} <- Standby.start(copy, commit),
          {:error, _why} = error <- Standby.smoke(copy, commit, pid) do
@@ -57,6 +59,9 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       |> Enum.sort()
 
   defp failed(world), do: Path.join(world.home, "deploy-failed")
+
+  # The failed Deploy that the failed-commit file names (conductor#213).
+  defp read_failed(world), do: Decision.read_failed(File.read!(failed(world)))
 
   describe "the check" do
     test "a master that cannot be read deploys nothing, and says why", %{tmp_dir: tmp} do
@@ -80,7 +85,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       b = DeployWorld.commit(world, "b.txt")
       DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
 
-      assert [^b, why] = String.split(File.read!(failed(world)), "\n", parts: 2)
+      assert %{commit: ^b, step: "the Deploy job", error: why} = read_failed(world)
       assert why =~ "the Deploy job crashed"
       assert DeployWorld.lock_status() == :holding
     end
@@ -114,7 +119,13 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       b = DeployWorld.commit(world, "b.txt")
       DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
 
-      assert File.read!(failed(world)) == "#{b}\nthe standby exited after its smoke test passed\n"
+      assert %{
+               commit: ^b,
+               step: "smoke test",
+               error: "the standby exited after its smoke test passed"
+             } =
+               read_failed(world)
+
       refute_received {:stopped, _code}
       assert DeployWorld.lock_status() == :holding
     end
@@ -236,7 +247,8 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       world = blue(tmp, build: [["sleep", "5"]], build_secs: 1)
       b = DeployWorld.commit(world, "b.txt")
 
-      assert deploy("green", b) == {:error, "the build took longer than 1 s (at sleep 5)"}
+      assert deploy("green", b) ==
+               {:error, "build", "the build took longer than 1 s (at sleep 5)"}
     end
 
     test "a migration that fails stops the Deploy before the standby starts, and names its step",
@@ -246,8 +258,11 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       world = blue(tmp)
       b = DeployWorld.commit(world, "MIGRATE_FAILS")
 
-      assert {:error, why} = deploy("green", b)
-      assert why =~ ~r/deploy\/migrate failed with exit 1:\n\*\* \(Exqlite.Error\)/
+      assert {:error, "migrate", why} = deploy("green", b)
+      assert why =~ ~r/deploy\/migrate failed with exit 1\z/
+
+      # The output of the step is in the build log, whose end the failed-commit file keeps (conductor#213).
+      assert File.read!(Copy.build_log("green")) =~ "** (Exqlite.Error)"
       assert DeployWorld.copy_pid(world.home, "green") == nil
     end
 
@@ -285,7 +300,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       assert deploy_files(world) == ["build-green.log", "smoke-green"]
 
       third = DeployWorld.commit(world, "BUILD_FAILS")
-      assert {:error, why} = deploy("green", third)
+      assert {:error, "build", why} = deploy("green", third)
       assert why =~ "build failed with exit 1"
       refute File.read!(Copy.build_log("green")) =~ second
       assert deploy_files(world) == ["build-green.log"]
@@ -296,7 +311,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       File.write!(Copy.old_build_log("green"), "the old server output\n")
       c = DeployWorld.commit(world, "BUILD_FAILS")
 
-      assert {:error, _why} = deploy("green", c)
+      assert {:error, "build", _why} = deploy("green", c)
       refute File.exists?(Copy.old_build_log("green"))
       assert deploy_files(world) == ["build-green.log"]
     end

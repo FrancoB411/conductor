@@ -10,15 +10,23 @@ defmodule Conductor.Runtime.Deploy do
   - `Deploy.Check`: the check of master on the Poller, and the Deploy job.
   - `Deploy.Standby`: the job: the release build, the migration, the start and the smoke wait of the free copy.
   - `Deploy.Tester`: the smoke test that a standby runs on itself.
+  - `Deploy.Failed`: the failed-commit file, which the TechLead's to-do list shows (conductor#213).
   - `Deploy.Decision`: the pure decisions.
   - `Deploy.Copy`: the names, folders, ports and files of the two copies.
 
   Deploy is a boundary of its own inside Runtime: it calls the Shell Adapter for each OS call, and the GitHost Adapter
-  for the Board read of its smoke test. Runtime itself calls no Adapter.
+  for the Board read of its smoke test. Runtime itself calls no Adapter. It hands each failed Deploy to the StateKeeper
+  as a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213).
   """
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Runtime, Conductor.Adapters, Conductor.Tokens],
+    deps: [
+      {Conductor, :compile},
+      Conductor.Core,
+      Conductor.Runtime,
+      Conductor.Adapters,
+      Conductor.Tokens
+    ],
     exports: [Supervisor]
 end
