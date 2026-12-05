@@ -7,14 +7,18 @@ defmodule Conductor.Core.CardSpec do
 
   1. **The required sections.** The text has each section heading that the card-writing guide of dendral/guides
      requires and that the Cards of Conductor hold: `### Now We Can` (or `### What It Removes`, for a cleanup Card),
-     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Implementation Plan` and `### Out of Scope`. A
-     heading inside a code fence is no section.
+     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Rules It Keeps` (conductor#260),
+     `### Implementation Plan` and `### Out of Scope`. A heading inside a code fence is no section.
   2. **A well-formed Story.** The Story section holds a `gherkin` code block. Gherkin, the parser that Cabbage reads
      the feature tests with, reads it, so a Story that passes is a feature file that Cabbage reads. It has a `Feature:`
      line and a Scenario, and each Scenario has a Given, a When and a Then step. The Background's steps count in each
      Scenario, and an `And` or a `But` step counts as the step before it.
 
-  A pure function: the same text always gives the same problems.
+  It reads the lines of `### Rules It Keeps` too (`keeps/1`, conductor#260): the Engineer's first prompt lists them as
+  tasks, and the code review checks each of them (`KEEPS n`). `check_files/1` reads the check files that a line
+  names, the same way for a Card and for a guide.
+
+  Pure functions: the same text always gives the same result.
   """
 
   # Each required section: one heading, or a list of headings of which one is enough.
@@ -23,18 +27,25 @@ defmodule Conductor.Core.CardSpec do
     "Why It Matters",
     "Story",
     "Success Criteria",
+    "Rules It Keeps",
     "Implementation Plan",
     "Out of Scope"
   ]
 
   @steps ["Given", "When", "Then"]
 
+  # A check file: a path in backticks under one of the folders that hold checks, with a file extension.
+  @check_file ~r/`((?:test|credo|scripts)\/[\w.\/-]*\.\w+)`/
+
+  # The answer of a rule that no code can check (card-writing-guide.md, `### Rules It Keeps`).
+  @kept_by_review ~r/kept by review:/i
+
   @doc ~S'''
   The rules that `body`, the text of a Card, breaks, one line each, in the order of the rules: [] when it breaks none.
 
       iex> Conductor.Core.CardSpec.problems("### Now We Can\nAll.")
       ["no section ### Why It Matters", "no section ### Story", "no section ### Success Criteria",
-       "no section ### Implementation Plan", "no section ### Out of Scope"]
+       "no section ### Rules It Keeps", "no section ### Implementation Plan", "no section ### Out of Scope"]
       iex> Conductor.Core.CardSpec.problems("### Story\n```gherkin\nFeature: F\n  Scenario: S\n    Given a\n    When b\n```\n")
       ...> |> List.last()
       ~s(Scenario "S" has no Then step)
@@ -43,6 +54,38 @@ defmodule Conductor.Core.CardSpec do
   def problems(body) do
     headings = body |> String.replace("\r\n", "\n") |> sections()
     missing(headings) ++ story(headings)
+  end
+
+  @doc ~S'''
+  The lines of the `### Rules It Keeps` section of `body`, the text of a Card: each bullet line, trimmed, with no
+  bullet. [] when the Card has no such section, or when it says `None.`
+
+      iex> Conductor.Core.CardSpec.keeps("### Rules It Keeps\n- A rule: `test/a_test.exs`.\n\n### Out of Scope\n- B")
+      ["A rule: `test/a_test.exs`."]
+      iex> Conductor.Core.CardSpec.keeps("### Rules It Keeps\nNone.\n")
+      []
+  '''
+  @spec keeps(String.t()) :: [String.t()]
+  def keeps(body) do
+    text = body |> String.replace("\r\n", "\n") |> sections() |> Map.get("Rules It Keeps", "")
+    for [_line, item] <- Regex.scan(~r/^\s*[-*]\s+(.+)$/m, text), do: String.trim(item)
+  end
+
+  @doc ~S'''
+  The check files that `line` names: each path in backticks under `test/`, `credo/` or `scripts/`, with a file
+  extension, in order. A line that says `kept by review:` names no check file to build, so it gives [].
+
+      iex> Conductor.Core.CardSpec.check_files("Rule 3 (`guide.md#a`): `test/architecture/a_test.exs`.")
+      ["test/architecture/a_test.exs"]
+      iex> Conductor.Core.CardSpec.check_files("Rule: kept by review: `test/a_test.exs` cannot see it.")
+      []
+  '''
+  @spec check_files(String.t()) :: [String.t()]
+  def check_files(line) do
+    if Regex.match?(@kept_by_review, line),
+      do: [],
+      else:
+        @check_file |> Regex.scan(line, capture: :all_but_first) |> List.flatten() |> Enum.uniq()
   end
 
   # Each required section that `headings` lacks.

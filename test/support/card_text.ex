@@ -32,6 +32,7 @@ defmodule Conductor.Test.CardText do
       {"Why It Matters", "A test needs a Card."},
       {"Story", "```gherkin\n" <> Keyword.get(opts, :story, @story) <> "```"},
       {"Success Criteria", "- Given a Card, when it builds, then its test passes."},
+      {"Rules It Keeps", "None."},
       {"Implementation Plan", "- `test/support/card_text.ex`"},
       {"Out of Scope", "- Nothing."}
     ]

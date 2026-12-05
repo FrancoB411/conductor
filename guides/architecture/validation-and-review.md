@@ -20,7 +20,7 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 Before an Engineer builds a Card, Conductor validates the **Card spec**: the text of the Card. The `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) runs plain code rules ([conductor#199](http://127.0.0.1:3000/dendral/conductor/issues/199)):
 
-1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Implementation Plan` and the section of what is out of scope.
+1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Rules It Keeps`, `### Implementation Plan` and the section of what is out of scope.
 2. **A well-formed Story.** The Story holds a `gherkin` code block. Gherkin, the parser of the feature tests, reads it. The Story has a `Feature:` line and a Scenario, and each Scenario has a Given, a When and a Then step.
 
 ### How Conductor Uses Validation Results
@@ -59,11 +59,18 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 1. **Conductor trusts the Card spec.** The reviewer reads the Card, the listed guide rules and the diff, and judges only whether the diff meets them. It does not judge the design of the Card.
 2. **One bounded call.** The Reviewer runs one turn with no tools and a time limit. Everything it reads is in its prompt.
 3. **One review for each commit.** Conductor reviews each newest commit once, and never samples a saved result again. The marker of the review comment records the fingerprint of its inputs: the commit, the Card spec, the commit of each guide, the prompt and the model.
-4. **A closed checklist.** The review writes one row for each Definition of Done line (`DOD n`), one for each scenario (`SCENARIO n`), one for each guide rule of a fixed list (`RULE <guide>#<anchor>`), and one Score row. Conductor drops any other row. There is no design row.
-5. **A Fail row blocks only with a citation that verifies.** A plain code check, not the reviewer, verifies each Fail row: its quote must be in the text of its own checklist row, word for word, and it must name a line of the diff (`file:line`). Any other Fail row is advice.
+4. **A closed checklist.** The review writes one row for each Definition of Done line (`DOD n`), one for each scenario (`SCENARIO n`), one for each line of the Card's `### Rules It Keeps` (`KEEPS n`), one for each guide rule of a fixed list (`RULE <guide>#<anchor>`), and one Score row. Conductor drops any other row. There is no design row.
+5. **A Fail row blocks only with a citation that verifies.** A plain code check, not the reviewer, verifies each Fail row: its quote must be in the text of its own checklist row, word for word, and it must name a line of the diff (`file:line`). A `KEEPS` row names a file instead: a check file that its Card line names and that the diff does not add or change. A Card line that says `kept by review:` names no check file, so its row never blocks. Any other Fail row is advice.
 6. **The blocking set can only shrink.** The same prompt reads the whole checklist in each round. From round 2 on, a row blocks only when it blocked in the round before. So a later round never adds a blocking row, and the review ends by design. A new fault that breaks a test turns CI red.
 7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` Check, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
 8. **Conductor limits the tries.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
+
+**Each rule has its check, and no Card waits on a gate.** Each Card names the check that keeps each rule it adds, in its `### Rules It Keeps`. Conductor helps the Engineer build each check before it blocks ([conductor#260](http://127.0.0.1:3000/dendral/conductor/issues/260)):
+
+- **Conductor tells first.** The Engineer's first prompt lists each line of `### Rules It Keeps` as a task, so the Engineer builds each check with the code.
+- **The failure names the fix.** A `KEEPS` row that fails quotes the Card's line and names the missing check file, and the Engineer gets a Fresh Start with the review comment, as for any blocking row.
+- **Only the Card that makes a gap fails.** The test `test/architecture/guides_name_existing_checks_test.exs` fails when a guide line names a check file that does not exist. Its message names the guide, the line, the file and the two ways out. Master holds no such gap, so a Card that does not touch the guide or the check never fails on it.
+- **There is always a way out.** `kept by review:` with a reason is a valid answer, in a Card and in a guide.
 
 **Two kinds of row.** The module of each review `Check` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.
 
