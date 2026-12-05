@@ -92,7 +92,6 @@ flowchart LR
   conductor_150 --> conductor_153
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
-  conductor_194 --> conductor_195
   conductor_54 --> conductor_195
   conductor_219 --> conductor_198
   conductor_219 --> conductor_199
