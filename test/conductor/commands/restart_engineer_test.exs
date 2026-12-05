@@ -102,6 +102,16 @@ defmodule Conductor.Commands.RestartEngineerTest do
       assert Engineer.running?("conductor#7")
     end
 
+    test "with no tool named, the Engineer restarts on the tool that runs it" do
+      :ok = Engineer.restart("conductor#7", nil, "other")
+      :ok = Engineer.restart("conductor#7", "other-model", nil)
+
+      assert [{"conductor#7", nil}, {"conductor#7", "other-model"}] =
+               Conductor.SecondFakeEngineer.restarts()
+
+      assert FakeEngineer.calls() == []
+    end
+
     test "a model of the old tool that the new tool does not list restarts nothing" do
       FakeEngineer.start("conductor#7", "The first prompt.")
 

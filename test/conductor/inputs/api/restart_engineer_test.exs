@@ -87,6 +87,37 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
              "the Command restart_engineer needs the parameter card"
   end
 
+  test "a second request in the same second gets 409, and the Engineer restarts once", %{
+    owner: owner
+  } do
+    card = card_in("Build")
+    FakeEngineer.start(card, "The first prompt.")
+
+    {first, second} = two_requests_in_one_second(owner, %{card: card})
+    assert json_response(first, 202)["kept"] == "restart_engineer"
+
+    assert json_response(second, 409)["reason"] ==
+             "a restart_engineer of #{card} is kept already in this second"
+
+    Oban.drain_queue(queue: :default)
+    assert FakeEngineer.stops() == [card]
+  end
+
+  # Two requests whose fingerprints hold the same second of the Clock. A pair that crosses into the next second
+  # gets two kept Commands, so the helper drops that pair's jobs and sends a new pair.
+  defp two_requests_in_one_second(conn, params) do
+    second = Conductor.Inputs.Sensors.Clock.now()
+    first = post_json(conn, "/api/commands/restart_engineer", params)
+    other = post_json(conn, "/api/commands/restart_engineer", params)
+
+    if Conductor.Inputs.Sensors.Clock.now() == second do
+      {first, other}
+    else
+      Conductor.Runtime.Storage.Repo.delete_all(Oban.Job)
+      two_requests_in_one_second(conn, params)
+    end
+  end
+
   test "an Engineer may not restart an Engineer, not even its own" do
     card = card_in("Build")
     engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
