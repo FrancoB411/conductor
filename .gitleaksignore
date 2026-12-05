@@ -2,3 +2,8 @@
 # sessions; production reads SECRET_KEY_BASE in config/runtime.exs.
 70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/test.exs:generic-api-key:17
 70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/dev.exs:generic-api-key:23
+# Two request lines of a Claude Code transcript, in the first commit of conductor#117 (c93c7a5). The value is the name
+# of an API beta header (interleaved-thinking-2025-05-14), not a secret. The next commit removed the request lines from
+# the fixture; these lines stay only in that commit.
+c93c7a5558421cd2352e1833ecdcaf228db03988:test/fixtures/transcripts/one-line-per-message.jsonl:generic-api-key:6
+c93c7a5558421cd2352e1833ecdcaf228db03988:test/fixtures/transcripts/one-line-per-message.jsonl:generic-api-key:16

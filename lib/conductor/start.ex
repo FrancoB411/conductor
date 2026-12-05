@@ -2,7 +2,8 @@ defmodule Conductor.Start do
   @moduledoc """
   The logic of `make start` (ADR 0009, 0012, 0018, 0028 and the decision of conductor#188). `mix conductor.start` runs
   `run/1` in the copy Blue, `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock
-  (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It builds the
+  (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It installs and
+  enables the unit that runs `make start` at each boot (`Conductor.Start.Boot`), and warns when it cannot. It builds the
   release of Blue (`Conductor.Start.Release`), so a commit that does not build leaves the old Conductor running. It
   stops the `tmux` session `conductor` only, and waits at most `:wait_ms` for each old process to exit, so two Pollers
   never run at once. On the first start of Blue, it copies the database of the old run copy,
@@ -13,19 +14,24 @@ defmodule Conductor.Start do
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
   `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
-  (default: `/proc/<pid>` exists; the CI image has no `kill` program).
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` (`(home) -> :ok | {:error, reason}`)
+  has no default: `mix conductor.start` gives it `Conductor.Start.Boot.install/2` with the real `systemctl`.
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
-  bound. The env file, of a few KB (guides/architecture/capacity.md).
+  bound. The env file, of a few KB (guides/architecture/capacity.md). The unit file: `Conductor.Start.Boot` states its
+  bound.
 
   **Remover:** the new session deletes the env file when it reads it, and the start deletes it when it fails.
   """
 
   alias Conductor.Start.Release
 
-  @tokens ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
-  @no_merge "start: warning: GITEA_REVIEWER_TOKEN and harness_gitea_reviewer_token are not set. Conductor cannot merge."
+  # The settings of .env.example, besides those above, that the new session gets when they are set: scripts/start.sh
+  # reads them from ~/conductor/.env, or the shell of make start sets them (conductor#115).
+  @settings ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET
+               ENGINEER_REPO_BASE CONDUCTOR_OWNER)
+  @no_merge "start: warning: GITEA_REVIEWER_TOKEN is not set. Conductor cannot merge."
   @nix ["--extra-experimental-features", "nix-command flakes", "develop"]
   # The new session reads the env file, deletes it, and runs the rest of its arguments.
   @source_env ["bash", "-c", ~S(. "$0" && rm -f "$0" && exec "$@")]
@@ -39,17 +45,17 @@ defmodule Conductor.Start do
   def run(opts) do
     o = options(opts)
 
-    if blank?(o.env["GITEA_REVIEWER_TOKEN"]) and blank?(o.env["harness_gitea_reviewer_token"]),
-      do: o.say.(@no_merge)
+    if blank?(o.env["GITEA_REVIEWER_TOKEN"]), do: o.say.(@no_merge)
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
+    boot(o)
 
     case start(o) do
       :ok ->
         {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
         at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
         o.say.("start: Conductor runs at #{at}.")
-        o.say.("start: to see it, run: tmux attach -t conductor")
+        o.say.("start: its log: #{Path.join(o.env["HOME"], "conductor/server-blue.log")}")
         :ok
 
       {:error, reason} = error ->
@@ -57,6 +63,13 @@ defmodule Conductor.Start do
         o.say.("start: " <> reason)
         error
     end
+  end
+
+  # The start at boot (conductor#215): each start installs and enables the unit of the run copy. A machine with no
+  # systemd still starts Conductor, with a warning.
+  defp boot(o) do
+    with {:error, why} <- o.boot.(o.env["HOME"]),
+         do: o.say.("start: warning: Conductor does not start at boot: " <> why)
   end
 
   # The steps of the start, in order, until the first error. The build comes before the stop, so a commit that does not
@@ -128,7 +141,7 @@ defmodule Conductor.Start do
       run: run,
       env_file: run <> ".env",
       old_database: Path.join(env["HOME"], "conductor-run/conductor_dev.db"),
-      dev: dev_shell(env["PATH"], run),
+      dev: ["nix" | @nix] ++ [run, "--command"],
       server: Release.server()
     })
   end
@@ -153,34 +166,30 @@ defmodule Conductor.Start do
   # The env vars of the new Conductor: the copy Blue, its port, the one database of both copies, the default Engineer
   # folder, the Poller on (ADR 0028), and the server of the release on with its secret key (conductor#188).
   defp conductor_env(env) do
-    folder = env["ENGINEER_FOLDER"] || Path.join(env["HOME"], "conductor-engineers")
+    folder = present(env, "ENGINEER_FOLDER") || Path.join(env["HOME"], "conductor-engineers")
 
     Map.merge(env, %{
-      "PORT" => env["PORT"] || "4011",
+      "PORT" => present(env, "PORT") || "4011",
       "ENGINEER_FOLDER" => folder,
       "BOARD_POLLER_ENABLED" => "true",
       "CONDUCTOR_COPY" => "blue",
-      "DATABASE_PATH" => env["DATABASE_PATH"] || Path.join(env["HOME"], "conductor/conductor.db"),
+      "DATABASE_PATH" =>
+        present(env, "DATABASE_PATH") || Path.join(env["HOME"], "conductor/conductor.db"),
       "PHX_SERVER" => "true"
     })
   end
 
-  defp blank?(value), do: value in [nil, ""]
+  # The value of `name`, or nil when it is empty: a copy of .env.example may hold `NAME=` (conductor#115).
+  defp present(env, name), do: if(not blank?(env[name]), do: env[name])
 
-  # shortcut: [sc-035fb29a] PATH fallback with no Nix; the upgrade path is conductor#115
-  defp dev_shell(path, run) do
-    case :os.find_executable(~c"nix", String.to_charlist(path || "")) do
-      false -> []
-      nix -> [to_string(nix) | @nix] ++ [run, "--command"]
-    end
-  end
+  defp blank?(value), do: value in [nil, ""]
 
   # The path is the run copy's, from HOME, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
       ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER SECRET_KEY_BASE) ++
-        Enum.reject(@tokens, &blank?(o.env[&1]))
+        Enum.reject(@settings, &blank?(o.env[&1]))
 
     File.mkdir_p!(Path.dirname(o.env_file))
     File.write!(o.env_file, "")

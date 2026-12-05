@@ -12,6 +12,15 @@ defmodule Conductor.Runtime.EventBus do
   that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
   Command runs for a Card that the Owner removed.
 
+  An `EngineerEnded` Event goes to the subscribers and to the CommandPicker, which picks the removal of the Card's
+  `Building` label from it (conductor#202).
+
+  A `CheckRanAgain` Event follows a `CardChanged` whose walk stops at a Check that the Owner or the TechLead asked to
+  run again (conductor#204). It holds only the fix Command that the CommandPicker picks from that `CardChanged`, with
+  the time of the request added to its fingerprint and named in the Command (`:again`). The EventBus hands that
+  Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
+  and their proofs stay as they are.
+
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -33,13 +42,21 @@ defmodule Conductor.Runtime.EventBus do
           | InputChanged.t()
           | DependenciesChanged.t()
           | WorkEnded.t()
+          | %{required(:ended) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:checks) => [map()], optional(atom()) => term()}
+          | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+
     Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
   end
+
+  # The CheckRanAgain Event, named by its field `commands`, which no other Event has (conductor#204): only its fix
+  # goes on, with the time of the request in its fingerprint.
+  def publish(%{again: _at, commands: commands}),
+    do: Enum.each(commands, &ObanUniqueJob.enqueue/1)
 
   # The ChecksRan Event, named by its field `checks`, which no other Event has (conductor#54): it goes to the
   # CommandPicker only.
@@ -62,6 +79,12 @@ defmodule Conductor.Runtime.EventBus do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
     Enum.each(CommandPicker.stop(event), &ObanUniqueJob.enqueue/1)
+  end
+
+  # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
+  def publish(%{ended: _ended} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    Enum.each(CommandPicker.unlabel(event), &ObanUniqueJob.enqueue/1)
   end
 
   @doc """

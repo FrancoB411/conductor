@@ -6,19 +6,35 @@ defmodule Conductor.Commands.TellEngineer do
   Engineer Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
   after its turn.
 
+  It names the red commit by its fingerprint. A request to run CIGreen again adds `:again-<time>` to the fingerprint,
+  and names the time in the job (`again`, conductor#204), so TellEngineer takes that suffix off.
+
   It asks the Authorizer first; only the system Scope and the Owner may tell an Engineer. With no Engineer running on
   the Card, it fails, and ObanUniqueJob tries it again, as the Fresh Start does.
   """
 
-  use Conductor.Command
+  use Conductor.Command,
+    name: :tell_engineer,
+    params: [card: "card", commit: "fingerprint"],
+    optional: [again: "again"]
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Scope
 
   @doc "Tells the Engineer of `card` that CI ended red on `commit`, when `scope` may do it."
-  @spec run(Scope.t(), %{card: String.t(), commit: String.t()}) :: :ok | {:error, term()}
-  def run(%Scope{} = scope, %{card: card, commit: commit}) do
+  @spec run(Scope.t(), %{
+          required(:card) => String.t(),
+          required(:commit) => String.t(),
+          optional(:again) => String.t()
+        }) :: :ok | {:error, term()}
+  def run(%Scope{} = scope, %{card: card, commit: commit} = params) do
+    commit =
+      if params[:again],
+        do: RunAgain.plain(commit, params.again),
+        else: commit
+
     with :ok <- Authorizer.authorize(scope, :tell_engineer, card) do
       if Engineer.running?(card), do: Engineer.tell(card, commit), else: {:error, :not_running}
     end

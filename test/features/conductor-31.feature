@@ -13,8 +13,8 @@ Feature: Conductor starts with one command
     When the Owner runs the start command
     Then a new Conductor runs, and both Engineer sessions and the harness still run
 
-  Scenario: Conductor reads the harness's tokens itself
-    Given the session file holds the harness's read and merge tokens, and no GITEA_ variable is set
+  Scenario: Conductor reads its tokens from its own .env
+    Given Conductor's .env holds the read and merge tokens, and no GITEA_ variable is set
     When the Owner runs the start command
     Then Conductor reads the Board with the read token and merges with the merge token
 
@@ -24,6 +24,6 @@ Feature: Conductor starts with one command
     Then the Engineer's clone is in that folder, with no setting typed in iex
 
   Scenario: The start command refuses with no token
-    Given no read token in the environment or the session file
+    Given no read token in the environment or in .env
     When the Owner runs the start command
     Then Conductor does not start, and the command names the missing variable and never its value

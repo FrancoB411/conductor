@@ -8,6 +8,12 @@ defmodule Conductor.Inputs.API.CommandRoute do
   It answers 202 when ObanUniqueJob keeps the Command, and 409 when ObanUniqueJob drops it as a repeat of a kept one,
   so a request that did nothing never gets 200. Each name has its own clause; a name with no Command answers 404.
 
+  The Command `run_check_again` (`{"card": ..., "check": ...}`, conductor#204) runs one Check of a Card again. It
+  changes no OutsideWorld, so it does not wait in ObanUniqueJob either: the StateKeeper records it at once, as a Fact
+  of the Card, with the time of the Clock, and the reply names the Check (202). The StateKeeper finds the Check by its
+  name in the list of the Checks, so no text of a request becomes an atom: a name of no Check gets 422 with the list
+  of names, and a Card that the StateKeeper holds no Facts of gets 404.
+
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
   (201), the grants that a withdraw ended (200), or why the line names neither (422).
@@ -16,7 +22,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.Reply
+  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper
 
   @doc false
   @spec init(term()) :: term()
@@ -27,6 +35,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
   def call(%{path_params: %{"name" => "start_engineer"}} = conn, _opts),
     do: command(conn, :start_engineer)
 
+  def call(%{path_params: %{"name" => "run_check_again"}} = conn, _opts),
+    do: run_check_again(conn, conn.params)
+
   def call(%{path_params: %{"name" => "grant"}, params: %{"line" => line}} = conn, _opts)
       when is_binary(line),
       do: granted(conn, Grants.record(conn.assigns.scope, line, "terminal"))
@@ -36,6 +47,37 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   def call(%{path_params: %{"name" => name}} = conn, _opts),
     do: Reply.refuse(conn, 404, "no Command named #{name}")
+
+  defp run_check_again(conn, %{"card" => card, "check" => name})
+       when is_binary(card) and is_binary(name) do
+    scope = conn.assigns.scope
+
+    with :ok <- Authorizer.authorize(scope, :run_check_again, card),
+         :ok <- StateKeeper.run_again(card, name, Clock.now()) do
+      Reply.json(conn, 202, %{ran_again: name, card: card})
+    else
+      {:error, :unauthorized} ->
+        Reply.refuse(conn, 403, "the Role #{scope.role} may not run_check_again on #{card}")
+
+      {:error, {:unknown_check, names}} ->
+        Reply.refuse(
+          conn,
+          422,
+          "no Check named #{name}; the Checks are " <> Enum.join(names, ", ")
+        )
+
+      {:error, :unknown_card} ->
+        Reply.refuse(conn, 404, "Conductor holds no Facts of #{card}")
+    end
+  end
+
+  defp run_check_again(conn, _params),
+    do:
+      Reply.refuse(
+        conn,
+        422,
+        "the Command run_check_again needs the parameters card, as <repo>#<n>, and check, the name of a Check"
+      )
 
   defp granted(conn, {:granted, grant}), do: Reply.json(conn, 201, %{granted: grant})
   defp granted(conn, {:withdrawn, ended}), do: Reply.json(conn, 200, %{withdrawn: ended})

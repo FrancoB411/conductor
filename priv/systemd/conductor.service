@@ -1,0 +1,33 @@
+# The start of Conductor at boot (conductor#215): a systemd user unit of Conductor's own user. Each `make start` copies
+# this file to ~/.config/systemd/user/ and enables it (Conductor.Start.Boot), so no person installs it. Lingering
+# (`loginctl enable-linger`) starts the user's systemd at boot with no login, and so this unit.
+# It runs `make start` in the run copy, as the TechLead does: when a copy holds the Lock, make start names it and
+# starts nothing; else it starts Blue in the tmux session conductor. make start reads the settings from
+# ~/conductor/.env, so this file names no setting and no secret.
+# **Bound:** the journal of this unit holds the output of each make start: one start at boot, and at most 10 tries
+# when the Git host does not answer yet (StartLimitBurst). journald removes old entries at its own size limit
+# (SystemMaxUse of journald.conf: by default 10% of the file system, at most 4 GB).
+# **Remover:** journald.
+[Unit]
+Description=Conductor: make start at boot (conductor#215)
+# 10 tries in 10 minutes at most: then systemd stops trying until the next boot or the next make start.
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# systemd gives a unit no PATH of a login shell: nix comes from the Nix profiles, and make, git and flock from /usr/bin.
+Environment=PATH=%h/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env make --no-print-directory -C %h/conductor/blue start
+# The first start builds the release: deps, compile, assets and release take a few minutes.
+TimeoutStartSec=900
+# A boot before the Git host answers fails at git fetch: systemd tries again after 30 s.
+Restart=on-failure
+RestartSec=30
+# A stop of this unit ends make start only, never the tmux server: so a stop or a restart of the unit ends no session
+# of Conductor or of an Engineer. Shutdown ends them all.
+KillMode=process
+
+[Install]
+WantedBy=default.target

@@ -7,7 +7,8 @@ defmodule Conductor.Core.ToDo do
     means that the Owner must act, or that Conductor has a bug. The oldest comes first.
   - **The TechLead's list holds the Waits under their budget:** the open Stops that are not Delays yet, so the TechLead
     can end them before they become Delays. The one with the least time left comes first; a Stop with no budget
-    (`session-not-ended`) comes last.
+    (`session-not-ended`, `spec-invalid`) comes last. Each item holds the text of its Stop, such as the rules that the
+    text of a `spec-invalid` Card breaks (conductor#199).
 
   - **The TechLead's list also holds the last failed Deploy of Conductor** (conductor#213), first, while the
     failed-commit file names it (`Conductor.Core.Facts.DeployFailed`): one item with the commit, the failed step, the
@@ -26,13 +27,15 @@ defmodule Conductor.Core.ToDo do
   @type role :: :owner | :tech_lead
 
   @typedoc """
-  One item of a list: the Card, the Cause of its Stop and its words, the start of the Stop, the time it became a
-  Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget, below 0 for a Delay).
+  One item of a list: the Card, the Cause of its Stop and its words, the text of the Stop (nil for none), the start of
+  the Stop, the time it became a Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget,
+  below 0 for a Delay).
   """
   @type item :: %{
           card: String.t(),
           cause: String.t(),
           waits_on: String.t(),
+          text: String.t() | nil,
           since: DateTime.t(),
           delayed_at: DateTime.t() | nil,
           time_left: integer() | nil
@@ -106,6 +109,7 @@ defmodule Conductor.Core.ToDo do
           card: stop.card,
           cause: stop.cause,
           waits_on: Stops.words(stop.cause),
+          text: Map.get(stop, :text),
           since: stop.began_at,
           delayed_at: Map.get(stop, :delayed_at),
           time_left: Stops.time_left(stop, now)

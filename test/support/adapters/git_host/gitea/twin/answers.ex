@@ -19,10 +19,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # (conductor#165). A test writes a comment of another account with `Twin.comment/3`.
   @login "conductor"
 
-  @doc "The state of a new twin, for the org and Board project of the Gitea Adapter's config."
-  @spec new(keyword()) :: map()
-  def new(config),
+  @doc """
+  The state of a new twin, for the org and Board project of the Gitea Adapter's config, with `card_body` the text of
+  each new Card.
+  """
+  @spec new(keyword(), String.t()) :: map()
+  def new(config, card_body),
     do: %{
+      card_body: card_body,
       org: Keyword.fetch!(config, :org),
       project: Keyword.fetch!(config, :project),
       columns: @columns,
@@ -46,7 +50,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       title: "Card #{number} of #{repo}",
       blockers: [],
       labels: [],
-      body: "",
+      body: state.card_body,
       comments: [],
       edits: 0
     }
@@ -73,6 +77,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           posted: %{},
           posts: 0,
           branches: %{"master" => %{}},
+          trees: %{},
           commits: 0
         })
       )
@@ -247,6 +252,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     file = %{text: text, sha: blob_sha(text), commit: commit}
     put_in(state, [:repos, repo, :branches, "master", path], file)
   end
+
+  @doc """
+  The state with the commit `sha` of `repo` holding `files`, a map of each path to its text (conductor#198). The
+  archive of that commit holds those files only. It makes the repository when the state lacks it.
+  """
+  @spec put_tree(map(), String.t(), String.t(), %{String.t() => String.t()}) :: map()
+  def put_tree(state, repo, sha, files),
+    do: state |> put_repo(repo) |> put_in([:repos, repo, :trees, sha], files)
 
   @doc "The text of the file at `path` on `branch` of `repo`, or nil when it has none."
   @spec file(map(), String.t(), String.t(), String.t()) :: String.t() | nil
@@ -576,6 +589,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # Gitea gives the archive of a commit or a branch as a gzipped tar, each path under `<repo>/` (conductor#198).
+  defp repo_answer(state, :archive, repo, r, %{"archive" => archive}) do
+    ref = String.replace_suffix(archive, ".tar.gz", "")
+
+    files =
+      r.trees[ref] ||
+        if branch = r.branches[ref], do: Map.new(branch, fn {path, file} -> {path, file.text} end)
+
+    case files do
+      nil -> {@not_found, state}
+      files -> {{200, {:binary, tar_gz(repo, files)}}, state}
+    end
+  end
+
   # Gitea gives the diff of a pull request as plain text.
   defp repo_answer(state, :pull_diff, _repo, r, %{"file" => file}) do
     case r.pulls[file |> String.replace_suffix(".diff", "") |> String.to_integer()] do
@@ -723,6 +750,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     count = state.repos[repo].commits + 1
     sha = blob_sha("#{repo} commit #{count}")
     {sha, put_in(state, [:repos, repo, :commits], count)}
+  end
+
+  defp tar_gz(repo, files) do
+    entries = for {path, text} <- files, do: {String.to_charlist("#{repo}/#{path}"), text}
+
+    file =
+      Path.join(System.tmp_dir!(), "twin-archive-#{System.unique_integer([:positive])}.tar.gz")
+
+    try do
+      :ok = :erl_tar.create(String.to_charlist(file), entries, [:compressed])
+      File.read!(file)
+    after
+      File.rm(file)
+    end
   end
 
   defp blob_sha(text), do: Base.encode16(:crypto.hash(:sha, text), case: :lower)

@@ -7,10 +7,12 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
   for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
-  `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64).
+  `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64). Each Command module turns the job's
+  args into its own params (`use Conductor.Command`, option `params`), so ObanUniqueJob names no Command (conductor#249).
 
   It owns Oban's jobs table, `oban_jobs` (guides/architecture/capacity.md, rule 3). Its jobs name a Card, or two other
-  keys that are not Cards: `roadmap` (the Command redraw_roadmap) and the Account of the Command write_settings.
+  keys that are not Cards: `roadmap` (the Command that redraws the roadmap) and the Account of the Command that writes
+  the settings of a grant.
 
   **Bound:** the jobs of the open Cards, and the jobs of the last 30 days that name no Card. On Fri 2026-12-04 one Card
   had at most 15 jobs (54 keys, 426 jobs, in 4 days), and the keys that are not Cards gave about 25 jobs a day. So
@@ -36,6 +38,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   alias Conductor.Runtime.CommandModules
   alias Conductor.Scope
 
+  # The name of each Command that runs for a Card off the Board too, as its job names it (`run_off_board: true`).
+  @run_off_board CommandModules.run_off_board()
+
   @doc """
   Keeps `command` as a job: `:ok`. When a job of the same Card, Command and fingerprint is kept already, it drops
   `command` and gives `:dropped`, so the API can say that the request did nothing.
@@ -47,8 +52,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   end
 
   @doc """
-  Cancels each Command of `card` that has not run yet, or that runs now, but the Stop Command: the Owner took the Card
-  off the Board, so no Command may run for it (conductor#58). A Command that ran stays as it is.
+  Cancels each Command of `card` that has not run yet, or that runs now, but the Commands that declare
+  `run_off_board: true`, such as the Stop Command: the Owner took the Card off the Board, so no other Command may run
+  for it (conductor#58). A Command that ran stays as it is.
   """
   @spec cancel_queued(String.t()) :: :ok
   def cancel_queued(card) do
@@ -58,7 +64,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
           where: job.worker == ^inspect(__MODULE__),
           where: job.state in ["available", "scheduled", "retryable", "executing"],
           where: fragment("json_extract(?, '$.card')", job.args) == ^card,
-          where: fragment("json_extract(?, '$.command')", job.args) != "stop_engineer"
+          where: fragment("json_extract(?, '$.command')", job.args) not in ^@run_off_board
         )
       )
 
@@ -70,40 +76,6 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   for name <- CommandNames.all() do
     def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args}),
-      do: CommandModules.run(unquote(name), Scope.system(), params(unquote(name), args))
+      do: CommandModules.run(unquote(name), Scope.system(), args)
   end
-
-  # The params of each Command module's run/2, from the job's args.
-  defp params(name, %{"card" => card, "head" => head})
-       when name in [:merge_pull_request, :review_code],
-       do: %{card: card, head: head}
-
-  # The Fresh Start of a failed code review names the reviewed commit (conductor#165).
-  defp params(:fresh_start, %{"card" => card, "review" => commit}),
-    do: %{card: card, review: commit}
-
-  defp params(:tell_engineer, %{"card" => card, "fingerprint" => commit}),
-    do: %{card: card, commit: commit}
-
-  defp params(:move_card, %{"card" => card, "column" => column}),
-    do: %{card: card, column: column}
-
-  # The Command show_state carries the label, and whether the Stop ended (conductor#83).
-  defp params(:show_state, %{"card" => card, "text" => text, "ended" => ended}),
-    do: %{card: card, label: text, ended: ended}
-
-  # The Command redraw_roadmap names the roadmap in the field card, its job's unique key (conductor#73).
-  defp params(name, %{"card" => card, "text" => text})
-       when name in [:report_change, :redraw_roadmap, :report_delay],
-       do: %{card: card, text: text}
-
-  # The Command post_checks carries the commit and each Check's result (conductor#54).
-  defp params(:post_checks, %{"card" => card, "head" => head, "checks" => checks}),
-    do: %{card: card, head: head, checks: checks}
-
-  # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).
-  defp params(:write_settings, %{"card" => account, "lifted" => lifted}),
-    do: %{account: account, lifted: lifted}
-
-  defp params(_name, %{"card" => card}), do: %{card: card}
 end

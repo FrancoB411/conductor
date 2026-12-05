@@ -43,7 +43,7 @@ The pages (Displays). `ConductorWeb` is its own boundary, apart from `Conductor.
 
 ### 3. `Conductor.Commands` (`lib/conductor/commands/`)
 
-One module per Command. A Command that writes a result posts it as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). `ObanUniqueJob` runs every Command as Conductor's only path out to the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). A Command owns no files and no scripts; it calls an Adapter function, and the Adapter performs the work.
+One module per Command. A Command that writes a result posts it as a marker comment ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). `ObanUniqueJob` runs every Command as Conductor's only path out to the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). A Command owns no files and no scripts; it calls an Adapter function, and the Adapter performs the work. Each Command is one module that names itself (`use Conductor.Command, name: ...`) and declares the params it reads from its job. Conductor finds each Command in `lib/conductor/commands/` when it compiles, so a new Command is one new file and edits no shared list.
 
 ---
 
@@ -107,7 +107,7 @@ The only modules that communicate with external tools. Sensors read through Adap
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
 5. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
-6. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
+6. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay.
 
 ---
 
@@ -135,7 +135,7 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 
 ### 10. Where the Rest Lives
 
-1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
+1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`. Only the start-up code reads or writes the OS env: the start command, which hands the env to the release; the application, which tells a release from mix; the token hand-off, which reads the token that the start command hands over; and the boot of a copy, which loads Conductor's own `.env`. Every other module reads its settings from `config/`. No identity (the Git host URL, its organization, its project, the Engineer repo base or the Owner) has a value in `config/config.exs`, `config/runtime.exs` or `lib/`: `.env` gives each one, and `config/test.exs` gives the tests their stand-ins. Two tests in `test/architecture/` fail the build on each break of these rules.
 2. **`priv/`:** Shared data files, including the retired words (`priv/retired_words.txt`, which the word check reads) and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.

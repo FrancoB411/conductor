@@ -8,12 +8,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # Its own top-level boundary: a test GitHost implements the GitHost Adapter, and nothing else calls it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Test.CardText],
     exports: []
 
   use Agent
 
   @behaviour Conductor.Adapters.GitHost
+
+  alias Conductor.Test.CardText
 
   @spec start_link(term()) :: Agent.on_start()
   def start_link(_arg), do: Agent.start_link(fn -> %{} end, name: __MODULE__)
@@ -44,10 +46,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
       merges: 0,
       labels: [],
       moves: [],
-      body: "",
+      # A text that passes SpecValid (conductor#199), so a Card in Build gets its Engineer.
+      body: CardText.valid(),
       state: "open",
-      comments: []
+      comments: [],
+      files: []
     }
+
+  @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
+  @spec write_card(String.t(), String.t()) :: :ok
+  def write_card(card, body), do: change(card, &%{&1 | body: body})
 
   @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
   @impl true
@@ -122,14 +130,28 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   @impl true
-  def changed_files(_card, _number), do: {:ok, []}
+  def changed_files(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:files] || []))}
+
+  @doc "The Card's pull request changes the files `files` (conductor#210)."
+  @spec set_files(String.t(), [String.t()]) :: :ok
+  def set_files(card, files), do: change(card, &Map.put(&1, :files, files))
 
   # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
   @impl true
   def post_status(_card, _head, _check, _result), do: :ok
 
   @impl true
-  def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
+  def add_comment(card, body) do
+    case Agent.get_and_update(__MODULE__, &Map.pop(&1, {:comment_error, card})) do
+      nil -> change(card, &%{&1 | comments: [body | &1.comments]})
+      reason -> {:error, reason}
+    end
+  end
+
+  @doc "The next comment on `card` answers `{:error, reason}` and writes nothing, as Gitea does when it is down."
+  @spec fail_comment_once(String.t(), term()) :: :ok
+  def fail_comment_once(card, reason),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:comment_error, card}, reason))
 
   # The text of each comment on the Card, oldest first. Conductor writes every comment on the test GitHost, so each
   # is Conductor's own.
@@ -187,6 +209,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # no dependencies and no files, and writes nothing.
   @impl true
   def open_cards(_repo), do: {:ok, []}
+
+  # A commit of the test GitHost holds no file (conductor#198).
+  @impl true
+  def archive(_repo, _ref), do: {:ok, []}
 
   @impl true
   def blockers(_card), do: {:ok, []}

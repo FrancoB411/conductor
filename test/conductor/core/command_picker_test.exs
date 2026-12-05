@@ -5,9 +5,10 @@ defmodule Conductor.Core.CommandPickerTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.PullRequest
-  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.ValidSpec
 
   # The start of the Engineer that each Event of a Card in Build gives (conductor#103).
   @start %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
@@ -80,7 +81,7 @@ defmodule Conductor.Core.CommandPickerTest do
     merged = %PullRequest{card: "c#1", number: 1, head: "bad0001", ci: "failure", merged: true}
 
     for column <- ["Build", "Review"] do
-      {walk, _results} = Lifecycle.walk("c#1", %{column: column, pull_request: merged}, %{})
+      {walk, _results} = ValidSpec.walk("c#1", %{column: column, pull_request: merged}, %{})
 
       event =
         struct!(
@@ -131,7 +132,7 @@ defmodule Conductor.Core.CommandPickerTest do
       }
 
       {walk, _results} =
-        Conductor.Core.Lifecycle.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
+        ValidSpec.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
 
       event = struct!(CardChanged, Map.merge(walk, %{card: "c#1", column: "Build"}))
 
@@ -271,5 +272,20 @@ defmodule Conductor.Core.CommandPickerTest do
       assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: true}) == [stop]
       assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: false}) == []
     end
+  end
+
+  test "the end of an Engineer gives one removal of the Building label, fingerprinted by that end (conductor#202)" do
+    assert CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T15:00:00Z"}) == [
+             %{
+               command: :stop_engineer,
+               card: "c#1",
+               label_only: true,
+               fingerprint: "c#1:engineer-ended:2026-12-05T15:00:00Z"
+             }
+           ]
+
+    [first] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "no-line"})
+    [later] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T16:00:00Z"})
+    assert first.fingerprint != later.fingerprint
   end
 end

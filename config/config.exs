@@ -27,9 +27,9 @@ config :conductor, Oban,
   pruner: [max_age: {30, :days}]
 
 # The Git host the GitHost Adapter talks to: the Gitea module, which reads and merges only the Cards of the one
-# project named by its title (docs/decisions/0004-gitea-adapter.md). config/runtime.exs sets its URL and tokens.
+# project named by its title (docs/decisions/0004-gitea-adapter.md). config/runtime.exs sets its URL, its organization,
+# the project and the tokens, from GITEA_URL, GITEA_ORG, GITEA_PROJECT and the GITEA_ tokens of .env.example.
 config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
-config :conductor, Conductor.Adapters.GitHost.Gitea, org: "dendral", project: "Conductor"
 
 # The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
 # (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
@@ -54,9 +54,14 @@ config :conductor, Conductor.Runtime.Deploy,
   wait_every: 2_000,
   build_secs: 240,
   smoke_secs: 300,
+  # RollBack (conductor#211): after the hand-over, the old copy watches the new copy this long, and takes the lock back
+  # when the new copy crashes in it. 5 minutes: the common bake time of a deploy, and the first 30 Poller passes (10 s)
+  # and 5 checks of master of the new copy. The new copy deploys nothing in it.
+  watch_secs: 300,
   # The failed-commit file keeps at most this many characters of the error, and bytes of the end of the build log.
   error_chars: 2_000,
-  # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).
+  # The build log keeps the last log_bytes of a build, and the server log of a copy moves to its old log at this size
+  # (config/runtime.exs): the two server logs of a copy hold at most 20 MB (guides/architecture/capacity.md).
   log_bytes: 10_000_000,
   checkout: [
     ~w(git fetch --quiet origin master),
@@ -83,7 +88,8 @@ config :conductor, Conductor.Core.Approval,
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
-# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git. claude_settings is the settings
+# The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
+# config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
 # keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session. stop_wait is the
 # longest wait in milliseconds for Claude Code to quit after "/exit", before the Stop ends its tmux session (conductor#58).
@@ -91,8 +97,10 @@ config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 # order: the ports of Blue and Green, since either copy may run. hook_secs is the hook's whole wait for them.
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
-  repo_base: "ssh://git@dendral-git/dendral",
   claude_settings: "~/.claude.json",
+  # The transcripts of Claude Code for the Linux user of Conductor, which runs each Engineer: the API counts the tokens
+  # of a session that ended from them (conductor#117).
+  claude_projects: "~/.claude/projects",
   keys_pause: 500,
   stop_wait: 20_000,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
@@ -182,9 +190,8 @@ config :phoenix, :json_library, Jason
 # Engineer folder. config/runtime.exs moves it with ENGINEER_FOLDER.
 config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.tokens"
 
-# The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token. The webhook secret of Gitea
-# comes from GITEA_WEBHOOK_SECRET (config/runtime.exs).
-config :conductor, Conductor.Inputs.API.Authenticator, owner: "francob411"
+# The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token, comes from CONDUCTOR_OWNER,
+# and the webhook secret of Gitea from GITEA_WEBHOOK_SECRET (config/runtime.exs).
 
 # The tool policy (conductor#72): a grant of the Owner lasts write_grant_max_min minutes at most.
 config :conductor, Conductor.Inputs.API, write_grant_max_min: 30

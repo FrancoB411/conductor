@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor43Test do
 
   setup %{tmp_dir: tmp} do
     ctx = StartCommand.home(tmp)
-    StartCommand.session_file(ctx, ["GITEA_TOKEN=read-43", "GITEA_REVIEWER_TOKEN=merge-43"])
+    StartCommand.env_file(ctx, ["GITEA_TOKEN=read-43", "GITEA_REVIEWER_TOKEN=merge-43"])
     {:ok, Map.put(ctx, :env, [])}
   end
 
@@ -172,10 +172,10 @@ defmodule Conductor.Features.Conductor43Test do
 
   # Scenario: No token is an argument of a command
 
-  defgiven ~r/^the session file holds the read and merge tokens\z/, _, ctx do
-    StartCommand.session_file(ctx, [
-      "harness_gitea_tech_lead_token=read-43-secret",
-      "harness_gitea_reviewer_token=merge-43-secret"
+  defgiven ~r/^Conductor's .env holds the read and merge tokens\z/, _, ctx do
+    StartCommand.env_file(ctx, [
+      "GITEA_TOKEN=read-43-secret",
+      "GITEA_REVIEWER_TOKEN=merge-43-secret"
     ])
 
     :ok
@@ -204,8 +204,8 @@ defmodule Conductor.Features.Conductor43Test do
     assert Bitwise.band(mode, 0o777) == 0o600
 
     env = StartCommand.conductor_env(ctx)
-    assert env["harness_gitea_tech_lead_token"] == "read-43-secret"
-    assert env["harness_gitea_reviewer_token"] == "merge-43-secret"
+    assert env["GITEA_TOKEN"] == "read-43-secret"
+    assert env["GITEA_REVIEWER_TOKEN"] == "merge-43-secret"
   end
 
   defp push(ctx, file, text) do

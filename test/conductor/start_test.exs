@@ -29,7 +29,12 @@ defmodule Conductor.StartTest do
         send(test, {:migrated, run, env})
         :ok
       end,
-      say: &send(test, {:said, &1})
+      say: &send(test, {:said, &1}),
+      boot:
+        &Conductor.Start.Boot.install(&1, fn args ->
+          send(test, {:systemctl, args})
+          {"", 0}
+        end)
     ]
 
     Start.run(Keyword.merge(defaults, opts))
@@ -77,14 +82,15 @@ defmodule Conductor.StartTest do
       assert File.dir?(tmp <> "/conductor-engineers")
     end
 
-    test "many: each token name that is set, and a value with quotes and dollar signs reads back the same",
+    test "many: each setting that is set, and a value with quotes and dollar signs reads back the same",
          %{
            tmp_dir: tmp
          } do
       odd = ~s(it's "x" \\#{<<36>>}y\nz)
 
       tokens =
-        ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token)
+        ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET) ++
+          ~w(ENGINEER_REPO_BASE CONDUCTOR_OWNER)
 
       env =
         Map.merge(
@@ -110,7 +116,7 @@ defmodule Conductor.StartTest do
       lines = said()
 
       refute Enum.any?(lines, &(&1 =~ "read-secret"))
-      assert [warning] = Enum.filter(lines, &(&1 =~ "warning"))
+      assert [warning] = Enum.filter(lines, &(&1 =~ "start: warning"))
       assert warning =~ "GITEA_REVIEWER_TOKEN"
 
       assert Enum.any?(
@@ -396,6 +402,40 @@ defmodule Conductor.StartTest do
       assert {:error, reason} = start(tmp, [])
       assert reason =~ "the key file #{tmp}/conductor/secret-key-base was not read or written"
       refute File.exists?(tmp <> "/conductor/blue.env")
+    end
+  end
+
+  describe "the start at boot (conductor#215)" do
+    test "each start installs the unit of the run copy and enables it", %{tmp_dir: tmp} do
+      assert :ok = start(tmp, [])
+      assert_received {:systemctl, ["daemon-reload"]}
+      assert_received {:systemctl, ["enable", "conductor.service"]}
+
+      assert File.read!(tmp <> "/.config/systemd/user/conductor.service") ==
+               File.read!("priv/systemd/conductor.service")
+    end
+
+    test "a machine with no systemd starts Conductor, with a warning", %{tmp_dir: tmp} do
+      assert :ok =
+               start(tmp,
+                 boot:
+                   &Conductor.Start.Boot.install(&1, fn _args -> {"no systemctl on PATH", 127} end)
+               )
+
+      lines = said()
+
+      assert ("start: warning: Conductor does not start at boot: systemctl --user daemon-reload exited 127: " <>
+                "no systemctl on PATH") in lines
+
+      assert Enum.any?(lines, &(&1 =~ "start: Conductor runs at"))
+    end
+
+    test "a unit folder that cannot be written is a warning that names the file", %{tmp_dir: tmp} do
+      File.write!(tmp <> "/.config", "a file, not a folder")
+      assert :ok = start(tmp, [])
+      refute_received {:systemctl, _}
+      assert [warning] = Enum.filter(said(), &(&1 =~ "warning: Conductor does not start at boot"))
+      assert warning =~ "/.config/systemd/user/conductor.service was not written"
     end
   end
 end

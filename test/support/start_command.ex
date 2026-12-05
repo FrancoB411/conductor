@@ -4,7 +4,7 @@ defmodule Conductor.StartCommand do
 
   The start command has two parts. `run/3` runs `make start` (scripts/start.sh, the bootstrap), and `start/2` runs
   `Conductor.Start.run/1`, the logic of `mix conductor.start`, with the env vars that the bootstrap gave the Mix task.
-  The home holds its own session file and run copy, and the remote of master is a local bare repo with one commit.
+  The home holds Conductor's own `.env` (`~/conductor/.env`) and run copy, and the remote of master is a local bare repo with one commit.
   The stand-in `tmux` (test/fixtures/shell/tmux) records each call, the stand-in `mix`
   (test/fixtures/shell/build/mix) records each build and saves the env vars of `mix conductor.start`, and the stand-in
   `nix` (test/fixtures/shell/nix/nix) records each devShell, so no real Conductor starts, no real session stops and no
@@ -13,9 +13,16 @@ defmodule Conductor.StartCommand do
 
   import ExUnit.Assertions, only: [assert: 1, assert: 2]
 
-  @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN harness_gitea_tech_lead_token harness_gitea_reviewer_token
+  # The settings with no default, besides the read token, that each start of a test gets from its .env.
+  @settings ~w(CONDUCTOR_OWNER=the-owner GITEA_URL=http://git.test:3000 GITEA_ORG=acme GITEA_PROJECT=Board
+               ENGINEER_REPO_BASE=ssh://git@git.test/acme)
+
+  # The names of Conductor's settings, and the harness's token names, which Conductor must never read (conductor#115):
+  # each run unsets them all, so no value of the shell that runs the tests reaches a scenario.
+  @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT ENGINEER_REPO_BASE CONDUCTOR_OWNER
             ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH
-            PHX_SERVER PHX_HOST SECRET_KEY_BASE)
+            PHX_SERVER PHX_HOST SECRET_KEY_BASE POOL_SIZE DNS_CLUSTER_QUERY GITEA_WEBHOOK_SECRET CONDUCTOR_REPO
+            harness_gitea_tech_lead_token harness_gitea_reviewer_token)
 
   @doc "A new home in `tmp`: the remote of master with one commit, and the files of the two stand-ins."
   def home(tmp) do
@@ -43,13 +50,20 @@ defmodule Conductor.StartCommand do
     |> tap(&File.mkdir_p!(&1.home))
   end
 
-  @doc "Writes the session file of `home` with `lines`, mode 600, as the harness's setup does."
-  def session_file(%{home: home}, lines) do
-    path = Path.join(home, ".config/dendral/session.env")
+  @doc """
+  Writes Conductor's `.env` in the Conductor home of `home`, `~/conductor/.env`, mode 600: the `NAME=value` lines of
+  `lines`, after `CONDUCTOR_OWNER` and the Git host of a test, which a later line of `lines` replaces.
+  """
+  def env_file(%{home: home}, lines) do
+    path = env_path(home)
     File.mkdir_p!(Path.dirname(path))
-    File.write!(path, Enum.map_join(lines, &"export #{&1}\n"))
+    File.write!(path, Enum.map_join(@settings ++ lines, &(&1 <> "\n")))
     File.chmod!(path, 0o600)
   end
+
+  @doc "The path of Conductor's `.env` in `home`."
+  def env_path(%{home: home}), do: env_path(home)
+  def env_path(home), do: Path.join(home, "conductor/.env")
 
   @doc """
   Runs `make start` in the folder `dir` with the env vars of `env` and every GITEA_ and token name unset:
@@ -87,9 +101,9 @@ defmodule Conductor.StartCommand do
   @doc """
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
   the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
-  and a migration that writes `<run copy> migrate` there.
+  and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` that changes no systemd.
   `opts` replace the options of the run, such as `:wait_ms` or `:env`. It gives `%{result, said, calls}`: the result,
-  each line the run said, and each command it ran, as `[program | args]`.
+  each line the run said, each command it ran, as `[program | args]`, and the arguments of each `systemctl --user`.
   """
   def start(ctx, opts \\ []) do
     test = self()
@@ -114,11 +128,22 @@ defmodule Conductor.StartCommand do
       cmd: cmd,
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
-      say: &send(test, {:start_said, &1})
+      say: &send(test, {:start_said, &1}),
+      boot:
+        &Conductor.Start.Boot.install(&1, fn args ->
+          send(test, {:start_systemctl, args})
+          {"", 0}
+        end)
     ]
 
     result = Conductor.Start.run(Keyword.merge(defaults, opts))
-    %{result: result, said: received(:start_said), calls: received(:start_cmd)}
+
+    %{
+      result: result,
+      said: received(:start_said),
+      calls: received(:start_cmd),
+      systemctl: received(:start_systemctl)
+    }
   end
 
   defp received(tag) do
@@ -212,17 +237,24 @@ defmodule Conductor.StartCommand do
   The app config of config/config.exs and config/runtime.exs, as Conductor loads them in the Mix env `mix_env` with
   the env vars `env`.
   """
-  def config(env, mix_env \\ :dev) do
-    saved = Map.new(@names, &{&1, System.get_env(&1)})
+  def config(env, mix_env \\ :dev), do: all_config(env, mix_env)[:conductor]
+
+  @doc "The config of every app, Logger too, as `config/2` loads it."
+  def all_config(env, mix_env) do
+    # HOME too: a copy reads ~/conductor/.env at its boot, and no test may read the .env of the real home. With no
+    # HOME in `env`, the home is a folder that is not there.
+    names = ["HOME" | @names]
+    saved = Map.new(names, &{&1, System.get_env(&1)})
 
     try do
       Enum.each(@names, &System.delete_env/1)
+      System.put_env("HOME", "/nonexistent/conductor-test-home")
       System.put_env(env)
 
       Config.Reader.merge(
         Config.Reader.read!("config/config.exs", env: mix_env),
         Config.Reader.read!("config/runtime.exs", env: mix_env)
-      )[:conductor]
+      )
     after
       Enum.each(saved, fn
         {name, nil} -> System.delete_env(name)
@@ -242,5 +274,18 @@ defmodule Conductor.StartCommand do
   defp git!(args) do
     {out, 0} = System.cmd("git", args, stderr_to_stdout: true)
     out
+  end
+
+  @doc """
+  The settings of a systemd unit file: each key with its values, in order. A line that ends with `\\` goes on, and
+  comments and section headers are left out.
+  """
+  def unit_settings(unit) do
+    unit
+    |> String.replace("\\\n", " ")
+    |> String.split("\n")
+    |> Enum.reject(&(&1 =~ ~r/^\s*(#|;|\[|$)/))
+    |> Enum.map(&String.split(&1, "=", parts: 2))
+    |> Enum.group_by(&hd/1, &String.trim(List.last(&1)))
   end
 end

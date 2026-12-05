@@ -1,5 +1,5 @@
 defmodule Conductor.RuntimeConfigTest do
-  # config/runtime.exs reads the harness's token names and the Engineer folder from the env vars (conductor#31).
+  # config/runtime.exs reads the tokens, the identities and the Engineer folder from the env vars (conductor#31, #115).
   # Not async: each test loads runtime.exs with process-wide env vars (test/support/start_command.ex).
   use ExUnit.Case, async: false
 
@@ -7,18 +7,8 @@ defmodule Conductor.RuntimeConfigTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.StartCommand
 
-  test "with no GITEA_ token set, the tokens are the harness's" do
-    gitea =
-      StartCommand.config(%{
-        "harness_gitea_tech_lead_token" => "read-h",
-        "harness_gitea_reviewer_token" => "merge-h"
-      })[Gitea]
-
-    assert gitea[:read_token] == "read-h"
-    assert gitea[:merge_token] == "merge-h"
-  end
-
-  test "a GITEA_ token comes before the harness's" do
+  # conductor#115: Conductor reads its own names only, never the harness's.
+  test "the tokens are the GITEA_ tokens, and a harness token name is never read" do
     gitea =
       StartCommand.config(%{
         "GITEA_TOKEN" => "read-g",
@@ -29,6 +19,37 @@ defmodule Conductor.RuntimeConfigTest do
 
     assert gitea[:read_token] == "read-g"
     assert gitea[:merge_token] == "merge-g"
+
+    harness_only =
+      StartCommand.config(%{
+        "harness_gitea_tech_lead_token" => "read-h",
+        "harness_gitea_reviewer_token" => "merge-h"
+      })[Gitea]
+
+    assert harness_only[:read_token] == nil
+    assert harness_only[:merge_token] == nil
+  end
+
+  test "the Git host, the Board, the repo base and the Owner come from the environment, with no default" do
+    env = %{
+      "GITEA_URL" => "http://git.example:3000",
+      "GITEA_ORG" => "acme",
+      "GITEA_PROJECT" => "Board",
+      "ENGINEER_REPO_BASE" => "ssh://git@git.example/acme",
+      "CONDUCTOR_OWNER" => "ada"
+    }
+
+    config = StartCommand.config(env)
+    assert config[Gitea][:url] == "http://git.example:3000"
+    assert config[Gitea][:org] == "acme"
+    assert config[Gitea][:project] == "Board"
+    assert config[ClaudeCode][:repo_base] == "ssh://git@git.example/acme"
+    assert config[Conductor.Inputs.API.Authenticator][:owner] == "ada"
+
+    none = StartCommand.config(%{})
+    assert Enum.map(~w(url org project)a, &none[Gitea][&1]) == [nil, nil, nil]
+    assert none[ClaudeCode][:repo_base] == nil
+    assert none[Conductor.Inputs.API.Authenticator][:owner] == nil
   end
 
   test "with no token set, the tokens are nil" do
@@ -37,12 +58,11 @@ defmodule Conductor.RuntimeConfigTest do
     assert gitea[:merge_token] == nil
   end
 
-  test "ENGINEER_FOLDER sets the Engineer folder, and the clone's repo stays" do
+  test "ENGINEER_FOLDER sets the Engineer folder" do
     engineer =
       StartCommand.config(%{"ENGINEER_FOLDER" => "/home/u/conductor-engineers"})[ClaudeCode]
 
     assert engineer[:folder] == "/home/u/conductor-engineers"
-    assert engineer[:repo_base] == "ssh://git@dendral-git/dendral"
   end
 
   test "with no ENGINEER_FOLDER, the Engineer folder stays the one of config/config.exs" do
@@ -80,7 +100,12 @@ defmodule Conductor.RuntimeConfigTest do
       "SECRET_KEY_BASE" => "a-secret-key-value",
       "PORT" => "4011",
       "ENGINEER_FOLDER" => "/home/u/conductor-engineers",
-      "GITEA_TOKEN" => "read-value"
+      "GITEA_TOKEN" => "read-value",
+      "CONDUCTOR_OWNER" => "ada",
+      "GITEA_URL" => "http://git.example:3000",
+      "GITEA_ORG" => "acme",
+      "GITEA_PROJECT" => "Board",
+      "ENGINEER_REPO_BASE" => "ssh://git@git.example/acme"
     }
 
     test "with every setting, it serves on the loopback over HTTP, from the folders and database of the env" do
@@ -98,15 +123,19 @@ defmodule Conductor.RuntimeConfigTest do
       assert config[Gitea][:read_token] == "read-value"
     end
 
-    test "the harness's read token is enough" do
+    test "the harness's read token is not enough" do
       env =
         @copy |> Map.delete("GITEA_TOKEN") |> Map.put("harness_gitea_tech_lead_token", "read-h")
 
-      assert StartCommand.config(env, :prod)[Gitea][:read_token] == "read-h"
+      error = assert_raise RuntimeError, fn -> StartCommand.config(env, :prod) end
+      assert error.message =~ "environment variable GITEA_TOKEN is missing"
+      refute error.message =~ "harness"
     end
 
     test "a missing setting stops the start, and the error names it and no value" do
-      for name <- ~w(DATABASE_PATH SECRET_KEY_BASE PORT ENGINEER_FOLDER GITEA_TOKEN) do
+      for name <-
+            ~w(DATABASE_PATH SECRET_KEY_BASE PORT ENGINEER_FOLDER GITEA_TOKEN CONDUCTOR_OWNER GITEA_URL) ++
+              ~w(GITEA_ORG GITEA_PROJECT ENGINEER_REPO_BASE) do
         # An empty PORT fails earlier, in the port line of every env.
         empty = if name == "PORT", do: [], else: [Map.put(@copy, name, "")]
 
@@ -120,7 +149,7 @@ defmodule Conductor.RuntimeConfigTest do
     end
 
     test "a release that is no copy needs no port, Engineer folder or token, and keeps the https URL" do
-      env = Map.take(@copy, ~w(DATABASE_PATH SECRET_KEY_BASE))
+      env = Map.drop(@copy, ~w(CONDUCTOR_COPY PORT ENGINEER_FOLDER GITEA_TOKEN))
       endpoint = StartCommand.config(env, :prod)[ConductorWeb.Endpoint]
       assert endpoint[:url] == [host: "example.com", port: 443, scheme: "https"]
       assert endpoint[:http][:ip] == {0, 0, 0, 0, 0, 0, 0, 0}

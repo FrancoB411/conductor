@@ -8,7 +8,8 @@ defmodule Conductor.Adapters.GitHost do
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
-  graph file on its own branch through it (conductor#73, conductor#161). `add/2` adds one Card that
+  graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
+  one commit through it (conductor#198). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card (conductor#49). The one-time repair of
   conductor#160 (`mix conductor.repair_links`) reads `merged_on_branch/1`, and closes a Card and moves or adds it to
@@ -124,6 +125,13 @@ defmodule Conductor.Adapters.GitHost do
   @typedoc ~s(A file on a branch: its text, and the commit that last changed it; `""` and nil when it has no such file.)
   @type file :: %{text: String.t(), commit: String.t() | nil}
 
+  @doc """
+  The files of `ref`, a commit or a branch, of the repo `repo` (conductor#198): each `{path, text}`, with the path from
+  the root of the repo. The FindShortcuts Command searches them for the shortcut tags that a Card fixes.
+  """
+  @callback archive(repo :: String.t(), ref :: String.t()) ::
+              {:ok, [{String.t(), binary()}]} | {:error, term()}
+
   @doc "The open Cards of the repo `repo` of the org, each with its title (conductor#73)."
   @callback open_cards(repo :: String.t()) :: {:ok, [titled()]} | {:error, term()}
 
@@ -149,6 +157,10 @@ defmodule Conductor.Adapters.GitHost do
               message :: String.t()
             ) ::
               :ok | {:error, term()}
+
+  @doc "The files of the commit or branch `ref` of `repo`, each `{path, text}`."
+  @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
+  def archive(repo, ref), do: host().archive(repo, ref)
 
   @doc "The open Cards of `repo`, each with its title."
   @spec open_cards(String.t()) :: {:ok, [titled()]} | {:error, term()}

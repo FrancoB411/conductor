@@ -72,21 +72,16 @@ defmodule Conductor.Adapters.Shell do
 
   @doc """
   Starts the command `argv` in the folder `dir` with `env`, in a session of its own, so it outlives this copy of
-  Conductor. Its output goes to the end of the file `log`, which rotates at `bytes`: a line that does not fit moves
-  `log` to `log.1`, so the two files hold at most twice `bytes` (`rotated/1`). Gives `{:ok, os_pid}`. The script
-  always prints the process id, so a script that fails crashes the caller.
+  Conductor. Its output goes to the end of the file `log`. Gives `{:ok, os_pid}`. The script always prints the process
+  id, so a script that fails crashes the caller.
   """
-  @spec start([String.t()], Path.t(), env(), Path.t(), pos_integer()) :: {:ok, pos_integer()}
+  @spec start([String.t()], Path.t(), env(), Path.t()) :: {:ok, pos_integer()}
   # sobelow_skip ["CI.System"]
-  def start(argv, dir, env, log, bytes) do
+  def start(argv, dir, env, log) do
     opts = [cd: dir, env: env, stderr_to_stdout: true]
-    {out, 0} = System.cmd(script("start-copy.sh"), [log, Integer.to_string(bytes) | argv], opts)
+    {out, 0} = System.cmd(script("start-copy.sh"), [log | argv], opts)
     {:ok, String.to_integer(String.trim(out))}
   end
-
-  @doc "The file that the rotation of `start/5` moves the full `log` to."
-  @spec rotated(Path.t()) :: Path.t()
-  def rotated(log), do: log <> ".1"
 
   @doc "Stops the process group that `os_pid` leads: TERM, and KILL when it still runs after 5 s."
   @spec stop(pos_integer()) :: :ok
