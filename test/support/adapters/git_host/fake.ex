@@ -50,6 +50,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       body: CardText.valid(),
       state: "open",
       comments: [],
+      posts: [],
       files: []
     }
 
@@ -157,6 +158,37 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # is Conductor's own.
   @impl true
   def comments(card), do: {:ok, Agent.get(__MODULE__, &Enum.reverse(&1[card].comments))}
+
+  @doc """
+  A person posts a comment with the text `body` on the Card (`:card`) or on its pull request (`:pull_request`), such as
+  the TechLead (conductor#57).
+  """
+  @spec post_comment(String.t(), String.t(), :card | :pull_request) :: :ok
+  def post_comment(card, body, on),
+    do:
+      change(
+        card,
+        &%{
+          &1
+          | posts: [
+              %{id: 1_000_000 + System.unique_integer([:positive]), body: body, on: on} | &1.posts
+            ]
+        }
+      )
+
+  # Each comment on the Card, then on its pull request: Conductor's own comments, by their place in the list, and each
+  # comment a person posted, oldest first (conductor#57).
+  @impl true
+  def discussion(card, number) do
+    held = Agent.get(__MODULE__, & &1[card])
+    own = held.comments |> Enum.reverse() |> Enum.with_index(1)
+    posts = Enum.reverse(held.posts)
+
+    {:ok,
+     for({body, id} <- own, do: %{id: id, body: body, on: :card}) ++
+       for(%{on: :card} = post <- posts, do: post) ++
+       for(%{on: :pull_request} = post <- posts, number != nil, do: post)}
+  end
 
   # The pull requests of the test GitHost change no file.
   @impl true

@@ -574,9 +574,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea lists every comment of an issue, oldest first, each with the account that wrote it.
+  # Gitea lists every comment of an issue, oldest first, each with the account that wrote it. A pull request is an
+  # issue of its repo in Gitea, so its number lists its comments too: the twin's pull requests have none
+  # (conductor#57).
   defp repo_answer(state, :issue_comments, _repo, r, %{"number" => n}) do
-    case r.issues[String.to_integer(n)] do
+    number = String.to_integer(n)
+
+    case r.issues[number] do
+      nil when is_map_key(r.pulls, number) ->
+        {{200, []}, state}
+
       nil ->
         {@not_found, state}
 

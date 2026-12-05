@@ -25,7 +25,7 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
+  `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
   `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
@@ -55,6 +55,7 @@ defmodule Conductor.Core.CommandPicker do
           optional(:head) => binary(),
           optional(:column) => binary(),
           optional(:text) => binary(),
+          optional(:input) => binary(),
           optional(:review) => binary(),
           optional(:ended) => boolean(),
           optional(:label_only) => true,
@@ -75,6 +76,7 @@ defmodule Conductor.Core.CommandPicker do
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
   @find_shortcuts CommandNames.name!(:find_shortcuts)
+  @notify_engineer CommandNames.name!(:notify_engineer)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -104,6 +106,27 @@ defmodule Conductor.Core.CommandPicker do
   def report(%InputChanged{card: card, key: key, text: text}),
     do: [
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
+    ]
+
+  @doc """
+  The Command for `event`, an `InputArrived` Event: a new Input of a Card in Build (conductor#57). `:notify_engineer`
+  types the notice of the event's kind of Input (`:input`) with its detail (`:text`) into the session of the Card's
+  Engineer, between its turns. Its fingerprint is
+  `<card>:input:<key>`, so the Engineer hears of each Input once. `pick/2` does not call it, so the laws of `pick/2`
+  stay as they are. The Event goes by its fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec notify(%{card: binary(), key: binary(), input: binary(), detail: binary()}) :: [
+          command()
+        ]
+  def notify(%{card: card, key: key, input: input, detail: detail}),
+    do: [
+      %{
+        command: @notify_engineer,
+        card: card,
+        fingerprint: card <> ":input:" <> key,
+        input: input,
+        text: detail
+      }
     ]
 
   @doc """

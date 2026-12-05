@@ -48,7 +48,11 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Start command" => "the Card's plan shortens it to one sentence",
     "MarkerReader" => "the Card's plan does not delete it",
     "Owner approval" => "the Card's plan does not delete it",
-    "Engineer folder" => "the Card's plan does not delete it"
+    "Engineer folder" => "the Card's plan does not delete it",
+    "Card text" => "card 57 adds it: the Notices read it, and NotifyEngineer names its sections",
+    "Comment" => "card 57 adds it: the GitHost Sensor reads it as the Comments Fact",
+    "Card state" => "card 57 adds it: its Story names it",
+    "Input" => "card 57 adds it: NotifyEngineer tells the Engineer of each one"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

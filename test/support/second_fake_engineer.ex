@@ -54,7 +54,10 @@ defmodule Conductor.SecondFakeEngineer do
   def fresh_start(_card, _prompt), do: :ok
 
   @impl true
-  def tell(_card, _commit), do: :ok
+  def tell(_card, _text), do: :ok
+
+  @impl true
+  def between_turns?(_card), do: true
 
   @impl true
   def write_settings(_account, _lifted), do: :ok

@@ -1,17 +1,19 @@
 defmodule Conductor.Adapters.Engineer do
   @moduledoc """
-  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red, ends it, and lists the running
-  Engineers with their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart,
-  TellEngineer and StopEngineer Commands act through it, and the Engineers Sensor reads through it.
+  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red or that an Input arrived, ends it,
+  and lists the running Engineers with their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart,
+  TellEngineer, NotifyEngineer and StopEngineer Commands act through it, and the Engineers Sensor reads through it.
 
   Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
   config names the module in use (`config :conductor, :engineer`): `Conductor.Adapters.Engineer.ClaudeCode`
   (`engineer/claude_code.ex`). The tests name the test Engineer (`test/support/fake_engineer.ex`).
 
-  The prompt of a start and of a Fresh Start belongs to no tool (docs/decisions/0008-prompts-in-one-folder.md), so this
-  module fills `priv/prompts/engineer/first.md` with the Card, and the tool's module types the text it gets
-  (conductor#103).
+  The prompt of a start, of a Fresh Start and of a red CI belongs to no tool
+  (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
+  tool's module types the text it gets (conductor#103). Only the delivery belongs to the tool: each tool's `tell/2`
+  types a text its own way, and its `between_turns?/1` reads its own state, so the notice of an Input waits for the end
+  of a turn on any tool (conductor#57).
 
   The restart of one Card's Engineer (`restart/3`, conductor#212) may swap its model or its tool. The config lists the
   tools by name (`config :conductor, :engineer_tools`, a map of each name to its module), and each tool's module lists
@@ -55,8 +57,17 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Clears the session of the Card's running Engineer, then gives it `prompt`, its first prompt, again."
   @callback fresh_start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
-  @doc "Tells the Card's running Engineer that CI ended red on `commit`, and keeps its session."
-  @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
+  @doc """
+  Types `text`, one line, into the session of the Card's running Engineer as its next prompt, and keeps its session:
+  the prompt of a red CI, or the notice of a new Input (conductor#57).
+  """
+  @callback tell(card(), text :: String.t()) :: :ok | {:error, term()}
+
+  @doc """
+  True when the Card's running Engineer is between turns: its last turn ended, and it waits for a prompt. False while
+  it works on a turn, while it waits on a dialog, and before its first turn ends (conductor#57).
+  """
+  @callback between_turns?(card()) :: boolean()
 
   @doc """
   Ends the Engineer of the Card the way a person does, when it runs, then removes the Card's clone, unless the clone
@@ -107,9 +118,32 @@ defmodule Conductor.Adapters.Engineer do
           "\n\n" <> Prompts.fill("engineer/review_failed", card: card, commit: review)
       )
 
-  @doc "Tells the Engineer of `card` that CI ended red on `commit`."
-  @spec tell(card(), String.t()) :: :ok | {:error, term()}
-  def tell(card, commit), do: engineer(card).tell(card, commit)
+  @doc "Tells the Engineer of `card` that CI ended red on `commit`: the prompt `priv/prompts/engineer/ci_red.md`."
+  @spec tell_red_ci(card(), String.t()) :: :ok | {:error, term()}
+  def tell_red_ci(card, commit) do
+    [_repo, number] = String.split(card, "#", parts: 2)
+    tell(card, Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit))
+  end
+
+  @doc """
+  Tells the Engineer of `card` of a new Input (conductor#57): the prompt `priv/prompts/engineer/<input>.md`, filled
+  with `detail`. `card_changed` names the sections that changed; `new_comment` and `new_pull_request_comment` hold
+  the Comment's text. Any other kind gives `{:error, {:unknown_input, input}}` and types nothing.
+  """
+  @spec tell_input(card(), String.t(), String.t()) :: :ok | {:error, term()}
+  def tell_input(card, "card_changed", detail),
+    do: tell(card, Prompts.fill("engineer/card_changed", card: card, sections: detail))
+
+  def tell_input(card, input, detail) when input in ["new_comment", "new_pull_request_comment"],
+    do: tell(card, Prompts.fill("engineer/" <> input, card: card, comment: detail))
+
+  def tell_input(_card, input, _detail), do: {:error, {:unknown_input, input}}
+
+  defp tell(card, text), do: engineer(card).tell(card, text)
+
+  @doc "True when the Engineer of `card` is between turns, so a prompt reaches it with no turn to stop (conductor#57)."
+  @spec between_turns?(card()) :: boolean()
+  def between_turns?(card), do: engineer(card).between_turns?(card)
 
   @doc "Ends the Engineer of `card` when it runs, and removes its clone when the clone holds no work that is not pushed."
   @spec stop(card()) :: :ok | {:error, term()}

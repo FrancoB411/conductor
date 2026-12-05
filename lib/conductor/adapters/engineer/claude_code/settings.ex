@@ -32,7 +32,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
   contents, command output, secrets).
 
-  `state_line/1` reads the line back for `ClaudeCode.engineers/0`.
+  `state_line/1` reads the line back for `ClaudeCode.engineers/0`, and `waits_for_prompt?/1` reads it for
+  `ClaudeCode.between_turns?/1` (conductor#57). Claude Code also fires `Notification` with the type `idle_prompt` when
+  its prompt waits 60 seconds after a turn. The matcher `permission_prompt` keeps that hook out of the line, so the line
+  of an idle Engineer stays `Stop`; and a line of `idle_prompt`, from a hooks file that matches every `Notification`,
+  still counts as a wait for a prompt, so an idle Engineer never hides from a notice.
 
   **Bound:** one trust entry in `~/.claude.json` for each clone, and two files in the Engineer folder for each Card
   whose Engineer started: its hooks file, `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file
@@ -160,6 +164,25 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
       :ok -> :ok
       {:error, :enoent} -> :ok
       {:error, reason} -> {:error, {path, reason}}
+    end
+  end
+
+  @doc """
+  True when the state line in the state file at `path` shows that Claude Code waits for a prompt after a turn: the
+  line of `Stop`, or of a `Notification` of the type `idle_prompt`. False before the first line, for a line it cannot
+  read, and for every other line (conductor#57).
+  """
+  @spec waits_for_prompt?(Path.t()) :: boolean()
+  def waits_for_prompt?(path) do
+    case Jason.decode(state_line(path) || "") do
+      {:ok, %{"hook" => "Stop"}} ->
+        true
+
+      {:ok, %{"hook" => "Notification", "input" => %{"notification_type" => "idle_prompt"}}} ->
+        true
+
+      _other ->
+        false
     end
   end
 

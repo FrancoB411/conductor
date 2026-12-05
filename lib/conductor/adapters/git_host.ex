@@ -1,7 +1,7 @@
 defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
-  Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
+  Card through it, and the GitHost Sensor reads every comment on a Card and its pull request (conductor#57). The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
   StopEngineer Command removes it, the ShowState and ReportDelay Commands add and remove the `Now:` and `Delay` labels
   (conductor#83), the PostChecks Command posts the result of each Check on the Card's pull request as one commit status
   (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
@@ -79,6 +79,18 @@ defmodule Conductor.Adapters.GitHost do
   any other account, such as an Engineer's, is not in the list, so no Engineer writes a marker that Conductor reads.
   """
   @callback comments(card()) :: {:ok, [String.t()]} | {:error, term()}
+
+  @typedoc """
+  One comment on a Card or on its pull request (conductor#57): its id on the Git host, its text, and where it is.
+  """
+  @type comment :: %{id: pos_integer(), body: String.t(), on: :card | :pull_request}
+
+  @doc """
+  Each comment on the Card, then each comment on its pull request numbered `number` (none for nil), oldest first, of
+  any account (conductor#57). The GitHost Sensor keeps those of a person as the Card's `Comments` Fact.
+  """
+  @callback discussion(card(), number :: pos_integer() | nil) ::
+              {:ok, [comment()]} | {:error, term()}
 
   @doc "The diff of the pull request numbered `number` of the Card's repo (conductor#165)."
   @callback diff(card(), number :: pos_integer()) :: {:ok, String.t()} | {:error, term()}
@@ -199,6 +211,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The text of each comment that Conductor's own account wrote on the Card, oldest first."
   @spec comments(card()) :: {:ok, [String.t()]} | {:error, term()}
   def comments(card), do: host().comments(card)
+
+  @doc "Each comment on the Card, then on its pull request numbered `number`, of any account."
+  @spec discussion(card(), pos_integer() | nil) :: {:ok, [comment()]} | {:error, term()}
+  def discussion(card, number), do: host().discussion(card, number)
 
   @doc "The diff of pull request `number` of the Card's repo."
   @spec diff(card(), pos_integer()) :: {:ok, String.t()} | {:error, term()}

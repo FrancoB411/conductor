@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
@@ -164,6 +165,12 @@ defmodule Conductor.Features.Conductor64Test do
           card: card,
           key: "story:abc",
           text: "The Story changed."
+        }) ++
+        CommandPicker.notify(%InputArrived{
+          card: card,
+          key: "comment:7",
+          input: "new_comment",
+          detail: "Go."
         }) ++
         Enum.map(
           CommandPicker.redraw(%DependenciesChanged{dependencies: %Dependencies{cards: %{}}}),
