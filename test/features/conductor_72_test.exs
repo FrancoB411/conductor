@@ -58,7 +58,7 @@ defmodule Conductor.Features.Conductor72Test do
   end
 
   defwhen ~r/^an Engineer runs git push origin master\z/, _, %{engineer: engineer} do
-    {:ok, %{hook: run_hook(engineer, @push)}}
+    {:ok, %{hook: HookServer.run_hook(engineer, @push)}}
   end
 
   defthen ~r/^the command does not run and the Engineer reads the use line\z/,
@@ -92,7 +92,7 @@ defmodule Conductor.Features.Conductor72Test do
   end
 
   defwhen ~r/^an Engineer runs it\z/, _, %{engineer: engineer, call: call} do
-    {:ok, %{hook: run_hook(engineer, call)}}
+    {:ok, %{hook: HookServer.run_hook(engineer, call)}}
   end
 
   defthen ~r/^it runs\z/, _, %{hook: {out, status}, engineer: engineer, call: call} do
@@ -112,7 +112,7 @@ defmodule Conductor.Features.Conductor72Test do
 
   defwhen ~r/^an Engineer runs a command that a deny rule refuses\z/, _, %{engineer: engineer} do
     started = System.monotonic_time(:millisecond)
-    hook = run_hook(engineer, @push)
+    hook = HookServer.run_hook(engineer, @push)
     {:ok, %{hook: hook, waited: System.monotonic_time(:millisecond) - started}}
   end
 
@@ -187,7 +187,7 @@ defmodule Conductor.Features.Conductor72Test do
 
   defgiven ~r/^a Card with the label Irreversible\z/, _, %{conn: conn, tmp: tmp} do
     card = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: card, labels: ["Irreversible", "type/feature"]})
+    :ok = StateKeeper.update(%Card{card: card, labels: ["change/irreversible", "type/feature"]})
 
     {:ok,
      %{
@@ -201,7 +201,9 @@ defmodule Conductor.Features.Conductor72Test do
           _,
           %{card: card, tech_lead: tech_lead, engineer: engineer} do
     call = remove_label(card)
-    {:ok, %{tech_lead_reply: hook(tech_lead, call), engineer_hook: run_hook(engineer, call)}}
+
+    {:ok,
+     %{tech_lead_reply: hook(tech_lead, call), engineer_hook: HookServer.run_hook(engineer, call)}}
   end
 
   defthen ~r/^the command does not run, and the use line says that only the Owner removes it\z/,
@@ -227,7 +229,7 @@ defmodule Conductor.Features.Conductor72Test do
 
     # The grant names its Card: it lifts the rule for that Card only.
     other = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: other, labels: ["Irreversible"]})
+    :ok = StateKeeper.update(%Card{card: other, labels: ["change/irreversible"]})
     assert json_response(hook(tech_lead, remove_label(other)), 200)["decision"] == "deny"
 
     assert json_response(hook(tech_lead, remove_label(card)), 200)["decision"] == "allow"
@@ -307,7 +309,7 @@ defmodule Conductor.Features.Conductor72Test do
 
     for command <- forges do
       call = %{"tool_name" => "Bash", "tool_input" => %{"command" => command}}
-      {out, 0} = run_hook(session, call)
+      {out, 0} = HookServer.run_hook(session, call)
 
       assert %{
                "hookSpecificOutput" => %{
@@ -353,15 +355,6 @@ defmodule Conductor.Features.Conductor72Test do
     dir = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     %{card: card, dir: dir, settings: settings}
-  end
-
-  # Runs the PreToolUse hook of the session's settings, as Claude Code runs it: the command in a shell, the hook input
-  # as JSON on stdin. It gives the output and the exit status.
-  defp run_hook(%{settings: settings, dir: dir}, call) do
-    [%{"hooks" => [%{"command" => command}]}] = settings["hooks"]["PreToolUse"]
-    input = Path.join(dir, "hook-input.json")
-    File.write!(input, Jason.encode!(Map.put(call, "hook_event_name", "PreToolUse")))
-    System.cmd("sh", ["-c", command <> " < " <> input], cd: dir)
   end
 
   # True when the Claude Code permission rule `rule` names the Bash command of `call`: `Bash(<pattern>)`, where `*`

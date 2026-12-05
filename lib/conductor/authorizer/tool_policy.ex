@@ -30,8 +30,15 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @type rule :: %{id: atom(), use: String.t(), settings: [String.t()], grant: Regex.t() | nil}
 
   @label_removals ["remove_label", "replace_labels", "clear_labels"]
+  # The Irreversible label by its full scoped name, as `Conductor.Core.Facts.Card.irreversible/0` names it
+  # (conductor#216). The Authorizer calls no module of Core, so it names the label here, and a test keeps the two equal.
+  @irreversible "change/irreversible"
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
   @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
+
+  # The long commands: each one can run longer than 30 seconds, or never ends. A simple command of a Bash call that
+  # starts with one of them is long.
+  @long_commands ~r/\A(make\s+(start|release)|mix\s+(test|precommit|release|compile|deps\.get|deps\.compile|dialyzer|phx\.server)|iex\s+-S\s+mix)\b/
 
   @rules [
     %{
@@ -45,7 +52,8 @@ defmodule Conductor.Authorizer.ToolPolicy do
     %{
       id: :remove_irreversible,
       use:
-        "only the Owner removes the label Irreversible: ask the Owner to write \"remove Irreversible from <repo>#<n>\" " <>
+        "only the Owner removes the label change/irreversible: ask the Owner to write \"remove Irreversible from " <>
+          "<repo>#<n>\" " <>
           "in the TechLead's chat. To change another label of the Card, add it with add_labels.",
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
@@ -88,6 +96,15 @@ defmodule Conductor.Authorizer.ToolPolicy do
         "Write(**/.hooks/**)"
       ],
       grant: nil
+    },
+    %{
+      id: :long_command_in_foreground,
+      use:
+        "run this command in the background: call Bash again with the same command and run_in_background: true. " <>
+          "Claude Code tells you when it ends, and you answer the Owner while it runs.",
+      # Claude Code's patterns cannot see run_in_background, so only the hook refuses the command.
+      settings: [],
+      grant: ~r/\bforeground\b/i
     }
   ]
 
@@ -104,12 +121,16 @@ defmodule Conductor.Authorizer.ToolPolicy do
   # has the label Irreversible, and a shell command only when it names the label; the upgrade path is the Card Fact
   # keeps each label's id, conductor#126
   # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form here, and the coverage run of CI fails.
+  # The rule reads the label by its full scoped name only (conductor#216).
   def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call),
-    do: Enum.member?(@label_removals, input["method"]) and "Irreversible" in call.labels
+    do:
+      Enum.member?(@label_removals, input["method"]) and Enum.member?(call.labels, @irreversible)
 
   def refuses?(:remove_irreversible, call) do
     command = bash(call)
-    command =~ ~r/\bIrreversible\b/ and command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
+
+    String.contains?(command, @irreversible) and
+      command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
   end
 
   def refuses?(:forge_owner_line, %{tool: "Read", input: input}),
@@ -133,6 +154,12 @@ defmodule Conductor.Authorizer.ToolPolicy do
         ~r{(>>?|\btee\b(\s+-a)?)\s*\S*\.claude/settings\.local\.json(\s|\z)},
         ~r{\s\S*\.claude/settings\.local\.json\z}
       )
+
+  # The Bash tool's `run_in_background` field is true for a call in the background; any other value is the foreground.
+  def refuses?(:long_command_in_foreground, %{tool: "Bash", input: input} = call),
+    do: input["run_in_background"] != true and Enum.any?(commands(call), &(&1 =~ @long_commands))
+
+  def refuses?(:long_command_in_foreground, _call), do: false
 
   # The path of a file tool's call; "" when it names none.
   defp path(input), do: to_string(input["file_path"] || input["notebook_path"])

@@ -9,6 +9,11 @@
 # gate also needs a server flag and 5 starts; the stand-in takes both as true. Else it shows its first prompt at work:
 # the last argument, after the flags --name, --remote-control and --settings. When Claude Code changes its version,
 # check the trust rule with scripts/test-claude-trust.sh (it passed on 2.1.316 too).
+# After its turn it shows its input box, `❯`, as Claude Code 2.1.316 does (conductor#223). The box holds a suggested
+# prompt unless the session's local settings (.claude/settings.local.json in its folder) set promptSuggestionEnabled
+# to false. The real Claude Code merges every settings file and also needs a server flag; the stand-in reads only the
+# file that Conductor writes and takes the flag as true. When Claude Code changes its version, check the key with
+# `mix test --only real_claude` (it passed on 2.1.316).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)
@@ -40,3 +45,11 @@ cond do
   offer? -> IO.puts("Teach auto mode about your environment?")
   true -> IO.puts("Working on: #{List.last(System.argv())}")
 end
+
+local =
+  case File.read(".claude/settings.local.json") do
+    {:ok, text} -> JSON.decode!(text)
+    {:error, :enoent} -> %{}
+  end
+
+if local["promptSuggestionEnabled"] == false, do: IO.puts("❯"), else: IO.puts("❯ squash-merge it")
