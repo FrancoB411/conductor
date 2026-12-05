@@ -8,7 +8,7 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
 
   A guide writes a deleted standard term (webhook, query, storage, account, role, scope) in lower case, as a plain
   word, so the deleted-term test finds only its use as a term, in capitals. The shared changing-code guide defines
-  Expand and Contract, so a guide may still use each one.
+  Expand and Contract, so the list marks each one `MISSING` with a link to that guide, and a guide may still use it.
   """
 
   use ExUnit.Case, async: true
@@ -88,7 +88,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Storage", ~r/\bStorage\b/},
     {"Account", ~r/\bAccounts?\b/},
     {"Role", ~r/\bRoles?\b/},
-    {"Scope", ~r/\bScopes?\b/}
+    {"Scope", ~r/\bScopes?\b/},
+    {"Expand", ~r/\bExpand\b/},
+    {"Contract", ~r/\bContract\b/}
   ]
 
   defp list, do: File.read!(TermParity.guide())
