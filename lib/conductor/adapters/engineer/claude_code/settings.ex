@@ -40,8 +40,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   6 MB (guides/architecture/capacity.md). A Card whose Engineer a restart gave a model has a third file,
   `<repo>-<n>.model`, of one line (`ClaudeCode.restart/3`, conductor#212).
 
-  **Remover:** `forget_clone/2` deletes the trust entry with the clone. `ClaudeCode.stop/1` deletes the model file. No remover deletes the hooks file and the state
-  line of a Card yet: each is a few KB.
+  **Remover:** `forget_clone/2` deletes the trust entry with the clone. `ClaudeCode.stop/1` deletes the model file. No
+  remover deletes the hooks file and the state line of a Card yet: each is a few KB.
   """
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
@@ -131,6 +131,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   @spec write_model(Path.t(), String.t() | nil) :: :ok | {:error, {Path.t(), term()}}
   def write_model(_path, nil), do: :ok
 
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
   def write_model(path, model) do
     with :ok <- File.mkdir_p(Path.dirname(path)),
          :ok <- File.write(path, model),
@@ -140,6 +142,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   @doc "The `claude` flags of the model in the model file `path`: none with no file."
   @spec model_flags(Path.t()) :: [String.t()]
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
   def model_flags(path) do
     case File.read(path) do
       {:ok, model} -> ["--model", String.trim(model)]
@@ -149,6 +153,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   @doc "Deletes the model file `path`; a file that is not there is deleted already."
   @spec forget_model(Path.t()) :: :ok | {:error, {Path.t(), term()}}
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
   def forget_model(path) do
     case File.rm(path) do
       :ok -> :ok

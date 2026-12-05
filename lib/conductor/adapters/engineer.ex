@@ -14,9 +14,9 @@ defmodule Conductor.Adapters.Engineer do
   (conductor#103).
 
   The restart of one Card's Engineer (`restart/3`, conductor#212) may swap its model or its tool. The config lists the
-  tools by name (`config :conductor, :engineer_tools`, a map of each name to its module), and each tool's module lists its models (`models/0`). A Card's
-  Engineer runs on the tool whose module runs it; a Card whose Engineer runs on no tool gets the tool of
-  `config :conductor, :engineer`.
+  tools by name (`config :conductor, :engineer_tools`, a map of each name to its module), and each tool's module lists
+  its models (`models/0`). A Card's Engineer runs on the tool whose module runs it; a Card whose Engineer runs on no
+  tool gets the tool of `config :conductor, :engineer`.
   """
 
   alias Conductor.Prompts
@@ -131,10 +131,10 @@ defmodule Conductor.Adapters.Engineer do
   def token_use(card, since), do: default().token_use(card, since)
 
   @doc """
-  Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt (conductor#212):
-  on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own model for nil. A
-  name that the config does not list starts nothing, and the error names the listed values. A swap of the tool ends
-  the session on the old tool first.
+  Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt
+  (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
+  model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
+  the tool ends the session on the old tool first.
   """
   @spec restart(card(), String.t() | nil, String.t() | nil) :: :ok | {:error, String.t() | term()}
   def restart(card, model, tool) do
