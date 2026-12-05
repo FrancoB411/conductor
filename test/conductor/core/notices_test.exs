@@ -62,6 +62,14 @@ defmodule Conductor.Core.NoticesTest do
       assert Notices.of(@card, facts(body), facts(windows), :build) == []
     end
 
+    test "sections that only move name the order of the sections" do
+      before = "### One\nA.\n\n### Two\nB.\n"
+      after_edit = "### Two\nB.\n\n### One\nA.\n"
+
+      assert [%{detail: "the order of the sections"}] =
+               Notices.of(@card, facts(before), facts(after_edit), :build)
+    end
+
     test "the same new text names the same key, so ObanUniqueJob drops a repeat" do
       before = facts(CardText.valid())
       now = facts(CardText.valid(put: %{"Out of Scope" => "- More."}))
