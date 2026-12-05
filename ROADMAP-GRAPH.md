@@ -11,7 +11,6 @@ A Card of a later layer waits on a Card of the layer before it.
 flowchart LR
   Dendral_Platform_720["Dendral-Platform#720: The Owner runs Hermes on the workstation with its OpenRouter setup, rebuilt from the server's nightly backup"]
   Dendral_Platform_738["Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired"]
-  conductor_13["conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date"]
   conductor_46["conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page"]
   conductor_49["conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make"]
   conductor_51["conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it"]
@@ -62,15 +61,12 @@ flowchart LR
   conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
-  conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
   Dendral_Platform_738 --> conductor_81
   conductor_117 --> conductor_121
   conductor_159 --> conductor_139
-  conductor_138 --> conductor_139
   conductor_150 --> conductor_153
-  conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
@@ -136,13 +132,12 @@ flowchart LR
 
 ## Layer 2
 
-- conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 
 ## The longest chain
 
-conductor#117 --> conductor#121 --> conductor#13 (3 Cards)
+conductor#117 --> conductor#121 --> conductor#68 (3 Cards)
 
 ## Cycles
 
