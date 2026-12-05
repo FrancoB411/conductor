@@ -1,7 +1,7 @@
 defmodule Conductor.RetiredWords do
   @moduledoc """
   The word check (conductor#54): the build fails on a retired word, so one word names one thing everywhere. CI runs it
-  through `scripts/check_retired_words.exs` on every pull request, also one that changes only guides or docs. The one
+  through `scripts/check-retired-words.exs` on every pull request, also one that changes only guides or docs. The one
   list of retired words is `priv/retired_words.txt`: one line each, the old word and the word that replaces it,
   separated by a comma. A line that starts with # is a comment.
 
@@ -55,7 +55,10 @@ defmodule Conductor.RetiredWords do
     end
   end
 
-  # The old word, the new word and the whole-word pattern of each line of the list, in the order of the list.
+  # The old word, the new word and the whole-word pattern of each line of the list, in the order of the list. The path
+  # is the fixed list under the work tree that CI or the Engineer checked out, so Sobelow's traversal finding does not
+  # apply.
+  # sobelow_skip ["Traversal.FileModule"]
   defp words(dir) do
     case File.read(Path.join(dir, @list)) do
       {:ok, text} ->
