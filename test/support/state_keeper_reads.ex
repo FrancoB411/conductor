@@ -34,6 +34,14 @@ defmodule Conductor.StateKeeperReads do
   @spec results(String.t()) :: map()
   def results(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :results]) || %{}
 
+  @doc "The time of the last `Clock` Fact: nil before the first one."
+  @spec now() :: DateTime.t() | nil
+  def now, do: :sys.get_state(@state_keeper).stops.now
+
+  @doc "The last result and the failures in a row of each pull Sensor, by name, from its `SensorRead` Facts (#205)."
+  @spec sensor_reads() :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
+  def sensor_reads, do: :sys.get_state(@state_keeper).stops.sensors
+
   @doc "The Engineers of the newest `Engineers` Fact (conductor#53)."
   @spec engineers() :: [struct()]
   def engineers, do: :sys.get_state(@state_keeper).stops.engineers

@@ -35,7 +35,9 @@ Card 8 replaces the state line with webhooks and reads the real dialog. Until th
 - The Sensor sees only the newest line of a 10-second pass. It can give the end of a Stop to the wrong party.
 - A tool that ends while a dialog is open ends the `owner-decision` Stop too early.
 - Two hooks can race on the state line, and one asking line can get lost. A lock (`flock`) is the full fix.
-- The writes of one pass must end within 15 seconds (the pass interval plus the call timeout), or the next pass fails.
+- The writes of the Stops of one Clock Fact must end within 6 seconds (the Clock's 1-second interval plus the 5-second
+  call timeout), or the next call to the StateKeeper fails. The Clock ticks each second on its own Poller since
+  conductor#205; before, it ticked at the end of each 10-second Poller pass, and the limit was 15 seconds.
 
 ## Alternatives
 

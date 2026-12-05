@@ -20,6 +20,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   size). The time since a green pull request waits in Review stays in the StateKeeper's memory only: a restart starts
   its Time budget again.
 
+  It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
+  (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
+  restart each Sensor is reachable until two of its reads fail again.
+
   It keeps the Facts of no one Card that wait for the next Clock Fact. So it also keeps the newest `ReviewScores` Fact
   of each Card, and at each Clock Fact hands them to its helper `StateKeeper.ScoreRecorder`, which records their Score
   rows and runs the weekly pass of the TechLead's refactor list (conductor#210). The pass gives no Event.
@@ -36,18 +40,21 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   A Fact of no one Card that the helper takes: the `Engineers` of a Poller pass, the `Clock`'s time, or the last
-  `DeployFailed` (conductor#213). The helper matches each by its one field, so it names no Fact module.
+  `DeployFailed` (conductor#213), or a `SensorRead` (conductor#205). The helper matches each by its one field, so it
+  names no Fact module.
   """
   @type fact ::
           %{required(:engineers) => list()}
           | ScoreRecorder.fact()
           | %{required(:now) => term()}
           | %{required(:log_tail) => term()}
+          | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
   request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
-  last Clock Fact, the last failed Deploy of Conductor, and the Score rows that wait for the next Clock Fact.
+  last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, and the
+  failed reads in a row of each pull Sensor.
   """
   @type t :: %{
           engineers: list(),
@@ -56,7 +63,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           shown: MapSet.t(),
           now: DateTime.t() | nil,
           deploy_failed: map() | nil,
-          scores: ScoreRecorder.t()
+          scores: ScoreRecorder.t(),
+          sensors: ToDo.sensor_reads()
         }
 
   @typedoc "One row of the `stops` table."
@@ -72,7 +80,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       shown: MapSet.new(),
       now: nil,
       deploy_failed: nil,
-      scores: ScoreRecorder.new()
+      scores: ScoreRecorder.new(),
+      sensors: %{}
     }
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
@@ -81,6 +90,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213)."
   @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
   def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}
+
+  @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
+  @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
+  def keep_sensor_read(stops, fact), do: %{stops | sensors: ToDo.put_read(stops.sensors, fact)}
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
@@ -116,13 +129,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the last failed Deploy first (conductor#213), then the open Stops at
-  the time of the last Clock Fact, none before the first one. `:error` when the read fails.
+  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors (conductor#205) and the last failed Deploy
+  (conductor#213) first, then the open Stops at the time of the last Clock Fact, none before the first one. `:error`
+  when the read fails.
   """
-  @spec to_do(t(), ToDo.role()) :: {:ok, [ToDo.item() | ToDo.deploy_item()]} | :error
+  @spec to_do(t(), ToDo.role()) ::
+          {:ok, [ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()]} | :error
   def to_do(stops, role) do
     with {:ok, items} <- stop_items(stops, role),
-         do: {:ok, ToDo.deploy(stops.deploy_failed, role) ++ items}
+         do:
+           {:ok,
+            ToDo.sensors(stops.sensors, role) ++ ToDo.deploy(stops.deploy_failed, role) ++ items}
   end
 
   defp stop_items(%{now: nil}, _role), do: {:ok, []}

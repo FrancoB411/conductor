@@ -46,6 +46,7 @@ read a record for the why.
 | The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
 | The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
 | The component gallery | [Phoenix Storybook](20261205213842-component-gallery-phoenix-storybook.md) |  |
+| The loops of the Sensors | [Each Sensor on its own Poller](20261205211930-each-sensor-on-its-own-poller.md) | [0026](0026-record-stops-before-checks.md) |
 | The timer scan | [A test, not a Credo check](20261205165627-the-timer-scan-is-a-test.md) |  |
 | A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |

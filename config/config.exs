@@ -31,9 +31,15 @@ config :conductor, Oban,
 # the project and the tokens, from GITEA_URL, GITEA_ORG, GITEA_PROJECT and the GITEA_ tokens of .env.example.
 config :conductor, :git_host, Conductor.Adapters.GitHost.Gitea
 
-# The board reconcile: the Poller reads the Cards of the Build and Review columns every 10 seconds, when enabled
-# (config/runtime.exs: BOARD_POLLER_ENABLED=true in production only).
-config :conductor, Conductor.Runtime.Poller, enabled: false, every: 10_000
+# The Pollers of the Sensors (conductor#205), when enabled (config/runtime.exs: BOARD_POLLER_ENABLED=true in production
+# only): each pull Sensor, such as the board reconcile of the Build and Review columns, reads every 10 seconds, and the
+# Clock every second. The Poller stops a read that runs past 60 seconds: a board reconcile reads each Card of Build and
+# Review, a few Gitea calls each, and ends in a few seconds.
+config :conductor, Conductor.Runtime.Poller,
+  enabled: false,
+  every: 10_000,
+  clock_every: 1_000,
+  timeout: 60_000
 
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
