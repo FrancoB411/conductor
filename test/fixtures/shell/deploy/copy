@@ -8,6 +8,8 @@
 # the result of its smoke test, as Conductor.Runtime.Deploy.Tester does: an error, and it exits, when the commit holds
 # the file SMOKE_FAILS (and it prints a line with a secret to its build log first, for conductor#213). Else it waits for the lock file, takes it, writes its copy and commit into it, as
 # Conductor.Runtime.Deploy.Lock does, and holds it.
+# conductor#214: when the commit holds the file SMOKE_WAITS, its smoke test runs until the test makes the file
+# <home>/go (20 s at most), as a long smoke test does while master moves.
 home=$(dirname "$PWD")
 smoke=$home/smoke-$CONDUCTOR_COPY
 echo $$ > "$home/$CONDUCTOR_COPY.pid"
@@ -16,6 +18,10 @@ printf '%s' "$CONDUCTOR_TOKEN_SECRET" > "$home/$CONDUCTOR_COPY.secret"
 # conductor#188: the Mix env and the server flag it got, and the commit whose migration it found at its start.
 printf '%s %s\n' "$MIX_ENV" "$PHX_SERVER" > "$home/$CONDUCTOR_COPY.env"
 cat "$home/$CONDUCTOR_COPY.migrated" > "$home/$CONDUCTOR_COPY.found" 2>/dev/null || : > "$home/$CONDUCTOR_COPY.found"
+if [ -e SMOKE_WAITS ]; then
+  i=0
+  while [ ! -e "$home/go" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+fi
 if [ -e SMOKE_FAILS ]; then
   # conductor#213: output with a secret in it, which the TechLead's to-do item shows redacted.
   echo "the stand-in copy fails its smoke test (Authorization: Bearer s3cr3t-of-the-test)"
