@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor248Test do
   # dendral/conductor#248: the four release screens share one approved design. The screens are whole-page mockups in
   # test/visual/designs/ (its README lists each screen, its data states, its Card and the Owner's approval); the one
   # theme is the daisyUI theme pair of assets/css/app.css; Conductor.DesignValues (test/support/design_values.ex)
-  # reads both. Scenarios 1, 2 and 5 are tagged @pending in the feature file until the Owner approves the screens in
+  # reads both. Scenarios 1 and 2 are tagged @pending in the feature file until the Owner approves the screens in
   # the side doc: nothing is made into a component before that (the Card, Implementation Plan, step 2).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-248.feature"
