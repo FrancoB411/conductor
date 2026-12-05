@@ -198,7 +198,7 @@ Moves a Card from `Review` to `Done`.
 | 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
 | 5 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
-`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `NoShortcuts`, `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
+`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
 
 When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again.
 
