@@ -194,6 +194,8 @@
           {Conductor.Check.NoDynamicCall, []},
           {Conductor.Check.NoMessageToOtherProcess, []},
           {Conductor.Check.OnlyClockReadsTime, []},
+          {Conductor.Check.OnlyClockUpdatesTime, []},
+          {Conductor.Check.NoNowOption, []},
           {Conductor.Check.ScopeFirst, []}
         ],
         disabled: [

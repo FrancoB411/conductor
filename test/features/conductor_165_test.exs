@@ -240,7 +240,7 @@ defmodule Conductor.Features.Conductor165Test do
     assert %{merged: false} = Twin.pull_request(card)
     assert length(FakeReviewer.calls(card)) == 3
 
-    :ok = StateKeeper.update(%Clock{now: ~U[2026-12-04 20:00:00Z]})
+    :ok = StateKeeper.update_time(%Clock{now: ~U[2026-12-04 20:00:00Z]})
     assert {:ok, [stop]} = StateKeeper.stops_of(card)
     assert stop.cause == "owner-decision"
     assert stop.ended_at == nil
