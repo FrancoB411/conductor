@@ -60,7 +60,6 @@ flowchart LR
   conductor_210["conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor"]
   conductor_211["conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)"]
   conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
-  conductor_214["conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build"]
   conductor_215["conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start"]
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
@@ -98,7 +97,7 @@ flowchart LR
   conductor_219 --> conductor_215
   conductor_195 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_214,conductor_222,conductor_226,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_222,conductor_226,conductor_234 ready
 ```
 
 ## Layer 0
@@ -129,7 +128,6 @@ flowchart LR
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
-- conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
