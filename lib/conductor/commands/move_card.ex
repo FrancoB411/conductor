@@ -5,7 +5,7 @@ defmodule Conductor.Commands.MoveCard do
   only. It asks the Authorizer first; only the system Scope and the Owner may move a Card.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :move_card, params: [card: "card", column: "column"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

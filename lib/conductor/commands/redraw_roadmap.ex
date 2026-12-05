@@ -10,7 +10,7 @@ defmodule Conductor.Commands.RedrawRoadmap do
   Scope and the Owner may redraw the roadmap.
   """
 
-  use Conductor.Command
+  use Conductor.Command, name: :redraw_roadmap, params: [card: "card", text: "text"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
