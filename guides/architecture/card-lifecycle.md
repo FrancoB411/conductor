@@ -182,7 +182,7 @@ Moves a Card from `Build` to `Review`.
 
 ### ReviewToDone
 
-Moves a Card from `Review` to `Done`. A Card in `Review` passed every `BuildToReview` CheckStep, so this Check lists only the CheckSteps that are new in `Review`.
+Moves a Card from `Review` to `Done`.
 
 | Order | CheckStep | What the Conductor Verifies |
 | :--- | :--- | :--- |

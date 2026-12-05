@@ -123,9 +123,9 @@ defmodule Conductor.Core.LifecycleTest do
     end
   end
 
-  # conductor#193: ReviewToDone holds no copy of a BuildToReview CheckStep. A new commit in Review stops the walk at a
-  # BuildToReview CheckStep, so the Card shows in Build until that CheckStep passes again.
-  test "a new commit in Review shows the Card in Build while its CI runs or after it fails" do
+  # conductor#193: ReviewToDone holds no copy of a BuildToReview CheckStep, so a new head in Review stops the walk at
+  # BuildToReview (test/features/conductor-193.feature, scenario 2).
+  test "a new head in Review gives Build while its CI runs or after it fails" do
     reviewed = %{column: "Review", card: @reversible, code_review: @passed}
 
     assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def"})) ==
