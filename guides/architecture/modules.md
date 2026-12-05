@@ -107,7 +107,7 @@ The only modules that communicate with external tools. Sensors read through Adap
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
 5. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
-6. **Activepieces (`adapters/activepieces/`):** Sends alerts and emails to the Owner.
+6. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay.
 
 ---
 

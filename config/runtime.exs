@@ -55,6 +55,13 @@ if config_env() not in [:test, :laws] do
   config :conductor, Conductor.Inputs.API.Authenticator, owner: setting.("CONDUCTOR_OWNER")
 end
 
+# The webhook of the Activepieces flow that emails the Owner each Delay (conductor#207). Its address is its secret. With
+# none, Conductor alerts a Delay on the Board only, and logs a warning. The tests and the laws post to no flow, whatever
+# the shell sets.
+if config_env() not in [:test, :laws] do
+  config :conductor, Conductor.Adapters.Activepieces, url: setting.("ACTIVEPIECES_ALERT_URL")
+end
+
 # The secret that signs each webhook of Gitea (conductor#97). With none, the API takes no webhook.
 if gitea_webhook_secret = setting.("GITEA_WEBHOOK_SECRET") do
   config :conductor, Conductor.Inputs.API.Authenticator,

@@ -1,0 +1,66 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-10-27T08:40:25.662542Z",
+      "request": {
+        "body_json": {
+          "subject": "[test] harness alert",
+          "text": "A test of the harness Watchdog email."
+        },
+        "body_type": "json",
+        "headers": {
+          "accept": [
+            "application/json"
+          ],
+          "content-type": [
+            "application/json"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "POST",
+        "query_string": "",
+        "uri": "http://activepieces/api/v1/webhooks/flow"
+      },
+      "response": {
+        "body_json": {},
+        "body_type": "json",
+        "headers": {
+          "access-control-allow-origin": [
+            "*"
+          ],
+          "access-control-expose-headers": [
+            "*"
+          ],
+          "connection": [
+            "keep-alive"
+          ],
+          "content-length": [
+            "2"
+          ],
+          "content-security-policy": [
+            "frame-ancestors 'self'"
+          ],
+          "content-type": [
+            "application/json; charset=utf-8"
+          ],
+          "date": [
+            "Tue, 27 Oct 2026 08:40:26 GMT"
+          ],
+          "keep-alive": [
+            "timeout=72"
+          ],
+          "strict-transport-security": [
+            "max-age=31536000; includeSubDomains; preload"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
