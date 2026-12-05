@@ -37,6 +37,31 @@ picture that fades into the motion, and no flash of unstyled content (below).
   its size. `landing-ready.js` shows only the centered wing mark until Inter and the hero picture are ready (3 s at
   most), then fades the page in. Card 46 builds the same on the real page.
 
+## Components
+
+The parts that repeat across the approved screens are the function components of `ConductorWeb.ScreenComponents`
+(`lib/conductor_web/components/screen_components.ex`). Each has one story page in the Phoenix Storybook, at
+`/storybook/screen/<story>` in dev, that holds all its states; the states are the variations of its story.
+
+| Part | Module | Story | States |
+|---|---|---|---|
+| Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, public |
+| Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, board, controls |
+| Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
+| Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | empty, one, short, long |
+| Status badge (`status_badge/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/status_badge.story.exs` | working, waiting, owner, idle |
+| Lane (`lane/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/lane.story.exs` | working, waiting, owner, long |
+| To-do row (`to_do_row/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/to_do_row.story.exs` | delay, wait, long |
+| Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, not_measured |
+| Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long |
+| Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
+| Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
+
+`stories.exs` saves each story state as the Storybook draws it, and `../shoot.mjs` takes its pictures at 1440 px and
+390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen:
+`MIX_ENV=test mix run test/visual/stories.exs`, then the shots of Files below. The landing page's wing mark, buttons
+and adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
+
 ## Where the design comes from
 
 - The landing page: the approved design of Dendral-Platform PR 725 (`dendral-platform/test/visual/designs/`), moved from

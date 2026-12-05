@@ -9,6 +9,8 @@
 @source "../css";
 @source "../js";
 @source "../../lib/conductor_web";
+/* The stories of the Storybook (conductor#248) name a few classes of their own, such as the width of a story box. */
+@source "../../storybook";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/conductor/*/";
 

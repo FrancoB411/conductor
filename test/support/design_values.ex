@@ -14,7 +14,8 @@ defmodule Conductor.DesignValues do
     color.
   - A file whose first lines hold a `shortcut:` tag (`guides/architecture/validation-and-review.md`, section 6) is
     skipped: the tag names the Card that removes its literals.
-  - `screens/0` reads the list of the approved screens, `test/visual/designs/README.md`.
+  - `screens/0` reads the list of the approved screens, `test/visual/designs/README.md`, and `components/0` its list of
+    the components and their story states.
   """
 
   @theme_file "assets/css/app.css"
@@ -131,6 +132,41 @@ defmodule Conductor.DesignValues do
     %{screens: rows, doc: side_doc(text)}
   end
 
+  @doc """
+  The components of `test/visual/designs/README.md`: one map for each row of its table "Components", with `:part`,
+  `:module`, `:story` (the story file) and `:states` (the ids of its variations).
+  """
+  def components(readme \\ Path.join(@designs, "README.md")) do
+    case readme |> File.read!() |> String.split("## Components", parts: 2) do
+      [_, section] ->
+        section
+        |> String.split("\n## ", parts: 2)
+        |> hd()
+        |> String.split("\n")
+        |> Enum.flat_map(&component_row/1)
+
+      [_] ->
+        []
+    end
+  end
+
+  defp component_row(line) do
+    case Regex.run(~r/^\| ([^|]+) \| `([\w.]+)` \| `([^`]+)` \| ([^|]+) \|\s*\z/, line) do
+      [_, part, module, story, states] ->
+        [
+          %{
+            part: String.trim(part),
+            module: Module.concat([module]),
+            story: story,
+            states: list(states)
+          }
+        ]
+
+      nil ->
+        []
+    end
+  end
+
   defp screen_row("| " <> _ = line) do
     case cells(line) do
       [screen, "`" <> _ = file, states, card, approved] ->
@@ -157,6 +193,42 @@ defmodule Conductor.DesignValues do
   end
 
   defp list(text), do: text |> String.split(",") |> Enum.map(&String.trim/1)
+
+  # Classes that only show or hide a part, or set its display: a story shows a part that a screen hides on a narrow
+  # screen until a button opens it.
+  @display ~w(hidden flex block inline-flex grid lg:flex lg:hidden sm:inline-flex)
+
+  @doc """
+  The part that a Storybook iframe page draws: the tag and the classes of the first element of its story box, or nil
+  when the state draws nothing.
+  """
+  def story_part(html) do
+    part = html |> LazyHTML.from_document() |> LazyHTML.query("[data-phx-main] > div > *")
+
+    case LazyHTML.tag(part) do
+      [] -> nil
+      [tag | _] -> {tag, classes(List.first(LazyHTML.attribute(part, "class")))}
+    end
+  end
+
+  @doc """
+  True when a part, `{tag, classes}`, looks as an element of the screens: an element of the same tag holds each of its
+  classes, but the classes that only show or hide it.
+  """
+  def on_screens?({tag, classes}, screens_html) do
+    wanted = MapSet.difference(classes, MapSet.new(@display))
+
+    Enum.any?(screens_html, fn html ->
+      nodes = html |> LazyHTML.from_document() |> LazyHTML.query(tag <> "[class]")
+
+      nodes
+      |> LazyHTML.attribute("class")
+      |> Enum.any?(&MapSet.subset?(wanted, classes(&1)))
+    end)
+  end
+
+  defp classes(nil), do: MapSet.new()
+  defp classes(text), do: text |> String.split() |> MapSet.new()
 
   @doc "The values of `data-state` in a screen's HTML, in their order."
   def states(html) do

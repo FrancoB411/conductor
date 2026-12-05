@@ -3,8 +3,6 @@ Feature: The release screens share one approved design
   So that the landing page, the Progress page, the public board and the Controls page look like one product
   I want the whole screens designed and approved first, then the parts they share made into components
 
-  # The Owner approves in the side doc; until then scenarios 1 and 2 stay pending (conductor#248).
-  @pending
   Scenario: The Owner approves the whole screens first
     Given the screen mockups, started from the Dendral Dashboard's design and daisyUI's ready-made components
     When the Owner opens the design side doc
@@ -12,7 +10,6 @@ Feature: The release screens share one approved design
     And each page shows its data states: no data, one item, short, long, and error where it applies
     And the doc records the Owner's approval of each screen
 
-  @pending
   Scenario: Each part that repeats across the approved screens is a component with its states
     Given the Owner approved the four screens
     When the Owner opens the Phoenix Storybook of Conductor

@@ -126,6 +126,15 @@ defmodule Conductor.MixProject do
         ConductorWeb.Endpoint,
         # The `plug Plug.Static` macro of the endpoint and the `~p` routes call it, and mix_unused sees neither call.
         {ConductorWeb, :static_paths, 0},
+        # The Storybook stories (storybook/screen/) call each part until the screen Cards build their pages from them
+        # (conductor#248; conductor#46, conductor#182, conductor#203).
+        ConductorWeb.ScreenComponents,
+        # phoenix_storybook makes the functions of the Storybook backend and calls them by name.
+        ConductorWeb.Storybook,
+        # The stories of storybook/screen/ call it, outside lib/.
+        ConductorWeb.Storybook.StoryBox,
+        # The router calls it when it compiles, and mix_unused sees no call at compile time.
+        {ConductorWeb.StorybookRoutes, :routes, 0},
         # LiveDashboard calls metrics/0 by name.
         {ConductorWeb.Telemetry, :metrics, 0},
         # The router calls each controller action by name.
@@ -209,6 +218,9 @@ defmodule Conductor.MixProject do
       # Conductor.Boundaries.Declare, so every env compiles; runtime: false keeps it out of the release, and the
       # compiler runs in dev and test only.
       {:boundary, "== 0.12.0", only: [:dev, :test, :laws], runtime: false},
+      # The component gallery: one story page per shared part of the screens, with all its states (conductor#248).
+      # Dev and test only: lib/conductor_web/storybook.ex and its routes compile only where it is loaded.
+      {:phoenix_storybook, "~> 1.5", only: [:dev, :test]},
       # Fails the build on a public function that nothing in lib/ calls (guides/architecture/changing-code.md).
       {:mix_unused, "~> 0.4.1", only: [:dev, :test, :laws], runtime: false}
     ]

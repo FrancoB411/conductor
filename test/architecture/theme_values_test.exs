@@ -209,5 +209,73 @@ defmodule Conductor.Architecture.ThemeValuesTest do
 
       assert DesignValues.states(html) == ["empty", "one"]
     end
+
+    @tag :tmp_dir
+    test "reads each well-formed row of the table Components, and only that table", %{
+      tmp_dir: dir
+    } do
+      readme = Path.join(dir, "README.md")
+
+      File.write!(readme, """
+      ## Screens
+
+      | Landing page | `landing.html` | page | conductor#46 | Waiting |
+
+      ## Components
+
+      | Part | Module | Story | States |
+      |---|---|---|---|
+      | Lane (`lane/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/lane.story.exs` | working, long |
+      | Broken row | ConductorWeb.ScreenComponents | lane.story.exs | working |
+
+      ## Files
+
+      | Not a part | `Some.Module` | `storybook/x.story.exs` | a |
+      """)
+
+      assert DesignValues.components(readme) == [
+               %{
+                 part: "Lane (`lane/1`)",
+                 module: ConductorWeb.ScreenComponents,
+                 story: "storybook/screen/lane.story.exs",
+                 states: ["working", "long"]
+               }
+             ]
+    end
+
+    @tag :tmp_dir
+    test "has no components when the README has no table Components", %{tmp_dir: dir} do
+      readme = Path.join(dir, "README.md")
+      File.write!(readme, "## Screens\n")
+      assert DesignValues.components(readme) == []
+    end
+  end
+
+  describe "a story state" do
+    @iframe ~s(<html><body><div data-phx-main><div class="p-4">) <>
+              ~s(<span class="badge badge-sm text-idle hidden"><i></i>Stopped</span></div></div></body></html>)
+
+    test "story_part reads the tag and the classes of the part in its story box" do
+      assert DesignValues.story_part(@iframe) ==
+               {"span", MapSet.new(~w(badge badge-sm text-idle hidden))}
+    end
+
+    test "story_part is nil when the state draws nothing" do
+      assert DesignValues.story_part(~s(<div data-phx-main><div class="p-4"></div></div>)) == nil
+    end
+
+    test "a part is on the screens when an element of its tag holds its classes, but the display ones" do
+      part = DesignValues.story_part(@iframe)
+      screen = ~s(<p><span class="badge badge-sm text-idle gap-1.5">Stopped</span></p>)
+      assert DesignValues.on_screens?(part, [screen])
+    end
+
+    test "a part is not on the screens when a class differs, or only another tag holds its classes" do
+      part = DesignValues.story_part(@iframe)
+
+      refute DesignValues.on_screens?(part, [~s(<span class="badge badge-sm text-error">x</span>)])
+
+      refute DesignValues.on_screens?(part, [~s(<div class="badge badge-sm text-idle">x</div>)])
+    end
   end
 end

@@ -1,0 +1,458 @@
+defmodule ConductorWeb.ScreenComponents do
+  @moduledoc """
+  The parts that repeat across the four release screens (conductor#248): the landing page, the Progress page, the
+  public board and the Controls page. Each part looks as it looks on the approved designs of `test/visual/designs/`,
+  and each has one story page in `storybook/screen/` that holds all its states.
+
+  Every color, radius and type value comes from the one daisyUI theme of `assets/css/app.css`; sizes come from the
+  Tailwind scale. A color says one thing (the color rule of the theme): green (`success`) done or working now, amber
+  (`warning`) waits, red (`error`) needs the Owner, grey (`idle`) stopped on purpose or no data yet.
+
+  The screen Cards (conductor#46, conductor#182, conductor#203) build their pages from these parts.
+  """
+
+  use Phoenix.Component
+  use Gettext, backend: ConductorWeb.Gettext
+
+  import ConductorWeb.CoreComponents, only: [icon: 1, translate_error: 1]
+
+  alias Phoenix.LiveView.JS
+
+  @states ~w(success warning error idle)a
+
+  @doc """
+  The bar at the top of every page: the wing mark and the name, a badge that says what the page is, the theme switch,
+  and the side-panel icon that opens the side menu. The public board has no side menu (`menu={false}`).
+  """
+  attr :badge, :string,
+    default: nil,
+    doc: "a short word next to the name, such as \"Live demo · read only\""
+
+  attr :home, :string, default: "/", doc: "where the wing mark leads"
+  attr :menu, :boolean, default: true, doc: "show the side-panel icon that opens the side menu"
+
+  @spec top_bar(map()) :: Phoenix.LiveView.Rendered.t()
+  def top_bar(assigns) do
+    ~H"""
+    <header
+      id="top-bar"
+      class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-base-100 px-4 sm:px-6"
+    >
+      <.link class="flex items-end gap-1" navigate={@home} aria-label="Conductor">
+        <.wing_mark class="h-8 w-9 text-accent" />
+        <span class="pb-0.5 text-2xl font-semibold italic leading-none tracking-tight text-accent">
+          Conductor
+        </span>
+      </.link>
+      <span :if={@badge} class="badge badge-outline badge-sm hidden text-muted sm:inline-flex">
+        {@badge}
+      </span>
+      <div class="flex-1"></div>
+      <button
+        type="button"
+        id="theme-light"
+        class="btn btn-ghost btn-circle hidden dark:inline-flex"
+        phx-click={JS.dispatch("phx:set-theme")}
+        data-phx-theme="light"
+        aria-label={gettext("Switch to the light theme")}
+      >
+        <.icon name="hero-sun" class="size-5" />
+      </button>
+      <button
+        type="button"
+        id="theme-dark"
+        class="btn btn-ghost btn-circle dark:hidden"
+        phx-click={JS.dispatch("phx:set-theme")}
+        data-phx-theme="dark"
+        aria-label={gettext("Switch to the dark theme")}
+      >
+        <.icon name="hero-moon" class="size-5" />
+      </button>
+      <button
+        :if={@menu}
+        type="button"
+        id="nav-toggle"
+        class="btn btn-ghost btn-circle lg:hidden"
+        phx-click={JS.toggle(to: "#side-menu", display: "flex")}
+        aria-controls="side-menu"
+        aria-label={gettext("Open the menu")}
+      >
+        <svg
+          class="size-5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+        </svg>
+      </button>
+    </header>
+    """
+  end
+
+  # The Conductor wing mark: five curves in the color of the text, on a 36 by 32 box.
+  attr :class, :any, default: nil
+
+  defp wing_mark(assigns) do
+    ~H"""
+    <svg
+      class={["block flex-none", @class]}
+      viewBox="0 0 36 32"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M2 27C11 25 17 5 35 4C30 7 24 10 19 15C12 22 7 27 2 27Z" />
+      <path d="M5 27C13 24 21 10 34 9C30 12 25 14 19 19C13 24 8 27 5 27Z" />
+      <path d="M8 27C16 24 22 14 32 14C28 16 23 19 19 22C14 25 10 27 8 27Z" />
+      <path d="M11 27C18 24 22 19 29 19C25 21 21 23 18 25C15 26 13 27 11 27Z" />
+      <path d="M15 27C19 26 22 24 26 23C23 26 19 27 15 27Z" />
+    </svg>
+    """
+  end
+
+  @doc """
+  The side menu of the app pages: one link for each page, the current page marked. It shows on a wide screen; on a
+  narrow one the side-panel icon of the top bar opens it.
+  """
+  attr :current, :atom, values: [:progress, :board, :controls], required: true
+
+  attr :open, :boolean,
+    default: false,
+    doc: "show the menu at every width, as when the side-panel icon opened it"
+
+  @spec side_menu(map()) :: Phoenix.LiveView.Rendered.t()
+  def side_menu(assigns) do
+    assigns =
+      assign(assigns, :pages, [
+        {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
+        {:board, gettext("Board"), "/board", "hero-view-columns"},
+        {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
+      ])
+
+    ~H"""
+    <nav
+      id="side-menu"
+      class={[
+        "w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
+        if(@open, do: "flex", else: "hidden lg:flex")
+      ]}
+      aria-label={gettext("Pages")}
+    >
+      <.link
+        :for={{page, label, path, icon} <- @pages}
+        navigate={path}
+        aria-current={page == @current && "page"}
+        class={[
+          "flex min-h-11 items-center gap-3 rounded-field px-3 text-sm transition-colors",
+          if(page == @current,
+            do: "bg-base-300 font-semibold",
+            else: "text-muted hover:bg-base-300 hover:text-base-content"
+          )
+        ]}
+      >
+        <.icon name={icon} class="size-5" />{label}
+      </.link>
+    </nav>
+    """
+  end
+
+  @doc "The title of a page, and a line under it when the page needs one."
+  attr :title, :string, required: true
+  slot :inner_block, doc: "the line under the title"
+
+  @spec page_title(map()) :: Phoenix.LiveView.Rendered.t()
+  def page_title(assigns) do
+    ~H"""
+    <div class="px-4 pb-4 pt-6 sm:px-6 sm:pt-8">
+      <h1 id="page-title" class="text-2xl font-bold tracking-tight sm:text-3xl">{@title}</h1>
+      <p :if={@inner_block != []} class="mt-1 text-sm text-muted">{render_slot(@inner_block)}</p>
+    </div>
+    """
+  end
+
+  @doc """
+  A panel: a titled box with its count on the right. With no content it shows its `empty` line.
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :count, :string, default: nil, doc: "the count or the scope on the right of the title"
+  attr :empty, :string, default: nil, doc: "the line the panel shows when it holds nothing"
+  slot :inner_block
+
+  @spec panel(map()) :: Phoenix.LiveView.Rendered.t()
+  def panel(assigns) do
+    ~H"""
+    <section id={@id} class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+      <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+        <h2 class="text-lg font-bold">{@title}</h2>
+        <p :if={@count} class="text-sm text-muted">{@count}</p>
+      </header>
+      <p :if={@inner_block == []} class="py-6 text-center text-sm text-muted">{@empty}</p>
+      {render_slot(@inner_block)}
+    </section>
+    """
+  end
+
+  @doc "A status badge: a dot and a word in the color of its state."
+  attr :state, :atom, values: @states, required: true
+  slot :inner_block, required: true
+
+  @spec status_badge(map()) :: Phoenix.LiveView.Rendered.t()
+  def status_badge(assigns) do
+    ~H"""
+    <span class={[
+      "badge badge-outline badge-sm gap-1.5 whitespace-nowrap",
+      badge_class(@state)
+    ]}>
+      <span class={["size-2 rounded-full", dot_class(@state)]} aria-hidden="true"></span>{render_slot(
+        @inner_block
+      )}
+    </span>
+    """
+  end
+
+  @doc """
+  A lane: one running Engineer, with its Card, its state, its time in that state and when it is done.
+  """
+  attr :card, :integer, required: true
+  attr :title, :string, required: true
+  attr :state, :atom, values: @states, required: true
+  attr :label, :string, required: true, doc: "the state in words, such as \"Waiting on CI\""
+  attr :time, :string, required: true, doc: "the time in this state, such as \"12 min\""
+  attr :until, :string, required: true, doc: "when it is done, such as \"done about 4:40 PM\""
+  attr :href, :string, default: "#"
+
+  @spec lane(map()) :: Phoenix.LiveView.Rendered.t()
+  def lane(assigns) do
+    ~H"""
+    <article class="card border border-line bg-base-100" id={"lane-#{@card}"}>
+      <div class="card-body gap-3 p-4">
+        <div class="flex items-center justify-between gap-3">
+          <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
+          <.status_badge state={@state}>{@label}</.status_badge>
+        </div>
+        <h3 class="line-clamp-2 font-semibold leading-snug">{@title}</h3>
+        <div class="flex items-baseline justify-between gap-3 text-sm">
+          <p>
+            <span class="text-lg font-semibold tabular-nums">{@time}</span>
+            <span class="text-muted">{gettext("in this state")}</span>
+          </p>
+          <p class="text-right text-muted">{@until}</p>
+        </div>
+      </div>
+    </article>
+    """
+  end
+
+  @doc """
+  A to-do row: a Delay that needs the Owner (`:error`), or a Wait under its budget on the TechLead's list (`:warning`).
+  """
+  attr :card, :integer, required: true
+  attr :title, :string, required: true
+  attr :reason, :string, required: true
+  attr :time, :string, required: true
+  attr :state, :atom, values: [:error, :warning], required: true
+  attr :href, :string, default: "#"
+
+  @spec to_do_row(map()) :: Phoenix.LiveView.Rendered.t()
+  def to_do_row(assigns) do
+    ~H"""
+    <li class="flex items-start gap-3 py-3">
+      <span class={["mt-2 size-2 shrink-0 rounded-full", dot_class(@state)]} aria-hidden="true"></span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate">
+          <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
+          {@title}
+        </p>
+        <p class="text-sm text-muted">{@reason}</p>
+      </div>
+      <p class="shrink-0 text-sm tabular-nums text-muted">{@time}</p>
+    </li>
+    """
+  end
+
+  @doc """
+  A measure: its label and group, the main number, its line on the normal band, and the goal. With no value it shows a
+  dash; `measured={false}` says the measure is not counted yet.
+  """
+  attr :label, :string, required: true
+  attr :group, :string, required: true, doc: "Speed or Reliability"
+  attr :value, :string, default: nil
+  attr :measured, :boolean, default: true
+  attr :detail, :string, required: true, doc: "the goal and the period, or why there is no value"
+  attr :values, :list, default: [], doc: "the points of the line"
+  attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
+  attr :state, :atom, values: @states, default: :idle
+
+  @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
+  def measure(assigns) do
+    ~H"""
+    <div class="min-w-0">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium uppercase tracking-wide text-muted">{@label}</p>
+        <span class="badge badge-ghost badge-sm">{@group}</span>
+      </div>
+      <p :if={!@measured} class="mt-1 text-2xl font-semibold text-idle">{gettext("not measured")}</p>
+      <p :if={@measured} class="mt-1 text-2xl font-semibold tabular-nums">{@value || "–"}</p>
+      <div :if={@measured and length(@values) > 1} class="mt-2">
+        <.trend_line values={@values} band={@band} state={@state} class="h-10" />
+      </div>
+      <p class="text-xs text-muted">{@detail}</p>
+    </div>
+    """
+  end
+
+  @doc """
+  A line on its grey normal band (the Dashboard's server load): the band is faint, the line is grey, and only the dot
+  at the end of the line says a state. The first value is on the left. With fewer than two values it draws nothing.
+  """
+  attr :values, :list, required: true
+  attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
+  attr :state, :atom, values: @states, default: :idle
+  attr :class, :any, default: "h-20"
+
+  @spec trend_line(map()) :: Phoenix.LiveView.Rendered.t()
+  def trend_line(assigns) do
+    assigns = assign(assigns, :plot, plot(assigns.values, assigns.band))
+
+    ~H"""
+    <svg
+      :if={@plot}
+      class={["w-full", @class]}
+      viewBox="0 0 300 100"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <rect
+        :if={@plot.band}
+        class="fill-base-content/10"
+        x="0"
+        y={elem(@plot.band, 0)}
+        width="300"
+        height={elem(@plot.band, 1)}
+      />
+      <polyline
+        class="fill-none stroke-muted"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+        vector-effect="non-scaling-stroke"
+        points={@plot.points}
+      />
+      <circle
+        class={fill_class(@state)}
+        cx={elem(@plot.last, 0)}
+        cy={elem(@plot.last, 1)}
+        r="4"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+    """
+  end
+
+  @doc "An alert: a source that does not answer (`:error`), or a saved change (`:success`)."
+  attr :kind, :atom, values: [:error, :success], required: true
+  slot :inner_block, required: true
+
+  @spec notice(map()) :: Phoenix.LiveView.Rendered.t()
+  def notice(assigns) do
+    ~H"""
+    <div
+      role={if(@kind == :error, do: "alert", else: "status")}
+      class={["alert alert-soft", if(@kind == :error, do: "alert-error", else: "alert-success")]}
+    >
+      <.icon
+        name={if(@kind == :error, do: "hero-exclamation-triangle", else: "hero-check-circle")}
+        class="size-5"
+      />
+      <span>{render_slot(@inner_block)}</span>
+    </div>
+    """
+  end
+
+  @doc """
+  A number field of a form: its label, the number with its unit, and its hint, or its error in red in place of the
+  hint.
+  """
+  attr :field, Phoenix.HTML.FormField, required: true
+  attr :label, :string, required: true
+  attr :hint, :string, required: true
+  attr :unit, :string, default: nil, doc: "the unit after the number, such as %"
+
+  @spec number_field(map()) :: Phoenix.LiveView.Rendered.t()
+  def number_field(assigns) do
+    assigns = assign(assigns, :errors, Enum.map(assigns.field.errors, &translate_error/1))
+
+    ~H"""
+    <fieldset class="fieldset gap-1.5">
+      <label class="fieldset-legend pb-0 text-sm font-medium" for={@field.id}>{@label}</label>
+      <label class={["input w-full sm:w-48", @errors != [] && "input-error"]}>
+        <input
+          id={@field.id}
+          name={@field.name}
+          type="number"
+          value={@field.value}
+          class="tabular-nums"
+          aria-invalid={@errors != [] && "true"}
+        />
+        <span :if={@unit} class="text-muted">{@unit}</span>
+      </label>
+      <p :for={error <- @errors} class="text-sm text-error">{error}</p>
+      <p :if={@errors == []} class="text-sm text-muted">{@hint}</p>
+    </fieldset>
+    """
+  end
+
+  # The points of a line on a 300 by 100 box, 4 from each side and 20 from the top and the foot: the highest value at
+  # the top. The band is {y, height} on the same scale.
+  defp plot(values, _band) when length(values) < 2, do: nil
+
+  defp plot(values, band) do
+    y = scale(values ++ band_values(band))
+    step = 292 / (length(values) - 1)
+
+    points =
+      values
+      |> Enum.with_index()
+      |> Enum.map(fn {value, i} -> {round1(4 + i * step), y.(value)} end)
+
+    %{
+      points: Enum.map_join(points, " ", fn {x, y} -> "#{x},#{y}" end),
+      last: List.last(points),
+      band: band_box(band, y)
+    }
+  end
+
+  # The y of a value: the lowest of `values` at 80, the highest at 20.
+  defp scale(values) do
+    {low, high} = Enum.min_max(values)
+    span = if high == low, do: 1, else: high - low
+    fn value -> round1(80 - (value - low) / span * 60) end
+  end
+
+  defp band_box(nil, _y), do: nil
+  defp band_box({low, high}, y), do: {y.(high), round1(y.(low) - y.(high))}
+
+  defp band_values(nil), do: []
+  defp band_values({low, high}), do: [low, high]
+
+  defp round1(number), do: Float.round(number * 1.0, 1)
+
+  defp badge_class(:success), do: "badge-success"
+  defp badge_class(:warning), do: "badge-warning"
+  defp badge_class(:error), do: "badge-error"
+  defp badge_class(:idle), do: "text-idle"
+
+  defp dot_class(:success), do: "bg-success"
+  defp dot_class(:warning), do: "bg-warning"
+  defp dot_class(:error), do: "bg-error"
+  defp dot_class(:idle), do: "bg-idle"
+
+  defp fill_class(:success), do: "fill-success"
+  defp fill_class(:warning), do: "fill-warning"
+  defp fill_class(:error), do: "fill-error"
+  defp fill_class(:idle), do: "fill-idle"
+end

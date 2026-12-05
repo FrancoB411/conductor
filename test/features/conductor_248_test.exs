@@ -2,8 +2,8 @@ defmodule Conductor.Features.Conductor248Test do
   # dendral/conductor#248: the four release screens share one approved design. The screens are whole-page mockups in
   # test/visual/designs/ (its README lists each screen, its data states, its Card and the Owner's approval); the one
   # theme is the daisyUI theme pair of assets/css/app.css; Conductor.DesignValues (test/support/design_values.ex)
-  # reads both. Scenarios 1 and 2 are tagged @pending in the feature file until the Owner approves the screens in
-  # the side doc: nothing is made into a component before that (the Card, Implementation Plan, step 2).
+  # reads both. The Owner approved the screens before any part became a component (the Card, Implementation Plan,
+  # step 2); the parts are ConductorWeb.ScreenComponents, and their story pages are in storybook/screen/.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-248.feature"
 
@@ -71,31 +71,54 @@ defmodule Conductor.Features.Conductor248Test do
     for %{approved: approved} <- DesignValues.screens().screens,
         do: assert(approved =~ ~r/\AApproved /)
 
-    {:ok, %{components: components()}}
+    {:ok, %{components: DesignValues.components()}}
   end
 
   defwhen ~r/^the Owner opens the Phoenix Storybook of Conductor\z/, _, %{components: components} do
     assert components != [], "the README lists the components"
+
+    for %{story: story} <- components do
+      assert get(story_path(story)).status == 200, "the Storybook shows #{story}"
+    end
+
     {:ok, %{}}
   end
 
   defthen ~r/^each part that repeats across the screens has one story page that holds all its states, at 1440 px and 390 px\z/,
           _,
           %{components: components} do
-    for %{module: module, story: story, states: states} <- components do
-      assert Code.ensure_loaded?(module), "#{inspect(module)} is a function component"
-      text = File.read!(story)
-
-      for state <- states,
-          do: assert(text =~ ~s(id: :#{state}), "#{story} holds the state #{state}")
+    # Each public function component of the module has its row, so no shared part goes without its story page.
+    for module <- components |> Enum.map(& &1.module) |> Enum.uniq(),
+        {name, _} <- module.__components__(),
+        function_exported?(module, name, 1) do
+      assert Enum.any?(components, &(&1.module == module and &1.story =~ "/#{name}.story.exs")),
+             "#{inspect(module)}.#{name}/1 has a story page"
     end
+
+    for %{story: story, states: states} <- components, state <- states do
+      assert File.read!(story) =~ ~s(id: :#{state}), "#{story} holds the state #{state}"
+      assert get(iframe_path(story, state)).status == 200, "#{story} draws the state #{state}"
+    end
+
+    # The pictures take each story state at both widths, next to the screens (test/visual/stories.exs saves them).
+    shots = File.read!(design("../shoot.mjs"))
+    assert shots =~ "out/stories" and shots =~ "1440" and shots =~ "390"
   end
 
   defthen ~r/^each story state looks as the part looks on the approved screens\z/, _, _ do
-    shots = File.read!(design("../shoot.mjs"))
+    screens = for %{file: file} <- DesignValues.screens().screens, do: File.read!(design(file))
 
-    assert shots =~ "storybook",
-           "the shots take each story state, so the Owner compares them with the screens"
+    for %{story: story, states: states} <- DesignValues.components(), state <- states do
+      case DesignValues.story_part(get(iframe_path(story, state)).resp_body) do
+        # A line with no value or one value draws nothing, as on the screens with no count yet.
+        nil ->
+          assert state in ~w(empty one), "#{story}, state #{state} draws its part"
+
+        part ->
+          assert DesignValues.on_screens?(part, screens),
+                 "#{story}, state #{state}: the #{inspect(part)} is drawn as on an approved screen"
+      end
+    end
   end
 
   # Scenario: The screens use one theme
@@ -205,25 +228,16 @@ defmodule Conductor.Features.Conductor248Test do
 
   defp design(file), do: Path.join(DesignValues.designs_dir(), file)
 
-  # The rows of the table "Components" of the README: component, module, story file, states.
-  defp components do
-    text = File.read!(design("README.md"))
+  # storybook/screen/lane.story.exs is at /storybook/screen/lane, and its state :working at the iframe of that path.
+  defp story_path(story),
+    do: "/storybook/" <> String.replace(story, ~r/^storybook\/|\.story\.exs\z/, "")
 
-    case String.split(text, "## Components", parts: 2) do
-      [_, section] ->
-        for line <- String.split(section, "\n"),
-            [_, module, story, states] <- [
-              Regex.run(~r/^\| [^|]+ \| `([\w.]+)` \| `([^`]+)` \| ([^|]+) \|/, line)
-            ] do
-          %{
-            module: Module.concat([module]),
-            story: story,
-            states: states |> String.split(",") |> Enum.map(&String.trim/1)
-          }
-        end
+  defp iframe_path(story, state) do
+    String.replace(story_path(story), "/storybook/", "/storybook/iframe/") <>
+      "?variation_id=#{state}"
+  end
 
-      [_] ->
-        []
-    end
+  defp get(path) do
+    Phoenix.ConnTest.dispatch(Phoenix.ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
   end
 end

@@ -2,8 +2,12 @@
 // each of its data states, at 1440 px and 390 px wide, in the dark theme; and the short state (or the first) in the light
 // theme.
 // The pictures go to test/visual/out/<screen>-<state>-<theme>-<width>.png, for the Owner's side doc.
+// When test/visual/stories.exs has saved the story states of the Storybook in out/stories/, it takes each story state
+// too, at the same widths, dark, and its first state light: out/story-<part>-<state>-<theme>-<width>.png, to compare
+// with the part on its screen.
 //
-// Run from the repo root: `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`.
+// Run from the repo root: `mix tailwind designs && mix tailwind conductor && MIX_ENV=test mix run
+// test/visual/stories.exs && (cd test/visual && npm ci && node shoot.mjs)`.
 // The pictures use reduced motion, so the landing hero's motion stops on its still picture, and wait for the fonts. A small server serves the designs, with /fonts and /images
 // from priv/static as Conductor serves them; every other request is refused.
 import { chromium } from "playwright"
@@ -16,8 +20,9 @@ const here = fileURLToPath(new URL(".", import.meta.url))
 const designs = join(here, "designs")
 const statics = join(here, "../../priv/static")
 const out = join(here, "out")
+const stories = join(out, "stories")
 const widths = [1440, 390]
-const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml" }
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml" }
 
 // The rows of the table of designs/README.md: | Screen | Design | States | Card | Approved |
 const readme = await readFile(join(designs, "README.md"), "utf8")
@@ -29,7 +34,12 @@ const screens = readme
 
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname))
-  const file = /^\/(fonts|images)\//.test(path) ? join(statics, path) : join(designs, path)
+  // The story pages load the stylesheets that stories.exs saved next to them, at the paths the Storybook serves.
+  const file = /^\/(fonts|images)\//.test(path)
+    ? join(statics, path)
+    : /^\/(assets|storybook|stories)\//.test(path)
+      ? join(stories, path.replace(/^\/stories\//, "/"))
+      : join(designs, path)
   try {
     const body = await readFile(file)
     res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(body)
@@ -63,6 +73,28 @@ for (const { file, states } of screens) {
     }
   }
 }
+
+// The story states, when stories.exs saved them.
+const index = await readFile(join(stories, "index.json"), "utf8").then(JSON.parse, () => [])
+const first = new Set()
+for (const { story, state, file } of index) {
+  const themes = first.has(story) ? ["dark"] : ["dark", "light"]
+  first.add(story)
+  for (const theme of themes) {
+    for (const width of widths) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" })
+      await page.route("**/*", (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()))
+      await page.goto(`${origin}/stories/${file}`)
+      await page.evaluate((theme) => { document.documentElement.dataset.theme = theme }, theme)
+      await page.evaluate(() => document.fonts.ready)
+      const name = `story-${story}-${state}-${theme}-${width}.png`
+      await page.screenshot({ path: join(out, name), fullPage: true })
+      shots.push(name)
+      await page.close()
+    }
+  }
+}
+
 await browser.close()
 server.close()
 console.log(`${shots.length} pictures in ${out}`)
