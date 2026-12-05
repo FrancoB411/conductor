@@ -11,15 +11,29 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 
 | Screen | Design | States | Card | Approved |
 |---|---|---|---|---|
-| Landing page | `landing.html` | page | conductor#46 | Waiting |
-| Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Waiting |
-| Public board | `board.html` | empty, one, short, long, error | conductor#182 | Waiting |
-| Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Waiting |
+| Landing page | `landing.html` | page | conductor#46 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
+| Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
+| Public board | `board.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
+| Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, the only thing I want to do is I want to make sure that the 3JS animation is still in this design." |
 
 The data states ([dendral/guides `testing.md`, "The Data States"](http://127.0.0.1:3000/dendral/guides/src/branch/master/testing.md#the-data-states-zombies)):
 `empty` is no data, `one` one item, `short` a few, `long` more than a screen holds, with long titles, and `error` a
 source that does not answer. The landing page has no data. The Controls page is a form: `empty` is the start values
 before the first save, `saved`, `invalid` a value out of range, and `error` a save that failed.
+
+The Owner approved the four screens in chat with the TechLead on 2026-12-05 with one change, the landing hero's
+animation (the words in each row); the side doc holds the same approval.
+
+## The landing page's motion and first paint
+
+- The hero runs the live site's canvas motion over `hero-threshold.webp`: `hero-motion.js` (the sculpture) and
+  `anamorphic-lens.js` (the lens pass), unchanged from dendral/conductor-landing-site `public/`. The still picture
+  fades into the motion once its first frame is drawn. `adapter-icons.js` turns the AI coding tool icon.
+- Under reduced motion all of it stops and the still picture stays; the pictures of `../shoot.mjs` use reduced motion.
+- No flash of unstyled content: the theme is set before the first paint, the critical rules sit in the head, Inter is
+  preloaded and never swaps from a fallback face (`font-display: block` in the theme file), and the hero picture has
+  its size. `landing-ready.js` shows only the centered wing mark until Inter and the hero picture are ready (3 s at
+  most), then fades the page in. Card 46 builds the same on the real page.
 
 ## Where the design comes from
 
@@ -34,7 +48,8 @@ before the first save, `saved`, `invalid` a value out of range, and `error` a sa
 ## Files
 
 - `<screen>.html`: the design. `?state=<state>` shows one state, `?theme=light` the light theme; a bar at the foot
-  switches the states. `mockup.js` holds the switches.
+  switches the states. `mockup.js` holds the switches; `landing-ready.js`, `hero-motion.js`, `anamorphic-lens.js` and
+  `adapter-icons.js` are the landing page's first paint and motion.
 - `designs.css`: the theme of `assets/css/app.css`, and the few rules of the landing page that classes cannot hold.
   `mix tailwind designs` builds it into `out/designs.css` (not in git).
 - `../shoot.mjs`: the pictures of each screen, state and width, into `test/visual/out/` (not in git):

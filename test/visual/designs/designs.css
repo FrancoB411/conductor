@@ -44,3 +44,26 @@
 
 /* The hero fills the screen but a peek of the first section, which invites the scroll. */
 .hero-height { min-height: calc(100svh - --spacing(48)); }
+
+/* The landing hero's motion (hero-motion.js, anamorphic-lens.js): the canvases start clear, and once the first frame
+   is drawn (data-live) the still picture fades into the motion. Under reduced motion the canvases stay hidden and the
+   still picture shows. */
+.study-scene canvas { opacity: 0; transition: opacity 1200ms ease; }
+.study-scene img { transition: opacity 1200ms ease; }
+.study-scene[data-live] canvas { opacity: 1; }
+.study-scene[data-live] img { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .study-scene canvas { display: none; }
+  .study-scene[data-live] img { opacity: revert-layer; } /* back to its opacity-80 class */
+}
+
+/* The adapter icons (adapter-icons.js): the AI coding tool icon turns between the tools; the dots are hollow. */
+.adapter-icon { position: relative; display: grid; place-items: center; color: var(--color-base-content); }
+.adapter-icon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.adapter-icon .icon-node { fill: var(--color-base-100); }
+.tool-carousel { perspective: --spacing(40); }
+.tool-carousel .tool-glyph { position: absolute; inset: 0; transform-origin: center; visibility: hidden; }
+.tool-carousel[data-tool="claude"] .tool-claude,
+.tool-carousel[data-tool="gemini"] .tool-gemini,
+.tool-carousel[data-tool="hermes"] .tool-hermes,
+.tool-carousel:not([data-tool]) .tool-claude { visibility: visible; }

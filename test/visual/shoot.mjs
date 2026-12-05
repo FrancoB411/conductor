@@ -4,7 +4,7 @@
 // The pictures go to test/visual/out/<screen>-<state>-<theme>-<width>.png, for the Owner's side doc.
 //
 // Run from the repo root: `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`.
-// The pictures use reduced motion and wait for the fonts. A small server serves the designs, with /fonts and /images
+// The pictures use reduced motion, so the landing hero's motion stops on its still picture, and wait for the fonts. A small server serves the designs, with /fonts and /images
 // from priv/static as Conductor serves them; every other request is refused.
 import { chromium } from "playwright"
 import { createServer } from "node:http"
@@ -53,6 +53,8 @@ for (const { file, states } of screens) {
         await page.route("**/*", (route) => (route.request().url().startsWith(origin) ? route.continue() : route.abort()))
         await page.goto(`${origin}/${file}?state=${state}&theme=${theme}&shot`)
         await page.evaluate(() => document.fonts.ready)
+        // The landing page shows only its wing mark until it is ready (landing-ready.js); the shot waits for the page.
+        await page.waitForFunction(() => !document.documentElement.hasAttribute("data-loading"))
         const name = `${file.replace(".html", "")}-${state}-${theme}-${width}.png`
         await page.screenshot({ path: join(out, name), fullPage: true })
         shots.push(name)

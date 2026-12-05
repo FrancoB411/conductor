@@ -7,11 +7,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Conductor: leave your agents working, come back to merged code</title>
+  <!-- No flash of unstyled content (the Card's Design). The theme is set before the first paint; the stylesheet blocks
+       the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The critical
+       rules below show only the centered wing mark until Inter and the hero picture are ready, then fade the page in.
+       The first script sets data-loading and landing-ready.js removes it, so without script the page shows at once. -->
+  <script>
+    (() => {
+      const root = document.documentElement
+      const q = new URLSearchParams(location.search)
+      let stored = null
+      try { stored = localStorage.getItem("phx:theme") } catch {}
+      root.dataset.theme = q.get("theme") || (stored === "light" ? "light" : "dark")
+      root.setAttribute("data-loading", "")
+    })()
+  </script>
+  <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/images/hero-threshold.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="out/designs.css">
+  <style>
+    html { background: var(--color-base-200); }
+    #splash { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--color-base-200); color: var(--color-accent); opacity: 0; visibility: hidden; transition: opacity 400ms ease, visibility 0s linear 400ms; }
+    #page { transition: opacity 600ms ease; }
+    html[data-loading] #splash { opacity: 1; visibility: visible; transition: none; }
+    html[data-loading] #page { opacity: 0; }
+  </style>
   <script defer src="mockup.js"></script>
+  <script defer src="anamorphic-lens.js"></script>
+  <script defer src="hero-motion.js"></script>
+  <script defer src="adapter-icons.js"></script>
+  <script defer src="landing-ready.js"></script>
 </head>
-<body class="lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased">
-  <div data-state="page">
+<body class="graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased">
+  <div id="splash" aria-hidden="true"><span class="wing-mark h-8 w-9 scale-150 text-accent"><span></span><span></span><span></span><span></span><span></span></span></div>
+  <div id="page" data-state="page">
   <header id="top-bar" class="fixed inset-x-0 top-0 z-20 bg-base-200/50 backdrop-blur-md">
     <div class="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12">
       <span class="flex items-end gap-1"><span class="wing-mark h-8 w-9 mr-2 origin-bottom-left scale-125 text-accent" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span><span class="pb-1 text-2xl font-semibold italic leading-none tracking-tight text-accent">Conductor</span></span>
@@ -21,8 +50,13 @@
 
   <main id="main">
     <section class="hero-fade relative isolate overflow-hidden bg-base-200 pt-20">
-      <div class="absolute inset-0 -z-10" aria-hidden="true">
-        <img src="/images/hero-threshold.webp" alt="" class="size-full object-cover opacity-80 grayscale">
+      <!-- The live site's motion (hero-motion.js, anamorphic-lens.js) draws the sculpture and the lens pass on the two
+           canvases, then sets data-live: the still picture fades into the motion. Under reduced motion the canvases
+           stay hidden and the still picture shows. -->
+      <div class="study-scene absolute inset-0 -z-10" aria-hidden="true">
+        <img src="/images/hero-threshold.webp" alt="" width="1536" height="1024" fetchpriority="high" class="size-full object-cover opacity-80 grayscale">
+        <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
+        <canvas class="lens-pass absolute inset-0 size-full"></canvas>
         <div class="hero-shade absolute inset-0"></div>
       </div>
       <div class="hero-height mx-auto flex max-w-7xl items-center justify-center px-5 py-14 text-center sm:px-8 lg:px-12">
@@ -114,8 +148,8 @@
             <p class="mt-5 max-w-prose leading-relaxed text-muted">Conductor is built to be extended. Out of the box, it ships with default adapters for:</p>
           </div>
           <dl class="mt-10 grid gap-3 md:grid-cols-2">
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">Git host</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">AI coding tool</dt><dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd></div>
+            <div class="flex items-center justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="flex items-center gap-3 text-sm font-medium text-accent"><span class="adapter-icon size-10" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="14" y="14" width="36" height="36" rx="5" transform="rotate(45 32 32)"/><path d="m20 20 12 12 10 10M32 32v12"/><circle cx="32" cy="32" r="3.7" class="icon-node"/><circle cx="42" cy="42" r="3.7" class="icon-node"/><circle cx="32" cy="44" r="3.7" class="icon-node"/></svg></span>Git host</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
+            <div class="flex items-center justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="flex items-center gap-3 text-sm font-medium text-accent"><span class="adapter-icon tool-carousel size-10" aria-hidden="true"><svg class="tool-glyph tool-gemini" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M32 8c0 14 10 24 24 24-14 0-24 10-24 24 0-14-10-24-24-24C22 32 32 22 32 8Z"/></svg><svg class="tool-glyph tool-hermes" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M11 47c8-1 13-4 18-10L49 14h7c-3 10-9 19-17 25-8 6-16 8-28 8Zm14-6 20-12m-11 9 7-4m-25 9 10-14h8"/></svg><svg class="tool-glyph tool-claude" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M32 32 27 9m5 23 8-22m-8 22 19-14M32 32l23-3m-23 3 21 9m-21-9 14 19M32 32l2 22m-2-22-10 21m10-21L13 45m19-13L9 35m23-3L11 22m21 10L19 14"/></svg></span>AI coding tool</dt><dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">CI runner</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">Kanban board</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">App templates</dt><dd class="text-right text-xl font-semibold tracking-tight">Phoenix</dd></div>

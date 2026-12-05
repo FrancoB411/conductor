@@ -21,9 +21,10 @@
   themes: false;
 }
 
-/* Type: Inter for all text, self-hosted (priv/static/fonts, SIL Open Font License), as on the landing page design. */
-@font-face { font-family: Inter; src: url("/fonts/inter.woff2") format("woff2"); font-style: normal; font-weight: 400 700; font-display: swap; }
-@font-face { font-family: Inter; src: url("/fonts/inter-italic.woff2") format("woff2"); font-style: italic; font-weight: 400 700; font-display: swap; }
+/* Type: Inter for all text, self-hosted (priv/static/fonts, SIL Open Font License), as on the landing page design.
+   font-display: block: a page never paints a fallback face and then swaps to Inter (conductor#248). */
+@font-face { font-family: Inter; src: url("/fonts/inter.woff2") format("woff2"); font-style: normal; font-weight: 400 700; font-display: block; }
+@font-face { font-family: Inter; src: url("/fonts/inter-italic.woff2") format("woff2"); font-style: italic; font-weight: 400 700; font-display: block; }
 
 /* The color rule, from the Dendral Dashboard (dendral-dashboard docs/DESIGN.md, "Color rule"), so every color says
    one thing:
