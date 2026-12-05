@@ -42,7 +42,6 @@ flowchart LR
   conductor_138["conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time"]
   conductor_139["conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it"]
   conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
-  conductor_145["conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily"]
   conductor_150["conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds"]
   conductor_153["conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step"]
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
@@ -113,7 +112,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_136,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_136,conductor_137,conductor_141,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218 ready
 ```
 
 ## Layer 0
@@ -139,7 +138,6 @@ flowchart LR
 - conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
 - conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
-- conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview
