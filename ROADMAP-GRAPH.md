@@ -64,12 +64,9 @@ flowchart LR
   conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
   conductor_121 --> conductor_13
-  conductor_219 --> conductor_49
   conductor_57 --> conductor_49
-  conductor_219 --> conductor_57
   conductor_121 --> conductor_68
   Dendral_Platform_738 --> conductor_81
-  conductor_219 --> conductor_117
   conductor_117 --> conductor_121
   conductor_137 --> conductor_135
   conductor_159 --> conductor_139
@@ -77,11 +74,6 @@ flowchart LR
   conductor_150 --> conductor_153
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
-  conductor_219 --> conductor_198
-  conductor_219 --> conductor_199
-  conductor_219 --> conductor_200
-  conductor_219 --> conductor_201
-  conductor_219 --> conductor_202
   conductor_219 --> conductor_203
   conductor_94 --> conductor_203
   conductor_219 --> conductor_204
@@ -93,7 +85,7 @@ flowchart LR
   conductor_219 --> conductor_211
   conductor_219 --> conductor_215
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_219,conductor_222,conductor_226,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_212,conductor_219,conductor_222,conductor_226,conductor_234 ready
 ```
 
 ## Layer 0
@@ -102,6 +94,7 @@ flowchart LR
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
+- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
@@ -110,6 +103,7 @@ flowchart LR
 - conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
 - conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup
+- conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash
 - conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
 - conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
@@ -122,6 +116,11 @@ flowchart LR
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
+- conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
+- conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
+- conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
+- conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
+- conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
@@ -130,17 +129,12 @@ flowchart LR
 
 ## Layer 1
 
-- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
+- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
-- conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash
+- conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
-- conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
-- conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
-- conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
-- conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
-- conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
 - conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
@@ -152,19 +146,14 @@ flowchart LR
 
 ## Layer 2
 
-- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
-- conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
+- conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
+- conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
-## Layer 3
-
-- conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
-- conductor#68: The TechLead session restarts when its context fills, and the restart fires
-
 ## The longest chain
 
-conductor#219 --> conductor#117 --> conductor#121 --> conductor#13 (4 Cards)
+conductor#117 --> conductor#121 --> conductor#13 (3 Cards)
 
 ## Cycles
 
