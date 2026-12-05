@@ -20,6 +20,7 @@ defmodule Conductor.Commands.TellEngineer do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Scope
 
   @doc "Tells the Engineer of `card` that CI ended red on `commit`, when `scope` may do it."
@@ -31,7 +32,7 @@ defmodule Conductor.Commands.TellEngineer do
   def run(%Scope{} = scope, %{card: card, commit: commit} = params) do
     commit =
       if params[:again],
-        do: String.replace_suffix(commit, ":again-" <> params.again, ""),
+        do: RunAgain.plain(commit, params.again),
         else: commit
 
     with :ok <- Authorizer.authorize(scope, :tell_engineer, card) do

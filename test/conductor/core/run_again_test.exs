@@ -89,10 +89,11 @@ defmodule Conductor.Core.RunAgainTest do
       again = Facts.put(facts, %RunAgain{card: "c#1", check: CIGreen, at: "100"})
       {walk, _results} = ValidSpec.walk("c#1", again, %{})
 
-      assert [%CardChanged{fix: :tell_engineer} = changed, ran_again] =
+      assert [%CardChanged{fix: :tell_engineer}, ran_again] =
                Events.of_update("c#1", facts, again, before, walk)
 
-      assert ran_again == %CheckRanAgain{card: "c#1", changed: changed, again: "100"}
+      assert %CheckRanAgain{card: "c#1", again: "100", commands: [command]} = ran_again
+      assert %{command: :tell_engineer, fingerprint: "abc:again-100", again: "100"} = command
       assert [%CardChanged{}] = Events.of_update("c#1", %{}, facts, nil, before)
     end
   end

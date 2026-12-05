@@ -10,6 +10,7 @@ defmodule Conductor.Core.Facts.RunAgain do
   atom.
   """
 
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
 
   @type t :: %__MODULE__{card: String.t(), check: module(), at: String.t()}
@@ -29,6 +30,13 @@ defmodule Conductor.Core.Facts.RunAgain do
       nil -> {:error, {:unknown_check, names()}}
     end
   end
+
+  @doc """
+  The fingerprint before the request at `at` was added to it, such as the commit that TellEngineer names:
+  `Conductor.Core.Fingerprinter.plain/2`.
+  """
+  @spec plain(String.t(), String.t()) :: String.t()
+  defdelegate plain(fingerprint, at), to: Fingerprinter
 
   @doc "The name of each Check that a request can name, in the order of the alphabet."
   @spec names() :: [String.t()]

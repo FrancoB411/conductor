@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.RunAgainJobsTest do
   @moduledoc """
-  A request to run a Check again (conductor#204): from the `CheckRanAgain` Event, the EventBus keys the fix that the
-  CommandPicker picks with the time of the request, so ObanUniqueJob keeps it once more, and TellEngineer takes the time off its commit.
+  A request to run a Check again (conductor#204): the `CheckRanAgain` Event keys the fix that the CommandPicker picks
+  with the time of the request, so ObanUniqueJob keeps it once more, and TellEngineer takes the time off its commit.
   """
 
   # Not async: ObanUniqueJob writes to the shared sandbox, and the test Engineer is a named process.
@@ -43,9 +43,10 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
       failed_commits: ["abc"]
     }
 
-    again = %CheckRanAgain{card: card, changed: changed, again: "100"}
+    [again] = CheckRanAgain.of([changed], %{again: "100"})
+    [later] = CheckRanAgain.of([changed], %{again: "200"})
 
-    for event <- [changed, changed, again, again, %{again | again: "200"}],
+    for event <- [changed, changed, again, again, later],
         do: :ok = EventBus.publish(event)
 
     assert jobs(card, "tell_engineer") |> Enum.map(& &1["fingerprint"]) |> Enum.sort() ==

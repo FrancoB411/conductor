@@ -28,8 +28,9 @@ result. Two findings changed that plan:
    [Signal Loop and State](../../guides/architecture/loop-and-state.md#2-the-one-way-signal-loop) says.
 2. **The time joins the fingerprints.** The walk adds the time of the newest request to the fingerprint of the saved
    result of that Check, so the walk runs the Check again. When that Check stops the walk, the StateKeeper publishes a
-   `CheckRanAgain` Event after the `CardChanged`. From it, the EventBus adds the time to the fingerprint of the fix
-   that the CommandPicker picks, so ObanUniqueJob runs the fix once more. The CommandPicker and `CardChanged` stay as
+   `CheckRanAgain` Event after the `CardChanged`. The Event holds the fix that the CommandPicker picks, with the time
+   added to its fingerprint by the Fingerprinter, the one module that writes the suffix. The EventBus hands that fix to
+   ObanUniqueJob, which runs it once more. The CommandPicker and `CardChanged` stay as
    they are: Lean proves the laws on the exact shape of `pick/2` and of the Event
    ([0023](0023-commandpicker-laws-with-lynx.md)), and a step in `pick/2` or a field in `CardChanged` broke each proof.
    A time, not a count, keys the request: the request lives in memory only, so a count would start at one again after

@@ -281,7 +281,8 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
    fix once more, such as the code review.
 
 The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
-the Checks that it can run again at its start, from its SessionStart hook ([Tool Policy](tool-policy.md#2-the-adapter)).
+the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and
+the API answers that hook with the list.
 
 ---
 

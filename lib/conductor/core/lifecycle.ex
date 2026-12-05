@@ -160,7 +160,7 @@ defmodule Conductor.Core.Lifecycle do
   defp again(check, facts), do: get_in(facts, [:run_again, check])
 
   defp saved_as(fingerprint, nil), do: fingerprint
-  defp saved_as(fingerprint, at), do: fingerprint <> ":again-" <> at
+  defp saved_as(fingerprint, at), do: Fingerprinter.again(fingerprint, at)
 
   # TellEngineer tells the Engineer once for each red commit, so its fingerprint is the newest commit, which
   # TellEngineer names (conductor#66). ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts
