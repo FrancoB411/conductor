@@ -118,6 +118,32 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
              {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
   end
 
+  test "a reply with no count of a kind counts 0 of that kind", %{
+    projects: projects,
+    folder: folder
+  } do
+    reply =
+      Jason.encode!(%{
+        "type" => "assistant",
+        "requestId" => "req_1",
+        "message" => %{"id" => "msg_1", "usage" => %{"input_tokens" => 5, "output_tokens" => nil}}
+      })
+
+    File.write!(Path.join(folder, "session.jsonl"), reply)
+
+    assert Transcript.token_use(projects, @clone, 0) ==
+             {:ok, %{input: 5, cache_write: 0, output: 0, cache_read: 0}}
+  end
+
+  test "a transcript that cannot be read gives the file and the reason", %{
+    projects: projects,
+    folder: folder
+  } do
+    unreadable = Path.join(folder, "session.jsonl")
+    File.mkdir_p!(unreadable)
+    assert Transcript.token_use(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
+  end
+
   # The tokens of the one reply `line`, alone in a folder of its own.
   defp one_reply(projects, folder, line) do
     alone = folder <> "-alone"
