@@ -6,7 +6,8 @@
 #   Claude Code writes the transcript of its session.
 # - FAKE_CLAUDE_ENDED_AT, when set: it writes the time of its end, in Unix milliseconds, to that file.
 # - FAKE_CLAUDE_END: `exit:<code>` ends with that exit code; `kill` ends it with the signal KILL, as a crash does. A
-#   BEAM catches TERM and ends with 0, so the stand-in uses KILL, which no process catches.
+#   BEAM catches TERM and ends with 0, so the stand-in uses KILL, which no process catches. It sends KILL with the
+#   `kill` of `sh`, not a `kill` program: the image of CI has no procps, so no `kill` program.
 if to = System.get_env("FAKE_CLAUDE_TRANSCRIPT_TO") do
   File.mkdir_p!(Path.dirname(to))
   File.cp!(System.fetch_env!("FAKE_CLAUDE_TRANSCRIPT"), to)
@@ -20,6 +21,6 @@ case System.get_env("FAKE_CLAUDE_END", "exit:0") do
     System.halt(String.to_integer(code))
 
   "kill" ->
-    System.cmd("kill", ["-KILL", System.pid()])
+    System.cmd("sh", ["-c", "kill -KILL " <> System.pid()])
     Process.sleep(:infinity)
 end
