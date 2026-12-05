@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Core.CodeReview.Diff
-  alias Conductor.Core.Lifecycle.CheckSteps.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
 
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
                       "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."

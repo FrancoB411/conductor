@@ -1,9 +1,9 @@
 defmodule Conductor.FingerprintLists do
   @moduledoc """
-  The fingerprint lists check (guides/architecture/modules.md, `test/architecture/`; conductor#71). Each CheckStep names
+  The fingerprint lists check (guides/architecture/modules.md, `test/architecture/`; conductor#71). Each Check names
   the Facts it reads in `facts/0`, and the Fingerprinter hashes only those Facts. So the StateKeeper reuses a saved
-  result while the named Facts stay the same. A CheckStep that names no Facts, or reads a Fact it does not name, makes
-  the StateKeeper reuse a result for inputs the CheckStep did not see. The check fails on each such module, and names
+  result while the named Facts stay the same. A Check that names no Facts, or reads a Fact it does not name, makes
+  the StateKeeper reuse a result for inputs the Check did not see. The check fails on each such module, and names
   it.
   """
 
@@ -16,11 +16,11 @@ defmodule Conductor.FingerprintLists do
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
 
-  @prefix "Elixir.Conductor.Core.Lifecycle.CheckSteps."
+  @prefix "Elixir.Conductor.Core.Lifecycle.Checks."
 
-  @doc "Every CheckStep module of the app: each module of lib/ under `Conductor.Core.Lifecycle.CheckSteps`."
-  @spec check_steps() :: [module()]
-  def check_steps do
+  @doc "Every Check module of the app: each module of lib/ under `Conductor.Core.Lifecycle.Checks`."
+  @spec checks() :: [module()]
+  def checks do
     {:ok, modules} = :application.get_key(:conductor, :modules)
     Enum.filter(modules, &String.starts_with?(Atom.to_string(&1), @prefix))
   end
@@ -52,7 +52,7 @@ defmodule Conductor.FingerprintLists do
   defp message([], _problem), do: []
 
   defp message(modules, problem),
-    do: ["These CheckSteps #{problem}: " <> Enum.map_join(modules, ", ", &inspect/1)]
+    do: ["These Checks #{problem}: " <> Enum.map_join(modules, ", ", &inspect/1)]
 
   # The Facts of a Card in every Board column and every state of its pull request, with and without failed commits.
   defp samples do

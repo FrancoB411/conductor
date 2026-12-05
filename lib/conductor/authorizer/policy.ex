@@ -15,19 +15,19 @@ defmodule Conductor.Authorizer.Policy do
   use LetMe.Policy, check_module: Conductor.Authorizer.Policy.Checks
 
   object :conductor do
-    # The merge of a Card's pull request: the fix Command of the CheckStep PullRequestMerged.
+    # The merge of a Card's pull request: the fix Command of the Check PullRequestMerged.
     action :merge_pull_request do
       allow role: :owner
       allow role: :system
     end
 
-    # The code review of a Card's pull request: the fix Command of the CheckStep CodeReviewPassed (conductor#165).
+    # The code review of a Card's pull request: the fix Command of the Check CodeReviewPassed (conductor#165).
     action :review_code do
       allow role: :owner
       allow role: :system
     end
 
-    # The start of a Card's Engineer: the fix Command of the CheckStep PullRequestOpen.
+    # The start of a Card's Engineer: the fix Command of the Check PullRequestOpen.
     action :start_engineer do
       allow role: :owner
       allow role: :system
@@ -45,7 +45,7 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The prompt to a Card's Engineer that CI ended red: the fix Command of the CheckStep CIGreen.
+    # The prompt to a Card's Engineer that CI ended red: the fix Command of the Check CIGreen.
     action :tell_engineer do
       allow role: :owner
       allow role: :system
@@ -78,6 +78,12 @@ defmodule Conductor.Authorizer.Policy do
 
     # The comment that names a change of an input the Owner approved with the move into Build.
     action :report_change do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The post of each Check's result on a Card's pull request, as one commit status (conductor#54).
+    action :post_checks do
       allow role: :owner
       allow role: :system
     end

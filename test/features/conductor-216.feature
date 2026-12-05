@@ -5,5 +5,5 @@ Feature: Conductor reads the input label by its scoped name
 
   Scenario: The repo and org labels read as one
     Given a Card with the org label irreversible and no repo label
-    When the Reversible CheckStep runs
+    When the Reversible Check runs
     Then it gives Fail, as for the repo label Irreversible

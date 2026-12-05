@@ -1,7 +1,7 @@
 defmodule Conductor.Commands.ReviewCode do
   @moduledoc """
   Runs Conductor's code review of a Card's pull request at one commit, and writes the result as one comment on the Card
-  (conductor#165; guides/architecture/validation-and-review.md, section 5). It is the fix Command of the CheckStep
+  (conductor#165; guides/architecture/validation-and-review.md, section 5). It is the fix Command of the Check
   `CodeReviewPassed`. The CommandPicker picks it once for each commit, and ObanUniqueJob drops a repeat.
 
   It reads the Card's comments first, and runs no review when one of that commit exists already: a saved result is

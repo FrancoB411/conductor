@@ -1,7 +1,7 @@
 defmodule Conductor.Commands.TellEngineer do
   @moduledoc """
   Tells the Engineer of a Card that CI ended red on a commit of its pull request (conductor#66;
-  guides/architecture/card-lifecycle.md, "Red CI"). It is the fix Command of the CheckStep CIGreen. The CommandPicker
+  guides/architecture/card-lifecycle.md, "Red CI"). It is the fix Command of the Check CIGreen. The CommandPicker
   picks it once for each red commit, and only for the first: a second red commit gets the Fresh Start instead. The
   Engineer Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
   after its turn.

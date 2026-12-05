@@ -1,11 +1,11 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.CIEnded do
+defmodule Conductor.Core.Lifecycle.Checks.CIEnded do
   @moduledoc """
   Passes when CI ended on the newest commit of the Card's pull request: green (`success`) or red (`failure`, `error`,
   the red states of `Conductor.Core.Facts.FailedCommits`). Any other state, such as no result yet, `pending` or a state
   that Gitea may add, means CI runs, and no Command fixes it: Conductor waits (conductor#66).
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   @ended ~w(success failure error)
 
@@ -19,4 +19,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.CIEnded do
 
   @impl true
   def fix, do: nil
+
+  # It only reads Facts.
+  @impl true
+  def outside_work?, do: false
 end

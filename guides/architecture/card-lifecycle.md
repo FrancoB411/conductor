@@ -6,7 +6,7 @@ This document explains how the Conductor moves a Card from an idea to merged cod
 
 This design moves three goals forward:
 
-- **Speed.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
+- **Speed.** The Conductor runs the Checks from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
 - **Reliability.** The StateKeeper calculates every Stage from recorded Facts, so a restart never loses progress or makes the state drift.
 - **Legibility.** Every Card goes through four Stages and three Transitions.
 
@@ -16,12 +16,12 @@ This design moves three goals forward:
 
 The Conductor tracks each piece of work as a Card on the GitHost. Every Card has one Stage:
 
-1. **Draft:** The Stage of a Card that the Owner has not moved to Build, or whose `DraftToBuild` Check does not pass.
+1. **Draft:** The Stage of a Card that the Owner has not moved to Build, or with a Check of `DraftToBuild` that does not pass.
 2. **Build:** The Stage in which a Card waits for an Engineer, and then the Engineer writes the code and opens a pull request.
 3. **Review:** The Stage in which the Conductor reviews the pull request.
 4. **Done:** The Stage of a Card after its pull request merged, by the Conductor or by a person.
 
-The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition whose Check does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)).
+The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition with a Check that does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)).
 
 ---
 
@@ -29,11 +29,13 @@ The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a
 
 Each Transition moves a Card one Stage forward. Because the Conductor calculates the Stage from Facts, a Card shows an earlier Stage when a Check that it passed no longer passes.
 
-Each Transition has one Check. A Check is a list of CheckSteps, from cheapest to most expensive. Conductor runs CheckSteps in order, cheapest first, so it receives feedback from a failed CheckStep as soon as possible.
+Each Transition has a list of Checks, from cheapest to most expensive. The Conductor runs the Checks in order, cheapest first, so it receives feedback from a failed Check as soon as possible. It runs the Checks that only read Facts before the Checks that wait on outside work, such as the code review and the merge, and keeps the order inside each group. Each Check module follows the Check template ([Modules](modules.md#5-conductorcore-libconductorcore)).
+
+After each walk of a Card with a pull request, the Conductor posts the result of each Check that it ran on the newest commit of the pull request: one commit status `conductor/<Check>`, such as `conductor/CIGreen`, with the state `success` or `failure`. So the Owner sees on the pull request which Check stops the Card. The Conductor posts a result once for each commit, and again only when it changes. The Checks of `DraftToBuild` have no commit, so the Conductor does not post them. `CIGreen` reads only the statuses of CI, never the `conductor/` statuses.
 
 ### A merged pull request ends the walk
 
-A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other CheckStep: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
+A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other Check: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
 
 For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer ([the decision](../../docs/decisions/20261204203015-a-merge-ends-the-card.md)).
 
@@ -111,18 +113,18 @@ flowchart LR
 
   RTD-->DON
 ```
- The Conductor runs each CheckStep in order:
+ The Conductor runs each Check in order:
 
-- When a CheckStep gives **Pass**, the Conductor goes to the **Next Step**.
-- When every CheckStep of a Check gives **Pass**, the Conductor moves the Card to the next Stage.
-- When a CheckStep gives **Fail**, the Conductor stops the Check, and the CommandPicker picks the fix Command of that CheckStep.
+- When a Check gives **Pass**, the Conductor goes to the **Next Step**.
+- When every Check of a Transition gives **Pass**, the Conductor moves the Card to the next Stage.
+- When a Check gives **Fail**, the Conductor stops the walk, and the CommandPicker picks the fix Command of that Check.
 
 ```mermaid
 flowchart TB
   NX[Next Step]
   subgraph CS[ ]
     direction TB
-    CH[CheckStep]
+    CH[Check]
     P{Pass}
     F{Fail}
     FX[CommandPicker picks the fix]
@@ -149,7 +151,7 @@ When the Story, the label or a locked file changes after the move, the Conductor
 
 Moves a Card from `Draft` to `Build`.
 
-| Order | CheckStep | What the Conductor Verifies |
+| Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
 | 1 | `MovedIntoBuild` | The Owner moved the Card into the Build column. The move approves the Card ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 | 2 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
@@ -159,7 +161,7 @@ Moves a Card from `Draft` to `Build`.
 
 **Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
 
-Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a CheckStep: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md), [0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)).
+Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a Check: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md), [0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)).
 
 **The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The Stop Command removes it when the Conductor ends the Engineer of a Card in Done or off the Board. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. The `Now:` labels and the `Delay` label show the Owner what a Card is doing ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)); the Conductor never reads them either.
 
@@ -167,10 +169,10 @@ Until the Engineer limit is built, every Card in `Build` gets an Engineer. The C
 
 Moves a Card from `Build` to `Review`.
 
-| Order | CheckStep | What the Conductor Verifies |
+| Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
 | 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
-| 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card. A merged pull request ends the walk before this CheckStep. |
+| 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card. A merged pull request ends the walk before this Check. |
 | 3 | `NotDraft` | The Engineer removed `WIP:` from the pull request title. |
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
 | 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. |
@@ -184,7 +186,7 @@ Moves a Card from `Build` to `Review`.
 
 Moves a Card from `Review` to `Done`.
 
-| Order | CheckStep | What the Conductor Verifies |
+| Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
 | 1 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
 | 2 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
@@ -192,9 +194,9 @@ Moves a Card from `Review` to `Done`.
 | 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
 | 5 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
-`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
+`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
 
-When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` CheckStep gives Fail. The Conductor then shows the Card in `Build` until that CheckStep passes again.
+When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again.
 
 ### Epic done
 
@@ -213,7 +215,7 @@ the CommandPicker picks `close_epic`, which closes the Epic with one comment tha
 
 ## 4. Fixes
 
-When a CheckStep gives `Fail`, the CommandPicker picks its fix. A fix is one of these:
+When a Check gives `Fail`, the CommandPicker picks its fix. A fix is one of these:
 
 - **A wait:** no Command. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
 - **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
@@ -260,11 +262,11 @@ When the work of a Card ends, the Conductor ends its Engineer, so the Owner's Si
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
 4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the Sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
 
-### Run a CheckStep at Will
+### Run a Check at Will
 
-A checkstep can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any CheckStep.
+A Check can fail for many reasons. So at any time, the Owner and the TechLead can re-trigger any Check.
 
-So the tech lead knows these commands are available, a list of Checkstep Commands loads at the start of every TechLead session.
+So the tech lead knows these commands are available, a list of Check Commands loads at the start of every TechLead session.
 
 ---
 

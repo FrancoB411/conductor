@@ -70,6 +70,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           issues: %{},
           pulls: %{},
           statuses: %{},
+          posted: %{},
+          posts: 0,
           branches: %{"master" => %{}},
           commits: 0
         })
@@ -293,6 +295,54 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def issue(state, card) do
     {repo, number} = parse(card)
     state.repos[repo].issues[number]
+  end
+
+  @doc """
+  The newest posted state of each status context on the newest commit of the Card's newest pull request, such as
+  `%{"conductor/CIGreen" => "failure"}` (conductor#54).
+  """
+  @spec statuses(map(), String.t()) :: %{String.t() => String.t()}
+  def statuses(state, card) do
+    {repo, _number} = parse(card)
+    posted = Map.get(state.repos[repo].posted, newest_pull(state, card).head, %{})
+    Map.new(posted, fn {context, status} -> {context, status["status"]} end)
+  end
+
+  @doc """
+  The state with the commit status `status` (`context`, `status`, `description`, `target_url`) posted on the newest
+  commit of the Card's newest pull request, as a person, a script or Conductor posts it (conductor#54).
+  """
+  @spec post_status(map(), String.t(), map()) :: map()
+  def post_status(state, card, status) do
+    {repo, _number} = parse(card)
+    put_posted(state, repo, newest_pull(state, card).head, status)
+  end
+
+  # The newest post of a context replaces the older one, as Gitea shows it.
+  defp put_posted(state, repo, sha, %{"context" => context} = status) do
+    state
+    |> update_in([:repos, repo, :posted], fn posted ->
+      Map.update(posted, sha, %{context => status}, &Map.put(&1, context, status))
+    end)
+    |> update_in([:repos, repo, :posts], &(&1 + 1))
+  end
+
+  @doc """
+  The description of each status context on the newest commit of the Card's newest pull request, such as
+  `%{"conductor/CIGreen" => "fail"}` (conductor#54).
+  """
+  @spec descriptions(map(), String.t()) :: %{String.t() => String.t()}
+  def descriptions(state, card) do
+    {repo, _number} = parse(card)
+    posted = Map.get(state.repos[repo].posted, newest_pull(state, card).head, %{})
+    Map.new(posted, fn {context, status} -> {context, status["description"]} end)
+  end
+
+  @doc "The number of commit statuses posted on the Card's repo, on any commit (conductor#54)."
+  @spec status_posts(map(), String.t()) :: non_neg_integer()
+  def status_posts(state, card) do
+    {repo, _number} = parse(card)
+    state.repos[repo].posts
   end
 
   @doc "The Card's newest pull request, or nil."
@@ -556,7 +606,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {{200, page(Enum.map(pulls, &pull_json(state, repo, &1)), params)}, state}
   end
 
-  # The CI result as the one status of a Gitea Actions job, which links to its run, as Gitea writes it (conductor#103).
+  # The CI result as the one status of a Gitea Actions job, which links to its run, as Gitea writes it (conductor#103),
+  # and the newest status of each context that Conductor posted (conductor#54). Gitea's combined state is the worst
+  # state of them all, so a posted failure makes it `failure`.
   defp repo_answer(state, :status, repo, r, %{"org" => org, "sha" => sha}) do
     ci = Map.get(r.statuses, sha, "")
 
@@ -572,8 +624,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           }
         ]
 
+    statuses = statuses ++ Map.values(Map.get(r.posted, sha, %{}))
+    states = Enum.map(statuses, & &1["status"])
+    combined = Enum.find(~w(error failure pending), ci, &(&1 in states))
+
     {{200,
-      %{"state" => ci, "sha" => sha, "total_count" => length(statuses), "statuses" => statuses}},
+      %{
+        "state" => combined,
+        "sha" => sha,
+        "total_count" => length(statuses),
+        "statuses" => statuses
+      }}, state}
+  end
+
+  # A commit status that Conductor posts (conductor#54): the newest post of a context replaces the older one, as Gitea
+  # shows it. Gitea answers 201 with the status.
+  defp repo_answer(state, :post_status, repo, _r, %{"sha" => sha} = params) do
+    status = %{
+      "context" => params["context"],
+      "status" => params["state"],
+      "description" => params["description"] || "",
+      "target_url" => params["target_url"] || ""
+    }
+
+    state = put_posted(state, repo, sha, status)
+
+    {{201, Map.merge(status, %{"id" => state.repos[repo].posts, "state" => params["state"]})},
      state}
   end
 

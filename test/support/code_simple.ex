@@ -98,7 +98,7 @@ defmodule Conductor.CodeSimple do
 
   @doc """
   The issues of Credo's `ModuleDependencies` check on `{source, file}`, with its settings in `.credo.exs`. The check
-  skips a file that its `files: %{excluded: ...}` setting matches, as `mix credo` does (`Credo.Check.Runner`).
+  skips a file that its `files: %{excluded: ...}` setting matches, as `mix credo` does.
   """
   def module_dependencies_issues({_source, file} = source) do
     if excluded?(file),

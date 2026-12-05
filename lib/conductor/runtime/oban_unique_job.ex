@@ -97,6 +97,10 @@ defmodule Conductor.Runtime.ObanUniqueJob do
        when name in [:report_change, :redraw_roadmap, :report_delay],
        do: %{card: card, text: text}
 
+  # The Command post_checks carries the commit and each Check's result (conductor#54).
+  defp params(:post_checks, %{"card" => card, "head" => head, "checks" => checks}),
+    do: %{card: card, head: head, checks: checks}
+
   # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).
   defp params(:write_settings, %{"card" => account, "lifted" => lifted}),
     do: %{account: account, lifted: lifted}

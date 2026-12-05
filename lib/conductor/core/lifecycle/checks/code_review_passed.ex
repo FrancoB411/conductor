@@ -1,7 +1,7 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.CodeReviewPassed do
+defmodule Conductor.Core.Lifecycle.Checks.CodeReviewPassed do
   @moduledoc """
   Passes when Conductor's code review passed the newest commit of the Card's pull request against the Card and the
-  guides (conductor#165; guides/architecture/validation-and-review.md, section 5). A Runner: while no review of that
+  guides (conductor#165; guides/architecture/validation-and-review.md, section 5). It waits on outside work: while no review of that
   commit exists, its fix Command runs the review (`:review_code`), once for each commit. `Conductor.Core.CodeReview`
   holds the closed checklist, the citation check, the shrinking blocking set and the budget of 2 fix tries.
 
@@ -12,7 +12,7 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.CodeReviewPassed do
   with a Stop of the cause `owner-decision`.
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   # The newest code review, and the newest commit and the merge of the pull request.
   @impl true
@@ -28,4 +28,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.CodeReviewPassed do
 
   @impl true
   def fix, do: :review_code
+
+  # It waits on the code review, which its fix Command runs.
+  @impl true
+  def outside_work?, do: true
 end

@@ -18,7 +18,7 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
   use Conductor.DataCase, async: true
 
   # The `File` and `:file` functions that make or change a file or a folder, a `:dets` table, a `:disk_log`, and the
-  # `git clone` of a Runner command.
+  # `git clone` of a command of `ClaudeCode.Programs`.
   @module_writes ~r/\bFile\.(write|cp|cp_r|rename|mkdir|mkdir_p|touch|open|ln|ln_s|stream)!?\(|:file\.(write_file|open|copy|rename|make_dir)\(|:dets\.open_file\(|:disk_log\.open\(|\{:git, \["clone"/
 
   # A shell redirect into a file: `>`, `>>` or `4>>`, but not into another file descriptor (`>&2`) or /dev/null.

@@ -97,6 +97,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "commits", sha, "status"], "GET"),
     do: {:status, %{"org" => org, "repo" => repo, "sha" => sha}}
 
+  defp match(["api", "v1", "repos", org, repo, "statuses", sha], "POST"),
+    do: {:post_status, %{"org" => org, "repo" => repo, "sha" => sha}}
+
   defp match(["api", "v1", "repos", org, repo, "pulls", number, "merge"], "POST"),
     do: {:merge, %{"org" => org, "repo" => repo, "number" => number}}
 

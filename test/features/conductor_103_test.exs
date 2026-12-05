@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor103Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Lifecycle.CheckSteps.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Runtime.Storage.Repo

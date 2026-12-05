@@ -58,7 +58,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Clone
   alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
-  alias Conductor.Adapters.Engineer.ClaudeCode.Runner
+  alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Prompts
 
@@ -66,13 +66,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @stop_every 250
 
   @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
-  @type command :: Runner.command()
+  @type command :: Programs.command()
 
   @impl true
   @doc "True when `tmux` has a session named exactly `card-<repo>-<n>`."
   @spec running?(String.t()) :: boolean()
   def running?(card),
-    do: match?({:ok, _out}, Runner.run({:tmux, ["has-session", "-t", "=" <> session(card)]}))
+    do: match?({:ok, _out}, Programs.run({:tmux, ["has-session", "-t", "=" <> session(card)]}))
 
   @impl true
   @doc """
@@ -88,11 +88,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          # shortcut: [sc-d0da917d] every Engineer runs as the Linux user of Conductor, so each Engineer can read every
          # token file; the upgrade path is conductor#107
          :ok <- Conductor.Tokens.write_engineer(card),
-         :ok <- Runner.run_all(clone(card)),
+         :ok <- Programs.run_all(clone(card)),
          # shortcut: [sc-af8f3847] a new session lifts no rule, even when its Account has a live grant; the upgrade
          # path is the start reads the live grants, as the API does when a grant starts, conductor#126
          :ok <- write_settings(PolicySettings.account(card), []),
-         do: Runner.run_all([session_command(card, prompt)])
+         do: Programs.run_all([session_command(card, prompt)])
   end
 
   @impl true
@@ -110,8 +110,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   # Types `/exit` into the running session of `card`, then waits for it to end; ends it when it does not.
   defp end_session(card) do
     if running?(card) do
-      _typed = Runner.run_all(send_keys(card, [["-l", "/exit"], ["Enter"]]), setting(:keys_pause))
-      ended? = Runner.wait_until(fn -> not running?(card) end, setting(:stop_wait), @stop_every)
+      _typed =
+        Programs.run_all(send_keys(card, [["-l", "/exit"], ["Enter"]]), setting(:keys_pause))
+
+      ended? = Programs.wait_until(fn -> not running?(card) end, setting(:stop_wait), @stop_every)
       if ended?, do: :ok, else: kill_session(card)
     else
       :ok
@@ -120,7 +122,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   # A failed kill fails the Stop Command, and ObanUniqueJob retries it: the retry reads the session again first.
   defp kill_session(card) do
-    with {:ok, _out} <- Runner.run({:tmux, ["kill-session", "-t", "=" <> session(card)]}), do: :ok
+    with {:ok, _out} <- Programs.run({:tmux, ["kill-session", "-t", "=" <> session(card)]}),
+         do: :ok
   end
 
   @impl true
@@ -136,7 +139,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @doc "Types Escape, `/clear` and `prompt` into the session of `card`, and stops at the first key that fails."
   @spec fresh_start(String.t(), String.t()) :: :ok | {:error, term()}
   def fresh_start(card, prompt),
-    do: Runner.run_all(fresh_start_keys(card, prompt), setting(:keys_pause))
+    do: Programs.run_all(fresh_start_keys(card, prompt), setting(:keys_pause))
 
   @impl true
   @doc "Types the prompt of a red CI on `commit`, then Enter, into the session of `card`."
@@ -144,7 +147,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   def tell(card, commit) do
     {_repo, number} = parse(card)
     text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
-    Runner.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
+    Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
   end
 
   @impl true
@@ -155,7 +158,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   """
   @spec engineers() :: [{String.t(), String.t(), String.t() | nil}]
   def engineers do
-    case Runner.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
+    case Programs.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
       {:ok, out} ->
         for "card-" <> name = session <- String.split(out, "\n", trim: true),
             name =~ ~r/\A.+-\d+\z/,

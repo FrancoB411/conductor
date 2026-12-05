@@ -3,7 +3,8 @@ defmodule Conductor.Adapters.GitHost do
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
   Card through it. The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
   StopEngineer Command removes it, the ShowState and ReportDelay Commands add and remove the `Now:` and `Delay` labels
-  (conductor#83), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
+  (conductor#83), the PostChecks Command posts the result of each Check on the Card's pull request as one commit status
+  (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
@@ -44,6 +45,23 @@ defmodule Conductor.Adapters.GitHost do
           updated_at: String.t() | nil,
           state: String.t()
         }
+
+  @typedoc """
+  The result of one Check that the GitHost posts (conductor#54): Pass, Fail, a Score with its maximum and its
+  Threshold, or `:out_of_budget` for a Check whose outside work ran out of its budget.
+  """
+  @type check_result ::
+          :pass
+          | :fail
+          | :out_of_budget
+          | %{score: non_neg_integer(), max: pos_integer(), threshold: non_neg_integer()}
+
+  @doc """
+  Posts the result of the Check named `check`, such as `CIGreen`, on the commit `head` of the Card's repo, as the commit
+  status `conductor/<check>` (conductor#54). A new post of the same Check on the same commit replaces the old one.
+  """
+  @callback post_status(card(), head :: String.t(), check :: String.t(), check_result()) ::
+              :ok | {:error, term()}
 
   @doc "The text and the label names of the Card, the time of the newest edit of its issue, and the issue's state."
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
@@ -149,6 +167,10 @@ defmodule Conductor.Adapters.GitHost do
           :ok | {:error, term()}
   def write_file(repo, branch, path, text, message),
     do: host().write_file(repo, branch, path, text, message)
+
+  @doc "Posts the result of the Check `check` on the commit `head` of the Card's repo, as the status `conductor/<check>`."
+  @spec post_status(card(), String.t(), String.t(), check_result()) :: :ok | {:error, term()}
+  def post_status(card, head, check, result), do: host().post_status(card, head, check, result)
 
   @doc "The text and the label names of the Card."
   @spec card(card()) :: {:ok, card_text()} | {:error, term()}

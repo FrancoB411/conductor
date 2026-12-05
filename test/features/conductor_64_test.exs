@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
@@ -141,6 +142,12 @@ defmodule Conductor.Features.Conductor64Test do
           fingerprint: "c0ffee2",
           head: "c0ffee2",
           column: "Review"
+        }) ++
+        CommandPicker.post(%ChecksRan{
+          card: card,
+          head: "c0ffee2",
+          checks: [%{"check" => "CIGreen", "result" => "fail"}],
+          hash: "v1:c0ffee"
         }) ++
         CommandPicker.stop(%WorkEnded{card: card, why: :done, engineer?: true}) ++
         CommandPicker.show(stop_changed(card, :shown)) ++

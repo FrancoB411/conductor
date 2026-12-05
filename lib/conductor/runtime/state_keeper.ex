@@ -12,8 +12,11 @@ defmodule Conductor.Runtime.StateKeeper do
   When a Fact changes an input that the Owner approved with the move into Build, it publishes one `InputChanged`
   Event for each new change (`Conductor.Core.Approval`, conductor#84). The Card goes on: the change does not stop it.
 
-  It keeps the saved result of each CheckStep of a Card in memory, with the fingerprint of the Facts the CheckStep
-  read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each CheckStep again.
+  When the walk of a Card with a pull request ran Checks whose results or commit changed, it publishes one `ChecksRan`
+  Event, from which the CommandPicker picks the post of each result on the pull request (conductor#54).
+
+  It keeps the saved result of each Check of a Card in memory, with the fingerprint of the Facts the Check
+  read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each Check again.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
@@ -250,7 +253,9 @@ defmodule Conductor.Runtime.StateKeeper do
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
     if facts != entry.facts, do: save(fact.card, facts, walk, entry.walk)
-    events = publish(fact.card, entry, facts, walk)
+
+    events =
+      publish(fact.card, entry, facts, walk) ++ publish_checks(fact.card, entry, facts, results)
 
     put_in(cards[fact.card], %{
       entry
@@ -270,6 +275,13 @@ defmodule Conductor.Runtime.StateKeeper do
       Events.of_update(card, entry.facts, facts, before, walk) ++
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
+    Enum.each(events, &EventBus.publish/1)
+    events
+  end
+
+  # Publishes the Event of the Checks that the walk of `card` ran on its pull request, when they changed (conductor#54).
+  defp publish_checks(card, entry, facts, results) do
+    events = Events.of_checks(card, {entry.facts, entry.results}, {facts, results})
     Enum.each(events, &EventBus.publish/1)
     events
   end

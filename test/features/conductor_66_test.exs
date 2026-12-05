@@ -126,11 +126,11 @@ defmodule Conductor.Features.Conductor66Test do
     :ok
   end
 
-  # Each Command that ObanUniqueJob keeps for `card`, other than the start of its Engineer and the moves of the Card,
-  # as `{command, fingerprint}`, oldest first.
+  # Each Command that ObanUniqueJob keeps for `card`, other than the start of its Engineer, the moves of the Card and
+  # the posts of its Checks (conductor#54), as `{command, fingerprint}`, oldest first.
   defp picked(card) do
     for %{"card" => ^card, "command" => command, "fingerprint" => fingerprint} <- jobs(),
-        command not in ["start_engineer", "move_card"],
+        command not in ["start_engineer", "move_card", "post_checks"],
         do: {command, fingerprint}
   end
 

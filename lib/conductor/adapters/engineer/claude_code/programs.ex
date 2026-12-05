@@ -1,4 +1,4 @@
-defmodule Conductor.Adapters.Engineer.ClaudeCode.Runner do
+defmodule Conductor.Adapters.Engineer.ClaudeCode.Programs do
   @moduledoc """
   Runs the `git` and `tmux` commands of the Claude Code Engineer (`engineer/claude_code.ex`). Each command is a program
   and its argument list, with no shell, so no part of a Card's name runs as a command.

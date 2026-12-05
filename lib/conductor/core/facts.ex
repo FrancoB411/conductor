@@ -20,7 +20,7 @@ defmodule Conductor.Core.Facts do
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
 
-  @typedoc "The Facts of one Card, by kind: the CheckSteps read them."
+  @typedoc "The Facts of one Card, by kind: the Checks read them."
   @type t :: %{
           optional(:card) => Card.t(),
           optional(:approved) => Card.t(),

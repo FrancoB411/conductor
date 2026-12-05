@@ -23,6 +23,7 @@ defmodule Conductor.Commands do
       FreshStart,
       MergePullRequest,
       MoveCard,
+      PostChecks,
       RedrawRoadmap,
       ReportChange,
       ReviewCode,

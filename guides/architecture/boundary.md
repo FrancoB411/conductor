@@ -37,7 +37,7 @@ When more than one module writes to Storage, operators cannot trace which module
 10. External code reaches Conductor only through the API. The Owner, the TechLead, and external tools use no remote shell, no RPC, and no direct reads of Conductor files or database.
 11. Only the StateKeeper and Oban call `Repo`, and Oban accesses only its own jobs table. Every other module reads stored data by sending a Query to the StateKeeper.
 12. Each Actor exposes one public function for each action, and that function has one implementation. Other modules call only that public function.
-13. Only the StateKeeper calls a CheckStep, and a CheckStep answers only to the StateKeeper. A CheckStep calls no module.
+13. Only the StateKeeper calls a Check, and a Check answers only to the StateKeeper. A Check calls no module.
 
 ---
 
@@ -46,7 +46,7 @@ When more than one module writes to Storage, operators cannot trace which module
 Automated checks and system settings enforce each rule:
 
 - **Module calls (rules 1, 4, 5, and 9).** The `boundary` compiler fails the build when a module calls past its Boundary. The core exports only the modules that the API, Sensors, and Command modules need.
-- **Who may call whom (rules 3, 6, 7, and 13).** The `boundary` compiler fails the build when a page calls anything but the API and the EventBus (rule 7). A sub-boundary holds each of these parts, declared by the Card that builds it: the push Sensors, which only the API may call (rule 3); the StateKeeper, which may not call Commands or Adapters (rule 6); and the CheckSteps, which only the StateKeeper may call and which call no module (rule 13).
+- **Who may call whom (rules 3, 6, 7, and 13).** The `boundary` compiler fails the build when a page calls anything but the API and the EventBus (rule 7). A sub-boundary holds each of these parts, declared by the Card that builds it: the push Sensors, which only the API may call (rule 3); the StateKeeper, which may not call Commands or Adapters (rule 6); and the Checks, which only the StateKeeper may call and which call no module (rule 13).
 - **Messages and dynamic calls (rules 1, 5, and 6).** Credo fails the build when a module sends a message directly to another module's process. Credo also fails the build when a module uses `apply/3` or builds a module name at run time.
 - **Time (rule 8).** Credo fails the build when any module outside the Clock Sensor reads the system clock (`harness#483`).
 - **Scopes (rule 2).** Credo fails the build at each Command or Query whose first argument is not a Scope. The check fails the build from its first day, because no Command or Query existed to change ([decision 0002](../../docs/decisions/0002-scopes-and-authorizer.md)).

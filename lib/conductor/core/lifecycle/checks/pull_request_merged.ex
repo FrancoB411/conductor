@@ -1,10 +1,10 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged do
+defmodule Conductor.Core.Lifecycle.Checks.PullRequestMerged do
   @moduledoc """
-  Passes when the Card's pull request is merged. Its fix Command is the merge: once every earlier CheckStep passes,
+  Passes when the Card's pull request is merged. Its fix Command is the merge: once every earlier Check passes,
   the CommandPicker picks `:merge_pull_request`.
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   # The pull request, its newest commit and its merge.
   @impl true
@@ -16,4 +16,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.PullRequestMerged do
 
   @impl true
   def fix, do: :merge_pull_request
+
+  # It waits on the merge, which its fix Command does.
+  @impl true
+  def outside_work?, do: true
 end

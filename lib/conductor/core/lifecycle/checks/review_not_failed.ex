@@ -1,4 +1,4 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.ReviewNotFailed do
+defmodule Conductor.Core.Lifecycle.Checks.ReviewNotFailed do
   @moduledoc """
   Passes unless Conductor's code review failed the newest commit of the Card's pull request with fix tries left
   (conductor#165; guides/architecture/validation-and-review.md, section 5). On a failed review, the Card shows in
@@ -8,7 +8,7 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.ReviewNotFailed do
   merged it.
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   # The newest code review, and the newest commit and the merge of the pull request.
   @impl true
@@ -24,4 +24,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.ReviewNotFailed do
 
   @impl true
   def fix, do: :fresh_start
+
+  # It only reads Facts.
+  @impl true
+  def outside_work?, do: false
 end

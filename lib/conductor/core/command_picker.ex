@@ -53,7 +53,8 @@ defmodule Conductor.Core.CommandPicker do
           optional(:column) => binary(),
           optional(:text) => binary(),
           optional(:review) => binary(),
-          optional(:ended) => boolean()
+          optional(:ended) => boolean(),
+          optional(:checks) => [%{required(binary()) => binary()}]
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -68,6 +69,7 @@ defmodule Conductor.Core.CommandPicker do
   @review_code CommandNames.name!(:review_code)
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
+  @post_checks CommandNames.name!(:post_checks)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -97,6 +99,25 @@ defmodule Conductor.Core.CommandPicker do
   def report(%InputChanged{card: card, key: key, text: text}),
     do: [
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
+    ]
+
+  @doc """
+  The Command for `event`, a `ChecksRan` Event: the Checks that a walk ran on a Card's pull request (conductor#54).
+  `:post_checks` posts each result on the newest commit (`:head`) as one commit status, and carries each Check by name
+  with its result (`:checks`). Its fingerprint is `<card>:checks:<commit>:<hash of the results>`, so ObanUniqueJob
+  posts each set of results once for each commit. `pick/2` does not call it, so the laws of `pick/2` stay as they are.
+  The Event goes by its fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec post(%{card: binary(), head: binary(), checks: [map()], hash: binary()}) :: [command()]
+  def post(%{card: card, head: head, checks: checks, hash: hash}),
+    do: [
+      %{
+        command: @post_checks,
+        card: card,
+        fingerprint: card <> ":checks:" <> head <> ":" <> hash,
+        head: head,
+        checks: checks
+      }
     ]
 
   @doc """

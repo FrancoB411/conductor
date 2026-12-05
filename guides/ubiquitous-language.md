@@ -78,11 +78,11 @@ The rules for the ubiquitous language are in
 - **CommandPicker** (Actor): Picks the next Commands from each Event ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **ObanUniqueJob** (Actor): Runs each Command once for each fingerprint, and drops a repeat ([Signal Loop and State](architecture/loop-and-state.md#5-events-decisions-and-commands)).
 - **Dropped** (Thing): A repeat Command that ObanUniqueJob did not run.
-- **Rules** (Thing): The Stages, Transitions and CheckSteps of a Card's lifecycle, which the Rules module loads ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
+- **Rules** (Thing): The Stages, Transitions and Checks of a Card's lifecycle, which the Rules module loads ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
 - **Settings** (Thing): The runtime values of the Conductor, such as the values that the Owner saves on the Controls page ([Modules](architecture/modules.md#4-conductorconfig-libconductorconfig)).
-- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input. The Fingerprinter makes it from every Fact that the CheckStep of the fix reads. Two fix Commands are the exceptions. The fingerprint of StartEngineer is the Card, so StartEngineer starts the Engineer once for each Card. The fingerprint of TellEngineer is the newest commit, so TellEngineer tells the Engineer once for each red commit.
-- **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a CheckStep evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
-- **Decision** (Thing): A CheckStep, or the pick of a Command with the Command's text.
+- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input. The Fingerprinter makes it from every Fact that the Check of the fix reads. Two fix Commands are the exceptions. The fingerprint of StartEngineer is the Card, so StartEngineer starts the Engineer once for each Card. The fingerprint of TellEngineer is the newest commit, so TellEngineer tells the Engineer once for each red commit.
+- **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a Check evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Decision** (Thing): A Check, or the pick of a Command with the Command's text.
 - **FactReader** (Actor): The one module through which a Decision written in Elixir reads the Facts of a Card. It gives each value, or `unknown` when no Sensor has reported the Fact, and it records each Fact name, value and version that the Decision read.
 - **Helpers** (Thing): The pure shared functions of the core ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 
@@ -91,7 +91,7 @@ The rules for the ubiquitous language are in
 - **Poller** (Actor): Runs the board reconcile every 10 s, only where `BOARD_POLLER_ENABLED=true`. One copy of Conductor only runs it at a time.
 - **Start command** (Thing): `make start`. It starts the copy Blue in the `tmux` session `conductor`, with the Poller on, and stops no other session. When a copy holds the Lock, it starts nothing ([ADR 0009](../docs/decisions/0009-start-command.md), [ADR 0028](../docs/decisions/0028-blue-green-deploy.md)).
 - **Storage** (Thing): The SQLite database, `Repo`, and state files ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
-- **Telemetry** (Actor): Measures how long each Transition, Command, and Runner takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
+- **Telemetry** (Actor): Measures how long each Transition, Command, and Check that waits on outside work takes, and records its result ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 
 ### Card lifecycle
 
@@ -101,31 +101,41 @@ The rules for the ubiquitous language are in
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Irreversible** (Thing): The label `change/irreversible` on a Card whose change cannot be undone. The org and each repo name it so, and Conductor reads it by that full scoped name only. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
-- **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, with one Check each ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
-- **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the CheckStep that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
+- **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, each with a list of Checks, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the Check that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
 - **Epic** (Thing): A Card that the Conductor does not move through the Stages. It states its goal as a Feature ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
 - **Epic test** (Thing): The feature test of an Epic's Scenarios, in the Epic's repo (`features/epics/<repo>-epic-<n>-<name>.feature` and `test/features/epics/<repo>_epic_<n>_<name>_test.exs`). Each step calls a check that already exists. It is a Gap test until every Scenario passes.
 
 ### Checks
 
-- **Check** (Thing): A list of CheckSteps for one Transition, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
-- **CheckStep** (Thing): One test of one or more Facts. The Conductor runs the test, and records Pass or Fail. For a review CheckStep, the Conductor can also record a Score.
-- **Pass** (Thing): The result of a CheckStep whose test holds.
-- **Fail** (Thing): The result of a CheckStep whose test does not hold.
+- **Check** (Thing): One test of one or more Facts, in the list of one Transition. The Conductor runs the test, records Pass or Fail, and posts the result on the Card's pull request as the commit status `conductor/<Check>`. For a review Check, the Conductor can also record a Score ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Check template** (Thing): What each Check module gives: its test of Facts, the Facts it reads, its fix Command, and whether it waits on outside work, such as the code review or the merge. The Conductor runs the Checks that only read Facts first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Pass** (Thing): The result of a Check whose test holds.
+- **Fail** (Thing): The result of a Check whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
-- **Next Step** (Thing): The CheckStep after a Pass, or the next Stage after the last CheckStep gives Pass.
-- **Observer** (Thing): A CheckStep template whose pure function evaluates Facts that Sensors bring in ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
-- **Runner** (Thing): A CheckStep template for a check that needs outside work first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
-- **Fresh Start** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
+- **Next Step** (Thing): The Check after a Pass, or the next Stage after the last Check gives Pass.
+- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged** (Thing): The Checks of the three Transitions. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
+- **Fresh Start** or **FreshStart** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
-- **Stop Command** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended: the Card got to Done, or the Owner took it off the Board. The Engineer Adapter types `/exit` first, and removes the Card's clone when the clone holds no work that is not pushed ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
+- **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended: the Card got to Done, or the Owner took it off the Board. The Engineer Adapter types `/exit` first, and removes the Card's clone when the clone holds no work that is not pushed ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
-### CheckSteps
+### Commands
 
-- **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **NotHeld**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed** and **Reversible** (Thing): The CheckSteps of the three Checks. The tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) give the order and what the Conductor verifies for each.
+Each Command of the one list `Conductor.Core.CommandNames` is a term here; the term check fails the build on a Command or a Check with no term. TellEngineer, the Fresh Start and the Stop Command are under [Checks](#checks).
+
+- **StartEngineer** (Thing): The Command that starts the Engineer of a Card in Build, once for each Card ([Card Lifecycle](architecture/card-lifecycle.md#buildtoreview)).
+- **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
+- **ReviewCode** (Thing): The Command that runs the code review of the newest commit of a Card's pull request. It is the fix of `CodeReviewPassed` ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
+- **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
+- **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.
+- **ShowState** (Thing): The Command that puts the Now label on a Card.
+- **ReportDelay** (Thing): The Command that adds the `Delay` label to a Card and writes its one comment.
+- **RedrawRoadmap** (Thing): The Command that writes the newly drawn roadmap graph to its file on its own branch.
+- **WriteSettings** (Thing): The Command that writes the settings of the AI Coding Tool of one Account, from the tool policy and its live grants.
 
 ### Engineer status
 
@@ -154,4 +164,4 @@ The rules for the ubiquitous language are in
 
 - **Expand** (Thing): The first of the two Cards of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
 - **Contract** (Thing): The second Card of a breaking change ([Changing Code](architecture/changing-code.md#when-conductor-needs-two-cards)).
-- **Warning** (Thing): The result of a new CheckStep in its Expand Card, posted instead of a Fail ([Changing Code](architecture/changing-code.md#applying-expand-and-contract-to-new-checksteps)).
+- **Warning** (Thing): The result of a new Check in its Expand Card, posted instead of a Fail ([Changing Code](architecture/changing-code.md#applying-expand-and-contract-to-new-checks)).

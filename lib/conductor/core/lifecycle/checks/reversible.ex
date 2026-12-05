@@ -1,4 +1,4 @@
-defmodule Conductor.Core.Lifecycle.CheckSteps.Reversible do
+defmodule Conductor.Core.Lifecycle.Checks.Reversible do
   @moduledoc """
   Passes when the Card has no Irreversible label, or when its pull request is merged (conductor#84). The Owner's move
   into Build approved the merge of a reversible Card, so Conductor merges it. An Irreversible Card waits on the
@@ -7,10 +7,10 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.Reversible do
   It reads the Card's newest label, so a Card that becomes Irreversible after the move waits too. With no `:card`
   Fact yet, it fails: Conductor never merges a Card whose label it has not read. It reads the label by its full scoped
   name only, `change/irreversible`, which the org and conductor both hold (`Conductor.Core.Facts.Card`;
-  conductor#216). A CheckStep calls no module (boundary.md, rule 13), so it names the label here.
+  conductor#216). A Check calls no module (boundary.md, rule 13), so it names the label here.
   """
 
-  @behaviour Conductor.Core.Lifecycle.CheckStep
+  @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
   # The Card's labels, and the merge of its pull request.
   @impl true
@@ -26,4 +26,8 @@ defmodule Conductor.Core.Lifecycle.CheckSteps.Reversible do
 
   @impl true
   def fix, do: nil
+
+  # An Irreversible Card waits on the Owner's merge.
+  @impl true
+  def outside_work?, do: true
 end

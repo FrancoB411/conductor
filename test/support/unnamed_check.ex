@@ -1,6 +1,6 @@
-defmodule Conductor.UnnamedCheckStep do
+defmodule Conductor.UnnamedCheck do
   @moduledoc """
-  A CheckStep of the tests that does not name the Facts it reads: it has no `facts/0` (conductor#71). The scenario of
+  A Check of the tests that does not name the Facts it reads: it has no `facts/0` (conductor#71). The scenario of
   the fingerprint lists check gives it to the check, which must fail and name it. It declares no behaviour, so the
   compiler does not stop it first.
   """
