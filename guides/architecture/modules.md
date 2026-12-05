@@ -1,5 +1,9 @@
 # Modules
 
+## Purpose and Goals
+
+> "We should have a clear sense of who's responsible for what." (the Owner, 2026-10-26)
+
 This guide defines the design of Conductor: every part, its single job, and the folder and module where it lives. Engineers move the codebase toward this design one Card at a time. Where the code differs from this design, the TechLead writes a Card that changes the code.
 
 This design moves three goals forward:
@@ -7,6 +11,8 @@ This design moves three goals forward:
 - **Legibility.** A reader finds any part from its name and sees its job from its folder.
 - **Reliability.** The build fails when a module calls a part outside its Boundary ([Boundary](boundary.md#how-conductor-keeps-the-rules)).
 - **Reproducibility.** Modules in `Conductor.Core` contain only pure functions, so the StateKeeper calculates the same Stage from the same Facts after any restart or Deploy.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the roles, `Conductor.Adapters` face outside tools, `Conductor.Config` loads the lifecycle rules, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each group is one folder under `lib/conductor/` and one Boundary part.
 
@@ -18,7 +24,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, query or webhook.
    - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule ([the decision](../../docs/decisions/20261204203810-pull-request-link-from-gitea.md)).
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
@@ -85,7 +91,7 @@ Processes that run `Conductor.Core` and manage system state:
 1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
 2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the Displays that subscribe, and to the CommandPicker. It sends each Command that the CommandPicker picks to ObanUniqueJob.
 3. **The storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
-4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback), [ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.
+4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.
 5. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
 6. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). It also holds the shared wait. The Conductor uses it to read the Board: once when the Conductor starts, and then at an interval. Only the production copy of the Conductor reads the Board, so no other copy acts on a Card.
 
@@ -96,8 +102,8 @@ Processes that run `Conductor.Core` and manage system state:
 The only modules that communicate with external tools. Sensors read through Adapters, and Commands act through Adapters ([Boundary](boundary.md#the-rules) rules 4 and 5). Each Adapter owns its tool-specific files under `priv/adapters/<adapter>/`, and no other module reads them. Adapters never call each other.
 
 1. **GitHost (`adapters/git_host/`):** Connects to the Git host. Each Git host is one module here; Gitea is the first. A merge names the commit that CI checked, so the Git host refuses the merge when the pull request has a newer commit. It posts the result of each Check as a commit status `conductor/<Check>`, and its CI result leaves those statuses out.
-2. **Engineer (`adapters/engineer/`):** Starts the Engineer of a Card, gives it a Fresh Start (it clears the Engineer's session and gives it its first prompt again), and tells it that CI ended red on a commit. Each AI Coding Tool is one module here, and the config names the one in use. Each module builds its commands in its own code, so no shell script or command string lives outside the repo. The Engineer Adapter fills the first prompt and passes its text to the module of the tool, because the prompt belongs to no tool ([ADR 0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)). The Commands name no tool, so a new tool needs only a new module.
-   - **ClaudeCode (`engineer/claude_code.ex`, files in `priv/adapters/claude_code/`):** Starts Claude Code in the Card's own clone. Before each start, it accepts Claude Code's one-time dialogs in the settings file of Conductor's Linux user: it trusts the Card's own clone, so no Engineer waits on a dialog that nobody answers ([ADR 0010](../../docs/decisions/0010-engineer-folder-trust.md), [ADR 0014](../../docs/decisions/0014-engineer-clone-trust.md)). For a Fresh Start, it types Escape, `/clear` and the first prompt into the Card's `tmux` session ([ADR 0015](../../docs/decisions/0015-fresh-start.md)). For a red CI, it types only the prompt that names the red commit, so the Engineer keeps its session. Later Cards add its hook files, model CLI commands and login renewal.
+2. **Engineer (`adapters/engineer/`):** Starts the Engineer of a Card, gives it a Fresh Start (it clears the Engineer's session and gives it its first prompt again), and tells it that CI ended red on a commit. Each AI Coding Tool is one module here, and the config names the one in use. Each module builds its commands in its own code, so no shell script or command string lives outside the repo. The Engineer Adapter fills the first prompt and passes its text to the module of the tool, because the prompt belongs to no tool. The Commands name no tool, so a new tool needs only a new module.
+   - **ClaudeCode (`engineer/claude_code.ex`, files in `priv/adapters/claude_code/`):** Starts Claude Code in the Card's own clone. Before each start, it accepts Claude Code's one-time dialogs in the settings file of Conductor's Linux user: it trusts the Card's own clone, so no Engineer waits on a dialog that nobody answers. For a Fresh Start, it types Escape, `/clear` and the first prompt into the Card's `tmux` session. For a red CI, it types only the prompt that names the red commit, so the Engineer keeps its session. Later Cards add its hook files, model CLI commands and login renewal.
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
 5. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
@@ -116,7 +122,7 @@ The Authorizer decides whether a scope may run an action. It holds the permissio
 
 ### 9. `Conductor.Prompts` (`lib/conductor/prompts.ex`, files in `priv/prompts/`)
 
-The Owner edits every prompt that Conductor sends in one folder, `priv/prompts/` ([ADR 0008](../../docs/decisions/0008-prompts-in-one-folder.md)).
+The Owner edits every prompt that Conductor sends in one folder, `priv/prompts/`.
 
 1. **One file for each prompt.** The path of the file tells the reader who gets the prompt and when. For example, Conductor sends `engineer/first.md` to an Engineer when the Engineer starts a Card. When two Cards change two different prompts, the two Engineers edit two different files, so their pull requests do not conflict.
 2. **Slots.** A prompt file is plain Markdown. It can hold slots, such as `{{card}}`. `Conductor.Prompts` replaces each slot with a value that the calling module gives. `Conductor.Prompts` knows a fixed list of slots, and refuses to fill a slot that is not on the list. A test fills each prompt file, and fails when a prompt file holds a slot that is not on the list.

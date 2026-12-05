@@ -1,5 +1,9 @@
 # Boundary
 
+## Purpose and Goals
+
+> "The more exceptions to the rule we have, the more ... we didn't draw the line through the data." (the Owner, 2026-11-03)
+
 This guide explains the single Boundary of Conductor: the only ways into Conductor and the only ways out of Conductor. Actors send every Command, query, and Fact across the Boundary at one known place. Because Actors send every Command, query, and Fact through that place, Conductor checks, records, and replays each one.
 
 This design moves three goals forward:
@@ -7,6 +11,8 @@ This design moves three goals forward:
 - **Reliability.** The Authenticator proves who sent every Command, query and webhook, the Authorizer authorizes every Command, and the StateKeeper records every Fact. No code bypasses these Actors.
 - **Legibility.** A reader finds every way into Conductor at the API and the pull Sensors (a push Sensor sits behind the API), and every way out in the Commands. A reader needs to search no other place.
 - **Reproducibility.** The StateKeeper derives each Card from the Facts that Sensors send across the Boundary. The StateKeeper calculates the same Stage from the same Facts after any restart or Deploy.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---
 
@@ -49,7 +55,7 @@ Automated checks and system settings enforce each rule:
 - **Who may call whom (rules 3, 6, 7, and 13).** The `boundary` compiler fails the build when a page calls anything but the API and the EventBus (rule 7). A sub-boundary holds each of these parts, declared by the Card that builds it: the push Sensors, which only the API may call (rule 3); the StateKeeper, which may not call Commands or Adapters (rule 6); and the Checks, which only the StateKeeper may call and which call no module (rule 13).
 - **Messages and dynamic calls (rules 1, 5, and 6).** Credo fails the build when a module sends a message directly to another module's process. Credo also fails the build when a module uses `apply/3` or builds a module name at run time.
 - **Time (rule 8).** Credo fails the build when any module outside the Clock Sensor reads the system clock (`harness#483`).
-- **The scope first (rule 2).** Credo fails the build at each Command or query whose first argument is not a scope. The check fails the build from its first day, because no Command or query existed to change ([decision 0002](../../docs/decisions/0002-scopes-and-authorizer.md)).
+- **The scope first (rule 2).** Credo fails the build at each Command or query whose first argument is not a scope. The check fails the build from its first day, because no Command or query existed to change.
 - **One implementation (rule 12).** The `boundary` compiler fails the build when a module calls a function that an Actor does not export. The audit finds a second implementation inside one Actor.
 - **One writer of the storage (rule 11).** The `boundary` compiler fails the build when any module other than the StateKeeper and Oban calls `Repo`. Displays update stored data only by sending a Command through the API.
 - **Outside code (rule 10).** Conductor runs with no Erlang distribution, so external tools cannot connect over a remote shell or RPC. The operating system restricts Conductor state files and database to the Conductor Linux user (see `ARCHITECTURE.md`, section 4.4).

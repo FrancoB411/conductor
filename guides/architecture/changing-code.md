@@ -1,5 +1,18 @@
 # Changing Code
 
+## Purpose and Goals
+
+> "We don't want test helpers in production code. this is basic software engineering." (the Owner, 2026-12-01)
+
+This guide moves two goals forward:
+
+- **Legibility.** Three checks find code that makes the design harder to read, so the Owner reads the design, not copied or dead code.
+- **Reliability.** A change of data or of callers ships in two Cards, so the code that runs works on the data at every step.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
+
+---
+
 ## How to Change Code
 
 The steps of a code change are in [dendral/guides `changing-code.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md). That guide also tells
@@ -11,7 +24,7 @@ simple. In step 1, the audit compares the code with [Modules](modules.md) and [B
 
 ## How Conductor Keeps the Code Simple
 
-The Owner reviews every pull request for its design. Three checks find code that makes the design harder to read, so the Owner does not have to find it by eye. `mix precommit` runs the three checks. CI runs them on each push. The [decision record](../../docs/decisions/0006-code-simple-checks.md) tells why each check works as it does. [ADR 0017](../../docs/decisions/0017-copied-code-mass-20.md) tells why the limit of the copied code check is 20.
+The Owner reviews every pull request for its design. Three checks find code that makes the design harder to read, so the Owner does not have to find it by eye. `mix precommit` runs the three checks. CI runs them on each push.
 
 ### Copied Code
 
@@ -19,15 +32,15 @@ Credo's `DuplicatedCode` check finds a block of code that is the same in two pla
 
 ### A Module With Too Many Jobs
 
-Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list gets. For example, `Conductor.Commands` lists each Command, and `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record. A module that does real work never takes a name that ends in `_modules.ex`, and the limit of 10 stays for it ([the decision](../../docs/decisions/20261205042011-list-modules-by-one-pattern.md)).
+Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list gets. For example, `Conductor.Commands` lists each Command, and `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record. A module that does real work never takes a name that ends in `_modules.ex`, and the limit of 10 stays for it.
 
 ### Code That Nothing Calls
 
 The `mix_unused` compiler finds a public function in `lib/` that no other code of `lib/` calls. Code that nothing calls makes the design harder to read, because the reader spends time on it and thinks that it has a job. When the compiler finds such a function, the build fails and names the function, its file and its line. The Engineer deletes the function. When only its own module calls it, the Engineer makes it private. When only the tests call it, the Engineer moves it to `test/support/`. An argument that only a test passes is code that nothing calls too: a setting that a test changes comes from the app's config.
 
-The compiler runs in the `dev` compile of `mix precommit` and CI, which compiles `lib/` alone. So a call from a test or from `test/support/` never counts. The compiler does not see some calls: a call from outside `lib/`, such as an operator's `bin/conductor eval` or a supervisor's call of `start_link/1`, and a call that a framework makes by name, such as Phoenix, Ecto or LetMe. Each such function goes on the `unused` list of `mix.exs`, with its reason in a comment above it. A function with no reason fails the build. The [decision record](../../docs/decisions/0019-unused-code-fails-the-build.md) tells why the check works as it does.
+The compiler runs in the `dev` compile of `mix precommit` and CI, which compiles `lib/` alone. So a call from a test or from `test/support/` never counts. The compiler does not see some calls: a call from outside `lib/`, such as an operator's `bin/conductor eval` or a supervisor's call of `start_link/1`, and a call that a framework makes by name, such as Phoenix, Ecto or LetMe. Each such function goes on the `unused` list of `mix.exs`, with its reason in a comment above it. A function with no reason fails the build.
 
-For test helpers in `lib/`, read [dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design) and [ADR 0016](../../docs/decisions/0016-no-test-helpers-in-lib.md).
+Production code in `lib/` holds no test helpers: code that only tests call lives in `test/support/`. [dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design) tells why.
 
 ---
 
@@ -42,7 +55,7 @@ copy of Conductor. In Conductor, that data and those callers are:
 - **Outside callers:** an Engineer session, and a `mix` task.
 
 A migration only adds to the database (expand and contract). The standby migrates before its smoke test, while the
-old copy still works on the database ([the decision](../../docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md)).
+old copy still works on the database.
 The old copy keeps working after a failed smoke test, and a RollBack starts the old code on the new schema. So a
 migration adds only things that the old code does not need. A change that drops or renames a column or a table, or
 changes a column's type, takes several Cards: add the new form, copy the data, switch the code to it, then drop the
