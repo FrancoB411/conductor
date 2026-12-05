@@ -41,7 +41,6 @@ flowchart LR
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_198["conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)"]
-  conductor_199["conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)"]
   conductor_200["conductor#200: Conductor's guides point to the design review that the TechLead follows by hand in dendral/guides, and no longer describe one that Conductor runs"]
   conductor_201["conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
@@ -72,10 +71,9 @@ flowchart LR
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
-  conductor_199 --> conductor_260
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_259,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_259,guides_11 ready
 ```
 
 ## Layer 0
@@ -103,7 +101,6 @@ flowchart LR
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
-- conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
 - conductor#200: Conductor's guides point to the design review that the TechLead follows by hand in dendral/guides, and no longer describe one that Conductor runs
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
 - conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
