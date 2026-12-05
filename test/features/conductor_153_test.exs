@@ -8,9 +8,9 @@ defmodule Conductor.Features.Conductor153Test do
   # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 139): the move into Build approves a
   # reversible Card and its merge; guides/architecture/card-lifecycle.md#reviewtodone (line 185): the Checks before
   # the merge.
-  # Build: the target repositories of the config (lib/conductor/config/settings/) take Dendral-Platform, and Gitea's
-  # branch rule of Dendral-Platform drops the four harness gate checks (the Owner's hand step, from a read of the live
-  # rule); the Card lists the required checks it keeps.
+  # Build: the Dendral-Platform Cards go on the Conductor Board (the one org project that config/config.exs names), and
+  # Gitea's branch rule of Dendral-Platform drops the four harness gate checks (the Owner's hand step, from a read of
+  # the live rule); the Card lists the required checks it keeps.
   # Prove: given a reversible Dendral-Platform Card on the Board (the test GitHost with that repo), when the Owner
   # moves it into Build and its checks pass, then Conductor merges its pull request and the merge needs no harness
   # gate check.
