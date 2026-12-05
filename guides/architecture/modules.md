@@ -56,7 +56,7 @@ One module per Command. A Command that writes a result posts it as a marker comm
 
 ### 5. `Conductor.Core` (`lib/conductor/core/`)
 
-Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, and no telemetry calls.
+Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, no telemetry calls, and no read of app config at run time. A Core module reads config only at compile time, with `Application.compile_env`; `test/architecture/core_reads_no_runtime_config_test.exs` fails on a run-time read.
 
 1. **Lifecycle (`core/lifecycle/`):**
    - **Stages (`lifecycle/stages/`):** Defines the four Stages of a Card: `Draft`, `Build`, `Review`, and `Done` ([Card Lifecycle](card-lifecycle.md#2-stages)). A Card has no separate conditions: what it waits on is the pass and fail list of its next Transition's Checks.
@@ -135,7 +135,7 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 
 ### 10. Where the Rest Lives
 
-1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
+1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`. Only the start-up code reads or writes the OS env: the start command, which hands the env to the release; the application, which tells a release from mix; the token hand-off, which reads the token that the start command hands over; and the boot of a copy, which loads Conductor's own `.env`. Every other module reads its settings from `config/`. No identity (the Git host URL, its organization, its project, the Engineer repo base or the Owner) has a value in `config/config.exs`, `config/runtime.exs` or `lib/`: `.env` gives each one, and `config/test.exs` gives the tests their stand-ins. Two tests in `test/architecture/` fail the build on each break of these rules.
 2. **`priv/`:** Shared data files, including the retired words (`priv/retired_words.txt`, which the word check reads) and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
