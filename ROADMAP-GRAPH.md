@@ -57,6 +57,10 @@ flowchart LR
   conductor_57 --> conductor_49
   conductor_212 --> conductor_57
   conductor_121 --> conductor_68
+  conductor_226 --> conductor_78
+  conductor_81 --> conductor_78
+  conductor_59 --> conductor_78
+  conductor_57 --> conductor_78
   Dendral_Platform_738 --> conductor_81
   conductor_226 --> conductor_126
   conductor_222 --> conductor_126
@@ -70,7 +74,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -81,7 +85,6 @@ flowchart LR
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
-- conductor#78: Communication in Conductor follows the communication style guide
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
 - conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
@@ -122,6 +125,7 @@ flowchart LR
 ## Layer 2
 
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
+- conductor#78: Communication in Conductor follows the communication style guide
 - conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 
