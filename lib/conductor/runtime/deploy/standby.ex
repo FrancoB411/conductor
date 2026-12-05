@@ -33,8 +33,11 @@ defmodule Conductor.Runtime.Deploy.Standby do
   alias Conductor.Runtime.Poller
   alias Conductor.Tokens
 
-  @doc "Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}` or `{:error, why}`."
-  @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t()}
+  @doc """
+  Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}`, or `{:error, step, why}`
+  with the part of the failed step: `checkout`, `build` or `migrate` (conductor#213).
+  """
+  @spec start(Copy.t(), String.t()) :: {:ok, pos_integer()} | {:error, String.t(), String.t()}
   # The paths come from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
   def start(copy, commit) do
@@ -75,7 +78,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
     commit
     |> Decision.steps(Copy.config(:checkout), Copy.config(:build), Copy.config(:migrate))
-    |> Enum.reduce_while(:ok, fn step, :ok ->
+    |> Enum.reduce_while(:ok, fn {part, step}, :ok ->
       left = deadline - System.monotonic_time(:second)
 
       result =
@@ -83,7 +86,11 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
       {out, outcome} = outcome(result, step, secs)
       File.write!(log, "$ #{Enum.join(step, " ")}\n#{out}", [:append])
-      if outcome == :ok, do: {:cont, :ok}, else: {:halt, outcome}
+
+      case outcome do
+        :ok -> {:cont, :ok}
+        {:error, why} -> {:halt, {:error, part, why}}
+      end
     end)
   end
 
@@ -92,8 +99,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
   defp outcome({:error, :late, out}, step, secs),
     do: {out, {:error, "the build took longer than #{secs} s (at #{Enum.join(step, " ")})"}}
 
+  # The output of the step is in the build log, whose end the failed-commit file keeps (conductor#213).
   defp outcome({:error, code, out}, step, _secs),
-    do: {out, {:error, "#{Enum.join(step, " ")} failed with exit #{code}:\n#{out}"}}
+    do: {out, {:error, "#{Enum.join(step, " ")} failed with exit #{code}"}}
 
   @doc """
   Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed, or
@@ -120,28 +128,4 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
   defp not_passed(true, secs), do: "the smoke test did not end in #{secs} s"
   defp not_passed(false, _secs), do: "the standby exited before its smoke test ended"
-
-  @doc """
-  Records that `commit` failed its Deploy: the failed-commit file holds the commit and the first `error_chars` (2,000)
-  characters of `why`. A Deploy writes the file new, so it holds the last failed commit only.
-  """
-  @spec record_failed(String.t(), String.t()) :: :ok
-  # The path comes from the app's config, never from a Card or a user.
-  # sobelow_skip ["Traversal.FileModule"]
-  def record_failed(commit, why),
-    do:
-      File.write!(
-        Copy.failed_file(),
-        Decision.failed_text(commit, why, Copy.config(:error_chars))
-      )
-
-  @doc "The commit that failed its last Deploy, from the failed-commit file, or nil."
-  @spec failed() :: String.t() | nil
-  # sobelow_skip ["Traversal.FileModule"]
-  def failed do
-    case File.read(Copy.failed_file()) do
-      {:ok, text} -> text |> String.split("\n", parts: 2) |> hd()
-      {:error, :enoent} -> nil
-    end
-  end
 end
