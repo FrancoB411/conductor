@@ -21,8 +21,9 @@ defmodule Conductor.Test.CardText do
   """
 
   @doc """
-  The text of a Card that passes the rules. The option `story` gives the text of its gherkin block, and the option
-  `drop` names a section heading to leave out, such as `"Why It Matters"`.
+  The text of a Card that passes the rules. The option `story` gives the text of its gherkin block, the option `put`
+  gives the text of other sections by heading, such as `%{"Out of Scope" => "- Nothing."}`, and the
+  option `drop` names a section heading to leave out, such as `"Why It Matters"`.
   """
   @spec valid(keyword()) :: String.t()
   def valid(opts \\ []) do
@@ -36,9 +37,10 @@ defmodule Conductor.Test.CardText do
     ]
 
     drop = Keyword.get(opts, :drop)
+    put = Keyword.get(opts, :put, %{})
 
     for {heading, text} <- sections, heading != drop, into: "" do
-      "### #{heading}\n#{text}\n\n"
+      "### #{heading}\n#{Map.get(put, heading, text)}\n\n"
     end
   end
 end

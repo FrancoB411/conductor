@@ -11,34 +11,23 @@ defmodule Conductor.Features.Conductor84Test do
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   # The Card's text as the TechLead writes it: its Story, and an Implementation Plan that names one locked file.
-  # A Card whose text passes SpecValid (conductor#199).
-  @text """
-  ### Now We Can
-  The Owner reads the rule in the guide.
-
-  ### Why It Matters
-  The guide holds the rules.
-
-  ### Story
-  ```gherkin
+  # A Card whose text passes SpecValid (conductor#199): the text of `CardText.valid/1` with this Story.
+  @story """
   Feature: The Owner reads the guide
     Scenario: The guide names the rule
       Given the guide
       When the Owner reads it
       Then the Owner sees the rule
-  ```
-
-  ### Success Criteria
-  - Given the guide, when the Owner reads it, then the Owner sees the rule.
-
-  ### Implementation Plan
-  Change `PHOENIX.md`: the rule moves into the guide.
-
-  ### Out of Scope
-  - Nothing.
   """
+  @text CardText.valid(
+          story: @story,
+          put: %{
+            "Implementation Plan" => "Change `PHOENIX.md`: the rule moves into the guide."
+          }
+        )
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
