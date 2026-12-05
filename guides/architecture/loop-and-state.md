@@ -44,7 +44,6 @@ flowchart TB
     SB[Board]
     SC[Clock]
     ST[TokenCounter]
-    SO[Goals]
   end
   subgraph PUSH[push Sensors]
     SE[EngineerState]
@@ -69,7 +68,7 @@ flowchart TB
 - **The Board Sensor reads column positions.** The Board Sensor reads the `Build` and `Review` columns of the Board, and reports the column and `Build` rank of each Card to the StateKeeper. It also reads the column of each Card that the StateKeeper last saw in `Build` or `Review` and that left them, so the StateKeeper sees a Card that the Owner moves back to `Draft`. It reads no other Card in `Draft` or `Done` ([0031](../../docs/decisions/0031-board-sensor-reads-cards-that-left.md)).
 - **The Clock Sensor gives the time.** The Clock Sensor sends one `Clock` Fact to the StateKeeper at the end of each Poller pass, with the time to the second. The API reads the time from the Clock Sensor when a request needs it, such as the time limit of a grant ([ADR 0034](../../docs/decisions/0034-tool-policy-build.md), item 7). No other Actor reads the system clock.
 - **The StateKeeper timestamps every Event.** The StateKeeper timestamps each Event and saves it in its database. When a Command reports a result, the StateKeeper timestamps the result Event and saves it. The Command posts its result on the Card.
-- **The EngineerState Sensor reads AI sessions.** The EngineerState Sensor receives the webhooks that the AI Coding Tool sends, only through the API. It keeps the Fact with the newest time and drops older Facts. The StateKeeper calculates the Engineer's status (`working`, `waiting`, `delayed` or `stopped`) from Facts, keeps it as one Fact, and records each Wait and each Delay. It never trusts a status that the Engineer reports about itself.
+- **The EngineerState Sensor reads AI sessions.** The EngineerState Sensor receives the webhooks that the AI Coding Tool sends, only through the API. It keeps the Fact with the newest time and drops older Facts. The StateKeeper records each Wait and each Delay of the Engineer from Facts. It never trusts a status that the Engineer reports about itself.
 
 ---
 

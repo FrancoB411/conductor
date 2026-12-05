@@ -1,13 +1,14 @@
 defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
   @moduledoc """
   The ubiquitous language names only built things (conductor#195). An agent that reads a term of an unbuilt part,
-  such as `FactReader`, looks for its module, then writes it. So the list keeps about 50 terms beside the name of each
-  Check and Command, which the term check (`Conductor.TermParity`) requires, and no guide uses a deleted term unless
-  the list marks it `MISSING` (shared rule 5).
+  such as `FactReader`, looks for its module, then writes it. So the list keeps the about 50 terms of the design
+  review (conductor#145, Part 5) beside the name of each Check and Command, which the term check
+  (`Conductor.TermParity`) requires. A term of an unbuilt part leaves the list; a guide that still uses it marks it
+  `MISSING` (shared rule 5), and the open Card that builds the part adds the term back.
 
   The deleted standard terms (Webhook, Query, Storage, Account, Role, Scope) and the shared terms Expand and Contract
-  stay out of the second test: the shared guide says a standard term needs no entry, and the shared changing-code
-  guide defines Expand and Contract, so a guide may still use each one.
+  stay out of the deleted-term test: the shared guide says a standard term needs no entry, and the shared
+  changing-code guide defines Expand and Contract, so a guide may still use each one.
   """
 
   use ExUnit.Case, async: true
@@ -16,9 +17,39 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
 
   @owner_words ["Stop", "Delay", "Fresh Start", "Irreversible"]
 
-  # The most terms the list keeps beside the Check and Command names: the about 50 of the design review
-  # (conductor#145, Part 5), and the built parts that the guides name outside that list, such as the GitHost.
-  @most_terms 66
+  # The about 50 terms of the design review (conductor#145, Part 5, section 2, last paragraph). Part 5
+  # names the Check template by its old name (conductor#54).
+  @part_5_terms ~w(Conductor Owner TechLead Engineer API Authenticator Authorizer Sensor Adapter Command Fact Event
+                   StateKeeper EventBus CommandPicker ObanUniqueJob Fingerprint Fingerprinter Card Stage Draft Build
+                   Review Done Transition Walk Check Pass Fail FailedCommits Stop Cause Wait Delay Blue Green Deploy
+                   Standby Lock RollBack Building Irreversible) ++
+                  [
+                    "Check template",
+                    "Fresh Start",
+                    "Stop Command",
+                    "Off the Board",
+                    "Time budget",
+                    "To-do list",
+                    "Now label"
+                  ]
+
+  # The built names that the list keeps beyond Part 5, each for its reason. Shared rule 4 keeps a word that a guide
+  # uses as the name of a part.
+  @kept_beyond_part_5 %{
+    "OutsideWorld" => "rule 4: the guides name it 19 times",
+    "GitHost" => "rule 4: the guides name the GitHost and its Sensor",
+    "Board" => "rule 4: the guides name the Board and its Sensor",
+    "Clock" => "rule 4: the guides name the Clock and its Sensor",
+    "AI Coding Tool" => "rule 4: the guides name it 17 times",
+    "Boundary" => "rule 4: a guide of that name, and its rules",
+    "Score" => "rule 4: the code review gives one",
+    "Threshold" => "rule 4: the code review passes at it",
+    "Poller" => "the Card's plan shortens it to one sentence",
+    "Start command" => "the Card's plan shortens it to one sentence",
+    "MarkerReader" => "the Card's plan does not delete it",
+    "Owner approval" => "the Card's plan does not delete it",
+    "Engineer folder" => "the Card's plan does not delete it"
+  }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
   @deleted_terms [
@@ -32,24 +63,42 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Decision", ~r/\bDecisions?\b/},
     {"Telemetry", ~r/\bTelemetry\b/},
     {"TokenCounter", ~r/TokenCounter/},
+    {"Goals Sensor", ~r/Goals Sensor|sensors\/goals|\[Goals\]/},
     {"Helpers", ~r/\bHelpers\b/},
     {"Wake Command", ~r/Wake Command/i},
     {"Delivered", ~r/\bDelivered\b/},
-    {"Waiting", ~r/\bWaiting\b/},
-    {"Delayed", ~r/\bDelayed\b/},
+    {"Waiting", ~r/\bWaiting\b|`waiting`/},
+    {"Delayed", ~r/\bDelayed\b|`delayed`/},
     {"Epic", ~r/\bEpic/},
     {"Warning", ~r/\bWarnings?\b/},
     {"Update", ~r/\bUpdates?\b/},
-    {"Owner approval", ~r/Owner approval/},
     {"Pull Sensor", ~r/Pull Sensor/},
     {"Push Sensor", ~r/Push Sensor/},
-    {"MarkerReader", ~r/MarkerReader/},
     {"Dropped", ~r/\bDropped\b/},
     {"Next Step", ~r/Next Step/},
-    {"state line", ~r/state line/i}
+    {"state line", ~r/state line/i},
+    {"Sidebar", ~r/Sidebar/},
+    {"EngineerState", ~r/EngineerState/},
+    {"Displays", ~r/\bDisplays?\b/},
+    {"Settings", ~r/\bSettings\b/},
+    {"Card spec", ~r/Card spec/},
+    {"Rules", ~r/\*\*Rules\b|config\/rules/}
   ]
 
+  # The form in which a guide uses a term, where it is not the term itself.
+  @guide_form %{
+    "Owner approval" => ~r/Owner's approval/,
+    "Now label" => ~r/`Now: <state>` label/
+  }
+
   defp list, do: File.read!(TermParity.guide())
+
+  defp guides do
+    for path <- Path.wildcard("guides/architecture/*.md") ++ ["README.md", "ARCHITECTURE.md"],
+        into: "" do
+      File.read!(path)
+    end
+  end
 
   # Each term that a line `MISSING: <term> (<why>)` of the list marks.
   defp missing_terms do
@@ -60,16 +109,79 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
   defp terms(text),
     do: Regex.scan(~r/\*\*([^*]+)\*\*/, text, capture: :all_but_first) |> Enum.map(&hd/1)
 
-  test "the list keeps about 50 terms beside the Check and Command names, the Owner's words among them" do
+  # The terms of the list beside the Check and Command names.
+  defp kept do
     names = MapSet.new(TermParity.names(), fn {_module, term} -> term end)
-    terms = list() |> terms() |> Enum.uniq()
-    kept = Enum.reject(terms, &(&1 in names))
+    list() |> terms() |> Enum.uniq() |> Enum.reject(&(&1 in names))
+  end
 
-    assert length(kept) <= @most_terms,
-           "#{TermParity.guide()} holds #{length(kept)} terms beside the Check and Command names: #{inspect(kept)}"
+  # The Actors of the Boundary, Core and Runtime sections: each one names a module.
+  defp module_actors do
+    for section <- ["Boundary", "Core", "Runtime"],
+        [_, text] <- Regex.scan(~r/### #{section}\n(.*?)(?=\n###)/s, list()),
+        [term] <- Regex.scan(~r/^- \*\*([^*]+)\*\* \(Actor\)/m, text, capture: :all_but_first),
+        do: term
+  end
 
-    for word <- @owner_words,
-        do: assert(word in terms, "#{TermParity.guide()} lacks the Owner's word #{word}")
+  # The last part of each module name of the app, and each folder of `lib/`, in lower case, without `_`.
+  defp module_parts do
+    modules =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          [name] <- Regex.scan(~r/defmodule ([\w.]+)/, File.read!(path), capture: :all_but_first),
+          do: name |> String.split(".") |> List.last()
+
+    folders = for path <- Path.wildcard("lib/**"), File.dir?(path), do: Path.basename(path)
+
+    MapSet.new(modules ++ folders, &(&1 |> String.replace("_", "") |> String.downcase()))
+  end
+
+  describe "Feature: The ubiquitous language names only built things" do
+    test "Scenario: No term names an unbuilt part" do
+      # Given the pruned list, when an agent reads each term,
+      # then each term is used by a guide paragraph that describes built code, or by an open Card.
+      guides = guides()
+
+      for term <- kept() do
+        form = Map.get(@guide_form, term, ~r/\b#{Regex.escape(term)}\b/i)
+
+        assert guides =~ form,
+               "No guide uses the term #{term}: delete it from #{TermParity.guide()}"
+      end
+
+      parts = module_parts()
+
+      for term <- module_actors() do
+        assert String.downcase(term) in parts or (String.downcase(term) <> "s") in parts,
+               "#{TermParity.guide()} names the Actor #{term}, but no module of lib/ has its name"
+      end
+
+      for line <- String.split(list(), "\n"), line =~ "MISSING:" do
+        assert line =~ ~r/card \d+ builds|no Card builds/,
+               "#{line}: name the open Card that builds the part, or say that no Card builds it"
+      end
+    end
+
+    test "Scenario: The Owner's words stay" do
+      # Given the pruned list, when the Owner reads it,
+      # then Stop, Delay, Fresh Start and Irreversible are in it.
+      terms = terms(list())
+
+      for word <- @owner_words,
+          do: assert(word in terms, "#{TermParity.guide()} lacks the Owner's word #{word}")
+    end
+  end
+
+  test "the list keeps the about 50 terms of Part 5, and each other term for its reason" do
+    assert length(@part_5_terms) in 45..55
+
+    expected = MapSet.new(@part_5_terms ++ Map.keys(@kept_beyond_part_5))
+    kept = MapSet.new(kept())
+
+    assert MapSet.difference(kept, expected) == MapSet.new(),
+           "#{TermParity.guide()} keeps terms that neither Part 5 nor a reason keeps: delete them, or state the reason"
+
+    assert MapSet.difference(expected, kept) == MapSet.new(),
+           "#{TermParity.guide()} lacks terms that Part 5 or a reason keeps"
   end
 
   test "no guide uses a deleted term, unless the list marks it MISSING" do

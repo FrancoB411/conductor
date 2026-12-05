@@ -255,12 +255,12 @@ The StateKeeper counts failed commits, not fix tries. What happens at a third fa
 
 ### The end of an Engineer
 
-When the work of a Card ends, the Conductor ends its Engineer, so the Owner's Sidebar shows only the Engineers of Cards that are not done:
+When the work of a Card ends, the Conductor ends its Engineer, so the Owner's sidebar shows only the Engineers of Cards that are not done:
 
 1. The work of a Card ends when its Walk gives `Done`, or when the Owner takes the Card off the Board. The StateKeeper then publishes a `WorkEnded` Event. It publishes it again when the Engineers Sensor first finds the Card's Engineer running, as after a restart of the Conductor.
 2. When the Engineer runs, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once.
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
-4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the Sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
+4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
 
 ### Run a Check at Will
 

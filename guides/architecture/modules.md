@@ -18,12 +18,11 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
    - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. It reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule ([the decision](../../docs/decisions/20261204203810-pull-request-link-from-gitea.md)).
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule ([the decision](../../docs/decisions/20261204203810-pull-request-link-from-gitea.md)).
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
    - **TokenCounter (`sensors/token_counter.ex`):** Reads model usage logs ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
-   - **Goals (`sensors/goals.ex`):** Reads goal measurements.
 
 ---
 
