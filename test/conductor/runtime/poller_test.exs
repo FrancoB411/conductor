@@ -41,7 +41,7 @@ defmodule Conductor.Runtime.PollerTest do
     Periodic.Test.assert_periodic_event(@telemetry_id, :finished, %{reason: :normal, job: ^job})
   end
 
-  test "the first run starts at once, and the app's Poller runs every 10,000 ms" do
+  test "the first run starts at once, and the app's Pollers of the pull Sensors run every 10,000 ms" do
     test = self()
 
     start_supervised!(
@@ -53,18 +53,20 @@ defmodule Conductor.Runtime.PollerTest do
     assert Application.fetch_env!(:conductor, Poller)[:every] == 10_000
   end
 
-  test "the app starts the Poller only when config enables it" do
-    run = fn -> :ok end
-    assert Poller.children(run, enabled: false, every: 10_000) == []
-    assert Poller.children(run, every: 10_000) == []
+  test "a run that passes its time limit is stopped, and the Poller ends it with :timeout" do
+    name = {:global, {__MODULE__, make_ref()}}
 
-    assert [%{id: Poller, start: {Periodic, :start_link, [opts]}}] =
-             Poller.children(run, enabled: true, every: 10_000)
+    start_supervised!(
+      Poller.child_spec(
+        run: fn -> receive do: (:never -> :ok) end,
+        every: 10_000,
+        timeout: 10,
+        name: name,
+        mode: :manual
+      )
+    )
 
-    assert opts[:every] == 10_000
-    assert opts[:on_overlap] == :ignore
-    assert opts[:initial_delay] == 0
-    assert opts[:run] == run
+    assert Periodic.Test.sync_tick(name) == {:ok, :timeout}
   end
 
   describe "the shared wait" do

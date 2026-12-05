@@ -46,15 +46,17 @@ defmodule Conductor.Runtime.StateKeeper do
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
   the helper writes the Stops at that time. The StateKeeper replies to the `Clock` Fact first and writes the Stops
-  after the reply, so the Poller pass does not wait for the writes. A later call waits in the StateKeeper's queue until
-  the writes end, so a read of the Stops sees them; so the writes of one pass must end within the pass interval plus
-  the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop puts nothing in the Facts of a
-  Card. After the writes it publishes the `StopChanged` Events that the helper gives (conductor#83): a Stop that shows
-  on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
+  after the reply, so the Clock's loop does not wait for the writes. A later call waits in the StateKeeper's queue until
+  the writes end, so a read of the Stops sees them; so the writes of one Clock Fact must end within 1 second, the
+  Clock's interval, plus the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop
+  puts nothing in the Facts of a Card. After the writes it publishes the `StopChanged` Events that the helper gives
+  (conductor#83): a Stop that shows on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
   show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
   Stops and the time of the last Clock Fact. It also keeps the newest `DeployFailed` Fact, the last failed Deploy of
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
-  of Deploy sends it at each of its passes, so after a restart the next pass gives it again.
+  of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
+  Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
+  or more first on the Owner's list, as unreachable (conductor#205).
 
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
   rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
@@ -278,6 +280,11 @@ defmodule Conductor.Runtime.StateKeeper do
   # names the Fact by its field `log_tail`, which no other Fact has.
   def handle_call({:update, %{log_tail: _tail} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_deploy_failed(state.stops, fact)}}
+
+  # The end of one read of a pull Sensor: a Fact of no one Card, for the Owner's to-do list (conductor#205). It names
+  # the Fact by its field `sensor`, which no other Fact has.
+  def handle_call({:update, %{sensor: _sensor} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_sensor_read(state.stops, fact)}}
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.

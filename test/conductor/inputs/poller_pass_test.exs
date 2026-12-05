@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.PollerPassTest do
   @moduledoc """
-  One Poller pass runs the board reconcile, the Engineers Sensor and the Clock Sensor, so the StateKeeper records the
-  Stops of each Card from the Facts of that pass (conductor#53).
+  Each Sensor reads on its own Poller (conductor#205): the board reconcile, the Engineers Sensor and the Clock Sensor
+  each send their Facts, so the StateKeeper records the Stops of each Card (conductor#53).
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -11,6 +11,8 @@ defmodule Conductor.Inputs.PollerPassTest do
   alias Conductor.BoardActions
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.PollerPass
+  alias Conductor.Inputs.SensorLoops
+  alias Conductor.Inputs.SensorReads
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
@@ -23,10 +25,11 @@ defmodule Conductor.Inputs.PollerPassTest do
     BoardActions.start_board()
   end
 
-  test "one pass reads the Board, each state line and the time, and records the Stop", %{
-    card: card
-  } do
-    # The Owner drags the Card into Build, and its Engineer runs: only the pass reads the move.
+  test "each loop reads its Sensor: the Board, each state line and the time, and the StateKeeper records the Stop",
+       %{
+         card: card
+       } do
+    # The Owner drags the Card into Build, and its Engineer runs: only the Board Sensor reads the move.
     Fake.move(card, "Build")
     FakeEngineer.start(card, "The first prompt.")
 
@@ -37,12 +40,103 @@ defmodule Conductor.Inputs.PollerPassTest do
 
     FakeEngineer.write_line(card, Jason.encode!(line))
 
-    assert PollerPass.run() == :ok
+    for sensor <- [:board, :engineers, :clock],
+        do: assert(Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal})
+
+    _state = :sys.get_state(Conductor.Runtime.StateKeeper)
 
     assert StateKeeperReads.stage(card) == :build
 
     assert [%Stop{cause: "no-reason", began_at: @at, ended_at: nil}] =
              stops(card)
+  end
+
+  test "the app starts one loop for each Sensor, with its interval and its time limit, only when config enables it" do
+    config = [enabled: true, every: 10_000, clock_every: 1_000, timeout: 60_000]
+
+    assert PollerPass.children(Keyword.put(config, :enabled, false)) == []
+
+    loops =
+      for %{id: id, start: {Periodic, :start_link, [opts]}} <- PollerPass.children(config),
+          do: {id, Map.new(Keyword.take(opts, [:every, :timeout, :on_overlap, :telemetry_id]))}
+
+    # config/test.exs names no roadmap repo, so the GitHost Sensor reads no dependencies.
+    assert loops == [
+             conductor_sensor_board: %{
+               every: 10_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_board
+             },
+             conductor_sensor_engineers: %{
+               every: 10_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_engineers
+             },
+             conductor_sensor_clock: %{
+               every: 1_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_clock
+             }
+           ]
+
+    assert Application.fetch_env!(:conductor, Conductor.Runtime.Poller)[:clock_every] == 1_000
+  end
+
+  test "a roadmap repo in config adds the loop of the GitHost Sensor's dependencies" do
+    roadmap = Application.get_env(:conductor, :roadmap)
+
+    Application.put_env(:conductor, :roadmap,
+      repo: "dendral/conductor",
+      branch: "roadmap",
+      path: "ROADMAP-GRAPH.md"
+    )
+
+    on_exit(fn -> Application.put_env(:conductor, :roadmap, roadmap) end)
+
+    ids =
+      for %{id: id} <-
+            PollerPass.children(enabled: true, every: 10_000, clock_every: 1_000, timeout: 60_000),
+          do: id
+
+    assert :conductor_sensor_git_host in ids
+  end
+
+  test "a second attach changes nothing: each pull Sensor keeps one handler" do
+    handlers = fn ->
+      for id <- [:conductor_sensor_board, :conductor_sensor_engineers, :conductor_sensor_git_host],
+          do: length(:telemetry.list_handlers([Periodic, id, :finished]))
+    end
+
+    before = handlers.()
+
+    assert :ok = SensorReads.attach()
+    assert handlers.() == before
+    assert before == [1, 1, 1]
+  end
+
+  test "a StateKeeper that does not answer loses the SensorRead Fact, and the handler stays attached" do
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
+
+        try do
+          assert :ok =
+                   SensorReads.handle_event(
+                     [Periodic, :conductor_sensor_board, :finished],
+                     %{},
+                     %{reason: :normal},
+                     :board
+                   )
+        after
+          {:ok, _pid} =
+            Supervisor.restart_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
+        end
+      end)
+
+    assert log =~ "The StateKeeper got no SensorRead of the board Sensor"
   end
 
   # The Stops of `card`, from a read that must not fail.
