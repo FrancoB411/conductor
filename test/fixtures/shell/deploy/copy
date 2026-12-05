@@ -12,7 +12,8 @@
 # <home>/go (20 s at most), as a long smoke test does while master moves.
 home=$(dirname "$PWD")
 smoke=$home/smoke-$CONDUCTOR_COPY
-echo $$ > "$home/$CONDUCTOR_COPY.pid"
+# A rename writes the pid file at once, so the stop of a test never reads it empty.
+echo $$ > "$home/$CONDUCTOR_COPY.pid.new" && mv "$home/$CONDUCTOR_COPY.pid.new" "$home/$CONDUCTOR_COPY.pid"
 echo "$DATABASE_PATH" > "$home/$CONDUCTOR_COPY.database"
 printf '%s' "$CONDUCTOR_TOKEN_SECRET" > "$home/$CONDUCTOR_COPY.secret"
 # conductor#188: the Mix env and the server flag it got, and the commit whose migration it found at its start.

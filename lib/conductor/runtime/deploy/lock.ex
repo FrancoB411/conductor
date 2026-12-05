@@ -91,9 +91,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
     :ok = Shell.unlock(state.holder)
     watch = RollBack.watch(new)
 
-    Logger.info(
-      "deploy: #{state.copy} stopped its work, let go of the lock, and watches #{new.copy} for #{watch.secs} s"
-    )
+    Logger.info("deploy: #{state.copy} watches #{new.copy} for #{watch.secs} s")
 
     {:noreply, watch(%{state | holder: nil, status: :watching, watch: watch})}
   end
@@ -140,9 +138,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
   defp watch(state) do
     case RollBack.look(state.watch) do
       {:ended, _watch} ->
-        Logger.info(
-          "deploy: #{state.watch.new.copy} ran past the watch time; #{state.copy} exits"
-        )
+        Logger.info("deploy: #{state.watch.new.copy} stayed up; #{state.copy} exits")
 
         state.stop.(0)
         %{state | status: :released, watch: nil}

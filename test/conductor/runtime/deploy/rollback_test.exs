@@ -45,6 +45,40 @@ defmodule Conductor.Runtime.Deploy.RollBackTest do
     refute_received {:stopped, _code}
   end
 
+  test "a lock that the old copy cannot take back keeps the watch going, and the old copy takes it when it can",
+       %{
+         tmp_dir: tmp
+       } do
+    world = DeployWorld.home(tmp)
+    test = self()
+    DeployWorld.configure(world, "green", watch_secs: 60)
+    start_supervised!(Deploy.Supervisor.child_spec(work: [], stop: &send(test, {:stopped, &1})))
+
+    DeployWorld.eventually(
+      fn -> DeployWorld.lock_status() == :holding end,
+      "Green holds no lock"
+    )
+
+    # Others may open the lock folder, and the lock file is gone, when Blue crashes after the hand-over.
+    lock = Path.join(world.home, "lock")
+    File.rm!(Path.join(lock, "conductor.lock"))
+    File.chmod!(lock, 0o755)
+    Lock.hand_over(%{copy: "blue", commit: "bad", pid: ended_pid()})
+
+    # Green refuses the lock folder, keeps watching, and records no failure.
+    assert DeployWorld.lock_status() == :watching
+    refute DeployWorld.held?(world)
+    refute File.exists?(Path.join(world.home, "deploy-failed"))
+
+    # The lock folder is safe again: Green takes the lock back, and records the bad commit.
+    File.chmod!(lock, 0o700)
+    :ok = Lock.take()
+
+    assert DeployWorld.lock_status() == :holding
+    assert File.read!(Path.join(world.home, "deploy-failed")) =~ "bad"
+    refute_received {:stopped, _code}
+  end
+
   test "a copy that a Deploy started checks master first after the watch time", %{tmp_dir: tmp} do
     world = DeployWorld.home(tmp)
 
@@ -55,6 +89,15 @@ defmodule Conductor.Runtime.Deploy.RollBackTest do
     # A copy that `make start` started has no old copy that watches it: it checks master at once.
     DeployWorld.configure(world, "blue", standby: nil, watch_secs: 60)
     assert first_check() == 0
+  end
+
+  # The OS pid of a process that ran and ended: a new copy that crashed.
+  defp ended_pid do
+    port = Port.open({:spawn_executable, System.find_executable("cat")}, [])
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    Port.close(port)
+    DeployWorld.eventually(fn -> not Shell.alive?(pid) end, "cat still runs")
+    pid
   end
 
   # The delay of the first run of the Poller of the check of Deploy, in the child spec of a copy.
