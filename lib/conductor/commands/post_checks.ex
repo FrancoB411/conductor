@@ -9,7 +9,9 @@ defmodule Conductor.Commands.PostChecks do
   post that fails, and Oban runs the job again.
   """
 
-  use Conductor.Command
+  use Conductor.Command,
+    name: :post_checks,
+    params: [card: "card", head: "head", checks: "checks"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

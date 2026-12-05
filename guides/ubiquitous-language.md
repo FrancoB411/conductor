@@ -97,7 +97,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 ### Commands
 
-Each Command of the one list `Conductor.Core.CommandNames` is a term here; the term check fails the build on a Command or a Check with no term.
+Each Command of the one list `Conductor.Core.CommandNames` is a term here. That list comes from the name that each Command module declares, not from a list written by hand; the term check fails the build on a Command or a Check with no term.
 
 - **StartEngineer** (Thing): The Command that starts the Engineer of a Card in Build, once for each Card ([Card Lifecycle](architecture/card-lifecycle.md#buildtoreview)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).

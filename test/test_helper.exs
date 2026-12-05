@@ -8,19 +8,11 @@ ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending])
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
-Mimic.copy(Conductor.Commands.FreshStart)
-Mimic.copy(Conductor.Commands.MergePullRequest)
-Mimic.copy(Conductor.Commands.MoveCard)
-Mimic.copy(Conductor.Commands.RedrawRoadmap)
-Mimic.copy(Conductor.Commands.ReportChange)
-Mimic.copy(Conductor.Commands.ReviewCode)
-Mimic.copy(Conductor.Commands.ReportDelay)
-Mimic.copy(Conductor.Commands.PostChecks)
-Mimic.copy(Conductor.Commands.ShowState)
-Mimic.copy(Conductor.Commands.StartEngineer)
-Mimic.copy(Conductor.Commands.StopEngineer)
-Mimic.copy(Conductor.Commands.TellEngineer)
-Mimic.copy(Conductor.Commands.WriteSettings)
+
+# Each Command module, read from lib/conductor/commands/ (conductor#249): a new Command adds no line here.
+for name <- Conductor.Core.CommandNames.all(),
+    do: Mimic.copy(Module.concat(Conductor.Commands, Macro.camelize(Atom.to_string(name))))
+
 Mimic.copy(Req)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 

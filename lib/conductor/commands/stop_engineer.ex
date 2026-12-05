@@ -9,17 +9,33 @@ defmodule Conductor.Commands.StopEngineer do
 
   Then it removes the `Building` label of the Card through the GitHost, which StartEngineer added (conductor#83). A
   Card with no such label stays as it is, so a second run changes nothing more.
+
+  With `label_only: true`, the Engineer stopped by itself while the Card's work goes on: it exited, crashed or lost its
+  session (conductor#202). Then the Command ends no Engineer and only removes the label. It removes nothing when an
+  Engineer runs on the Card again: a removal that waited until after the next start leaves the label of that Engineer.
   """
 
-  use Conductor.Command
+  use Conductor.Command,
+    name: :stop_engineer,
+    optional: [label_only: "label_only"],
+    run_off_board: true
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Scope
 
-  @doc "Ends the Engineer of `card` and removes its `Building` label, when `scope` may end it."
-  @spec run(Scope.t(), %{card: String.t()}) :: :ok | {:error, term()}
+  @doc """
+  Ends the Engineer of `card` and removes its `Building` label, when `scope` may end it. With `label_only: true`, it
+  only removes the label, and only when no Engineer runs on `card`.
+  """
+  @spec run(Scope.t(), %{required(:card) => String.t(), optional(:label_only) => true}) ::
+          :ok | {:error, term()}
+  def run(%Scope{} = scope, %{card: card, label_only: true}) do
+    with :ok <- Authorizer.authorize(scope, :stop_engineer, card),
+         do: if(Engineer.running?(card), do: :ok, else: GitHost.remove_label(card, "Building"))
+  end
+
   def run(%Scope{} = scope, %{card: card}) do
     with :ok <- Authorizer.authorize(scope, :stop_engineer, card),
          :ok <- Engineer.stop(card),
