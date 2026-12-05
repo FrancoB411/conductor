@@ -20,6 +20,7 @@ defmodule Conductor.Application do
 
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.PollerPass
+  alias Conductor.Inputs.SensorReads
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
@@ -30,6 +31,8 @@ defmodule Conductor.Application do
     # (conductor#97).
     :ok = Conductor.Tokens.start_secret()
     :ok = Conductor.Tokens.write_tech_lead()
+    # The end of each read of a pull Sensor becomes a SensorRead Fact (conductor#205).
+    :ok = SensorReads.attach()
 
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
     # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
@@ -51,12 +54,12 @@ defmodule Conductor.Application do
     Supervisor.start_link(children, opts)
   end
 
-  # The StateKeeper first, so Oban's jobs and the Pollers find it; they stop in the other order. After Oban, the
-  # start hands the Command that writes the settings of the TechLead's session (conductor#72).
+  # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. After
+  # Oban, the start hands the Command that writes the settings of the TechLead's session (conductor#72).
   defp work do
     [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
       SettingsJob.children() ++
-      Poller.children(&PollerPass.run/0, Application.get_env(:conductor, Poller, []))
+      PollerPass.children(Application.get_env(:conductor, Poller, []))
   end
 
   # Tell Phoenix to update the endpoint configuration

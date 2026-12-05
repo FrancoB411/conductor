@@ -1,22 +1,72 @@
 defmodule Conductor.Inputs.PollerPass do
   @moduledoc """
-  The job of the Poller (guides/architecture/loop-and-state.md, section 6): the board reconcile, then the read of each
-  Engineer's state line, then the dependencies of the open Cards when the config names a roadmap repo (conductor#73),
-  then the time (conductor#53). The StateKeeper records the Stops at that time, from the Facts of
-  the same pass. A Gitea error stops the pass, as it stops the board reconcile; the next tick reads all again.
+  The loops of the Sensors (guides/architecture/loop-and-state.md, sections 3 and 6; conductor#205). Each pull Sensor
+  reads on its own Poller, in its own process, so a slow or failing read holds up no other Sensor:
+
+  - `:board`: the board reconcile (`Sensors.Board.read_all/0`), which reads the pull request of each Card through the
+    GitHost Sensor, every `every` (10 s).
+  - `:engineers`: the state line of each Engineer (`Sensors.Engineers.read_all/0`), every `every`.
+  - `:git_host`: the dependencies of the open Cards (`Sensors.GitHost.read_dependencies/0`), every `every`, only when
+    the config names a roadmap repo (conductor#73).
+  - `:clock`: the time (`Sensors.Clock.read/0`), every `clock_every` (1 s), so the StateKeeper records the Stops each
+    second, and no read of another Sensor holds it.
+
+  The Poller stops a read that runs past `timeout` (Periodic's `:timeout`), and skips a tick while the last read still
+  goes. The end of each read of a pull Sensor becomes a `SensorRead` Fact (`Conductor.Inputs.SensorReads`), by the
+  telemetry id of its Poller.
   """
 
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.Sensors.GitHost
+  alias Conductor.Runtime.Poller
 
-  @doc "Runs one Poller pass."
-  @spec run() :: :ok
-  def run do
-    :ok = Board.read_all()
-    :ok = Engineers.read_all()
-    if Application.get_env(:conductor, :roadmap), do: :ok = GitHost.read_dependencies()
-    Clock.read()
+  @doc """
+  The Poller of each Sensor, with the interval and the time limit of `config`
+  (`config :conductor, Conductor.Runtime.Poller`); an empty list when `config` does not enable the Pollers. The name
+  and the telemetry id of each Poller is `:conductor_sensor_<sensor>`, such as `:conductor_sensor_board`. A test gives
+  `mode: :manual` in `config`, and ticks each Poller with `Periodic.Test`.
+  """
+  @spec children(keyword()) :: [Supervisor.child_spec()]
+  def children(config) do
+    if Keyword.get(config, :enabled, false),
+      do: for(sensor <- sensors(), do: child_spec(sensor, loop(sensor, config))),
+      else: []
   end
+
+  # The Sensors of this config: the GitHost Sensor reads dependencies only when the config names a roadmap repo.
+  defp sensors do
+    if Application.get_env(:conductor, :roadmap),
+      do: [:board, :engineers, :git_host, :clock],
+      else: [:board, :engineers, :clock]
+  end
+
+  defp loop(:clock, config),
+    do: [every: Keyword.fetch!(config, :clock_every)] ++ Keyword.take(config, [:timeout, :mode])
+
+  defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout, :mode])
+
+  # The Poller of `sensor`, with `opts`: `every`, `timeout` and `mode`, which `Conductor.Runtime.Poller.child_spec/1`
+  # takes. Its name and its telemetry id are `telemetry_id(sensor)`.
+  defp child_spec(sensor, opts) do
+    opts
+    |> Keyword.merge(
+      run: run(sensor),
+      name: telemetry_id(sensor),
+      telemetry_id: telemetry_id(sensor)
+    )
+    |> Poller.child_spec()
+  end
+
+  defp run(:board), do: &Board.read_all/0
+  defp run(:engineers), do: &Engineers.read_all/0
+  defp run(:git_host), do: &GitHost.read_dependencies/0
+  defp run(:clock), do: &Clock.read/0
+
+  # The name and the telemetry id of the Poller of `sensor`; telemetry takes only atoms.
+  defp telemetry_id(:board), do: :conductor_sensor_board
+  defp telemetry_id(:engineers), do: :conductor_sensor_engineers
+  defp telemetry_id(:git_host), do: :conductor_sensor_git_host
+  defp telemetry_id(:clock), do: :conductor_sensor_clock
 end
