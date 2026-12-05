@@ -1,30 +1,108 @@
 defmodule Conductor.Features.Conductor211Test do
-  # Pending stubs of card 211: Conductor switches back to the old copy when the new copy crashes after it takes the
-  # lock (RollBack). The Card turns each stub into a Cabbage test first, then builds until it passes (conductor#138).
-  # The watch time is the Card's open question (5 minutes proposed).
-  use Conductor.PendingFeature, file: "conductor-211.feature"
+  # dendral/conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock
+  # (RollBack). Each scenario has its own Deploy home in a temporary folder (test/support/deploy_world.ex), as the
+  # tests of conductor#40 do: the real Lock and Check of the old copy, Green, run in this VM, and the stand-ins of
+  # config/test.exs build and start the new copy, Blue.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the tests change the Deploy config, and start the named Lock and Check.
+  use Cabbage.Feature, async: false, file: "conductor-211.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/211
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 69), step 4, and the
-  # RollBack of the graph; guides/architecture/security-and-policy.md#4-the-lock (line 57): the kernel frees the lock.
-  # Build: lib/conductor/runtime/deploy.ex and runtime/deploy/: after the hand-over, the old copy waits on the Lock for
-  # the watch time (Poller.wait_until/2), and when the Lock frees it starts the old release again (bin/conductor) and
-  # writes the bad commit to ~/conductor/deploy-failed.
-  # Prove: given stand-in copies, as the Deploy tests do, when the new copy exits within the watch time, then a copy
-  # holds the lock on the last good commit and deploy-failed names the bad commit; a copy that runs past the watch
-  # time and exits later starts no RollBack.
-  # Capacity: deploy-failed is one of the seven files of guides/architecture/capacity.md#the-stores-of-deploy. Laws: none.
-  @tag card: 211
-  pending "The new copy crashes after the hand-over"
+  alias Conductor.Adapters.Shell
+  alias Conductor.DeployWorld
+  alias Conductor.Runtime.Deploy
+  alias Conductor.Runtime.Deploy.Check
+  alias Conductor.Runtime.Deploy.Decision
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/211
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 69): Conductor "does
-  # not try that commit again".
-  # Build: the same Deploy read of master: a commit in deploy-failed starts no Deploy (the rule exists for a failed
-  # build; the test proves it for a crashed copy too).
-  # Prove: given a commit in deploy-failed, when the working copy reads master at that commit, then it starts no
-  # Deploy and logs the reason once.
-  # Capacity: none. Laws: none.
-  @tag card: 211
-  pending "A bad commit is not tried again"
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    tmp = Path.join(System.tmp_dir!(), "conductor-211-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+    on_exit(fn -> File.rm_rf!(tmp) end)
+    {:ok, %{tmp: tmp}}
+  end
+
+  # This VM is the copy `copy`, with the settings `more`: it holds the lock and runs the check of Deploy; its stop
+  # tells the test.
+  defp start_copy(world, copy, more) do
+    test = self()
+    DeployWorld.configure(world, copy, more)
+    start_supervised!(Deploy.Supervisor.child_spec(work: [], stop: &send(test, {:stopped, &1})))
+
+    DeployWorld.eventually(
+      fn -> DeployWorld.lock_status() == :holding end,
+      "#{copy} holds no lock"
+    )
+  end
+
+  # Scenario: The new copy crashes after the hand-over
+
+  defgiven ~r/^Blue took the lock from Green on a new commit\z/, _, %{tmp: tmp} do
+    world = DeployWorld.home(tmp)
+    start_copy(world, "green", watch_secs: 60)
+    b = DeployWorld.commit(world, "b.txt")
+
+    DeployWorld.eventually(
+      fn -> DeployWorld.lock_line(world) == "blue #{b}" end,
+      "Blue holds no lock at B"
+    )
+
+    # Green handed the lock over, and watches Blue: it has not exited.
+    assert DeployWorld.lock_status() == :watching
+    refute_received {:stopped, _code}
+    {:ok, %{world: world, b: b}}
+  end
+
+  defwhen ~r/^Blue exits within the watch time\z/, _, %{world: world} do
+    Shell.stop(DeployWorld.copy_pid(world.home, "blue"))
+    :ok
+  end
+
+  defthen ~r/^Green starts again on its last good commit, takes the lock, and writes the bad commit to deploy-failed\z/,
+          _,
+          %{world: world, b: b} do
+    DeployWorld.eventually(
+      fn -> DeployWorld.lock_line(world) == "green #{world.a}" end,
+      "Green holds no lock at A"
+    )
+
+    assert DeployWorld.lock_status() == :holding
+    assert DeployWorld.held?(world)
+    # Green does the work again: its check of Deploy runs.
+    assert Process.whereis(Check)
+    assert Shell.head(Path.join(world.home, "green")) == {:ok, world.a}
+
+    failed = Decision.read_failed(File.read!(Path.join(world.home, "deploy-failed")))
+    assert %{commit: ^b, step: "after the hand-over"} = failed
+    assert failed.error =~ "blue exited"
+
+    # Green never exited, and its check skips B, the commit in deploy-failed.
+    refute_received {:stopped, _code}
+    assert Check.check() == :skip
+    assert :sys.get_state(Check).job == nil
+  end
+
+  # Scenario: A bad commit is not tried again
+
+  defgiven ~r/^a commit in deploy-failed\z/, _, %{tmp: tmp} do
+    world = DeployWorld.home(tmp)
+    b = DeployWorld.commit(world, "b.txt")
+    text = Decision.failed_text(b, "after the hand-over", "blue exited", "", 2_000)
+    File.mkdir_p!(world.home)
+    File.write!(Path.join(world.home, "deploy-failed"), text)
+    {:ok, %{world: world, b: b}}
+  end
+
+  defwhen ~r/^the working copy reads master at that commit\z/, _, %{world: world} do
+    start_copy(world, "green", [])
+    {:ok, %{decision: Check.check()}}
+  end
+
+  defthen ~r/^it starts no Deploy\z/, _, %{world: world, decision: decision} do
+    assert decision == :skip
+    assert :sys.get_state(Check).job == nil
+    # Blue stays at A: no build ran in it, and no stand-in copy started.
+    assert Shell.head(Path.join(world.home, "blue")) == {:ok, world.a}
+    refute File.exists?(Path.join(world.home, "build-blue.log"))
+    assert DeployWorld.lock_line(world) == "green #{world.a}"
+  end
 end

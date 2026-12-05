@@ -380,13 +380,18 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       assert deploy_files(world) == ["build-green.log"]
     end
 
-    test "a Deploy deletes the old build log of its copy (conductor#110)", %{tmp_dir: tmp} do
-      world = blue(tmp)
-      File.write!(Copy.old_build_log("green"), "the old server output\n")
-      c = DeployWorld.commit(world, "BUILD_FAILS")
+    test "a build that writes more than log_bytes keeps the end of its output (conductor#215)", %{
+      tmp_dir: tmp
+    } do
+      # 300 bytes of output and the error, over a build log of 100 bytes.
+      build = [["sh", "-c", "printf '%0300d' 0; echo; echo the error; exit 1"]]
+      world = blue(tmp, build: build, log_bytes: 100)
+      c = DeployWorld.commit(world, "c.txt")
 
       assert {:error, "build", _why} = deploy("green", c)
-      refute File.exists?(Copy.old_build_log("green"))
+      log = File.read!(Copy.build_log("green"))
+      assert byte_size(log) == 100
+      assert String.ends_with?(log, "0\nthe error\n")
       assert deploy_files(world) == ["build-green.log"]
     end
   end

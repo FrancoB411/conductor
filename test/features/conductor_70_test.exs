@@ -31,7 +31,7 @@ defmodule Conductor.Features.Conductor70Test do
   pending "An unhandled high risk fails"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
-  # Design: guides/architecture/ui-and-operations.md#5-ci-checks-and-code-boundaries (line 74): the checks that run
+  # Design: guides/architecture/ui-and-operations.md#5-ci-checks-and-code-boundaries (line 75): the checks that run
   # before a merge; the check list per type label is the roadmap step "After" that this Card depends on.
   # Build: the Score picks the check list of the Card (the profiles of the roadmap step), so a text-only Card runs
   # the secret scan and not the test suite.

@@ -18,8 +18,6 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
 
 ## The path
 
-- **RollBack:** Conductor switches back to the old copy when the new copy crashes (ui-and-operations.md, section 4).
-  No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before conductor#84, so the flow that merges is tested.
 - **The EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle
@@ -45,7 +43,6 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The Controls page for runtime Settings (ui-and-operations.md).
 - The front door: one fixed address on port 4010, and a status command that names the working copy
   ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
-- Conductor starts at boot (conductor#39, ADR 0009).
 
 ## Feature parity
 
