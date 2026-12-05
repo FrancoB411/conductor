@@ -66,6 +66,10 @@ defmodule Conductor.Runtime.StateKeeper do
   the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper
   `StateKeeper.CardMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
   After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
+
+  It records the end of each Engineer session, a `SessionEnd` Fact of its Card, in the `session_ends` table, through
+  its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event: the
+  EngineerState Sensor of conductor#121 reads it later.
   """
 
   use GenServer
@@ -159,7 +163,7 @@ defmodule Conductor.Runtime.StateKeeper do
   Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card. An `Engineers` Fact is
   kept for the Stops, and a `Clock` Fact records the Stops at its time: neither changes a walk.
   """
-  @spec update(Facts.fact() | StopRecorder.fact()) :: :ok
+  @spec update(Facts.fact() | StopRecorder.fact() | CardTable.session_end()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
@@ -229,6 +233,11 @@ defmodule Conductor.Runtime.StateKeeper do
       {:reply,
        for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card),
        state}
+
+  # The end of an Engineer session: a Fact of its Card, in a table of its own, so it changes no walk (conductor#117).
+  # It names the Fact by its field `exit_code`, which no other Fact has.
+  def handle_call({:update, %{exit_code: _code} = fact}, _from, state),
+    do: {:reply, CardTable.record_session_end(fact), state}
 
   # The Score rows of a Card's code reviews: no Fact of its walk. They wait for the next Clock Fact (conductor#210). It
   # names the Fact by its field `scores`, which no other Fact has.

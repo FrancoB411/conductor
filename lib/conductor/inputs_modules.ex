@@ -5,6 +5,9 @@ defmodule Conductor.Inputs do
 
   Inputs may call Core, Runtime, the Adapters, the Authorizer and the Scope. A pull Sensor reads the OutsideWorld only through
   an Adapter (guides/architecture/boundary.md, rule 4).
+
+  Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
+  leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
   """
 
   use Conductor.Boundaries.Declare,
@@ -17,5 +20,5 @@ defmodule Conductor.Inputs do
       Conductor.Authorizer,
       Conductor.Scope
     ],
-    exports: [PollerPass, Sensors.Board, Sensors.Clock]
+    exports: [PollerPass, Sensors.Board, Sensors.Clock, Sensors.SessionEnd]
 end

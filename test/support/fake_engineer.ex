@@ -132,4 +132,8 @@ defmodule Conductor.FakeEngineer do
 
   @impl true
   def tell(card, commit), do: Agent.update(__MODULE__, &[{:tell, card, commit} | &1])
+
+  # The test Engineer's sessions write no transcript: they used no token.
+  @impl true
+  def token_use(_card, _since), do: {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
 end

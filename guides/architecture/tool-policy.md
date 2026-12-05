@@ -117,12 +117,23 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 ## 5. The Events
 
-Nothing in this section is built yet. The EngineerState Sensor builds it:
-[card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121).
-
-- **The hook call is also a session event.** The same API call tells Conductor that the session started a tool call.
-  The API hands it to the EngineerState Sensor, which records it as a Fact
-  ([Loop and State](loop-and-state.md)). The hook makes one call for the decision and the event.
-- **The session's wrapper sends the exit and the token counts.** A process that crashes sends no hook. So the exit
-  event and the token counts come from the wrapper that runs the session, not from the hook. The wrapper has its own
-  design.
+- **The hook call is also a session event.** This rule is not built yet. The EngineerState Sensor builds it:
+  [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121).
+  The same API call tells Conductor that the session started a tool call. The API hands it to the EngineerState
+  Sensor, which records it as a Fact ([Loop and State](loop-and-state.md)). The hook makes one call for the decision
+  and the event.
+- **The session's wrapper sends the exit.** A process that crashes sends no hook. So the ClaudeCode Adapter runs the
+  AI Coding Tool of each Engineer in a wrapper, the program of its tmux session. When the tool ends, also after a crash
+  or a signal, the wrapper sends the Card, the exit code and the start of the session to
+  `POST /api/hooks/session_end` with the Engineer token. Then the wrapper ends with the exit code of the tool. The
+  tool stays in the foreground of the session's terminal, so it gets Ctrl-C, a resize and the hang-up of the session as
+  it does with no wrapper.
+- **Only the Engineer of the Card reports its end.** The Authorizer refuses a report that names another Card than the
+  token's Card, and Conductor records nothing for that Card.
+- **The API counts the tokens.** No hook carries token counts. So the SessionEnd Sensor counts the tokens of the
+  session from the transcripts of the AI Coding Tool in the Card's clone, written since the start of the session. The
+  StateKeeper records the exit code, the token counts and the time of the end as a Fact of the Card. The wrapper reads
+  no transcript and parses no JSON.
+- **The wrapper waits as long as the hook.** The wrapper waits for the API no longer than the hook does (section 3),
+  so a session ends in 3 seconds or less after its tool. A report that the API does not take goes to the log of the
+  session, beside the Card's clone.

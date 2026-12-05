@@ -49,8 +49,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   (`ClaudeCode.Settings`). `engineers/0`
   lists the `card-*` sessions of `tmux` with the state line of each.
 
+  The session runs `claude` in the session wrapper (`ClaudeCode.Wrapper`, conductor#117). When `claude` ends, also
+  after a crash, the wrapper sends the exit code and the start of the session to the API with the Card's token, then
+  ends with the exit code of `claude`. A report that the API did not take goes to the log of the session,
+  `<folder>/<repo>-<n>.log`. The API then counts the tokens of the session with `token_use/2`.
+
   Config (`config :conductor, Conductor.Adapters.Engineer.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
-  `keys_pause`, `stop_wait`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
+  `claude_projects`, `keys_pause`, `stop_wait`, `api_urls` and `hook_secs`, with fixed defaults in config/config.exs.
   """
 
   # shortcut: [sc-290e5447] the state line is a file that the Poller reads; the upgrade path is conductor#121
@@ -60,6 +65,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
   alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
+  alias Conductor.Adapters.Engineer.ClaudeCode.Wrapper
   alias Conductor.Prompts
 
   # The pause in milliseconds between two reads of the session while stop/1 waits for Claude Code to quit.
@@ -92,8 +98,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          # shortcut: [sc-af8f3847] a new session lifts no rule, even when its Account has a live grant; the upgrade
          # path is the start reads the live grants, as the API does when a grant starts, conductor#126
          :ok <- write_settings(PolicySettings.account(card), []),
-         do: Programs.run_all([session_command(card, prompt)])
+         {:ok, wrapper} <- Wrapper.install(config()),
+         do: Programs.run_all([session_command(card, prompt, wrapper)])
   end
+
+  @impl true
+  @doc """
+  The tokens that the sessions of the Engineer of `card` used since `since` (Unix seconds), from the transcripts of
+  Claude Code for its clone, in the folder `claude_projects` (`ClaudeCode.Wrapper`).
+  """
+  @spec token_use(String.t(), integer()) ::
+          {:ok, Conductor.Adapters.Engineer.tokens()} | {:error, term()}
+  def token_use(card, since), do: Wrapper.token_use(setting(:claude_projects), dir(card), since)
 
   @impl true
   @doc """
@@ -175,6 +191,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   defp hooks_file(card), do: dir(card) <> ".settings.json"
   defp state_file(card), do: dir(card) <> ".state"
+  defp log_file(card), do: dir(card) <> ".log"
 
   # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/2 calls it; the tests read
   # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).
@@ -197,15 +214,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     Clone.commands("#{setting(:repo_base)}/#{repo}.git", dir(card))
   end
 
-  # The tmux session of `card`, which runs claude in its clone with `prompt`.
-  @spec session_command(String.t(), String.t()) :: command()
-  defp session_command(card, prompt) do
+  # The tmux session of `card`, which runs claude in its clone with `prompt`, in the session wrapper (conductor#117).
+  @spec session_command(String.t(), String.t(), Wrapper.programs()) :: command()
+  defp session_command(card, prompt, wrapper) do
     name = session(card)
+    token_file = Conductor.Tokens.file(String.replace(card, "#", "-"))
+
+    claude =
+      ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card), prompt]
 
     {:tmux,
      ["new-session", "-d", "-s", name, "-c", dir(card)] ++
-       ["claude", "--name", name, "--remote-control", name, "--settings", hooks_file(card)] ++
-       [prompt]}
+       Wrapper.wrap(wrapper, card, {token_file, log_file(card)}, claude, config())}
   end
 
   # The clone of the Card: `<folder>/<repo>-<n>`.
@@ -224,5 +244,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     {repo, number}
   end
 
-  defp setting(key), do: :conductor |> Application.get_env(__MODULE__, []) |> Keyword.fetch!(key)
+  # Each key has a fixed default in config/config.exs.
+  defp setting(key), do: config()[key]
+
+  defp config, do: Application.get_env(:conductor, __MODULE__, [])
 end

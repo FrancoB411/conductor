@@ -93,6 +93,9 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   repo_base: "ssh://git@dendral-git/dendral",
   claude_settings: "~/.claude.json",
+  # The transcripts of Claude Code for the Linux user of Conductor, which runs each Engineer: the API counts the tokens
+  # of a session that ended from them (conductor#117).
+  claude_projects: "~/.claude/projects",
   keys_pause: 500,
   stop_wait: 20_000,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front

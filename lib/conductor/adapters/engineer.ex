@@ -19,6 +19,14 @@ defmodule Conductor.Adapters.Engineer do
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
 
+  @typedoc "The tokens of a session (conductor#117)."
+  @type tokens :: %{
+          input: non_neg_integer(),
+          cache_write: non_neg_integer(),
+          output: non_neg_integer(),
+          cache_read: non_neg_integer()
+        }
+
   @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
   @callback running?(card()) :: boolean()
 
@@ -49,6 +57,12 @@ defmodule Conductor.Adapters.Engineer do
   (conductor#53).
   """
   @callback engineers() :: [{card(), session :: String.t(), line :: String.t() | nil}]
+
+  @doc """
+  The tokens that the sessions of the Card's Engineer used since `since` (Unix seconds), from the tool's own record:
+  fresh input, input written to the cache, output, and input read from the cache (conductor#117).
+  """
+  @callback token_use(card(), since :: integer()) :: {:ok, tokens()} | {:error, term()}
 
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
@@ -89,6 +103,10 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Each running Engineer, with its session and its state line."
   @spec engineers() :: [{card(), String.t(), String.t() | nil}]
   def engineers, do: engineer().engineers()
+
+  @doc "The tokens that the sessions of the Engineer of `card` used since `since` (Unix seconds)."
+  @spec token_use(card(), integer()) :: {:ok, tokens()} | {:error, term()}
+  def token_use(card, since), do: engineer().token_use(card, since)
 
   defp engineer, do: Application.fetch_env!(:conductor, :engineer)
 

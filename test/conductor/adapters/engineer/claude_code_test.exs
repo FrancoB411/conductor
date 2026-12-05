@@ -64,11 +64,33 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     assert [session] = String.split(File.read!(Path.join(tmp, "tmux.log")), "\n", trim: true)
 
+    assert session =~ "new-session -d -s card-conductor-7 -c #{dir} "
+
     assert session =~
-             "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
-               "--remote-control card-conductor-7 "
+             " claude --name card-conductor-7 --remote-control card-conductor-7 "
 
     assert session =~ "conductor#7."
+  end
+
+  test "the session runs claude in the session wrapper, with the report's Card, token, log and API (conductor#117)",
+       %{dir: dir, folder: folder, tmp_dir: tmp} do
+    assert ClaudeCode.start("conductor#7", prompt()) == :ok
+    [session] = String.split(File.read!(Path.join(tmp, "tmux.log")), "\n", trim: true)
+    report = Path.join([folder, ".hooks", "session_end.exs"])
+
+    token =
+      Path.join(Application.fetch_env!(:conductor, Conductor.Tokens)[:folder], "conductor-7")
+
+    assert session =~ "-c #{dir} #{System.find_executable("sh")} -c trap : HUP INT TERM QUIT; "
+
+    assert session =~
+             " sh #{System.find_executable("elixir")} #{report} conductor#7 #{token} #{dir}.log 2.0 " <>
+               "http://127.0.0.1:9 claude --name card-conductor-7 "
+
+    assert File.read!(report) ==
+             File.read!(
+               Application.app_dir(:conductor, "priv/adapters/claude_code/session_end.exs")
+             )
   end
 
   test "each start writes a new Engineer token of the Card that only Conductor's Linux user reads (conductor#97)" do
@@ -97,8 +119,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     log = File.read!(Path.join(tmp, "tmux.log"))
 
+    assert log =~ "new-session -d -s card-conductor-7 -c #{dir} "
+
     assert log =~
-             "new-session -d -s card-conductor-7 -c #{dir} claude --name card-conductor-7 " <>
+             " claude --name card-conductor-7 " <>
                "--remote-control card-conductor-7 --settings #{dir}.settings.json " <>
                "You are the Engineer of Card conductor#7."
 

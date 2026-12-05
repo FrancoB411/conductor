@@ -133,6 +133,13 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :long_command_in_foreground, role: :tech_lead
     end
 
+    # The end of an Engineer session, which the wrapper of the session sends (conductor#117): the Engineer of the Card,
+    # as the end comes from its own session, and the Owner, who may do every action. The TechLead may not.
+    action :end_session do
+      allow role: :owner
+      allow role: :engineer, own_card: true
+    end
+
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).
     action :grant do
       allow role: :owner
