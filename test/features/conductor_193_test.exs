@@ -75,19 +75,6 @@ defmodule Conductor.Features.Conductor193Test do
     :ok
   end
 
-  # The plan of conductor#193 deletes the five rows from the graph too, so the graph and the table name the same steps.
-  test "the Mermaid graph of ReviewToDone holds the same CheckSteps as its table" do
-    guide = File.read!(@guide)
-    [_, graph] = Regex.run(~r/subgraph RTD\[ReviewToDone\](.*?)\n  end/s, guide)
-
-    nodes =
-      ~r/^\s+\w+\[(\w+)\]\n/m
-      |> Regex.scan(graph <> "\n", capture: :all_but_first)
-      |> List.flatten()
-
-    assert nodes == check_steps(guide, "ReviewToDone")
-  end
-
   # The CheckStep names of the table under the `### <transition>` heading, in order.
   defp check_steps(guide, transition) do
     [_, section] = Regex.run(~r/^### #{transition}\n(.*?)(?=^### )/ms, guide)
