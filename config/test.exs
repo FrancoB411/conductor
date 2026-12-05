@@ -71,8 +71,12 @@ config :conductor, :reviewer, Conductor.FakeReviewer
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   repo_base: "ssh://git@gitea.test/dendral",
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
+  claude_projects: Path.expand("../_build/test/claude-projects", __DIR__),
   keys_pause: 0,
-  stop_wait: 100
+  stop_wait: 100,
+  # No API listens on port 9 of the tests, so a session wrapper that a test runs gets its refusal at once, and never
+  # reaches the API of the running Conductor on the workstation (conductor#117).
+  api_urls: ["http://127.0.0.1:9"]
 
 # The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97). Its name
 # is .tokens, as in the Engineer folder, so the tool policy sees a token file by the same name (conductor#72).

@@ -106,6 +106,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the TechLead's weekly refactor list: the lowest code review Scores of the week (conductor#210).
+    action :read_refactor_list do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
     action :redraw_roadmap do
       allow role: :owner
@@ -125,6 +131,13 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :edit_policy_files
       # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
       deny refused_by: :long_command_in_foreground, role: :tech_lead
+    end
+
+    # The end of an Engineer session, which the wrapper of the session sends (conductor#117): the Engineer of the Card,
+    # as the end comes from its own session, and the Owner, who may do every action. The TechLead may not.
+    action :end_session do
+      allow role: :owner
+      allow role: :engineer, own_card: true
     end
 
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).

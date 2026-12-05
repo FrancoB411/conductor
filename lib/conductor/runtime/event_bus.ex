@@ -12,6 +12,9 @@ defmodule Conductor.Runtime.EventBus do
   that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
   Command runs for a Card that the Owner removed.
 
+  An `EngineerEnded` Event goes to the subscribers and to the CommandPicker, which picks the removal of the Card's
+  `Building` label from it (conductor#202).
+
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -33,6 +36,7 @@ defmodule Conductor.Runtime.EventBus do
           | InputChanged.t()
           | DependenciesChanged.t()
           | WorkEnded.t()
+          | %{required(:ended) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:checks) => [map()], optional(atom()) => term()}
         ) :: :ok
@@ -62,6 +66,12 @@ defmodule Conductor.Runtime.EventBus do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
     Enum.each(CommandPicker.stop(event), &ObanUniqueJob.enqueue/1)
+  end
+
+  # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
+  def publish(%{ended: _ended} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    Enum.each(CommandPicker.unlabel(event), &ObanUniqueJob.enqueue/1)
   end
 
   @doc """

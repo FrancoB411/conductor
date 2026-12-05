@@ -296,6 +296,21 @@ defmodule Conductor.Core.CodeReviewTest do
                Comment.reviews("c#1", ["A comment with no marker.", text])
     end
 
+    test "the Score row of each review comment gives its Score and reason (conductor#210)" do
+      six = answer([@fail_dod_2, "| SCORE | 6 | | | Add the list. |"])
+      none = answer([@fail_dod_2])
+
+      texts = [
+        "A comment with no marker.\n| SCORE | 2 |  |  |  | No review. |",
+        Comment.text(CodeReview.judge(six, items(), @diff, []), "c0ffee1", "v1:abc"),
+        Comment.text(CodeReview.judge(none, items(), @diff, []), "c0ffee2", "v1:abd")
+      ]
+
+      assert Comment.scores(texts) == [
+               %{commit: "c0ffee1", round: 1, score: 6, reason: "Add the list."}
+             ]
+    end
+
     test "the inputs fingerprint changes with each input" do
       parts = [commit: "a", spec: "s", guides: [["k", "g1"]], prompt: "p", model: "m"]
       base = CodeReview.inputs(parts)

@@ -86,7 +86,11 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 - **Score row:** Conductor rates the work from 1 to 10. Conductor always writes the reason for the Score. Below 8, the reason says how to raise the Score to 8.
 - **Threshold:** When the module states a Threshold, Conductor records `Fail` for a Score below the Threshold. When the module states no Threshold, Conductor records `Pass` at any Score. The code review states no Threshold: it records its Score, and the Score does not gate the merge.
 
-Once a week, Conductor reads every Score row to find code to refactor.
+**The weekly refactor list.** The Score of the code review gates nothing, so Conductor reads every Score row once a week to find code to refactor:
+
+- The GitHost Sensor reads the Score row of each review comment as a Fact, and the StateKeeper records it at the time of the next `Clock` Fact.
+- At the first `Clock` Fact of a week, the StateKeeper saves the list of the week before: the 10 lowest Scores, the lowest first, each with its reason and the files of its pull request. The week is the fingerprint of the list, so the list is saved once. A week with no review gives an empty list, and no Command runs.
+- The TechLead reads the newest list with the API query `refactor_list`, and proposes refactor Cards from it.
 
 ---
 

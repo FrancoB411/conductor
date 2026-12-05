@@ -67,6 +67,8 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :all, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
+        # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.
+        {Conductor.Runtime.CommandModules, :run_off_board, 0},
         # shortcut: [sc-d992c034] only the tests read the Stops; the upgrade path is conductor#94
         {Conductor.Runtime.StateKeeper, :stops_of, 1},
         # shortcut: [sc-cc6f72fd] no caller in lib/ yet: a Command that needs its Card on the Board adds that one
@@ -110,6 +112,8 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.CommandRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.HookRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.SessionEndRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
