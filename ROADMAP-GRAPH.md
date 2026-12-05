@@ -46,7 +46,6 @@ flowchart LR
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_193["conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview"]
-  conductor_194["conductor#194: An agent reads one fix rule in Card Lifecycle: a fix runs once for each new input, and a Card that does not move is a Delay"]
   conductor_195["conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built"]
   conductor_196["conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs"]
   conductor_198["conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)"]
@@ -114,7 +113,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
 ```
 
 ## Layer 0
@@ -143,7 +142,6 @@ flowchart LR
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview
-- conductor#194: An agent reads one fix rule in Card Lifecycle: a fix runs once for each new input, and a Card that does not move is a Delay
 - conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs
 - conductor#213: The TechLead gets one message when a Deploy of Conductor fails, with the commit and the failed step
 - conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
