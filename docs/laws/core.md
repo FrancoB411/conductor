@@ -469,3 +469,121 @@ substring of the approved body; the key is `locked_file:<path>`; a pull request 
 - Check: property test. Why: three filters and two lists from config; a generator of file lists with and without the
   locked names, and bodies with and without them, covers what `approval_test.exs:118-163` lists.
 
+---
+
+## 6. The code review
+
+### 6.1 `Conductor.Core.CodeReview` (`lib/conductor/core/code_review.ex`)
+
+**Law 6.1.1. The round is the number of earlier reviews plus one, and the verdict follows the blocking set and the
+round.** For any answer, items, diff and history: `round == length(history) + 1`; `verdict == "pass"` if and only if
+`blocking == []`; `"stop"` if and only if `blocking != []` and `round > 2`; `"fail"` otherwise.
+- Where: `code_review.ex:27,66-76,102-104`.
+- Check: property test. Why: the property at `code_review_test.exs:219` asserts the round already; the verdict table
+  joins it in the same `check all`.
+
+**Law 6.1.2. A row blocks only when it is a verified Fail row of the checklist.** For any inputs: `blocking` is a subset
+of the keys of `rows` whose `result` is `"Fail"`, whose `quote` (spaces squeezed) is non-empty and inside the text of
+their own checklist row, and whose `where` is a line of `Diff.lines(diff)`; `blocks?` of each row is `key in blocking`;
+a `Pass` row never blocks.
+- Where: `code_review.ex:70,89-95`.
+- Check: property test. Why: the citation check is the rule that keeps a Reviewer's hallucinated row from blocking a
+  merge; the unit tests (`code_review_test.exs:138-178`) list four rows, and a generator of quotes inside and outside
+  the text, and lines inside and outside the diff, tries the corners.
+
+**Law 6.1.3. The blocking set can only shrink.** For any history with a last review `r`: `blocking` is a subset of
+`r.blocking`; with no history it is every verified Fail row.
+- Where: `code_review.ex:99-100`.
+- Check: property test. Why: it exists (`code_review_test.exs:219-269`); card 135 keeps it.
+- Candidate bug (design): once a review of the Card passed, no later review of the Card can block, whatever the new
+  commit holds, since the set shrinks from `[]`. Input: `history = [%Facts.CodeReview{verdict: "pass", blocking: []}]`
+  and an answer with a verified Fail row; `judge/4` gives `verdict: "pass", blocking: []`. The Engineer pushes after a
+  pass when an Irreversible Card waits on the Owner's merge (`Reversible`), or when the Owner asks for a change by hand.
+  The decision record ([code review never loops](../decisions/20261204205500-code-review-never-loops.md)) says the set
+  shrinks across rounds; it does not say across commits after a pass. The Owner decides whether a pass resets the set
+  for a new commit.
+
+**Law 6.1.4. The rows are the checklist's rows with a Pass or a Fail, each key once, in the answer's order.** For any
+inputs: each row's `key` is a key of `items`, its `result` is `"Pass"` or `"Fail"`, no key repeats, and the order is
+the order of the first row of each key in the answer. The Score is the first `SCORE` row's result and reason, or
+`{"none", ...}`.
+- Where: `code_review.ex:80-86,106-107`.
+- Check: property test. Why: the filters are three lines, but the comment the Owner reads is their output; generated
+  answers with repeats and foreign keys cost one generator.
+- Candidate bug: a repeated key keeps its first row even when that row's result is not Pass or Fail, and the later valid
+  row goes. Input: the answer `| DOD 1 | Maybe | | | |` then `| DOD 1 | Fail | <quote> | lib/a.ex:2 | r |` gives
+  `rows: []`. Swap `Enum.uniq_by` and the Pass or Fail filter at `code_review.ex:82-85` to keep the first valid row.
+
+**Law 6.1.5. `inputs/1` changes with each input.** For any keyword list, a change of any value gives a new fingerprint,
+and the order of the keys does not count.
+- Where: `code_review.ex:53`.
+- Check: unit test over the whole input. Why: five named inputs; `code_review_test.exs:299` has it, and Law 5.1.2
+  proves the hash.
+
+### 6.2 `Conductor.Core.CodeReview.Answer` (`lib/conductor/core/code_review/answer.ex`)
+
+**Law 6.2.1. `rows/1` reads each table line once, skips the header and the rule line, and never raises.** For any text:
+`rows/1` gives one row for each line that starts with `|` after trimming and has two or more cells whose first is not
+`Row`, empty or `---...`; the `quote` has no outer `"` or backtick; the `reason` joins the cells after `where` with a
+space; a line with fewer than two cells gives no row.
+- Where: `answer.ex:19-37`.
+- Check: property test. Why: a Reviewer's text is any text; a generator of lines with 0 to 7 cells, with and without the
+  closing `|`, tries what no unit test lists. Note: `cells/1` drops the last cell of a line with no closing `|`
+  (`answer.ex:28`), so `| k | Fail | q | w | reason` loses its reason; a Markdown table has the closing `|`.
+
+### 6.3 `Conductor.Core.CodeReview.Checklist` (`lib/conductor/core/code_review/checklist.ex`)
+
+**Law 6.3.1. The checklist keys are distinct and each item has a non-empty text.** For any spec and sections:
+`items/2` gives keys `DOD 1..n`, `SCENARIO 1..m` and one `RULE <path>#<anchor>` for each rule whose section is a
+binary, in that order, with no repeat and no empty text.
+- Where: `checklist.ex:89-99`.
+- Check: property test. Why: the keys are what a Fail row must match word for word; a generated spec with 0 to 5 bullet
+  lines and 0 to 5 scenarios checks the numbering.
+
+**Law 6.3.2. `section/2` gives the heading and its body up to the next heading of the same or a higher level, or nil.**
+For any text and anchor: the result is nil when no heading line's anchor equals `anchor`; else it starts with that
+heading line and holds no later line that is a heading of a level at or above it.
+- Where: `checklist.ex:43-82`.
+- Check: property test. Why: the anchor rule copies Gitea's by hand; a generator of headings of levels 1 to 4 with
+  punctuation tries what three unit tests do not.
+- Candidate bug (low): a line that starts with `#` inside a code fence counts as a heading, so the section ends early.
+  Input: `section("## A\ntext\n```\n# not a heading\n```\nmore\n## B\n", "a")` gives `"## A\ntext\n```"`. The three
+  rule sections of `@rules` hold no such fence today.
+
+**Law 6.3.3. The DOD lines are the bullets under one heading, and the scenarios are each `Scenario:` block.** For any
+spec: `dod_lines/1` gives the `- ` or `* ` lines after the first `### Success Criteria` or `### Definition of Done`
+line up to the next `### ` line; `scenarios/1` gives each block from a `Scenario:` or `Scenario Outline:` line to the
+next one or to a fence end, trimmed, with empty lines removed.
+- Where: `checklist.ex:22,102-123`.
+- Check: property test. Why: two Regexes over a Card body; a generator that builds a body from the Card template with
+  generated bullets and scenarios, and reads them back, is the cheapest proof that the review sees every line.
+
+### 6.4 `Conductor.Core.CodeReview.Comment` (`lib/conductor/core/code_review/comment.ex`)
+
+**Law 6.4.1. The marker round-trips.** For any result, commit and inputs with checklist-shaped keys (no comma, no
+space-`verdict=`): `reviews(card, [text(result, commit, inputs)])` gives one review whose `commit`, `round`,
+`blocking` and `verdict` equal the result's. A comment with no marker gives none, and comments keep their order.
+- Where: `comment.ex:11,15-33,61-71`.
+- Check: property test. Why: the marker is the saved form of a review that the GitHost Sensor reads back; a change to
+  either side that breaks the other is the classic drift, and `code_review_test.exs:273` lists one marker.
+
+**Law 6.4.2. The comment holds each row once, with `blocks` only on a blocking Fail row, and no cell holds `|`.** For
+any result: the table has one line for each row and one `SCORE` line; the `Blocks` cell is `blocks` when
+`result == "Fail"` and `blocks?`, `advice` for another Fail, else empty; every `|` of a cell's text is `/`.
+- Where: `comment.ex:18-27,35-40`.
+- Check: property test. Why: a `|` in a quote would break the table the Owner reads; generated quotes with `|` cost one
+  generator.
+
+### 6.5 `Conductor.Core.CodeReview.Diff` (`lib/conductor/core/code_review/diff.ex`)
+
+**Law 6.5.1. `lines/1` numbers the new side.** For any unified diff: each element is `<file>:<n>` with `n >= 1`; the
+lines of one hunk are consecutive from the hunk's `+<start>`; a `-` line adds nothing and advances nothing; a file
+header `+++ /dev/null` adds nothing until the next `+++ ` header; a line before any header adds nothing.
+- Where: `diff.ex:9-35`.
+- Check: property test. Why: a generated diff from a generated pair of files, with `String.myers_difference/2` to write
+  the hunks, gives the ground truth for free; the unit test at `code_review_test.exs:130` has one diff.
+- Candidate bug (low): an empty line inside a hunk (`""`, not `" "`) advances nothing, so each later line of the hunk
+  is one short. Input: `lines("+++ b/a.ex\n@@ -1,3 +1,3 @@\n a\n\n+c\n")` gives `a.ex:1` and `a.ex:2`, where `+c` is
+  line 3. Git and the Gitea diff write the context line as `" "`. Also an added line whose text starts with `++ ` reads
+  as a file header: `lines("+++ b/a.ex\n@@ -1,2 +1,2 @@\n a\n+++ x\n+c\n")` gives `a.ex:1` only.
+
