@@ -66,13 +66,13 @@ defmodule Conductor.ShellScripts do
     |> Enum.sort()
   end
 
-  @doc "Whether the file `name`, at `path`, is a shell script: by its `.sh` name, or by the shebang of a shell."
-  def script?(name, path) do
+  # Whether the file `name`, at `path`, is a shell script: by its `.sh` name, or by the shebang of a shell.
+  defp script?(name, path) do
     String.ends_with?(name, ".sh") or shell_shebang?(first_line(path))
   end
 
-  @doc "Whether `line` is the shebang of a shell, such as `#!/bin/sh` or `#!/usr/bin/env -S bash -e`."
-  def shell_shebang?("#!" <> command) do
+  # Whether `line` is the shebang of a shell, such as `#!/bin/sh` or `#!/usr/bin/env -S bash -e`.
+  defp shell_shebang?("#!" <> command) do
     words = String.split(command)
 
     program =
@@ -85,7 +85,7 @@ defmodule Conductor.ShellScripts do
     Enum.member?(@shells, Path.basename(program))
   end
 
-  def shell_shebang?(_line), do: false
+  defp shell_shebang?(_line), do: false
 
   defp first_program(words), do: Enum.find(words, "", &(not String.starts_with?(&1, "-")))
 
