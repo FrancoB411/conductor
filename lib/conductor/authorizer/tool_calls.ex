@@ -32,8 +32,20 @@ defmodule Conductor.Authorizer.ToolCalls do
                        } ->
                          [{id, [role]}]
 
-                       _allow ->
-                         []
+                       # The `allow role:` lines: any of the Roles.
+                       %Spek.AnyOf{children: [%Spek.Check{fun: :role} | _] = roles} ->
+                         if Enum.all?(roles, &match?(%Spek.Check{fun: :role}, &1)),
+                           do: [],
+                           else:
+                             raise(
+                               ArgumentError,
+                               "unknown allow shape in :run_command: #{inspect(child)}"
+                             )
+
+                       # A new deny option must not drop out of the list without a word: the compile fails.
+                       other ->
+                         raise ArgumentError,
+                               "unknown rule shape in :run_command: #{inspect(other)}"
                      end),
                   do: rule
 
