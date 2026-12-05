@@ -26,17 +26,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   Starts the twin for the suite and points the Gitea Adapter's `url` at it. The twin lives as long as the caller, the
-  process of the test run.
+  process of the test run. The option `card_body` gives the text of each new Card (default none): test/test_helper.exs
+  gives a text that passes SpecValid (conductor#199), so a Card in Build gets its Engineer.
   """
-  @spec start() :: :ok
-  def start do
+  @spec start(keyword()) :: :ok
+  def start(opts \\ []) do
     config = Application.get_env(:conductor, Gitea, [])
+    card_body = Keyword.get(opts, :card_body, "")
 
     children = [
       %{
         id: __MODULE__,
         start:
-          {Agent, :start_link, [fn -> %{@shared => Answers.new(config)} end, [name: __MODULE__]]}
+          {Agent, :start_link,
+           [
+             fn -> %{@shared => Answers.new(config, card_body), card_body: card_body} end,
+             [name: __MODULE__]
+           ]}
       },
       Supervisor.child_spec(
         {Bandit,
@@ -88,7 +94,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def new_org do
     org = "twin-org-#{System.unique_integer([:positive])}"
     config = Application.fetch_env!(:conductor, Gitea)
-    Agent.update(__MODULE__, &Map.put(&1, org, Answers.new(config)))
+    Agent.update(__MODULE__, &Map.put(&1, org, Answers.new(config, &1.card_body)))
     Route.use_org(org)
     org
   end

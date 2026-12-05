@@ -53,6 +53,26 @@ defmodule Conductor.Core.ToDoTest do
 
   # A Card has one open Stop at most (the unique index of the stops table), so the Owner's list holds one Delay for each
   # Card at most, and never more Delays than Cards.
+  # conductor#199: the item of a spec-invalid Stop holds its text, which names each rule the Card's text breaks.
+  test "each item holds the text of its Stop, nil for none" do
+    text = ~s(The Card's text breaks these rules: Scenario "One" has no Then step.)
+
+    open = [
+      Map.put(stop("conductor#1", "spec-invalid", 5), :text, text),
+      stop("conductor#2", "ci-running", 5)
+    ]
+
+    assert [
+             %{card: "conductor#2", text: nil},
+             %{
+               card: "conductor#1",
+               cause: "spec-invalid",
+               waits_on: "Card spec invalid",
+               text: ^text
+             }
+           ] = ToDo.for_role(open, :tech_lead, @now)
+  end
+
   test "Many: the Owner's list holds no more Delays than Cards, and no Card twice" do
     open = for n <- 1..20, do: stop("conductor##{n}", "no-reason", 15 + n, @now)
     list = ToDo.for_role(open, :owner, @now)

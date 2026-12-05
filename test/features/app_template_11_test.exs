@@ -90,8 +90,10 @@ defmodule Conductor.Features.AppTemplate11Test do
   defthen ~r/^Cabbage is not among them\z/, _, %{deps: deps} do
     # the list is real: the app's own production dependency is in it
     assert deps =~ "req"
+
+    # Gherkin, the parser that Cabbage uses, is a production dependency of Conductor since conductor#199: SpecValid
+    # reads each Card's Story with it.
     refute deps =~ "cabbage"
-    refute deps =~ "gherkin"
   end
 
   # The files a list in the format of .gitea/template names; none when the app has no list.
