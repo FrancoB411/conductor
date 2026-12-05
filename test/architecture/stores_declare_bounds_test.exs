@@ -76,8 +76,9 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
     writers = for {file, _source} <- writers(), do: file
     undeclared = for {file, source} <- writers(), not declares?(source), do: file
 
-    # The log of a copy of Conductor: a shell redirect of a script of priv/.
-    assert "priv/adapters/shell/rotate-log.sh" in writers
+    # The output of a copy of Conductor: a shell redirect of a script of priv/. Its server log: a Logger file handler.
+    assert "priv/adapters/shell/start-copy.sh" in writers
+    assert "config/runtime.exs" in writers
 
     assert undeclared == [],
            "These files write a store, and declare no bound and no remover " <>
