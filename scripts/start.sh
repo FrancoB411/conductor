@@ -65,6 +65,7 @@ run=$home/blue
 git -C "$run" checkout --quiet --force --detach origin/master
 git -C "$run" clean --quiet -fd
 export CONDUCTOR_COPY=blue
+unset CONDUCTOR_STANDBY
 export DATABASE_PATH=${DATABASE_PATH:-$home/conductor.db}
 
 dev=(nix --extra-experimental-features 'nix-command flakes' develop "$run" --command)

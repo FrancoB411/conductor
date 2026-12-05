@@ -127,8 +127,21 @@ defmodule Conductor.Features.Conductor115Test do
           _,
           ctx do
     readme = File.read!("README.md")
+
+    # The shell blocks of "## Start": each step before the last makes the .env, and the last is the one command.
+    {steps, [start]} = readme |> start_blocks() |> Enum.split(-1)
+    assert start == "make start"
     assert [_] = Regex.scan(~r/^[ \t]*make start[ \t]*\n/m, readme)
-    assert readme =~ "cp .env.example ~/conductor/.env"
+
+    # The steps, run in a fresh home, put a copy of .env.example where make start reads it.
+    home = Path.join(ctx.home, "readme")
+    File.mkdir_p!(home)
+
+    for step <- steps,
+        do: assert({_, 0} = System.cmd("bash", ["-c", step], env: [{"HOME", home}]))
+
+    assert File.read!(StartCommand.env_path(home)) == File.read!(".env.example")
+
     {:ok, ctx |> StartCommand.make_start(ctx.env) |> Map.put(:readme, readme)}
   end
 
@@ -139,9 +152,17 @@ defmodule Conductor.Features.Conductor115Test do
   defthen ~r/^the README names no Dendral host, no Owner name and no harness file\z/, _, %{
     readme: readme
   } do
-    refute readme =~ ~r/dendral-git|gitea:3000|127\.0\.0\.1:3000|altonatland/i
-    refute readme =~ ~r/franco/i
+    refute readme =~ ~r/dendral-git|gitea:3000|127\.0\.0\.1:3000/i
+    # The README gives no setting a value, so it names no Owner account and no token.
+    refute readme =~ ~r/^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*=\S/m
     refute readme =~ ~r/session\.env|\.config\/dendral|harness_/
+  end
+
+  # The commands of each `sh` block of the section "## Start" of the README.
+  defp start_blocks(readme) do
+    [_, section | _] = String.split(readme, ~r/^## Start\n/m)
+    [section | _] = String.split(section, ~r/^## /m)
+    for [_, block] <- Regex.scan(~r/```sh\n(.*?)```/s, section), do: String.trim(block)
   end
 
   # The names of .env.example: each `NAME=` line, and each optional `# NAME=` line.
