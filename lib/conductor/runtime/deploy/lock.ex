@@ -17,9 +17,15 @@ defmodule Conductor.Runtime.Deploy.Lock do
   The Lock migrates nothing: the Deploy migrates before the standby starts, so the smoke test runs on the new schema
   (`Conductor.Runtime.Deploy.Standby`, conductor#188).
 
-  The hand-over (`hand_over/0`) stops the work first, so Oban lets its running jobs end in its grace period. Then the
-  Lock lets go of the lock file, and the copy exits with the `:stop` function that the app gives (`System.stop/1`). A
-  `flock` that ends while the copy holds the lock stops the Lock, and its supervisor stops the work with it.
+  The hand-over (`hand_over/1`) stops the work first, so Oban lets its running jobs end in its grace period. Then the
+  Lock lets go of the lock file. A `flock` that ends while the copy holds the lock stops the Lock, and its supervisor
+  stops the work with it.
+
+  **RollBack (conductor#211, docs/decisions/20261205201009-rollback-in-the-old-copy.md):** after the hand-over, the old
+  copy watches the new copy for `watch_secs` (5 minutes) on the same Poller, and does no work
+  (`Conductor.Runtime.Deploy.RollBack`). When the new copy crashes in that time, the old copy takes the lock back, and
+  starts its work again on its own commit. When the watch time passes, the old copy exits with the `:stop` function
+  that the app gives (`System.stop/1`).
 
   **Bound:** one lock file of one line, after any number of Deploys (guides/architecture/capacity.md).
 
@@ -32,6 +38,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
 
   alias Conductor.Adapters.Shell
   alias Conductor.Runtime.Deploy.Copy
+  alias Conductor.Runtime.Deploy.RollBack
   alias Conductor.Runtime.Deploy.Tester
 
   @doc """
@@ -46,9 +53,12 @@ defmodule Conductor.Runtime.Deploy.Lock do
   @spec take() :: :ok
   def take, do: GenServer.call(__MODULE__, :take, :infinity)
 
-  @doc "Hands the lock over: stops the work, lets go of the lock file, and ends this copy."
-  @spec hand_over() :: :ok
-  def hand_over, do: GenServer.cast(__MODULE__, :hand_over)
+  @doc """
+  Hands the lock over to the new copy `new`: stops the work, lets go of the lock file, and watches `new` for the watch
+  time. This copy ends when the watch time passes, or takes the lock back when `new` crashes in it (RollBack).
+  """
+  @spec hand_over(RollBack.new_copy()) :: :ok
+  def hand_over(new), do: GenServer.cast(__MODULE__, {:hand_over, new})
 
   @impl true
   def init(opts) do
@@ -62,6 +72,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
        commit: sha,
        standby: standby,
        holder: nil,
+       watch: nil,
        status: if(standby, do: :testing, else: :waiting)
      })}
   end
@@ -73,14 +84,18 @@ defmodule Conductor.Runtime.Deploy.Lock do
   end
 
   @impl true
-  def handle_cast(:hand_over, %{status: :holding} = state) do
+  def handle_cast({:hand_over, new}, %{status: :holding} = state) do
     for {_id, pid, _type, _modules} <- DynamicSupervisor.which_children(state.work_supervisor),
         do: :ok = DynamicSupervisor.terminate_child(state.work_supervisor, pid)
 
     :ok = Shell.unlock(state.holder)
-    Logger.info("deploy: #{state.copy} stopped its work, let go of the lock, and exits")
-    state.stop.(0)
-    {:noreply, %{state | holder: nil, status: :released}}
+    watch = RollBack.watch(new)
+
+    Logger.info(
+      "deploy: #{state.copy} stopped its work, let go of the lock, and watches #{new.copy} for #{watch.secs} s"
+    )
+
+    {:noreply, watch(%{state | holder: nil, status: :watching, watch: watch})}
   end
 
   # The flock of the lock file ended while this copy holds the lock: the Lock stops, and the work stops with it.
@@ -117,7 +132,44 @@ defmodule Conductor.Runtime.Deploy.Lock do
     end
   end
 
+  defp try_take(%{status: :watching} = state), do: watch(state)
+
   defp try_take(state), do: state
+
+  # One look of the old copy at the new copy, in the watch time after the hand-over (RollBack, conductor#211).
+  defp watch(state) do
+    case RollBack.look(state.watch) do
+      {:ended, _watch} ->
+        Logger.info(
+          "deploy: #{state.watch.new.copy} ran past the watch time; #{state.copy} exits"
+        )
+
+        state.stop.(0)
+        %{state | status: :released, watch: nil}
+
+      {:try, watch} ->
+        take_back(%{state | watch: watch})
+
+      {:wait, watch} ->
+        %{state | watch: watch}
+    end
+  end
+
+  defp take_back(state) do
+    case Shell.lock(Copy.lock_file()) do
+      {:ok, holder} ->
+        why = RollBack.record(state.watch, state.copy, state.commit)
+        Logger.error("deploy: #{state.watch.new.commit} does not stay live: #{why}")
+        work(%{state | holder: holder, status: :holding, watch: nil})
+
+      {:error, :held} ->
+        state
+
+      {:error, why} ->
+        Logger.error("deploy: #{state.copy} cannot watch the lock: #{why}")
+        state
+    end
+  end
 
   # The path comes from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]

@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.Poller do
   @moduledoc """
   Runs one job again and again at an interval, on the `Periodic` library (guides/architecture/modules.md, section 6
-  item 7). The first run starts at once. A tick that comes while the last run still goes is skipped, never stacked
+  item 7). The first run starts at once, or after `first` milliseconds. A tick that comes while the last run still goes is skipped, never stacked
   (`on_overlap: :ignore`), so one run goes at a time.
 
   The app starts one Poller, which runs the Poller pass (`Conductor.Inputs.PollerPass.run/0`), when config
@@ -10,7 +10,8 @@ defmodule Conductor.Runtime.Poller do
   """
 
   @doc """
-  The child spec of a Poller that runs `run` every `every` milliseconds. `name`, `telemetry_id` and `mode` (`:manual`
+  The child spec of a Poller that runs `run` every `every` milliseconds, the first time after `first` milliseconds
+  (0 when not given). `name`, `telemetry_id` and `mode` (`:manual`
   in a test, which ticks it with `Periodic.Test`) go to `Periodic` as they are.
   """
   @spec child_spec(keyword()) :: Supervisor.child_spec()
@@ -19,7 +20,12 @@ defmodule Conductor.Runtime.Poller do
 
     opts
     |> Keyword.take([:run, :every, :telemetry_id, :mode])
-    |> Keyword.merge(name: name, id: name, initial_delay: 0, on_overlap: :ignore)
+    |> Keyword.merge(
+      name: name,
+      id: name,
+      initial_delay: Keyword.get(opts, :first, 0),
+      on_overlap: :ignore
+    )
     |> Periodic.child_spec()
   end
 

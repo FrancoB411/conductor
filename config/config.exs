@@ -54,6 +54,10 @@ config :conductor, Conductor.Runtime.Deploy,
   wait_every: 2_000,
   build_secs: 240,
   smoke_secs: 300,
+  # RollBack (conductor#211): after the hand-over, the old copy watches the new copy this long, and takes the lock back
+  # when the new copy crashes in it. 5 minutes: the common bake time of a deploy, and the first 30 Poller passes (10 s)
+  # and 5 checks of master of the new copy. The new copy deploys nothing in it.
+  watch_secs: 300,
   # The failed-commit file keeps at most this many characters of the error, and bytes of the end of the build log.
   error_chars: 2_000,
   # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).

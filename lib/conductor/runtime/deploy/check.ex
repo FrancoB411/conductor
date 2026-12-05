@@ -2,8 +2,10 @@ defmodule Conductor.Runtime.Deploy.Check do
   @moduledoc """
   The check of Deploy. It is part of the work, so it runs only in the copy that holds the lock.
 
-  Every `every` (60 s) the Poller runs `check/0`: it reads the newest master commit with `git ls-remote` through the
-  Shell Adapter, and decides (`Conductor.Runtime.Deploy.Decision.decide/2`):
+  Every `every` (60 s) the Poller runs `check/0`. In a copy that a Deploy started, the first check comes after
+  `watch_secs` (5 minutes), when the old copy no longer watches it from the free folder (RollBack, conductor#211). The
+  check reads the newest master commit with `git ls-remote` through the Shell Adapter, and decides
+  (`Conductor.Runtime.Deploy.Decision.decide/2`):
 
   - **idle:** master is the commit this copy runs.
   - **skip:** master is the commit in the failed-commit file, or the commit of the Deploy that runs. The check reads
@@ -20,9 +22,10 @@ defmodule Conductor.Runtime.Deploy.Check do
     free copy and starts it as the standby, and `Standby.smoke/4` waits for its smoke test.
 
   A standby that passed and still runs takes the lock: this copy deletes the failed-commit file, hands the lock over
-  (`Lock.hand_over/0`), stops its work and exits. On any other end of the job (a failure, a crash, or a stop of this
-  copy's work) the check stops the standby, so a standby never takes the lock later; a failure or a crash goes to the
-  failed-commit file with its step and the end of the build log (`Deploy.Failed`), and this copy keeps working.
+  (`Lock.hand_over/1`), stops its work, and watches the new copy for the watch time (RollBack, conductor#211). On any
+  other end of the job (a failure, a crash, or a stop of this copy's work) the check stops the standby, so a standby
+  never takes the lock later; a failure or a crash goes to the failed-commit file with its step and the end of the
+  build log (`Deploy.Failed`), and this copy keeps working.
 
   The TechLead learns of a failed Deploy on its to-do list (conductor#213): at each check, and at once after a failure,
   the check hands the failed Deploy of the failed-commit file to the StateKeeper (`Deploy.Failed.report/0`). The file
@@ -159,7 +162,7 @@ defmodule Conductor.Runtime.Deploy.Check do
       Logger.info("deploy: #{job.commit} passed; #{state.copy} hands over the lock")
 
       Failed.clear()
-      Lock.hand_over()
+      Lock.hand_over(%{copy: job.copy, commit: job.commit, pid: job.pid})
       %{state | job: nil, handed_over: true}
     else
       next({:error, "smoke test", "the standby exited after its smoke test passed"}, job, state)
