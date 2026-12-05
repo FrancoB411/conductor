@@ -13,7 +13,9 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   alias Conductor.Runtime.Deploy.Check
   alias Conductor.Runtime.Deploy.Copy
   alias Conductor.Runtime.Deploy.Decision
+  alias Conductor.Runtime.Deploy.Failed
   alias Conductor.Runtime.Deploy.Standby
+  alias Conductor.Runtime.StateKeeper
 
   @moduletag :tmp_dir
 
@@ -184,6 +186,37 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
       assert log =~ "the check ignores a message it does not expect"
       assert Process.whereis(Check) == check
+    end
+  end
+
+  describe "the failed-commit file (conductor#213)" do
+    test "a Deploy that fails before its copy has a build log records an empty log tail", %{
+      tmp_dir: tmp
+    } do
+      world = blue(tmp)
+      refute File.exists?(Copy.build_log("green"))
+
+      Failed.record("green", "abc", "checkout", "git checkout failed with exit 128")
+
+      assert %{commit: "abc", step: "checkout", log_tail: ""} = read_failed(world)
+    end
+
+    test "a StateKeeper that does not answer gets no failed Deploy, and the check logs it",
+         %{tmp_dir: tmp} = tags do
+      # The StateKeeper reads the database when it starts, so the test shares its sandbox with it.
+      Conductor.DataCase.setup_sandbox(tags)
+      world = blue(tmp)
+      File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
+
+      # The StateKeeper of the test app runs under the work's Supervisor; the test starts it again after.
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+
+      try do
+        log = ExUnit.CaptureLog.capture_log(fn -> assert Failed.report() == "abc" end)
+        assert log =~ "the StateKeeper did not take the failed Deploy"
+      after
+        {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      end
     end
   end
 
