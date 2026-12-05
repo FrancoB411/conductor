@@ -67,7 +67,6 @@ flowchart LR
   conductor_215["conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start"]
   conductor_216["conductor#216: Conductor reads each label by its scope name, such as type/, so a second Check that reads a label never mistakes one label for another"]
   conductor_217["conductor#217: An agent reads guides that name only built modules, describe the Clock as it runs, and use the Owner's goal and card names"]
-  conductor_218["conductor#218: A new Command needs no Credo exception: one pattern exempts every module whose only job is to hold a list, and the limit stays 10"]
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
   conductor_223["conductor#223: An Engineer's input box never holds a suggested prompt, so a stray Enter never sends a false TechLead message or a merge"]
@@ -111,7 +110,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_196,conductor_212,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_196,conductor_212,conductor_213,conductor_214,conductor_216,conductor_217,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
 ```
 
 ## Layer 0
@@ -146,7 +145,6 @@ flowchart LR
 - conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
 - conductor#216: Conductor reads each label by its scope name, such as type/, so a second Check that reads a label never mistakes one label for another
 - conductor#217: An agent reads guides that name only built modules, describe the Clock as it runs, and use the Owner's goal and card names
-- conductor#218: A new Command needs no Credo exception: one pattern exempts every module whose only job is to hold a list, and the limit stays 10
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#223: An Engineer's input box never holds a suggested prompt, so a stray Enter never sends a false TechLead message or a merge
 - conductor#224: A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone
