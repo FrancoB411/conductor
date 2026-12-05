@@ -128,7 +128,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert Authorizer.authorize_command(Scope.system(), bash("ls"), []) ==
                {:error, :unauthorized}
 
-      owner = Scope.for_account("francob411", :owner)
+      owner = Scope.for_account("the-owner", :owner)
       assert Authorizer.authorize_command(owner, bash("ls"), []) == :ok
 
       assert {:refused, :push_master, _use} =

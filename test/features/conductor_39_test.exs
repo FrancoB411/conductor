@@ -16,13 +16,13 @@ defmodule Conductor.Features.Conductor39Test do
 
   setup %{tmp_dir: tmp} do
     ctx = StartCommand.home(tmp)
-    StartCommand.session_file(ctx, ["GITEA_TOKEN=read-39", "GITEA_REVIEWER_TOKEN=merge-39"])
+    StartCommand.env_file(ctx, ["GITEA_TOKEN=read-39", "GITEA_REVIEWER_TOKEN=merge-39"])
     {:ok, ctx |> Map.put(:env, []) |> Map.put(:dir, File.cwd!())}
   end
 
   # Scenario: A clean machine starts Conductor with one command
 
-  defgiven ~r/^a machine with Nix, git and the harness's session file, and no Elixir or tmux on PATH\z/,
+  defgiven ~r/^a machine with Nix, git and Conductor's .env, and no Elixir or tmux on PATH\z/,
            _,
            ctx do
     env = [
@@ -111,27 +111,22 @@ defmodule Conductor.Features.Conductor39Test do
     assert StartCommand.lines(ctx.mix_log) == []
   end
 
-  # Scenario: A machine with no Nix starts Conductor as before
+  # Scenario: A machine with no Nix gets no start (conductor#115 removed the fallback to the tools on PATH)
 
   defgiven ~r/^a machine with no nix on PATH, and mix and tmux on PATH\z/, _, ctx do
     path = Enum.join(StartCommand.stand_ins() ++ [StartCommand.machine_path(ctx)], ":")
     {:ok, %{env: [{"PATH", path}]}}
   end
 
-  defthen ~r/^make start starts Conductor with the tools on PATH\z/,
-          _,
-          ctx do
-    StartCommand.assert_built(ctx)
-
-    assert StartCommand.lines(ctx.nix_log) == []
-
-    assert [new] = Enum.filter(StartCommand.lines(ctx.tmux_log), &(&1 =~ "new-session"))
-    assert String.ends_with?(new, ".env #{StartCommand.server()}")
+  defthen ~r/^make start exits with an error that names Nix\z/, _, %{code: code, out: out} do
+    assert code != 0
+    assert out =~ ~r/start: nix is not on PATH.*Nix/
   end
 
-  defthen ~r/^make start prints one warning that names Nix\z/, _, %{out: out} do
-    assert [warning] = out |> String.split("\n") |> Enum.filter(&(&1 =~ "warning"))
-    assert warning =~ "Nix"
+  defthen ~r/^make start builds and starts nothing\z/, _, ctx do
+    assert StartCommand.lines(ctx.mix_log) == []
+    assert StartCommand.lines(ctx.nix_log) == []
+    assert StartCommand.lines(ctx.tmux_log) == []
   end
 
   defp commit(work, file, text) do

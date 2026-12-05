@@ -23,17 +23,40 @@ end
 config :conductor, ConductorWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# A copy of Conductor on the workstation reads Conductor's own settings, ~/conductor/.env, at each boot, before any
+# setting below (conductor#115, Conductor.Runtime.Deploy.Settings). So the copy gets the same settings whoever starts
+# it: make start, a Deploy, or the Deploy of an older copy whose env holds no setting of the file.
+if config_env() == :prod and System.get_env("CONDUCTOR_COPY") not in [nil, ""] do
+  Conductor.Runtime.Deploy.Settings.load(Path.join(System.fetch_env!("HOME"), "conductor/.env"))
+end
+
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
-# reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md).
-# With no GITEA_ token set, each token is the harness's, by the name of the harness's session file (conductor#31).
+# reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md). Every name
+# here is in .env.example; no secret and no identity has a default in code (dendral/guides configuration.md, ADR
+# 20261205165805).
+# A setting with an empty value counts as not set: a copy of .env.example may hold `NAME=` (conductor#115).
+setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: value end
+
 config :conductor, Conductor.Adapters.GitHost.Gitea,
-  url: System.get_env("GITEA_URL", "http://127.0.0.1:3000"),
-  read_token: System.get_env("GITEA_TOKEN") || System.get_env("harness_gitea_tech_lead_token"),
-  merge_token:
-    System.get_env("GITEA_REVIEWER_TOKEN") || System.get_env("harness_gitea_reviewer_token")
+  read_token: setting.("GITEA_TOKEN"),
+  merge_token: setting.("GITEA_REVIEWER_TOKEN")
+
+# The Git host, its Board and the Owner: identities, so they have no default in code. The tests and the laws keep the
+# stand-ins of config/test.exs, whatever the shell sets. A production start with one of them missing stops, below.
+if config_env() not in [:test, :laws] do
+  config :conductor, Conductor.Adapters.GitHost.Gitea,
+    url: setting.("GITEA_URL"),
+    org: setting.("GITEA_ORG"),
+    project: setting.("GITEA_PROJECT")
+
+  config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+    repo_base: setting.("ENGINEER_REPO_BASE")
+
+  config :conductor, Conductor.Inputs.API.Authenticator, owner: setting.("CONDUCTOR_OWNER")
+end
 
 # The secret that signs each webhook of Gitea (conductor#97). With none, the API takes no webhook.
-if gitea_webhook_secret = System.get_env("GITEA_WEBHOOK_SECRET") do
+if gitea_webhook_secret = setting.("GITEA_WEBHOOK_SECRET") do
   config :conductor, Conductor.Inputs.API.Authenticator,
     gitea_webhook_secret: gitea_webhook_secret
 end
@@ -104,6 +127,22 @@ if config_env() == :prod do
 
   database_path = required.("DATABASE_PATH", "~/conductor/conductor.db")
 
+  # The identities of the Git host, its Board and the Owner (conductor#115): a start with none stops and names it.
+  config :conductor, Conductor.Inputs.API.Authenticator,
+    owner:
+      required.(
+        "CONDUCTOR_OWNER",
+        "the Owner's Linux user, the account that may act as the Owner"
+      )
+
+  config :conductor, Conductor.Adapters.GitHost.Gitea,
+    url: required.("GITEA_URL", "http://127.0.0.1:3000"),
+    org: required.("GITEA_ORG", "the Gitea organization that owns the Board"),
+    project: required.("GITEA_PROJECT", "the title of the Board, a project of that organization")
+
+  config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+    repo_base: required.("ENGINEER_REPO_BASE", "ssh://git@gitea.example/my-org")
+
   config :conductor, Conductor.Runtime.Storage.Repo,
     database: database_path,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "5")
@@ -138,11 +177,7 @@ if config_env() == :prod do
     port = required.("PORT", "4011")
     _folder = required.("ENGINEER_FOLDER", "~/conductor-engineers")
 
-    if System.get_env("GITEA_TOKEN") in [nil, ""] and
-         System.get_env("harness_gitea_tech_lead_token") in [nil, ""] do
-      raise "environment variable GITEA_TOKEN is missing, and harness_gitea_tech_lead_token too. " <>
-              "For example: the harness's session file, ~/.config/dendral/session.env"
-    end
+    _read_token = required.("GITEA_TOKEN", "a Gitea token that reads the Board")
 
     config :conductor, ConductorWeb.Endpoint,
       url: [host: "localhost", port: String.to_integer(port), scheme: "http"],

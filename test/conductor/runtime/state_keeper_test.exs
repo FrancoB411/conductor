@@ -249,7 +249,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
             card: nil,
             count: count,
             line: "the tech lead may push the vault to master",
-            granted_by: "francob411",
+            granted_by: "the-owner",
             via: "terminal",
             expires_at: expires_at
           },

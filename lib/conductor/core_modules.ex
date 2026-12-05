@@ -24,6 +24,7 @@ defmodule Conductor.Core do
       Approval,
       Stops,
       ToDo,
+      RefactorList,
       {Events, :all},
       {Facts, :all}
     ]

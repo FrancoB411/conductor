@@ -29,7 +29,7 @@ Feature: The start logic of Conductor is Elixir code
     And only the new tmux session conductor runs a Poller after the start
 
   Scenario: No token is an argument of a command
-    Given the session file holds the read and merge tokens
+    Given Conductor's .env holds the read and merge tokens
     When the Mix task conductor.start starts Conductor
     Then no command that the Mix task runs has a token in its arguments
     And only the user can read the env file of the new session

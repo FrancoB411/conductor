@@ -49,7 +49,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
       # A text that passes SpecValid (conductor#199), so a Card in Build gets its Engineer.
       body: CardText.valid(),
       state: "open",
-      comments: []
+      comments: [],
+      files: []
     }
 
   @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
@@ -129,7 +130,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   @impl true
-  def changed_files(_card, _number), do: {:ok, []}
+  def changed_files(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:files] || []))}
+
+  @doc "The Card's pull request changes the files `files` (conductor#210)."
+  @spec set_files(String.t(), [String.t()]) :: :ok
+  def set_files(card, files), do: change(card, &Map.put(&1, :files, files))
 
   # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
   @impl true

@@ -5,17 +5,27 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
   a marker that another account writes, such as an Engineer's, is never a Fact.
 
   Its first marker is the code review (conductor#165): the newest review comment of the Card gives its `CodeReview`
-  Fact.
+  Fact, and the Score row of each review comment gives its `ReviewScores` Fact (conductor#210).
   """
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.CodeReview.Comment
+  alias Conductor.Core.Facts.ReviewScores
 
-  @doc "The newest code review of `card`, from the markers of Conductor's comments, or nil when the Card has none."
-  @spec code_review(String.t()) ::
-          {:ok, Conductor.Core.Facts.CodeReview.t() | nil} | {:error, term()}
-  def code_review(card) do
+  @doc """
+  The newest code review of `card`, or nil, and the Score rows of all its reviews, from one read of Conductor's
+  comments.
+  """
+  @spec read(String.t()) ::
+          {:ok, %{review: Conductor.Core.Facts.CodeReview.t() | nil, scores: ReviewScores.t()}}
+          | {:error, term()}
+  def read(card) do
     with {:ok, comments} <- GitHost.comments(card),
-         do: {:ok, card |> Comment.reviews(comments) |> Enum.at(-1)}
+         do:
+           {:ok,
+            %{
+              review: card |> Comment.reviews(comments) |> Enum.at(-1),
+              scores: %ReviewScores{card: card, scores: Comment.scores(comments)}
+            }}
   end
 end

@@ -15,7 +15,8 @@ case "$1" in
     if [ -n "$FAKE_TMUX_SCREENS" ]; then
       session=$4 dir=$6
       shift 6
-      (cd "$dir" && "$@") > "$FAKE_TMUX_SCREENS/$session" 2>&1
+      # A real new-session -d returns before its command ends, so the exit code of the command never reaches it.
+      (cd "$dir" && "$@") > "$FAKE_TMUX_SCREENS/$session" 2>&1 || true
     fi ;;
   list-sessions)
     [ -s "$FAKE_TMUX_SESSIONS" ] || { echo "no server running"; exit 1; }

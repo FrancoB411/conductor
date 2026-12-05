@@ -88,6 +88,8 @@ defmodule Conductor.MixProject do
         {Conductor.ShortcutTags, :check, 1},
         # scripts/check-retired-words.exs calls it with plain elixir, before Mix fetches any dependency (conductor#54).
         {Conductor.RetiredWords, :check, 1},
+        # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#115).
+        {Conductor.Runtime.Deploy.Settings, :load, 1},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
         {Conductor.Release, :migrate, 0},
         # An operator runs it with bin/conductor eval.
@@ -110,6 +112,8 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.CommandRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.HookRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.SessionEndRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
