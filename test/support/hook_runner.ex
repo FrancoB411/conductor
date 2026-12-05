@@ -4,14 +4,25 @@ defmodule Conductor.HookRunner do
   on its standard input. The tests of the hooks and of the Engineers Sensor use it.
   """
 
-  @doc "Runs the hook `event` of the settings `hooks` (the `hooks` map of a settings file) with `input`."
+  @doc """
+  Runs the hook `event` of the settings `hooks` (the `hooks` map of a settings file) with `input`, as Claude Code does:
+  only when its matcher, if it has one, matches the `notification_type` of a `Notification` or the `tool_name` of a
+  tool hook.
+  """
   @spec run(map(), String.t(), map()) :: :ok
   def run(hooks, event, input) do
-    [%{"hooks" => [%{"command" => command}]}] = hooks[event]
+    [%{"hooks" => [%{"command" => command}]} = hook] = hooks[event]
 
-    {_out, 0} =
-      System.cmd("sh", ["-c", ~S(printf '%s' "$1" | sh -c "$0"), command, Jason.encode!(input)])
+    if matches?(hook["matcher"], input) do
+      {_out, 0} =
+        System.cmd("sh", ["-c", ~S(printf '%s' "$1" | sh -c "$0"), command, Jason.encode!(input)])
+    end
 
     :ok
   end
+
+  defp matches?(nil, _input), do: true
+
+  defp matches?(matcher, input),
+    do: (input["notification_type"] || input["tool_name"]) =~ ~r/\A(#{matcher})\z/
 end

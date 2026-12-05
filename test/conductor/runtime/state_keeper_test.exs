@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.Comments
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.FailedCommits
@@ -79,6 +80,50 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
     assert StateKeeperReads.facts(card).code_review == review
     assert Repo.get!(CardState, card).facts == %{"column" => "Review"}
+  end
+
+  # conductor#57: the row keeps the ids of the Comments inside the saved Card text, where the code before conductor#57
+  # reads only the keys it knows after a RollBack. A restart then sends no notice for a Comment the Engineer heard of.
+  describe "the Comments of a Card (conductor#57)" do
+    test "the row saves the ids of the Comments inside the Card text, and a restart notifies only a new Comment",
+         %{card: card} do
+      comments = %Comments{card: card, comments: [%{id: 41, body: "Go.", on: :card}]}
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+      :ok = StateKeeper.update(comments)
+
+      saved = Repo.get!(CardState, card).facts
+      refute Map.has_key?(saved, "comments")
+      assert saved["card"]["comment_ids"] == [41]
+
+      assert CardState.facts(Repo.get!(CardState, card)).comments.comments == [
+               %{id: 41, body: nil, on: nil}
+             ]
+
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+
+      :ok = StateKeeper.update(comments)
+      assert notices(card) == []
+
+      new = %{id: 42, body: "Rename it.", on: :pull_request}
+      :ok = StateKeeper.update(%{comments | comments: comments.comments ++ [new]})
+      assert notices(card) == ["#{card}:input:comment:42"]
+    end
+
+    test "a row saved before conductor#57 has no Comments, so the next read of them is the state at the start" do
+      saved = %CardState{card: "c#1", facts: %{"card" => %{"body" => "", "labels" => []}}}
+      refute Map.has_key?(CardState.facts(saved), :comments)
+    end
+
+    # The fingerprint of each notice that ObanUniqueJob keeps for `card`.
+    defp notices(card) do
+      import Ecto.Query, only: [from: 2]
+
+      for %{"card" => ^card, "command" => "notify_engineer", "fingerprint" => fingerprint} <-
+            Repo.all(from(job in Oban.Job, order_by: job.id, select: job.args)),
+          do: fingerprint
+    end
   end
 
   test "a row saved before conductor#84 reads a pull request with no files" do

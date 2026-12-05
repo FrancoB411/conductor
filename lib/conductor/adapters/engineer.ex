@@ -1,17 +1,24 @@
 defmodule Conductor.Adapters.Engineer do
   @moduledoc """
-  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red, ends it, and lists the running
-  Engineers with their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart,
-  TellEngineer and StopEngineer Commands act through it, and the Engineers Sensor reads through it.
+  Starts the Engineer of a Card, gives it a Fresh Start, tells it that CI ended red or that an Input arrived, ends it,
+  and lists the running Engineers with their state lines (guides/architecture/modules.md, section 7). The StartEngineer, FreshStart,
+  TellEngineer, NotifyEngineer and StopEngineer Commands act through it, and the Engineers Sensor reads through it.
 
   Each AI coding tool is one module that implements this behaviour, as each Git host is one module of the GitHost
   Adapter. The module builds every command it runs in Elixir: no shell script, and no command string in config. The
   config names the module in use (`config :conductor, :engineer`): `Conductor.Adapters.Engineer.ClaudeCode`
   (`engineer/claude_code.ex`). The tests name the test Engineer (`test/support/fake_engineer.ex`).
 
-  The prompt of a start and of a Fresh Start belongs to no tool (docs/decisions/0008-prompts-in-one-folder.md), so this
-  module fills `priv/prompts/engineer/first.md` with the Card, and the tool's module types the text it gets
-  (conductor#103).
+  The prompt of a start, of a Fresh Start and of a red CI belongs to no tool
+  (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
+  tool's module types the text it gets (conductor#103). Only the delivery belongs to the tool: each tool's `tell/2`
+  types a text its own way, and its `between_turns?/1` reads its own state, so the notice of an Input waits for the end
+  of a turn on any tool (conductor#57).
+
+  The restart of one Card's Engineer (`restart/3`, conductor#212) may swap its model or its tool. The config lists the
+  tools by name (`config :conductor, :engineer_tools`, a map of each name to its module), and each tool's module lists
+  its models (`models/0`). A Card's Engineer runs on the tool whose module runs it; a Card whose Engineer runs on no
+  tool gets the tool of `config :conductor, :engineer`.
   """
 
   alias Conductor.Prompts
@@ -33,11 +40,34 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Starts the Engineer of the Card in the Card's own clone, with `prompt` as its first prompt."
   @callback start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
+  @doc """
+  Ends the session of the Card's Engineer when it runs, keeps the Card's clone, and starts the Engineer again in it
+  with `prompt`, its first prompt. `model` names the model of the new session; nil keeps the model that the Card's
+  Engineer had (conductor#212).
+  """
+  @callback restart(card(), prompt :: String.t(), model :: String.t() | nil) ::
+              :ok | {:error, term()}
+
+  @doc "Ends the session of the Card's Engineer when it runs, and keeps the Card's clone (conductor#212)."
+  @callback end_session(card()) :: :ok | {:error, term()}
+
+  @doc "The names of the models that a restart may give the tool's Engineer, from the config (conductor#212)."
+  @callback models() :: [String.t()]
+
   @doc "Clears the session of the Card's running Engineer, then gives it `prompt`, its first prompt, again."
   @callback fresh_start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
-  @doc "Tells the Card's running Engineer that CI ended red on `commit`, and keeps its session."
-  @callback tell(card(), commit :: String.t()) :: :ok | {:error, term()}
+  @doc """
+  Types `text`, one line, into the session of the Card's running Engineer as its next prompt, and keeps its session:
+  the prompt of a red CI, or the notice of a new Input (conductor#57).
+  """
+  @callback tell(card(), text :: String.t()) :: :ok | {:error, term()}
+
+  @doc """
+  True when the Card's running Engineer is between turns: its last turn ended, and it waits for a prompt. False while
+  it works on a turn, while it waits on a dialog, and before its first turn ends (conductor#57).
+  """
+  @callback between_turns?(card()) :: boolean()
 
   @doc """
   Ends the Engineer of the Card the way a person does, when it runs, then removes the Card's clone, unless the clone
@@ -66,11 +96,11 @@ defmodule Conductor.Adapters.Engineer do
 
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
-  def running?(card), do: engineer().running?(card)
+  def running?(card), do: Enum.any?(modules(), & &1.running?(card))
 
   @doc "Starts the Engineer of `card` in its clone, with its first prompt."
   @spec start(card()) :: :ok | {:error, term()}
-  def start(card), do: engineer().start(card, first_prompt(card))
+  def start(card), do: engineer(card).start(card, first_prompt(card))
 
   @doc """
   Clears the session of the Engineer of `card`, and gives it its first prompt again. When `review` names a commit whose
@@ -78,37 +108,141 @@ defmodule Conductor.Adapters.Engineer do
   (conductor#165).
   """
   @spec fresh_start(card(), String.t() | nil) :: :ok | {:error, term()}
-  def fresh_start(card, nil), do: engineer().fresh_start(card, first_prompt(card))
+  def fresh_start(card, nil), do: engineer(card).fresh_start(card, first_prompt(card))
 
   def fresh_start(card, review),
     do:
-      engineer().fresh_start(
+      engineer(card).fresh_start(
         card,
         first_prompt(card) <>
           "\n\n" <> Prompts.fill("engineer/review_failed", card: card, commit: review)
       )
 
-  @doc "Tells the Engineer of `card` that CI ended red on `commit`."
-  @spec tell(card(), String.t()) :: :ok | {:error, term()}
-  def tell(card, commit), do: engineer().tell(card, commit)
+  @doc "Tells the Engineer of `card` that CI ended red on `commit`: the prompt `priv/prompts/engineer/ci_red.md`."
+  @spec tell_red_ci(card(), String.t()) :: :ok | {:error, term()}
+  def tell_red_ci(card, commit) do
+    [_repo, number] = String.split(card, "#", parts: 2)
+    tell(card, Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit))
+  end
+
+  @doc """
+  Tells the Engineer of `card` of a new Input (conductor#57): the prompt `priv/prompts/engineer/<input>.md`, filled
+  with `detail`. `card_changed` names the sections that changed; `new_comment` and `new_pull_request_comment` hold
+  the Comment's text. Any other kind gives `{:error, {:unknown_input, input}}` and types nothing.
+  """
+  @spec tell_input(card(), String.t(), String.t()) :: :ok | {:error, term()}
+  def tell_input(card, "card_changed", detail),
+    do: tell(card, Prompts.fill("engineer/card_changed", card: card, sections: detail))
+
+  def tell_input(card, input, detail) when input in ["new_comment", "new_pull_request_comment"],
+    do: tell(card, Prompts.fill("engineer/" <> input, card: card, comment: detail))
+
+  def tell_input(_card, input, _detail), do: {:error, {:unknown_input, input}}
+
+  defp tell(card, text), do: engineer(card).tell(card, text)
+
+  @doc "True when the Engineer of `card` is between turns, so a prompt reaches it with no turn to stop (conductor#57)."
+  @spec between_turns?(card()) :: boolean()
+  def between_turns?(card), do: engineer(card).between_turns?(card)
 
   @doc "Ends the Engineer of `card` when it runs, and removes its clone when the clone holds no work that is not pushed."
   @spec stop(card()) :: :ok | {:error, term()}
-  def stop(card), do: engineer().stop(card)
+  def stop(card), do: engineer(card).stop(card)
 
   @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
   @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted), do: engineer().write_settings(account, lifted)
+  def write_settings(account, lifted), do: default().write_settings(account, lifted)
 
-  @doc "Each running Engineer, with its session and its state line."
+  @doc "Each running Engineer of each tool, with its session and its state line."
   @spec engineers() :: [{card(), String.t(), String.t() | nil}]
-  def engineers, do: engineer().engineers()
+  def engineers, do: Enum.flat_map(modules(), & &1.engineers())
 
-  @doc "The tokens that the sessions of the Engineer of `card` used since `since` (Unix seconds)."
+  @doc """
+  The tokens that the sessions of the Engineer of `card` used since `since` (Unix seconds), from the default tool: the
+  API asks after the session ended, so no tool runs the Engineer then.
+  """
   @spec token_use(card(), integer()) :: {:ok, tokens()} | {:error, term()}
-  def token_use(card, since), do: engineer().token_use(card, since)
+  def token_use(card, since), do: default().token_use(card, since)
 
-  defp engineer, do: Application.fetch_env!(:conductor, :engineer)
+  @doc """
+  Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt
+  (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
+  model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
+  the tool ends the session on the old tool first.
+  """
+  @spec restart(card(), String.t() | nil, String.t() | nil) :: :ok | {:error, String.t() | term()}
+  def restart(card, model, tool) do
+    with {:ok, module} <- tool_module(card, tool),
+         :ok <- model_listed(module, model),
+         :ok <- end_on_other_tool(card, module),
+         do: module.restart(card, first_prompt(card), model)
+  end
+
+  @doc """
+  `:ok` when the config lists the tool named `tool` and that tool lists the model named `model`; nil names the default
+  tool, or the model the Engineer has. Else an error that names the listed values. The API asks it before it keeps a
+  restart, so a wrong name gets its answer at once.
+  """
+  @spec check_choice(String.t() | nil, String.t() | nil) :: :ok | {:error, String.t()}
+  def check_choice(model, tool) do
+    with {:ok, module} <- tool_module(nil, tool), do: model_listed(module, model)
+  end
+
+  @doc "The name of each tool that a restart may swap an Engineer to, as the config lists them."
+  @spec tools() :: [String.t()]
+  def tools, do: tool_list() |> Map.keys() |> Enum.sort()
+
+  @doc "The name of each model of the default tool, which a restart may give an Engineer."
+  @spec models() :: [String.t()]
+  def models, do: default().models()
+
+  # The module of the tool named `tool`; for nil, the module that runs the Engineer of `card`.
+  defp tool_module(card, nil), do: {:ok, engineer(card)}
+
+  defp tool_module(_card, tool) do
+    case Map.fetch(tool_list(), tool) do
+      {:ok, module} -> {:ok, module}
+      :error -> {:error, "no tool named #{tool}; the tools are " <> Enum.join(tools(), ", ")}
+    end
+  end
+
+  defp model_listed(_module, nil), do: :ok
+
+  defp model_listed(module, model) do
+    if model in module.models(),
+      do: :ok,
+      else:
+        {:error, "no model named #{model}; the models are " <> Enum.join(module.models(), ", ")}
+  end
+
+  # A swap of the tool: the session on the old tool ends first, so one Card never has two Engineers.
+  defp end_on_other_tool(card, module) do
+    case Enum.find(modules() -- [module], & &1.running?(card)) do
+      nil -> :ok
+      other -> other.end_session(card)
+    end
+  end
+
+  # shortcut: [sc-5e1a2c07] the tool of a Card is the tool that runs its Engineer, so a Card whose Engineer ended goes
+  # back to the default tool; the upgrade path is conductor#159
+  # The module of the tool that runs the Engineer of `card`; with none running, the default tool's module. With one
+  # module only, it asks no tool.
+  defp engineer(nil), do: default()
+
+  defp engineer(card) do
+    case modules() do
+      [module] -> module
+      modules -> Enum.find(modules, default(), & &1.running?(card))
+    end
+  end
+
+  # The default module first, then each other module of the listed tools.
+  defp modules, do: Enum.uniq([default() | Enum.sort(Map.values(tool_list()))])
+
+  # A map, not a keyword list, so the config of an environment replaces the list and does not add to it.
+  defp tool_list, do: Application.get_env(:conductor, :engineer_tools, %{})
+
+  defp default, do: Application.fetch_env!(:conductor, :engineer)
 
   defp first_prompt(card) do
     [_repo, number] = String.split(card, "#", parts: 2)

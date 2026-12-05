@@ -312,6 +312,32 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert comments =~ ~r{/repos/dendral/conductor/issues/58/comments\z}
   end
 
+  # dendral/conductor#57: recorded with two read-only calls on Sat 2026-12-05: the comments of conductor#212, then the
+  # comments of its merged pull request 268, which has none. Gitea keeps the comments of a pull request on its issue.
+  test "reads every comment on a Card and on its pull request, of any account, with its id and its place" do
+    with_gitea_stub("gitea_discussion", fn ->
+      assert {:ok, comments} = Gitea.discussion("conductor#212", 268)
+
+      assert [%{id: 47_861, on: :card, body: "Approved: \"Yes, add them.\"" <> _rest} | _more] =
+               comments
+
+      assert Enum.all?(comments, &(&1.on == :card))
+      assert Enum.any?(comments, &(&1.body =~ "<!-- from=engineer conductor#212 -->"))
+    end)
+
+    assert [{"GET", on_card, _none}, {"GET", on_pull_request, _no_body}] =
+             requests("gitea_discussion")
+
+    assert on_card =~ ~r{/repos/dendral/conductor/issues/212/comments\z}
+    assert on_pull_request =~ ~r{/repos/dendral/conductor/issues/268/comments\z}
+  end
+
+  test "a Card with no pull request reads the comments on the Card only" do
+    with_gitea_stub("gitea_discussion", fn ->
+      assert {:ok, [_first | _more]} = Gitea.discussion("conductor#212", nil)
+    end)
+  end
+
   # dendral/conductor#165: recorded with a read-only call on merged pull request 176; its second line of the first hunk
   # changes line 54 of ROADMAP-GRAPH.md.
   test "reads the diff of a pull request, whose new lines the code review can name" do

@@ -36,7 +36,9 @@ defmodule Conductor.Commands.TellEngineer do
         else: commit
 
     with :ok <- Authorizer.authorize(scope, :tell_engineer, card) do
-      if Engineer.running?(card), do: Engineer.tell(card, commit), else: {:error, :not_running}
+      if Engineer.running?(card),
+        do: Engineer.tell_red_ci(card, commit),
+        else: {:error, :not_running}
     end
   end
 end

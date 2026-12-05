@@ -108,7 +108,7 @@ defmodule Conductor.MixProject do
         # Phoenix makes the functions of the API router and calls them by name.
         Conductor.Inputs.API.Router,
         # The API router calls init/1 and call/2 of each of its plugs by name.
-        {Conductor.Inputs.API.Authenticator, :_, :_},
+        {Conductor.Inputs.API.Pipeline, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.QueryRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
@@ -117,6 +117,8 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.HookRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.SessionEndRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.PermissionDeniedRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.

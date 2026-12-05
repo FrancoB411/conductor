@@ -59,14 +59,16 @@ defmodule Conductor.Test.HookServer do
   end
 
   @doc """
-  Runs the PreToolUse hook of a session's settings, as Claude Code runs it: the command in a shell from the session's
-  folder `dir`, the hook input `call` as JSON on stdin. It gives the output and the exit status.
+  Runs the hook `event` of a session's settings (PreToolUse unless named), as Claude Code runs it: the command in a
+  shell from the session's folder `dir`, the hook input `call` as JSON on stdin. It gives the output and the exit
+  status.
   """
-  @spec run_hook(%{settings: map(), dir: String.t()}, map()) :: {String.t(), non_neg_integer()}
-  def run_hook(%{settings: settings, dir: dir}, call) do
-    [%{"hooks" => [%{"command" => command}]}] = settings["hooks"]["PreToolUse"]
+  @spec run_hook(%{settings: map(), dir: String.t()}, map(), String.t()) ::
+          {String.t(), non_neg_integer()}
+  def run_hook(%{settings: settings, dir: dir}, call, event \\ "PreToolUse") do
+    [%{"hooks" => [%{"command" => command}]}] = settings["hooks"][event]
     input = Path.join(dir, "hook-input.json")
-    File.write!(input, Jason.encode!(Map.put(call, "hook_event_name", "PreToolUse")))
+    File.write!(input, Jason.encode!(Map.put(call, "hook_event_name", event)))
     System.cmd("sh", ["-c", command <> " < " <> input], cd: dir)
   end
 

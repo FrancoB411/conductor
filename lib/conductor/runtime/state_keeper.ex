@@ -78,6 +78,11 @@ defmodule Conductor.Runtime.StateKeeper do
   It records the end of each Engineer session, a `SessionEnd` Fact of its Card, in the `session_ends` table, through
   its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event: the
   EngineerState Sensor of conductor#121 reads it later.
+
+  It records each refusal by the AI Coding Tool's own guard of a call that its Card names, a `Refusal` Fact of the
+  Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
+  walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
+  Card steps into Done, its refusals go with its row.
   """
 
   use GenServer
@@ -176,6 +181,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
+  Records `refusal`, a refusal by the AI Coding Tool's own guard of a call of the Card's Engineer, when a line of the
+  Card names the call (conductor#222): `:recorded`, `:repeat` for the same call on the same commit again, or
+  `:not_named`. `:error` when the write fails.
+  """
+  @spec refused(StopRecorder.refusal()) :: :recorded | :repeat | :not_named | :error
+  def refused(refusal), do: GenServer.call(__MODULE__, {:refused, refusal})
+
+  @doc """
   Runs the Check named `name`, such as `CodeReviewPassed`, of `card` again, at the request of the Owner or the
   TechLead at `at` (conductor#204): `:ok`; `{:error, {:unknown_check, names}}` for a name of no Check, with the name
   of each Check; or `{:error, :unknown_card}` for a Card with no Facts. The request is a `RunAgain` Fact of the Card.
@@ -267,6 +280,14 @@ defmodule Conductor.Runtime.StateKeeper do
   # It names the Fact by its field `exit_code`, which no other Fact has.
   def handle_call({:update, %{exit_code: _code} = fact}, _from, state),
     do: {:reply, CardTable.record_session_end(fact), state}
+
+  # A refusal of the AI Coding Tool's guard: a Fact of its Card, in a table of its own, so it changes no walk
+  # (conductor#222).
+  def handle_call({:refused, refusal}, _from, state),
+    do:
+      {:reply,
+       StopRecorder.record_refusal(refusal, get_in(state.cards, [refusal.card, :facts]) || %{}),
+       state}
 
   # The Score rows of a Card's code reviews: no Fact of its walk. They wait for the next Clock Fact (conductor#210). It
   # names the Fact by its field `scores`, which no other Fact has.

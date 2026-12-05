@@ -51,8 +51,22 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The restart of one Card's Engineer, which may swap its model or its tool (conductor#212): the Owner and the
+    # TechLead send it through the API, and ObanUniqueJob runs it with the system Scope.
+    action :restart_engineer do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The prompt to a Card's Engineer that CI ended red: the fix Command of the Check CIGreen.
     action :tell_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The notice to a Card's Engineer of a new Input: a change of the Card text, or a new Comment (conductor#57).
+    action :notify_engineer do
       allow role: :owner
       allow role: :system
     end
@@ -155,6 +169,14 @@ defmodule Conductor.Authorizer.Policy do
     # The end of an Engineer session, which the wrapper of the session sends (conductor#117): the Engineer of the Card,
     # as the end comes from its own session, and the Owner, who may do every action. The TechLead may not.
     action :end_session do
+      allow role: :owner
+      allow role: :engineer, own_card: true
+    end
+
+    # A refusal of the AI Coding Tool's own guard, which the PermissionDenied hook of an Engineer session sends
+    # (conductor#222): the Engineer of the Card, as the refusal comes from its own session, and the Owner, who may do
+    # every action. The TechLead may not.
+    action :report_refusal do
       allow role: :owner
       allow role: :engineer, own_card: true
     end

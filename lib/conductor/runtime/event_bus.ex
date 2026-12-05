@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.EventBus do
   @moduledoc """
   Delivers each Event of the StateKeeper (guides/architecture/loop-and-state.md, step 4): to the Displays that
   subscribe, through `Phoenix.PubSub`, and to the CommandPicker, whose Commands it hands to ObanUniqueJob. An
-  `InputChanged` Event, a `ChecksRan` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
+  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
   A `StopChanged` Event goes to the subscribers and to the CommandPicker, which picks the Command that shows the Card's
@@ -40,6 +40,7 @@ defmodule Conductor.Runtime.EventBus do
   @spec publish(
           CardChanged.t()
           | InputChanged.t()
+          | %{required(:detail) => binary(), optional(atom()) => term()}
           | DependenciesChanged.t()
           | WorkEnded.t()
           | %{required(:ended) => binary(), optional(atom()) => term()}
@@ -65,6 +66,11 @@ defmodule Conductor.Runtime.EventBus do
 
   def publish(%InputChanged{} = event),
     do: Enum.each(CommandPicker.report(event), &ObanUniqueJob.enqueue/1)
+
+  # The InputArrived Event, named by its field `detail`, which no other Event has (conductor#57): it goes to the
+  # CommandPicker only.
+  def publish(%{detail: _detail} = event),
+    do: Enum.each(CommandPicker.notify(event), &ObanUniqueJob.enqueue/1)
 
   def publish(%DependenciesChanged{} = event),
     do: Enum.each(CommandPicker.redraw(event), &ObanUniqueJob.enqueue/1)

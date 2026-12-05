@@ -8,14 +8,18 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   The ends of the sessions have a table of their own, not a key of `card_states`: a RollBack starts the old code on the
   database, and the old code cannot read a key of `card_states` that it does not know.
 
-  When a Card steps into Done, its row and its jobs that ran go in one transaction. Later, `delete_jobs/1` deletes the
+  When a Card steps into Done, its row, its refusals of the AI Coding Tool's guard (the `refusals` table,
+  conductor#222) and its jobs that ran go in one transaction. Later, `delete_jobs/1` deletes the
   jobs of the Done Card that ran since, such as the Stop Command that Done picked (conductor#196). Oban owns its jobs
   table (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes the jobs through Oban.
   """
 
+  import Ecto.Query, only: [from: 2]
+
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.Storage.CardState
+  alias Conductor.Runtime.Storage.Refusal
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.SessionEnd, as: SessionEndRow
 
@@ -47,6 +51,7 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
     {:ok, _deleted} =
       Repo.transaction(fn ->
         if step_in?, do: Remover.delete_ran(card)
+        Repo.delete_all(from(refusal in Refusal, where: refusal.card == ^card))
         Repo.delete!(%CardState{card: card}, allow_stale: true)
       end)
 

@@ -65,6 +65,7 @@ read a record for the why.
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
+| An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
 | Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |
 | The trust of an Engineer's clone | [0014](0014-engineer-clone-trust.md) | [0010](0010-engineer-folder-trust.md) |
@@ -73,10 +74,12 @@ read a record for the why.
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
 | Run a Check again | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) | [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
 | The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |
+| A refusal by the AI Coding Tool's own guard | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |  |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
 | Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |
