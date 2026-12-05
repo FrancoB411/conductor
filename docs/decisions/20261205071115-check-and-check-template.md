@@ -21,9 +21,12 @@ Owner could not see on the pull request why a Card waits.
    the code review (`CodeReviewPassed`), the merge (`PullRequestMerged`), and the Owner's merge of an Irreversible
    Card (`Reversible`). The walk runs the Checks that only read Facts first, and keeps the order inside each group. With
    these three marked, the order of each Transition stays as it was, so the Owner still merges only reviewed code.
-3. **The retired words are one list.** `priv/retired_words.txt` lists each old word and its new word. A test of
-   `mix test` (`test/support/retired_words.ex`) fails the build on each old word in lib, guides, docs, priv, test,
-   config and ROADMAP.md. It is Elixir, not a shell script ([the rule](20261205053910-shell-scripts-on-an-allowed-list.md)).
+3. **The retired words are one list.** `priv/retired_words.txt` lists each old word and its new word.
+   `Conductor.RetiredWords` fails the build on each old word in lib, guides, docs, priv, test, config and ROADMAP.md.
+   CI runs it with plain `elixir scripts/check-retired-words.exs` on every pull request, as the shortcut check of
+   conductor#119 does, because CI skips `mix test` on a pull request that changes only guides or docs. It is Elixir,
+   not a shell script ([the rule](20261205053910-shell-scripts-on-an-allowed-list.md)); the Owner chose this over the
+   two shell scripts of the Card on 2026-12-05.
    It skips `docs/decisions/` (a record keeps its words), `test/cassettes/` (recorded real Gitea answers) and the
    feature file of conductor#54, whose Story names an old word. The Engineer adapter's `ClaudeCode.Runner` became
    `ClaudeCode.Programs`, so `Runner` keeps one meaning: none.

@@ -1,8 +1,8 @@
 defmodule Conductor.Features.Conductor54Test do
   # dendral/conductor#54: Conductor posts each Check it ran on a Card's pull request as one commit status, and the build
   # fails on a retired word. The first three scenarios drive the real Gitea Adapter through the Gitea twin
-  # (test/support/adapters/git_host/gitea/twin.ex); the last two run the word check (test/support/retired_words.ex),
-  # on a folder of the test and on this clone.
+  # (test/support/adapters/git_host/gitea/twin.ex); the last two run the word check of CI
+  # (scripts/check-retired-words.exs), on a folder of the test and on this clone.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
   # named process.
@@ -13,11 +13,13 @@ defmodule Conductor.Features.Conductor54Test do
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Inputs.Sensors
-  alias Conductor.RetiredWords
   alias Conductor.ShellScripts
   alias Conductor.StateKeeperReads
 
   @moduletag :tmp_dir
+
+  @list "priv/retired_words.txt"
+  @script Path.expand("scripts/check-retired-words.exs")
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -91,22 +93,22 @@ defmodule Conductor.Features.Conductor54Test do
 
   # The word comes from the Story, so this file names no retired word; the list of this clone holds it.
   defgiven ~r/^a guide that holds the word "(?<word>\w+)"\z/, %{word: word}, %{tmp_dir: tmp} do
-    assert {word, "Check"} in RetiredWords.words(File.cwd!())
+    assert @list |> File.read!() |> String.contains?("\n#{word}, Check\n")
     {_out, 0} = System.cmd("git", ["init", "--quiet", tmp])
-    ShellScripts.write!(tmp, RetiredWords.list(), "#{word}, Check\n")
+    ShellScripts.write!(tmp, @list, "#{word}, Check\n")
     ShellScripts.write!(tmp, "guides/a-guide.md", "# A guide\n\nEach #{word} reads Facts.\n")
     {:ok, %{dir: tmp, word: word}}
   end
 
   defwhen ~r/^the word check runs\z/, _, %{dir: dir} do
-    {:ok, %{result: RetiredWords.check(dir)}}
+    {:ok, %{result: word_check(dir)}}
   end
 
   defthen ~r/^it fails and names the file, the line, the word and the word that replaces it\z/,
           _,
           %{result: result, word: word} do
-    assert {:error, message} = result
-    assert message =~ "guides/a-guide.md:3: #{word} -> Check"
+    assert {output, 1} = result
+    assert output =~ "guides/a-guide.md:3: #{word} -> Check"
   end
 
   # Scenario: Master holds no retired word
@@ -118,13 +120,15 @@ defmodule Conductor.Features.Conductor54Test do
   defwhen ~r/^the word check runs on lib, guides, docs, priv, test, config and ROADMAP.md\z/,
           _,
           %{dir: dir} do
-    assert RetiredWords.paths() == ~w(lib guides docs priv test config ROADMAP.md)
-    {:ok, %{result: RetiredWords.check(dir)}}
+    {:ok, %{result: word_check(dir)}}
   end
 
   defthen ~r/^it passes\z/, _, %{result: result} do
-    assert result == :ok
+    assert result == {"no retired word in lib, guides, docs, priv, test, config, ROADMAP.md\n", 0}
   end
+
+  # The word check as CI runs it: plain elixir, on the git work tree `dir`.
+  defp word_check(dir), do: System.cmd("elixir", [@script, dir], stderr_to_stdout: true)
 
   # A Card of its own repository in Build, with an open pull request whose CI ended red. The StateKeeper keeps the
   # Cards of every test by name.

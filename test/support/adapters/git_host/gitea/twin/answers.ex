@@ -302,11 +302,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `%{"conductor/CIGreen" => "failure"}` (conductor#54).
   """
   @spec statuses(map(), String.t()) :: %{String.t() => String.t()}
-  def statuses(state, card) do
-    {repo, _number} = parse(card)
-    posted = Map.get(state.repos[repo].posted, newest_pull(state, card).head, %{})
-    Map.new(posted, fn {context, status} -> {context, status["status"]} end)
-  end
+  def statuses(state, card), do: posted(state, card, "status")
 
   @doc """
   The state with the commit status `status` (`context`, `status`, `description`, `target_url`) posted on the newest
@@ -332,10 +328,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   `%{"conductor/CIGreen" => "fail"}` (conductor#54).
   """
   @spec descriptions(map(), String.t()) :: %{String.t() => String.t()}
-  def descriptions(state, card) do
+  def descriptions(state, card), do: posted(state, card, "description")
+
+  # The field `field` of the newest post of each status context on the newest commit of the Card's newest pull request.
+  defp posted(state, card, field) do
     {repo, _number} = parse(card)
     posted = Map.get(state.repos[repo].posted, newest_pull(state, card).head, %{})
-    Map.new(posted, fn {context, status} -> {context, status["description"]} end)
+    Map.new(posted, fn {context, status} -> {context, status[field]} end)
   end
 
   @doc "The number of commit statuses posted on the Card's repo, on any commit (conductor#54)."
