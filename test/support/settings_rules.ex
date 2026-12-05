@@ -70,8 +70,11 @@ defmodule Conductor.SettingsRules do
   @doc "The identity keys that the identity check reads."
   def keys, do: @keys
 
+  # Outside a guard, this module tests membership with Enum.member?, never `in`: CI's coverage tool
+  # (cover) cannot compile an `in` on a module attribute in a body, and the coverage step crashes.
+
   @doc "Each read or write of the OS env in `source`, as `\"<path>:<line>: <module> calls <call>\"`."
-  def env_calls(path, source), do: Calls.breaks(path, source, &(&1.call in @env_calls))
+  def env_calls(path, source), do: Calls.breaks(path, source, &Enum.member?(@env_calls, &1.call))
 
   @doc "Each read or write of the OS env in `files` (`{path, source}`, lib/ by default) outside the start-up modules."
   def env_breaks(files \\ files("lib/**/*.ex")) do
@@ -82,7 +85,8 @@ defmodule Conductor.SettingsRules do
   end
 
   @doc "Each run-time read of app config in `source`, as `\"<path>:<line>: <module> calls <call>\"`."
-  def config_reads(path, source), do: Calls.breaks(path, source, &(&1.call in @config_reads))
+  def config_reads(path, source),
+    do: Calls.breaks(path, source, &Enum.member?(@config_reads, &1.call))
 
   @doc "Each run-time read of app config in `files` (`{path, source}`, lib/conductor/core/ by default)."
   def core_breaks(files \\ files("lib/conductor/core/**/*.ex")) do
@@ -116,9 +120,10 @@ defmodule Conductor.SettingsRules do
 
   # The literal identities of one node of a config file, each as `{key, line}`.
   defp config_found({:config, _, [app, module, settings]}) do
-    if unwrap(app) == :conductor and alias_of(module) in @modules and is_list(unwrap(settings)),
-      do: pairs(unwrap(settings), &literal?/2),
-      else: []
+    if unwrap(app) == :conductor and Enum.member?(@modules, alias_of(module)) and
+         is_list(unwrap(settings)),
+       do: pairs(unwrap(settings), &literal?/2),
+       else: []
   end
 
   defp config_found(_node), do: []
@@ -156,13 +161,13 @@ defmodule Conductor.SettingsRules do
 
   defp pairs(list, literal?) do
     for {key, value} <- list,
-        unwrap(key) in @keys,
+        Enum.member?(@keys, unwrap(key)),
         literal?.(unwrap(key), value),
         do: {unwrap(key), line(value, [])}
   end
 
   defp default(call, key, value, meta) do
-    if call in @defaults and key in @keys and lib_literal?(key, value),
+    if Enum.member?(@defaults, call) and Enum.member?(@keys, key) and lib_literal?(key, value),
       do: [{key, line(value, meta)}],
       else: []
   end
