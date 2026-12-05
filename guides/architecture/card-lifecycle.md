@@ -6,7 +6,7 @@ This document explains how the Conductor moves a Card from an idea to merged cod
 
 This design moves three goals forward:
 
-- **Velocity.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
+- **Speed.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
 - **Reliability.** The StateKeeper calculates every Stage from recorded Facts, so a restart never loses progress or makes the state drift.
 - **Legibility.** Every Card goes through four Stages and three Transitions.
 
@@ -92,25 +92,15 @@ flowchart LR
 
   subgraph RTD[ReviewToDone]
     direction TB
-    NB[NoBlockers]
     NH[NotHeld]
-    PO[PullRequestOpen]
-    CM[CommitMatches]
     MC[MasterCurrent]
     NS[NoShortcuts]
-    RC[RequiredChecksReported]
-    CI[CIGreen]
     CR[CodeReviewPassed]
     RV[Reversible]
 
-    NB-->NH
-    NH-->PO
-    PO-->CM
-    CM-->MC
+    NH-->MC
     MC-->NS
-    NS-->RC
-    RC-->CI
-    CI-->CR
+    NS-->CR
     CR-->RV
   end
 
@@ -196,16 +186,11 @@ Moves a Card from `Review` to `Done`.
 
 | Order | CheckStep | What the Conductor Verifies |
 | :--- | :--- | :--- |
-| 1 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
-| 2 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
-| 3 | `PullRequestOpen` | The Card has an open pull request. A merged pull request ends the walk before this CheckStep. |
-| 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
-| 5 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
-| 6 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
-| 7 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed. Until then the Card waits. |
-| 8 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed, the smoke test of the build included. |
-| 9 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 10 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
+| 1 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
+| 2 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
+| 3 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
+| 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
+| 5 | `Reversible` | The Card has no `Irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other CheckStep can change the code.
 
@@ -290,16 +275,3 @@ The Conductor stores the history of each Card on its GitHost issue:
 - **Append-only comments:** The Conductor writes validation results, design review answers, change reports and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
 - **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
-
----
-
-## 6. Under the Hood
-
-Developers who work on the codebase find these components in `lib/` and `priv/`:
-
-- **Rule definitions:** Each CheckStep is a module in `lifecycle/check_steps/` with its rule and its fix Command. Each Transition is a module in `lifecycle/transitions/` that lists the CheckSteps of its Check. Each Stage is a module in `lifecycle/stages/`. `Conductor.Config.Rules` loads and validates them.
-- **Stage walk:** `Conductor.Runtime.StateKeeper` runs the Check of each Transition in order, and gives the Card's Stage.
-- **Checks:** `Conductor.Runtime.StateKeeper` calls the CheckSteps of one Check in order, and stops at the first Fail. The CommandPicker picks that CheckStep's fix. The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
-- **Fingerprints:** `Conductor.Core.Fingerprinter` builds the fingerprint of every CheckStep from the Facts it reads.
-- **Marker comments:** `Conductor.Inputs.Sensors.GitHost.MarkerReader` reads the marker comments, and the Command that writes each result posts its comment.
-- **Board sync:** `Harness.Commands.BoardColumnMatcher` moves each Card to the Board column of its calculated Stage.

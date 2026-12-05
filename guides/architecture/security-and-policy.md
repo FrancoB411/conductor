@@ -8,7 +8,7 @@ This design moves three goals forward:
 
 - **Reliability.** One copy of Conductor holds the lock, and only that copy does the work.
 - **Legibility.** The Authenticator proves every caller at the API, in one place. The permissions live in one place, the Authorizer.
-- **Velocity.** Each Engineer proves who it is with a signed token for its own Card.
+- **Speed.** Each Engineer proves who it is with a signed token for its own Card.
 
 ### The Boundary
 
@@ -71,15 +71,3 @@ The Owner alone does these steps:
 **Locked files:** A Card names each locked file that it changes, and the move into Build approves the change.
 
 **Grants:** A grant is the Owner's one-time yes for one command that a deny rule of the [tool policy](tool-policy.md) matches. Only the Owner makes a grant. It lasts `write_grant_max_min` minutes. A grant never approves a Card.
-
----
-
-## 6. Under the Hood
-
-Developers working on the codebase find these parts in `lib/`:
-
-- **Authenticator and Authorizer:** `Conductor.Inputs.API.Authenticator` proves who each caller is. `Conductor.Authorizer` maps accounts to Roles, and Roles to allowed Commands and Queries.
-- **Grants:** `Conductor.Authorizer.Grant` makes and checks each grant.
-- **Tokens:** `Conductor.Tokens` signs and checks each token.
-- **The door:** `Conductor.Inputs.API.Router` holds every route. `Authenticator.ProcNet` reads the caller's Linux user.
-- **The lock:** `Harness.VersionSwitcher.Lock` holds the lock file and the lock port.

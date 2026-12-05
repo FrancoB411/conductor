@@ -8,7 +8,7 @@ This design moves four goals forward:
 
 - **Legibility.** Displays show the Owner active Engineers, open tasks, and epic progress on one screen.
 - **Reliability.** Conductor runs new releases on a standby copy (`Blue` or `Green`) and passes a smoke test before serving traffic.
-- **Velocity.** The Owner adjusts runtime Settings on the Controls page without a code deploy.
+- **Speed.** The Owner adjusts runtime Settings on the Controls page without a code deploy.
 - **Reproducibility.** Automated CI checks enforce module boundaries and keep rules and code in sync.
 
 ---
@@ -76,14 +76,3 @@ Before GitHost allows a merge, CI runs automated checks to protect code structur
 - **Event publisher test:** A test fails the build when a module other than the StateKeeper publishes a Card Event ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
 - **Shortcut tag validation:** CI checks every shortcut tag on every commit ([Validation and Review](validation-and-review.md#6-shortcut-tags)).
 - **Rule and term parity:** Tests verify that every term in `guides/ubiquitous-language.md` matches the diagrams and that every Transition module names only CheckStep modules that exist.
-
----
-
-## 6. Under the Hood
-
-Developers working on the codebase find these parts in `lib/`, `priv/`, `credo/`, and `test/`:
-
-- **LiveViews and Displays:** `Progress` (`lib/conductor_web/live/`) renders the Progress page (`/progress`), Lane cards, the TechLead's to-do list, and Epic graphs. `HarnessWeb.ProgressPageBuilder` builds the page. `Harness.Card.ToDoListBuilder` derives the Items. `Harness.Card.Rules.label/1` gives each Graph card its status label. `Controls` (`lib/conductor_web/live/`) manages runtime Settings, and `Conductor.Config.Settings` saves them.
-- **Token tracking:** `Conductor.Inputs.Sensors.TokenCounter` is the TokenCounter of section 3. The StateKeeper records its Facts in `token_totals_by_day`.
-- **Deploy:** `Conductor.Runtime.Deploy` is the boundary of the `Blue` and `Green` copies. `Deploy.Check` runs each Deploy, `Deploy.Lock` holds the lock, and `Deploy.Tester` runs the smoke test.
-- **Compile-time and CI checks:** `lib/harness/boundaries.ex` defines module boundaries. Custom Credo checks live under `credo/checks/`. `test/harness/events/publisher_test.exs` guards Event publishing.
