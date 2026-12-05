@@ -16,6 +16,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
   alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
   alias Conductor.Core.Lifecycle.Checks.Reversible
@@ -55,7 +56,8 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {CIGreen, :fail}
            ]
 
-    # A green CI walks on into ReviewToDone: CIGreen, a Check of both Transitions, is in the list once.
+    # A green CI walks on into ReviewToDone: CIGreen, a Check of both Transitions, is in the list once. A Card that
+    # lists no shortcut tag passes NoShortcuts (conductor#198).
     green = put_in(@red.pull_request.ci, "success")
     green = Map.put(green, :card, %Card{card: "c#1", labels: []})
 
@@ -64,6 +66,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {ReviewNotFailed, :pass},
              {CIEnded, :pass},
              {CIGreen, :pass},
+             {NoShortcuts, :pass},
              {CodeReviewPassed, :fail}
            ]
   end

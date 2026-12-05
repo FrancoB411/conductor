@@ -4,7 +4,9 @@ defmodule Conductor.Core.Facts do
   StateKeeper keeps the Facts; this module calculates them, as pure functions.
 
   A `CodeReview` Fact is the newest code review of the Card (conductor#165); a Card with no review has no
-  `:code_review` key.
+  `:code_review` key. A `Shortcuts` Fact is the shortcut tags that the Card fixes, and the newest search for them
+  (conductor#198); a Card that lists no tag and has no search has no `:shortcuts` key, so its Facts stay as before, and
+  a Card that drops its list loses the key at the next read.
 
   A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
   `:failed_commits` key, so its Facts stay as before.
@@ -24,6 +26,7 @@ defmodule Conductor.Core.Facts do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.Shortcuts
 
   @typedoc "The Facts of one Card, by kind: the Checks read them."
   @type t :: %{
@@ -33,11 +36,12 @@ defmodule Conductor.Core.Facts do
           optional(:column) => String.t() | nil,
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t(),
-          optional(:code_review) => CodeReview.t()
+          optional(:code_review) => CodeReview.t(),
+          optional(:shortcuts) => Shortcuts.t()
         }
 
   @typedoc "A Fact that a Sensor sends."
-  @type fact :: Card.t() | Column.t() | PullRequest.t() | CodeReview.t()
+  @type fact :: Card.t() | Column.t() | PullRequest.t() | CodeReview.t() | Shortcuts.t()
 
   @doc """
   `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
@@ -52,6 +56,10 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
   defp put_fact(facts, %CodeReview{} = review), do: Map.put(facts, :code_review, review)
+
+  defp put_fact(facts, %Shortcuts{listed: [], search: nil}), do: Map.delete(facts, :shortcuts)
+
+  defp put_fact(facts, %Shortcuts{} = shortcuts), do: Map.put(facts, :shortcuts, shortcuts)
 
   defp put_fact(facts, %PullRequest{} = pull_request) do
     facts = Map.put(facts, :pull_request, pull_request)

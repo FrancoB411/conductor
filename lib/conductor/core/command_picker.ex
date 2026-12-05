@@ -13,7 +13,8 @@ defmodule Conductor.Core.CommandPicker do
     `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
     checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
-    fingerprint is that commit. The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
+    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
     commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
     review (conductor#165);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
@@ -73,6 +74,7 @@ defmodule Conductor.Core.CommandPicker do
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
+  @find_shortcuts CommandNames.name!(:find_shortcuts)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -234,6 +236,21 @@ defmodule Conductor.Core.CommandPicker do
        )
        when is_binary(head),
        do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+
+  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198). Its fingerprint
+  # names the commit and the listed tags; the search reads the newest commit of the pull request (`:head`).
+  defp fix(
+         %CardChanged{
+           card: card,
+           stage: :review,
+           fix: :find_shortcuts,
+           fingerprint: fingerprint,
+           head: head
+         },
+         _merge?
+       )
+       when is_binary(fingerprint),
+       do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
   defp fix(

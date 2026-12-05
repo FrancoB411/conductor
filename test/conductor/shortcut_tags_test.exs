@@ -95,6 +95,24 @@ defmodule Conductor.ShortcutTagsTest do
     assert why =~ "not a git repository"
   end
 
+  # conductor#198: the FindShortcuts Command reads the tags of the files of a commit by the same rule as the check.
+  test "tags_in/1 gives each tag of the given files with its path, line, id and upgrade Card, by the rule of the check" do
+    files = [
+      {"lib/a.ex",
+       "x\n  # #{@mark} [sc-0123abcd] one line;\n  # the upgrade path is conductor#198\n"},
+      {"README.md", "A doc that quotes #{@mark} [sc-0000000a] later in a line.\n"},
+      {"test/cassettes/gitea.json",
+       "#{@mark} [sc-0000000b] x; the upgrade path is conductor#1\n"},
+      {"logo.png", <<255, 0>> <> "\n#{@mark} [sc-0000000c]\n"}
+    ]
+
+    assert ShortcutTags.tags_in(files) == [
+             %{path: "lib/a.ex", line: 2, id: "sc-0123abcd", upgrade_card: "conductor#198"}
+           ]
+
+    assert ShortcutTags.tags_in([]) == []
+  end
+
   defp count(n),
     do:
       "shortcut tags that fail the form of guides/architecture/validation-and-review.md, section 6: #{n}, in 1 file(s)"
