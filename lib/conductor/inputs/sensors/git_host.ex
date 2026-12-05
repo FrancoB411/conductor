@@ -2,7 +2,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   @moduledoc """
   Reads a Card (guides/architecture/modules.md, section 1): its text, its labels and the state of its issue, which it
   sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
-  which it sends as a `CodeReview` Fact (conductor#165), then its pull request, its CI result and the files it changes,
+  which it sends as a `CodeReview` Fact (conductor#165), and the Score rows of its reviews, which it sends as a
+  `ReviewScores` Fact (conductor#210), then its pull request, its CI result and the files it changes,
   which it sends as a `PullRequest` Fact. The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
@@ -38,11 +39,12 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   end
 
   # The newest code review of the Card, from the markers of Conductor's own comments; no Fact for a Card with none.
+  # Then the Score rows of its reviews, for the weekly refactor list (conductor#210); no Fact for a Card with none.
   defp read_review(card) do
-    case MarkerReader.code_review(card) do
-      {:ok, nil} -> :ok
-      {:ok, review} -> StateKeeper.update(review)
-    end
+    {:ok, %{review: review, scores: scores}} = MarkerReader.read(card)
+    if review, do: :ok = StateKeeper.update(review)
+    if scores.scores != [], do: :ok = StateKeeper.update(scores)
+    :ok
   end
 
   @doc """

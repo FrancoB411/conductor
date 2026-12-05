@@ -50,6 +50,12 @@ defmodule Conductor.Runtime.StateKeeper do
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again.
 
+  It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
+  rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
+  waits for a `Clock` Fact, and hands it to `StateKeeper.ScoreRecorder`. Then that helper runs the weekly pass: at the first `Clock` Fact of a week it saves the TechLead's refactor list of the week before, once
+  (`Conductor.Core.RefactorList`). It serves the newest list (`refactor_list/0`). The pass publishes no Event, so no
+  Command runs for it.
+
   From each `Engineers` Fact it also marks, for each Card it keeps, whether the Card's Engineer runs, in memory only
   (conductor#58). When the work of a Card ends (Done, or off the Board), and when a later `Engineers` Fact first names
   a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
@@ -129,6 +135,14 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec to_do(:owner | :tech_lead) :: {:ok, [map()]} | {:error, term()}
   def to_do(role), do: read_stops({:to_do, role})
+
+  @doc """
+  The TechLead's newest weekly refactor list (`Conductor.Core.RefactorList`, conductor#210): its week and its rows,
+  the lowest Score first; no week and no rows before the first weekly pass. A failed read gives `{:error, reason}`, as
+  `to_do/1` does.
+  """
+  @spec refactor_list() :: {:ok, %{week: binary() | nil, items: [map()]}} | {:error, term()}
+  def refactor_list, do: read_stops(:refactor_list)
 
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
@@ -216,6 +230,11 @@ defmodule Conductor.Runtime.StateKeeper do
        for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card),
        state}
 
+  # The Score rows of a Card's code reviews: no Fact of its walk. They wait for the next Clock Fact (conductor#210). It
+  # names the Fact by its field `scores`, which no other Fact has.
+  def handle_call({:update, %{card: _card, scores: _scores} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_scores(state.stops, fact)}}
+
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
 
@@ -249,6 +268,9 @@ defmodule Conductor.Runtime.StateKeeper do
   # The to-do list of one Role, for to_do/1.
   def handle_call({:to_do, role}, _from, state),
     do: {:reply, StopRecorder.to_do(state.stops, role), state}
+
+  # The newest refactor list, for refactor_list/0.
+  def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
 
   @impl true
   def handle_continue({:stops, fact}, state) do

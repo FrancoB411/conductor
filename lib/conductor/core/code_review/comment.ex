@@ -7,8 +7,12 @@ defmodule Conductor.Core.CodeReview.Comment do
   """
 
   alias Conductor.Core.Facts.CodeReview, as: Review
+  alias Conductor.Core.Facts.ReviewScores
 
   @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+) -->/
+
+  # The Score row of the table: `| SCORE | <score> |  |  |  | <reason> |`.
+  @score_row ~r/^\| SCORE \| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (.*) \|$/m
 
   @doc "The comment of `result`, the review of `commit` with the inputs `inputs`."
   @spec text(Conductor.Core.CodeReview.result(), String.t(), String.t()) :: String.t()
@@ -67,6 +71,25 @@ defmodule Conductor.Core.CodeReview.Comment do
           round: String.to_integer(round),
           blocking: String.split(blocking, ",", trim: true),
           verdict: verdict
+        }
+  end
+
+  @doc """
+  The Score row of each review that the markers of `comments` record, oldest first (conductor#210): the commit, the
+  round, the Score from 1 to 10 and its reason. A review whose Score is not a number from 1 to 10, such as `none`,
+  gives no row.
+  """
+  @spec scores([String.t()]) :: [ReviewScores.score()]
+  def scores(comments) do
+    for comment <- comments,
+        [_marker, commit, _inputs, round, _blocking, _verdict] <- Regex.scan(@marker, comment),
+        [_row, score, reason] <- [Regex.run(@score_row, comment)],
+        String.to_integer(score) in 1..10,
+        do: %{
+          commit: commit,
+          round: String.to_integer(round),
+          score: String.to_integer(score),
+          reason: String.trim(reason)
         }
   end
 end

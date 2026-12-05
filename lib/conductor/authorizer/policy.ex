@@ -106,6 +106,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the TechLead's weekly refactor list: the lowest code review Scores of the week (conductor#210).
+    action :read_refactor_list do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
     action :redraw_roadmap do
       allow role: :owner
