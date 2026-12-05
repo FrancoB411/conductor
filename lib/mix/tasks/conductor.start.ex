@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Conductor.Start do
 
       mix conductor.start
 
-  `make start` runs it in the run copy, `~/conductor-run`, inside the devShell of the run copy's `flake.lock`. Mix
+  `make start` runs it in the run copy, `~/conductor/blue`, inside the devShell of the run copy's `flake.lock`. Mix
   compiles the run copy first, so a run copy that does not compile stops the start before any `tmux` call. It exits 1
   with one line `start: <reason>` when the start fails. It gives the start the install of the unit that starts Conductor
   at boot (`Conductor.Start.Boot`, conductor#215).

@@ -116,13 +116,12 @@ defmodule Conductor.Runtime.Deploy.Standby do
     File.write!(log, text, [:append])
     max = Copy.config(:log_bytes)
 
-    case File.read!(log) do
-      all when byte_size(all) > max ->
-        File.write!(log, binary_part(all, byte_size(all) - max, max))
-
-      _fits ->
-        :ok
+    if File.stat!(log).size > max do
+      all = File.read!(log)
+      File.write!(log, binary_part(all, byte_size(all) - max, max))
     end
+
+    :ok
   end
 
   # Master moved past the commit: the Deploy stops here, and says so in its build log (conductor#214).
