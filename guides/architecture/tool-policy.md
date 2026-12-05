@@ -5,7 +5,7 @@ a refused command tells the session, and how the Owner lifts one refusal in plai
 
 The design moves three goals forward:
 
-- **Velocity.** Each refusal names the tool that does the job, so the session uses the right tool at the next try.
+- **Speed.** Each refusal names the tool that does the job, so the session uses the right tool at the next try.
 - **Legibility.** The rules of what a session may run, and every override, live in one policy: the Authorizer policy
   of [Security and Policy](security-and-policy.md#2-authentication-and-authorization).
 - **Reliability.** The coding tool's own settings keep each deny rule, so a broken hook still refuses the command.
@@ -108,7 +108,8 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
 
 ## 5. The Events
 
-Nothing in this section is built yet. The EngineerState Sensor (Card 8) builds it.
+Nothing in this section is built yet. The EngineerState Sensor builds it:
+[card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121).
 
 - **The hook call is also a session event.** The same API call tells Conductor that the session started a tool call.
   The API hands it to the EngineerState Sensor, which records it as a Fact

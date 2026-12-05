@@ -6,7 +6,7 @@ This document explains how Conductor validates the requirements of a Card before
 
 This design moves three goals forward:
 
-- **Velocity.** Conductor runs fast rule checks first. Conductor stops a bad Card before an Engineer spends tokens on code.
+- **Speed.** Conductor runs fast rule checks first. Conductor stops a bad Card before an Engineer spends tokens on code.
 - **Reliability.** Conductor reviews the code against validated requirements. Conductor holds the merge while shortcut tags remain.
 - **Reproducibility.** The Fingerprinter hashes every Fact that a CheckStep reads. Conductor gets the same result from the same Facts.
 
@@ -102,16 +102,3 @@ GitHost runs the CI tests on the work of Conductor, and on saved outputs of the 
 
 - The exact instructions that Conductor builds for the AI Coding Tool.
 - How Conductor parses and routes saved responses from past runs.
-
----
-
-## 8. Under the Hood
-
-Developers working on the codebase find these parts in `lib/` and `mix`:
-
-- **Card validators:** `Harness.Card.Validator` runs `Harness.Card.Validator.Syntactic` and `Harness.Card.Validator.Semantic`.
-- **Fingerprints:** `Conductor.Core.Fingerprinter` hashes the Facts of each CheckStep with `v1:` SHA-256. `Harness.Card.Validator.RunRecorder` and `RunReplayer` manage run logs (`mix harness.semantic_runs`, `mix harness.semantic_replay`).
-- **Draft editing:** `Harness.Commands.EditCard` and `Harness.Card.DraftValidator` validate drafts before saving. `Harness.Card.WritingReminder` stores the whole-card editing rule.
-- **Design review:** `Harness.Commands.DesignReviewer` and `Harness.Commands.ReviewAnswerer` manage design reviews.
-- **Code review:** `Conductor.Core.CodeReview` judges each review: its checklist, the citation check, the shrinking blocking set and the budget. The `ReviewCode` Command runs the review through the `Reviewer` Adapter, and writes the review comment. The `MarkerReader` of the GitHost Sensor reads its marker back as the `CodeReview` Fact, which the CheckSteps `ReviewNotFailed` and `CodeReviewPassed` read ([decision](../../docs/decisions/20261204205500-code-review-never-loops.md)).
-- **Shortcut tracking:** CI runs `scripts/check-shortcut-tags.sh`, the format check of [section 6](#6-shortcut-tags), on every pull request. `Conductor.ShortcutTags` reads the tags, by the rules of `Harness.Sensors.ShortcutTagReader`. The fix check `NoShortcuts` is not built yet.

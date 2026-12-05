@@ -6,7 +6,7 @@ This document explains how the Conductor moves a Card from an idea to merged cod
 
 This design moves three goals forward:
 
-- **Velocity.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
+- **Speed.** The Conductor runs the CheckSteps from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
 - **Reliability.** The StateKeeper calculates every Stage from recorded Facts, so a restart never loses progress or makes the state drift.
 - **Legibility.** Every Card goes through four Stages and three Transitions.
 
@@ -275,16 +275,3 @@ The Conductor stores the history of each Card on its GitHost issue:
 - **Append-only comments:** The Conductor writes validation results, design review answers, change reports and merge records as HTML marker comments (`<!-- <kind> <field>=<value> -->`). The Conductor never edits an existing comment.
 - **The same Stage after each restart:** The GitHost Sensor turns these comments into Facts. After a restart, the StateKeeper reads the same Facts and calculates the same Stage.
 - **Board sync:** The Board is one project on the GitHost. The Conductor acts only on the Cards of its Board, so it never touches a Card of another board. The Board has one column for each Stage. The Owner starts a Card by moving it from `Draft` to `Build` on the Board. The Owner withdraws a Card by moving it back to `Draft`. When the Owner withdraws a Card, the Conductor stops the Engineer, and commits and pushes its unpushed work to the Card branch. Then the Conductor deletes the Linux user of the Card, with its home, its clone and its session. The push comes first, because the push is reversible and the delete is not. For every other column change, the Conductor moves the Card on the Board to the column of the Stage that the StateKeeper calculated. This move goes forward only, never back.
-
----
-
-## 6. Under the Hood
-
-Developers who work on the codebase find these components in `lib/` and `priv/`:
-
-- **Rule definitions:** Each CheckStep is a module in `lifecycle/check_steps/` with its rule and its fix Command. Each Transition is a module in `lifecycle/transitions/` that lists the CheckSteps of its Check. Each Stage is a module in `lifecycle/stages/`. `Conductor.Config.Rules` loads and validates them.
-- **Stage walk:** `Conductor.Runtime.StateKeeper` runs the Check of each Transition in order, and gives the Card's Stage.
-- **Checks:** `Conductor.Runtime.StateKeeper` calls the CheckSteps of one Check in order, and stops at the first Fail. The CommandPicker picks that CheckStep's fix. The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
-- **Fingerprints:** `Conductor.Core.Fingerprinter` builds the fingerprint of every CheckStep from the Facts it reads.
-- **Marker comments:** `Conductor.Inputs.Sensors.GitHost.MarkerReader` reads the marker comments, and the Command that writes each result posts its comment.
-- **Board sync:** `Harness.Commands.BoardColumnMatcher` moves each Card to the Board column of its calculated Stage.
