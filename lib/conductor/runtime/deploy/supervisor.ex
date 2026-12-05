@@ -7,7 +7,8 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
     work starts at once, under the supervisor `Conductor.WorkSupervisor`.
   - **A copy** (`CONDUCTOR_COPY`): the Lock, the supervisor of the work, and the Poller that tries to take the lock
     every `take_every` (1 s). The work also holds the check of Deploy, its Poller every `every` (60 s), and the
-    `Task.Supervisor` of its jobs. One fails, all stop: a Lock that stops stops its work.
+    `Task.Supervisor` of its jobs. In a copy that a Deploy started, the first check comes after the watch time of
+    RollBack (conductor#211). One fails, all stop: a Lock that stops stops its work.
   """
 
   alias Conductor.Runtime.Deploy.Check
@@ -65,9 +66,12 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
       {Task.Supervisor, name: @jobs},
       # Its stop stops a standby that has not passed, which takes up to 6 s for a standby that ignores TERM.
       Supervisor.child_spec({Check, @jobs}, shutdown: 10_000),
+      # A copy that a Deploy started checks master first after the watch time of RollBack (conductor#211): the old
+      # copy still runs from the free folder until then, and takes the lock back when this copy crashes.
       Poller.child_spec(
         run: &Check.check/0,
         every: Copy.config(:every),
+        first: if(Copy.config(:standby), do: Copy.config(:watch_secs) * 1000, else: 0),
         name: :conductor_deploy_check
       )
     ]

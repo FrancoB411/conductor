@@ -1,6 +1,6 @@
 defmodule Conductor.Start.Boot do
   @moduledoc """
-  The start at boot (conductor#215, guides/architecture/ui-and-operations.md, section 4 step 6). Each `make start`
+  The start at boot (conductor#215, guides/architecture/ui-and-operations.md, section 4 step 7). Each `make start`
   copies the systemd user unit of the run copy, `priv/systemd/conductor.service`, to
   `~/.config/systemd/user/conductor.service`, reloads the user's systemd and enables the unit. At each boot, systemd
   runs the unit, which runs `make start` in the run copy. Lingering, which the workstation has on for Conductor's

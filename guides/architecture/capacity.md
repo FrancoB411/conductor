@@ -45,7 +45,7 @@ The TechLead writes a failing test whenever a table of storage differs from thes
 
 ### The Stores of Deploy
 
-Deploy keeps at most nine files in `~/conductor`: a build log, a server log, an old server log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes the build log and the smoke result of its copy new. The build log keeps the last 10 MB of the build output; then the server of the copy adds only the lines it writes before Logger starts and as it ends. Logger writes the server log, and moves it to the old server log, compressed, when it passes 10 MB. So the two server logs of a copy hold at most 20 MB, and the server logs of both copies at most 40 MB, after any uptime. The journal of systemd holds the output of each start at boot, and journald bounds it.
+Deploy keeps at most nine files in `~/conductor`: a build log, a server log, an old server log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes the build log and the smoke result of its copy new. The build log keeps the last 10 MB of the build output; then the server of the copy adds only the lines it writes before Logger starts and as it ends. Logger writes the server log, and moves it to the old server log, compressed, when it passes 10 MB. So the two server logs of a copy hold at most 20 MB, and the server logs of both copies at most 40 MB, after any uptime. The journal of systemd holds only the output of each start at boot and a crash before Logger starts. A user unit cannot set a journal size, so journald's own limit bounds the unit's journal: `SystemMaxUse` of the system `journald.conf`, by default 10% of the file system and at most 4 GB. journald removes the oldest entries when the journal passes it.
 
 ---
 
