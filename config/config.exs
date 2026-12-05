@@ -94,6 +94,9 @@ config :conductor, Conductor.Core.Approval,
 # Elixir, so config names the module only.
 config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
 
+# The AI coding tools that a restart of one Card's Engineer may swap it to, each name with its module (conductor#212).
+config :conductor, :engineer_tools, %{"claude_code" => Conductor.Adapters.Engineer.ClaudeCode}
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
@@ -108,6 +111,8 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   # of a session that ended from them (conductor#117).
   claude_projects: "~/.claude/projects",
   keys_pause: 500,
+  # The models that a restart of one Card's Engineer may name, as `claude --model` takes them (conductor#212).
+  models: ["opus", "sonnet", "haiku"],
   stop_wait: 20_000,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
   # door), conductor#132

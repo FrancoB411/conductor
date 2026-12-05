@@ -37,10 +37,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   **Bound:** one trust entry in `~/.claude.json` for each clone, and two files in the Engineer folder for each Card
   whose Engineer started: its hooks file, `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file
   holds at most 3 KB (Fri 2026-12-04: 19 of each). After 1,000 Card runs the folder holds 2,000 such files, under
-  6 MB (guides/architecture/capacity.md).
+  6 MB (guides/architecture/capacity.md). A Card whose Engineer a restart gave a model has a third file,
+  `<repo>-<n>.model`, of one line (`ClaudeCode.restart/3`, conductor#212).
 
-  **Remover:** `forget_clone/2` deletes the trust entry with the clone. No remover deletes the hooks file and the state
-  line of a Card yet: each is a few KB.
+  **Remover:** `forget_clone/2` deletes the trust entry with the clone. `ClaudeCode.stop/1` deletes the model file. No
+  remover deletes the hooks file and the state line of a Card yet: each is a few KB.
   """
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
@@ -122,6 +123,45 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
         t="$f.$$.tmp"
         printf '{"at":%s,"hook":"%s","input":%s}\n' "$(date +%s)" "$event" "$(cat)" > "$t" && mv "$t" "$f"
         """
+
+  @doc """
+  Writes `model` to the model file `path` of a Card, for each later start of its Engineer (conductor#212). nil keeps
+  the file as it is.
+  """
+  @spec write_model(Path.t(), String.t() | nil) :: :ok | {:error, {Path.t(), term()}}
+  def write_model(_path, nil), do: :ok
+
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def write_model(path, model) do
+    with :ok <- File.mkdir_p(Path.dirname(path)),
+         :ok <- File.write(path, model),
+         do: :ok,
+         else: ({:error, reason} -> {:error, {path, reason}})
+  end
+
+  @doc "The `claude` flags of the model in the model file `path`: none with no file."
+  @spec model_flags(Path.t()) :: [String.t()]
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def model_flags(path) do
+    case File.read(path) do
+      {:ok, model} -> ["--model", String.trim(model)]
+      {:error, _reason} -> []
+    end
+  end
+
+  @doc "Deletes the model file `path`; a file that is not there is deleted already."
+  @spec forget_model(Path.t()) :: :ok | {:error, {Path.t(), term()}}
+  # The path comes from the app's config and the Card's repo and number, never from a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def forget_model(path) do
+    case File.rm(path) do
+      :ok -> :ok
+      {:error, :enoent} -> :ok
+      {:error, reason} -> {:error, {path, reason}}
+    end
+  end
 
   @doc "The state line in the state file at `path`, with no line break at its end, or nil before the first line."
   @spec state_line(Path.t()) :: String.t() | nil

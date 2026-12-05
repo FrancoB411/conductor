@@ -23,6 +23,7 @@ defmodule Conductor.Inputs do
       Conductor.Prompts
     ],
     exports: [
+      EngineerChoice,
       PollerPass,
       SensorReads,
       SessionStart,

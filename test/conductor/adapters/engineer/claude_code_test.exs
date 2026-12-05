@@ -741,6 +741,64 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
   end
 
+  describe "restart/3 (conductor#212)" do
+    setup do
+      System.put_env("FAKE_TMUX_QUITS", "1")
+      on_exit(fn -> System.delete_env("FAKE_TMUX_QUITS") end)
+    end
+
+    test "ends the session, keeps the clone, and starts claude again in it on the model it names",
+         %{
+           dir: dir,
+           tmp_dir: tmp
+         } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(dir, "work.txt"), "unpushed work")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      assert ClaudeCode.restart("conductor#7", prompt(), "sonnet") == :ok
+
+      log = File.read!(Path.join(tmp, "tmux.log"))
+      assert log =~ "send-keys -t =card-conductor-7: -l /exit\n"
+
+      assert log =~
+               "--settings #{dir}.settings.json --model sonnet You are the Engineer of Card conductor#7."
+
+      assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
+      assert ClaudeCode.running?("conductor#7")
+    end
+
+    test "a restart with no model keeps the model of the last restart that named one", %{
+      tmp_dir: tmp
+    } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      :ok = ClaudeCode.restart("conductor#7", prompt(), "haiku")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      :ok = ClaudeCode.restart("conductor#7", prompt(), nil)
+      assert File.read!(Path.join(tmp, "tmux.log")) =~ " --model haiku You are the Engineer"
+    end
+
+    test "the stop forgets the model: the next start runs the default model", %{tmp_dir: tmp} do
+      :ok = ClaudeCode.restart("conductor#7", prompt(), "haiku")
+      :ok = ClaudeCode.stop("conductor#7")
+      File.write!(Path.join(tmp, "tmux.log"), "")
+
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      refute File.read!(Path.join(tmp, "tmux.log")) =~ "--model"
+    end
+
+    test "with no session, it starts the Engineer" do
+      assert ClaudeCode.restart("conductor#7", prompt(), nil) == :ok
+      assert ClaudeCode.running?("conductor#7")
+    end
+
+    test "the models come from the config" do
+      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      assert config[:models] == ["opus", "sonnet", "haiku"]
+    end
+  end
+
   # The first prompt of conductor#7, which the Engineer Adapter fills and passes to the module (conductor#103).
   defp prompt, do: Prompts.fill("engineer/first", card: "conductor#7", number: "7")
 end

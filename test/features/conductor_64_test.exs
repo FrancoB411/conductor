@@ -175,6 +175,14 @@ defmodule Conductor.Features.Conductor64Test do
             card: card,
             fingerprint: "#{card}:grant-1-start",
             lifted: []
+          },
+          # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
+          %{
+            command: :restart_engineer,
+            card: card,
+            fingerprint: "#{card}:restart_engineer:1",
+            model: nil,
+            tool: nil
           }
         ]
 

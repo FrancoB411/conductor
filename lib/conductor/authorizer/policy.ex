@@ -51,6 +51,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The restart of one Card's Engineer, which may swap its model or its tool (conductor#212): the Owner and the
+    # TechLead send it through the API, and ObanUniqueJob runs it with the system Scope.
+    action :restart_engineer do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The prompt to a Card's Engineer that CI ended red: the fix Command of the Check CIGreen.
     action :tell_engineer do
       allow role: :owner
