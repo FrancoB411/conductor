@@ -62,7 +62,7 @@ flowchart LR
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
   conductor_246["conductor#246: The release burn-down counts the README and the Hermes run"]
-  conductor_248["conductor#248: The Owner approves one design for the release screens in Phoenix Storybook, so the landing page, the Progress page, the public board and the Controls page look like one product"]
+  conductor_248["conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_57 --> conductor_49
@@ -123,7 +123,7 @@ flowchart LR
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#246: The release burn-down counts the README and the Hermes run
-- conductor#248: The Owner approves one design for the release screens in Phoenix Storybook, so the landing page, the Progress page, the public board and the Controls page look like one product
+- conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
 
 ## Layer 1
 
