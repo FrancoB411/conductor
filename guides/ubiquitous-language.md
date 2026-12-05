@@ -22,7 +22,7 @@ The rules for the ubiquitous language are in
 ### Conductor
 
 - **Target design** (Thing): What the code will be, as `guides/architecture/modules.md` and `boundary.md` describe it. Where today's code differs, the difference is a gap.
-- **Gap** (Thing): A difference between today's code and the target design. A test tagged `:gap` records it, and fails until a Card fixes the gap. `mix test` skips each gap test; `mix harness.gap_report` runs them, prints each failure and passes.
+- **Gap** (Thing): A difference between today's code and the target design. A test tagged `:gap` records it, and fails until a Card fixes the gap. `mix test` skips each gap test.
 - **Conductor** (Actor): The app that moves Cards from Draft to Done. It reads the OutsideWorld through its Sensors, takes Commands, Queries and webhooks through its API, and acts on the OutsideWorld with Commands.
 
 ### Outside world
@@ -139,7 +139,7 @@ The rules for the ubiquitous language are in
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` has none, so it is never a Delay.
 - **To-do list** (Thing): The open Stops that need one Role. The Owner's list holds only Delays, at most one for each Card. The TechLead's list holds the Waits, the least time left first.
 - **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.
-- **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead run it with `mix harness.call wake`.
+- **Wake Command** (Thing): The one Command that wakes an Engineer: it types the fixed line "Why did you stop?" into the Engineer's AI Coding Tool. The Conductor runs it when an Engineer becomes Delayed; the Owner and the TechLead can run it too.
 - **Delivered** (Thing): The EngineerState Sensor received the Wake Command's line as the Engineer's next prompt, within 30 seconds of the wake.
 
 ### Conductor versions

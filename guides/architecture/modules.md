@@ -132,7 +132,7 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 
 1. **`config/`:** Application configuration and runtime settings; the only path through which settings enter `lib/`.
 2. **`priv/`:** Shared data files, including retired words and database migrations. Adapter files live in `priv/adapters/`, and every prompt lives in `priv/prompts/`.
-3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API.
+3. **`lib/mix/tasks/`:** CLI clients and Owner tools. All CLI tasks reach Conductor through the API.
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
 5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, lifecycle diagram parity, and public functions in `lib/` that only tests call.
 6. **`test/` and `features/`:** Unit tests and Gherkin scenarios for each Card.
