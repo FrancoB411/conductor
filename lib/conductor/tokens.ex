@@ -14,6 +14,12 @@ defmodule Conductor.Tokens do
   `write_tech_lead/0` at each start of Conductor, to `tech-lead`, which the TechLead's session reads. The Owner's Query
   `tech_lead_token` also signs a TechLead token. The Authenticator checks each token. The Tokens are their own
   top-level boundary, so each of them may call it.
+
+  **Bound:** the token folder holds the `tech-lead` file and one file for each Card whose Engineer started, each under
+  1 KB. After 1,000 Card runs it holds about 1,000 files, under 1 MB (guides/architecture/capacity.md).
+
+  **Remover:** none yet for the file of a Card. A token of a Card out of Build and Review fails its check, so an old
+  file grants nothing. Each start writes the `tech-lead` file again.
   """
 
   # shortcut: [sc-7025b700] the secret is safe only from processes of other Linux users; every Engineer and the

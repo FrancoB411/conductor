@@ -12,8 +12,13 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   @allowed [
     "lib/conductor/runtime/state_keeper.ex",
     "lib/conductor/runtime/state_keeper/grants.ex",
+    # The StateKeeper's helper for the `card_states` table (conductor#196).
+    "lib/conductor/runtime/state_keeper/card_table.ex",
     # The StateKeeper's helper for the `stops` table: only the StateKeeper's StopRecorder calls it (conductor#53).
     "lib/conductor/runtime/state_keeper/stop_table.ex",
+    # The remover of Oban's jobs table, which reads it through `Oban.Repo` (guides/architecture/capacity.md, rule 3;
+    # conductor#196).
+    "lib/conductor/runtime/oban_unique_job/remover.ex",
     "lib/conductor/runtime/storage/card_state.ex",
     "lib/conductor/runtime/storage/grant.ex",
     "lib/conductor/runtime/storage/grant_use.ex",

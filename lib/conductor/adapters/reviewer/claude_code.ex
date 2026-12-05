@@ -16,6 +16,11 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
 
   Config (`config :conductor, Conductor.Adapters.Reviewer.ClaudeCode`): `claude` (the program), `timeout_secs` and
   `model`, with fixed defaults in config/config.exs.
+
+  **Bound:** one folder with one prompt file for each review that runs, at most the size of the prompt, a few MB with a
+  large diff. No folder stays after its review (guides/architecture/capacity.md).
+
+  **Remover:** `review/3` deletes the folder when the call ends, also when it fails.
   """
 
   @behaviour Conductor.Adapters.Reviewer

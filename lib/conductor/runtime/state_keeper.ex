@@ -16,8 +16,11 @@ defmodule Conductor.Runtime.StateKeeper do
   read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each CheckStep again.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
-  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). One exception: a
-  saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
+  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
+  `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
+  and has `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. The Commands that Done picks
+  run after that, so at each `Engineers` Fact the helper deletes the jobs that ran of each Done Card that published an
+  Event, until no job of the Card waits (conductor#196). One exception: a saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
   its `CardChanged` at its first Fact after the start, so the CommandPicker moves it (conductor#171;
   docs/decisions/20261204203015-a-merge-ends-the-card.md). The Event waits for that Fact, the first Poller pass, and not for the
   start itself: Oban starts after the StateKeeper.
@@ -55,10 +58,9 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
-  alias Conductor.Runtime.Storage.CardState
-  alias Conductor.Runtime.Storage.Repo
 
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -145,17 +147,17 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def init(nil) do
     cards =
-      for state <- Repo.all(CardState), into: %{} do
-        facts = CardState.facts(state)
-        {walk, results} = Lifecycle.walk(state.card, facts, %{})
+      for {card, facts} <- CardTable.all(), into: %{} do
+        {walk, results} = Lifecycle.walk(card, facts, %{})
 
-        {state.card,
+        {card,
          %{
            facts: facts,
            walk: walk,
            results: results,
            engineer?: false,
-           behind?: Events.behind?(facts, walk)
+           behind?: Events.behind?(facts, walk),
+           jobs?: false
          }}
       end
 
@@ -209,8 +211,9 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, :ok, state, {:continue, {:stops, fact}}}
 
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
+  # Before it marks them, it deletes the jobs that ran of the Done Cards (delete_done_jobs/1).
   def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
-    cards = mark_engineers(state.cards, fact)
+    cards = state.cards |> delete_done_jobs() |> mark_engineers(fact)
     {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
   end
 
@@ -226,22 +229,30 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
     Enum.each(events, &EventBus.publish/1)
-    {:noreply, %{state | stops: stops}}
+    {:noreply, %{state | stops: stops, cards: mark_jobs(state.cards, events)}}
   end
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
   # when the Card's work ends. A Card that the start marked as behind its column publishes its walk as new, once.
   defp put_fact(cards, fact) do
     entry =
-      cards[fact.card] || %{facts: %{}, walk: nil, results: %{}, engineer?: false, behind?: false}
+      cards[fact.card] ||
+        %{facts: %{}, walk: nil, results: %{}, engineer?: false, behind?: false, jobs?: false}
 
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
-    if facts != entry.facts, do: save(fact.card, facts, walk)
-    publish(fact.card, entry, facts, walk)
+    if facts != entry.facts, do: save(fact.card, facts, walk, entry.walk)
+    events = publish(fact.card, entry, facts, walk)
 
-    put_in(cards[fact.card], %{entry | facts: facts, walk: walk, results: results, behind?: false})
+    put_in(cards[fact.card], %{
+      entry
+      | facts: facts,
+        walk: walk,
+        results: results,
+        behind?: false,
+        jobs?: entry.jobs? or events != []
+    })
   end
 
   # Publishes the Events of `card` when its Facts and walk go from those of `entry` to `facts` and `walk`.
@@ -253,6 +264,7 @@ defmodule Conductor.Runtime.StateKeeper do
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
     Enum.each(events, &EventBus.publish/1)
+    events
   end
 
   # Marks whether the Engineer of each Card runs, from the Engineers Fact, and publishes the Event of each Card whose
@@ -262,23 +274,38 @@ defmodule Conductor.Runtime.StateKeeper do
 
     for {card, %{facts: facts, walk: walk, engineer?: was} = entry} <- cards, into: %{} do
       now = card in running
-      Enum.each(Events.of_engineer(card, facts, walk, was, now), &EventBus.publish/1)
-      {card, %{entry | engineer?: now}}
+      events = Events.of_engineer(card, facts, walk, was, now)
+      Enum.each(events, &EventBus.publish/1)
+      {card, %{entry | engineer?: now, jobs?: entry.jobs? or events != []}}
     end
   end
 
-  # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
-  # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.
-  # Each grant for the Card ends with it.
-  defp save(card, _facts, %{stage: :done}) do
-    :ok = Grants.end_card(card)
-    Repo.delete(%CardState{card: card}, allow_stale: true)
+  # Marks each Card of `events` that the StateKeeper keeps: its Events may have given it jobs.
+  defp mark_jobs(cards, events) do
+    Enum.reduce(events, cards, fn %{card: card}, cards ->
+      if Map.has_key?(cards, card), do: put_in(cards[card].jobs?, true), else: cards
+    end)
   end
 
-  defp save(card, facts, _walk),
-    do:
-      Repo.insert!(CardState.new(card, facts),
-        on_conflict: {:replace, [:facts, :updated_at]},
-        conflict_target: :card
-      )
+  # Deletes the jobs that ran of each Done Card that published an Event since its last delete, once a Poller pass. The
+  # Commands that Done picks run after the step into Done, so their jobs go here. The Card stays marked while a job of
+  # it waits, so its jobs go when the last one ran, and a later Event marks it again (conductor#196).
+  defp delete_done_jobs(cards) do
+    for {card, entry} <- cards, into: %{} do
+      if entry.jobs? and done?(entry.walk),
+        do: {card, %{entry | jobs?: CardTable.delete_jobs(card) == :waiting}},
+        else: {card, entry}
+    end
+  end
+
+  # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only. Each grant for the
+  # Card ends with it. At the step into Done, the Card's jobs that ran go with its row (conductor#196).
+  defp save(card, _facts, %{stage: :done}, before) do
+    :ok = Grants.end_card(card)
+    CardTable.delete_done(card, not done?(before))
+  end
+
+  defp save(card, facts, _walk, _before), do: CardTable.save(card, facts)
+
+  defp done?(walk), do: match?(%{stage: :done}, walk)
 end

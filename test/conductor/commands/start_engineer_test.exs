@@ -6,6 +6,10 @@ defmodule Conductor.Commands.StartEngineerTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.StartEngineer
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
   alias Conductor.FakeEngineer
   alias Conductor.Scope
 
@@ -28,6 +32,28 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert FakeEngineer.starts() == ["conductor#7"]
     assert Fake.labels("conductor#7") == ["Building"]
+  end
+
+  # The StateKeeper deletes a Card's jobs at Done, so a Card reopened after Done has no start job to drop a second
+  # start (conductor#196). Its walk gives Build, the CommandPicker picks the start again, and StartEngineer asks the
+  # Engineer Adapter (`running?/1`): the Engineer that still runs gets no second start (ADR 0005, item 1).
+  test "a Card reopened after Done, with no start job left, gets no second Engineer" do
+    card = "conductor#7"
+    FakeEngineer.start(card, "The first prompt.")
+
+    merged = %PullRequest{card: card, number: 1, head: "abc", ci: "success", merged: true}
+    {done, _results} = Lifecycle.walk(card, %{column: "Done", pull_request: merged}, %{})
+    assert done.stage == :done
+
+    reopened = %PullRequest{card: card, number: 2, head: "def", ci: "pending"}
+    {walk, _results} = Lifecycle.walk(card, %{column: "Build", pull_request: reopened}, %{})
+    assert walk.stage == :build
+
+    event = %CardChanged{card: card, stage: walk.stage, fix: walk.fix, column: "Build"}
+    assert [%{command: :start_engineer} = start] = CommandPicker.pick(event)
+
+    assert StartEngineer.run(Scope.system(), start) == :ok
+    assert FakeEngineer.starts() == [card]
   end
 
   test "an Engineer's Scope may not start an Engineer" do

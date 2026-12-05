@@ -2,12 +2,27 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   @moduledoc """
   Runs each Command once, as Conductor's only path out to the OutsideWorld (guides/architecture/boundary.md, rule 5).
   Oban keeps each Command as a job in SQLite, unique by Card, Command and fingerprint, so a Command picked again for
-  the same fingerprint is dropped (guides/architecture/loop-and-state.md, section 5). Each Command runs with the system
-  Scope.
+  the same fingerprint is dropped while its job stays (guides/architecture/loop-and-state.md, section 5). Each Command
+  runs with the system Scope.
 
   Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
   for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
   `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64).
+
+  It owns Oban's jobs table, `oban_jobs` (guides/architecture/capacity.md, rule 3). Its jobs name a Card, or two other
+  keys that are not Cards: `roadmap` (the Command redraw_roadmap) and the Account of the Command write_settings.
+
+  **Bound:** the jobs of the open Cards, and the jobs of the last 30 days that name no Card. On Fri 2026-12-04 one Card
+  had at most 15 jobs (54 keys, 426 jobs, in 4 days), and the keys that are not Cards gave about 25 jobs a day. So
+  after 1,000 Card runs, with 10 open Cards, the table holds about 10 x 15 + 30 x 25 = 900 jobs. A job holds about 3 KB
+  on average, so the table holds about 3 MB (docs/decisions/20261205042153-done-card-jobs-go.md).
+
+  **Remover:** two removers. When a Card steps into Done, the StateKeeper deletes its row and has
+  `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. Then, at each `Engineers` Fact, it has
+  the Remover delete the jobs of the Card that ran since, until no job of the Card waits: so the Commands that Done
+  picks, such as the Stop Command, go after they run. Oban's Pruner (`pruner` in config/config.exs) deletes each job that ran more than 30
+  days ago: the jobs that name no Card, and the jobs of a Card that left the Board with no Done, or that reached Done
+  just before a restart. A job that waits or retries stays until it runs or Oban discards it.
   """
 
   use Oban.Worker,

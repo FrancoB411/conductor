@@ -4,12 +4,13 @@ defmodule Conductor.Runtime.Deploy.Copy do
   git worktree of `<home>/repo` in its own folder, `<home>/blue` and `<home>/green`, with its own web port: Blue
   4011, Green 4012. The home, `~/conductor`, also holds the lock folder, the database and the Deploy files.
 
-  **Bound** (guides/architecture/capacity.md): the home holds at most 7 Deploy files, and each Deploy writes its files
-  new: the build log, the old build log and the smoke result of each copy, and the failed-commit file. After 1,000
-  Deploys it holds these 7 files. A copy that a Deploy started adds its output to its build log while it runs, and the
-  log rotates at `log_bytes` (10 MB): the full log becomes the old build log. Build output over `log_bytes` keeps only
-  its last `log_bytes`. So the two logs of a copy hold at most 20 MB, and the logs of both copies 40 MB, after any
-  uptime.
+  **Bound:** the home holds at most 7 Deploy files (guides/architecture/capacity.md): the build log, the old build log
+  and the smoke result of each copy, and the failed-commit file. After 1,000 Deploys it holds these 7 files. A copy
+  that a Deploy started adds its output to its build log while it runs, and the log rotates at `log_bytes` (10 MB): the
+  full log becomes the old build log. Build output over `log_bytes` keeps only its last `log_bytes`. So the two logs of
+  a copy hold at most 20 MB, and the logs of both copies 40 MB, after any uptime.
+
+  **Remover:** each Deploy writes its files new, and deletes the old build log of its copy.
 
   The values come from `config :conductor, Conductor.Runtime.Deploy`. A copy of Conductor started with
   `CONDUCTOR_COPY=blue` or `green` is that copy; a copy started with neither (the tests, a PR preview, production on

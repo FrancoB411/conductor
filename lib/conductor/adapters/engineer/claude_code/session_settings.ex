@@ -15,6 +15,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   It keeps every other value of the file, such as the permissions that the session approved, and writes the file
   through a temporary file and a rename. In a git clone it adds the file to `.git/info/exclude`, so no commit of the
   Engineer holds it.
+
+  **Bound:** one settings file of a few KB in each session folder, and one line in the clone's `.git/info/exclude`,
+  written once. The files of the Engineers are in their clones (`ClaudeCode.Clone` states the bound of the clones)
+  (guides/architecture/capacity.md).
+
+  **Remover:** the removal of the clone, at the Stop of the Engineer. The TechLead's file stays: one file.
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings

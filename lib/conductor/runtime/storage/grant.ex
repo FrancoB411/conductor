@@ -7,6 +7,12 @@ defmodule Conductor.Runtime.Storage.Grant do
 
   The grant ends at the first of four events, and `ended_why` names it: `count`, `done`, `time` or `withdraw`. Only
   the StateKeeper reads and writes the table (guides/architecture/boundary.md, rule 11).
+
+  **Bound:** one row of the `grants` table for each grant of the Owner. The table held no row on Fri 2026-12-04. At
+  about 5 grants for each Card and 500 bytes each, it holds about 5,000 rows, under 3 MB, after 1,000 Card runs
+  (guides/architecture/capacity.md).
+
+  **Remover:** none yet. An ended grant stays as the record of the Owner's word.
   """
 
   use Ecto.Schema

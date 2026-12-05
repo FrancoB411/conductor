@@ -157,7 +157,10 @@ defmodule Conductor.Features.Conductor58Test do
           %{card: card} do
     assert FakeEngineer.stops() == [card]
     assert FakeEngineer.starts() == [card]
-    assert [_one] = stop_jobs(card)
+
+    # The pass deleted the Stop job that ran (conductor#196) before it ran the Commands. So a second Stop Command
+    # would stay here, as a job that ran after the delete.
+    assert stop_jobs(card) == []
     :ok
   end
 

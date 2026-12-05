@@ -14,6 +14,12 @@ defmodule Conductor.Start do
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
   `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
   (default: `/proc/<pid>` exists; the CI image has no `kill` program).
+
+  **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
+  the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
+  bound. The env file, of a few KB (guides/architecture/capacity.md).
+
+  **Remover:** the new session deletes the env file when it reads it, and the start deletes it when it fails.
   """
 
   alias Conductor.Start.Release

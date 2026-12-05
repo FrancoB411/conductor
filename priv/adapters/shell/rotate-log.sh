@@ -6,6 +6,9 @@
 # <bytes> (the build output of a Deploy), it keeps the last <bytes> in <log>.1 first.
 # The shell's read takes one line at a time from the pipe, so each line reaches <log> at once. awk does not: mawk, the
 # awk of Debian, reads its input in blocks, and holds the lines of a server that keeps running (conductor#110).
+# **Bound:** <log> and <log>.1 hold at most twice <bytes> together, after any uptime. Conductor.Runtime.Deploy.Copy
+# names the logs of each copy and their <bytes> (guides/architecture/capacity.md, "The Stores of Deploy").
+# **Remover:** this script: a move of <log> to <log>.1 deletes the old <log>.1.
 # LC_ALL=C: the shell counts bytes, not characters.
 export LC_ALL=C
 log=$1

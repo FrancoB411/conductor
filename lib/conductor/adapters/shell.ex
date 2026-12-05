@@ -7,6 +7,11 @@ defmodule Conductor.Adapters.Shell do
 
   Each program and its fixed arguments are strings of this module or of the app's config, never text of a Card or a
   user.
+
+  **Bound:** the folder of each lock file (`lock/1`), mode 700, which `guard/1` makes once. Conductor has one lock
+  file (`Conductor.Runtime.Deploy.Lock`), so one folder (guides/architecture/capacity.md).
+
+  **Remover:** none needed: the folder stays for the next lock.
   """
 
   @typedoc "An environment: `{name, value}` pairs that a command gets on top of the environment of Conductor."

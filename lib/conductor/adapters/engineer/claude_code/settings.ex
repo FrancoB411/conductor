@@ -33,6 +33,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   contents, command output, secrets).
 
   `state_line/1` reads the line back for `ClaudeCode.engineers/0`.
+
+  **Bound:** one trust entry in `~/.claude.json` for each clone, and two files in the Engineer folder for each Card
+  whose Engineer started: its hooks file, `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file
+  holds at most 3 KB (Fri 2026-12-04: 19 of each). After 1,000 Card runs the folder holds 2,000 such files, under
+  6 MB (guides/architecture/capacity.md).
+
+  **Remover:** `forget_clone/2` deletes the trust entry with the clone. No remover deletes the hooks file and the state
+  line of a Card yet: each is a few KB.
   """
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
