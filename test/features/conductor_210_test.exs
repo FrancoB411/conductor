@@ -3,7 +3,8 @@ defmodule Conductor.Features.Conductor210Test do
   # Owner can pick what to refactor. Each Card of the week gets a review comment with its Score row on the test GitHost
   # (test/support/adapters/git_host/fake.ex); the GitHost Sensor reads it, and one Poller pass at a fixed time records
   # the Score rows. The first pass of the next week is the weekly pass. The TechLead reads the refactor list Query
-  # through the real Endpoint.
+  # through the real Endpoint. The setup restarts the StateKeeper, so no Card, Stop or Score row of an earlier test
+  # waits in its memory for the Clock of these weeks.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-210.feature"
@@ -26,15 +27,13 @@ defmodule Conductor.Features.Conductor210Test do
   @in_week ~U[2026-12-02 15:00:00Z]
   # Mon 2026-12-07, 10:00 AM EST: the first pass of the next week.
   @next_week ~U[2026-12-07 15:00:00Z]
-  # Mon 2026-11-02: a pass weeks before, which records the Score rows that earlier tests left waiting in the
-  # StateKeeper, so none of them falls in the week 2026-W49.
-  @weeks_before ~U[2026-11-02 15:00:00Z]
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
     start_supervised!(Conductor.FakeEngineer)
-    :ok = StopsPass.run(@weeks_before)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, %{conn: build_conn()}}
   end
 
@@ -105,13 +104,11 @@ defmodule Conductor.Features.Conductor210Test do
 
   defgiven ~r/^no code review this week\z/, _, _context do
     :ok = StopsPass.run(@in_week)
-    # The StateKeeper keeps the Cards of earlier tests, whose Stops may pick Commands at a pass.
-    {:ok, %{earlier: Map.keys(:sys.get_state(StateKeeper).cards)}}
   end
 
-  defthen ~r/^the list is empty and no Command runs\z/, _, %{conn: conn, earlier: earlier} do
+  defthen ~r/^the list is empty and no Command runs\z/, _, %{conn: conn} do
     assert %{"week" => "2026-W49", "items" => []} = refactor_list(conn)
-    assert for(job <- Repo.all(Oban.Job), job.args["card"] not in earlier, do: job.args) == []
+    assert Repo.all(Oban.Job) == []
     :ok
   end
 end

@@ -51,8 +51,8 @@ defmodule Conductor.Runtime.StateKeeper do
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again.
 
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
-  rows at that time, through its helper `StateKeeper.ScoreRecorder` (conductor#210). Then the helper runs the weekly
-  pass: at the first `Clock` Fact of a week it saves the TechLead's refactor list of the week before, once
+  rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
+  waits for a `Clock` Fact, and hands it to `StateKeeper.ScoreRecorder`. Then that helper runs the weekly pass: at the first `Clock` Fact of a week it saves the TechLead's refactor list of the week before, once
   (`Conductor.Core.RefactorList`). It serves the newest list (`refactor_list/0`). The pass publishes no Event, so no
   Command runs for it.
 
@@ -77,7 +77,6 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Runtime.StateKeeper.CardMarks
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
-  alias Conductor.Runtime.StateKeeper.ScoreRecorder
   alias Conductor.Runtime.StateKeeper.StopRecorder
 
   @spec start_link(term()) :: GenServer.on_start()
@@ -160,7 +159,7 @@ defmodule Conductor.Runtime.StateKeeper do
   Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card. An `Engineers` Fact is
   kept for the Stops, and a `Clock` Fact records the Stops at its time: neither changes a walk.
   """
-  @spec update(Facts.fact() | StopRecorder.fact() | ScoreRecorder.fact()) :: :ok
+  @spec update(Facts.fact() | StopRecorder.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
@@ -196,8 +195,7 @@ defmodule Conductor.Runtime.StateKeeper do
          }}
       end
 
-    {:ok,
-     %{cards: cards, stops: StopRecorder.new(), dependencies: nil, scores: ScoreRecorder.new()}}
+    {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil}}
   end
 
   @impl true
@@ -235,7 +233,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Score rows of a Card's code reviews: no Fact of its walk. They wait for the next Clock Fact (conductor#210). It
   # names the Fact by its field `scores`, which no other Fact has.
   def handle_call({:update, %{card: _card, scores: _scores} = fact}, _from, state),
-    do: {:reply, :ok, %{state | scores: ScoreRecorder.keep(state.scores, fact)}}
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_scores(state.stops, fact)}}
 
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
@@ -248,7 +246,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.
   def handle_call({:update, %{cards: _cards} = fact}, _from, state) do
-    for event <- Events.of_dependencies(state.dependencies, fact), do: EventBus.publish(event)
+    Enum.each(Events.of_dependencies(state.dependencies, fact), &EventBus.publish/1)
     {:reply, :ok, %{state | dependencies: fact}}
   end
 
@@ -272,16 +270,13 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, StopRecorder.to_do(state.stops, role), state}
 
   # The newest refactor list, for refactor_list/0.
-  def handle_call(:refactor_list, _from, state), do: {:reply, ScoreRecorder.newest(), state}
+  def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
 
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
-    for event <- events, do: EventBus.publish(event)
-    scores = ScoreRecorder.update(state.scores, fact.now, state.cards)
-
-    {:noreply,
-     %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events), scores: scores}}
+    Enum.each(events, &EventBus.publish/1)
+    {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
@@ -325,14 +320,14 @@ defmodule Conductor.Runtime.StateKeeper do
       Events.of_update(card, entry.facts, facts, before, walk) ++
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
-    for event <- events, do: EventBus.publish(event)
+    Enum.each(events, &EventBus.publish/1)
     events
   end
 
   # Publishes the Event of the Checks that the walk of `card` ran on its pull request, when they changed (conductor#54).
   defp publish_checks(card, entry, facts, results) do
     events = Events.of_checks(card, {entry.facts, entry.results}, {facts, results})
-    for event <- events, do: EventBus.publish(event)
+    Enum.each(events, &EventBus.publish/1)
     events
   end
 
@@ -340,7 +335,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # marks.
   defp mark_engineers(cards, fact) do
     {cards, events} = CardMarks.mark_engineers(cards, fact)
-    for event <- events, do: EventBus.publish(event)
+    Enum.each(events, &EventBus.publish/1)
     cards
   end
 

@@ -15,6 +15,9 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
 
+  @typedoc "One row of the `stops` table."
+  @type stop :: Stop.t()
+
   @doc "The open Stop of each Card, by Card."
   @spec open() :: {:ok, %{String.t() => Stop.t()}} | :error
   def open do

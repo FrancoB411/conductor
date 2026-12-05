@@ -2,7 +2,8 @@ defmodule Conductor.Runtime.StateKeeper.ScoreRecorder do
   @moduledoc """
   The helper of the StateKeeper that records the Score rows of the code reviews and runs the weekly pass of the
   TechLead's refactor list (conductor#210; `Conductor.Core.RefactorList`), as `StateKeeper.StopRecorder` records the
-  Stops. Only the StateKeeper calls it.
+  Stops. Only `StateKeeper.StopRecorder` calls it, which keeps each Fact of the StateKeeper that waits for a `Clock`
+  Fact.
 
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, until the next `Clock` Fact. At that Fact it
   records the Score rows at its time, each with the files of its Card's pull request, through

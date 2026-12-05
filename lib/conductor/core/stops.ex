@@ -56,7 +56,6 @@ defmodule Conductor.Core.Stops do
   @words %{
     "no-reason" => "stopped",
     "owner-decision" => "waiting on the Owner",
-    "pull-request-unlinked" => "pull request not linked",
     "ci-running" => "waiting on CI",
     "ci-failed" => "CI failed",
     "conductor-error" => "Conductor error",
