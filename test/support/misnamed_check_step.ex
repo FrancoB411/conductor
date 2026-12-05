@@ -5,7 +5,7 @@ defmodule Conductor.MisnamedCheckStep do
   """
 
   # It gives the callbacks of Conductor.Core.Lifecycle.CheckStep, and does not name the behaviour: Core keeps the
-  # behaviour to itself (lib/conductor/core.ex).
+  # behaviour to itself (lib/conductor/core_modules.ex).
 
   @doc "The Facts it reads."
   def facts, do: [:card_text]

@@ -158,7 +158,9 @@ defmodule Conductor.Features.Conductor53Test do
     assert [{"no-reason", "engineer"}, {"owner-decision", "owner"}] =
              for(stop <- stops(card), do: {stop.cause, stop.ended_by})
 
-    refute_received {:event, _event}
+    # Only the Events of this Card: the StateKeeper is one process for all tests, and still holds the Cards of earlier
+    # tests. Such a Card in Build gets its own Stop at the first pass, and that Stop shows 2 minutes later.
+    refute_received {:event, %{card: ^card}}
 
     # The test GitHost has no comment call: a moved Card, a label or a merge is each Conductor's write there.
     assert outside_world(card) == before
@@ -231,7 +233,7 @@ defmodule Conductor.Features.Conductor53Test do
   # What Conductor wrote to the outside world for `card`: its moves, labels and merges, the Engineer's calls and the
   # Commands that ObanUniqueJob holds.
   defp outside_world(card) do
-    jobs = Repo.all(from(job in Oban.Job, select: job.args))
+    jobs = Repo.all(from(job in Oban.Job, select: job.args)) |> Enum.filter(&(&1["card"] == card))
     {Fake.moves(card), Fake.labels(card), Fake.merges(card), FakeEngineer.calls(), jobs}
   end
 
