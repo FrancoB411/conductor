@@ -4,11 +4,6 @@
 
 > "We don't want test helpers in production code. this is basic software engineering." (the Owner, 2026-12-01)
 
-This guide moves two goals forward:
-
-- **Legibility.** Three checks find code that makes the design harder to read, so the Owner reads the design, not copied or dead code.
-- **Reliability.** A change of data or of callers ships in two Cards, so the code that runs works on the data at every step.
-
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---

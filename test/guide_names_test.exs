@@ -9,9 +9,9 @@ defmodule Conductor.GuideNamesTest do
 
   @loop "guides/architecture/loop-and-state.md"
 
-  # conductor#219: a guide links no single record, so the guide states the Clock's rule and the log lists its record.
-  test "loop-and-state.md states the rule of the Clock, and the decision log lists its record" do
-    assert File.read!(@loop) =~ "No other Actor reads the system clock"
+  # conductor#219: a guide links no single record, so loop-and-state.md links no record of the Clock, and the log lists it.
+  test "loop-and-state.md links no record of the Clock, and the decision log lists that record" do
+    refute File.read!(@loop) =~ "0034-tool-policy-build.md"
     assert File.read!("docs/decisions/README.md") =~ "0034-tool-policy-build.md"
   end
 
