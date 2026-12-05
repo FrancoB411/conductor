@@ -4,6 +4,9 @@ defmodule Conductor.Features.Conductor223Test do
   # the real Claude Code Engineer and its stand-ins (test/support/claude_code_test_setup.ex). The stand-in claude shows
   # its input box after its turn, with a suggested prompt unless the session's local settings turn suggestions off, as
   # Claude Code 2.1.316 does.
+  # The end-to-end check of the second scenario runs the real Claude Code, which CI lacks:
+  # scripts/test-claude-prompt-suggestions.sh starts Engineers with ClaudeCode.start/2 in tmux and reads the input box
+  # with `tmux capture-pane` after a turn. It also proves that promptSuggestionEnabled is the real key.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
   # and the StateKeeper and the test GitHost are named processes.
