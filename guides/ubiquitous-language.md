@@ -61,8 +61,8 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **EventBus** (Actor): Sends each Event from the StateKeeper to its listeners ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **CommandPicker** (Actor): Picks the next Commands from each Event ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **ObanUniqueJob** (Actor): Runs each Command once for each fingerprint, and drops a repeat ([Signal Loop and State](architecture/loop-and-state.md#5-events-checks-and-commands)).
-- **Fingerprint** (Thing): The value that names the input of one fix Command, so ObanUniqueJob runs the Command once for each input ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes)).
-- **Fingerprinter** (Actor): Computes the fingerprint of the inputs that a Check evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
+- **Fingerprint** (Thing): A value that names an input. There are two kinds. A Check's fingerprint names the Facts that the Check reads, so the StateKeeper reuses a saved result while they stay the same. A fix's fingerprint names the input of one fix Command, so ObanUniqueJob runs the Command once for each input ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes)).
+- **Fingerprinter** (Actor): Computes a Check's fingerprint from the Facts that the Check evaluates ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 
 ### Runtime
 
