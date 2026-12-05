@@ -188,3 +188,191 @@ The parts follow, most important first: the architecture guides, then the ubiqui
 - **No Erlang distribution** (`:55`) is a sound default for a single-node app and the reason holds.
 - **The `boundary` compiler and custom Credo checks** are standard Elixir tools. `test/architecture/` as fitness functions is standard too. No departure.
 
+---
+
+## Part 5: The Ubiquitous Language
+
+`guides/ubiquitous-language.md`, 162 lines, about 115 terms.
+
+### 1. The goals the design serves
+
+- **Legibility.** One word for each concept, so an agent and the Owner mean the same thing (`ubiquitous-language.md:7-9`; the shared rule 1). The corrections index shows the need: "no through line and no ubiquitous language (REPEATED; tech lead, 2026-12-01)", "shorthand pidgin and no ubiquitous language (2026-11-29)", "explained one thing three times before using the ubiquitous language (REPEATED; 2026-12-02)".
+- **Reliability.** The code is named after the list (shared rule 3). The Command names of `command_names.ex` match the list's Commands.
+
+### 2. Where a simpler design exists, and what it removes
+
+The shared guide says what belongs in the list: a word that "a guide or a diagram uses ... as a name of a part or a thing of the project", not "a standard computer-science term", and not "lower-level details of one function" (dendral/guides `ubiquitous-language.md:15-17`). Measured against that, four groups can go:
+
+- **Terms of parts that no Card builds.** `Target design` and `Gap` (`:24-25`): no test has a `:gap` tag and no `mix harness.gap_report` exists (`grep -rn ":gap" test/` finds nothing; `ls lib/mix/tasks`). `TokenSigner`, `RootSecretKeeper`, `TechLeadTokenWriter`, `EngineerUser` (`:54-59`): the code has `Conductor.Tokens` and nothing else of these names (`grep -rn "TokenSigner\|RootSecretKeeper\|TechLeadTokenWriter\|EngineerUser" lib/` finds nothing). `RootSecretKeeper` also contradicts ADR 0029 item 5, "A secret in memory signs each token. No file holds it", and the newer decision that `make start` keeps `~/conductor/secret-key-base` ([Conductor runs as a prod release](docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md), item 5). `FactReader`, `Trace`, `Hand list`, `Decision` (`:85-88`): no module, no guide section but this list. `Telemetry` (`:96`), `TokenCounter` (`:62`), `Goals` Sensor, `Helpers` (`:89`): see Part 3. `Wake Command`, `Delivered`, `Waiting`, `Delayed` as an Engineer status (`:137-138, 147-148`): see Part 3. `Escalate`, `Iteration budget`, `Out of budget` (`:117, 123-124`): see Part 1. `Epic`, `Epic test` (`:108-109`): no code names an Epic (`grep -rn "Epic" lib/` finds nothing). `Expand`, `Contract`, `Warning` (`:160-162`): the shared changing-code guide defines them. About 30 terms.
+- **Standard computer-science terms.** `Webhook` (`:67`), `Query` as "a request to read data" (`:68`), `Storage` (`:95`), `Account`, `Role`, `Scope` (`:38`, which already only link elsewhere). The entry for `Query` keeps one useful line: "Never use 'query' alone for an Ecto query."
+- **Entries that hold a rule, not a definition.** `Fingerprint` (`:83`) holds four sentences of rules on StartEngineer and TellEngineer that Card Lifecycle holds too. `Stop Command` (`:127`) holds the `/exit` and the clone rule of the decision record. `Start command` (`:94`) holds the `tmux` session and the Lock rule. `Poller` (`:93`) names `BOARD_POLLER_ENABLED=true`. Each keeps one sentence and a link.
+- **The 17 CheckStep names as one entry** (`:133`). The Card Lifecycle tables are their definition. Keep the entry as a link only, or delete it.
+
+After the cut, about 50 terms stay: the Roles, the Boundary parts that exist (API, Authenticator, Authorizer, Sensor, Adapter), the messages (Command, Fact, Event), the Core parts (StateKeeper, EventBus, CommandPicker, ObanUniqueJob, Fingerprint, Fingerprinter), the lifecycle (Card, Stage, the four Stages, Transition, Walk, Check, CheckStep, Pass, Fail, fix), the Engineer words (Fresh Start, TellEngineer, Stop Command, Off the Board, FailedCommits), the Stops (Stop, Cause, Wait, Delay, Time budget, To-do list, Now label), the copies (Blue, Green, Deploy, Standby, Lock, RollBack), and the labels (Building, Irreversible).
+
+### 3. Where an agent can misread the design
+
+- **A term that names an unbuilt part looks like a module to import.** An agent that reads `FactReader` as "the one module through which a Decision written in Elixir reads the Facts" (`:86`) looks for it, then writes it. The correction "name things by what they do" (index, 2026-11-09) is about this list's job; a name for a thing that does nothing misleads twice.
+- **Two words for the Engineer's Stop.** `Stop` (`:139`) is "one time a Card does not move"; `Stop Command` (`:127`) is "the Command `stop_engineer`". A reader who sees "the Stop" in Card Lifecycle section 4 ("The end of an Engineer", `card-lifecycle.md:297`) cannot tell which one. The database shows the first sense dominates (122 Stops in `stops`); the Command ran 15 times (`select command, count(*) from oban_jobs`). **Change:** rename the Command `EndEngineer` ("ends" is the word the guide already uses: "Conductor ends its Engineer", `card-lifecycle.md:294`), or keep `stop_engineer` in code and write "the Stop Command" only with the article. The first is cleaner and costs one rename in `command_names.ex`, `stop_engineer.ex` and the guide.
+- **`Poller` vs. `Pull Sensor` vs. "reconcile".** The list has `Poller` (`:93`: "Runs the board reconcile every 10 s") and `Pull Sensor` (`:51`), and the decision records say "the reconcile" (ADR 0005, 0011, 0031). The word "reconcile" is in no list. Shared rule 5 says to flag it as `MISSING`. **Change:** write "Poller pass" everywhere (the code already has `PollerPass`), and delete "reconcile".
+- **`Update` vs. `Fact`.** `Update` (`:75`) is "one change that a Sensor sends to the StateKeeper"; `Fact` (`:69`) is "one value about a Card ... A Sensor sends each Fact". Two names for the same message; the code has `StateKeeper.update(%Clock{...})` where the argument is a Fact struct (`clock.ex:21`). **Change:** delete `Update`.
+- **`Walk` (`:107`) and "the walk" in the code are one thing, but the guide also says "Stage walk" (`card-lifecycle.md:324`) and "the pass" (`loop-and-state.md:144`).** One word.
+- **The header says "Terms" and then "Conductor" as the first group with three unrelated entries** (`:20-26`). An agent reading top-down meets `Target design` and `Gap` first, two unbuilt ideas. Move `Conductor` the Actor to the top, alone.
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Cut about 65 terms | Each deleted term that a guide still uses must leave the guide too, or be marked `MISSING`. The Part 1 to 3 deletions remove most of those uses. One pass over the guides. | Legibility, if a term the Owner uses in chat goes. Keep the Owner's words (Stop, Delay, Fresh Start, Irreversible). |
+| Rename `stop_engineer` to `end_engineer` | A rename in three files and a migration note: a queued `stop_engineer` job after a Deploy has no clause (the same case as `review_code` in [code review never loops](docs/decisions/20261204205500-code-review-never-loops.md), Consequences). | Reliability, for one Deploy. |
+| Delete `Update` and "reconcile" | Edits in the decision records are forbidden (old records stay as written). Add a line to this list: "reconcile (old records): the Poller pass." | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **A project glossary** is standard Domain-Driven Design. The departure is size: the list runs 162 lines, longer than any one guide but Card Lifecycle. The shared guide's rule 4 is the standard to apply.
+- **The Actor and Thing tags** on each entry are not standard but cheap, and they help the Actor-performs-action rule of the communication guide. Keep them.
+
+---
+
+## Part 6: Validation and Review
+
+`guides/architecture/validation-and-review.md`, 116 lines.
+
+### 1. The goals the design serves
+
+- **Speed and Reliability.** Cheap checks first; a review before the merge that "cannot loop" (`validation-and-review.md:9-10`, `:68-78`). Section 5 is new (card 165: Conductor reviews each Card's pull request against its Card and the guides before it merges, and the review never loops) and the code follows it (`code_review.ex`, `review_code.ex`).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **Delete sections 2, 3 (item 3) and 4** (`:15-30`, `:39`, `:47-62`). Card validation (syntactic and semantic), the `edit-card` Command, the design review with `blocking`, `advice`, `design`, `completeness` and `self-made` tags: none exists in Conductor (`SpecValid` is not built, `ROADMAP.md:45`; `CommandNames` has no `edit_card`; `ls lib/conductor/core` has no validator). Section 8 even names `Harness.Card.Validator`, `Harness.Commands.EditCard`, `Harness.Commands.DesignReviewer` (`:112-115`): harness modules in a Conductor guide. Section 4 is written for a person ("Post your reply in a decisions comment"), not for Conductor. The guide becomes section 5, section 6 and one line on validation: "The `SpecValid` CheckStep of `DraftToBuild` validates the Card spec (card 122)".
+- **Delete section 7, "Testing Rules for AI Steps"** (`:99-104`). The rule ("tests check only what the harness controls: the instructions it gives an AI, and how it handles a recorded answer") is universal, and the corrections index records it as a rule of every repo ("no-deterministic-tests-of-ai", 2026-11-09). It belongs in the testing guide of dendral/guides, once.
+- **Delete "Once a week, Conductor reads every Score row to find code to refactor"** (`:85`). No Card, no job.
+- **Delete the "Under the Hood" section 8** (`:108-117`), as in Part 1.
+
+### 3. Where an agent can misread the design
+
+- **Section 5's eight rules are the clearest new design text in the repo**, with the decision record beside them. One thing is hard to follow: "A failed review returns the Card to Build. Conductor records Fail for the `ReviewNotFailed` CheckStep" (`:76`) and `CodeReviewPassed` "allows 2 fix tries, so at most 3 reviews" (`:77`). Two CheckSteps in two Transitions read one Fact for one review. An agent asks why both exist. The code's answer is in `build_to_review.ex:16-17` ("A failed code review of the newest commit keeps the Card in Build"). **Change:** one sentence in the guide: "`ReviewNotFailed` (in `BuildToReview`) sends the Card back to Build on a failed review; `CodeReviewPassed` (in `ReviewToDone`) runs the review and holds the merge."
+- **Section 6 says the format check uses `scripts/check-shortcut-tags.sh` and the fix check `NoShortcuts` "is a Runner. A Command searches the target repo"** (`:93-94`), then section 8 says "The fix check `NoShortcuts` is not built yet" (`:117`). A reader of section 6 alone does not learn that. **Change:** mark the fix check as unbuilt in section 6, where the rule is.
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Delete sections 2, 4, 7 and 8 | The design review text is a good process for a person; it can live in dendral/guides if the Owner uses it. | None for Conductor. |
+| Mark `NoShortcuts` as unbuilt | One line. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **One bounded review call with a closed checklist and a citation check** (`:70-75`) departs from the common "AI reviewer posts free comments" pattern on purpose, and the record gives the evidence (five harness rounds; [code review never loops](docs/decisions/20261204205500-code-review-never-loops.md), Context). The reason holds.
+- **A review marker in a Gitea comment as the Fact** is the Runner pattern of Part 3. Standard for this design.
+
+---
+
+## Part 7: Changing Code
+
+`guides/architecture/changing-code.md`, 83 lines.
+
+### 1. The goals the design serves
+
+- **Legibility.** Three checks find copied code, a module with two jobs and dead code, so the Owner "does not have to find it by eye" (`changing-code.md:14`). The Owner asked for each (ADR 0006, 0016, 0019).
+- **Reliability.** Expand and Contract, and "a migration only adds" (`:36-55`).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **One exclusion rule for the dependency check, in place of seven file names.** `changing-code.md:22` lists seven excluded files and cites three decision records for them. Three more decisions worked around the limit in code: `Deploy.Decision` split off "because Credo limits each module to 10 dependencies" (ADR 0028, Departures), `CommandModules` "does not name the Scope ... so CommandModules stays within Credo's 10" ([the Engineer ends with its work](docs/decisions/20261204162842-engineer-ends-with-its-work.md)), and `core.ex` ([code review never loops](docs/decisions/20261204205500-code-review-never-loops.md)). The Owner's goal was "a module with too many jobs" (`:20`). A module that lists Commands has one job. **Proposal:** either exclude by one rule, "a module whose functions only list or map modules", or raise the limit to 15. Each new Command today needs a decision record for a Credo exception; that is the cost the Owner called "additional code and moving parts to maintain" in another case ([timestamp decision names](docs/decisions/20261204143036-timestamp-decision-names.md)).
+- **Delete the paragraph on `mix_unused` in `dev` only** (`:28`) from the guide; keep it in ADR 0019, where it is. The guide keeps the rule: a public function of `lib/` needs a caller in `lib/`, or a reason on the `unused` list.
+- **Shorten "Choosing the Check Tool at the Boundary"** (`:68-83`). It names three Credo checks (`OnlyClockUpdatesTime`, `OnlyClockReadsTime`, `NoNowOption`), of which one exists (`ls credo/checks` gives `calls.ex`, `no_dynamic_call.ex`, `no_message_to_other_process.ex`, `only_clock_reads_time.ex`, `scope_first.ex`). Two sentences do the job: "`boundary` guards a call between parts. Credo guards a pattern inside a file."
+
+### 3. Where an agent can misread the design
+
+- **The Expand and Contract text is in three places.** The shared guide (`dendral/guides changing-code.md:22-47`), this guide's section (`:34-55`), and this guide's section on CheckSteps (`:59-64`). The second repeats the first's rule with Conductor's data; the third repeats the first's "Expand and Contract for a New Check". An agent reads the same rule three times with small differences. **Change:** the Conductor guide keeps only its list of saved data and outside callers (`:40-42`) and the migration rule (`:44-49`); everything else is a link.
+- **The migration rule changed twice in one day** (ADR 0038, then [Conductor runs as a prod release](docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md)), and the guide's text (`:44-49`) matches the newest. Good. The corrections index records the cost of the first design: "the tech lead's own architecture made a deploy bug possible (tech lead, 2026-12-04, 4:40 PM EST): ... `mix phx.server` in MIX_ENV=dev ... A card with a migration (conductor#83) then failed every deploy". The fix is the platform standard (Part 9).
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| One exclusion rule or a limit of 15 | A `.credo.exs` change and one record. A module could then grow to 15 dependencies unseen. | Legibility, a little. The Owner's review still reads each pull request. |
+| Link instead of repeat Expand and Contract | None. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **`DuplicatedCode` at mass 20** (ADR 0017) and **`ModuleDependencies` at 10** (ADR 0006) are stricter than Credo's defaults (40 and 10 with no exclusions). The first holds: the Owner measured copies and set the lowest limit that passes ordinary test pipelines. The second costs a decision record for each list module; see above.
+- **`mix_unused` as a build failure** (ADR 0019) is uncommon and the reason holds (test helpers in `lib/`, ADR 0016). The `dev`-only compile is the right workaround for its limits.
+
+---
+
+## Part 8: Security and Policy, and the Tool Policy
+
+`guides/architecture/security-and-policy.md`, 84 lines; `guides/architecture/tool-policy.md`, 118 lines.
+
+### 1. The goals the design serves
+
+- **Reliability.** One Lock, one working copy (`security-and-policy.md:9`, `:53-60`). Proof first, then permission (ADR 0029 item 2).
+- **Legibility.** One Authenticator at the API, one Authorizer with one LetMe policy (`:10`, `:28`). The tool policy's deny rules are rules of the same policy (`tool-policy.md:20-23`).
+- **Speed.** A refusal names its tool, so the session's next try works (`tool-policy.md:8`).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **Merge the two guides.** The tool policy is section 2 items 5 and 6 of Security and Policy, told again in 118 lines. Sections 1 to 4 of the tool policy are built (`tool-policy.md:13`); section 5 is not (`:111`). The merged guide keeps: the rule (one policy, deny rules with a `use` line), the Adapter writes the session's settings, the hook asks the API, the Owner grants in one line. About 40 lines. The details of the hook script, the ports, the 2-second wait and the three grant forms are moduledocs and ADR 0034.
+- **Delete the lines that describe the one-Linux-user limit as a design** (`security-and-policy.md:43-44`, "One Linux user for each Card. Conductor creates a Linux user for each Card (`card-<repo>-<n>`)"; "Conductor removes the Linux user when it stops the Engineer"). Card 107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token, is open (`ROADMAP-GRAPH.md:28`). ADR 0029's Consequences say the opposite is true today: "Every Engineer can read every token file ... The Owner accepts this limit until then". The guide says the strong thing; the record says the weak thing. The guide must say the weak thing until card 107 ships.
+- **Delete "A secret in memory signs every token. No file holds it"** (`:45`). [Conductor runs as a prod release](docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md) item 5 keeps the key in `~/conductor/secret-key-base`, mode 600.
+- **Delete the grants section's duplicate** (`:64-74`, "Owner Steps and Grants") and keep the one definition in the tool policy section.
+
+### 3. Where an agent can misread the design
+
+- **Section 2 (`:30-35`) lists six numbered steps that mix the Authenticator and the Authorizer, in no order of execution.** Step 2 "finds the Account from the kernel", step 4 "checks the token", step 3 "checks the Role" between them. ADR 0029 item 3 gives the real order in four lines. **Change:** use the ADR's four lines.
+- **Grants exist in the design and never ran.** The `grants` table has 0 rows and `grant_uses` 0 rows (`select count(*) from grants; select count(*) from grant_uses`). The tool policy guide spends 30 lines on them (`tool-policy.md:79-107`). Not wrong, but an agent weighs the text by its length. **Change:** shorten to the rule and the three line forms.
+- **The `Delay` label and the Stops are in UI and Operations, but the "to-do list" that the tool policy and Security mention is in three guides.** See Part 9.
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Merge the two guides | Links from decision records and Cards to `tool-policy.md` break. Keep the file as one line that links the merged section, or keep both names with anchors. | Legibility, during the move. |
+| Say the weak thing about Linux users | None. It is true. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **Phoenix scopes plus LetMe** (ADR 0002) is the Phoenix 1.8 standard for the Scope and a known library for the policy. The reason holds.
+- **Authentication by `/proc/net/tcp`** (ADR 0029 item 3) is not a Phoenix pattern. The record names the alternatives and the limit. Card 107 and a Unix socket are the standard end; the reason holds until then.
+- **Claude Code settings written by an Adapter** (ADR 0034) is tool-specific, and the guide isolates it in one Adapter module (`tool-policy.md:62-63`). Standard for an anti-corruption layer.
+
+---
+
+## Part 9: UI and Operations, and Capacity
+
+`guides/architecture/ui-and-operations.md`, 89 lines; `guides/architecture/capacity.md`, 40 lines.
+
+### 1. The goals the design serves
+
+- **Reliability.** Blue and Green copies, a smoke test, one Lock (`ui-and-operations.md:40-67`). Every store has a bound and a remover (`capacity.md:20-27`).
+- **Legibility.** Displays show the Owner the state (`ui-and-operations.md:9`). Today the Board's labels do this (`:25`).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **Delete sections 2 and 3 of UI and Operations** (`ui-and-operations.md:16-37`) except the paragraph on the Board labels (`:25`). The Progress page, its three views, the Controls page and the TokenCounter are not built (`lib/conductor_web/` has no `live/` folder, only the Phoenix default controllers; `ROADMAP.md:47`; the Progress page's Card is named only as "conductor#182" in the decision on Delays). What is built is the paragraph at `:25`: the `Now:` labels, the `Delay` label and the `to_do` Query. That paragraph is the design today, and it is the one an agent must read.
+- **Delete the Mermaid graph of the Deploy** (`:44-60`). It shows Green deploying to Blue and a RollBack to Green, and names RollBack, which is not built (`:65`, `ROADMAP.md:21`). The five numbered steps below it (`:62-66`) are right and enough.
+- **Delete section 5, "CI Checks and Code Boundaries"** (`:70-78`). It repeats Boundary's "How Conductor Keeps the Rules" and Changing Code, and adds a claim that is false: "Rule and term parity: Tests verify that every term in `guides/ubiquitous-language.md` matches the diagrams" (`:78`). No such test exists (`ls test/architecture`).
+- **Delete "Under the Hood"** (`:82-89`): `HarnessWeb.ProgressPageBuilder`, `Harness.Card.ToDoListBuilder`, `Harness.Card.Rules.label/1` are harness modules.
+- **Capacity: keep as is.** It is the shortest guide, it names each rule and its check, and it holds the one open gap (the Oban table, Part 2). Add that gap as one line.
+
+### 3. Where an agent can misread the design
+
+- **The to-do list is defined in four places**: `ui-and-operations.md:23` (an Item of the Progress page), `:25` (the `to_do` Query), `ubiquitous-language.md:145`, and `validation-and-review.md:28`. Three say different things about who gets what. The decision record is the source ([a Delay starts one alert](docs/decisions/20261204204344-a-delay-starts-one-alert.md), item 6). **Change:** one sentence, in UI and Operations: "The `to_do` Query gives the Owner the Delays and the TechLead the Waits."
+- **The Stops data says what the Owner's list will show.** 122 Stops in 8 hours of Fri 2026-12-04 (`select count(*), min(began_at), max(began_at) from stops`). By Cause: `session-not-ended` 37 (22 still open, 308 minutes on average), `ci-running` 33 (4.4 minutes), `no-reason` 32 (10.1 minutes on average, 16 under one minute, 5 over ten), `ci-failed` 11 (0.1 minutes), `conductor-error` 9 (41.7 minutes on average, one of 137 minutes). No `owner-decision`, `merge-not-run` or `pull-request-unlinked` Stop was recorded, though the design names each. Two readings for the design: `session-not-ended` is the Cause that costs the most time, and the Stop Command of this afternoon should end it (it ran 15 times); and `conductor-error` is the second, with no guide text on what the Owner does with one. **Change:** the guide names the Cause list as the code has it, and says what each Cause asks of the Owner or the TechLead.
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Delete the Progress page and Controls sections | The design of the page is lost from the guide. The Card that builds it needs a design anyway, and the decision on Delays names the page as the upgrade of the labels. | Legibility for the future page, none today. |
+| Delete section 5 and the graph | None. | None. |
+| One sentence for the to-do list | None. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **Blue and Green on one host with one SQLite file and a `flock` Lock** (ADR 0028) departs from the Phoenix standard of a container deploy, with a reason: Conductor runs on the Owner's workstation with `tmux` sessions that outlive it. The reason holds. The latest record moved the build to `mix release` with `MIX_ENV=prod`, which is the Phoenix standard ([Deploying with Releases](https://hexdocs.pm/phoenix/releases.html)); the corrections index records the cost of the dev-mode departure before it.
+- **Migrations before the smoke test, additive only** matches the standard expand-and-contract practice for zero-downtime deploys. The guide (`changing-code.md:44-49`) says it well.
+- **A shell script that rotates the log** ([the server log rotates](docs/decisions/20261204153048-server-log-rotates.md)) departs from the corrections index rule "phoenix-not-shell: no new shell scripts, system services or file copies" (index, 2026-11-08). The record weighs `logrotate`, an Elixir process, `awk` and `rotatelogs`, and gives a reason for each. The Elixir process was rejected because "the server outlives the copy of Conductor". That is a consequence of the `setsid` start of ADR 0028 item 4; a standard release with `Logger` to a rotating file handler (Erlang's `logger_std_h` with `max_no_bytes` and `max_no_files`, [Erlang logger_std_h](https://www.erlang.org/doc/apps/kernel/logger_std_h.html)) needs no script and no second process. **Proposal:** when the Owner next touches the Deploy, replace `rotate-log.sh` with the logger handler.
+
