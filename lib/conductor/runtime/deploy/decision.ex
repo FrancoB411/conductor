@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.Deploy.Decision do
   """
 
   @typedoc "What Deploy does with the newest master commit."
-  @type decision :: :idle | :skip | {:deploy, String.t()}
+  @type decision :: :idle | :skip | {:deploy, String.t()} | {:replace, String.t()}
 
   # The line of the failed-commit file above the end of the build log.
   @tail_line "--- the end of the build log ---"
@@ -14,9 +14,10 @@ defmodule Conductor.Runtime.Deploy.Decision do
   What Deploy does with the newest master commit `master`, from the commit this copy runs, the commit that failed its
   last Deploy, and the commit of a Deploy that runs (nil when none runs):
 
+  - **skip:** a Deploy of master runs, or master failed its last Deploy. A broken commit is built and tested once.
+  - **replace:** a Deploy of an older commit runs (conductor#214). It stops at its next step, and the check decides
+    again with no Deploy, so master goes live, and an older commit never goes live after a newer one.
   - **idle:** master is the commit this copy runs.
-  - **skip:** master failed its last Deploy, or a Deploy runs. A broken commit is built and tested once; a newer commit
-    waits until the Deploy that runs ends.
   - **deploy:** any other commit.
 
       iex> alias Conductor.Runtime.Deploy.Decision
@@ -26,16 +27,19 @@ defmodule Conductor.Runtime.Deploy.Decision do
       {:deploy, "b"}
       iex> Decision.decide(%{running: "a", failed: "b", job: nil}, "b")
       :skip
-      iex> Decision.decide(%{running: "a", failed: nil, job: "b"}, "c")
+      iex> Decision.decide(%{running: "a", failed: nil, job: "b"}, "b")
       :skip
+      iex> Decision.decide(%{running: "a", failed: nil, job: "b"}, "c")
+      {:replace, "c"}
   """
   @spec decide(
           %{running: String.t(), failed: String.t() | nil, job: String.t() | nil},
           String.t()
         ) :: decision()
+  def decide(%{job: master}, master), do: :skip
+  def decide(%{job: job}, master) when job != nil, do: {:replace, master}
   def decide(%{running: master}, master), do: :idle
   def decide(%{failed: master}, master), do: :skip
-  def decide(%{job: job}, _master) when job != nil, do: :skip
   def decide(_known, master), do: {:deploy, master}
 
   @doc ~S"""

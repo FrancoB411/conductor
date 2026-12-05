@@ -6,10 +6,16 @@ defmodule Conductor.Runtime.Deploy.Check do
   Shell Adapter, and decides (`Conductor.Runtime.Deploy.Decision.decide/2`):
 
   - **idle:** master is the commit this copy runs.
-  - **skip:** master is the commit in the failed-commit file, or a Deploy runs. The check reads the file each time,
-    so the Owner deletes it to try a commit again, for example after a failure that was not the commit's fault.
-  - **deploy:** the Deploy job runs in two parts under `Task.Supervisor`: `Standby.start/2` builds the commit in the
-    free copy and starts it as the standby, and `Standby.smoke/3` waits for its smoke test.
+  - **skip:** master is the commit in the failed-commit file, or the commit of the Deploy that runs. The check reads
+    the file each time, so the Owner deletes it to try a commit again, for example after a failure that was not the
+    commit's fault.
+  - **replace:** a Deploy of an older commit runs (conductor#214). The check keeps the newest master it read, and the
+    job asks it before each step, so the Deploy stops at its next step: before a build step, before the start of the
+    standby, or on its smoke wait, whose last read comes before the hand-over. The check then stops the standby,
+    records no failure, and decides again at once, so a Deploy of the newest master starts with no wait. A Deploy
+    whose hand-over started ends it: the new copy reads master on its first check and deploys the newer commit.
+  - **deploy:** the Deploy job runs in two parts under `Task.Supervisor`: `Standby.start/3` builds the commit in the
+    free copy and starts it as the standby, and `Standby.smoke/4` waits for its smoke test.
 
   A standby that passed and still runs takes the lock: this copy deletes the failed-commit file, hands the lock over
   (`Lock.hand_over/0`), stops its work and exits. On any other end of the job (a failure, a crash, or a stop of this
@@ -48,29 +54,24 @@ defmodule Conductor.Runtime.Deploy.Check do
     Process.flag(:trap_exit, true)
     copy = Copy.current()
     {:ok, running} = Shell.head(Copy.dir(copy))
-    {:ok, %{copy: copy, jobs: jobs, running: running, job: nil}}
+    {:ok, %{copy: copy, jobs: jobs, running: running, job: nil, master: nil}}
   end
 
   @impl true
   def handle_call(:check, _from, state) do
-    failed = Failed.report()
-
     case Shell.master(Copy.dir(state.copy)) do
       {:ok, master} ->
-        known = %{
-          running: state.running,
-          failed: failed,
-          job: state.job && state.job.commit
-        }
-
-        decision = Decision.decide(known, master)
-        {:reply, decision, act(decision, state)}
+        {decision, state} = decide(%{state | master: master})
+        {:reply, decision, state}
 
       {:error, why} ->
+        _failed = Failed.report()
         Logger.warning("deploy: master was not read: #{why}")
         {:reply, {:error, why}, state}
     end
   end
+
+  def handle_call(:master, _from, state), do: {:reply, state.master, state}
 
   @impl true
   def handle_info({ref, result}, %{job: %{ref: ref} = job} = state) do
@@ -100,13 +101,29 @@ defmodule Conductor.Runtime.Deploy.Check do
   @impl true
   def terminate(_reason, state), do: stop_standby(state.job)
 
+  # Decides on the newest master that the check read, and acts on the decision.
+  defp decide(state) do
+    known = %{running: state.running, failed: Failed.report(), job: state.job && state.job.commit}
+    decision = Decision.decide(known, state.master)
+    {decision, act(decision, state)}
+  end
+
   defp act({:deploy, commit}, state) do
     free = Copy.other(state.copy)
     Logger.info("deploy: #{state.copy} deploys #{commit} in #{free}")
 
-    run(%{commit: commit, copy: free, pid: nil, ref: nil}, state, fn ->
-      Standby.start(free, commit)
+    run(%{commit: commit, copy: free, pid: nil, ref: nil, stops: false}, state, fn ->
+      Standby.start(free, commit, moved?(commit))
     end)
+  end
+
+  # The job stops at its next step; the check logs it once.
+  defp act({:replace, master}, %{job: %{stops: false} = job} = state) do
+    Logger.info(
+      "deploy: master moved to #{master}; the Deploy of #{job.commit} stops at its next step"
+    )
+
+    %{state | job: %{job | stops: true}}
   end
 
   defp act(_idle_or_skip, state), do: state
@@ -118,7 +135,18 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   # The standby started: the second part waits for its smoke test.
   defp next({:ok, pid}, %{pid: nil} = job, state),
-    do: run(%{job | pid: pid}, state, fn -> Standby.smoke(job.copy, job.commit, pid) end)
+    do:
+      run(%{job | pid: pid}, state, fn ->
+        Standby.smoke(job.copy, job.commit, pid, moved?(job.commit))
+      end)
+
+  # Master moved: the Deploy stops with no failure, and the check decides again on the newest master (conductor#214).
+  defp next(:stopped, job, state) do
+    stop_standby(job)
+    Logger.info("deploy: the Deploy of #{job.commit} stopped; master is #{state.master}")
+    {_decision, state} = decide(%{state | job: nil})
+    state
+  end
 
   # The smoke test failed: its step is the smoke test.
   defp next({:error, why}, job, state), do: next({:error, "smoke test", why}, job, state)
@@ -146,6 +174,11 @@ defmodule Conductor.Runtime.Deploy.Check do
 
     %{state | job: nil}
   end
+
+  # Tells the job of `commit` if master moved past it: the job asks the check for the newest master it read, which is
+  # nil before its first read.
+  defp moved?(commit),
+    do: fn -> GenServer.call(__MODULE__, :master, :infinity) not in [nil, commit] end
 
   defp stop_standby(%{pid: pid}) when is_integer(pid), do: Shell.stop(pid)
   defp stop_standby(_no_standby), do: :ok
