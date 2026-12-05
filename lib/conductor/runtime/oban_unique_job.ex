@@ -101,6 +101,10 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   defp params(:post_checks, %{"card" => card, "head" => head, "checks" => checks}),
     do: %{card: card, head: head, checks: checks}
 
+  # The Stop Command at the end of an Engineer whose work goes on removes only the label (conductor#202).
+  defp params(:stop_engineer, %{"card" => card, "label_only" => true}),
+    do: %{card: card, label_only: true}
+
   # The Command write_settings names an Account in the field card: the job's unique key (conductor#72).
   defp params(:write_settings, %{"card" => account, "lifted" => lifted}),
     do: %{account: account, lifted: lifted}

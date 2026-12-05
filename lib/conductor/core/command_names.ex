@@ -19,8 +19,7 @@ defmodule Conductor.Core.CommandNames do
     :review_code,
     :show_state,
     :report_delay,
-    :post_checks,
-    :remove_building_label
+    :post_checks
   ]
 
   @doc "The name of each Command."

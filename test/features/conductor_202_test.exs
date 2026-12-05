@@ -48,7 +48,7 @@ defmodule Conductor.Features.Conductor202Test do
     assert Fake.labels(card) == []
     pass(later(30))
     pass(later(40))
-    assert ran(card, "remove_building_label") == 1
+    assert unlabels(card) == 1
     :ok
   end
 
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor202Test do
   defthen ~r/^the Card has the Building label\z/, _, %{card: card} do
     assert FakeEngineer.running?(card)
     assert Fake.labels(card) == ["Building"]
-    assert ran(card, "remove_building_label") == 1
+    assert unlabels(card) == 1
     :ok
   end
 
@@ -89,12 +89,14 @@ defmodule Conductor.Features.Conductor202Test do
 
   defp later(seconds), do: DateTime.add(@t0, seconds)
 
-  # The jobs of `command` for `card` that ran.
-  defp ran(card, command),
+  # The Stop Commands of `card` that ran to remove only its label.
+  defp unlabels(card),
     do:
       length(
-        for %Oban.Job{args: %{"command" => ^command, "card" => ^card}, state: "completed"} <-
-              Repo.all(Oban.Job),
+        for %Oban.Job{
+              args: %{"command" => "stop_engineer", "card" => ^card, "label_only" => true},
+              state: "completed"
+            } <- Repo.all(Oban.Job),
             do: :ran
       )
 end

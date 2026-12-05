@@ -296,8 +296,8 @@ gives none; two Facts with the same cards and commit give the same fingerprint.
   Law 7.1.1.
 
 **Law 2.2.11. `unlabel/1` removes the label once for each end of an Engineer.** For any `EngineerEnded` Event,
-`unlabel/1` gives one `:remove_building_label` with the fingerprint `<card>:engineer-ended:<ended>`; two ends of one
-Card give two fingerprints.
+`unlabel/1` gives one `:stop_engineer` with `label_only: true` and the fingerprint `<card>:engineer-ended:<ended>`; two
+ends of one Card give two fingerprints.
 - Where: `command_picker.ex`, `unlabel/1`.
 - Check: unit test. Why: one clause; `command_picker_test.exs` has it.
 

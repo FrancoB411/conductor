@@ -277,8 +277,9 @@ defmodule Conductor.Core.CommandPickerTest do
   test "the end of an Engineer gives one removal of the Building label, fingerprinted by that end (conductor#202)" do
     assert CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T15:00:00Z"}) == [
              %{
-               command: :remove_building_label,
+               command: :stop_engineer,
                card: "c#1",
+               label_only: true,
                fingerprint: "c#1:engineer-ended:2026-12-05T15:00:00Z"
              }
            ]
