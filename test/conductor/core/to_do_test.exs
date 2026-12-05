@@ -6,7 +6,7 @@ defmodule Conductor.Core.ToDoTest do
   alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ToDo
 
-  doctest ToDo, only: [deploy: 2]
+  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2]
   doctest Redact
 
   @now ~U[2026-12-04 15:30:00Z]
@@ -115,5 +115,45 @@ defmodule Conductor.Core.ToDoTest do
     assert ToDo.deploy(%DeployFailed{commit: "3f2a9c1", step: "build"}, :owner) == []
     assert ToDo.deploy(%DeployFailed{}, :tech_lead) == []
     assert ToDo.deploy(nil, :tech_lead) == []
+  end
+
+  # conductor#205: two failed reads in a row make a pull Sensor unreachable, and one read that ends makes it reachable.
+  describe "the unreachable Sensors" do
+    alias Conductor.Core.Facts.SensorRead
+
+    defp owner_sensors(results) do
+      results
+      |> Enum.reduce(%{}, fn {sensor, result}, reads ->
+        ToDo.put_read(reads, %SensorRead{sensor: sensor, result: result})
+      end)
+      |> ToDo.sensors(:owner)
+      |> Enum.map(& &1.sensor)
+    end
+
+    test "one failed read leaves a Sensor off the Owner's list" do
+      assert owner_sensors(board: :timeout) == []
+    end
+
+    test "one good read after two failures makes the Sensor reachable again" do
+      assert owner_sensors(board: :timeout, board: :error) == [:board]
+      assert owner_sensors(board: :timeout, board: :error, board: :ok) == []
+    end
+
+    test "a good read between two failures starts the count again" do
+      assert owner_sensors(board: :error, board: :ok, board: :error) == []
+    end
+
+    test "each Sensor has its own count, and the list names each unreachable Sensor once" do
+      results = [
+        board: :error,
+        engineers: :error,
+        board: :error,
+        git_host: :ok,
+        engineers: :timeout,
+        board: :error
+      ]
+
+      assert owner_sensors(results) == [:board, :engineers]
+    end
   end
 end

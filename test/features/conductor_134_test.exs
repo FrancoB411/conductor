@@ -35,11 +35,10 @@ defmodule Conductor.Features.Conductor134Test do
   defgiven ~r/^the full test suite\z/, _, _state do
     config = StartCommand.config(@shell, :test)[Poller]
 
-    # Each Poller of that config, with a name of its own: the app of this run may hold the name of the Poller.
-    for _poller <- Poller.children(&PollerPass.run/0, config) do
-      start_supervised!(
-        Poller.child_spec(run: &PollerPass.run/0, every: 5, name: __MODULE__.Poller)
-      )
+    # Each Poller of that config, with a name of its own: the app of this run may hold the name of a Poller.
+    for %{start: {Periodic, :start_link, [opts]}} = poller <- PollerPass.children(config) do
+      opts = Keyword.merge(opts, every: 5, name: Module.concat(__MODULE__, opts[:name]))
+      start_supervised!(%{poller | start: {Periodic, :start_link, [opts]}})
     end
 
     :ok

@@ -25,6 +25,7 @@ defmodule Conductor.Inputs do
     exports: [
       EngineerChoice,
       PollerPass,
+      SensorReads,
       SessionStart,
       Sensors.Board,
       Sensors.Clock,

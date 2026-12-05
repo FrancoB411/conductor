@@ -191,11 +191,28 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
+  # A read of the columns waits first when the test made the GitHost slow, and answers an error when the test made it
+  # fail (conductor#205). The wait runs in the caller, so a Poller that stops the read stops the wait.
   @impl true
   def cards_in(column) do
-    cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
-    {:ok, Enum.sort(cards)}
+    case Agent.get(__MODULE__, &{Map.get(&1, :cards_in_wait), Map.get(&1, :cards_in_error)}) do
+      {_wait, reason} when reason != nil ->
+        {:error, reason}
+
+      {wait, nil} ->
+        if wait, do: Process.sleep(wait)
+        cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
+        {:ok, Enum.sort(cards)}
+    end
   end
+
+  @doc "Each later read of a column waits `ms` milliseconds first, as a slow Gitea does."
+  @spec slow_cards_in(non_neg_integer()) :: :ok
+  def slow_cards_in(ms), do: Agent.update(__MODULE__, &Map.put(&1, :cards_in_wait, ms))
+
+  @doc "Each later read of a column answers `{:error, reason}`, as Gitea answers when it is down."
+  @spec fail_cards_in(term()) :: :ok
+  def fail_cards_in(reason), do: Agent.update(__MODULE__, &Map.put(&1, :cards_in_error, reason))
 
   @impl true
   def add_label(card, label),
