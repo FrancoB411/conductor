@@ -65,7 +65,6 @@ flowchart LR
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
   conductor_224["conductor#224: A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone"]
-  conductor_225["conductor#225: The TechLead's tool policy sends a command that can run longer than 30 seconds to the background, so the Owner always gets an answer"]
   conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
   conductor_227["conductor#227: The build fails on a new shell script in Conductor, so each new step is Elixir unless the Owner lists the script"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
@@ -102,7 +101,7 @@ flowchart LR
   conductor_219 --> conductor_215
   conductor_195 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_214,conductor_222,conductor_224,conductor_225,conductor_226,conductor_227,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_212,conductor_214,conductor_222,conductor_224,conductor_226,conductor_227,conductor_234 ready
 ```
 
 ## Layer 0
@@ -136,7 +135,6 @@ flowchart LR
 - conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#224: A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone
-- conductor#225: The TechLead's tool policy sends a command that can run longer than 30 seconds to the background, so the Owner always gets an answer
 - conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
 - conductor#227: The build fails on a new shell script in Conductor, so each new step is Elixir unless the Owner lists the script
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
