@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.RefusalRecorder do
   @moduledoc """
   The helper of the StateKeeper that records each refusal by the AI Coding Tool's own guard of a call that its Card
-  names, and gives the refusals that wait for a person (conductor#222; guides/architecture/tool-policy.md, section 6).
+  names, and gives the refusals that wait for a person (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md).
   It writes the `refusals` table through `StateKeeper.RefusalTable`. Only `StateKeeper.StopRecorder` calls it, so the
   StateKeeper stays the one owner of the table (guides/architecture/boundary.md, rule 11).
 

@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.PermissionDeniedRoute do
   @moduledoc """
   The route of a refusal by the AI Coding Tool's own guard: `POST /api/hooks/permission_denied` (conductor#222;
-  guides/architecture/tool-policy.md, section 6). Claude Code runs the PermissionDenied hook of an Engineer session
+  docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md). Claude Code runs the PermissionDenied hook of an Engineer session
   after its auto mode classifier refused a tool call, and the hook script sends the hook input with the session's
   token, so the Authenticator proves the Engineer first.
 

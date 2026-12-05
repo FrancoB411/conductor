@@ -1,7 +1,6 @@
 defmodule Conductor.Core.Refusals do
   @moduledoc """
-  The rules of a refusal by the AI Coding Tool's own guard (conductor#222; guides/architecture/tool-policy.md,
-  section 6), as pure functions: the line of the Card that names the refused call, the text of its Wait, and the
+  The rules of a refusal by the AI Coding Tool's own guard (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md), as pure functions: the line of the Card that names the refused call, the text of its Wait, and the
   prompt that answers it.
 
   **The Card's line.** A line of the Card names the call when it holds a word of the call. The words of the call are

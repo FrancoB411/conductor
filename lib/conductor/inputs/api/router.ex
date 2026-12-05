@@ -7,31 +7,25 @@ defmodule Conductor.Inputs.API.Router do
   four kinds have their own method and path: `GET /api/queries/<name>`, `POST /api/commands/<name>`,
   `POST /api/hooks/<name>` (the hooks of a session's AI coding tool, conductor#72) and `POST /api/webhooks/gitea`.
 
-  Its file name ends in `_modules.ex`, since its only job is to list the route modules: Credo's `ModuleDependencies`
-  check leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md), so a new route adds no
-  exception to `.credo.exs` (conductor#222).
+  `Conductor.Inputs.API.Pipeline` runs before each route: it takes only JSON and runs the Authenticator.
   """
 
   use Phoenix.Router, helpers: false
 
-  import Phoenix.Controller, only: [accepts: 2]
+  alias Conductor.Inputs.API.Pipeline
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
-  # The Authenticator proves the Role of each Command and Query.
+  # The Authenticator proves the Role of each Command, Query and hook.
   pipeline :role do
-    plug Conductor.Inputs.API.Authenticator, :role
+    plug Pipeline, :role
   end
 
   # The Authenticator proves the signature of each webhook of Gitea.
   pipeline :gitea do
-    plug Conductor.Inputs.API.Authenticator, :gitea
+    plug Pipeline, :gitea
   end
 
   scope "/", Conductor.Inputs.API do
-    pipe_through [:api, :role]
+    pipe_through :role
 
     get "/queries/:name", QueryRoute, []
     post "/commands/:name", CommandRoute, []
@@ -43,14 +37,14 @@ defmodule Conductor.Inputs.API.Router do
   end
 
   scope "/webhooks", Conductor.Inputs.API do
-    pipe_through [:api, :gitea]
+    pipe_through :gitea
 
     post "/gitea", GiteaWebhook, []
   end
 
   # The last route: a wrong path or method gets 404 or 405 with a reason, after the Authenticator.
   scope "/", Conductor.Inputs.API do
-    pipe_through [:api, :role]
+    pipe_through :role
 
     match :*, "/*path", NoRoute, []
   end

@@ -116,7 +116,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Stops
 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
-- **Cause** (Thing): Why a Card stops: `owner-decision`, `guard-refused`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
 - **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. Each Delay means that the Owner must act, or that Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` and `spec-invalid` have none, so they are never a Delay.

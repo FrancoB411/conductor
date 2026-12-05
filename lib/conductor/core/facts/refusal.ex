@@ -1,6 +1,6 @@
 defmodule Conductor.Core.Facts.Refusal do
   @moduledoc """
-  A Fact of a Card that the Refusals Sensor gives (conductor#222; guides/architecture/tool-policy.md, section 6): the
+  A Fact of a Card that the Refusals Sensor gives (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md): the
   AI Coding Tool's own guard, Claude Code's auto mode classifier, refused a tool call of the Card's Engineer. No setting
   of Conductor lifts such a refusal, so the StateKeeper records it as a Wait for the TechLead when a line of the Card
   names the call.

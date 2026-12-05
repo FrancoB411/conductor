@@ -22,7 +22,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 
 1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a query, and a webhook that an outside system pushes in.
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, query or webhook.
-   - **Router (`inputs/api/router_modules.ex`):** Holds every route. The Endpoint forwards `/api` to it.
+   - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
    - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.

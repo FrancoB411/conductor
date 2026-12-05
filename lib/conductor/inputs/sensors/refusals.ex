@@ -1,6 +1,6 @@
 defmodule Conductor.Inputs.Sensors.Refusals do
   @moduledoc """
-  The Refusals Sensor (conductor#222; guides/architecture/tool-policy.md, section 6): a push Sensor that the API calls
+  The Refusals Sensor (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md): a push Sensor that the API calls
   when the PermissionDenied hook of an Engineer session reports that the AI Coding Tool's own guard, Claude Code's
   auto mode classifier, refused a tool call. It takes the time of the refusal from the Clock, and sends one `Refusal`
   Fact of the Card to the StateKeeper, which records it when a line of the Card names the call.
