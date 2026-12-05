@@ -15,7 +15,6 @@ flowchart LR
   conductor_46["conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page"]
   conductor_49["conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make"]
   conductor_51["conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it"]
-  conductor_57["conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt"]
   conductor_59["conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read"]
   conductor_68["conductor#68: The TechLead session restarts when its context fills, and the restart fires"]
   conductor_70["conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build"]
@@ -68,7 +67,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -77,7 +76,6 @@ flowchart LR
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
-- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
