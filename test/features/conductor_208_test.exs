@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor208Test do
   # Pending stubs of card 208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a
   # merged Card shows whether its app went live. A Draft: the Owner first confirms the job of the Adapter (the Card's
-  # Open Questions), and the TechLead writes the plan. The Card turns each stub into a Cabbage test first (conductor#138).
+  # Open Questions), and the TechLead writes the plan. The Card turns each stub into a Cabbage test first
+  # (conductor#138).
   use Conductor.PendingFeature, file: "conductor-208.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/208

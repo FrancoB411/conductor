@@ -28,18 +28,22 @@ defmodule Conductor.PendingStubs do
 
     for {line, number} <- lines,
         [_, scenario] <- [Regex.run(~r/^\s*pending "(.*)"\s*\z/, line)] do
-      comment = comment_above(lines, number)
+      stub(
+        %__MODULE__{file: file, line: number, scenario: scenario},
+        comment_above(lines, number)
+      )
+    end
+  end
 
-      %__MODULE__{
-        file: file,
-        line: number,
-        scenario: scenario,
-        card: first(comment, ~r/^@tag card: (\d+)\z/, &String.to_integer/1),
+  # The stub with the items of the comment above its `pending` line.
+  defp stub(stub, comment) do
+    %{
+      stub
+      | card: first(comment, ~r/^@tag card: (\d+)\z/, &String.to_integer/1),
         link: first(comment, ~r/^# Card: (\S+)\z/),
         guide: first(comment, ~r/^# Design: .*?(guides\/[\w\-.\/]+\.md#[\w\-]+)/),
         instructions: for("# " <> text <- comment, not (text =~ ~r/^(Card|Design): /), do: text)
-      }
-    end
+    }
   end
 
   # The `#` and `@tag` lines right above line `number`, in order.
