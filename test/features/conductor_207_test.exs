@@ -17,13 +17,12 @@ defmodule Conductor.Features.Conductor207Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Commands.ReportDelay
   alias Conductor.FakeEngineer
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
-  alias Conductor.Scope
 
   # Fri 2026-12-04, 10:00 AM EST: the Engineer pushes and ends its turn while CI runs.
   @t0 ~U[2026-12-04 15:00:00Z]
@@ -62,16 +61,26 @@ defmodule Conductor.Features.Conductor207Test do
     assert "Delay" in Fake.labels(card)
     assert {:ok, [comment]} = Fake.comments(card)
 
-    # A restart gives the Event of the open Delay again, and the Command runs twice more by hand: the Owner gets no
-    # second message, and the Card no second comment.
+    # After a restart of Conductor, a later pass and the same Delay picked again twice give the Owner no second
+    # message, and the Card no second comment: the Delay is the fingerprint of the Command.
+    [%Stop{id: stop}] = stops(card)
+
+    delay = %{
+      command: :report_delay,
+      card: card,
+      fingerprint: "#{card}:delay:#{stop}",
+      text: comment
+    }
+
     Flow.with_flow(fn ->
       :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
       {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
       reconcile()
       pass(later(@t0, @past_budget + 60))
 
-      assert :ok = ReportDelay.run(Scope.system(), %{card: card, text: comment})
-      assert :ok = ReportDelay.run(Scope.system(), %{card: card, text: comment})
+      assert ObanUniqueJob.enqueue(delay) == :dropped
+      assert ObanUniqueJob.enqueue(delay) == :dropped
+      pass(later(@t0, @past_budget + 120))
     end)
 
     refute_received {:alert_flow_got, _message}

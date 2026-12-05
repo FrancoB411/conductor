@@ -141,7 +141,17 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def post_status(_card, _head, _check, _result), do: :ok
 
   @impl true
-  def add_comment(card, body), do: change(card, &%{&1 | comments: [body | &1.comments]})
+  def add_comment(card, body) do
+    case Agent.get_and_update(__MODULE__, &Map.pop(&1, {:comment_error, card})) do
+      nil -> change(card, &%{&1 | comments: [body | &1.comments]})
+      reason -> {:error, reason}
+    end
+  end
+
+  @doc "The next comment on `card` answers `{:error, reason}` and writes nothing, as Gitea does when it is down."
+  @spec fail_comment_once(String.t(), term()) :: :ok
+  def fail_comment_once(card, reason),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:comment_error, card}, reason))
 
   # The text of each comment on the Card, oldest first. Conductor writes every comment on the test GitHost, so each
   # is Conductor's own.
