@@ -182,6 +182,23 @@ if config_env() == :prod do
     config :conductor, ConductorWeb.Endpoint,
       url: [host: "localhost", port: String.to_integer(port), scheme: "http"],
       http: [ip: {127, 0, 0, 1}]
+
+    # The server log of a copy (conductor#110, conductor#215): Logger's default handler, OTP's logger_std_h, writes
+    # to the file ~/conductor/server-<copy>.log, not to the terminal (Conductor.Runtime.Deploy.Copy).
+    # **Bound:** the handler moves the log to server-<copy>.log.0.gz when it passes 10 MB, the log_bytes of Deploy, and
+    # keeps one old log: so the logs of a copy hold at most 20 MB, and those of both copies 40 MB, after any uptime
+    # (guides/architecture/capacity.md, "The Stores of Deploy").
+    # **Remover:** logger_std_h: each move of the log deletes the old log before it.
+    copy = System.fetch_env!("CONDUCTOR_COPY")
+
+    config :logger, :default_handler,
+      config: [
+        file:
+          String.to_charlist(Path.join(System.fetch_env!("HOME"), "conductor/server-#{copy}.log")),
+        max_no_bytes: 10_000_000,
+        max_no_files: 1,
+        compress_on_rotate: true
+      ]
   end
 
   # ## SSL Support

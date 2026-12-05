@@ -101,9 +101,9 @@ defmodule Conductor.StartCommand do
   @doc """
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
   the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
-  and a migration that writes `<run copy> migrate` there.
+  and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` that changes no systemd.
   `opts` replace the options of the run, such as `:wait_ms` or `:env`. It gives `%{result, said, calls}`: the result,
-  each line the run said, and each command it ran, as `[program | args]`.
+  each line the run said, each command it ran, as `[program | args]`, and the arguments of each `systemctl --user`.
   """
   def start(ctx, opts \\ []) do
     test = self()
@@ -128,11 +128,21 @@ defmodule Conductor.StartCommand do
       cmd: cmd,
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
-      say: &send(test, {:start_said, &1})
+      say: &send(test, {:start_said, &1}),
+      systemctl: fn args ->
+        send(test, {:start_systemctl, args})
+        {"", 0}
+      end
     ]
 
     result = Conductor.Start.run(Keyword.merge(defaults, opts))
-    %{result: result, said: received(:start_said), calls: received(:start_cmd)}
+
+    %{
+      result: result,
+      said: received(:start_said),
+      calls: received(:start_cmd),
+      systemctl: received(:start_systemctl)
+    }
   end
 
   defp received(tag) do
@@ -226,7 +236,10 @@ defmodule Conductor.StartCommand do
   The app config of config/config.exs and config/runtime.exs, as Conductor loads them in the Mix env `mix_env` with
   the env vars `env`.
   """
-  def config(env, mix_env \\ :dev) do
+  def config(env, mix_env \\ :dev), do: all_config(env, mix_env)[:conductor]
+
+  @doc "The config of every app, Logger too, as `config/2` loads it."
+  def all_config(env, mix_env) do
     # HOME too: a copy reads ~/conductor/.env at its boot, and no test may read the .env of the real home. With no
     # HOME in `env`, the home is a folder that is not there.
     names = ["HOME" | @names]
@@ -240,7 +253,7 @@ defmodule Conductor.StartCommand do
       Config.Reader.merge(
         Config.Reader.read!("config/config.exs", env: mix_env),
         Config.Reader.read!("config/runtime.exs", env: mix_env)
-      )[:conductor]
+      )
     after
       Enum.each(saved, fn
         {name, nil} -> System.delete_env(name)

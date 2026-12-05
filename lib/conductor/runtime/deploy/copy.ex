@@ -4,21 +4,21 @@ defmodule Conductor.Runtime.Deploy.Copy do
   git worktree of `<home>/repo` in its own folder, `<home>/blue` and `<home>/green`, with its own web port: Blue
   4011, Green 4012. The home, `~/conductor`, also holds the lock folder, the database and the Deploy files.
 
-  **Bound:** the home holds at most 7 Deploy files (guides/architecture/capacity.md): the build log, the old build log
-  and the smoke result of each copy, and the failed-commit file. After 1,000 Deploys it holds these 7 files. A copy
-  that a Deploy started adds its output to its build log while it runs, and the log rotates at `log_bytes` (10 MB): the
-  full log becomes the old build log. Build output over `log_bytes` keeps only its last `log_bytes`. So the two logs of
-  a copy hold at most 20 MB, and the logs of both copies 40 MB, after any uptime.
+  **Bound:** the home holds at most 9 Deploy files (guides/architecture/capacity.md): the build log, the server log,
+  the old server log and the smoke result of each copy, and the failed-commit file. After 1,000 Deploys it holds these
+  9 files. A Deploy keeps the last `log_bytes` (10 MB) of the build output in the build log, and the server of the copy
+  adds only the lines it writes before Logger starts and as it ends: Logger writes to the server log,
+  `<home>/server-<copy>.log`. The server log moves to the old server log at `log_bytes`, so the two server logs of a copy hold at
+  most 20 MB, and those of both copies 40 MB, after any uptime (config/runtime.exs).
 
-  **Remover:** each Deploy writes its files new, and deletes the old build log of its copy. A Deploy that passes
-  deletes the failed-commit file, which holds at most about 4 KB (`error_chars` of the error and of the log tail).
+  **Remover:** each Deploy writes the build log and the smoke result of its copy new. Logger's file handler deletes the
+  old server log when it moves the server log. A Deploy that passes deletes the failed-commit file, which holds at most
+  about 4 KB (`error_chars` of the error and of the log tail).
 
   The values come from `config :conductor, Conductor.Runtime.Deploy`. A copy of Conductor started with
   `CONDUCTOR_COPY=blue` or `green` is that copy; a copy started with neither (the tests, a PR preview, production on
   Coolify) is no copy, takes no lock and deploys nothing.
   """
-
-  alias Conductor.Adapters.Shell
 
   @typedoc "The name of a copy."
   @type t :: String.t()
@@ -52,15 +52,11 @@ defmodule Conductor.Runtime.Deploy.Copy do
   def lock_file, do: file("lock/conductor.lock")
 
   @doc """
-  The build log of `copy`. A Deploy writes it new; the copy that the Deploy starts adds its output to it, and it rotates
-  at `log_bytes` to `old_build_log/1`.
+  The build log of `copy`. A Deploy writes it new and keeps its last `log_bytes`; the copy that the Deploy starts adds
+  the output of its server that Logger does not write: the lines before Logger starts, and its last words.
   """
   @spec build_log(t()) :: Path.t()
   def build_log(copy), do: file("build-#{copy}.log")
-
-  @doc "The old build log of `copy`: the full build log that the last rotation moved. A Deploy deletes it."
-  @spec old_build_log(t()) :: Path.t()
-  def old_build_log(copy), do: copy |> build_log() |> Shell.rotated()
 
   @doc "The file that holds the result of the smoke test of `copy`."
   @spec smoke_file(t()) :: Path.t()

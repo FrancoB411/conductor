@@ -16,7 +16,8 @@ defmodule Conductor.Runtime.Deploy.Standby do
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit), the copy's `PORT`, `MIX_ENV=prod` and `PHX_SERVER=true` on top
     of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
     also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works
-    after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
+    after it. Logger of the server writes to the server log of the copy, which rotates at `log_bytes` (10 MB); the
+    server's other output, before Logger starts and as it ends, goes to the build log (conductor#215).
   - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
 
@@ -25,10 +26,10 @@ defmodule Conductor.Runtime.Deploy.Standby do
   `:stopped` when it is true. A step that runs ends first, so no command stops halfway, and a migration of the commit
   that ran stays: each migration only adds, and the Deploy of the newer commit runs its own.
 
-  **Bound:** the build log of a copy rotates at `log_bytes` (10 MB), so the two logs of a copy hold at most 20 MB.
+  **Bound:** the build log of a copy keeps the last `log_bytes` (10 MB) of the build output.
   `Conductor.Runtime.Deploy.Copy` states the bound of every Deploy file (guides/architecture/capacity.md).
 
-  **Remover:** each Deploy writes the build log of its copy new, and deletes the old build log of the copy.
+  **Remover:** each Deploy writes the build log of its copy new, and cuts it to its last `log_bytes` after each step.
   """
 
   alias Conductor.Adapters.Shell
@@ -53,21 +54,14 @@ defmodule Conductor.Runtime.Deploy.Standby do
   def start(copy, commit, moved?) do
     log = Copy.build_log(copy)
     File.write!(log, "Deploy of #{commit} in #{copy} (#{Copy.dir(copy)})\n")
-    File.rm(Copy.old_build_log(copy))
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
     # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
-    # The server's output goes to the build log, which rotates at `log_bytes` (conductor#110).
+    # Logger of the server writes to the server log; its other output goes to the build log (conductor#215).
     with :ok <- build(copy, commit, env, log, moved?),
          :ok <- go_on(moved?, log) do
-      Shell.start(
-        Copy.config(:server),
-        Copy.dir(copy),
-        env ++ Tokens.hand_over_env(),
-        log,
-        Copy.config(:log_bytes)
-      )
+      Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)
     end
   end
 
@@ -107,11 +101,27 @@ defmodule Conductor.Runtime.Deploy.Standby do
       if left > 0, do: Shell.run(step, run.dir, run.env, left), else: {:error, :late, ""}
 
     {out, outcome} = outcome(result, step, run.secs)
-    File.write!(run.log, "$ #{Enum.join(step, " ")}\n#{out}", [:append])
+    append(run.log, "$ #{Enum.join(step, " ")}\n#{out}")
 
     case outcome do
       :ok -> {:cont, :ok}
       {:error, why} -> {:halt, {:error, part, why}}
+    end
+  end
+
+  # Appends `text` to the build log `log`, and keeps the last `log_bytes` of it, so a build that writes more output
+  # keeps its end, where the error is (conductor#215).
+  # sobelow_skip ["Traversal.FileModule"]
+  defp append(log, text) do
+    File.write!(log, text, [:append])
+    max = Copy.config(:log_bytes)
+
+    case File.read!(log) do
+      all when byte_size(all) > max ->
+        File.write!(log, binary_part(all, byte_size(all) - max, max))
+
+      _fits ->
+        :ok
     end
   end
 

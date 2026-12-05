@@ -45,7 +45,6 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The Controls page for runtime Settings (ui-and-operations.md).
 - The front door: one fixed address on port 4010, and a status command that names the working copy
   ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
-- Conductor starts at boot (conductor#39, ADR 0009).
 
 ## Feature parity
 

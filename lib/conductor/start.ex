@@ -2,7 +2,8 @@ defmodule Conductor.Start do
   @moduledoc """
   The logic of `make start` (ADR 0009, 0012, 0018, 0028 and the decision of conductor#188). `mix conductor.start` runs
   `run/1` in the copy Blue, `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock
-  (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It builds the
+  (scripts/start.sh checks it first). `run/1` warns with no merge token and makes the Engineer folder. It installs and
+  enables the unit that runs `make start` at each boot (`Conductor.Start.Boot`), and warns when it cannot. It builds the
   release of Blue (`Conductor.Start.Release`), so a commit that does not build leaves the old Conductor running. It
   stops the `tmux` session `conductor` only, and waits at most `:wait_ms` for each old process to exit, so two Pollers
   never run at once. On the first start of Blue, it copies the database of the old run copy,
@@ -12,16 +13,18 @@ defmodule Conductor.Start do
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
-  `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
+  `(run copy, env) -> :ok | {:error, reason}`), `:systemctl` (`Conductor.Start.Boot.systemctl/0`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
   (default: `/proc/<pid>` exists; the CI image has no `kill` program).
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
-  bound. The env file, of a few KB (guides/architecture/capacity.md).
+  bound. The env file, of a few KB (guides/architecture/capacity.md). The unit file: `Conductor.Start.Boot` states its
+  bound.
 
   **Remover:** the new session deletes the env file when it reads it, and the start deletes it when it fails.
   """
 
+  alias Conductor.Start.Boot
   alias Conductor.Start.Release
 
   # The settings of .env.example, besides those above, that the new session gets when they are set: scripts/start.sh
@@ -45,13 +48,14 @@ defmodule Conductor.Start do
     if blank?(o.env["GITEA_REVIEWER_TOKEN"]), do: o.say.(@no_merge)
 
     File.mkdir_p!(o.env["ENGINEER_FOLDER"])
+    boot(o)
 
     case start(o) do
       :ok ->
         {sha, 0} = o.cmd.("git", ["-C", o.run, "rev-parse", "--short", "HEAD"])
         at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
         o.say.("start: Conductor runs at #{at}.")
-        o.say.("start: to see it, run: tmux attach -t conductor")
+        o.say.("start: its log: #{Path.join(o.env["HOME"], "conductor/server-blue.log")}")
         :ok
 
       {:error, reason} = error ->
@@ -59,6 +63,13 @@ defmodule Conductor.Start do
         o.say.("start: " <> reason)
         error
     end
+  end
+
+  # The start at boot (conductor#215): each start installs and enables the unit of the run copy. A machine with no
+  # systemd still starts Conductor, with a warning.
+  defp boot(o) do
+    with {:error, why} <- Boot.install(o.env["HOME"], o.systemctl),
+         do: o.say.("start: warning: Conductor does not start at boot: " <> why)
   end
 
   # The steps of the start, in order, until the first error. The build comes before the stop, so a commit that does not
@@ -145,6 +156,7 @@ defmodule Conductor.Start do
       cmd: &System.cmd(&1, &2, stderr_to_stdout: true),
       build: &Release.build/2,
       migrate: &Release.migrate/2,
+      systemctl: Boot.systemctl(),
       # coveralls-ignore-stop
       say: &IO.puts/1,
       wait_ms: 15_000,
@@ -200,8 +212,7 @@ defmodule Conductor.Start do
 
         panes
         |> String.split()
-        |> Stream.map(&wait(o, &1, o.wait_ms))
-        |> Enum.find(:ok, &(&1 != :ok))
+        |> Enum.find_value(:ok, &with(:ok <- wait(o, &1, o.wait_ms), do: nil))
 
       _none ->
         :ok
