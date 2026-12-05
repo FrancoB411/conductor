@@ -69,6 +69,7 @@ flowchart TB
 4. **Conductor recovers from failed self-updates.** If the build, the migration or the smoke test fails, Conductor stops the standby and keeps the working copy. The working copy keeps working on the migrated database, because each migration only adds ([Changing Code](changing-code.md#when-conductor-needs-two-cards)). Conductor writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again.
 5. **The old copy rolls back a new copy that crashes (RollBack).** After the hand-over, the old copy does no work and watches the new copy for the watch time (`watch_secs`, 5 minutes). When the lock frees in that time, the new copy crashed: the old copy stops what is left of it, writes its commit to `~/conductor/deploy-failed`, takes the lock back and works again on its last good commit. No person runs `make start`. When the watch time passes, the old copy exits, and a later exit of the new copy starts no RollBack. The new copy deploys nothing in the watch time, so no Deploy changes the folder of the old copy.
 6. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing. Otherwise it builds the release of Blue, migrates, and starts it, with the same steps as a Deploy.
+7. **Conductor starts at boot.** Each `make start` installs a systemd user unit that runs `make start` at each boot of the workstation. So a restart of the machine stops no Card for long, and step 6 keeps a second start from starting a second copy.
 
 ---
 

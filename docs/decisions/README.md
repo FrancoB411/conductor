@@ -87,10 +87,11 @@ read a record for the why.
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| The start at boot | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md) | [0009](0009-start-command.md) |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |
-| The server log of a copy | [The server log rotates](20261204153048-server-log-rotates.md) | [0028](0028-blue-green-deploy.md) |
+| The server log of a copy | [Logger bounds the server log](20261205203756-logger-bounds-the-server-log.md) | [The server log rotates](20261204153048-server-log-rotates.md), [0028](0028-blue-green-deploy.md) |
 | A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
 | A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |

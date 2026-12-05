@@ -72,14 +72,10 @@ defmodule Conductor.ShellScriptsTest do
     assert ShellScripts.check(tmp) == :ok
   end
 
-  test "rotate-log.sh is on the list of this clone with the Owner's reason and its shortcut tag" do
-    reason = ShellScripts.listed(File.cwd!())["priv/adapters/shell/rotate-log.sh"]
-    assert reason =~ "the Owner's reason"
-    assert reason =~ "conductor#215"
-
-    {:ok, text} = File.read(ShellScripts.list())
-    assert text =~ "# shortcut: [sc-2e9fbbc9]"
-    assert File.read!("priv/adapters/shell/rotate-log.sh") =~ "# shortcut: [sc-2e9fbbc9]"
+  test "the list of this clone holds no rotate-log.sh: Logger's file handler bounds the server log (conductor#215)" do
+    refute Map.has_key?(ShellScripts.listed(File.cwd!()), "priv/adapters/shell/rotate-log.sh")
+    refute File.read!(ShellScripts.list()) =~ "rotate-log"
+    refute File.exists?("priv/adapters/shell/rotate-log.sh")
   end
 
   test "a tree with no list fails on each script", %{tmp_dir: tmp} do

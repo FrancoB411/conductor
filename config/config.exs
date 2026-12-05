@@ -66,7 +66,8 @@ config :conductor, Conductor.Runtime.Deploy,
   watch_secs: 300,
   # The failed-commit file keeps at most this many characters of the error, and bytes of the end of the build log.
   error_chars: 2_000,
-  # The build log of a copy rotates at this size: its two logs hold at most 20 MB (guides/architecture/capacity.md).
+  # The build log keeps the last log_bytes of a build, and the server log of a copy moves to its old log at this size
+  # (config/runtime.exs): the two server logs of a copy hold at most 20 MB (guides/architecture/capacity.md).
   log_bytes: 10_000_000,
   checkout: [
     ~w(git fetch --quiet origin master),
