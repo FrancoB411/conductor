@@ -22,8 +22,8 @@ defmodule Conductor.Runtime.StateKeeper do
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
   `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
   and has `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. The Commands that Done picks
-  run after that, so at each `Engineers` Fact the helper deletes the jobs that ran of each Done Card that published an
-  Event, until no job of the Card waits (conductor#196). One exception: a saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
+  run after that, so at each `Engineers` Fact its helper `StateKeeper.CardMarks` deletes the jobs that ran of each Done
+  Card that published an Event, until no job of the Card waits (conductor#196). One exception: a saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
   its `CardChanged` at its first Fact after the start, so the CommandPicker moves it (conductor#171;
   docs/decisions/20261204203015-a-merge-ends-the-card.md). The Event waits for that Fact, the first Poller pass, and not for the
   start itself: Oban starts after the StateKeeper.
@@ -55,6 +55,11 @@ defmodule Conductor.Runtime.StateKeeper do
   a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
   `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
   Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
+
+  It also keeps the time of the last state line of each running Engineer. When a new `Engineers` Fact no longer names
+  the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper
+  `StateKeeper.CardMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
+  After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
   """
 
   use GenServer
@@ -63,6 +68,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper.CardMarks
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
@@ -169,6 +175,7 @@ defmodule Conductor.Runtime.StateKeeper do
            walk: walk,
            results: results,
            engineer?: false,
+           line_at: nil,
            behind?: Events.behind?(facts, walk),
            jobs?: false
          }}
@@ -229,9 +236,9 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, :ok, state, {:continue, {:stops, fact}}}
 
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
-  # Before it marks them, it deletes the jobs that ran of the Done Cards (delete_done_jobs/1).
+  # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_done_jobs/1`).
   def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
-    cards = state.cards |> delete_done_jobs() |> mark_engineers(fact)
+    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
     {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
   end
 
@@ -247,7 +254,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
     Enum.each(events, &EventBus.publish/1)
-    {:noreply, %{state | stops: stops, cards: mark_jobs(state.cards, events)}}
+    {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end
 
   # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
@@ -255,7 +262,15 @@ defmodule Conductor.Runtime.StateKeeper do
   defp put_fact(cards, fact) do
     entry =
       cards[fact.card] ||
-        %{facts: %{}, walk: nil, results: %{}, engineer?: false, behind?: false, jobs?: false}
+        %{
+          facts: %{},
+          walk: nil,
+          results: %{},
+          engineer?: false,
+          line_at: nil,
+          behind?: false,
+          jobs?: false
+        }
 
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
@@ -294,35 +309,12 @@ defmodule Conductor.Runtime.StateKeeper do
     events
   end
 
-  # Marks whether the Engineer of each Card runs, from the Engineers Fact, and publishes the Event of each Card whose
-  # work ended and whose Engineer runs where none ran.
-  defp mark_engineers(cards, %{engineers: engineers}) do
-    running = for engineer <- engineers, do: engineer.card
-
-    for {card, %{facts: facts, walk: walk, engineer?: was} = entry} <- cards, into: %{} do
-      now = card in running
-      events = Events.of_engineer(card, facts, walk, was, now)
-      Enum.each(events, &EventBus.publish/1)
-      {card, %{entry | engineer?: now, jobs?: entry.jobs? or events != []}}
-    end
-  end
-
-  # Marks each Card of `events` that the StateKeeper keeps: its Events may have given it jobs.
-  defp mark_jobs(cards, events) do
-    Enum.reduce(events, cards, fn %{card: card}, cards ->
-      if Map.has_key?(cards, card), do: put_in(cards[card].jobs?, true), else: cards
-    end)
-  end
-
-  # Deletes the jobs that ran of each Done Card that published an Event since its last delete, once a Poller pass. The
-  # Commands that Done picks run after the step into Done, so their jobs go here. The Card stays marked while a job of
-  # it waits, so its jobs go when the last one ran, and a later Event marks it again (conductor#196).
-  defp delete_done_jobs(cards) do
-    for {card, entry} <- cards, into: %{} do
-      if entry.jobs? and done?(entry.walk),
-        do: {card, %{entry | jobs?: CardTable.delete_jobs(card) == :waiting}},
-        else: {card, entry}
-    end
+  # Marks the Engineer of each Card from the Engineers Fact (StateKeeper.CardMarks), and publishes the Events of the
+  # marks.
+  defp mark_engineers(cards, fact) do
+    {cards, events} = CardMarks.mark_engineers(cards, fact)
+    Enum.each(events, &EventBus.publish/1)
+    cards
   end
 
   # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only. Each grant for the

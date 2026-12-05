@@ -16,6 +16,8 @@ defmodule Conductor.Core.Events do
   `of_engineer/5` gives the `WorkEnded` Event of a Card whose work ended when a new `Engineers` Fact first names its
   running Engineer (conductor#58).
 
+  `ended?/2` tells whether the work of a Card ended (conductor#202).
+
   `of_checks/3` gives the `ChecksRan` Event of a walk that ran Checks on a Card's pull request (conductor#54).
 
   `behind?/2` tells the StateKeeper, at its start, which saved Card waits on a move to the column of its Stage
@@ -57,6 +59,13 @@ defmodule Conductor.Core.Events do
   @spec of_engineer(String.t(), Facts.t(), map() | nil, boolean(), boolean()) :: [WorkEnded.t()]
   def of_engineer(card, facts, walk, was, now),
     do: of_work(card, {ended(facts, walk), was}, {ended(facts, walk), now})
+
+  @doc """
+  True when the work of a Card with `facts` and `walk` ended: its walk gives Done, or the Board Sensor read no column
+  for it. The StateKeeper reads it for the `EngineerEnded` Event of a Card whose work goes on (conductor#202).
+  """
+  @spec ended?(Facts.t(), map() | nil) :: boolean()
+  def ended?(facts, walk), do: ended(facts, walk) != nil
 
   @doc """
   The Event of `card` when its Facts and saved Check results go from `before` to `now`, each `{facts, results}`
