@@ -13,7 +13,7 @@
 # prompt unless the session's local settings (.claude/settings.local.json in its folder) set promptSuggestionEnabled
 # to false. The real Claude Code merges every settings file and also needs a server flag; the stand-in reads only the
 # file that Conductor writes and takes the flag as true. When Claude Code changes its version, check the key with
-# scripts/test-claude-prompt-suggestions.sh (it passed on 2.1.316).
+# `mix test --only real_claude` (it passed on 2.1.316).
 settings =
   case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
     {:ok, text} -> JSON.decode!(text)
