@@ -16,7 +16,7 @@
 #   over them), so the card-docker shim (flake.nix) loads the archives into the user's own store on first use. An
 #   archive already there is skipped. Podman comes from the path workspace-sudo.sh pinned in session-tools.conf.
 # Conductor's copy (conductor#107): dendral-platform scripts/session-user-root.sh at 8c267e5, with these comment lines
-# added. scripts/setup-session-helper.sh installs it with its own sudo rule, pinned by its sha256. A workstation where
+# added, and a lock around the subuid and subgid lines (subid_lock). scripts/setup-session-helper.sh installs it with its own sudo rule, pinned by its sha256. A workstation where
 # dendral-platform's workspace-sudo.sh installed the upstream copy uses that one: the two run the same code.
 # **Bound:** one Linux user and one home for each Card whose Engineer runs or whose clone holds work that is not
 #   pushed, a line of /etc/subuid and of /etc/subgid each, and the image archives of SHARED_IMAGES
@@ -94,9 +94,17 @@ create() {
 
 # Rootless Podman maps the container users onto a subuid and a subgid range of the card user (#307). useradd adds them
 # on this machine (SUB_UID_COUNT in login.defs); a missing line gets the next free range above every listed one.
-# shortcut: no lock against a parallel useradd, spawns run one at a time; take /etc/subuid.lock if they ever run in parallel.
+# Conductor may start two Engineers at once (conductor#107), so one create or delete at a time reads and writes the
+# lines: a lock of its own, never /etc/subuid.lock, which useradd takes.
+subid_lock() {
+  local lock=/run/lock/session-user-root.subid.lock
+  [ -z "$TEST" ] || lock=$HOMEBASE/.subid.lock
+  exec 9>>"$lock"
+  flock 9
+}
 add_subids() {
   local f start
+  subid_lock
   for f in "$SUBID_DIR/subuid" "$SUBID_DIR/subgid"; do
     [ ! -L "$f" ] || die "refused: $f is a symlink" 1
     [ -f "$f" ] || install -m 644 /dev/null "$f"
@@ -110,6 +118,7 @@ add_subids() {
 # The subuid and subgid lines of the card user go with it (userdel removes them here; this is the check).
 del_subids() {
   local f t
+  subid_lock
   for f in "$SUBID_DIR/subuid" "$SUBID_DIR/subgid"; do
     [ -f "$f" ] && [ ! -L "$f" ] && grep -q "^$NAME:" "$f" || continue
     t=$(mktemp "$f.XXXXXX"); grep -v "^$NAME:" "$f" >"$t" || true
