@@ -102,6 +102,7 @@ flowchart LR
   conductor_219 --> conductor_209
   conductor_219 --> conductor_210
   conductor_219 --> conductor_211
+  conductor_227 --> conductor_215
   conductor_219 --> conductor_215
   conductor_195 --> conductor_219
   classDef ready stroke-width:4px
