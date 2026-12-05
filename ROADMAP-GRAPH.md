@@ -76,7 +76,9 @@ flowchart LR
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
+  conductor_219 --> conductor_57
   conductor_121 --> conductor_68
+  conductor_216 --> conductor_70
   Dendral_Platform_738 --> conductor_81
   conductor_137 --> conductor_135
   conductor_145 --> conductor_136
@@ -89,7 +91,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212,conductor_213,conductor_214,conductor_215,conductor_216,conductor_217,conductor_218,conductor_219 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212,conductor_213,conductor_214,conductor_215,conductor_216,conductor_217,conductor_218,conductor_219 ready
 ```
 
 ## Layer 0
@@ -99,9 +101,7 @@ flowchart LR
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
 - conductor#54: The Owner sees each Check of a Card on its pull request, and the build keeps the old words CheckStep, Runner and Observer out of Conductor
-- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
-- conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
 - conductor#78: Communication in Conductor follows the communication style guide
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
@@ -153,8 +153,9 @@ flowchart LR
 ## Layer 1
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
-- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
+- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
+- conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
@@ -162,6 +163,7 @@ flowchart LR
 
 ## Layer 2
 
+- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time
 
 ## Layer 3
