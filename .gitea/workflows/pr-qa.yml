@@ -131,6 +131,17 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: mix deps.get
 
+      # A pending stub never outlives its Card (conductor#138, test/support/pending_stubs.ex): the check reads the
+      # state of each Card that a stub of test/features/ names, and fails and names each stub whose Card is closed.
+      # Gitea Actions gives the token and the server address of the run.
+      - if: steps.changes.outputs.code == 'true'
+        name: Pending stubs name open cards
+        env:
+          GITEA_URL: ${{ gitea.server_url }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GITEA_REPOSITORY: ${{ gitea.repository }}
+        run: mix run --no-start -e 'Conductor.PendingStubs.main()'
+
       # Same checks as `mix precommit`, so a PR cannot merge unformatted or with warnings.
       - if: steps.changes.outputs.code == 'true'
         run: mix format --check-formatted
