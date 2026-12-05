@@ -114,11 +114,15 @@ defmodule Conductor.CodeSimpleTest do
     refute CodeSimple.excluded?("lib/conductor/scope.ex")
   end
 
-  test "the paragraph of the module dependencies check states the pattern and the limit, and names no list module" do
+  # The Owner's review proves the paragraph's words; this test checks only its structure (dendral/guides testing.md).
+  test "the paragraph of the module dependencies check links its decision, and names no list module file" do
     paragraph = guide_section("A Module With Too Many Jobs", "###")
 
-    assert paragraph =~ "more than 10 other modules"
-    assert paragraph =~ "`_modules.ex`"
+    [link] =
+      Regex.scan(~r{\]\((\.\./\.\./docs/decisions/[^)]+)\)}, paragraph, capture: :all_but_first)
+      |> List.flatten()
+
+    assert File.exists?(Path.join("guides/architecture", link))
 
     for file <- [
           "commands_modules.ex",
