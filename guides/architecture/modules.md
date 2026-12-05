@@ -56,7 +56,7 @@ One module per Command. A Command that writes a result posts it as a marker comm
 
 ### 5. `Conductor.Core` (`lib/conductor/core/`)
 
-Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, no telemetry calls, and no read of app config at run time. A Core module reads config only at compile time, with `Application.compile_env`; `test/architecture/core_reads_no_runtime_config_test.exs` fails on a run-time read.
+Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, and no telemetry calls.
 
 1. **Lifecycle (`core/lifecycle/`):**
    - **Stages (`lifecycle/stages/`):** Defines the four Stages of a Card: `Draft`, `Build`, `Review`, and `Done` ([Card Lifecycle](card-lifecycle.md#2-stages)). A Card has no separate conditions: what it waits on is the pass and fail list of its next Transition's Checks.
