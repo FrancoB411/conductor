@@ -18,6 +18,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Wrapper do
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Hook
+  alias Conductor.Adapters.Engineer.ClaudeCode.SessionUser
   alias Conductor.Adapters.Engineer.ClaudeCode.Transcript
 
   # The line takes the seven arguments of the report (`elixir`, the report script, the Card, the token file, the log,
@@ -29,19 +30,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Wrapper do
   @type programs :: {Path.t(), Path.t(), Path.t()}
 
   @doc """
-  Copies the report to `<folder>/.hooks/` of `config` (`ClaudeCode.Hook`), and finds `sh` and `elixir` on the PATH.
+  The programs of the wrapper, with the report `report`, the copy of `session_end.exs` in the home of the Card's Linux
+  user (`ClaudeCode.CardHome`): it finds `sh` and `elixir` on the PATH.
   """
-  @spec install(keyword()) :: {:ok, programs()} | {:error, term()}
-  def install(config) do
-    with {:ok, report} <- Hook.install(config, "session_end.exs") do
-      case {System.find_executable("sh"), System.find_executable("elixir")} do
-        {sh, elixir} when is_binary(sh) and is_binary(elixir) ->
-          {:ok, {sh, elixir, report}}
+  @spec programs(Path.t()) :: {:ok, programs()} | {:error, term()}
+  def programs(report) do
+    case {System.find_executable("sh"), System.find_executable("elixir")} do
+      {sh, elixir} when is_binary(sh) and is_binary(elixir) ->
+        {:ok, {sh, elixir, report}}
 
-        _none ->
-          {:error,
-           "no sh or no elixir on the PATH: the session wrapper of each Engineer runs in them"}
-      end
+      _none ->
+        {:error,
+         "no sh or no elixir on the PATH: the session wrapper of each Engineer runs in them"}
     end
   end
 
@@ -61,8 +61,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Wrapper do
 
   @doc """
   The tokens of the sessions that Claude Code ran in the clone `dir` since `since` (Unix seconds), from the
-  transcripts in the folder `projects`.
+  transcripts in the folder `projects`, which `user` reads.
   """
-  @spec token_use(Path.t(), Path.t(), integer()) :: {:ok, Transcript.tokens()} | {:error, term()}
-  def token_use(projects, dir, since), do: Transcript.token_use(Path.expand(projects), dir, since)
+  @spec token_use(Path.t(), Path.t(), integer(), SessionUser.t()) ::
+          {:ok, Transcript.tokens()} | {:error, term()}
+  def token_use(projects, dir, since, user),
+    do: Transcript.token_use(Path.expand(projects), dir, since, user)
 end

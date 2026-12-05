@@ -9,6 +9,7 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
   alias Conductor.Test.HookServer
@@ -132,20 +133,26 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
         )
       )
 
+      # The Engineer's settings are in the home of its Card's Linux user (conductor#107).
+      homes = TestSetup.card_users(tmp)
+      _home = TestSetup.card_home(homes, "conductor#9")
       :ok = Tokens.write_tech_lead()
       assert ClaudeCode.write_settings("dendral-tech-lead", []) == :ok
       assert ClaudeCode.write_settings("card-conductor-9", []) == :ok
 
-      read = fn name ->
-        Path.join([tmp, "engineers", name, ".claude/settings.local.json"])
+      read = fn path ->
+        Path.join([tmp, path, ".claude/settings.local.json"])
         |> File.read!()
         |> Jason.decode!()
       end
 
       # Only the TechLead's session gets the hook.
-      refute Map.has_key?(read.("conductor-9")["hooks"], "SessionStart")
+      refute Map.has_key?(read.("homes/card-conductor-9/conductor-9")["hooks"], "SessionStart")
       dir = Path.join([tmp, "engineers", "tech-lead"])
-      [%{"hooks" => [%{"command" => command}]}] = read.("tech-lead")["hooks"]["SessionStart"]
+
+      [%{"hooks" => [%{"command" => command}]}] =
+        read.("engineers/tech-lead")["hooks"]["SessionStart"]
+
       input = Path.join(dir, "hook-input.json")
       File.write!(input, ~s({"hook_event_name":"SessionStart","source":"startup"}))
 

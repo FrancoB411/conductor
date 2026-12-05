@@ -11,9 +11,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
-  The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, `<folder>/<repo>-<n>`. The TechLead's is
-  the folder `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a
-  folder of its own.
+  The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, and the Card's Linux user writes its
+  settings: `ClaudeCode` gives the place of the session (conductor#107). The TechLead's is the folder
+  `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a folder of
+  its own, as the Linux user of Conductor.
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Hook
@@ -21,27 +22,64 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   alias Conductor.Authorizer
   alias Conductor.Scope
 
+  @typedoc """
+  The place of a session: its folder, the hook script and the token file that its hooks name, and the Linux user who
+  writes its settings.
+  """
+  @type session :: %{
+          dir: Path.t(),
+          script: Path.t(),
+          token_file: Path.t(),
+          user: :conductor | {:card, String.t()}
+        }
+
   @doc "The Account of the Engineer of `card` (`<repo>#<n>`)."
   @spec account(String.t()) :: String.t()
   def account(card), do: Scope.for_engineer(card).account
 
-  @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out, by `config`."
-  @spec write(String.t(), [String.t()], keyword()) :: :ok | {:error, term()}
-  def write(account, lifted, config) do
-    {role, name} = session_of(account)
+  @doc "The Card (`<repo>#<n>`) of an Engineer's Account `card-<repo>-<n>`; nil for the TechLead's Account."
+  @spec card(String.t()) :: String.t() | nil
+  def card(account) do
+    if account == Scope.tech_lead_account(),
+      do: nil,
+      else: account |> String.replace_prefix("card-", "") |> String.replace(~r/-(\d+)\z/, "#\\1")
+  end
 
+  @doc """
+  The place of the TechLead's session, all of the Linux user of Conductor: the folder `<folder>/tech-lead`, the hook
+  script that `Hook.install/2` copies beside the clones, and the token file `tech-lead`.
+  """
+  @spec tech_lead_session(keyword()) :: {:ok, session()} | {:error, term()}
+  def tech_lead_session(config) do
     with {:ok, script} <- Hook.install(config) do
-      hooks =
-        Map.new(hooks(role), fn {event, route} ->
-          {event, Hook.command(script, route, Conductor.Tokens.file(name), config)}
-        end)
-
-      SessionSettings.write(Path.join(Keyword.fetch!(config, :folder), name), %{
-        deny: deny(role, lifted),
-        hooks: hooks,
-        values: values(role)
-      })
+      {:ok,
+       %{
+         dir: Path.join(Keyword.fetch!(config, :folder), "tech-lead"),
+         script: script,
+         token_file: Conductor.Tokens.file("tech-lead"),
+         user: :conductor
+       }}
     end
+  end
+
+  @doc """
+  Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out, by
+  `config`.
+  """
+  @spec write(String.t(), [String.t()], keyword(), session()) :: :ok | {:error, term()}
+  def write(account, lifted, config, session) do
+    role = if account == Scope.tech_lead_account(), do: :tech_lead, else: :engineer
+
+    hooks =
+      Map.new(hooks(role), fn {event, route} ->
+        {event, Hook.command(session.script, route, session.token_file, config)}
+      end)
+
+    SessionSettings.write(
+      session.dir,
+      %{deny: deny(role, lifted), hooks: hooks, values: values(role)},
+      session.user
+    )
   end
 
   # The Claude Code patterns of the deny rules of `role`, but those of the rules `lifted`.
@@ -50,13 +88,6 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
         Atom.to_string(rule.id) not in lifted,
         pattern <- rule.settings,
         do: pattern
-  end
-
-  # The Role and the folder name of the session of `account`; its token file has the same name.
-  defp session_of(account) do
-    if account == Scope.tech_lead_account(),
-      do: {:tech_lead, "tech-lead"},
-      else: {:engineer, String.replace_prefix(account, "card-", "")}
   end
 
   # The hooks of each Role's session: the Claude Code event and the route of the API.

@@ -25,7 +25,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
   test "a transcript that Claude Code recorded gives its input, output and cache-read tokens (contract)",
        %{projects: projects, folder: folder} do
     File.cp!(@recorded, Path.join(folder, "session.jsonl"))
-    assert Transcript.token_use(projects, @clone, 0) == {:ok, @tokens}
+    assert Transcript.token_use(projects, @clone, 0, :conductor) == {:ok, @tokens}
   end
 
   test "the folder is the clone's path with each character that is not a letter or a digit as -",
@@ -34,7 +34,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
        } do
     File.mkdir_p!(Path.join(projects, "-home-a-b-conductor-117"))
     File.cp!(@recorded, Path.join([projects, "-home-a-b-conductor-117", "session.jsonl"]))
-    assert Transcript.token_use(projects, "/home/a.b/conductor_117", 0) == {:ok, @tokens}
+
+    assert Transcript.token_use(projects, "/home/a.b/conductor_117", 0, :conductor) ==
+             {:ok, @tokens}
   end
 
   # The folder that Claude Code 2.1.316 wrote for the clone of the real-claude test of conductor#117, whose path has
@@ -57,7 +59,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
 
     File.mkdir_p!(folder)
     File.cp!(@recorded, Path.join(folder, "session.jsonl"))
-    assert Transcript.token_use(projects, path, 0) == {:ok, @tokens}
+    assert Transcript.token_use(projects, path, 0, :conductor) == {:ok, @tokens}
   end
 
   test "a reply written once for each content block counts once, by its message id and request id",
@@ -66,7 +68,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
     File.write!(Path.join(folder, "session.jsonl"), Enum.join([reply, reply, reply], "\n"))
     %{"message" => %{"usage" => usage}} = Jason.decode!(reply)
 
-    assert Transcript.token_use(projects, @clone, 0) ==
+    assert Transcript.token_use(projects, @clone, 0, :conductor) ==
              {:ok,
               %{
                 input: usage["input_tokens"],
@@ -91,7 +93,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
     since = System.os_time(:second) - 60
     File.touch!(older, since - 3_600)
 
-    {:ok, tokens} = Transcript.token_use(projects, @clone, since)
+    {:ok, tokens} = Transcript.token_use(projects, @clone, since, :conductor)
     {:ok, one} = one_reply(projects, folder, first)
     {:ok, two} = one_reply(projects, folder, second)
 
@@ -104,7 +106,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
   end
 
   test "a clone with no transcript used no token", %{projects: projects} do
-    assert Transcript.token_use(projects, "/var/lib/conductor/engineers/none-1", 0) ==
+    assert Transcript.token_use(projects, "/var/lib/conductor/engineers/none-1", 0, :conductor) ==
              {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
   end
 
@@ -114,7 +116,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
   } do
     File.write!(Path.join(folder, "session.jsonl"), ~s(not json "assistant"\n{"type":"user"}\n))
 
-    assert Transcript.token_use(projects, @clone, 0) ==
+    assert Transcript.token_use(projects, @clone, 0, :conductor) ==
              {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
   end
 
@@ -131,7 +133,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
 
     File.write!(Path.join(folder, "session.jsonl"), reply)
 
-    assert Transcript.token_use(projects, @clone, 0) ==
+    assert Transcript.token_use(projects, @clone, 0, :conductor) ==
              {:ok, %{input: 5, cache_write: 0, output: 0, cache_read: 0}}
   end
 
@@ -141,7 +143,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
   } do
     unreadable = Path.join(folder, "session.jsonl")
     File.mkdir_p!(unreadable)
-    assert Transcript.token_use(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
+
+    assert Transcript.token_use(projects, @clone, 0, :conductor) ==
+             {:error, {unreadable, :eisdir}}
   end
 
   # The tokens of the one reply `line`, alone in a folder of its own.
@@ -149,7 +153,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TranscriptTest do
     alone = folder <> "-alone"
     File.mkdir_p!(alone)
     File.write!(Path.join(alone, "one.jsonl"), line)
-    result = Transcript.token_use(projects, @clone <> "-alone", 0)
+    result = Transcript.token_use(projects, @clone <> "-alone", 0, :conductor)
     File.rm_rf!(alone)
     result
   end

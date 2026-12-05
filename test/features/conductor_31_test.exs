@@ -119,37 +119,53 @@ defmodule Conductor.Features.Conductor31Test do
     path = System.get_env("PATH")
     on_exit(fn -> Application.put_env(:conductor, ClaudeCode, config) end)
     on_exit(fn -> System.put_env("PATH", path) end)
-    on_exit(fn -> Enum.each(~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS), &System.delete_env/1) end)
+
+    envs =
+      ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_SUDO_LOG SESSION_USER_TEST SESSION_USER_HOMEBASE)
+
+    on_exit(fn -> Enum.each(envs, &System.delete_env/1) end)
 
     started = StartCommand.config(StartCommand.conductor_env(ctx))[ClaudeCode]
+    homes = Path.join(ctx.home, "homes")
+    File.mkdir_p!(homes)
+    stand_ins = Path.expand("test/fixtures/shell") <> ":" <> path
 
-    # The settings file of Claude Code is the file in the scenario's temporary home, never the real ~/.claude.json.
+    # The settings file of Claude Code is the file in the scenario's temporary home, never the real ~/.claude.json,
+    # and the Card's Linux user is a home in it, which the stand-in sudo and the root helper's test mode make
+    # (conductor#107).
     Application.put_env(
       :conductor,
       ClaudeCode,
       started
       |> Keyword.put(:repo_base, Path.dirname(ctx.origin))
       |> Keyword.put(:claude_settings, Path.join(ctx.home, ".claude.json"))
+      |> Keyword.put(:claude_login, Path.join(ctx.home, "no-login.json"))
+      |> Keyword.put(:home_files, [])
+      |> Keyword.put(:homes, homes)
+      |> Keyword.put(:user_env, [{"PATH", stand_ins}])
     )
 
-    System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> path)
-    System.put_env("FAKE_TMUX_LOG", ctx.tmux_log)
-    System.put_env("FAKE_TMUX_SESSIONS", ctx.sessions)
+    System.put_env("PATH", stand_ins)
+    sudo_log = Path.join(ctx.home, "sudo.log")
+    values = [ctx.tmux_log, ctx.sessions, sudo_log, "1", homes]
+    Enum.each(Enum.zip(envs, values), fn {name, value} -> System.put_env(name, value) end)
 
     {:ok,
      %{start: ClaudeCode.start("conductor#31", "You are the Engineer of Card conductor#31.")}}
   end
 
-  defthen ~r/^the Engineer's clone is in that folder, with no setting typed in iex\z/, _, %{
-    start: start,
-    folder: folder,
-    home: home
-  } do
+  defthen ~r/^the Engineer starts with that folder, and its clone is in the home of its Card's Linux user, with no setting typed in iex\z/,
+          _,
+          %{start: start, folder: folder, home: home} do
     assert start == :ok
-    assert File.dir?(Path.join([folder, "conductor-31", ".git"]))
+    assert Application.fetch_env!(:conductor, ClaudeCode)[:folder] == folder
 
-    projects = Jason.decode!(File.read!(Path.join(home, ".claude.json")))["projects"]
-    assert projects[Path.join(folder, "conductor-31")]["hasTrustDialogAccepted"] == true
+    user_home = Path.join([home, "homes", "card-conductor-31"])
+    clone = Path.join(user_home, "conductor-31")
+    assert File.dir?(Path.join(clone, ".git"))
+
+    projects = Jason.decode!(File.read!(Path.join(user_home, ".claude.json")))["projects"]
+    assert projects[clone]["hasTrustDialogAccepted"] == true
   end
 
   # Scenario: The start command refuses with no token
