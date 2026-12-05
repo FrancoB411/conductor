@@ -51,7 +51,6 @@ flowchart LR
   conductor_194["conductor#194: An agent reads one fix rule in Card Lifecycle: a fix runs once for each new input, and a Card that does not move is a Delay"]
   conductor_195["conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built"]
   conductor_196["conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs"]
-  conductor_197["conductor#197: Conductor updates a pull request that is behind master while its Card is in Build, so no Card stops when another Card merges"]
   conductor_198["conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)"]
   conductor_199["conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)"]
   conductor_200["conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin"]
@@ -60,7 +59,6 @@ flowchart LR
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_204["conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command"]
   conductor_205["conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable"]
-  conductor_206["conductor#206: The Owner runs one report that lists each gap between the guides and the code, with every timer outside the Poller among them"]
   conductor_207["conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter"]
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
   conductor_209["conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time"]
@@ -75,6 +73,7 @@ flowchart LR
   conductor_218["conductor#218: A new Command needs no Credo exception: one pattern exempts every module whose only job is to hold a list, and the limit stays 10"]
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_121 --> conductor_13
+  conductor_219 --> conductor_49
   conductor_57 --> conductor_49
   conductor_219 --> conductor_57
   conductor_121 --> conductor_68
@@ -84,10 +83,8 @@ flowchart LR
   conductor_117 --> conductor_121
   conductor_193 --> conductor_122
   conductor_137 --> conductor_135
-  conductor_145 --> conductor_136
   conductor_136 --> conductor_138
   conductor_159 --> conductor_139
-  conductor_145 --> conductor_139
   conductor_138 --> conductor_139
   conductor_136 --> conductor_139
   conductor_150 --> conductor_153
@@ -95,7 +92,6 @@ flowchart LR
   Dendral_Platform_720 --> conductor_159
   conductor_194 --> conductor_195
   conductor_54 --> conductor_195
-  conductor_219 --> conductor_197
   conductor_219 --> conductor_198
   conductor_219 --> conductor_199
   conductor_219 --> conductor_200
@@ -104,7 +100,6 @@ flowchart LR
   conductor_219 --> conductor_203
   conductor_219 --> conductor_204
   conductor_219 --> conductor_205
-  conductor_219 --> conductor_206
   conductor_219 --> conductor_207
   conductor_207 --> conductor_208
   conductor_219 --> conductor_209
@@ -118,7 +113,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_136,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218 ready
 ```
 
 ## Layer 0
@@ -141,6 +136,7 @@ flowchart LR
 - conductor#127: Every recorded cassette passes the secret filter, so no token or address reaches the repo
 - conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
 - conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
+- conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
 - conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#145: The Owner sees where Conductor's design can be simpler or better for its four goals, so agents follow it more easily
@@ -161,22 +157,21 @@ flowchart LR
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
-- conductor#136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow
+- conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 
 ## Layer 2
 
-- conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time
+- conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log
 
 ## Layer 3
 
 - conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#117: When an Engineer session ends, Conductor records its exit and its token counts, even after a crash
-- conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
-- conductor#197: Conductor updates a pull request that is behind master while its Card is in Build, so no Card stops when another Card merges
+- conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 - conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
 - conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
 - conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
@@ -185,7 +180,6 @@ flowchart LR
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
 - conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
-- conductor#206: The Owner runs one report that lists each gap between the guides and the code, with every timer outside the Poller among them
 - conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter
 - conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time
 - conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor
@@ -196,7 +190,6 @@ flowchart LR
 
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
-- conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
 ## Layer 5
