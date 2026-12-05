@@ -1,5 +1,9 @@
 # The Tool Policy
 
+## Purpose and Goals
+
+> "can you guarantee you won't forget to check that? No you can't. So it's not really a change, It's a promise you can't keep." (the Owner, 2026-11-08)
+
 This guide explains how Conductor decides which commands the TechLead and an Engineer may run. It also explains what
 a refused command tells the session, and how the Owner lifts one refusal in plain text.
 
@@ -10,8 +14,9 @@ The design moves three goals forward:
   of [Security and Policy](security-and-policy.md#2-authentication-and-authorization).
 - **Reliability.** The coding tool's own settings keep each deny rule, so a broken hook still refuses the command.
 
-conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-policy.md),
-[ADR 0034](../../docs/decisions/0034-tool-policy-build.md)). Section 5 waits for the EngineerState Sensor.
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
+
+conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor.
 
 ---
 
@@ -44,7 +49,7 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
 - **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's
-  `run_in_background` is not true ([the decision](../../docs/decisions/20261205060630-long-command-in-the-background.md)).
+  `run_in_background` is not true.
 
 ## 2. The Adapter
 

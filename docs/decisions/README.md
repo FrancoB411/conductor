@@ -3,7 +3,16 @@
 This folder holds the decision log of Conductor. Each file records one decision.
 
 To find, write or replace a record, read [dendral/guides `decision-log.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/decision-log.md).
-Search this folder before you make a design choice. After you make one, add a record in the same pull request.
+Search this folder before you make a design choice. The rules below replace parts of that guide for Conductor
+([the decision](20261205142109-guides-state-the-rule-and-link-the-log-once.md)).
+
+## When to Write a Record
+
+Write a record only when the Owner decided, or when the choice rejected an alternative. Write it in the same pull
+request as the change. An Engineer's build choice with no alternative weighed goes in the moduledoc of the module that
+makes the choice, not in a record.
+
+## How to Name and Write a Record
 
 Name a new record by its UTC time and a slug, the way Ecto names a migration: `YYYYMMDDHHMMSS-<slug>.md`.
 Take the time with `date -u +%Y%m%d%H%M%S`. Do not give a new record a number. This rule replaces the numbering rule
@@ -12,3 +21,69 @@ their names.
 
 A new record has no "Date:" line. The timestamp in its name is its one date. Write the other three parts: Context,
 Decision and Consequences. The old records keep their "Date:" lines.
+
+An old record stays as written. A new record that changes a rule becomes the current record of its topic below, and
+the old record moves to the earlier records of that row. Add each new record to one row.
+
+## The Current Record of Each Topic
+
+Each row names the one record that holds the current rule of its topic. An earlier record holds the history: a newer
+record replaced it, or replaced the part of it that the topic names. A guide states the current rule in its own text;
+read a record for the why.
+
+| Topic | Current record | Earlier records |
+|---|---|---|
+| How the log keeps records | [A guide links the log once](20261205142109-guides-state-the-rule-and-link-the-log-once.md) | [Timestamp names](20261204143036-timestamp-decision-names.md), [0001](0001-record-decisions.md) |
+| The universal guides | [0030](0030-shared-guides-repo.md) |  |
+| AGENTS.md | [The locked-files rule is the one rule](20261204200451-agents-md-locked-files-only.md) |  |
+| Scopes and the Authorizer policy | [0002](0002-scopes-and-authorizer.md) |  |
+| The API and the Authenticator | [0029](0029-api-and-authenticator.md) |  |
+| The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
+| The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
+| The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |
+| One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
+| The laws of the CommandPicker | [0023](0023-commandpicker-laws-with-lynx.md) |  |
+| The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
+| The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
+| A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
+| Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
+| A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
+| The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
+| The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |
+| The Gitea twin of the tests | [0022](0022-gitea-twin.md) |  |
+| The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
+| The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
+| The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
+| Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
+| A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
+| A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
+| The start of an Engineer | [0005](0005-engineer-start.md) |  |
+| Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
+| When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
+| Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
+| A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
+| Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |
+| The trust of an Engineer's clone | [0014](0014-engineer-clone-trust.md) | [0010](0010-engineer-folder-trust.md) |
+| The offer to teach auto mode | [0025](0025-decline-auto-mode-setup.md) |  |
+| The Fresh Start | [0015](0015-fresh-start.md) |  |
+| The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
+| The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| Prompts | [0008](0008-prompts-in-one-folder.md) |  |
+| The tool policy | [0020](0020-tool-policy.md) |  |
+| The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |
+| A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
+| Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
+| The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |
+| The limit of the copied code check | [0017](0017-copied-code-mass-20.md) | [0006](0006-code-simple-checks.md) |
+| A module with too many jobs | [List modules by one pattern](20261205042011-list-modules-by-one-pattern.md) | [CommandModules](20261204204345-command-modules-lists-commands.md), [0024](0024-two-owner-approvals.md), [0006](0006-code-simple-checks.md) |
+| Code that nothing calls | [0019](0019-unused-code-fails-the-build.md) | [0006](0006-code-simple-checks.md), [0016](0016-no-test-helpers-in-lib.md) |
+| Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
+| The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
+| Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
+| The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |
+| The server log of a copy | [The server log rotates](20261204153048-server-log-rotates.md) | [0028](0028-blue-green-deploy.md) |
+| A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
+| A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
+| The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
