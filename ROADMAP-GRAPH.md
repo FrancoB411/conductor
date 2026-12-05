@@ -63,9 +63,10 @@ flowchart LR
   conductor_248 --> conductor_182
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
+  conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -97,7 +98,6 @@ flowchart LR
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
-- conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
@@ -114,6 +114,7 @@ flowchart LR
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
+- conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
 - conductor#260: The Engineer gets each check its Card names as a task and the exact fix when one is missing, so each rule has its check and no Card waits on a gate
 
 ## Layer 2
