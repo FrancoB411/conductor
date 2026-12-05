@@ -6,6 +6,7 @@ defmodule Conductor.Test.HookServer do
   the header of the Linux user that runs Conductor on each request before the Endpoint gets it.
 
   `silent/0` opens a port that takes each connection and never answers: an API that does not answer in time.
+  `run_hook/2` runs the hook of a session as Claude Code runs it.
   """
 
   # Its own top-level boundary: only the tests call it.
@@ -55,6 +56,18 @@ defmodule Conductor.Test.HookServer do
   defp hold(socket, open) do
     {:ok, client} = :gen_tcp.accept(socket)
     hold(socket, [client | open])
+  end
+
+  @doc """
+  Runs the PreToolUse hook of a session's settings, as Claude Code runs it: the command in a shell from the session's
+  folder `dir`, the hook input `call` as JSON on stdin. It gives the output and the exit status.
+  """
+  @spec run_hook(%{settings: map(), dir: String.t()}, map()) :: {String.t(), non_neg_integer()}
+  def run_hook(%{settings: settings, dir: dir}, call) do
+    [%{"hooks" => [%{"command" => command}]}] = settings["hooks"]["PreToolUse"]
+    input = Path.join(dir, "hook-input.json")
+    File.write!(input, Jason.encode!(Map.put(call, "hook_event_name", "PreToolUse")))
+    System.cmd("sh", ["-c", command <> " < " <> input], cd: dir)
   end
 
   @impl true
