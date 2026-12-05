@@ -33,6 +33,10 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
   @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
 
+  # The long commands: each one can run longer than 30 seconds, or never ends. A simple command of a Bash call that
+  # starts with one of them is long.
+  @long_commands ~r/\A(make\s+(start|release)|mix\s+(test|precommit|release|compile|deps\.get|deps\.compile|dialyzer|phx\.server)|iex\s+-S\s+mix)\b/
+
   @rules [
     %{
       id: :push_master,
@@ -88,6 +92,15 @@ defmodule Conductor.Authorizer.ToolPolicy do
         "Write(**/.hooks/**)"
       ],
       grant: nil
+    },
+    %{
+      id: :long_command_in_foreground,
+      use:
+        "run this command in the background: call Bash again with the same command and run_in_background: true. " <>
+          "Claude Code tells you when it ends, and you answer the Owner while it runs.",
+      # Claude Code's patterns cannot see run_in_background, so only the hook refuses the command.
+      settings: [],
+      grant: ~r/\bforeground\b/i
     }
   ]
 
@@ -133,6 +146,12 @@ defmodule Conductor.Authorizer.ToolPolicy do
         ~r{(>>?|\btee\b(\s+-a)?)\s*\S*\.claude/settings\.local\.json(\s|\z)},
         ~r{\s\S*\.claude/settings\.local\.json\z}
       )
+
+  # The Bash tool's `run_in_background` field is true for a call in the background; any other value is the foreground.
+  def refuses?(:long_command_in_foreground, %{tool: "Bash", input: input} = call),
+    do: input["run_in_background"] != true and Enum.any?(commands(call), &(&1 =~ @long_commands))
+
+  def refuses?(:long_command_in_foreground, _call), do: false
 
   # The path of a file tool's call; "" when it names none.
   defp path(input), do: to_string(input["file_path"] || input["notebook_path"])
