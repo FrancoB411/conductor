@@ -57,6 +57,8 @@ flowchart LR
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
   Dendral_Platform_738 --> conductor_81
+  conductor_226 --> conductor_126
+  conductor_212 --> conductor_126
   conductor_159 --> conductor_139
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
@@ -66,7 +68,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_205,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -86,7 +88,6 @@ flowchart LR
 - conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
 - conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
-- conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
 - conductor#127: Every recorded cassette passes the secret filter, so no token or address reaches the repo
 - conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
 - conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
@@ -119,11 +120,12 @@ flowchart LR
 
 ## Layer 2
 
+- conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 
 ## The longest chain
 
-Dendral-Platform#720 --> conductor#159 --> conductor#139 (3 Cards)
+conductor#222 --> conductor#226 --> conductor#126 (3 Cards)
 
 ## Cycles
 
