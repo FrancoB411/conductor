@@ -97,6 +97,8 @@ config :conductor, Conductor.Runtime.Deploy,
   take_every: 50,
   wait_every: 50,
   smoke_secs: 30,
+  # No watch after a hand-over: the old copy exits at once. The tests of RollBack (conductor#211) set their own.
+  watch_secs: 0,
   build: [[Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]],
   migrate: [Path.expand("../test/fixtures/shell/deploy/migrate", __DIR__)],
   server: [Path.expand("../test/fixtures/shell/deploy/copy", __DIR__)]

@@ -92,4 +92,5 @@ read a record for the why.
 | The server log of a copy | [The server log rotates](20261204153048-server-log-rotates.md) | [0028](0028-blue-green-deploy.md) |
 | A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
 | A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
+| A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
