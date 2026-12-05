@@ -4,6 +4,10 @@ defmodule Conductor.Adapters do
 
   The Adapters call nothing in Conductor but the Authorizer, the Scope and the Prompts. The Card that builds an Adapter declares it
   as a sub-boundary with no deps on other Adapters, so no Adapter calls another Adapter.
+
+  Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
+  leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md). The Activepieces Adapter took its
+  exports past the limit of 10 (conductor#207).
   """
 
   use Conductor.Boundaries.Declare,
@@ -15,5 +19,5 @@ defmodule Conductor.Adapters do
       Conductor.Scope,
       Conductor.Tokens
     ],
-    exports: [GitHost, Engineer, Reviewer, Shell]
+    exports: [Activepieces, GitHost, Engineer, Reviewer, Shell]
 end
