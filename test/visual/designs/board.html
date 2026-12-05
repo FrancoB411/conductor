@@ -1,0 +1,319 @@
+<!doctype html>
+<!-- The public read-only board, the live demo (conductor#182, comment of 2026-12-05): each Card with its title, its state and its time; no button, form or link that changes anything; no to-do list, comment text, token or session path.
+     A screen design of conductor#248 (README.md): fake data. ?state=<state> shows one data state, ?theme=light the light
+     theme. Each color, radius and type value comes from the theme of assets/css/app.css. -->
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live demo · Conductor</title>
+  <link rel="stylesheet" href="out/designs.css">
+  <script defer src="mockup.js"></script>
+</head>
+<body class="min-h-dvh bg-base-200 font-sans text-base-content antialiased">
+  <header id="top-bar" class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-base-100 px-4 sm:px-6">
+    <a class="flex items-end gap-1" href="landing.html" aria-label="Conductor"><span class="wing-mark h-8 w-9 text-accent" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span><span class="pb-0.5 text-2xl font-semibold italic leading-none tracking-tight text-accent">Conductor</span></a>
+    <span class="badge badge-outline badge-sm hidden text-muted sm:inline-flex">Live demo · read only</span>
+    <div class="flex-1"></div>
+    <button type="button" id="theme-toggle" class="btn btn-ghost btn-circle" aria-label="Switch theme"><svg class="hidden size-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg><svg class="size-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/></svg></button>
+    
+  </header>
+    <main id="main" class="mx-auto max-w-7xl">
+      <div class="px-4 pb-4 pt-6 sm:px-6 sm:pt-8">
+        <h1 id="page-title" class="text-2xl font-bold tracking-tight sm:text-3xl">Conductor builds itself</h1>
+      <p class="mt-1 text-sm text-muted">A live, read-only view of the Board. <span class="inline-flex items-center gap-1 align-middle"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>You can look; nothing here changes a Card.</span> <a class="link" href="landing.html">What is Conductor?</a></p>
+      </div>
+    <div data-state="empty" class="pb-10">
+      <p class="mx-4 rounded-box border border-dashed border-line px-6 py-16 text-center text-muted sm:mx-6">No Card is in play right now. The board fills as soon as the Owner moves a Card into Build.</p>
+    </div>
+    <div data-state="one" class="pb-10">
+      <div class="grid gap-6 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Ready<span class="font-normal tabular-nums text-muted">0</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-dashed border-line p-3 text-center text-sm text-muted">None</li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Build<span class="font-normal tabular-nums text-muted">1</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#182</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">12 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Review<span class="font-normal tabular-nums text-muted">0</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-dashed border-line p-3 text-center text-sm text-muted">None</li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Done this week<span class="font-normal tabular-nums text-muted">0</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-dashed border-line p-3 text-center text-sm text-muted">None</li>
+            </ul>
+          </section>
+      </div>
+    </div>
+    <div data-state="short" class="pb-10">
+      <div class="grid gap-6 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Ready<span class="font-normal tabular-nums text-muted">2</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#115</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">A stranger runs Conductor on a fresh machine with one command in under ten minutes</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#159</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Conductor runs one Card on a repo that is not Conductor, with the Hermes adapter, as proof</p>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Build<span class="font-normal tabular-nums text-muted">3</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#182</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">12 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#203</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span><span class="tabular-nums text-muted">5 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#46</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">18 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Review<span class="font-normal tabular-nums text-muted">1</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#216</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Card state and alerts are Events on Conductor&#x27;s own data, not Gitea labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">26 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Done this week<span class="font-normal tabular-nums text-muted">2</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#244</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Every design rule that is not built has a pending feature test</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#243</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Each law of Conductor&#x27;s Core is written down</p>
+              </li>
+            </ul>
+          </section>
+      </div>
+    </div>
+    <div data-state="long" class="pb-10">
+      <div class="grid gap-6 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Ready<span class="font-normal tabular-nums text-muted">6</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#115</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">A stranger runs Conductor on a fresh machine with one command in under ten minutes</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#159</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Conductor runs one Card on a repo that is not Conductor, with the Hermes adapter, as proof</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#216</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Card state and alerts are Events on Conductor&#x27;s own data, not Gitea labels</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#138</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Every design rule that is not built has a pending feature test that names its card</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#246</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The release burn-down counts the README and the Hermes run</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#70</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees the ranked Ready Cards and why each one is next, with a very long title that wraps to show how a lane card holds it</p>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Build<span class="font-normal tabular-nums text-muted">8</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#182</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">12 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#203</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span><span class="tabular-nums text-muted">5 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#46</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">18 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#117</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">When an Engineer session ends, Conductor records its exit and its token counts, even after a crash</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-error gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-error" aria-hidden="true"></span>Waits on the Owner</span><span class="tabular-nums text-muted">2 h 10 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#94</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Merging</span><span class="tabular-nums text-muted">1 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#201</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">41 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#115</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">A stranger runs Conductor on a fresh machine with one command in under ten minutes</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span><span class="tabular-nums text-muted">9 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#159</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Conductor runs one Card on a repo that is not Conductor, with the Hermes adapter, as proof</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">3 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Review<span class="font-normal tabular-nums text-muted">4</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#216</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Card state and alerts are Events on Conductor&#x27;s own data, not Gitea labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">26 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#138</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Every design rule that is not built has a pending feature test that names its card</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">1 h 4 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#246</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The release burn-down counts the README and the Hermes run</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">3 h</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#70</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees the ranked Ready Cards and why each one is next, with a very long title that wraps to show how a lane card holds it</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">2 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Done this week<span class="font-normal tabular-nums text-muted">6</span></h2>
+            <ul class="flex flex-col gap-2">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#244</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Every design rule that is not built has a pending feature test</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#243</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Each law of Conductor&#x27;s Core is written down</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#240</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The roadmap graph draws itself</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#236</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">A Stop changes nothing on its Card</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#230</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The StateKeeper saves each Delay</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#226</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Conductor reads the Board each minute</p>
+              </li>
+            </ul>
+          </section>
+      </div>
+    </div>
+    <div data-state="error" class="pb-10">
+      <div role="alert" class="alert alert-error alert-soft mx-4 mb-4 sm:mx-6">
+        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"/></svg>
+        <span>The live view lost its link to Conductor. It shows the board of 4:12 PM and comes back by itself.</span>
+      </div>
+      <div class="grid gap-6 px-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Ready<span class="font-normal tabular-nums text-muted">2</span></h2>
+            <ul class="flex flex-col gap-2 opacity-60">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#115</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">A stranger runs Conductor on a fresh machine with one command in under ten minutes</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#159</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Conductor runs one Card on a repo that is not Conductor, with the Hermes adapter, as proof</p>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Build<span class="font-normal tabular-nums text-muted">3</span></h2>
+            <ul class="flex flex-col gap-2 opacity-60">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#182</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span><span class="tabular-nums text-muted">12 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#203</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span><span class="tabular-nums text-muted">5 min</span></div>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#46</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">18 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Review<span class="font-normal tabular-nums text-muted">1</span></h2>
+            <ul class="flex flex-col gap-2 opacity-60">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#216</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Card state and alerts are Events on Conductor&#x27;s own data, not Gitea labels</p>
+                <div class="mt-2 flex items-center justify-between gap-2 text-sm"><span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span><span class="tabular-nums text-muted">26 min</span></div>
+              </li>
+            </ul>
+          </section>
+          <section class="flex min-w-0 flex-col gap-2">
+            <h2 class="flex items-baseline justify-between px-1 text-sm font-semibold">Done this week<span class="font-normal tabular-nums text-muted">2</span></h2>
+            <ul class="flex flex-col gap-2 opacity-60">
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#244</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Every design rule that is not built has a pending feature test</p>
+              </li>
+              <li class="rounded-box border border-line bg-base-100 p-3">
+                <p class="font-mono text-xs text-muted">#243</p>
+                <p class="mt-1 line-clamp-3 text-sm font-medium leading-snug">Each law of Conductor&#x27;s Core is written down</p>
+              </li>
+            </ul>
+          </section>
+      </div>
+    </div>
+    </main>
+</body>
+</html>

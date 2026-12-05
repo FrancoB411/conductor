@@ -1,0 +1,1122 @@
+<!doctype html>
+<!-- The Progress page, /progress (conductor#182): the Owner's to-do list, the TechLead's list, the Engineer lanes, the release burn-down next to the roadmap graph, and the Performance measures.
+     A screen design of conductor#248 (README.md): fake data. ?state=<state> shows one data state, ?theme=light the light
+     theme. Each color, radius and type value comes from the theme of assets/css/app.css. -->
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Progress · Conductor</title>
+  <link rel="stylesheet" href="out/designs.css">
+  <script defer src="mockup.js"></script>
+</head>
+<body class="min-h-dvh bg-base-200 font-sans text-base-content antialiased">
+  <header id="top-bar" class="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-base-100 px-4 sm:px-6">
+    <a class="flex items-end gap-1" href="landing.html" aria-label="Conductor"><span class="wing-mark h-8 w-9 text-accent" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span><span class="pb-0.5 text-2xl font-semibold italic leading-none tracking-tight text-accent">Conductor</span></a>
+    <span class="badge badge-outline badge-sm hidden text-muted sm:inline-flex">Mockup · fake data</span>
+    <div class="flex-1"></div>
+    <button type="button" id="theme-toggle" class="btn btn-ghost btn-circle" aria-label="Switch theme"><svg class="hidden size-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg><svg class="size-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/></svg></button>
+    <button type="button" id="nav-toggle" class="btn btn-ghost btn-circle" aria-label="Open the menu"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  </header>
+  <div class="flex">
+    <nav id="nav" class="hidden w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3 lg:flex" aria-label="Pages">
+      <a class="bg-base-300 font-semibold flex min-h-11 items-center gap-3 rounded-field px-3 text-sm transition-colors" href="progress.html" aria-current="page"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/></svg>Progress</a>
+      <a class="text-muted hover:bg-base-300 hover:text-base-content flex min-h-11 items-center gap-3 rounded-field px-3 text-sm transition-colors" href="board.html"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z"/></svg>Board</a>
+      <a class="text-muted hover:bg-base-300 hover:text-base-content flex min-h-11 items-center gap-3 rounded-field px-3 text-sm transition-colors" href="controls.html"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75"/></svg>Controls</a>
+    </nav>
+    <main id="main" class="min-w-0 flex-1">
+      <div class="px-4 pb-4 pt-6 sm:px-6 sm:pt-8">
+        <h1 id="page-title" class="text-2xl font-bold tracking-tight sm:text-3xl">Progress</h1>
+      </div>
+    <div data-state="empty">
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+        <section id="owner-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Needs you</h2>
+            <p class="text-sm text-muted">0 Delays</p>
+          </header>
+          <p class="py-6 text-center text-sm text-muted">Nothing needs you.</p>
+
+        </section>
+        <section id="tech-lead-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">The TechLead's list</h2>
+            <p class="text-sm text-muted">0 Waits under budget</p>
+          </header>
+          <p class="py-6 text-center text-sm text-muted">Nothing waits.</p>
+
+        </section>
+        </div>
+        <section id="lanes" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Engineers</h2>
+            <p class="text-sm text-muted">0 running</p>
+          </header>
+          <p class="py-6 text-center text-sm text-muted">No Engineer runs. Move a Card into Build, and Conductor starts one.</p>
+
+        </section>
+        <div class="grid gap-4 xl:grid-cols-2">
+        <section id="burn-down" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Release burn-down</h2>
+            <p class="text-sm text-muted">pending tests on master, by day</p>
+          </header>
+          <p class="py-6 text-center text-sm text-muted">No count yet. Conductor counts the pending tests on master once each day, first at midnight.</p>
+
+        </section>
+        <section id="roadmap" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Roadmap</h2>
+            <p class="text-sm text-muted">0 open Cards</p>
+          </header>
+          <p class="py-6 text-center text-sm text-muted">No open Card. The graph draws each open Card and the Cards it waits on.</p>
+
+        </section>
+        </div>
+        <section id="performance" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Performance</h2>
+            <p class="text-sm text-muted">the last 4 weeks</p>
+          </header>
+          <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Lead time</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">–</p>
+              
+              <p class="text-xs text-muted">no merge yet</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Deploy frequency</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">–</p>
+              
+              <p class="text-xs text-muted">no merge yet</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Change failure rate</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">–</p>
+              
+              <p class="text-xs text-muted">no merge yet</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Time to restore</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">–</p>
+              
+              <p class="text-xs text-muted">no merge yet</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Owner touches per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">–</p>
+              
+              <p class="text-xs text-muted">no merge yet</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Tokens per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold text-idle">not measured</p>
+              <p class="text-xs text-muted">until card 117 counts the tokens</p>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+    <div data-state="one">
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+        <section id="owner-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Needs you</h2>
+            <p class="text-sm text-muted">1 Delay</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#117</a> When an Engineer session ends, Conductor records its exit</p>
+                <p class="text-sm text-muted">The merge waits on your approval</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">2 h 10 min</p>
+            </li>
+          </ul>
+
+        </section>
+        <section id="tech-lead-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">The TechLead's list</h2>
+            <p class="text-sm text-muted">1 Wait under budget</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#203</a> The Controls page</p>
+                <p class="text-sm text-muted">Waits on CI, under its 20 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">5 min</p>
+            </li>
+          </ul>
+
+        </section>
+        </div>
+        <section id="lanes" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Engineers</h2>
+            <p class="text-sm text-muted">1 running</p>
+          </header>
+          <div class="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <article class="card border border-line bg-base-100" id="lane-182">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#182</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">12 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:40 PM</p>
+              </div>
+            </div>
+          </article>
+          </div>
+
+        </section>
+        <div class="grid gap-4 xl:grid-cols-2">
+        <section id="burn-down" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Release burn-down</h2>
+            <p class="text-sm text-muted">pending tests on master, by day</p>
+          </header>
+          <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p class="text-5xl font-bold tracking-tight tabular-nums">85</p>
+            <p class="text-muted">pending tests on 32 cards</p>
+          </div>
+          <p class="mt-1 text-sm text-muted">first count today</p>
+          <div class="mt-4"><svg class="h-20 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-success" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+          <div class="flex justify-between text-xs text-muted"><span>Today</span><span></span></div>
+
+        </section>
+        <section id="roadmap" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Roadmap</h2>
+            <p class="text-sm text-muted">1 open Cards, 1 ready for Build</p>
+          </header>
+          <div class="mt-4 grid gap-5 sm:grid-cols-3">
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ready for Build · 1</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#248</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 1 Card · 0</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="text-sm text-muted">None</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 2 or more · 0</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="text-sm text-muted">None</li></ul>
+            </div>
+          </div>
+          <p class="mt-4 flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-secondary" aria-hidden="true"></span>a release card: it has a pending test</p>
+
+        </section>
+        </div>
+        <section id="performance" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Performance</h2>
+            <p class="text-sm text-muted">the last 4 weeks</p>
+          </header>
+          <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Lead time</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">1.4 d</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-warning" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 d · this week</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Deploy frequency</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">9 / day</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-success" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 5 a day · this week</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Change failure rate</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">12%</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-success" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 15% · this week</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Time to restore</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">38 min</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-success" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 h · this week</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Owner touches per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">2.1</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="150,50"/><circle class="fill-warning" cx="150" cy="50" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 0 · this week</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Tokens per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold text-idle">not measured</p>
+              <p class="text-xs text-muted">until card 117 counts the tokens</p>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+    <div data-state="short">
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+        <section id="owner-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Needs you</h2>
+            <p class="text-sm text-muted">2 Delays</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#117</a> When an Engineer session ends, Conductor records its exit</p>
+                <p class="text-sm text-muted">The merge waits on your approval</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">2 h 10 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#46</a> The landing page at /</p>
+                <p class="text-sm text-muted">Review asks a question only you can answer</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">48 min</p>
+            </li>
+          </ul>
+
+        </section>
+        <section id="tech-lead-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">The TechLead's list</h2>
+            <p class="text-sm text-muted">2 Waits under budget</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#203</a> The Controls page</p>
+                <p class="text-sm text-muted">Waits on CI, under its 20 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">5 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#216</a> Card state as Events</p>
+                <p class="text-sm text-muted">Waits on review, under its 30 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">26 min</p>
+            </li>
+          </ul>
+
+        </section>
+        </div>
+        <section id="lanes" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Engineers</h2>
+            <p class="text-sm text-muted">4 running</p>
+          </header>
+          <div class="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <article class="card border border-line bg-base-100" id="lane-182">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#182</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">12 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:40 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-203">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#203</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">5 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:10 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-46">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#46</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">18 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:55 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-117">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#117</a>
+                <span class="badge badge-outline badge-sm badge-error gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-error" aria-hidden="true"></span>Waits on the Owner</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">When an Engineer session ends, Conductor records its exit and its token counts, even after a crash</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">2 h 10 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">waits on you</p>
+              </div>
+            </div>
+          </article>
+          </div>
+
+        </section>
+        <div class="grid gap-4 xl:grid-cols-2">
+        <section id="burn-down" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Release burn-down</h2>
+            <p class="text-sm text-muted">pending tests on master, by day</p>
+          </header>
+          <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p class="text-5xl font-bold tracking-tight tabular-nums">81</p>
+            <p class="text-muted">pending tests on 30 cards</p>
+          </div>
+          <p class="mt-1 text-sm text-muted">−4 this week · 0 at release</p>
+          <div class="mt-4"><svg class="h-20 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 26.5,20.0 48.9,28.0 71.4,28.0 93.8,36.0 116.3,48.0 138.8,48.0 161.2,52.0 183.7,60.0 206.2,64.0 228.6,64.0 251.1,72.0 273.5,76.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+          <div class="flex justify-between text-xs text-muted"><span>Nov 22</span><span>Today</span></div>
+
+        </section>
+        <section id="roadmap" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Roadmap</h2>
+            <p class="text-sm text-muted">11 open Cards, 6 ready for Build</p>
+          </header>
+          <div class="mt-4 grid gap-5 sm:grid-cols-3">
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ready for Build · 6</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#46</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#182</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#203</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#94</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#117</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#138</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 1 Card · 3</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#201</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#115</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#216</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 2 or more · 2</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#159</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#70</li></ul>
+            </div>
+          </div>
+          <p class="mt-4 flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-secondary" aria-hidden="true"></span>a release card: it has a pending test</p>
+
+        </section>
+        </div>
+        <section id="performance" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Performance</h2>
+            <p class="text-sm text-muted">the last 4 weeks</p>
+          </header>
+          <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Lead time</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">1.4 d</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,35.0 198.7,56.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 d · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Deploy frequency</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">9 / day</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,80.0 101.3,56.0 198.7,40.0 296.0,20.0"/><circle class="fill-success" cx="296.0" cy="20.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 5 a day · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Change failure rate</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">12%</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,45.0 198.7,60.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 15% · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Time to restore</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">38 min</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,50.0 198.7,38.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 h · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Owner touches per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">2.1</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,44.0 198.7,65.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 0 · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Tokens per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold text-idle">not measured</p>
+              <p class="text-xs text-muted">until card 117 counts the tokens</p>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+    <div data-state="long">
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+        <section id="owner-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Needs you</h2>
+            <p class="text-sm text-muted">8 Delays</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#117</a> When an Engineer session ends, Conductor records its exit</p>
+                <p class="text-sm text-muted">The merge waits on your approval</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">2 h 10 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#46</a> The landing page at /</p>
+                <p class="text-sm text-muted">Review asks a question only you can answer</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">48 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#182</a> The Progress page</p>
+                <p class="text-sm text-muted">CI failed 3 times on the same check</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">35 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#203</a> The Controls page</p>
+                <p class="text-sm text-muted">The Engineer asked: may it add a dependency?</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">31 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#94</a> The Punch list of Stops</p>
+                <p class="text-sm text-muted">A deploy rolled back</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">22 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#201</a> Epic Features</p>
+                <p class="text-sm text-muted">The Card names a Card that is closed</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">20 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#115</a> One-command start</p>
+                <p class="text-sm text-muted">The merge waits on your approval</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">12 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#159</a> The Hermes run</p>
+                <p class="text-sm text-muted">The model quota is spent until 6 PM</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">4 min</p>
+            </li>
+          </ul>
+
+        </section>
+        <section id="tech-lead-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">The TechLead's list</h2>
+            <p class="text-sm text-muted">3 Waits under budget</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#203</a> The Controls page</p>
+                <p class="text-sm text-muted">Waits on CI, under its 20 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">5 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#216</a> Card state as Events</p>
+                <p class="text-sm text-muted">Waits on review, under its 30 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">26 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#70</a> The ranked Ready Cards</p>
+                <p class="text-sm text-muted">An open question in the Card</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">8 min</p>
+            </li>
+          </ul>
+
+        </section>
+        </div>
+        <section id="lanes" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Engineers</h2>
+            <p class="text-sm text-muted">11 running</p>
+          </header>
+          <div class="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <article class="card border border-line bg-base-100" id="lane-182">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#182</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">12 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:40 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-203">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#203</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">5 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:10 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-46">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#46</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">18 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:55 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-117">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#117</a>
+                <span class="badge badge-outline badge-sm badge-error gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-error" aria-hidden="true"></span>Waits on the Owner</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">When an Engineer session ends, Conductor records its exit and its token counts, even after a crash</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">2 h 10 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">waits on you</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-94">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#94</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Merging</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">1 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:31 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-201">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#201</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">41 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 6:00 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-115">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#115</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">A stranger runs Conductor on a fresh machine with one command in under ten minutes</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">9 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:20 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-159">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#159</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">Conductor runs one Card on a repo that is not Conductor, with the Hermes adapter, as proof</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">3 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 7:15 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-216">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#216</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">Card state and alerts are Events on Conductor&#x27;s own data, not Gitea labels</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">26 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:05 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-138">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#138</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">Every design rule that is not built has a pending feature test that names its card</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">1 h 4 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 6:30 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-246">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#246</a>
+                <span class="badge badge-outline badge-sm text-idle gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-idle" aria-hidden="true"></span>Stopped</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The release burn-down counts the README and the Hermes run</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">3 h</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">stopped by the Owner</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100" id="lane-70">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#70</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sees the ranked Ready Cards and why each one is next, with a very long title that wraps to show how a lane card holds it</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">2 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:45 PM</p>
+              </div>
+            </div>
+          </article>
+          </div>
+
+        </section>
+        <div class="grid gap-4 xl:grid-cols-2">
+        <section id="burn-down" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Release burn-down</h2>
+            <p class="text-sm text-muted">pending tests on master, by day</p>
+          </header>
+          <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p class="text-5xl font-bold tracking-tight tabular-nums">12</p>
+            <p class="text-muted">pending tests on 7 cards</p>
+          </div>
+          <p class="mt-1 text-sm text-muted">−69 in 30 days · 0 at release</p>
+          <div class="mt-4"><svg class="h-20 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 14.1,22.1 24.1,24.1 34.2,26.2 44.3,28.3 54.3,30.3 64.4,32.4 74.5,34.5 84.6,36.6 94.6,38.6 104.7,40.7 114.8,42.8 124.8,44.8 134.9,46.9 145.0,49.0 155.0,51.0 165.1,53.1 175.2,55.2 185.2,57.2 195.3,59.3 205.4,61.4 215.4,63.4 225.5,65.5 235.6,67.6 245.7,69.7 255.7,71.7 265.8,73.8 275.9,75.9 285.9,77.9 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+          <div class="flex justify-between text-xs text-muted"><span>Nov 6</span><span>Today</span></div>
+
+        </section>
+        <section id="roadmap" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Roadmap</h2>
+            <p class="text-sm text-muted">55 open Cards, 29 ready for Build</p>
+          </header>
+          <div class="mt-4 grid gap-5 sm:grid-cols-3">
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ready for Build · 29</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#40</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#41</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#42</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#43</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#44</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#45</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#46</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#47</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#48</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#49</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#50</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#51</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#52</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#53</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#54</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#55</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#56</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#57</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#58</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#59</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#60</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#61</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#62</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#63</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#64</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#65</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#66</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#67</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#68</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 1 Card · 18</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#100</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#101</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#102</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#103</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#104</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#105</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#106</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#107</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#108</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#109</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#110</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#111</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#112</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#113</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#114</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#115</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#116</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#117</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 2 or more · 8</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#200</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#201</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#202</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#203</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#204</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#205</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#206</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#207</li></ul>
+            </div>
+          </div>
+          <p class="mt-4 flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-secondary" aria-hidden="true"></span>a release card: it has a pending test</p>
+
+        </section>
+        </div>
+        <section id="performance" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Performance</h2>
+            <p class="text-sm text-muted">the last 4 weeks</p>
+          </header>
+          <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Lead time</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">1.4 d</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,35.0 198.7,56.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 d · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Deploy frequency</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">9 / day</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,80.0 101.3,56.0 198.7,40.0 296.0,20.0"/><circle class="fill-success" cx="296.0" cy="20.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 5 a day · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Change failure rate</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">12%</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,45.0 198.7,60.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 15% · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Time to restore</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">38 min</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,50.0 198.7,38.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 h · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Owner touches per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">2.1</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,44.0 198.7,65.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 0 · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Tokens per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold text-idle">not measured</p>
+              <p class="text-xs text-muted">until card 117 counts the tokens</p>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+    <div data-state="error">
+      <div role="alert" class="alert alert-error alert-soft mx-4 mb-4 sm:mx-6">
+        <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"/></svg>
+        <span>Conductor cannot reach the StateKeeper. The page shows the state of 4:12 PM and updates when it answers.</span>
+      </div>
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+        <section id="owner-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Needs you</h2>
+            <p class="text-sm text-muted">2 Delays</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#117</a> When an Engineer session ends, Conductor records its exit</p>
+                <p class="text-sm text-muted">The merge waits on your approval</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">2 h 10 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-error" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#46</a> The landing page at /</p>
+                <p class="text-sm text-muted">Review asks a question only you can answer</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">48 min</p>
+            </li>
+          </ul>
+
+        </section>
+        <section id="tech-lead-to-do" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">The TechLead's list</h2>
+            <p class="text-sm text-muted">2 Waits under budget</p>
+          </header>
+          <ul class="divide-y divide-line">
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#203</a> The Controls page</p>
+                <p class="text-sm text-muted">Waits on CI, under its 20 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">5 min</p>
+            </li>
+            <li class="flex items-start gap-3 py-3">
+              <span class="mt-2 size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate"><a class="link-hover font-mono text-sm text-muted" href="#">#216</a> Card state as Events</p>
+                <p class="text-sm text-muted">Waits on review, under its 30 min budget</p>
+              </div>
+              <p class="shrink-0 text-sm tabular-nums text-muted">26 min</p>
+            </li>
+          </ul>
+
+        </section>
+        </div>
+        <section id="lanes" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Engineers</h2>
+            <p class="text-sm text-muted">4 running</p>
+          </header>
+          <div class="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <article class="card border border-line bg-base-100 opacity-60" id="lane-182">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#182</a>
+                <span class="badge badge-outline badge-sm badge-success gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Working</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sees each Card&#x27;s state, its time and the Delays on the Progress page, which replaces the Board labels</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">12 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:40 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100 opacity-60" id="lane-203">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#203</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on CI</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">5 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 5:10 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100 opacity-60" id="lane-46">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#46</a>
+                <span class="badge badge-outline badge-sm badge-warning gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>Waiting on review</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">18 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">done about 4:55 PM</p>
+              </div>
+            </div>
+          </article>
+          <article class="card border border-line bg-base-100 opacity-60" id="lane-117">
+            <div class="card-body gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <a class="link-hover font-mono text-sm text-muted" href="#">#117</a>
+                <span class="badge badge-outline badge-sm badge-error gap-1.5 whitespace-nowrap"><span class="size-2 rounded-full bg-error" aria-hidden="true"></span>Waits on the Owner</span>
+              </div>
+              <h3 class="line-clamp-2 font-semibold leading-snug">When an Engineer session ends, Conductor records its exit and its token counts, even after a crash</h3>
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <p><span class="text-lg font-semibold tabular-nums">2 h 10 min</span> <span class="text-muted">in this state</span></p>
+                <p class="text-right text-muted">waits on you</p>
+              </div>
+            </div>
+          </article>
+          </div>
+
+        </section>
+        <div class="grid gap-4 xl:grid-cols-2">
+        <section id="burn-down" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Release burn-down</h2>
+            <p class="text-sm text-muted">pending tests on master, by day</p>
+          </header>
+          <p class="mt-4 flex items-center gap-2 text-sm text-error"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"/></svg>Gitea unreachable since 4:12 PM; the count is from 4:00 PM.</p>
+          <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p class="text-5xl font-bold tracking-tight tabular-nums">81</p>
+            <p class="text-muted">pending tests on 30 cards</p>
+          </div>
+          <p class="mt-1 text-sm text-muted">−4 this week · 0 at release</p>
+          <div class="mt-4"><svg class="h-20 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 26.5,20.0 48.9,28.0 71.4,28.0 93.8,36.0 116.3,48.0 138.8,48.0 161.2,52.0 183.7,60.0 206.2,64.0 228.6,64.0 251.1,72.0 273.5,76.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+          <div class="flex justify-between text-xs text-muted"><span>Nov 22</span><span>Today</span></div>
+
+        </section>
+        <section id="roadmap" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Roadmap</h2>
+            <p class="text-sm text-muted">11 open Cards, 6 ready for Build</p>
+          </header>
+          <div class="mt-4 grid gap-5 sm:grid-cols-3">
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Ready for Build · 6</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#46</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#182</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#203</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#94</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#117</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#138</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 1 Card · 3</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#201</li><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#115</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#216</li></ul>
+            </div>
+            <div>
+              <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Waits on 2 or more · 2</h3>
+              <ul class="flex flex-wrap gap-1.5"><li class="flex items-center gap-1.5 rounded-field border border-secondary px-2.5 py-1 font-mono text-xs"><span class="size-2 rounded-full bg-secondary" aria-label="release card"></span>#159</li><li class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs">#70</li></ul>
+            </div>
+          </div>
+          <p class="mt-4 flex items-center gap-2 text-xs text-muted"><span class="size-2 rounded-full bg-secondary" aria-hidden="true"></span>a release card: it has a pending test</p>
+
+        </section>
+        </div>
+        <section id="performance" class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+          <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
+            <h2 class="text-lg font-bold">Performance</h2>
+            <p class="text-sm text-muted">the last 4 weeks</p>
+          </header>
+          <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Lead time</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">1.4 d</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,35.0 198.7,56.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 d · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Deploy frequency</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">9 / day</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,80.0 101.3,56.0 198.7,40.0 296.0,20.0"/><circle class="fill-success" cx="296.0" cy="20.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 5 a day · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Change failure rate</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">12%</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,45.0 198.7,60.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 15% · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Time to restore</p>
+                <span class="badge badge-ghost badge-sm">Reliability</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">38 min</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,50.0 198.7,38.0 296.0,80.0"/><circle class="fill-success" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal under 1 h · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Owner touches per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold tabular-nums">2.1</p>
+              <div class="mt-2"><svg class="h-10 w-full" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="34" width="300" height="32"/><polyline class="trend" points="4.0,20.0 101.3,44.0 198.7,65.0 296.0,80.0"/><circle class="fill-warning" cx="296.0" cy="80.0" r="4" vector-effect="non-scaling-stroke"/></svg></div>
+              <p class="text-xs text-muted">goal 0 · 4 weeks</p>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium uppercase tracking-wide text-muted">Tokens per card</p>
+                <span class="badge badge-ghost badge-sm">Speed</span>
+              </div>
+              <p class="mt-1 text-2xl font-semibold text-idle">not measured</p>
+              <p class="text-xs text-muted">until card 117 counts the tokens</p>
+            </div>
+          </div>
+
+        </section>
+      </div>
+    </div>
+    </main>
+  </div>
+</body>
+</html>
