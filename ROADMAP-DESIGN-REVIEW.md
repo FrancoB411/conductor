@@ -22,8 +22,10 @@ Fable wrote this file for [card 145: The Owner sees where Conductor's design can
 8. **Oban keeps every job forever, against the Oban standard.** `unique: [period: :infinity]` with `plugins: []` and "No Pruner ... ObanUniqueJob keeps every job" (`oban_unique_job.ex:16`, `config/config.exs:16, 22`). Oban's Pruner doc: "Pruning is critical for maintaining table size and continued responsive job processing. It is recommended for all production applications" ([Oban.Pruner](https://oban.hexdocs.pm/Oban.Pruner.html)). The table holds 361 jobs after 4 days (query below); Capacity rule 1 asks for a bound. **Proposal:** prune the jobs of a Card when the StateKeeper deletes its `card_states` row at Done ([Part 2](#part-2-signal-loop-and-state)).
 9. **The guides say "Velocity"; the goals say "Speed".** Five guides name the goal "Velocity" (`card-lifecycle.md:9`, `security-and-policy.md:11`, `tool-policy.md:8`, `ui-and-operations.md:11`, `validation-and-review.md:9`). `goals.md` names "Speed", and ADR 0030 item 5 says the guides use the Owner's names. One search-and-replace.
 10. **The Roadmap names one Card three ways.** `ROADMAP.md:28` writes "Card 8, the EngineerState Sensor ... (conductor#121, Draft)", and the tool policy guide writes "Card 8" (`tool-policy.md:111`), while the Card is card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor). The shared rule is one name for each thing ([Part 10](#part-10-roadmap)).
+11. **Each guide quotes the one Owner rule it serves.** The records that agents follow best hold the Owner's words: "We should remove rules" (ADR 0024), "Everything that stops a Card is a bug" (ADR 0026), "Just do it the way a log does it" ([timestamp decision names](docs/decisions/20261204143036-timestamp-decision-names.md)). The guides hold none of them. One line in each "Purpose and Goals" gives an agent the why to measure a change against ([Part 11](#part-11-the-decision-log)).
+12. **Fewer decision records, and the guide as their index.** 51 records in 7 days; seven of them record an Engineer's build choice with no alternative weighed, and a rule's history is spread over "Status" lines that patch each other (ADR 0009, 0028, 0038 and the prod release record for one Deploy). **Proposal:** a record needs an Owner's decision or a rejected alternative; each guide section links the one record that holds its current rule ([Part 11](#part-11-the-decision-log)).
 
-The parts follow, most important first: the architecture guides, then the ubiquitous language, then the decision log and the roadmap.
+The parts follow, most important first: the architecture guides, then the ubiquitous language, then the roadmap and the decision log.
 
 ---
 
@@ -375,4 +377,81 @@ After the cut, about 50 terms stay: the Roles, the Boundary parts that exist (AP
 - **Blue and Green on one host with one SQLite file and a `flock` Lock** (ADR 0028) departs from the Phoenix standard of a container deploy, with a reason: Conductor runs on the Owner's workstation with `tmux` sessions that outlive it. The reason holds. The latest record moved the build to `mix release` with `MIX_ENV=prod`, which is the Phoenix standard ([Deploying with Releases](https://hexdocs.pm/phoenix/releases.html)); the corrections index records the cost of the dev-mode departure before it.
 - **Migrations before the smoke test, additive only** matches the standard expand-and-contract practice for zero-downtime deploys. The guide (`changing-code.md:44-49`) says it well.
 - **A shell script that rotates the log** ([the server log rotates](docs/decisions/20261204153048-server-log-rotates.md)) departs from the corrections index rule "phoenix-not-shell: no new shell scripts, system services or file copies" (index, 2026-11-08). The record weighs `logrotate`, an Elixir process, `awk` and `rotatelogs`, and gives a reason for each. The Elixir process was rejected because "the server outlives the copy of Conductor". That is a consequence of the `setsid` start of ADR 0028 item 4; a standard release with `Logger` to a rotating file handler (Erlang's `logger_std_h` with `max_no_bytes` and `max_no_files`, [Erlang logger_std_h](https://www.erlang.org/doc/apps/kernel/logger_std_h.html)) needs no script and no second process. **Proposal:** when the Owner next touches the Deploy, replace `rotate-log.sh` with the logger handler.
+
+---
+
+## Part 10: Roadmap
+
+`ROADMAP.md`, 52 lines; `ROADMAP-GRAPH.md`, 133 lines (drawn by Conductor).
+
+### 1. The goals the design serves
+
+- **Reproducibility.** The order comes from the dependencies in Gitea, and Conductor draws the graph (`ROADMAP.md:3-6`). Nobody keeps a list by hand.
+- **Speed.** Layer 0 of the graph is the list of Cards that can go into Build now (`ROADMAP-GRAPH.md:7`).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **Delete "The order rule" section** (`ROADMAP.md:15-17`). It is one sentence with no end: "Conductor serves the four goals". The link to `goals.md` can sit in the first paragraph.
+- **Delete "The path" as a numbered chain** (`:19-35`). Line 10 says "Each step depends on the one before it", but the steps do not: RollBack, the Gitea twin, the label scope names and the EngineerState Sensor do not build on each other, and the graph holds the real dependencies. The section also keeps three numbering systems for one Card: "Card 8" (`:28`), "conductor#121" (`:28`) and the title. The shared rule names a Card "card <number>: <Title>" and never by a nickname. Keep one list, "Steps with no Card yet", with RollBack (`:21`), the label scope names (`:25`), the lane view (`:31`), the per-label check lists (`:33`), the Engineer Commands (`:43`), a message on a failed Deploy (`:50`), a newer master stops a Deploy (`:51`) and the boot start (`:52`). Each entry that has a Card already is in the graph and leaves this file.
+- **Delete the "Not placed yet" entries that have a Card** (`:40-42, 45, 48`): cards 68, 70, 122 and 132 are nodes of the graph (`ROADMAP-GRAPH.md:21-22, 33, 38`). The entry for card 68 keeps one line of value, the Owner's deprioritization; that belongs on the Card.
+- **The graph file is right as it is**, with one note: its title field is rendered with `#quot;` for a quote (`ROADMAP-GRAPH.md:45`), an escaping bug of `Conductor.Core.Roadmap`, not of the design.
+
+### 3. Where an agent can misread the design
+
+- **"A Card's pull request deletes its own step from this file"** (`ROADMAP.md:8`) makes every Card's pull request touch `ROADMAP.md`, so two open Cards conflict on it. The Stop comments of card 110 record this cost: "`ROADMAP.md`: each side deleted its own step, so neither line stays" ([comment 46374](http://127.0.0.1:3000/dendral/conductor/issues/110#issuecomment-46374)). With the graph as the source, a Card that exists needs no step here. **Change:** only a step with no Card lives in this file, and the Card that is filed for it deletes the step.
+- **The graph shows the review passes as a chain** (`ROADMAP-GRAPH.md:129`, "conductor#145 --> conductor#136 --> conductor#138 --> conductor#159 --> conductor#139 (5 Cards)"), which is right; and 31 Cards in Layer 0, which tells the Owner that most open Cards wait on nothing. That is the one number of the roadmap the Owner needs, and the file gives it in a list of titles. A count line at the top ("31 Cards can go into Build now") would save the Owner the count.
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Delete the path and the duplicated entries | None. The graph holds them. | None. |
+| Only Cardless steps in `ROADMAP.md` | None. Fewer merge conflicts. | None. |
+| A count line in the graph | One line in `Conductor.Core.Roadmap`. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **A roadmap drawn from issue dependencies and written to a branch** has no platform standard. The decision to keep it off master ([the roadmap graph on its own branch](docs/decisions/20261204200926-roadmap-graph-on-its-own-branch.md)) fixed a real cost (one merge made four CI runs). The reason holds.
+
+---
+
+## Part 11: The Decision Log
+
+`docs/decisions/`, 51 records and a README.
+
+### 1. The goals the design serves
+
+- **Legibility and Reproducibility.** A session finds why the project is the way it is (dendral/guides `decision-log.md:8-9`). The records hold the Owner's words, which the guides do not (ADR 0024 Context is the best example).
+
+### 2. Where a simpler design exists, and what it removes
+
+- **One record is the current rule; the guide links it.** Today a rule's history is spread over "Status" lines that patch each other: ADR 0028's Status names 0009, 0038 and the server log record; 0038 replaces items of 0028; the prod release record replaces items of 0009, 0018 and 0038 ([Conductor runs as a prod release](docs/decisions/20261204221606-conductor-runs-as-a-prod-release.md), Decision). A reader who wants "how does Deploy work today" reads five records. The shared guide says "Follow the newest record" (`decision-log.md:26`) but gives no way to find the newest one for a topic. **Proposal:** each guide section names the one record that holds its current rule, and no record links forward to its replacement (the old record stays as written, as the shared guide requires). The guide is the index of the newest records.
+- **Two records share the number 0020** (`0020-tell-engineer-on-red-ci.md`, `0020-tool-policy.md`), and the numbers jump from 0034 to 0037 (no 0035, 0036). The timestamp rule ([timestamp decision names](docs/decisions/20261204143036-timestamp-decision-names.md)) ends the problem for new records. The two 0020s stay a trap for a link "ADR 0020": the guides cite "ADR 0020" for the tool policy (`tool-policy.md:13`) and ADR 0033 cites "0020" for red CI. **Proposal:** rename one of the two to its timestamp form in one pull request, and fix the four links. The old-records rule ("keep their names") is the TechLead's, from the same record; the Owner can allow one exception.
+- **Shorter records.** Seven records say "The Engineer made these choices. The Owner checks them at the pull request review" (0025, 0034, 0037, 0038, [the server log](docs/decisions/20261204153048-server-log-rotates.md), [the roadmap graph through the Git host](docs/decisions/20261204154954-roadmap-graph-through-the-git-host.md), [the Engineer ends with its work](docs/decisions/20261204162842-engineer-ends-with-its-work.md)). The shared guide writes a record for "a design decision: it picks one approach and rejects others" (`decision-log.md:16`). An Engineer's build choice with no alternative weighed (0025, 0037) is a moduledoc, not a record. The corrections index names the cost: "pushed the next decision before the current one was done ... named with files, card numbers and details" (2026-12-03). **Proposal:** a record needs an Owner's decision or a rejected alternative; otherwise the choice goes in the moduledoc.
+- **Delete the "Departures From the Card" and "How the code differs from the card text" sections** (0002, 0028). They record a difference between a Card and its code at one date. The Card is closed, and the code is the truth. They are history with no reader.
+
+### 3. Where an agent can misread the design
+
+- **A record's "Decision" list and the guide's text differ in tense.** The record says "Card 4 adds the real actions" (0002), "conductor#109 moves the migration after the hand-over" (0028 item 11, now replaced). An agent reads an old record as a plan. The timestamp name helps; a one-line "Replaced by" at the top would help more, but the shared guide forbids an edit of an old record. **Change:** the guide's link is the signal. A guide never links a replaced record.
+- **The records that record the Owner's words are the ones agents follow.** ADR 0024 ("We should remove rules"), 0026 ("Everything that stops a Card is a bug"), [timestamp decision names](docs/decisions/20261204143036-timestamp-decision-names.md) ("Just do it the way a log does it"). The corrections index has the same voice ("every rule names what it blocks", "smallest fix first", "design from the goal"). **Change:** each guide's "Purpose and Goals" section quotes the one Owner rule that the guide serves, in the Owner's words. One line each. An agent then measures a change against the rule, which is what how-we-work asks ("Know the Why First").
+
+### 4. What each change costs, and which goal it can hurt
+
+| Change | Cost | Goal it can hurt |
+|---|---|---|
+| Guides index the newest records | One pass over the guides' links. | None. |
+| Rename one 0020 | Four link edits and one exception to a rule. | Reproducibility, a little: one old name changes. |
+| Fewer, shorter records | Some build choices lose their written reason. The moduledoc holds it. | Legibility, if a moduledoc is skipped. |
+| An Owner's rule in each guide's purpose | One line each; the Owner reviews the wording. | None. |
+
+### 5. Where the design departs from the platform standard
+
+- **ADR format with Context, Decision, Consequences** is the standard (Nygard). The timestamp name follows Ecto's migration names, which is the Phoenix standard for ordered files. Both reasons hold.
+- **A record for every Card** departs from the standard "a record for an architecturally significant decision". The departure costs reading time and brings the 51 records in 7 days. The proposal above returns to the standard.
+
+---
+
+## Closing note
+
+The three proposals that give the most for the least are the first three of the summary: mark what is unbuilt, remove the repeated `ReviewToDone` rows, and replace section 4's marker machinery with the two mechanisms that run. Each removes text, and none changes code. Pass 2 ([card 136: The Owner sees where agents fail to follow Conductor's design, and how the design can make it easier to follow](http://127.0.0.1:3000/dendral/conductor/issues/136)) can measure the Stops and the corrections against the guides after the Owner decides on these.
 
