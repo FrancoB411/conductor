@@ -30,22 +30,26 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @keep_days 56
 
   @typedoc """
-  A Fact of no one Card that the helper takes: the `Engineers` of a Poller pass, or the `Clock`'s time. The helper
-  matches each by its one field, so it names no Fact module.
+  A Fact of no one Card that the helper takes: the `Engineers` of a Poller pass, the `Clock`'s time, or the last
+  `DeployFailed` (conductor#213). The helper matches each by its one field, so it names no Fact module.
   """
-  @type fact :: %{required(:engineers) => list()} | %{required(:now) => term()}
+  @type fact ::
+          %{required(:engineers) => list()}
+          | %{required(:now) => term()}
+          | %{required(:log_tail) => term()}
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
-  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, and the time of the
-  last Clock Fact.
+  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
+  last Clock Fact, and the last failed Deploy of Conductor.
   """
   @type t :: %{
           engineers: list(),
           green: map(),
           cleaned_on: term(),
           shown: MapSet.t(),
-          now: DateTime.t() | nil
+          now: DateTime.t() | nil,
+          deploy_failed: map() | nil
         }
 
   @typedoc "One row of the `stops` table."
@@ -53,10 +57,22 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
-  def new, do: %{engineers: [], green: %{}, cleaned_on: nil, shown: MapSet.new(), now: nil}
+  def new,
+    do: %{
+      engineers: [],
+      green: %{},
+      cleaned_on: nil,
+      shown: MapSet.new(),
+      now: nil,
+      deploy_failed: nil
+    }
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable
+
+  @doc "Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213)."
+  @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
+  def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}
 
   @doc "Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact."
   @spec keep_engineers(t(), %{required(:engineers) => list()}) :: t()
@@ -78,13 +94,18 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`) from the open Stops, at the time of the last Clock Fact: `[]` before
-  the first one. `:error` when the read fails.
+  The to-do list of `role` (`Conductor.Core.ToDo`): the last failed Deploy first (conductor#213), then the open Stops at
+  the time of the last Clock Fact, none before the first one. `:error` when the read fails.
   """
-  @spec to_do(t(), ToDo.role()) :: {:ok, [ToDo.item()]} | :error
-  def to_do(%{now: nil}, _role), do: {:ok, []}
+  @spec to_do(t(), ToDo.role()) :: {:ok, [ToDo.item() | ToDo.deploy_item()]} | :error
+  def to_do(stops, role) do
+    with {:ok, items} <- stop_items(stops, role),
+         do: {:ok, ToDo.deploy(stops.deploy_failed, role) ++ items}
+  end
 
-  def to_do(%{now: now}, role) do
+  defp stop_items(%{now: nil}, _role), do: {:ok, []}
+
+  defp stop_items(%{now: now}, role) do
     with {:ok, open} <- StopTable.open(), do: {:ok, ToDo.for_role(Map.values(open), role, now)}
   end
 

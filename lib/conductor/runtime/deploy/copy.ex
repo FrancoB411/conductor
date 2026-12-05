@@ -10,7 +10,8 @@ defmodule Conductor.Runtime.Deploy.Copy do
   full log becomes the old build log. Build output over `log_bytes` keeps only its last `log_bytes`. So the two logs of
   a copy hold at most 20 MB, and the logs of both copies 40 MB, after any uptime.
 
-  **Remover:** each Deploy writes its files new, and deletes the old build log of its copy.
+  **Remover:** each Deploy writes its files new, and deletes the old build log of its copy. A Deploy that passes
+  deletes the failed-commit file, which holds at most about 4 KB (`error_chars` of the error and of the log tail).
 
   The values come from `config :conductor, Conductor.Runtime.Deploy`. A copy of Conductor started with
   `CONDUCTOR_COPY=blue` or `green` is that copy; a copy started with neither (the tests, a PR preview, production on
@@ -65,7 +66,10 @@ defmodule Conductor.Runtime.Deploy.Copy do
   @spec smoke_file(t()) :: Path.t()
   def smoke_file(copy), do: file("smoke-#{copy}")
 
-  @doc "The file that names the last commit that failed its Deploy, and why."
+  @doc """
+  The file that names the last commit that failed its Deploy, its failed step, why, and the end of the build log
+  (conductor#213). A Deploy that passes deletes it.
+  """
   @spec failed_file() :: Path.t()
   def failed_file, do: file("deploy-failed")
 

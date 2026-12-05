@@ -2,7 +2,12 @@ defmodule Conductor.Core.ToDoTest do
   # conductor#83: one to-do list mechanism, filtered by Role.
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ToDo
+
+  doctest ToDo, only: [deploy: 2]
+  doctest Redact
 
   @now ~U[2026-12-04 15:30:00Z]
 
@@ -54,5 +59,41 @@ defmodule Conductor.Core.ToDoTest do
 
     assert length(list) <= length(Enum.uniq_by(open, & &1.card))
     assert Enum.uniq_by(list, & &1.card) == list
+  end
+
+  # conductor#213: the TechLead's item of a failed Deploy shows no secret of the build log.
+  test "a log tail with a secret gives an item with the secret redacted" do
+    failed = %DeployFailed{
+      commit: "3f2a9c1",
+      step: "smoke test",
+      error: "the smoke test failed: its page answered HTTP 500 for token=abc123",
+      log_tail: """
+      SECRET_KEY_BASE=Zm9vYmFyYmF6 PORT=4012
+      [info] GET /api/queries/to_do Authorization: Bearer eyJhbGciOi.payload.sig
+      ** (Req.TransportError) https://dendral-tech-lead:pa55w0rd@gitea:3000/api failed
+      export GITEA_TOKEN="read-x9y8z7"
+      """
+    }
+
+    assert [item] = ToDo.deploy(failed, :tech_lead)
+    assert %{card: nil, cause: "deploy-failed", commit: "3f2a9c1", step: "smoke test"} = item
+
+    for secret <- ~w(abc123 Zm9vYmFyYmF6 eyJhbGciOi pa55w0rd read-x9y8z7),
+        do: refute(item.error <> item.log_tail =~ secret, "the item shows #{secret}")
+
+    # The text around each secret stays, so the TechLead still reads what failed.
+    assert item.log_tail =~ "PORT=4012"
+    assert item.log_tail =~ "Bearer [REDACTED]"
+
+    assert item.log_tail =~
+             "(Req.TransportError) https://dendral-tech-lead:[REDACTED]@gitea:3000/api failed"
+
+    assert item.error =~ "HTTP 500 for token=[REDACTED]"
+  end
+
+  test "the Owner's list holds no failed Deploy, and no failed Deploy gives no item" do
+    assert ToDo.deploy(%DeployFailed{commit: "3f2a9c1", step: "build"}, :owner) == []
+    assert ToDo.deploy(%DeployFailed{}, :tech_lead) == []
+    assert ToDo.deploy(nil, :tech_lead) == []
   end
 end

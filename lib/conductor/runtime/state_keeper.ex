@@ -43,7 +43,9 @@ defmodule Conductor.Runtime.StateKeeper do
   Card. After the writes it publishes the `StopChanged` Events that the helper gives (conductor#83): a Stop that shows
   on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
   show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
-  Stops and the time of the last Clock Fact.
+  Stops and the time of the last Clock Fact. It also keeps the newest `DeployFailed` Fact, the last failed Deploy of
+  Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
+  of Deploy sends it at each of its passes, so after a restart the next pass gives it again.
 
   From each `Engineers` Fact it also marks, for each Card it keeps, whether the Card's Engineer runs, in memory only
   (conductor#58). When the work of a Card ends (Done, or off the Board), and when a later `Engineers` Fact first names
@@ -198,6 +200,11 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
+
+  # The last failed Deploy of Conductor: a Fact of no one Card, for the TechLead's to-do list (conductor#213). It
+  # names the Fact by its field `log_tail`, which no other Fact has.
+  def handle_call({:update, %{log_tail: _tail} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_deploy_failed(state.stops, fact)}}
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.

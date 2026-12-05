@@ -370,6 +370,22 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
     end
 
+    test "an Engineer's settings turn prompt suggestions off, and the TechLead's leave them as they are (conductor#223)",
+         %{tmp_dir: tmp} do
+      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
+      assert ClaudeCode.write_settings("dendral-tech-lead", []) == :ok
+
+      read = fn name ->
+        tmp
+        |> Path.join("engineers/#{name}/.claude/settings.local.json")
+        |> File.read!()
+        |> Jason.decode!()
+      end
+
+      assert read.("conductor-8")["promptSuggestionEnabled"] == false
+      refute Map.has_key?(read.("tech-lead"), "promptSuggestionEnabled")
+    end
+
     test "a clone with no exclude file gets one, and a second write adds no second line", %{
       tmp_dir: tmp
     } do
