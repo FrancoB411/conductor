@@ -48,20 +48,7 @@ Conductor writes each result as a marker comment ([Card Lifecycle](card-lifecycl
 
 ## 4. Design Review
 
-**Purpose.** The `TechLead` and `Engineer` use design review to build a strong design before writing code. The reviewer acts like a senior `Engineer` and gives helpful advice. The reviewer does not act as a gatekeeper.
-
-**The bar.** Write a design that follows the industry standard and the language's idioms. Make the code simple, clear, easy to change, and easy to test. The reviewer approves a design that scores 8 out of 10 or higher, even when small flaws remain.
-
-**How reviewers tag each finding.** The reviewer gives each finding two tags:
-- **Severity:** Mark a bug, a conflict, or a major edge case as `blocking`. Mark all other findings as `advice`. The review passes when no finding has `blocking`.
-- **Origin:** Mark a finding as `design` when it improves the design. Mark a finding as `completeness` when a caller, a reader, or an edge case is missing. Mark a finding as `self-made` when the last edit caused the issue.
-
-**How to answer a review.**
-1. Read the code and the `Card`. Improve the design instead of making quick patches just to pass the review.
-2. Post your reply in a decisions comment. A decisions comment does not start a new review.
-3. Edit the `Card` text only to rewrite a section from the design.
-
-**How to keep the loop healthy.** Watch for fewer `self-made` findings in each round. When a round has mostly `self-made` findings, stop patching. Rewrite the section once from the design, or send the remaining choices to the `Engineer` as decisions.
+The TechLead reviews the design of each Draft Card by hand, before the Owner moves the Card into Build: [How We Work, "The Design Review"](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#7-the-design-review). Conductor runs no design review.
 
 ---
 
