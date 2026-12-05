@@ -6,9 +6,10 @@ defmodule Conductor.Runtime.Storage.Stop do
   budget and became a Delay (nil for none; conductor#83). Only the StateKeeper calls `Repo` for
   this table (guides/architecture/boundary.md, rule 11).
 
-  Size: one row for each Stop. After 1,000 Card runs, at about 10 Stops for each Card and at most 4,000 characters of
-  text each, the table holds about 10,000 rows, under 50 MB. The StateKeeper deletes the rows that ended more than 56
-  days ago, once a day (guides/architecture/capacity.md).
+  **Bound:** one row of the `stops` table for each Stop. After 1,000 Card runs, at about 10 Stops for each Card and at
+  most 4,000 characters of text each, the table holds about 10,000 rows, under 50 MB (guides/architecture/capacity.md).
+
+  **Remover:** the StateKeeper deletes the rows that ended more than 56 days ago, once a day.
   """
 
   use Ecto.Schema

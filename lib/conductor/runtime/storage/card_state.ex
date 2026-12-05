@@ -10,6 +10,13 @@ defmodule Conductor.Runtime.Storage.CardState do
   each pass, and a RollBack starts the old code on this table, which cannot read a key it does not know
   (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
   review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
+
+  **Bound:** one row of the `card_states` table for each open Card, and one for each Card that the Owner took off the
+  Board. On Fri 2026-12-04 the table held 7 rows. After 1,000 Card runs, with 10 open Cards, it holds about 10 rows
+  and the rows of the Cards off the Board, under 1 MB (guides/architecture/capacity.md).
+
+  **Remover:** the StateKeeper deletes the row of a Card when the Card reaches Done (`StateKeeper.CardTable`). No
+  remover deletes the row of a Card off the Board yet: such a Card is rare, and keeps one row of a few KB.
   """
 
   use Ecto.Schema

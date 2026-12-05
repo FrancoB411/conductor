@@ -19,6 +19,11 @@ defmodule Conductor.Runtime.Deploy.Standby do
     after it. The server's output goes to the build log, which rotates at `log_bytes` (10 MB).
   - **`smoke/3`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
+
+  **Bound:** the build log of a copy rotates at `log_bytes` (10 MB), so the two logs of a copy hold at most 20 MB.
+  `Conductor.Runtime.Deploy.Copy` states the bound of every Deploy file (guides/architecture/capacity.md).
+
+  **Remover:** each Deploy writes the build log of its copy new, and deletes the old build log of the copy.
   """
 
   alias Conductor.Adapters.Shell

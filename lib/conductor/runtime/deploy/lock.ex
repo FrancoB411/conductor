@@ -20,6 +20,10 @@ defmodule Conductor.Runtime.Deploy.Lock do
   The hand-over (`hand_over/0`) stops the work first, so Oban lets its running jobs end in its grace period. Then the
   Lock lets go of the lock file, and the copy exits with the `:stop` function that the app gives (`System.stop/1`). A
   `flock` that ends while the copy holds the lock stops the Lock, and its supervisor stops the work with it.
+
+  **Bound:** one lock file of one line, after any number of Deploys (guides/architecture/capacity.md).
+
+  **Remover:** none needed: the copy that takes the lock writes the file again.
   """
 
   use GenServer

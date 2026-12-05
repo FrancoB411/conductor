@@ -28,11 +28,13 @@ defmodule Conductor.Runtime.Deploy.HandOverJobsTest do
 
   defp state(job), do: Repo.get!(Oban.Job, job.id).state
 
-  test "the app runs Lifeline alone: a job still executing after 30 minutes goes back to the queue" do
+  test "the app runs Lifeline and the Pruner: a job still executing after 30 minutes goes back to the queue" do
     config = Application.fetch_env!(:conductor, Oban)
     assert config[:lifeline] == [rescue_after: {30, :minutes}]
+
+    # The Pruner deletes only a job that ran, so it never deletes a job that a hand-over stopped (conductor#196).
+    assert config[:pruner] == [max_age: {30, :days}]
     assert config[:plugins] == []
-    refute Keyword.has_key?(config, :pruner)
     refute Keyword.has_key?(config, :cron)
   end
 

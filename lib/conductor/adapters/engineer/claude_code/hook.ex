@@ -7,6 +7,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Hook do
   The script goes to `<folder>/.hooks/api_hook.sh`, beside the clones, so a Deploy that moves the copy of Conductor
   leaves the path in each settings file whole. The command names the route of the API, the session's token file, each
   address of the API (`api_urls`) and the share of the hook's whole wait (`hook_secs`) that each address gets.
+
+  **Bound:** one script in `<folder>/.hooks`, of a few KB, after any number of Card runs
+  (guides/architecture/capacity.md).
+
+  **Remover:** none needed: each install writes the same file again.
   """
 
   @doc """

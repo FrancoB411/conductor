@@ -7,6 +7,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
   the remote holds, is work that is not pushed, and the clone stays, with a warning. It never compares the commit IDs
   of the clone with those of the merge, so a rebase does not keep a clone. With no such work, it removes the clone's
   trust entry from the settings file of Claude Code, then the clone.
+
+  **Bound:** one clone `<folder>/<repo>-<n>` for each Card whose Engineer runs, and each clone that holds work that is
+  not pushed. A clone with its `deps` and `_build` holds about 250 MB (Fri 2026-12-04). After 1,000 Card runs, with 10
+  running Engineers, the folder holds 10 clones, 2.5 GB, and the clones that stayed (guides/architecture/capacity.md).
+
+  **Remover:** `remove/2`, at the Stop of the Engineer. No remover deletes a clone that stayed for its work: the
+  warning asks a person to push or delete it.
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Runner

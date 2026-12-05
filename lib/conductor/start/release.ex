@@ -7,6 +7,11 @@ defmodule Conductor.Start.Release do
   The release needs SECRET_KEY_BASE. With none in the env, the start reads it from `~/conductor/secret-key-base`, and
   makes that file, mode 600, on the first start. A Deploy hands it on in the env, so a cookie signed before a Deploy
   works after it.
+
+  **Bound:** one file, `~/conductor/secret-key-base`, of one line, after any number of starts
+  (guides/architecture/capacity.md).
+
+  **Remover:** none needed: the start writes the file only when none exists.
   """
 
   @doc "The `server` command of the Deploy config: the start of the release."

@@ -16,7 +16,9 @@ defmodule Conductor.Runtime.StateKeeper do
   read, and reuses it while that fingerprint stays the same (conductor#71). A restart runs each CheckStep again.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
-  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). One exception: a
+  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
+  `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
+  and has ObanUniqueJob delete the Card's jobs that ran, in one transaction (conductor#196). One exception: a
   saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
   its `CardChanged` at its first Fact after the start, so the CommandPicker moves it (conductor#171;
   docs/decisions/20261204203015-a-merge-ends-the-card.md). The Event waits for that Fact, the first Poller pass, and not for the
@@ -55,10 +57,9 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
-  alias Conductor.Runtime.Storage.CardState
-  alias Conductor.Runtime.Storage.Repo
 
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -145,11 +146,10 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def init(nil) do
     cards =
-      for state <- Repo.all(CardState), into: %{} do
-        facts = CardState.facts(state)
-        {walk, results} = Lifecycle.walk(state.card, facts, %{})
+      for {card, facts} <- CardTable.all(), into: %{} do
+        {walk, results} = Lifecycle.walk(card, facts, %{})
 
-        {state.card,
+        {card,
          %{
            facts: facts,
            walk: walk,
@@ -238,7 +238,7 @@ defmodule Conductor.Runtime.StateKeeper do
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
-    if facts != entry.facts, do: save(fact.card, facts, walk)
+    if facts != entry.facts, do: save(fact.card, facts, walk, entry.walk)
     publish(fact.card, entry, facts, walk)
 
     put_in(cards[fact.card], %{entry | facts: facts, walk: walk, results: results, behind?: false})
@@ -267,18 +267,14 @@ defmodule Conductor.Runtime.StateKeeper do
     end
   end
 
-  # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only.
-  # A Card with no row yet is fine (`allow_stale`): it reached Done before its first save.
-  # Each grant for the Card ends with it.
-  defp save(card, _facts, %{stage: :done}) do
+  # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only. Each grant for the
+  # Card ends with it. At the step into Done, the Card's jobs that ran go with its row (conductor#196).
+  defp save(card, _facts, %{stage: :done}, before) do
     :ok = Grants.end_card(card)
-    Repo.delete(%CardState{card: card}, allow_stale: true)
+    CardTable.delete_done(card, not done?(before))
   end
 
-  defp save(card, facts, _walk),
-    do:
-      Repo.insert!(CardState.new(card, facts),
-        on_conflict: {:replace, [:facts, :updated_at]},
-        conflict_target: :card
-      )
+  defp save(card, facts, _walk, _before), do: CardTable.save(card, facts)
+
+  defp done?(walk), do: match?(%{stage: :done}, walk)
 end

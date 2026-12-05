@@ -8,6 +8,11 @@ defmodule Conductor.Runtime.Deploy.Tester do
   smoke time (`smoke_secs`, 10 minutes for all checks) ends. The test writes its result to the smoke file of the copy
   (`Copy.smoke_file/1`), where the copy that runs the Deploy reads it: the commit on the first line, then `ok` or
   `error: <why>`.
+
+  **Bound:** one smoke file of two lines for each copy. `Conductor.Runtime.Deploy.Copy` states the bound of every
+  Deploy file (guides/architecture/capacity.md).
+
+  **Remover:** none needed: each smoke test writes the file of its copy again.
   """
 
   alias Conductor.Adapters.GitHost
