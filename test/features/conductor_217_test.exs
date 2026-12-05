@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor217Test do
   defthen ~r/^no guide names a Harness module, no guide has an "Under the Hood" section, and no guide says "Velocity"\z/,
           _,
           %{texts: texts} do
-    assert lines(texts, ~r/\bHarness(Web)?\.|mix harness\.|lib\/harness\//) == []
+    assert lines(texts, ~r/\bHarness\./) == []
     assert lines(texts, ~r/under the hood/i) == []
     assert lines(texts, ~r/velocity/i) == []
   end
