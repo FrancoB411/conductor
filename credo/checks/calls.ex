@@ -25,6 +25,16 @@ defmodule Conductor.Check.Calls do
   end
 
   @doc """
+  Each call of `source`, the text of the file `path`, that `keep?` keeps, as `"<path>:<line>: <module> calls <call>"`.
+  The architecture tests (`test/architecture/`) name each break of a rule with it.
+  """
+  def breaks(path, source, keep?) do
+    for found <- calls(Code.string_to_quoted!(source)),
+        keep?.(found),
+        do: "#{path}:#{found.line}: #{found.module || "a module"} calls #{found.call}"
+  end
+
+  @doc """
   The issues of `check` in `source_file` (a `Credo.SourceFile`): `message` takes each call of `calls/1` and gives the
   issue's message, or nil for a call that keeps the rule.
   """
