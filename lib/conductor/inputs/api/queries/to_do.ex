@@ -2,7 +2,8 @@ defmodule Conductor.Inputs.API.Queries.ToDo do
   @moduledoc """
   The Query of the to-do list of the caller's Role (conductor#83; `Conductor.Core.ToDo`): the Owner gets first each
   unreachable Sensor (conductor#205), then the Delays; the TechLead gets first the last failed Deploy of Conductor
-  (conductor#213), then the Waits under their time budget, each with its time left. The StateKeeper gives the list at the time of the last Clock Fact.
+  (conductor#213), then the Waits under their time budget, each with its time left. The StateKeeper gives the list at
+  the time of the last Clock Fact.
   """
 
   use Conductor.Query

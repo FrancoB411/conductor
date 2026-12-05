@@ -40,7 +40,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   A Fact of no one Card that the helper takes: the `Engineers` of a Poller pass, the `Clock`'s time, or the last
-  `DeployFailed` (conductor#213), or a `SensorRead` (conductor#205). The helper matches each by its one field, so it names no Fact module.
+  `DeployFailed` (conductor#213), or a `SensorRead` (conductor#205). The helper matches each by its one field, so it
+  names no Fact module.
   """
   @type fact ::
           %{required(:engineers) => list()}

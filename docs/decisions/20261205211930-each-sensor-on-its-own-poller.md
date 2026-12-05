@@ -19,8 +19,8 @@ each Stop late. No one saw a Sensor that failed for an hour. The guide designed 
 3. **The Clock each second, on its own Poller.** A Clock at the end of a pass waits on the reads before it. The
    StopRecorder writes only the changed Stops, so one Clock Fact each second costs one StateKeeper call.
 4. **The StateKeeper counts the failed reads.** At the end of each read of a pull Sensor, the Poller's telemetry sends
-   one `SensorRead` Fact (`Conductor.Inputs.SensorReads`): `ok`, `timeout` or `error`. Two failed reads in a row make the Sensor unreachable, and the
-   Owner's to-do list names it. One read that ends takes it off.
+   one `SensorRead` Fact (`Conductor.Inputs.SensorReads`): `ok`, `timeout` or `error`. Two failed reads in a row make
+   the Sensor unreachable, and the Owner's to-do list names it. One read that ends takes it off.
 
 ## Alternatives
 

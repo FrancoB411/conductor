@@ -100,7 +100,8 @@ defmodule Conductor.MixProject do
         {Conductor.Authorizer.Policy.Checks, :own_card, 3},
         # LetMe calls it by name for each `deny refused_by:` of Conductor.Authorizer.Policy (conductor#72).
         {Conductor.Authorizer.Policy.Checks, :refused_by, 3},
-        # Telemetry calls it at the end of each read of a pull Sensor, by the capture that attach/0 gives it (conductor#205).
+        # Telemetry calls it at the end of each read of a pull Sensor, by the capture that attach/0 gives it
+        # (conductor#205).
         {Conductor.Inputs.SensorReads, :handle_event, 4},
         # Plug.Parsers of the endpoint calls it by its {module, function, args}, and mix_unused sees no call.
         {Conductor.Inputs.API.RawBody, :read_body, 2},

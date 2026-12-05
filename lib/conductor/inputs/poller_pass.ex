@@ -25,8 +25,7 @@ defmodule Conductor.Inputs.PollerPass do
   @doc """
   The Poller of each Sensor, with the interval and the time limit of `config`
   (`config :conductor, Conductor.Runtime.Poller`); an empty list when `config` does not enable the Pollers. The name
-  and the telemetry id of each Poller is `:conductor_sensor_<sensor>`, such as `:conductor_sensor_board`. A test gives
-  `mode: :manual` in `config`, and ticks each Poller with `Periodic.Test`.
+  and the telemetry id of each Poller is `:conductor_sensor_<sensor>`, such as `:conductor_sensor_board`.
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
   def children(config) do
@@ -43,12 +42,12 @@ defmodule Conductor.Inputs.PollerPass do
   end
 
   defp loop(:clock, config),
-    do: [every: Keyword.fetch!(config, :clock_every)] ++ Keyword.take(config, [:timeout, :mode])
+    do: [every: Keyword.fetch!(config, :clock_every)] ++ Keyword.take(config, [:timeout])
 
-  defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout, :mode])
+  defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout])
 
-  # The Poller of `sensor`, with `opts`: `every`, `timeout` and `mode`, which `Conductor.Runtime.Poller.child_spec/1`
-  # takes. Its name and its telemetry id are `telemetry_id(sensor)`.
+  # The Poller of `sensor`, with `opts`: `every` and `timeout`, which `Conductor.Runtime.Poller.child_spec/1` takes.
+  # Its name and its telemetry id are `telemetry_id(sensor)`.
   defp child_spec(sensor, opts) do
     opts
     |> Keyword.merge(

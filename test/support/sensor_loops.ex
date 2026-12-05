@@ -15,7 +15,7 @@ defmodule Conductor.Inputs.SensorLoops do
   """
   @spec start(atom(), pos_integer()) :: GenServer.name()
   def start(sensor, timeout) do
-    config = [enabled: true, every: 10_000, clock_every: 10_000, timeout: timeout, mode: :manual]
+    config = [enabled: true, every: 10_000, clock_every: 10_000, timeout: timeout]
     id = :"conductor_sensor_#{sensor}"
     [poller] = for %{id: ^id} = poller <- PollerPass.children(config), do: poller
     %{start: {Periodic, :start_link, [opts]}} = poller
@@ -23,7 +23,7 @@ defmodule Conductor.Inputs.SensorLoops do
 
     start_supervised!(%{
       poller
-      | start: {Periodic, :start_link, [Keyword.put(opts, :name, name)]}
+      | start: {Periodic, :start_link, [Keyword.merge(opts, name: name, mode: :manual)]}
     })
 
     name

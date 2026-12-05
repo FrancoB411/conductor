@@ -49,8 +49,8 @@ defmodule Conductor.Runtime.StateKeeper do
   after the reply, so the Clock's loop does not wait for the writes. A later call waits in the StateKeeper's queue until
   the writes end, so a read of the Stops sees them; so the writes of one Clock Fact must end within 1 second, the
   Clock's interval, plus the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop
-  puts nothing in the Facts of a Card. After the writes it publishes the `StopChanged` Events that the helper gives (conductor#83): a Stop that shows
-  on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
+  puts nothing in the Facts of a Card. After the writes it publishes the `StopChanged` Events that the helper gives
+  (conductor#83): a Stop that shows on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
   show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
   Stops and the time of the last Clock Fact. It also keeps the newest `DeployFailed` Fact, the last failed Deploy of
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check

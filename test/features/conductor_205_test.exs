@@ -70,20 +70,22 @@ defmodule Conductor.Features.Conductor205Test do
     Periodic.Test.assert_periodic_event(@board_id, :started, %{job: job})
 
     started = System.monotonic_time(:millisecond)
+    before = DateTime.from_unix!(System.os_time(:second))
     assert {:ok, :normal} = sync_tick(clock)
     assert {:ok, :normal} = sync_tick(engineers)
     took = System.monotonic_time(:millisecond) - started
 
-    {:ok, %{job: job, took: took, now: StateKeeperReads.now()}}
+    {:ok, %{job: job, took: took, before: before, now: StateKeeperReads.now()}}
   end
 
   defthen ~r/^the read stops with a timeout Fact, and the Clock and the Engineers Sensor send their Facts on time\z/,
           _,
-          %{board: board, job: job, took: took, now: now} do
+          %{board: board, job: job, took: took, before: before, now: now} do
     # The Clock and the Engineers sent their Facts while the Board Sensor's read still waited on the GitHost.
     assert took < @slow
     refute_received {Periodic.Test, @board_id, :finished, _metadata, _time}
-    assert %DateTime{} = now
+    # The StateKeeper's time comes from this tick of the Clock, not from an earlier Clock Fact.
+    assert DateTime.compare(now, before) != :lt
     assert StateKeeperReads.sensor_reads()[:engineers] == %{failures: 0, result: :ok}
 
     # The read passes its time limit: the Poller stops it, and the StateKeeper gets its timeout Fact.

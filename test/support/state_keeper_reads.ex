@@ -38,7 +38,7 @@ defmodule Conductor.StateKeeperReads do
   @spec now() :: DateTime.t() | nil
   def now, do: :sys.get_state(@state_keeper).stops.now
 
-  @doc "The last result and the failures in a row of each pull Sensor, by name, from its `SensorRead` Facts (conductor#205)."
+  @doc "The last result and the failures in a row of each pull Sensor, by name, from its `SensorRead` Facts (#205)."
   @spec sensor_reads() :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
   def sensor_reads, do: :sys.get_state(@state_keeper).stops.sensors
 
