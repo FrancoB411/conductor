@@ -18,12 +18,12 @@ The Conductor moves information in one direction. Information enters at the [Bou
 
 **OutsideWorld → Sensor → Fact → StateKeeper → Event → EventBus → CommandPicker → Command → ObanUniqueJob → OutsideWorld**
 
-**Role → API → Command → StateKeeper → Event → EventBus → CommandPicker → Command → ObanUniqueJob → OutsideWorld**
+**Owner, TechLead or Engineer → API → Command → StateKeeper → Event → EventBus → CommandPicker → Command → ObanUniqueJob → OutsideWorld**
 
 **AI Coding Tool → API → webhook → EngineerState → Fact → StateKeeper**
 
 1. **A pull Sensor reads the OutsideWorld.** The Sensor turns raw data into Facts and sends them to the StateKeeper.
-2. **A Role sends a Command or a Query, or the AI Coding Tool sends a webhook.** The API receives it, and the Authenticator proves who sent it. The API sends an authenticated Command to the StateKeeper, which records it as a Fact and publishes an Event, so the CommandPicker picks it; hands each authenticated webhook to the EngineerState Sensor, and sends the reply to the caller.
+2. **The Owner, the TechLead or an Engineer sends a Command or a query, or the AI Coding Tool sends a webhook.** The API receives it, and the Authenticator proves who sent it. The API sends an authenticated Command to the StateKeeper, which records it as a Fact and publishes an Event, so the CommandPicker picks it; hands each authenticated webhook to the EngineerState Sensor, and sends the reply to the caller.
 3. **The StateKeeper records the Facts.** The StateKeeper calculates the Stage of each Card, and publishes an Event when a Fact changes.
 4. **The EventBus delivers the Event.** The EventBus sends the Event to the Displays and the CommandPicker.
 5. **The CommandPicker picks Commands.** The CommandPicker reads the Event and picks the next Commands from the rules. Each Command carries every value that its Command module needs, such as the column of a move.

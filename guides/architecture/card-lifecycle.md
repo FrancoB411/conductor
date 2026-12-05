@@ -219,7 +219,7 @@ When a Check gives `Fail`, the CommandPicker picks its fix. A fix is one of thes
 
 - **A wait:** no Command. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
 - **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
-- **An act by a Role:** a Role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
+- **An act by a role:** a role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
 
 One rule bounds every fix:
 

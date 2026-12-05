@@ -8,14 +8,14 @@ This design moves three goals forward:
 - **Reliability.** The build fails when a module calls a part outside its Boundary ([Boundary](boundary.md#how-conductor-keeps-the-rules)).
 - **Reproducibility.** Modules in `Conductor.Core` contain only pure functions, so the StateKeeper calculates the same Stage from the same Facts after any restart or Deploy.
 
-Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the Roles, `Conductor.Adapters` face outside tools, `Conductor.Config` loads the lifecycle rules, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each group is one folder under `lib/conductor/` and one Boundary part.
+Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the roles, `Conductor.Adapters` face outside tools, `Conductor.Config` loads the lifecycle rules, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each group is one folder under `lib/conductor/` and one Boundary part.
 
 ---
 
 ### 1. `Conductor.Inputs` (`lib/conductor/inputs/`)
 
-1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a Query, and a webhook that an outside system pushes in.
-   - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, Query or webhook.
+1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a query, and a webhook that an outside system pushes in.
+   - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, query or webhook.
    - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
    - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule ([the decision](../../docs/decisions/20261204203810-pull-request-link-from-gitea.md)).
@@ -65,7 +65,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 2. **CommandPicker (`core/command_picker.ex`):** On each Event from the EventBus, picks the next Commands. Events are its only input. Its only output is Commands that the EventBus sends to `ObanUniqueJob` (`runtime/oban_unique_job.ex`), which drops a repeat ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
    - **Engineer feedback:** The CommandPicker is the only picker of Commands. On each Event, the CommandPicker picks one feedback Command (type a line, ask, or start the Transition). A Command types the line, `Clock` ticks measure the 5-minute wait, and the Engineer's reply returns as a Fact:
      1. **Immediate updates:** When a Check on the Engineer's next Transition changes result, Conductor types one line into the Engineer's session. Conductor sends only changed results and groups simultaneous lines into one message.
-     2. **Query access:** The Engineer can send a Query through the API at any time to read every Check on its next Transition.
+     2. **Read access:** The Engineer can send a query through the API at any time to read every Check on its next Transition.
      3. **All green:** When every Check passes and the Engineer finishes its turn, Conductor types: `"All checks of BuildToReview pass. If you are not done, say not yet. Otherwise I start the transition."` Conductor waits up to 5 minutes for the reply turn to end. If the Engineer replies `"not yet"`, Conductor keeps the Card in its Stage and records the reason. For any other reply or no reply, Conductor starts the Transition.
      4. **Not green:** When the Engineer finishes its turn with a Check still failing, the StateKeeper records a Delay.
      5. **No mid-turn prompts:** Conductor never sends a prompt during an active turn, so it never interrupts running work.
@@ -82,9 +82,9 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 
 Processes that run `Conductor.Core` and manage system state:
 
-1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every Query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
+1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
 2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the Displays that subscribe, and to the CommandPicker. It sends each Command that the CommandPicker picks to ObanUniqueJob.
-3. **Storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
+3. **The storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback), [ADR 0028](../../docs/decisions/0028-blue-green-deploy.md)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.
 5. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
 6. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). It also holds the shared wait. The Conductor uses it to read the Board: once when the Conductor starts, and then at an interval. Only the production copy of the Conductor reads the Board, so no other copy acts on a Card.
@@ -107,10 +107,10 @@ The only modules that communicate with external tools. Sensors read through Adap
 
 ### 8. `Conductor.Authorizer` (`lib/conductor/authorizer.ex`)
 
-The Authorizer decides whether a Scope may run an action. It holds the permissions as a LetMe policy. Any module may call it.
+The Authorizer decides whether a scope may run an action. It holds the permissions as a LetMe policy. Any module may call it.
 
-1. **Scope first.** Each Command and Query takes the Scope of the acting Account as its first argument. It asks the Authorizer with that Scope. The Scope holds the Account and its Role. The CommandPicker acts with the system Scope. The system Scope has the Role system and no Account.
-2. **Deny by default.** The Authorizer allows an action only when a rule of its policy allows it for the Role. The Owner may run every action that the policy names.
+1. **The scope comes first.** Each Command and query takes the scope of the acting account as its first argument. It asks the Authorizer with that scope. The scope holds the account and its role. The CommandPicker acts with the system scope. The system scope has the role `system` and no account.
+2. **Deny by default.** The Authorizer allows an action only when a rule of its policy allows it for the role. The Owner may run every action that the policy names.
 
 ---
 

@@ -1,10 +1,10 @@
 # Boundary
 
-This guide explains the single Boundary of Conductor: the only ways into Conductor and the only ways out of Conductor. Actors send every Command, Query, and Fact across the Boundary at one known place. Because Actors send every Command, Query, and Fact through that place, Conductor checks, records, and replays each one.
+This guide explains the single Boundary of Conductor: the only ways into Conductor and the only ways out of Conductor. Actors send every Command, query, and Fact across the Boundary at one known place. Because Actors send every Command, query, and Fact through that place, Conductor checks, records, and replays each one.
 
 This design moves three goals forward:
 
-- **Reliability.** The Authenticator proves who sent every Command, Query and webhook, the Authorizer authorizes every Command, and the StateKeeper records every Fact. No code bypasses these Actors.
+- **Reliability.** The Authenticator proves who sent every Command, query and webhook, the Authorizer authorizes every Command, and the StateKeeper records every Fact. No code bypasses these Actors.
 - **Legibility.** A reader finds every way into Conductor at the API and the pull Sensors (a push Sensor sits behind the API), and every way out in the Commands. A reader needs to search no other place.
 - **Reproducibility.** The StateKeeper derives each Card from the Facts that Sensors send across the Boundary. The StateKeeper calculates the same Stage from the same Facts after any restart or Deploy.
 
@@ -12,30 +12,30 @@ This design moves three goals forward:
 
 ## Why One Boundary
 
-Conductor acts for the Roles on the OutsideWorld. Each time code goes around the Boundary, Conductor loses one guarantee:
+Conductor acts for the roles on the OutsideWorld. Each time code goes around the Boundary, Conductor loses one guarantee:
 
-- **The Authenticator does not see a direct call.** A script or `mix` task that calls an internal module directly runs with no proven caller and no Role check.
+- **The Authenticator does not see a direct call.** A script or `mix` task that calls an internal module directly runs with no proven caller and no role check.
 - **The StateKeeper misses a Fact.** When no Sensor reports a change, the StateKeeper keeps an old Stage. The CommandPicker then selects Commands from that stale Stage.
 - **Conductor runs a Command twice, or misses the run.** When code changes the OutsideWorld without ObanUniqueJob, ObanUniqueJob neither drops duplicate runs nor records the run ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 - **Tests pass while live code fails.** When Engineers test one code path, those tests verify nothing about a second path.
 
-When more than one module writes to Storage, operators cannot trace which module wrote a value, and readers cannot separate external Facts from internal state. On Sun 2026-11-22, the architecture audit found ten Facts that came from Conductor's own database writes (a state leak). With one writer, one module owns every table, and that module declares the table's size limit and remover (see [Capacity](capacity.md)).
+When more than one module writes to storage, operators cannot trace which module wrote a value, and readers cannot separate external Facts from internal state. On Sun 2026-11-22, the architecture audit found ten Facts that came from Conductor's own database writes (a state leak). With one writer, one module owns every table, and that module declares the table's size limit and remover (see [Capacity](capacity.md)).
 
 ---
 
 ## The Rules
 
-1. Every action that needs authentication enters through the API: a Command or a Query from a Role, or a webhook.
-2. In the API, the Authenticator proves who sent each Command, Query or webhook before Conductor takes it. Each Command and Query asks the Authorizer with the Account's Scope ([Security and Policy](security-and-policy.md#2-authentication-and-authorization)).
+1. Every action that needs authentication enters through the API: a Command or a query from a role, or a webhook.
+2. In the API, the Authenticator proves who sent each Command, query or webhook before Conductor takes it. Each Command and query asks the Authorizer with the account's scope ([Security and Policy](security-and-policy.md#2-authentication-and-authorization)).
 3. Sensors bring every Fact from the OutsideWorld into Conductor. A Sensor that receives pushed data sits behind the API, which hands it each webhook after the Authenticator proves who sent it.
 4. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an outbound Adapter and changes nothing.
 5. Only ObanUniqueJob changes the OutsideWorld by running a Command. The CommandPicker selects the Command, and ObanUniqueJob runs it through an outbound adapter.
-6. The StateKeeper records every Fact and answers every Query. The StateKeeper changes nothing in the OutsideWorld.
+6. The StateKeeper records every Fact and answers every query. The StateKeeper changes nothing in the OutsideWorld.
 7. The API sends each reply back on the caller's connection. The Displays receive each Event from the EventBus, and send the Owner's Commands through the API.
 8. Only the Clock Sensor reads the system clock, and every other module of Conductor gets the time from the Clock.
 9. The core (`Conductor.Core`) calls no adapter, no Sensor, and no shell command.
 10. External code reaches Conductor only through the API. The Owner, the TechLead, and external tools use no remote shell, no RPC, and no direct reads of Conductor files or database.
-11. Only the StateKeeper and Oban call `Repo`, and Oban accesses only its own jobs table. Every other module reads stored data by sending a Query to the StateKeeper.
+11. Only the StateKeeper and Oban call `Repo`, and Oban accesses only its own jobs table. Every other module reads stored data by sending a query to the StateKeeper.
 12. Each Actor exposes one public function for each action, and that function has one implementation. Other modules call only that public function.
 13. Only the StateKeeper calls a Check, and a Check answers only to the StateKeeper. A Check calls no module.
 
@@ -49,9 +49,9 @@ Automated checks and system settings enforce each rule:
 - **Who may call whom (rules 3, 6, 7, and 13).** The `boundary` compiler fails the build when a page calls anything but the API and the EventBus (rule 7). A sub-boundary holds each of these parts, declared by the Card that builds it: the push Sensors, which only the API may call (rule 3); the StateKeeper, which may not call Commands or Adapters (rule 6); and the Checks, which only the StateKeeper may call and which call no module (rule 13).
 - **Messages and dynamic calls (rules 1, 5, and 6).** Credo fails the build when a module sends a message directly to another module's process. Credo also fails the build when a module uses `apply/3` or builds a module name at run time.
 - **Time (rule 8).** Credo fails the build when any module outside the Clock Sensor reads the system clock (`harness#483`).
-- **Scopes (rule 2).** Credo fails the build at each Command or Query whose first argument is not a Scope. The check fails the build from its first day, because no Command or Query existed to change ([decision 0002](../../docs/decisions/0002-scopes-and-authorizer.md)).
+- **The scope first (rule 2).** Credo fails the build at each Command or query whose first argument is not a scope. The check fails the build from its first day, because no Command or query existed to change ([decision 0002](../../docs/decisions/0002-scopes-and-authorizer.md)).
 - **One implementation (rule 12).** The `boundary` compiler fails the build when a module calls a function that an Actor does not export. The audit finds a second implementation inside one Actor.
-- **Storage (rule 11).** The `boundary` compiler fails the build when any module other than the StateKeeper and Oban calls `Repo`. Displays update stored data only by sending a Command through the API.
+- **One writer of the storage (rule 11).** The `boundary` compiler fails the build when any module other than the StateKeeper and Oban calls `Repo`. Displays update stored data only by sending a Command through the API.
 - **Outside code (rule 10).** Conductor runs with no Erlang distribution, so external tools cannot connect over a remote shell or RPC. The operating system restricts Conductor state files and database to the Conductor Linux user (see `ARCHITECTURE.md`, section 4.4).
 
 Engineers add each new rule check in two steps: a warning for each crossing first, and a build failure later ([Changing Code](changing-code.md#choosing-the-check-tool-at-the-boundary)).

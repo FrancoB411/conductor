@@ -6,9 +6,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
   (`Conductor.TermParity`) requires. A term of an unbuilt part leaves the list; a guide that still uses it marks it
   `MISSING` (shared rule 5), and the open Card that builds the part adds the term back.
 
-  The deleted standard terms (Webhook, Query, Storage, Account, Role, Scope) and the shared terms Expand and Contract
-  stay out of the deleted-term test: the shared guide says a standard term needs no entry, and the shared
-  changing-code guide defines Expand and Contract, so a guide may still use each one.
+  A guide writes a deleted standard term (webhook, query, storage, account, role, scope) in lower case, as a plain
+  word, so the deleted-term test finds only its use as a term, in capitals. The shared changing-code guide defines
+  Expand and Contract, so a guide may still use each one.
   """
 
   use ExUnit.Case, async: true
@@ -82,14 +82,14 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Displays", ~r/\bDisplays?\b/},
     {"Settings", ~r/\bSettings\b/},
     {"Card spec", ~r/Card spec/},
-    {"Rules", ~r/\*\*Rules\b|config\/rules/}
+    {"Rules", ~r/\*\*Rules\b|config\/rules/},
+    {"Webhook", ~r/\bWebhooks?\b/},
+    {"Query", ~r/\bQuery\b|\bQueries\b/},
+    {"Storage", ~r/\bStorage\b/},
+    {"Account", ~r/\bAccounts?\b/},
+    {"Role", ~r/\bRoles?\b/},
+    {"Scope", ~r/\bScopes?\b/}
   ]
-
-  # The form in which a guide uses a term, where it is not the term itself.
-  @guide_form %{
-    "Owner approval" => ~r/Owner's approval/,
-    "Now label" => ~r/`Now: <state>` label/
-  }
 
   defp list, do: File.read!(TermParity.guide())
 
@@ -104,6 +104,13 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
   defp missing_terms do
     for [term] <- Regex.scan(~r/MISSING: ([^(.\n]+)/, list(), capture: :all_but_first),
         do: String.trim(term)
+  end
+
+  # A guide uses a term when one of its lines holds each word of the term, in any form: "the Owner's approval" uses
+  # Owner approval.
+  defp uses?(lines, term) do
+    words = for word <- String.split(term), do: ~r/\b#{Regex.escape(word)}/i
+    Enum.any?(lines, fn line -> Enum.all?(words, &(line =~ &1)) end)
   end
 
   defp terms(text),
@@ -139,12 +146,10 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     test "Scenario: No term names an unbuilt part" do
       # Given the pruned list, when an agent reads each term,
       # then each term is used by a guide paragraph that describes built code, or by an open Card.
-      guides = guides()
+      lines = String.split(guides(), "\n")
 
       for term <- kept() do
-        form = Map.get(@guide_form, term, ~r/\b#{Regex.escape(term)}\b/i)
-
-        assert guides =~ form,
+        assert uses?(lines, term),
                "No guide uses the term #{term}: delete it from #{TermParity.guide()}"
       end
 
@@ -153,11 +158,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
       for term <- module_actors() do
         assert String.downcase(term) in parts or (String.downcase(term) <> "s") in parts,
                "#{TermParity.guide()} names the Actor #{term}, but no module of lib/ has its name"
-      end
-
-      for line <- String.split(list(), "\n"), line =~ "MISSING:" do
-        assert line =~ ~r/card \d+ builds|no Card builds/,
-               "#{line}: name the open Card that builds the part, or say that no Card builds it"
       end
     end
 

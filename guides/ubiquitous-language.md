@@ -31,7 +31,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Clock** (Actor): Gives the time. The Clock Sensor reads it.
 - **AI Coding Tool** (Actor): Runs one AI session, for example Claude Code, and sends its webhooks to the API, which hands them to the EngineerState Sensor.
 
-### Roles
+### The Owner and the AI sessions
 
 - **Owner** (Actor): Sets goals, approves a Card by its move into Build, and merges an Irreversible Card.
 - **Owner approval** (Thing): The Owner's move of a Card into Build, or the Owner's merge of an Irreversible Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
