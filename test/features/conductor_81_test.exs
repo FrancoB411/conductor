@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor81Test do
   use Conductor.PendingFeature, file: "conductor-81.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/81
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51): the Adapter writes the settings and the hooks of
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56): the Adapter writes the settings and the hooks of
   # each session, TechLead or Engineer; the SessionStart hook of the AI Coding Tool matches startup, resume, clear and
   # compact.
   # Build: a SessionStart hook in the settings that lib/conductor/adapters/engineer/claude_code/settings.ex writes, which
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor81Test do
   pending "The TechLead gets its context after a /clear"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/81
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51), as above: one hook for the compact and the
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56), as above: one hook for the compact and the
   # resume matchers too.
   # Build: the same hook, registered for each matcher of the AI Coding Tool: startup, resume, clear and compact.
   # Prove: given the settings of a session, when the test reads its SessionStart hooks, then the same hook runs for
@@ -28,7 +28,7 @@ defmodule Conductor.Features.Conductor81Test do
   pending "A compacted or restarted session gets the same context"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/81
-  # Design: guides/architecture/modules.md#9-conductorprompts-libconductorpromptsex-files-in-privprompts (line 117):
+  # Design: guides/architecture/modules.md#9-conductorprompts-libconductorpromptsex-files-in-privprompts (line 123):
   # one file for each prompt, and the prompts point to AGENTS.md; guides/architecture/card-lifecycle.md#the-fresh-start
   # (line 243): a restart gives the first prompt again.
   # Build: priv/prompts/engineer/first.md names the communication style guide, the design guides, the tool list and the
@@ -40,7 +40,7 @@ defmodule Conductor.Features.Conductor81Test do
   pending "An Engineer starts with its context"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/81
-  # Design: guides/architecture/tool-policy.md#1-the-rule (line 18): the tool is an allow rule of the same policy, and
+  # Design: guides/architecture/tool-policy.md#1-the-rule (line 23): the tool is an allow rule of the same policy, and
   # no second list exists.
   # Build: the tool list that each session gets is filled from the Authorizer policy (lib/conductor/authorizer/tool_policy.ex),
   # one line for each tool with the job it does, as the use lines of the deny rules say it.
@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor81Test do
   pending "The tool list comes from one place"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/81
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51), as above; whether the AI Coding Tool runs a hook
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56), as above; whether the AI Coding Tool runs a hook
   # when a subagent starts is the Card's audit gap.
   # Build: the subagent's brief, or a hook that the AI Coding Tool runs for a subagent, gives the communication style
   # guide and the tool list, and a check that each path the brief names exists.

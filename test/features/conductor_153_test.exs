@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor153Test do
   use Conductor.PendingFeature, file: "conductor-153.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
-  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 139): the move into Build approves a
-  # reversible Card and its merge; guides/architecture/card-lifecycle.md#reviewtodone (line 185): the Checks before
+  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 143): the move into Build approves a
+  # reversible Card and its merge; guides/architecture/card-lifecycle.md#reviewtodone (line 189): the Checks before
   # the merge.
   # Build: the Dendral-Platform Cards go on the Conductor Board (the one org project that config/config.exs names), and
   # Gitea's branch rule of Dendral-Platform drops the four harness gate checks (the Owner's hand step, from a read of
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor153Test do
   pending "A reversible platform Card merges with no harness step"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
-  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 144), approval 2: the Conductor does
+  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 148), approval 2: the Conductor does
   # not merge a Card with the change/irreversible label; the platform's label and Conductor's become one.
   # Build: nothing new in Conductor when the label of Dendral-Platform is change/irreversible; the test proves the
   # Reversible Check on a platform Card.
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor153Test do
   pending "An Irreversible platform Card waits for the Owner's merge"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
-  # Design: guides/architecture/tool-policy.md#1-the-rule (line 20): a refused command is a deny rule of the Authorizer
+  # Design: guides/architecture/tool-policy.md#1-the-rule (line 25): a refused command is a deny rule of the Authorizer
   # policy with a use line; the Owner alone applies Terraform (Dendral-Platform AGENTS.md, hard rule 6).
   # Build: a deny rule for terraform apply in the tool policy (lib/conductor/authorizer/tool_policy.ex) for the Engineer
   # Role, whose use line says to show the Owner the full plan and wait for the go-ahead.
@@ -41,7 +41,7 @@ defmodule Conductor.Features.Conductor153Test do
   pending "terraform apply stays the Owner's"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
-  # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 280), "Board
+  # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 284), "Board
   # sync": the Conductor acts only on the Cards of its Board, so the platform Cards move to it.
   # Build: the Owner's hand step moves each open Dendral-Platform Card to the Conductor Board, and the harness stops
   # acting on the repo (Dendral-Platform scripts/repo-kinds.txt and its AGENTS.md name Conductor's steps).

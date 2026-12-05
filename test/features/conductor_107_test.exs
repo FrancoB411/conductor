@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor107Test do
   use Conductor.PendingFeature, file: "conductor-107.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/107
-  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 43), "One Linux user for
+  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 47), "One Linux user for
   # each Card".
   # Build: the Engineer Adapter creates the user card-<repo>-<n> through the Shell Adapter (the Card user helper of
   # lib/conductor/adapters/shell.ex) and runs the AI Coding Tool as it; each token file of Conductor.Tokens belongs to
@@ -17,8 +17,8 @@ defmodule Conductor.Features.Conductor107Test do
   pending "An Engineer cannot read another Card's token"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/107
-  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 48), "The Linux user and
-  # the token must agree"; guides/architecture/security-and-policy.md#2-authentication-and-authorization (line 31):
+  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 52), "The Linux user and
+  # the token must agree"; guides/architecture/security-and-policy.md#2-authentication-and-authorization (line 35):
   # the Authenticator finds the account from the kernel.
   # Build: the Authenticator of lib/conductor/inputs/api/authenticator/ reads the Linux user of the local connection
   # and refuses a token whose Card differs from the user's Card.
@@ -29,7 +29,7 @@ defmodule Conductor.Features.Conductor107Test do
   pending "The kernel proof names the Card"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/107
-  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 45), "A secret in memory
+  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 49), "A secret in memory
   # signs every token": no file holds it.
   # Build: the signing secret lives in the memory of the working copy only (made at a start by hand, handed to the new
   # copy by a Deploy); the dev config's committed secret goes.

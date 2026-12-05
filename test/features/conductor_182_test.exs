@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor182Test do
   use Conductor.PendingFeature, file: "conductor-182.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/182
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 21), "The Progress page
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 25), "The Progress page
   # shows three views", view 1, the Engineer lanes.
   # Build: lib/conductor_web/live/progress_live.ex and its route; the page subscribes to the EventBus first, then loads
   # the snapshot from the StateKeeper (the to-do Query of card 83 and the Stops read); it computes the time in state
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor182Test do
   pending "The Owner sees each active Card and its time in state"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/182
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 25): the Owner's to-do list
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 29): the Owner's to-do list
   # holds the Delays, the TechLead's the Waits under budget; conductor#182 replaces the labels.
   # Build: the page reads the to-do Query of each Role (lib/conductor/inputs/api/queries/to_do.ex) and shows the
   # Owner's Delays and the TechLead's Waits in two lists; the Now and Delay labels of card 83 go.
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor182Test do
   pending "The Owner's to-do list shows only Delays"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/182
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 24) is the nearest section
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 28) is the nearest section
   # (the Epic graphs); the burn-down is new design that the Owner approves before Build (the Card, "The burn-down of a
   # group of Cards").
   # Build: a daily count on the Poller of the open and closed Cards of the Known breaks list of card 138 through the
@@ -44,7 +44,7 @@ defmodule Conductor.Features.Conductor182Test do
   pending "Conductor counts the burn-down of a group of Cards each day"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/182
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 21) is the nearest section;
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 25) is the nearest section;
   # the measures are new design that the Owner approved on 2026-12-04 (card 94, "Performance measures").
   # Build: the page reads the measures of card 94 (their Query) and shows each measure, its goal and its trend over the
   # last 4 weeks, next to the burn-down; this Card computes no measure.

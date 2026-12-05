@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor210Test do
   use Conductor.PendingFeature, file: "conductor-210.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/210
-  # Design: guides/architecture/validation-and-review.md#5-code-review (line 85): "Once a week, Conductor reads every
+  # Design: guides/architecture/validation-and-review.md#5-code-review (line 89): "Once a week, Conductor reads every
   # Score row to find code to refactor"; the job runs on the Poller with the Clock's time
   # (guides/architecture/loop-and-state.md#6-timers).
   # Build: the Score rows of the review marker as Facts (lib/conductor/inputs/sensors/git_host/marker_reader.ex, if not
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor210Test do
   pending "The weekly list names the lowest Scores"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/210
-  # Design: guides/architecture/validation-and-review.md#5-code-review (line 85).
+  # Design: guides/architecture/validation-and-review.md#5-code-review (line 89).
   # Build: the same pure function on an empty week, and the CommandPicker picks nothing for it.
   # Prove: given no code review this week, when the weekly pass runs, then the Query gives an empty list and the test
   # Oban queue holds no Command for it.

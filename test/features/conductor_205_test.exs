@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor205Test do
   use Conductor.PendingFeature, file: "conductor-205.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/205
-  # Design: guides/architecture/loop-and-state.md#3-sensors (line 65), "Sensors run independently", and
-  # guides/architecture/loop-and-state.md#6-timers (line 137), the "Poll loop" row.
+  # Design: guides/architecture/loop-and-state.md#3-sensors (line 69), "Sensors run independently", and
+  # guides/architecture/loop-and-state.md#6-timers (line 141), the "Poll loop" row.
   # Build: lib/conductor/inputs/poller_pass.ex and lib/conductor/runtime/poller.ex run one Periodic child for each pull
   # Sensor, each with its time limit (Periodic's :timeout and on_overlap: :ignore); a SensorRead Fact (ok, timeout or
   # error) in lib/conductor/core/facts/.
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor205Test do
   pending "A slow Gitea read does not hold the Clock"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/205
-  # Design: guides/architecture/loop-and-state.md#3-sensors (line 65): "When a Sensor fails two reads in a row, the
+  # Design: guides/architecture/loop-and-state.md#3-sensors (line 69): "When a Sensor fails two reads in a row, the
   # Conductor records that Sensor as unreachable".
   # Build: the StateKeeper counts the failed reads of each Sensor from the SensorRead Facts and records unreachable at
   # two in a row; lib/conductor/inputs/api/queries/to_do.ex lists each unreachable Sensor for the Owner.

@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor126Test do
   use Conductor.PendingFeature, file: "conductor-126.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/126
-  # Design: guides/architecture/tool-policy.md#4-the-owners-override (line 109), "The Adapter closes the one gap": the
+  # Design: guides/architecture/tool-policy.md#4-the-owners-override (line 114), "The Adapter closes the one gap": the
   # Adapter writes no deny rule for a command that has a live grant.
   # Build: lib/conductor/adapters/engineer/claude_code.ex reads the live grants of the Account from the StateKeeper
   # when it writes a new session's settings, and leaves out each lifted rule; with it, the labels by id in
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor126Test do
   pending "A new session gets the live grants"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/126
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51), "The Adapter writes the coding tool's settings
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56), "The Adapter writes the coding tool's settings
   # from the policy"; the Card as a source of lifted rules is new design that the Owner approves before Build.
   # Build: the same filter in lib/conductor/adapters/engineer/claude_code.ex, fed by the paths and the commands that the
   # Card's spec names (the spec read of card 199 if built first).

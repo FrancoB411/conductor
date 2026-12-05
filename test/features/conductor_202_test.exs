@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor202Test do
   use Conductor.PendingFeature, file: "conductor-202.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/202
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 166), "The Building label".
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 170), "The Building label".
   # Build: lib/conductor/core/command_picker.ex picks one label removal when the Facts say the label is set and no
   # Engineer runs (a Fact for the Card's labels in lib/conductor/inputs/sensors/git_host.ex or board.ex if none
   # exists); the removal reuses GitHost.remove_label/2, as a small Command or a clause of stop_engineer.
@@ -16,7 +16,7 @@ defmodule Conductor.Features.Conductor202Test do
   pending "An Engineer exits on a Card in Build"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/202
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 166), "The Building label": Conductor adds the
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 170), "The Building label": Conductor adds the
   # label when it spawns the Card's Engineer.
   # Build: the existing StartEngineer path; the test proves the label comes back after a removal.
   # Prove: given the same Card with no label, when Conductor starts its Engineer again, then the Card has the

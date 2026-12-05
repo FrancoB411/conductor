@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor222Test do
   use Conductor.PendingFeature, file: "conductor-222.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/222
-  # Design: guides/architecture/tool-policy.md#3-the-hook (line 69): the hook sends each command to the API, and a
-  # refused command names its tool; guides/architecture/card-lifecycle.md#4-fixes (line 223), "An act by a role": the
+  # Design: guides/architecture/tool-policy.md#3-the-hook (line 74): the hook sends each command to the API, and a
+  # refused command names its tool; guides/architecture/card-lifecycle.md#4-fixes (line 227), "An act by a role": the
   # TechLead's to-do list shows the task. The refusal of the classifier is outside Conductor's policy: Conductor only
   # detects it and reports it.
   # Build: the Engineer hook reports a refusal of the classifier as a Fact through the hook route of the API

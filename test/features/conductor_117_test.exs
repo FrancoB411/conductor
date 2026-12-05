@@ -6,8 +6,8 @@ defmodule Conductor.Features.Conductor117Test do
   use Conductor.PendingFeature, file: "conductor-117.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/117
-  # Design: guides/architecture/tool-policy.md#5-the-events (line 121), "The session's wrapper sends the exit and the
-  # token counts"; guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 34), the TokenCounter.
+  # Design: guides/architecture/tool-policy.md#5-the-events (line 126), "The session's wrapper sends the exit and the
+  # token counts"; guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 38), the TokenCounter.
   # Build: a wrapper that the ClaudeCode Adapter starts around the AI Coding Tool in each tmux session
   # (lib/conductor/adapters/engineer/claude_code.ex), the hook route session_end of lib/conductor/inputs/api/hook_route.ex
   # for the Engineer Role, and a Fact of the Card (exit code, token counts, Clock time) that the StateKeeper records;
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor117Test do
   pending "A session that ends reports its exit and its tokens"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/117
-  # Design: guides/architecture/tool-policy.md#5-the-events (line 121): a process that crashes sends no hook, so the
+  # Design: guides/architecture/tool-policy.md#5-the-events (line 126): a process that crashes sends no hook, so the
   # exit comes from the wrapper.
   # Build: the wrapper keeps the exit code of the tool, also for a signal, and sends it before it exits with that code.
   # Prove: given the same session, when the stand-in tool stops with a signal, then the StateKeeper holds the end with
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor117Test do
   pending "A session that crashes still reports"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/117
-  # Design: guides/architecture/tool-policy.md#3-the-hook (line 80), "The hook waits 2 seconds at most": the wrapper
+  # Design: guides/architecture/tool-policy.md#3-the-hook (line 85), "The hook waits 2 seconds at most": the wrapper
   # keeps the same limit and tries each address, as the hook does.
   # Build: the wrapper's send has a 2-second limit for each address and writes the unsent report to the log of the
   # session.
@@ -41,7 +41,7 @@ defmodule Conductor.Features.Conductor117Test do
   pending "A wrapper that the API does not answer gives up in time"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/117
-  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 49), "An Engineer token
+  # Design: guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens (line 53), "An Engineer token
   # names one Card".
   # Build: the session_end route takes the Card from the token only, and the Authorizer refuses a report for another
   # Card.

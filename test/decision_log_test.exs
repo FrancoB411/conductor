@@ -25,6 +25,32 @@ defmodule Conductor.DecisionLogTest do
     assert File.regular?(@guide) and File.regular?(@changing_code)
   end
 
+  # conductor#219: a record needs an Owner's decision or a rejected alternative; a build choice goes in the moduledoc.
+  test "the log states when to write a record, and where a build choice goes instead" do
+    section =
+      @guide
+      |> File.read!()
+      |> String.split(~r/^## /m)
+      |> Enum.find(&String.starts_with?(&1, "When to Write a Record"))
+
+    assert section, "the log has a section \"When to Write a Record\""
+    assert section =~ "Owner"
+    assert section =~ "alternative"
+    assert section =~ "moduledoc"
+  end
+
+  # conductor#219: a guide states its current rule in its own text, so it never sends the reader to one record, by a
+  # link or by the record's number or file name. The one link to the log is the guide test of conductor#219.
+  test "no guide names a single decision record" do
+    named =
+      for guide <- Path.wildcard("guides/**/*.md"),
+          {line, n} <- Enum.with_index(String.split(File.read!(guide), "\n"), 1),
+          line =~ ~r/\b(ADR|[Dd]ecision|[Rr]ecord)s? \d{4}\b|\d{4}-[a-z-]+\.md|\d{14}-[a-z-]+/,
+          do: "#{guide}:#{n}"
+
+    assert named == []
+  end
+
   # conductor#12: one record says why every Command and Query takes a Scope first and asks a LetMe policy.
   test "one record names the Scope and Authorizer decision, its context and the alternatives" do
     records =

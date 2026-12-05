@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor198Test do
   use Conductor.PendingFeature, file: "conductor-198.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/198
-  # Design: guides/architecture/validation-and-review.md#6-shortcut-tags (line 89), "Shortcut fix check"; the
-  # NoShortcuts row of guides/architecture/card-lifecycle.md#reviewtodone (line 185).
+  # Design: guides/architecture/validation-and-review.md#6-shortcut-tags (line 93), "Shortcut fix check"; the
+  # NoShortcuts row of guides/architecture/card-lifecycle.md#reviewtodone (line 189).
   # Build: lib/conductor/core/lifecycle/checks/no_shortcuts.ex in transitions/review_to_done.ex after
   # MasterCurrent, and lib/conductor/commands/find_shortcuts.ex, which searches the newest commit and posts a marker
   # that the MarkerReader reads back as a Fact (the pattern of ReviewCode).
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor198Test do
   pending "A listed tag stays in the code"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/198
-  # Design: guides/architecture/validation-and-review.md#6-shortcut-tags (line 89), "Shortcut fix check".
+  # Design: guides/architecture/validation-and-review.md#6-shortcut-tags (line 93), "Shortcut fix check".
   # Build: the same Check; a body with no "Fixes shortcuts:" line gives Pass with no Command.
   # Prove: given the same Card after the Engineer removed the tag, when the Walk runs ReviewToDone, then NoShortcuts
   # gives Pass and the Walk goes on to CodeReviewPassed.

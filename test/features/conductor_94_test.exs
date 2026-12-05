@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor94Test do
   use Conductor.PendingFeature, file: "conductor-94.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/94
-  # Design: guides/ubiquitous-language.md#stops (line 112) defines the Stop, the Cause and the Time budget that the
+  # Design: guides/ubiquitous-language.md#stops (line 116) defines the Stop, the Cause and the Time budget that the
   # measures and the Punch list read; the six measures are new design that the Owner approved on 2026-12-04 (the Card,
   # "Performance measures"), and the Card writes them into the guides when it ships.
   # Build: one pure function for each measure in lib/conductor/core/ (lead time, deploy frequency, change failure rate,
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor94Test do
   pending "Conductor computes the six measures for a week"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/94
-  # Design: guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 29): the token counts come
+  # Design: guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 33): the token counts come
   # from the TokenCounter, which card 117 builds.
   # Build: the tokens-per-card measure gives "not measured" while no token count is recorded.
   # Prove: given no token counts recorded for any Card, when the day's measures run, then tokens per card shows "not

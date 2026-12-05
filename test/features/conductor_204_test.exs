@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor204Test do
   use Conductor.PendingFeature, file: "conductor-204.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/204
-  # Design: guides/architecture/card-lifecycle.md#run-a-check-at-will (line 265).
+  # Design: guides/architecture/card-lifecycle.md#run-a-check-at-will (line 269).
   # Build: lib/conductor/commands/rerun_check.ex through the API's Command route
   # (lib/conductor/inputs/api/command_route.ex), its name in core/command_names.ex, and a StateKeeper call that drops
   # one saved result by Card and Check and publishes CardChanged; the TechLead's start prompt (priv/prompts/tech_lead/)
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor204Test do
   pending "The TechLead runs the code review again"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/204
-  # Design: guides/architecture/security-and-policy.md#2-authentication-and-authorization (line 21): the Authorizer
+  # Design: guides/architecture/security-and-policy.md#2-authentication-and-authorization (line 25): the Authorizer
   # denies by default, and the policy names what each Role may call.
   # Build: the LetMe rule of lib/conductor/authorizer.ex for the new Command, for the Owner and the TechLead only.
   # Prove: given an Engineer's Account (its scope), when it sends the Command, then the Authorizer refuses it and the

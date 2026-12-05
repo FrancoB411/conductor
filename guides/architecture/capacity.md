@@ -1,11 +1,17 @@
 # Capacity
 
+## Purpose and Goals
+
+> "What happens if this runs for a while? What contains the output?" (the Owner, 2026-10-27)
+
 This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk.
 
 This design moves two goals forward:
 
 - **Reliability.** A full disk stops all work across Conductor, not just one Card. A bounded store with an active remover prevents disk exhaustion.
 - **Legibility.** A reader finds the size limit and remover of every store in one place, right beside the store definition.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---
 
@@ -39,10 +45,10 @@ The TechLead writes a failing test whenever a table of storage differs from thes
 
 ### The Stores of Deploy
 
-Deploy keeps at most seven files in `~/conductor`: a build log, an old build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new, and deletes the old build log of its copy. The server of a running copy adds its output to its build log, which rotates at 10 MB: the full log becomes the old build log. Build output over 10 MB keeps only its last 10 MB. So the two logs of a copy hold at most 20 MB, and the logs of both copies at most 40 MB, after any uptime ([the decision](../../docs/decisions/20261204153048-server-log-rotates.md)).
+Deploy keeps at most seven files in `~/conductor`: a build log, an old build log and a smoke result for each copy, and `deploy-failed`. Each Deploy writes them new, and deletes the old build log of its copy. The server of a running copy adds its output to its build log, which rotates at 10 MB: the full log becomes the old build log. Build output over 10 MB keeps only its last 10 MB. So the two logs of a copy hold at most 20 MB, and the logs of both copies at most 40 MB, after any uptime.
 
 ---
 
 ### The Jobs Table
 
-Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniqueJob` owns. A job stays while its Card is open, so the Card's start job keeps a second start out (ADR 0005). After 1,000 Card runs the table holds about 900 jobs, about 3 MB: the jobs of the open Cards, and the jobs of the last 30 days that name no Card, such as the redraw of the roadmap. Two removers keep it there. When a Card steps into Done, the StateKeeper deletes its row and its jobs that ran in one transaction, and after each later Poller pass it deletes the jobs that the Card's Done Commands left, until no job of the Card waits. Oban's Pruner deletes each job that ran more than 30 days ago ([the decision](../../docs/decisions/20261205042153-done-card-jobs-go.md)).
+Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniqueJob` owns. A job stays while its Card is open, so the Card's start job keeps a second start out. After 1,000 Card runs the table holds about 900 jobs, about 3 MB: the jobs of the open Cards, and the jobs of the last 30 days that name no Card, such as the redraw of the roadmap. Two removers keep it there. When a Card steps into Done, the StateKeeper deletes its row and its jobs that ran in one transaction, and after each later Poller pass it deletes the jobs that the Card's Done Commands left, until no job of the Card waits. Oban's Pruner deletes each job that ran more than 30 days ago.

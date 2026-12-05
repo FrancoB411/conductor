@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor209Test do
   use Conductor.PendingFeature, file: "conductor-209.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/209
-  # Design: guides/architecture/ui-and-operations.md#5-ci-checks-and-code-boundaries (line 78), "Rule and term
+  # Design: guides/architecture/ui-and-operations.md#5-ci-checks-and-code-boundaries (line 82), "Rule and term
   # parity": every Transition module names only Check modules that exist.
   # Build: test/architecture/term_parity_test.exs holds the term check of card 54; add the Transition check to it or
   # beside it: each module of lib/conductor/core/lifecycle/transitions/ lists only modules of lifecycle/checks/ that
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor209Test do
   pending "A Transition names a Check with no module"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/209
-  # Design: guides/architecture/changing-code.md#choosing-the-check-tool-at-the-boundary (line 73): the Credo checks
+  # Design: guides/architecture/changing-code.md#choosing-the-check-tool-at-the-boundary (line 81): the Credo checks
   # OnlyClockUpdatesTime and NoNowOption.
   # Build: credo/checks/only_clock_updates_time.ex and credo/checks/no_now_option.ex, listed in .credo.exs, with their
   # tests in test/credo/checks/ (test/test_helper.exs loads the checks); warn first where master has a break (the
@@ -29,7 +29,7 @@ defmodule Conductor.Features.Conductor209Test do
   pending "A module sets the time outside the Clock"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/209
-  # Design: guides/architecture/loop-and-state.md#6-timers (line 152), "Each timer has one entry".
+  # Design: guides/architecture/loop-and-state.md#6-timers (line 156), "Each timer has one entry".
   # Build: credo/checks/timer_calls.ex, like credo/checks/only_clock_reads_time.ex, and the scan file
   # test/support/gap_scan/timers.ex with the kind of each timer by its key (module, function, call and message); the
   # Card renames Harness.Check.TimerWarner in the guide to the built name.

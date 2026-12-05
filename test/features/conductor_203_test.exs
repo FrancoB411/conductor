@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor203Test do
   use Conductor.PendingFeature, file: "conductor-203.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/203
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 162), "Which Card gets an Engineer", and
-  # guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 33), "The Owner changes Settings".
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 166), "Which Card gets an Engineer", and
+  # guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 37), "The Owner changes Settings".
   # Build: lib/conductor/core/command_picker.ex picks StartEngineer only while the running count is under the limit;
   # a settings table of the StateKeeper (lib/conductor/runtime/state_keeper.ex, runtime/storage/) with its bound; the
   # Controls page lib/conductor_web/live/controls_live.ex and its route, for the Owner's Role.
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor203Test do
   pending "A Card waits at the limit"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/203
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 162), "Which Card gets an Engineer": the top Card
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 166), "Which Card gets an Engineer": the top Card
   # of the Build column that has none.
   # Build: the same pick, by the Build rank that the Board Sensor reports (lib/conductor/inputs/sensors/board.ex).
   # Prove: given two Cards that wait in Build, when one running Engineer ends (the test Engineer), then the next pass
@@ -29,7 +29,7 @@ defmodule Conductor.Features.Conductor203Test do
   pending "The top waiting Card starts when an Engineer ends"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/203
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 162) is the nearest section; the rule is new
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 166) is the nearest section; the rule is new
   # design that the Owner approved on 2026-12-04 (the Card, "The limit follows the change failure rate"), and the Card
   # writes it there when it ships.
   # Build: a pure rule in lib/conductor/core/ that reads the change failure rate of the last 7 days (the Performance

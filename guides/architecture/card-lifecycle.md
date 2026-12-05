@@ -2,6 +2,8 @@
 
 ## 1. Purpose and Goals
 
+> "Everything that stops a Card is a bug." (the Owner, 2026-12-01)
+
 This document explains how the Conductor moves a Card from an idea to merged code.
 
 This design moves three goals forward:
@@ -9,6 +11,8 @@ This design moves three goals forward:
 - **Speed.** The Conductor runs the Checks from cheapest to most expensive, so it finds bad requirements before an Engineer starts to write code.
 - **Reliability.** The StateKeeper calculates every Stage from recorded Facts, so a restart never loses progress or makes the state drift.
 - **Legibility.** Every Card goes through four Stages and three Transitions.
+
+The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
 ---
 
@@ -37,7 +41,7 @@ After each walk of a Card with a pull request, the Conductor posts the result of
 
 A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other Check: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
 
-For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer ([the decision](../../docs/decisions/20261204203015-a-merge-ends-the-card.md)).
+For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer.
 
 ```mermaid
 flowchart LR
@@ -161,7 +165,7 @@ Moves a Card from `Draft` to `Build`.
 
 **Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
 
-Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a Check: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor ([0005](../../docs/decisions/0005-engineer-start.md), [0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)).
+Until the Engineer limit is built, every Card in `Build` gets an Engineer. The CommandPicker picks StartEngineer for each Event of a Card in Build, not a Check: the Conductor starts the Engineer wherever the Walk stops, also when the Card has an open pull request from earlier work. Before the Conductor starts an Engineer, it asks whether one runs on the Card already. So a Card gets one Engineer, also after a restart of the Conductor.
 
 **The Building label.** The Conductor adds the `Building` label to a Card when it spawns the Card's Engineer, and removes the label when the Engineer stops. The Stop Command removes it when the Conductor ends the Engineer of a Card in Done or off the Board. The label only shows the Owner which Cards in `Build` have an Engineer. The Conductor never reads the label to decide anything. The `Now:` labels and the `Delay` label show the Owner what a Card is doing ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)); the Conductor never reads them either.
 
@@ -180,7 +184,7 @@ Moves a Card from `Build` to `Review`.
 | 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
 | 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
-| 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count ([0033](../../docs/decisions/0033-engineer-from-the-build-stage.md)). The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
+| 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
 
 ### ReviewToDone
 
@@ -226,15 +230,15 @@ One rule bounds every fix:
 > A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
 - **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so it drops a repeat of the same input. A fix runs again only when its input changes, for example on a new commit.
-- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once ([a Delay starts one alert](../../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
-- **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits ([ADR 0015](../../docs/decisions/0015-fresh-start.md)), and the code review counts its own reviews ([code review never loops](../../docs/decisions/20261204205500-code-review-never-loops.md)).
+- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
+- **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
 
 ### Red CI
 
 When CI ends red on a commit of a Card's pull request, the Conductor tells the Card's Engineer once, so the Card never waits for a human to notice:
 
 1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
-   A cancelled job is no result while a newer job goes on: the GitHost Adapter then reports CI as `pending` ([ADR 0032](../../docs/decisions/0032-cancelled-ci-run-is-no-result.md)).
+   A cancelled job is no result while a newer job goes on: the GitHost Adapter then reports CI as `pending`.
 2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
 3. The Engineer Adapter types a prompt into the Engineer's session. The prompt names the red commit, and tells the Engineer to read the failed checks, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
 4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.
@@ -251,7 +255,7 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 
 A failed code review also gives the Engineer a Fresh Start, once for each failed review: the first prompt comes with a second prompt that names the review comment ([Validation and Review](validation-and-review.md#5-code-review)). That Fresh Start replaces the Fresh Start of red CI for the same Event.
 
-The StateKeeper counts failed commits, not fix tries. What happens at a third failure is a later Card ([ADR 0015](../../docs/decisions/0015-fresh-start.md)).
+The StateKeeper counts failed commits, not fix tries. What happens at a third failure is a later Card.
 
 ### The end of an Engineer
 
@@ -260,7 +264,7 @@ When the work of a Card ends, the Conductor ends its Engineer, so the Owner's si
 1. The work of a Card ends when its Walk gives `Done`, or when the Owner takes the Card off the Board. The StateKeeper then publishes a `WorkEnded` Event. It publishes it again when the Engineers Sensor first finds the Card's Engineer running, as after a restart of the Conductor.
 2. When the Engineer runs, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once.
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
-4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed ([decision](../../docs/decisions/20261204162842-engineer-ends-with-its-work.md)).
+4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed.
 
 ### Run a Check at Will
 

@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor49Test do
   use Conductor.PendingFeature, file: "conductor-49.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 216): a fix is a wait, a Command or an act by a role;
+  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 220): a fix is a wait, a Command or an act by a role;
   # the Card adds the rule as one decision record and one sentence there.
   # Build: lib/conductor/adapters/git_host.ex and git_host/gitea.ex get update_branch/1 (Gitea's POST
   # /repos/{owner}/{repo}/pulls/{index}/update) and the twin answers it; lib/conductor/commands/merge_pull_request.ex
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor49Test do
   pending "A failed check with a known fix applies the fix and the Command goes on"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 280), "Board
+  # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 284), "Board
   # sync": the Conductor acts only on the Cards of its Board; guides/architecture/card-lifecycle.md#the-owners-two-approvals
   # (line 139): the move into Build approves the Card.
   # Build: each Command that needs the Card on the Board (MergePullRequest, MoveCard) puts the one Card of the running
@@ -32,7 +32,7 @@ defmodule Conductor.Features.Conductor49Test do
   pending "A Command that needs the Card on the Board puts it in Draft for the Owner's approval"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 223), "An act by a role": the fix goes to the party the
+  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 227), "An act by a role": the fix goes to the party the
   # design gives it to; the Owner's words on the Card: a merge conflict goes to the Engineer.
   # Build: on a refusal that the Engineer can fix, MergePullRequest types the GitHost's reason into the Engineer's
   # session through the Engineer Adapter (TellEngineer), fingerprinted by the newest commit; the Card stays in Review.
@@ -44,7 +44,7 @@ defmodule Conductor.Features.Conductor49Test do
   pending "A merge conflict goes to the Engineer"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: the MasterCurrent row of guides/architecture/card-lifecycle.md#reviewtodone (line 192); the Card moves the
+  # Design: the MasterCurrent row of guides/architecture/card-lifecycle.md#reviewtodone (line 196); the Card moves the
   # row to guides/architecture/card-lifecycle.md#buildtoreview after NoConflicts.
   # Build: lib/conductor/core/lifecycle/checks/master_current.ex in transitions/build_to_review.ex after NoConflicts, a
   # Fact for "behind master" in lib/conductor/inputs/sensors/git_host.ex (Gitea's compare or the pull request's
@@ -58,7 +58,7 @@ defmodule Conductor.Features.Conductor49Test do
   pending "Conductor updates a branch behind master in Build"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#buildtoreview (line 168): a Check of BuildToReview that fails keeps
+  # Design: guides/architecture/card-lifecycle.md#buildtoreview (line 172): a Check of BuildToReview that fails keeps
   # the Card in Build; the conflict goes to the Engineer, as in Review.
   # Build: UpdateBranch, on a refusal, tells the Engineer once for the newest commit, as MergePullRequest does.
   # Prove: given a Card in Build whose branch the test GitHost cannot update from master, when the update is refused,

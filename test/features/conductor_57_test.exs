@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor57Test do
   use Conductor.PendingFeature, file: "conductor-57.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 66), "Engineer feedback", is the one
+  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 72), "Engineer feedback", is the one
   # existing idea to weigh; the Owner picks the design from the Stop data of card 53.
   # Build: the TechLead lists the options for each input and the Owner picks one; the TechLead writes
   # docs/decisions/<timestamp>-inputs-reach-the-engineer.md and fills the plan of the Card.
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor57Test do
   pending "The design review picks a design from the Stop data"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 66), "Engineer feedback", item 1:
+  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 72), "Engineer feedback", item 1:
   # Conductor types one line into the Engineer's session on a change; guides/architecture/loop-and-state.md#3-sensors
   # (line 66): the GitHost Sensor reads comments.
   # Build: a Fact for the new comments of the Owner and the TechLead on the Card and its pull request in
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor57Test do
   pending "A new comment of the TechLead reaches the Engineer"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 148): when the Story changes after
+  # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 152): when the Story changes after
   # the move, the Conductor writes one comment and the Card goes on; the Engineer must read the new text.
   # Build: a Fact for the Card text (the GitHost Sensor reads it already for ReportChange) and the same TellEngineer
   # pick on a change in Build, fingerprinted by the text.
@@ -41,8 +41,8 @@ defmodule Conductor.Features.Conductor57Test do
   pending "A change to the Card text in Build reaches the Engineer"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/57
-  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 67), "Immediate updates": Conductor
-  # sends only changed results; guides/architecture/card-lifecycle.md#4-fixes (line 226): a fix runs once for each
+  # Design: guides/architecture/modules.md#5-conductorcore-libconductorcore (line 73), "Immediate updates": Conductor
+  # sends only changed results; guides/architecture/card-lifecycle.md#4-fixes (line 230): a fix runs once for each
   # new input.
   # Build: the fingerprint of the line is the changed result, so ObanUniqueJob drops the repeat.
   # Prove: given a Card in Build, when a Check result or the CI result changes and then shows again, then the test

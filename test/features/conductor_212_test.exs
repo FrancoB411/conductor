@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor212Test do
   use Conductor.PendingFeature, file: "conductor-212.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/212
-  # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 99), the Engineer Adapter:
+  # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 105), the Engineer Adapter:
   # each AI Coding Tool is one module, and the Commands name no tool; ROADMAP.md lists the Commands under "Not placed
   # yet" with no guide section.
   # Build: lib/conductor/commands/restart_engineer.ex with options for the model and the tool, its name in
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor212Test do
   pending "The Owner swaps the model of one Engineer"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/212
-  # Design: guides/architecture/card-lifecycle.md#the-end-of-an-engineer (line 256), step 4: the clone stays while it
+  # Design: guides/architecture/card-lifecycle.md#the-end-of-an-engineer (line 260), step 4: the clone stays while it
   # holds work that is not pushed.
   # Build: the restart in the Engineer Adapter keeps the clone and starts the new session in it.
   # Prove: given a clone with an unpushed commit, when the TechLead restarts the Engineer, then the clone and the

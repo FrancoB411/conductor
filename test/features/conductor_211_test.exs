@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor211Test do
   use Conductor.PendingFeature, file: "conductor-211.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/211
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 65), step 4, and the
-  # RollBack of the graph; guides/architecture/security-and-policy.md#4-the-lock (line 53): the kernel frees the lock.
+  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 69), step 4, and the
+  # RollBack of the graph; guides/architecture/security-and-policy.md#4-the-lock (line 57): the kernel frees the lock.
   # Build: lib/conductor/runtime/deploy.ex and runtime/deploy/: after the hand-over, the old copy waits on the Lock for
   # the watch time (Poller.wait_until/2), and when the Lock frees it starts the old release again (bin/conductor) and
   # writes the bad commit to ~/conductor/deploy-failed.
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor211Test do
   pending "The new copy crashes after the hand-over"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/211
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 65): Conductor "does
+  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 69): Conductor "does
   # not try that commit again".
   # Build: the same Deploy read of master: a commit in deploy-failed starts no Deploy (the rule exists for a failed
   # build; the test proves it for a crashed copy too).

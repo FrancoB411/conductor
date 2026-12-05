@@ -5,8 +5,8 @@ defmodule Conductor.Features.Conductor207Test do
   use Conductor.PendingFeature, file: "conductor-207.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/207
-  # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 104), the Activepieces
-  # Adapter; the Delay rule of guides/architecture/card-lifecycle.md#4-fixes (line 229), "A Delay, not a count".
+  # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 110), the Activepieces
+  # Adapter; the Delay rule of guides/architecture/card-lifecycle.md#4-fixes (line 233), "A Delay, not a count".
   # Build: lib/conductor/adapters/activepieces.ex with one notify/1 call (Req; the URL from config/runtime.exs and
   # .env.example), called by lib/conductor/commands/report_delay.ex after the label and the comment; a recorded answer
   # in test/cassettes/ with no URL and no token in it.
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor207Test do
   pending "A Delay sends one message"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/207
-  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 25): the Delay label and
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 29): the Delay label and
   # the one comment are the alert of today.
   # Build: the same Command: with no URL in the config, it keeps the label and the comment and logs one warning.
   # Prove: given no Activepieces URL in the settings, when a Delay is recorded, then the Card has the Delay label and

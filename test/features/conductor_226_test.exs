@@ -6,8 +6,8 @@ defmodule Conductor.Features.Conductor226Test do
   use Conductor.PendingFeature, file: "conductor-226.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/226
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51): the Adapter writes each session's settings and
-  # hooks; guides/architecture/modules.md#5-conductorcore-libconductorcore (line 77): the core helpers hold the secret
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56): the Adapter writes each session's settings and
+  # hooks; guides/architecture/modules.md#5-conductorcore-libconductorcore (line 83): the core helpers hold the secret
   # redaction, so the Card writes no second pattern list.
   # Build: one scan function in lib/conductor/core/helpers/, next to the secret redaction, that reads the patterns of
   # card 124's scanner plus the session path; a Stop hook that the Adapter writes into the TechLead and Engineer
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor226Test do
   pending "A reply with a secret pattern is refused"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/226
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 51); guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens
+  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56); guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens
   # (line 39) for what a session must not show.
   # Build: a PostToolUse hook, written by the same Adapter, that runs the same scan on each tool output.
   # Prove: given a tool output that holds /home/dendral-session, when the hook runs, then its answer tells the session

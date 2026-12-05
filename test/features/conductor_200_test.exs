@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor200Test do
   use Conductor.PendingFeature, file: "conductor-200.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/200
-  # Design: guides/architecture/validation-and-review.md#4-design-review (line 47), "How reviewers tag each finding".
+  # Design: guides/architecture/validation-and-review.md#4-design-review (line 51), "How reviewers tag each finding".
   # Build: lib/conductor/commands/review_design.ex (one bounded call through lib/conductor/adapters/reviewer.ex, as
   # ReviewCode), lib/conductor/core/design_review.ex (the two tags and the pass rule, reusing core/code_review/),
   # priv/prompts/reviewer/design.md, the name in core/command_names.ex and an API Command route for the TechLead Role.
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor200Test do
   pending "A review with a blocking finding"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/200
-  # Design: guides/architecture/validation-and-review.md#4-design-review (line 57), "How to answer a review", step 2.
+  # Design: guides/architecture/validation-and-review.md#4-design-review (line 61), "How to answer a review", step 2.
   # Build: the same Command: its fingerprint is the Card text, so a decisions comment changes no input.
   # Prove: given a Card with a review, when the TechLead posts a decisions comment and asks again on the same text,
   # then the model runs once and Conductor posts no second review.

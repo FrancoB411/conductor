@@ -7,7 +7,7 @@ defmodule Conductor.Features.Conductor122Test do
   use Conductor.PendingFeature, file: "conductor-122.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/122
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 150), the NoBlockers row: the GitHost lists no
+  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 154), the NoBlockers row: the GitHost lists no
   # open Card that this Card waits on.
   # Build: lib/conductor/core/lifecycle/checks/no_blockers.ex (pure, on the dependencies Fact of the GitHost Sensor)
   # in transitions/draft_to_build.ex after MovedIntoBuild, and in transitions/build_to_review.ex first; remove the
@@ -19,7 +19,7 @@ defmodule Conductor.Features.Conductor122Test do
   pending "A Card with an open blocker stays in Draft"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/122
-  # Design: guides/architecture/card-lifecycle.md#3-transitions-and-checks (line 28) and its three tables
+  # Design: guides/architecture/card-lifecycle.md#3-transitions-and-checks (line 32) and its three tables
   # (#drafttobuild, #buildtoreview, #reviewtodone).
   # Build: each module of lib/conductor/core/lifecycle/transitions/ lists the Check modules of its table, in the
   # table's order; the missing Checks (NotDraft, CommitMatches, NoConflicts, RequiredChecksReported, NotHeld) get a

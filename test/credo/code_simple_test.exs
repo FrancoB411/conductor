@@ -115,14 +115,14 @@ defmodule Conductor.CodeSimpleTest do
   end
 
   # The Owner's review proves the paragraph's words; this test checks only its structure (dendral/guides testing.md).
-  test "the paragraph of the module dependencies check links its decision, and names no list module file" do
+  # conductor#219: a guide links no single record; the decision log names the current record of the check.
+  test "the paragraph of the module dependencies check links no record, and names no list module file" do
     paragraph = guide_section("A Module With Too Many Jobs", "###")
 
-    [link] =
-      Regex.scan(~r{\]\((\.\./\.\./docs/decisions/[^)]+)\)}, paragraph, capture: :all_but_first)
-      |> List.flatten()
+    refute paragraph =~ "docs/decisions/"
 
-    assert File.exists?(Path.join("guides/architecture", link))
+    assert File.read!("docs/decisions/README.md") =~
+             "20261205042011-list-modules-by-one-pattern.md"
 
     for file <- [
           "commands_modules.ex",

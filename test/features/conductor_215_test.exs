@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor215Test do
   use Conductor.PendingFeature, file: "conductor-215.feature"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/215
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 66), step 5, "The
+  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 70), step 5, "The
   # start command starts no second copy"; ROADMAP.md lists the start at boot under "Not placed yet".
   # Build: the boot hook as a file in the repo (a systemd user unit with loginctl enable-linger, or the [boot] command
   # of /etc/wsl.conf) that calls make start from the run copy, with one hand step for the Owner to install it; the
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor215Test do
   pending "The machine restarts"
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/215
-  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 66), step 5.
+  # Design: guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback (line 70), step 5.
   # Build: nothing new: make start names the copy that holds the Lock and starts nothing; the test proves it after a
   # boot start.
   # Prove: given a copy that holds the Lock (a stand-in copy, as the Deploy tests do), when make start runs, then it
