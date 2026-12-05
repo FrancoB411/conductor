@@ -26,11 +26,15 @@ defmodule Conductor.Features.Conductor210Test do
   @in_week ~U[2026-12-02 15:00:00Z]
   # Mon 2026-12-07, 10:00 AM EST: the first pass of the next week.
   @next_week ~U[2026-12-07 15:00:00Z]
+  # Mon 2026-11-02: a pass weeks before, which records the Score rows that earlier tests left waiting in the
+  # StateKeeper, so none of them falls in the week 2026-W49.
+  @weeks_before ~U[2026-11-02 15:00:00Z]
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
     start_supervised!(Conductor.FakeEngineer)
+    :ok = StopsPass.run(@weeks_before)
     {:ok, %{conn: build_conn()}}
   end
 
