@@ -100,7 +100,7 @@ The rules for the ubiquitous language are in
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
-- **Irreversible** (Thing): The label on a Card whose change cannot be undone. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
+- **Irreversible** (Thing): The label `change/irreversible` on a Card whose change cannot be undone. The org and each repo name it so, and Conductor reads it by that full scoped name only. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, with one Check each ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the CheckStep that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
 - **Epic** (Thing): A Card that the Conductor does not move through the Stages. It states its goal as a Feature ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).

@@ -1,0 +1,25 @@
+{
+  "org": [
+    {"name": "batch:overnight", "exclusive": false},
+    {"name": "change/irreversible", "exclusive": true},
+    {"name": "status:Build", "exclusive": false},
+    {"name": "status:Build: waiting on owner", "exclusive": false},
+    {"name": "status:Build: waiting on tech lead", "exclusive": false},
+    {"name": "status:Ready", "exclusive": false},
+    {"name": "status:Ready: waiting on owner", "exclusive": false},
+    {"name": "status:Ready: waiting on tech lead", "exclusive": false},
+    {"name": "status:Review", "exclusive": false},
+    {"name": "status:Review: waiting on owner", "exclusive": false},
+    {"name": "status:Review: waiting on tech lead", "exclusive": false},
+    {"name": "status:backlog", "exclusive": false},
+    {"name": "status:blocked-on-franco", "exclusive": false},
+    {"name": "status:blocked-on-planner", "exclusive": false},
+    {"name": "status:in-development", "exclusive": false},
+    {"name": "status:in-progress", "exclusive": false},
+    {"name": "status:ready-for-claude", "exclusive": false}
+  ],
+  "repo": [
+    {"name": "Building", "exclusive": false},
+    {"name": "change/irreversible", "exclusive": true}
+  ]
+}

@@ -70,7 +70,7 @@ defmodule Conductor.Features.Conductor171Test do
 
   defgiven ~r/^a Card in Review whose CI is red\z/, _, %{card: card} do
     # An Irreversible Card waits on the Owner's merge in Review, so Conductor does not merge it.
-    Fake.add_label(card, "Irreversible")
+    Fake.add_label(card, "change/irreversible")
     drag_into_build(card)
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)

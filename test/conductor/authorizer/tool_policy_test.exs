@@ -19,7 +19,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {bash("git push origin master"), :push_master},
         {bash("git push origin HEAD:master"), :push_master},
         {bash("git -C ../vault push origin master"), :push_master},
-        {bash("curl -X DELETE localhost/labels/Irreversible"), :remove_irreversible},
+        {bash("curl -X DELETE localhost/labels/change/irreversible"), :remove_irreversible},
         {bash("curl localhost:4011/api/hooks/pre_tool_use"), :forge_owner_line},
         {bash("curl -d '{}' localhost:4011/api/commands/grant"), :forge_owner_line},
         {bash("zellij action write-chars hi"), :type_into_tech_lead},
@@ -94,7 +94,11 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert Authorizer.authorize_command(@tech_lead, call, []) == :ok
 
       assert {:refused, :remove_irreversible, _use} =
-               Authorizer.authorize_command(@tech_lead, %{call | labels: ["Irreversible"]}, [])
+               Authorizer.authorize_command(
+                 @tech_lead,
+                 %{call | labels: ["change/irreversible"]},
+                 []
+               )
     end
 
     test "a live grant lifts its rule, only for its Card when it names one" do
@@ -106,7 +110,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         tool: "mcp__gitea__issue_write",
         input: %{"method" => "remove_label"},
         card: "conductor#9",
-        labels: ["Irreversible"]
+        labels: ["change/irreversible"]
       }
 
       for_other = %{rule: "remove_irreversible", card: "conductor#8"}

@@ -1,8 +1,8 @@
 defmodule Conductor.Core.Approval do
   @moduledoc """
   The Owner's approval of a Card (guides/architecture/card-lifecycle.md, "The Owner's two approvals"; conductor#84).
-  The Owner's move into Build approves the Card as it stands: its Story, its `Irreversible` label or the lack of it,
-  and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The
+  The Owner's move into Build approves the Card as it stands: its Story, its `change/irreversible` label or the lack
+  of it, and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The
   Owner merges an Irreversible Card.
 
   `approve/1` records the approved inputs: a copy of the Card's `:card` Fact as its `:approved` Fact, the first time
@@ -23,10 +23,6 @@ defmodule Conductor.Core.Approval do
 
   # The columns of a Card that the Owner moved into Build.
   @moved ["Build", "Review", "Done"]
-
-  # The label of a Card whose change cannot be undone (guides/ubiquitous-language.md), in any case: conductor has
-  # `Irreversible`, and the org has `irreversible`, which every repo can use.
-  @irreversible "irreversible"
 
   # The files that an Engineer changes only with the Owner's approval, for each repo of the Board (conductor#99): the
   # repo's own list in config, or the app template's list for a repo with none. Config gives them at compile time, so
@@ -161,7 +157,6 @@ defmodule Conductor.Core.Approval do
   defp digest(text),
     do: :crypto.hash(:sha256, text) |> Base.encode16(case: :lower) |> binary_part(0, 12)
 
-  # True when the Card has the `Irreversible` label, in any case.
-  defp irreversible?(%Card{labels: labels}),
-    do: Enum.any?(labels, &(String.downcase(&1) == @irreversible))
+  # True when the Card has the `change/irreversible` label (conductor#216).
+  defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
 end

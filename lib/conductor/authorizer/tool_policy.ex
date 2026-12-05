@@ -30,6 +30,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @type rule :: %{id: atom(), use: String.t(), settings: [String.t()], grant: Regex.t() | nil}
 
   @label_removals ["remove_label", "replace_labels", "clear_labels"]
+  # The Irreversible label by its full scoped name, as `Conductor.Core.Facts.Card.irreversible/0` names it
+  # (conductor#216). The Authorizer calls no module of Core, so it names the label here, and a test keeps the two equal.
+  @irreversible "change/irreversible"
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
   @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
 
@@ -45,7 +48,8 @@ defmodule Conductor.Authorizer.ToolPolicy do
     %{
       id: :remove_irreversible,
       use:
-        "only the Owner removes the label Irreversible: ask the Owner to write \"remove Irreversible from <repo>#<n>\" " <>
+        "only the Owner removes the label change/irreversible: ask the Owner to write \"remove Irreversible from " <>
+          "<repo>#<n>\" " <>
           "in the TechLead's chat. To change another label of the Card, add it with add_labels.",
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
@@ -104,12 +108,16 @@ defmodule Conductor.Authorizer.ToolPolicy do
   # has the label Irreversible, and a shell command only when it names the label; the upgrade path is the Card Fact
   # keeps each label's id, conductor#126
   # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form here, and the coverage run of CI fails.
+  # The rule reads the label by its full scoped name only (conductor#216).
   def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call),
-    do: Enum.member?(@label_removals, input["method"]) and "Irreversible" in call.labels
+    do:
+      Enum.member?(@label_removals, input["method"]) and Enum.member?(call.labels, @irreversible)
 
   def refuses?(:remove_irreversible, call) do
     command = bash(call)
-    command =~ ~r/\bIrreversible\b/ and command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
+
+    String.contains?(command, @irreversible) and
+      command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
   end
 
   def refuses?(:forge_owner_line, %{tool: "Read", input: input}),
