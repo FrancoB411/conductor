@@ -12,41 +12,23 @@ defmodule Conductor.Features.Conductor249Test do
   alias Conductor.Core.CommandNames
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Scope
-
-  # The shared files that a new Command edited before this Card.
-  @shared_files [
-    "lib/conductor/core/command_names.ex",
-    "lib/conductor/runtime/command_modules.ex",
-    "lib/conductor/commands_modules.ex",
-    "lib/conductor/runtime/oban_unique_job.ex"
-  ]
+  alias Conductor.SharedCommandFiles
 
   # Scenario: A new Command edits no shared list
 
   defgiven ~r/^the Command modules in lib\/conductor\/commands\/\z/, _, _ do
-    names =
-      for file <- Path.wildcard("lib/conductor/commands/*.ex"), do: Path.basename(file, ".ex")
-
-    assert length(names) == 13
-    {:ok, %{names: names}}
+    assert length(SharedCommandFiles.names()) == 13
+    :ok
   end
 
-  defwhen ~r/^the architecture check reads the shared Command files\z/, _, %{names: names} do
-    found =
-      for file <- @shared_files,
-          source = File.read!(file),
-          name <- names,
-          word <- [name, Macro.camelize(name)],
-          Regex.match?(~r/\b#{word}\b/, source),
-          do: "#{file}: #{word}"
-
-    {:ok, %{found: found}}
+  defwhen ~r/^the architecture check reads the shared Command files\z/, _, _ do
+    {:ok, %{result: SharedCommandFiles.check()}}
   end
 
   defthen ~r/^no shared file names a Command name or a Command module by hand\z/, _, %{
-    found: found
+    result: result
   } do
-    assert found == [], "These shared files name a single Command:\n" <> Enum.join(found, "\n")
+    assert result == :ok
   end
 
   # Scenario: A Command module with no name fails the build

@@ -48,9 +48,18 @@ defmodule Conductor.CommandFiles do
   # Sets the attribute `@command_<part>` of the caller.
   defp attribute(part, commands) do
     quote do
-      Module.put_attribute(__MODULE__, unquote(:"command_#{part}"), unquote(part(part, commands)))
+      Module.put_attribute(
+        __MODULE__,
+        unquote(attribute_name(part)),
+        unquote(part(part, commands))
+      )
     end
   end
+
+  defp attribute_name(:names), do: :command_names
+  defp attribute_name(:modules), do: :command_modules
+  defp attribute_name(:exports), do: :command_exports
+  defp attribute_name(:run_off_board), do: :command_run_off_board
 
   defp part(:names, commands), do: Enum.map(commands, & &1.name)
 
@@ -63,7 +72,10 @@ defmodule Conductor.CommandFiles do
     do:
       for(command <- commands, Keyword.get(command.opts, :run_off_board, false), do: command.name)
 
-  # The name, the module (its alias parts) and the `use` options of the one Command module of `file`.
+  # The name, the module (its alias parts) and the `use` options of the one Command module of `file`. The path is a file
+  # of the fixed glob `@glob` under this source folder, read when a module compiles, never text of a request, so
+  # Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   defp read!(file) do
     {_ast, found} =
       file
