@@ -18,6 +18,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.TellEngineer
   alias Conductor.Commands.WriteSettings
   alias Conductor.Core.CommandNames
+  alias Conductor.Scope
 
   @modules [
     start_engineer: StartEngineer,
@@ -34,17 +35,12 @@ defmodule Conductor.Runtime.CommandModules do
     report_delay: ReportDelay
   ]
 
-  # The check uses list operators only, so the module depends on no more modules than it runs (Credo's
-  # ModuleDependencies, docs/decisions/0006-code-simple-checks.md).
-  @names for {name, _module} <- @modules, do: name
-
-  if @names -- CommandNames.all() != [] or CommandNames.all() -- @names != [],
+  if Enum.sort(Keyword.keys(@modules)) != Enum.sort(CommandNames.all()),
     do: raise("CommandModules must name a module for each Command of CommandNames")
 
-  # Each Command module matches the Scope itself (the Credo check `Conductor.Check.ScopeFirst`), so this module does
-  # not name it, and depends on no more modules than it runs.
-  @doc "Runs the Command module of `name` with `scope`, a `%Conductor.Scope{}`, and `params`."
-  @spec run(atom(), struct(), map()) :: :ok | {:error, term()}
+  # Each Command module matches the Scope itself (the Credo check `Conductor.Check.ScopeFirst`).
+  @doc "Runs the Command module of `name` with `scope` and `params`."
+  @spec run(atom(), Scope.t(), map()) :: :ok | {:error, term()}
   def run(name, scope, params)
 
   for {name, module} <- @modules do

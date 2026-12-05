@@ -96,6 +96,40 @@ defmodule Conductor.CodeSimpleTest do
     assert paragraph =~ "3-line function"
   end
 
+  # dendral/conductor#218: one pattern leaves out each module whose only job is to hold a list of modules.
+  test "the limit stays 10, and the one pattern leaves out each list module and no working module" do
+    assert CodeSimple.credo_params(ModuleDependencies)[:max_deps] == 10
+
+    for file <- [
+          "lib/conductor/commands_modules.ex",
+          "lib/conductor/core_modules.ex",
+          "lib/conductor/runtime/command_modules.ex"
+        ] do
+      assert File.exists?(file)
+      assert CodeSimple.excluded?(file)
+      refute file in CodeSimple.excluded_names()
+    end
+
+    refute CodeSimple.excluded?("lib/conductor/runtime/deploy/decision.ex")
+    refute CodeSimple.excluded?("lib/conductor/scope.ex")
+  end
+
+  test "the paragraph of the module dependencies check states the pattern and the limit, and names no list module" do
+    paragraph = guide_section("A Module With Too Many Jobs", "###")
+
+    assert paragraph =~ "more than 10 other modules"
+    assert paragraph =~ "`_modules.ex`"
+
+    for file <- [
+          "commands_modules.ex",
+          "core_modules.ex",
+          "command_modules.ex",
+          "lib/conductor/commands.ex",
+          "lib/conductor/core.ex"
+        ],
+        do: refute(paragraph =~ file)
+  end
+
   test "the guide section names the three checks" do
     section = guide_section("How Conductor Keeps the Code Simple", "##")
 
