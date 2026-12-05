@@ -18,7 +18,7 @@ defmodule Conductor.Inputs.StopsPass do
   @spec run(DateTime.t()) :: :ok
   def run(now) do
     :ok = Engineers.read_all()
-    :ok = StateKeeper.update(%Clock{now: now})
+    :ok = StateKeeper.update_time(%Clock{now: now})
     _state = :sys.get_state(StateKeeper)
     :ok
   end
