@@ -52,7 +52,6 @@ flowchart LR
   conductor_205["conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable"]
   conductor_207["conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter"]
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
-  conductor_209["conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time"]
   conductor_210["conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor"]
   conductor_211["conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)"]
   conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
@@ -77,7 +76,7 @@ flowchart LR
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_249 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_249 ready
 ```
 
 ## Layer 0
@@ -113,7 +112,6 @@ flowchart LR
 - conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
 - conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
 - conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter
-- conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time
 - conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor
 - conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
