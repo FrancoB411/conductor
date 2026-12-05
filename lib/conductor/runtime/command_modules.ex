@@ -21,9 +21,10 @@ defmodule Conductor.Runtime.CommandModules do
   # Each Command module matches the Scope itself (the Credo check `Conductor.Check.ScopeFirst`).
   @doc """
   Runs the Command module of `name` with `scope`, and with the params that the module reads from the job's `args`
-  (`use Conductor.Command`, option `params`).
+  (`use Conductor.Command`, option `params`). A Command that waits gives `{:snooze, seconds}`, and Oban runs it again
+  after that time, such as the notice of an Input while the Engineer works on a turn (conductor#57).
   """
-  @spec run(atom(), Scope.t(), map()) :: :ok | {:error, term()}
+  @spec run(atom(), Scope.t(), map()) :: :ok | {:snooze, pos_integer()} | {:error, term()}
   def run(name, scope, args)
 
   for {name, module} <- @command_modules do

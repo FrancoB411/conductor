@@ -32,7 +32,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
   contents, command output, secrets).
 
-  `state_line/1` reads the line back for `ClaudeCode.engineers/0`.
+  `state_line/1` reads the line back for `ClaudeCode.engineers/0`, and `last_hook/1` reads the name of its hook for
+  `ClaudeCode.between_turns?/1` (conductor#57).
 
   **Bound:** one trust entry in `~/.claude.json` for each clone, and two files in the Engineer folder for each Card
   whose Engineer started: its hooks file, `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file
@@ -161,6 +162,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
       {:error, :enoent} -> :ok
       {:error, reason} -> {:error, {path, reason}}
     end
+  end
+
+  @doc """
+  The name of the hook that wrote the state line in the state file at `path`, such as `Stop`: nil before the first
+  line, and for a line it cannot read (conductor#57).
+  """
+  @spec last_hook(Path.t()) :: String.t() | nil
+  def last_hook(path) do
+    with line when is_binary(line) <- state_line(path),
+         {:ok, %{"hook" => hook}} when is_binary(hook) <- Jason.decode(line),
+         do: hook,
+         else: (_unread -> nil)
   end
 
   @doc "The state line in the state file at `path`, with no line break at its end, or nil before the first line."

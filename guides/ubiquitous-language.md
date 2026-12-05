@@ -76,6 +76,10 @@ A standard computer-science term, such as webhook, query, storage, account, role
 ### Card lifecycle
 
 - **Card** (Thing): One piece of work. The TechLead writes it as a GitHost issue.
+- **Card text** (Thing): The body of a Card's issue: its sections, such as its Story and the list of what it leaves out.
+- **Comment** (Thing): A comment on a Card or on its pull request. The Owner, the TechLead, an Engineer and Conductor each write Comments; a marker such as `from=engineer` names the writer.
+- **Card state** (Thing): The Facts that the StateKeeper holds for a Card: its Card text, the Comments of the Owner and the TechLead, the results of its Checks and its CI result.
+- **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
@@ -101,6 +105,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 
 - **StartEngineer** (Thing): The Command that starts the Engineer of a Card in Build, once for each Card ([Card Lifecycle](architecture/card-lifecycle.md#buildtoreview)).
 - **TellEngineer** (Thing): The Command that tells an Engineer that CI ended red on a commit of its Card's pull request. It is the fix of `CIGreen`, and the Engineer keeps its session ([Card Lifecycle](architecture/card-lifecycle.md#red-ci)).
+- **NotifyEngineer** (Thing): The Command that tells the Engineer of a Card in Build of one new Input. It types one short notice into the Engineer's session, only between its turns, and the Engineer keeps its session ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Fresh Start** or **FreshStart** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **RestartEngineer** (Thing): The Command `restart_engineer` that the Owner or the TechLead sends to restart one Card's Engineer in its clone, and that may swap its model or its AI Coding Tool. The other Engineers keep running.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).

@@ -15,6 +15,9 @@ defmodule Conductor.Core.Facts do
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
   (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules.
 
+  A `Comments` Fact is the Comments of the Owner and the TechLead on the Card and its pull request (conductor#57); a
+  Card that the GitHost Sensor has not read yet has no `:comments` key.
+
   A `RunAgain` Fact puts the time of the newest request to run a Check again under that Check, in the Card's
   `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key.
 
@@ -41,18 +44,31 @@ defmodule Conductor.Core.Facts do
           optional(:failed_commits) => FailedCommits.t(),
           optional(:code_review) => CodeReview.t(),
           optional(:shortcuts) => Shortcuts.t(),
+          optional(:comments) => comments(),
           optional(:run_again) => %{module() => String.t()}
         }
 
   @typedoc "A Fact that a Sensor sends."
   @type fact ::
-          Card.t() | Column.t() | PullRequest.t() | CodeReview.t() | Shortcuts.t() | run_again()
+          Card.t()
+          | Column.t()
+          | PullRequest.t()
+          | CodeReview.t()
+          | Shortcuts.t()
+          | comments()
+          | run_again()
 
   @typedoc """
   A `Conductor.Core.Facts.RunAgain` Fact. This module names it by its fields `check` and `at`, which no other Fact has, so
   it stays within the limit of module dependencies.
   """
   @type run_again :: %{card: String.t(), check: module(), at: String.t()}
+
+  @typedoc """
+  A `Conductor.Core.Facts.Comments` Fact (conductor#57). This module names it by its field `comments`, which no other
+  Fact has, so it stays within the limit of module dependencies.
+  """
+  @type comments :: %{card: String.t(), comments: [map()]}
 
   @doc """
   `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
@@ -67,6 +83,8 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
   defp put_fact(facts, %CodeReview{} = review), do: Map.put(facts, :code_review, review)
+
+  defp put_fact(facts, %{comments: _comments} = comments), do: Map.put(facts, :comments, comments)
 
   defp put_fact(facts, %Shortcuts{listed: [], search: nil}), do: Map.delete(facts, :shortcuts)
 

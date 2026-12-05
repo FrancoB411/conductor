@@ -64,6 +64,7 @@ read a record for the why.
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
+| An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
 | Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |
 | The trust of an Engineer's clone | [0014](0014-engineer-clone-trust.md) | [0010](0010-engineer-folder-trust.md) |

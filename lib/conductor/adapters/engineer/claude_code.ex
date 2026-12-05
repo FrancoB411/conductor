@@ -25,9 +25,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `/clear`, then the first prompt it gets, with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
-  `tell/2` types the prompt of a red CI, `priv/prompts/engineer/ci_red.md` with the Card and the commit filled in, then
-  Enter, into the running session (conductor#66). It types no Escape and no `/clear`: the Engineer keeps its session,
-  and a busy Engineer reads the prompt after its turn.
+  `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
+  notice of a new Input (conductor#57). It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
+  Engineer reads the prompt after its turn. `between_turns?/1` reads the state line of the Card: the Engineer is
+  between turns when the last hook that wrote the line is `Stop`, so the notice of an Input waits for it.
 
   `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
   Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
@@ -73,7 +74,6 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Adapters.Engineer.ClaudeCode.Wrapper
-  alias Conductor.Prompts
 
   # The pause in milliseconds between two reads of the session while stop/1 waits for Claude Code to quit.
   @stop_every 250
@@ -189,13 +189,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     do: Programs.run_all(fresh_start_keys(card, prompt), setting(:keys_pause))
 
   @impl true
-  @doc "Types the prompt of a red CI on `commit`, then Enter, into the session of `card`."
+  @doc "Types `text`, then Enter, into the session of `card`."
   @spec tell(String.t(), String.t()) :: :ok | {:error, term()}
-  def tell(card, commit) do
-    {_repo, number} = parse(card)
-    text = Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
-    Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
-  end
+  def tell(card, text),
+    do: Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
+
+  @impl true
+  @doc """
+  True when the last hook that wrote the state line of `card` is `Stop`: Claude Code ended its turn, and waits for a
+  prompt. False with no line, or a line it cannot read.
+  """
+  @spec between_turns?(String.t()) :: boolean()
+  def between_turns?(card), do: Settings.last_hook(state_file(card)) == "Stop"
 
   @impl true
   @doc """

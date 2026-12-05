@@ -1,0 +1,288 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-05T22:14:44.470411Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/212/comments"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "body": "Approved: \"Yes, add them.\" (the Owner, to adding this Card to the Build queue, with at most 6 Engineers at once).",
+            "created_at": "2026-12-05T19:08:41Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/212#issuecomment-47861",
+            "id": 47861,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/212",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-05T19:08:41Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "Conductor's code review of commit bcb5500fd4ddc5180f5ea7069dad541abc7399a4, round 1: Fail. These rows block the merge: RULE changing-code.md#how-to-change-code. The Engineer fixes them and pushes.\n\n| Row | Result | Quote | Where | Blocks | Reason |\n| --- | --- | --- | --- | --- | --- |\n| DOD 1 | Pass |  | test/features/conductor_212_test.exs:51 |  | The scenario test starts two Engineers and restarts one. It checks that the second Engineer gets no keys and no new session. |\n| DOD 2 | Pass |  | test/conductor/commands/restart_engineer_test.exs:47 |  | Unit tests cover a model and a tool that the config does not list. In each case the error names the allowed values and nothing restarts. |\n| DOD 3 | Pass |  | lib/conductor/commands/restart_engineer.ex:15 |  | Advice, since I cannot run the build: the Implementation Plan names `core/command_names.ex`, but the diff never touches it. Add `restart_engineer` to `CommandNames` so the one list of Commands and the ubiquitous language stay true, and run `mix precommit` to confirm. |\n| SCENARIO 1 | Pass |  | test/features/conductor_212_test.exs:51 |  | It runs the real ClaudeCode Engineer through the Owner's API call. It asserts `/exit`, a new session with `--model sonnet` and the first prompt, and no change to the second session. |\n| SCENARIO 2 | Pass |  | test/features/conductor_212_test.exs:82 |  | It asserts that HEAD and the work file survive the TechLead's restart, and that the new session starts with `-c` set to the same clone. |\n| RULE testing.md#the-scenarios-are-the-acceptance-tests | Pass |  | test/features/conductor_212_test.exs:9 |  | The feature file's scenarios replace the pending stubs, and both tests would fail without the change. Advice: the Card's reset of connections has no scenario and no code, and that is left to the Owner. |\n| RULE changing-code.md#how-to-change-code | Fail | The Engineer changes only the guide lines that the Card's Implementation Plan names. | guides/architecture/card-lifecycle.md:269 | blocks | The plan names only `ROADMAP.md`. Either drop the new guide edits in card-lifecycle.md, modules.md and ubiquitous-language.md, or have the TechLead add those lines to the Implementation Plan first. |\n| RULE guides/architecture/changing-code.md#how-conductor-keeps-the-code-simple | Pass |  | lib/conductor/adapters/engineer.ex:196 |  | Advice: in production only one tool is listed, so the tool search across several modules runs only in tests through SecondFakeEngineer. Also, `Conductor.Inputs.EngineerChoice` only passes calls through, so check whether it earns its own module. |\n| SCORE | 7 |  |  |  | To reach 8: make the guide edits match the Implementation Plan, either by removing them or by getting them named in the plan, and add `restart_engineer` to `core/command_names.ex` as the plan says. |\n\nA Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.\n\n<!-- code-review commit=bcb5500fd4ddc5180f5ea7069dad541abc7399a4 inputs=v1:52c159131aad9809b5647662c0c01e4ce3b0c99df83ca82e520a657ca561fc81 round=1 blocking=RULE changing-code.md#how-to-change-code verdict=fail -->\n",
+            "created_at": "2026-12-05T21:46:00Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/212#issuecomment-48042",
+            "id": 48042,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/212",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-05T21:46:00Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "Conductor's code review of commit 4c999df33c854510be1ac67b7d014d0982c38ccb, round 2: Fail. These rows block the merge: RULE changing-code.md#how-to-change-code. The Engineer fixes them and pushes.\n\n| Row | Result | Quote | Where | Blocks | Reason |\n| --- | --- | --- | --- | --- | --- |\n| DOD 1 | Pass |  | test/features/conductor_212_test.exs:56 |  | The scenario restarts the first Engineer and checks that the second gets no keys and no new session. |\n| DOD 2 | Pass |  | test/conductor/commands/restart_engineer_test.exs:47 |  | Unit tests cover an unlisted model and an unlisted tool, at the Command and at the API (422), and check the exact listed values. |\n| DOD 3 | Pass |  |  |  | No new public function in lib/ is uncalled, and no new module plainly passes 10 dependencies. Advice: the plan names core/command_names.ex, but the diff does not touch it. Confirm that `use Conductor.Command` registers `restart_engineer` in the one list that the UL says holds every Command. |\n| SCENARIO 1 | Pass |  | test/features/conductor_212_test.exs:56 |  | The Owner sends the model swap through the real Endpoint. The test checks /exit, then one new session with --model sonnet and the first prompt, and that the second session gets no calls. |\n| SCENARIO 2 | Pass |  | test/features/conductor_212_test.exs:93 |  | The TechLead's restart keeps HEAD and the file, and the new session starts with -c on the same clone folder. |\n| RULE testing.md#the-scenarios-are-the-acceptance-tests | Pass |  |  |  | Both scenarios replace the pending stubs as written, and each check fails without the change. Advice: the Card's Now We Can includes the reset of connections, but no scenario or code covers it, and ROADMAP keeps it instead of deleting the step as the plan says. |\n| RULE changing-code.md#how-to-change-code | Fail | The Engineer changes only the guide lines that the Card's Implementation Plan names. | guides/ubiquitous-language.md:105 | blocks | The Implementation Plan names no line of guides/ubiquitous-language.md, so drop the new RestartEngineer term or have the TechLead add that guide line to the Card's Implementation Plan. |\n| RULE guides/architecture/changing-code.md#how-conductor-keeps-the-code-simple | Pass |  |  |  | Test-only code stays in test/support/ (second_fake_engineer.ex), lib/ holds no test helper, and every new lib function has a caller in lib/. |\n| SCORE | 7 |  |  |  | Remove the unplanned edit to guides/ubiquitous-language.md:105, or get that line named in the Implementation Plan, to raise the Score to 8. |\n\nA Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.\n\n<!-- code-review commit=4c999df33c854510be1ac67b7d014d0982c38ccb inputs=v1:fad710b81b85d188a4ab7cfa2291b7aff2c57d8afd65cb26d9a74979272692e7 round=2 blocking=RULE changing-code.md#how-to-change-code verdict=fail -->\n",
+            "created_at": "2026-12-05T21:57:18Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/212#issuecomment-48054",
+            "id": 48054,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/212",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-05T21:57:18Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "The Engineer asks the TechLead to add one guide line to the Implementation Plan of this Card. The code review of commit 4c999df blocks on it, and the Engineer cannot fix it in the code.\n\n- **The block:** the review row `RULE changing-code.md#how-to-change-code` fails on `guides/ubiquitous-language.md:105`, the new term **RestartEngineer**, because the Implementation Plan names no line of that guide.\n- **Why the Engineer cannot drop the line:** `test/architecture/term_parity_test.exs` fails the build on each Command with no term. Without the line, `mix test` fails with: `Conductor.Commands.RestartEngineer: RestartEngineer`. So the only fix that keeps the build green is the second fix that the review names.\n- **The line to add to the Implementation Plan:** \"`guides/ubiquitous-language.md`: add the term RestartEngineer under Commands, because the term check needs a term for each Command.\"\n\nThe other parts of the Card hold:\n- `restart_engineer` is in `Conductor.Core.CommandNames`: since conductor#249, that list reads the name from `use Conductor.Command, name: :restart_engineer`, so `core/command_names.ex` needs no edit.\n- The reset of connections waits for the TechLead's design, as the plan says. So `ROADMAP.md` keeps only that step, and deletes the restart and the swaps.\n\nWhen the plan names the line, the Engineer pushes again so that Conductor reviews it.\n\n<!-- from=engineer conductor#212 -->",
+            "created_at": "2026-12-05T21:58:03Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/212#issuecomment-48055",
+            "id": 48055,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/212",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-05T21:58:03Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "body": "Conductor's code review of commit e52be577363fb861670a020271986357b68ccf73, round 3: Pass. No row blocks the merge.\n\n| Row | Result | Quote | Where | Blocks | Reason |\n| --- | --- | --- | --- | --- | --- |\n| DOD 1 | Pass |  | test/features/conductor_212_test.exs:56 |  | The scenario test checks two things: the first Engineer restarts after `/exit`, and the second Engineer gets no keys and no new session. |\n| DOD 2 | Pass |  | test/conductor/commands/restart_engineer_test.exs:47 |  | Unit tests check that a model or a tool the config does not list starts nothing, and that the error names the listed values. They cover the Command, the swap of the tool and the 422 replies of the API. |\n| DOD 3 | Pass |  | lib/conductor/core/command_names.ex |  | Advice: the Implementation Plan names `core/command_names.ex`, but the diff does not change it. Confirm that `use Conductor.Command, name: :restart_engineer` adds the name to `CommandNames`, so the term check and `mix precommit` stay green. |\n| SCENARIO 1 | Pass |  | test/features/conductor_212_test.exs:61 |  | The test checks the reply 202, the order of `/exit` and then the new session, `--model sonnet` with the first prompt, and that the second session gets no change. |\n| SCENARIO 2 | Pass |  | test/features/conductor_212_test.exs:91 |  | The test checks that HEAD and the unpushed file stay, and that the new session starts with `-c` on the same clone. |\n| RULE testing.md#the-scenarios-are-the-acceptance-tests | Pass |  | test/features/conductor_212_test.exs:9 |  | The pending stubs became Cabbage steps on the same feature file. Advice: the test \"the models come from the config\" (claude_code_test.exs:796) checks a config value, not a behavior, so it does not fail when the change is removed. Prefer the restart tests that use the model. |\n| RULE changing-code.md#how-to-change-code | Pass |  | ROADMAP.md:39 |  | The diff adds the UL term in the same pull request, as the plan says. Advice: the plan said to delete the ROADMAP step, but the diff rewrites it to keep the reset of connections. That fits the missing design, but the Owner should confirm it. |\n| RULE guides/architecture/changing-code.md#how-conductor-keeps-the-code-simple | Pass |  | lib/conductor/inputs/engineer_choice.ex:12 |  | Every new public function in lib/ has a caller in lib/, and the test Engineers live in test/support/. Advice: `Engineer.check_choice/2` and `EngineerChoice.check/2` only pass a call through. Check that `CommandRoute` stays at 10 module dependencies or fewer. |\n| SCORE | 8 |  |  |  | The diff meets every row. To score higher, it would confirm that `CommandNames` includes `restart_engineer`, drop the config-value test, and settle the ROADMAP wording with the Owner. |\n\nA Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.\n\n<!-- code-review commit=e52be577363fb861670a020271986357b68ccf73 inputs=v1:41b6e5b7b4cd89dc579c97bb0c5999d375b566ff92bc6fd2162f7ea42663f672 round=3 blocking= verdict=pass -->\n",
+            "created_at": "2026-12-05T22:03:25Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/212#issuecomment-48057",
+            "id": 48057,
+            "issue_url": "http://127.0.0.1:3000/dendral/conductor/issues/212",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-05T22:03:25Z",
+            "user": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sat, 05 Dec 2026 22:14:44 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "5"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-05T22:14:44.562091Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/268/comments"
+      },
+      "response": {
+        "body_json": [],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "2"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sat, 05 Dec 2026 22:14:44 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "0"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

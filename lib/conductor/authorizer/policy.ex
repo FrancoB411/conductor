@@ -65,6 +65,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The notice to a Card's Engineer of a new Input: a change of the Card text, or a new Comment (conductor#57).
+    action :notify_engineer do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The Query "who am I" of the API: every proven Role may ask it (conductor#97).
     action :who_am_i do
       allow role: :owner

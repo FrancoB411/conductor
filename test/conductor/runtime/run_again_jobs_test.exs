@@ -70,7 +70,6 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
              again: "100"
            }) == :ok
 
-    assert for({:tell, ^card, commit} <- FakeEngineer.calls(), do: commit) ==
-             ["c0ffee1", "c0ffee2"]
+    assert for({^card, commit} <- FakeEngineer.prompts(), do: commit) == ["c0ffee1", "c0ffee2"]
   end
 end

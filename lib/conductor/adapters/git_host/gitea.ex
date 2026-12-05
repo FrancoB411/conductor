@@ -156,10 +156,39 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, number} = parse(card)
 
     with {:ok, %{"login" => login}} <- get("/api/v1/user", []),
-         {:ok, comments} <-
-           get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/comments", []),
+         {:ok, comments} <- issue_comments(repo, number),
          do: {:ok, for(%{"user" => %{"login" => ^login}, "body" => body} <- comments, do: body)}
   end
+
+  @impl true
+  @doc """
+  Each comment on the Card's issue, then each comment on its pull request numbered `number` (none for nil), oldest
+  first, of any account (conductor#57). Gitea keeps the comments of a pull request as the comments of its issue.
+  """
+  @spec discussion(String.t(), pos_integer() | nil) ::
+          {:ok, [Conductor.Adapters.GitHost.comment()]} | {:error, term()}
+  def discussion(card, number) do
+    {repo, issue} = parse(card)
+
+    with {:ok, on_card} <- issue_comments(repo, issue, :card),
+         {:ok, on_pull_request} <- pull_request_comments(repo, number),
+         do: {:ok, on_card ++ on_pull_request}
+  end
+
+  defp pull_request_comments(_repo, nil), do: {:ok, []}
+  defp pull_request_comments(repo, number), do: issue_comments(repo, number, :pull_request)
+
+  # Each comment of the issue `number` of `repo` with its id, its text and its place `on`.
+  defp issue_comments(repo, number, on) do
+    with {:ok, comments} <- issue_comments(repo, number),
+         do:
+           {:ok,
+            for(%{"id" => id, "body" => body} <- comments, do: %{id: id, body: body, on: on})}
+  end
+
+  # Each comment of the issue `number` of `repo`, oldest first, as Gitea gives it: Gitea gives them all on one page.
+  defp issue_comments(repo, number),
+    do: get("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/comments", [])
 
   @impl true
   @doc "The diff of pull request `number` of the Card's repo, as Gitea gives it (conductor#165)."

@@ -349,15 +349,15 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     end
   end
 
-  describe "the prompt of a red CI (conductor#66)" do
-    test "types the prompt that names the red commit, then Enter, with no Escape and no /clear",
+  describe "the prompt of a red CI (conductor#66) and the notice of an Input (conductor#57)" do
+    test "types the text it gets, then Enter, with no Escape and no /clear",
          %{
            tmp_dir: tmp
          } do
       prompt =
         Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
 
-      assert ClaudeCode.tell("conductor#7", "c0ffee1") == :ok
+      assert ClaudeCode.tell("conductor#7", prompt) == :ok
 
       assert File.read!(Path.join(tmp, "tmux.log")) ==
                """
@@ -373,6 +373,31 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert prompt =~ "commit c0ffee1"
       assert prompt =~ "conductor#7, whose body says `Closes #7`"
       assert prompt =~ "If you pushed a newer commit after c0ffee1, skip this prompt."
+    end
+  end
+
+  describe "between turns (conductor#57)" do
+    test "the Engineer is between turns when the last hook that wrote its state line is Stop", %{
+      folder: folder
+    } do
+      state = Path.join(folder, "conductor-7.state")
+      File.mkdir_p!(folder)
+
+      refute ClaudeCode.between_turns?("conductor#7")
+
+      for {hook, between?} <- [
+            {"UserPromptSubmit", false},
+            {"PostToolUse", false},
+            {"Notification", false},
+            {"Stop", true},
+            {"SessionEnd", false}
+          ] do
+        File.write!(state, ~s({"at":1764950000,"hook":"#{hook}","input":{}}\n))
+        assert ClaudeCode.between_turns?("conductor#7") == between?, hook
+      end
+
+      File.write!(state, "not a line")
+      refute ClaudeCode.between_turns?("conductor#7")
     end
   end
 
