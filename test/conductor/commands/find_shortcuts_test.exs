@@ -9,6 +9,7 @@ defmodule Conductor.Commands.FindShortcutsTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Cassette
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Commands.FindShortcuts
@@ -92,6 +93,17 @@ defmodule Conductor.Commands.FindShortcutsTest do
     # The twin has no files of c0ffee1: Gitea answers 404.
     assert {:error, _why} = run(card)
     assert searches(card) == []
+  end
+
+  test "files too big to search give a comment with no marker, and the Command ends", %{
+    card: card
+  } do
+    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
+    Twin.commit_tree("conductor", "c0ffee1", %{"lib/a.ex" => String.duplicate("x", 2_000)})
+
+    assert Cassette.with_archive_limit(1_000, fn -> run(card) end) == :ok
+    assert searches(card) == []
+    assert Enum.any?(Twin.comments(card), &(&1 =~ "did not search commit c0ffee1"))
   end
 
   test "an Engineer's Scope may not search", %{card: card} do

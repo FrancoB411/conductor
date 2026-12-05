@@ -10,7 +10,8 @@ defmodule Conductor.Commands.FindShortcuts do
   Card's own repo at the newest commit of the pull request, and any other repo at its master. It finds each tag with
   `Conductor.ShortcutTags`, the reader of the format check of CI, so both checks find a tag by one rule. The comment
   names each tag that stays with its file and line, and ends with the marker that the GitHost Sensor reads back as the
-  Card's `Shortcuts` Fact.
+  Card's `Shortcuts` Fact. When a repo's files are too big to search, it writes that on the Card with no marker and
+  ends: `NoShortcuts` gives Fail, and Conductor does not merge the Card.
 
   It asks the Authorizer first; only the system Scope and the Owner may run the search.
   """
@@ -32,12 +33,19 @@ defmodule Conductor.Commands.FindShortcuts do
          {:ok, found} <- find(card, head, listed) do
       GitHost.add_comment(card, Shortcuts.text(head, listed, found))
     else
-      # The pull request moved on, or has none: the search of the newer commit comes with its own Event.
-      {:ok, _newer_or_none} -> :ok
-      :searched -> :ok
-      error -> error
+      other -> ended(card, head, other)
     end
   end
+
+  # The pull request moved on, or has none: the search of the newer commit comes with its own Event.
+  defp ended(_card, _head, {:ok, _newer_or_none}), do: :ok
+  defp ended(_card, _head, :searched), do: :ok
+
+  # Oban would try the same archive with no end: the Card shows why it holds, and a new commit searches again.
+  defp ended(card, head, {:error, {:archive, {:too_big, bytes}}}),
+    do: GitHost.add_comment(card, Shortcuts.too_big(head, bytes))
+
+  defp ended(_card, _head, error), do: error
 
   # The tags that the Card's text lists, from one read of its text and its comments; `:searched` when it lists none,
   # or when a search of `head` for them exists.
