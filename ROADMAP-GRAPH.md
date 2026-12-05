@@ -67,6 +67,7 @@ flowchart LR
   conductor_210["conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor"]
   conductor_211["conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)"]
   conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
+  conductor_213["conductor#213: The TechLead gets one message when a Deploy of Conductor fails, with the commit and the failed step"]
   conductor_121 --> conductor_13
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
@@ -82,7 +83,7 @@ flowchart LR
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_141,conductor_145,conductor_150,conductor_182,conductor_193,conductor_194,conductor_195,conductor_196,conductor_197,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_203,conductor_204,conductor_205,conductor_206,conductor_207,conductor_208,conductor_209,conductor_210,conductor_211,conductor_212,conductor_213 ready
 ```
 
 ## Layer 0
@@ -135,6 +136,7 @@ flowchart LR
 - conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor
 - conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
+- conductor#213: The TechLead gets one message when a Deploy of Conductor fails, with the commit and the failed step
 
 ## Layer 1
 
