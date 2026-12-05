@@ -53,6 +53,15 @@ small and revertible, and names the others for the Owner.
 `walk/3` gives the Stage of a Card from its Facts, the fix Command of the Check that stops it and that fix's
 fingerprint. `ran/2` lists the Checks the walk ran after `DraftToBuild`.
 
+The walk uses two kinds of fingerprint:
+- **A Check's fingerprint** names the Facts that the Check reads. The StateKeeper saves it with each result, for a
+  pass and for a fail. On the next walk, the StateKeeper compares it with the new one: when they are the same, the
+  StateKeeper reuses the saved result; when they differ, it runs the Check again.
+- **A fix's fingerprint** names what the fix Command acts on, such as the newest commit. ObanUniqueJob runs the fix
+  once for each fix fingerprint. When the walk names no fix, it gives no fix fingerprint.
+
+In the laws below, "the fingerprint" of a walk result is the fix fingerprint.
+
 **Law 1.1.1. The same Facts and saved results always give the same walk.** `walk(card, facts, saved)` called twice
 gives the same result, for any Facts and any saved results.
 - Where: `lifecycle.ex:52-76`.
@@ -88,7 +97,7 @@ Facts with `pull_request.merged == true` and a column of `Build`, `Review` or `D
 - Check: property test. Why: the unit test `lifecycle_test.exs:141` lists the columns and CI results; a property adds
   any code review and any failed commits, and checks that no later Check ran.
 
-**Law 1.1.6. No fingerprint without a fix.** For any Facts, `result.fix == nil` implies `result.fingerprint == nil`.
+**Law 1.1.6. When the walk names no fix, it gives no fix fingerprint.** For any Facts, `result.fix == nil` implies `result.fingerprint == nil`.
 - Where: `lifecycle.ex:134`.
 - Check: property test. Why: one line of code, but the CommandPicker relies on it for every Event; a property over any
   Facts costs one `check all`.
