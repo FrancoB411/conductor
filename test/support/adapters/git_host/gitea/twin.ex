@@ -156,7 +156,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec write_card(String.t(), String.t()) :: :ok
   def write_card(card, body), do: update(&{:ok, Answers.put_body(&1, card, body)})
 
-  @doc ~s(The Owner or the TechLead adds the label `name` to the Card, such as "Irreversible".)
+  @doc ~s(The Owner or the TechLead adds the label `name` to the Card, such as "change/irreversible".)
   @spec label(String.t(), String.t()) :: :ok
   def label(card, name), do: update(&{:ok, Answers.put_label(&1, card, name)})
 

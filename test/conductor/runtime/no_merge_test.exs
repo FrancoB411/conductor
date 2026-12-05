@@ -21,7 +21,7 @@ defmodule Conductor.Runtime.NoMergeTest do
   test "a green pull request of an Irreversible Card in Review is not merged" do
     card = "conductor##{System.unique_integer([:positive])}"
     Fake.add_card(card)
-    Fake.add_label(card, "Irreversible")
+    Fake.add_label(card, "change/irreversible")
     Fake.move(card, "Review")
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)

@@ -31,7 +31,7 @@ conductor#72 built sections 1 to 4 ([ADR 0020](../../docs/decisions/0020-tool-po
 - **The deny rules today.** The TechLead and each Engineer may not do these five things:
   - push to master (`use`: `~/projects/dendral-platform/scripts/push-note.sh` for a note, the Card's pull request for
     code). The rule reads the arguments of the `git push` command only, so a pull request whose base is master passes;
-  - remove the label Irreversible (`use`: ask the Owner);
+  - remove the label `change/irreversible` (`use`: ask the Owner);
   - send a request to `/api/hooks/` or to the `grant` Command, run the hook script, or read a token file;
   - type into the TechLead's pane;
   - write its own settings file or the hook script.

@@ -187,7 +187,7 @@ defmodule Conductor.Features.Conductor72Test do
 
   defgiven ~r/^a Card with the label Irreversible\z/, _, %{conn: conn, tmp: tmp} do
     card = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: card, labels: ["Irreversible", "type/feature"]})
+    :ok = StateKeeper.update(%Card{card: card, labels: ["change/irreversible", "type/feature"]})
 
     {:ok,
      %{
@@ -229,7 +229,7 @@ defmodule Conductor.Features.Conductor72Test do
 
     # The grant names its Card: it lifts the rule for that Card only.
     other = card_in("Build")
-    :ok = StateKeeper.update(%Card{card: other, labels: ["Irreversible"]})
+    :ok = StateKeeper.update(%Card{card: other, labels: ["change/irreversible"]})
     assert json_response(hook(tech_lead, remove_label(other)), 200)["decision"] == "deny"
 
     assert json_response(hook(tech_lead, remove_label(card)), 200)["decision"] == "allow"

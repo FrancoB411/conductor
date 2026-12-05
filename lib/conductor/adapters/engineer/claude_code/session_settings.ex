@@ -8,6 +8,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   - `hooks.PreToolUse`: the hook that asks the API before each tool call, for every tool.
   - `hooks.UserPromptSubmit`, for the TechLead only: the hook that sends each line of its chat to the API, so the
     Owner grants in plain words.
+  - `promptSuggestionEnabled: false`, for an Engineer only: Claude Code puts no suggested prompt in the Engineer's
+    input box, so a stray Enter sends no text that the Engineer did not get (conductor#223).
 
   Claude Code reads this file again when it changes, while the session runs; it reads a file of `--settings` only at
   its start. So a grant that lifts a rule takes effect in the running session (docs/decisions/0034-tool-policy-build.md).
@@ -28,19 +30,22 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   @file_name ".claude/settings.local.json"
   @exclude ".git/info/exclude"
 
-  @typedoc "What the settings hold: the deny patterns, and the command of each hook by its Claude Code event name."
-  @type policy :: %{deny: [String.t()], hooks: %{String.t() => String.t()}}
+  @typedoc """
+  What the settings hold: the deny patterns, the command of each hook by its Claude Code event name, and the other
+  values of the session's Role by their Claude Code key.
+  """
+  @type policy :: %{deny: [String.t()], hooks: %{String.t() => String.t()}, values: map()}
 
   @doc "Writes `policy` into the settings of the session folder `dir`."
   @spec write(Path.t(), policy()) :: :ok | {:error, term()}
   # The folder comes from the app's config and a Card's repo and number, never from other text of a request.
   # sobelow_skip ["Traversal.FileModule"]
-  def write(dir, %{deny: deny, hooks: hooks}) do
+  def write(dir, %{deny: deny, hooks: hooks, values: values}) do
     path = Path.join(dir, @file_name)
 
     with :ok <- File.mkdir_p(Path.dirname(path)),
          {:ok, %{} = settings, mode} <- Settings.read(path),
-         :ok <- Settings.write(path, put_policy(settings, deny, hooks), mode),
+         :ok <- Settings.write(path, Map.merge(put_policy(settings, deny, hooks), values), mode),
          do: exclude(dir)
   end
 

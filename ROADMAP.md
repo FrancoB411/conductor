@@ -22,9 +22,6 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
   No Card yet.
 - **The Gitea twin:** each test runs the real Gitea Adapter against its own stateful Gitea twin, so a change that breaks
   the Draft-to-Done flow fails CI ([conductor#63](http://127.0.0.1:3000/dendral/conductor/issues/63), open). Before conductor#84, so the flow that merges is tested.
-- **The label scope names:** the label scope names (such as `type/`) before a second Check reads a label. The `Reversible`
-  CheckStep of conductor#84 reads the label `Irreversible` in any case (conductor has `Irreversible`, the org has
-  `irreversible`), and Conductor merges a green, reversible Card (ADR 0024). No Card yet.
 - **The EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle
   ([card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121), Draft).
 - **The design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
