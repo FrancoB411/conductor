@@ -59,7 +59,6 @@ flowchart LR
   conductor_211["conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)"]
   conductor_212["conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running"]
   conductor_215["conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start"]
-  conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_222["conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence"]
   conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
@@ -74,18 +73,10 @@ flowchart LR
   conductor_150 --> conductor_153
   conductor_138 --> conductor_159
   Dendral_Platform_720 --> conductor_159
-  conductor_219 --> conductor_203
   conductor_94 --> conductor_203
-  conductor_219 --> conductor_204
-  conductor_219 --> conductor_205
-  conductor_219 --> conductor_207
   conductor_207 --> conductor_208
-  conductor_219 --> conductor_209
-  conductor_219 --> conductor_210
-  conductor_219 --> conductor_211
-  conductor_219 --> conductor_215
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_212,conductor_219,conductor_222,conductor_226,conductor_234 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234 ready
 ```
 
 ## Layer 0
@@ -121,8 +112,14 @@ flowchart LR
 - conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
 - conductor#201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes
 - conductor#202: The Owner sees the Building label only on a Card whose Engineer runs, because Conductor removes it whenever the Engineer stops
+- conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
+- conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
+- conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter
+- conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time
+- conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor
+- conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)
 - conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
-- conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log
+- conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start
 - conductor#222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence
 - conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
@@ -136,20 +133,13 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
-- conductor#204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command
-- conductor#205: A slow or failing Sensor never holds up the other Sensors, and the Owner sees a Sensor that cannot read as unreachable
-- conductor#207: The Owner gets each Delay alert as a message outside Gitea, sent through the Activepieces Adapter
-- conductor#209: The build fails on each break of a rule that the guides say a check keeps: term parity, Transition names, marker posts and the Clock's time
-- conductor#210: Once a week the TechLead gets the list of code that the code review scored lowest, so the Owner can pick what to refactor
-- conductor#211: Conductor switches back to the old copy when the new copy crashes after it takes the lock (RollBack)
-- conductor#215: Conductor starts by itself when the workstation boots, so no Card waits for a person to run make start
+- conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
 ## Layer 2
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
-- conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
 ## The longest chain
 
