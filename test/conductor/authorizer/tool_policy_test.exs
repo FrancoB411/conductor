@@ -136,8 +136,76 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
     end
   end
 
+  # conductor#225: the TechLead never blocks on a long command.
+  describe "authorize_command/3, a long command in the foreground" do
+    defp background(command),
+      do: put_in(bash(command), [:input, "run_in_background"], true)
+
+    test "each long command in the foreground is refused for the TechLead, and the use line names the background form" do
+      long = [
+        "make start",
+        "make release",
+        "mix release",
+        "mix test",
+        "mix test test/features/conductor_225_test.exs",
+        "MIX_ENV=test mix test --failed",
+        "mix precommit",
+        "mix compile",
+        "mix deps.get",
+        "mix dialyzer",
+        "mix phx.server",
+        "iex -S mix phx.server",
+        "cd ~/projects/conductor && make start"
+      ]
+
+      for command <- long do
+        assert {:refused, :long_command_in_foreground, use} =
+                 Authorizer.authorize_command(@tech_lead, bash(command), []),
+               command
+
+        assert use =~ "background" and use =~ "run_in_background: true"
+      end
+
+      # A Bash call whose run_in_background is false or missing runs in the foreground.
+      call = put_in(bash("make start"), [:input, "run_in_background"], false)
+
+      assert {:refused, :long_command_in_foreground, _use} =
+               Authorizer.authorize_command(@tech_lead, call, [])
+    end
+
+    test "a listed command in the background, a command not on the list, or an Engineer's command runs" do
+      for command <- ["make start", "mix test", "mix precommit"] do
+        assert Authorizer.authorize_command(@tech_lead, background(command), []) == :ok
+        assert Authorizer.authorize_command(@engineer, bash(command), []) == :ok
+      end
+
+      for command <- [
+            "make",
+            "make lint",
+            "mix format",
+            "git status",
+            "echo mix test",
+            "mix help test"
+          ] do
+        assert Authorizer.authorize_command(@tech_lead, bash(command), []) == :ok, command
+      end
+
+      assert Authorizer.authorize_command(@tech_lead, file("Read", "/e/mix test"), []) == :ok
+    end
+
+    test "an Owner's grant lets the TechLead run it in the foreground" do
+      grants = [%{rule: "long_command_in_foreground", card: nil}]
+
+      assert Authorizer.authorize_command(@tech_lead, bash("mix test"), grants) ==
+               {:granted, :long_command_in_foreground}
+
+      assert {:grant, %{rule: "long_command_in_foreground", count: 1}} =
+               Authorizer.read_grant("the tech lead may run mix test in the foreground once")
+    end
+  end
+
   describe "deny_rules/1" do
-    test "the TechLead and an Engineer get every rule; no other Role gets one" do
+    test "an Engineer gets the rules of every session, the TechLead also the long command rule; no other Role gets one" do
       ids = Enum.map(Authorizer.deny_rules(:engineer), & &1.id)
 
       assert ids == [
@@ -148,7 +216,9 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                :edit_policy_files
              ]
 
-      assert Authorizer.deny_rules(:tech_lead) == Authorizer.deny_rules(:engineer)
+      assert Enum.map(Authorizer.deny_rules(:tech_lead), & &1.id) ==
+               ids ++ [:long_command_in_foreground]
+
       assert Authorizer.deny_rules(:owner) == []
     end
   end

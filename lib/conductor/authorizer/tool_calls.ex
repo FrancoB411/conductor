@@ -9,14 +9,45 @@ defmodule Conductor.Authorizer.ToolCalls do
   alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
-  # The deny rules of the tool policy, in the order of the action `:run_command` of the policy: one `deny refused_by:`
-  # each. The policy is the one list; ToolPolicy holds what each rule matches.
-  @deny_rules for %Spek.Not{expression: %Spek.Check{fun: :refused_by, args: [_s, _o, id]}} <-
-                    Policy.get_rule(:conductor_run_command).expression.children,
-                  do: id
-
   # The Roles whose sessions the tool policy covers: the Adapter writes the deny rules into their settings.
   @session_roles [:tech_lead, :engineer]
+
+  # The deny rules of the tool policy, in the order of the action `:run_command` of the policy: one `deny refused_by:`
+  # each, with the Roles it refuses. A `deny refused_by: <rule>` refuses each session Role; one that also names
+  # `role: <role>` refuses that Role only. The policy is the one list; ToolPolicy holds what each rule matches.
+  @deny_rules for child <- Policy.get_rule(:conductor_run_command).expression.children,
+                  rule <-
+                    (case child do
+                       %Spek.Not{expression: %Spek.Check{fun: :refused_by, args: [_s, _o, id]}} ->
+                         [{id, @session_roles}]
+
+                       # Spek reads `not (refused_by and role)` as `not refused_by or not role`.
+                       %Spek.AnyOf{
+                         children: [
+                           %Spek.Not{
+                             expression: %Spek.Check{fun: :refused_by, args: [_s, _o, id]}
+                           },
+                           %Spek.Not{expression: %Spek.Check{fun: :role, args: [_rs, _ro, role]}}
+                         ]
+                       } ->
+                         [{id, [role]}]
+
+                       # The `allow role:` lines: any of the Roles.
+                       %Spek.AnyOf{children: [%Spek.Check{fun: :role} | _] = roles} ->
+                         if Enum.all?(roles, &match?(%Spek.Check{fun: :role}, &1)),
+                           do: [],
+                           else:
+                             raise(
+                               ArgumentError,
+                               "unknown allow shape in :run_command: #{inspect(child)}"
+                             )
+
+                       # A new deny option must not drop out of the list without a word: the compile fails.
+                       other ->
+                         raise ArgumentError,
+                               "unknown rule shape in :run_command: #{inspect(other)}"
+                     end),
+                  do: rule
 
   @typedoc "A live grant, as the tool policy reads it: the deny rule it lifts, and its Card or nil."
   @type grant :: %{rule: String.t(), card: String.t() | nil}
@@ -33,7 +64,8 @@ defmodule Conductor.Authorizer.ToolCalls do
   @spec authorize_command(Scope.t(), ToolPolicy.call(), [grant()]) ::
           :ok | {:granted, atom()} | {:refused, atom(), String.t()} | {:error, :unauthorized}
   def authorize_command(%Scope{} = scope, call, grants) do
-    matching = Enum.filter(@deny_rules, &ToolPolicy.refuses?(&1, call))
+    matching = matching(scope, call)
+
     lifted = Enum.filter(matching, &lifted?(&1, call, grants))
 
     case {Policy.authorize(:conductor_run_command, scope, %{call: call, lifted: lifted}),
@@ -46,6 +78,15 @@ defmodule Conductor.Authorizer.ToolCalls do
     end
   end
 
+  # The deny rules that match `call` for the Role of `scope`. A rule of one Role refuses only that Role; a rule of
+  # every session also meets the Owner, as the policy says.
+  defp matching(scope, call) do
+    for {id, roles} <- @deny_rules,
+        scope.role in roles or roles == @session_roles,
+        ToolPolicy.refuses?(id, call),
+        do: id
+  end
+
   defp lifted?(rule, call, grants) do
     name = Atom.to_string(rule)
     Enum.any?(grants, &(&1.rule == name and &1.card in [nil, call.card]))
@@ -55,6 +96,6 @@ defmodule Conductor.Authorizer.ToolCalls do
 
   @doc "The deny rules of the sessions of `role`, in order; a Role that runs no session has none."
   @spec deny_rules(Scope.role()) :: [ToolPolicy.rule()]
-  def deny_rules(role) when role in @session_roles, do: Enum.map(@deny_rules, &ToolPolicy.rule/1)
-  def deny_rules(_role), do: []
+  def deny_rules(role),
+    do: for({id, roles} <- @deny_rules, role in roles, do: ToolPolicy.rule(id))
 end

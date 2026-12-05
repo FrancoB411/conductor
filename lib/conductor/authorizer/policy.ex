@@ -8,7 +8,8 @@ defmodule Conductor.Authorizer.Policy do
 
   The action `:run_command` is the tool policy (guides/architecture/tool-policy.md): it allows the TechLead and an
   Engineer each command that no deny rule refuses. Each `deny refused_by: <rule>` names one deny rule of
-  `Conductor.Authorizer.ToolPolicy`, which holds what the rule matches and its `use` line.
+  `Conductor.Authorizer.ToolPolicy`, which holds what the rule matches and its `use` line. A deny rule that also names
+  `role: <role>` refuses the command for that Role only.
   """
 
   use LetMe.Policy, check_module: Conductor.Authorizer.Policy.Checks
@@ -116,6 +117,8 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :forge_owner_line
       deny refused_by: :type_into_tech_lead
       deny refused_by: :edit_policy_files
+      # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
+      deny refused_by: :long_command_in_foreground, role: :tech_lead
     end
 
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).
