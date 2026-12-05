@@ -135,11 +135,10 @@
           {Credo.Check.Refactor.LongQuoteBlocks, []},
           {Credo.Check.Refactor.MapJoin, []},
           {Credo.Check.Refactor.MatchInCondition, []},
-          # A module with more than 10 dependencies fails the build (conductor#23). The tests and the 7 modules that only
-          # wire the app together are left out by path (docs/decisions/0006-code-simple-checks.md; the boundary of the
-          # Commands and CommandModules, which list each Command: docs/decisions/0024-two-owner-approvals.md and
-          # docs/decisions/20261204204345-command-modules-lists-commands.md; the boundary of Core, which lists what Core
-          # exports: docs/decisions/20261204205500-code-review-never-loops.md).
+          # A module with more than 10 dependencies fails the build (conductor#23). The tests and the 4 Phoenix modules
+          # that only wire the app together are left out by path (docs/decisions/0006-code-simple-checks.md). One
+          # pattern leaves out each module whose only job is to hold a list of modules: its file name ends in
+          # `_modules.ex` (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
           {Credo.Check.Refactor.ModuleDependencies,
            [
              max_deps: 10,
@@ -150,9 +149,7 @@
                  "lib/conductor_web.ex",
                  "lib/conductor_web/endpoint.ex",
                  "lib/conductor_web/components/core_components.ex",
-                 "lib/conductor/commands.ex",
-                 "lib/conductor/runtime/command_modules.ex",
-                 "lib/conductor/core.ex"
+                 ~r"_modules\.ex\z"
                ]
              }
            ]},

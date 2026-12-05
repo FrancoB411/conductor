@@ -81,6 +81,41 @@ defmodule Conductor.CodeSimple do
      """, "lib/conductor/wide.ex"}
   end
 
+  @doc "A module `module` in `file` whose only job is to hold a list of `count` other modules."
+  def list_module(module, count, file) do
+    names = Enum.map_join(1..count, ",\n    ", &"Conductor.Part#{&1}")
+
+    {"""
+     defmodule #{module} do
+       @modules [
+         #{names}
+       ]
+
+       def all, do: @modules
+     end
+     """, file}
+  end
+
+  @doc """
+  The issues of Credo's `ModuleDependencies` check on `{source, file}`, with its settings in `.credo.exs`. The check
+  skips a file that its `files: %{excluded: ...}` setting matches, as `mix credo` does (`Credo.Check.Runner`).
+  """
+  def module_dependencies_issues({_source, file} = source) do
+    if excluded?(file),
+      do: [],
+      else: check_issues(Credo.Check.Refactor.ModuleDependencies, [source])
+  end
+
+  @doc "True when the `files: %{excluded: ...}` setting of `ModuleDependencies` in `.credo.exs` leaves out `file`."
+  def excluded?(file),
+    do: Credo.Sources.filename_matches?(file, module_dependencies_excluded())
+
+  @doc "The file names, not the patterns, that `ModuleDependencies` leaves out in `.credo.exs`."
+  def excluded_names, do: Enum.filter(module_dependencies_excluded(), &is_binary/1)
+
+  defp module_dependencies_excluded,
+    do: credo_params(Credo.Check.Refactor.ModuleDependencies)[:files][:excluded]
+
   @doc "The mix_unused settings of `mix.exs`, as `mix compile --warnings-as-errors` gives them to the compiler."
   def unused_config do
     MixUnused.Config.build(["--warnings-as-errors"], Mix.Project.config()[:unused])

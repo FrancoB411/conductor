@@ -5,6 +5,9 @@ defmodule Conductor.Core do
 
   Core calls no Adapter, no Sensor and no shell command (guides/architecture/boundary.md, rule 9). Core calls no other
   group: it runs no Command, so it never asks the Authorizer (rule 2).
+
+  Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
+  leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
   """
 
   use Conductor.Boundaries.Declare,
