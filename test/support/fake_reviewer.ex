@@ -5,6 +5,9 @@ defmodule Conductor.FakeReviewer do
   The tests name it as the Reviewer Adapter in config/test.exs, so the ReviewCode Command acts on it as it would on a
   tool.
 
+  A saved answer `{:error, reason}` is a call that failed, such as a model call that timed out (conductor#204): the
+  review gives the error, and writes no comment.
+
   With no saved answer, or when no test started it, it answers with one Score row and no other row: a review that
   passes. So a test of the merge that does not care about the review still sees its Card merge.
   """
@@ -25,8 +28,8 @@ defmodule Conductor.FakeReviewer do
   def start_link(_arg),
     do: Agent.start_link(fn -> %{answers: %{}, calls: []} end, name: __MODULE__)
 
-  @doc "Saves `text` as the answer of the next review of `card` that has no answer yet."
-  @spec answer(String.t(), String.t()) :: :ok
+  @doc "Saves `text`, or an error, as the answer of the next review of `card` that has no answer yet."
+  @spec answer(String.t(), String.t() | {:error, term()}) :: :ok
   def answer(card, text),
     do:
       Agent.update(
@@ -49,7 +52,10 @@ defmodule Conductor.FakeReviewer do
         do: Agent.get_and_update(__MODULE__, &next(&1, {card, prompt, ask})),
         else: @pass
 
-    {:ok, %{text: text, model: "test-reviewer"}}
+    case text do
+      {:error, _reason} = error -> error
+      text -> {:ok, %{text: text, model: "test-reviewer"}}
+    end
   end
 
   # The next saved answer of the Card of `call`, or a pass, and the state with the answer taken and the call recorded.

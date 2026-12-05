@@ -16,6 +16,9 @@ defmodule Conductor.Runtime.Storage.CardState do
   It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
   saved `:card` Fact, as `Conductor.Core.Facts` does.
 
+  It does not hold the `:run_again` Fact either (conductor#204): a request to run a Check again lives in memory only,
+  as the saved results of the Checks do, and a restart runs each Check again.
+
   **Bound:** one row of the `card_states` table for each open Card, and one for each Card that the Owner took off the
   Board. On Fri 2026-12-04 the table held 7 rows. After 1,000 Card runs, with 10 open Cards, it holds about 10 rows
   and the rows of the Cards off the Board, under 1 MB (guides/architecture/capacity.md).
@@ -45,7 +48,7 @@ defmodule Conductor.Runtime.Storage.CardState do
   def new(card, facts),
     do: %__MODULE__{
       card: card,
-      facts: facts |> Map.drop([:code_review, :shortcuts, :spec]) |> Map.new(&saved/1)
+      facts: facts |> Map.drop([:code_review, :shortcuts, :spec, :run_again]) |> Map.new(&saved/1)
     }
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
