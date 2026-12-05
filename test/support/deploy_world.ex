@@ -9,13 +9,15 @@ defmodule Conductor.DeployWorld do
   # Its own top-level boundary: only the tests of conductor#40 call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Runtime],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Core, Conductor.Runtime],
     exports: []
 
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   alias Conductor.Adapters.Shell
+  alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Runtime.Deploy
+  alias Conductor.Runtime.StateKeeper
 
   @doc """
   A new Deploy home in `tmp`: `%{home, origin, work, a}`, with `a` the commit of master.
@@ -63,6 +65,14 @@ defmodule Conductor.DeployWorld do
     String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
   end
 
+  @doc "Pushes a new commit to master that deletes the file `name`, and gives its sha."
+  def remove(ctx, name) do
+    git!(ctx.work, ["rm", "--quiet", name])
+    git!(ctx.work, ~w(-c user.name=t -c user.email=t@t commit --quiet -m) ++ ["remove #{name}"])
+    git!(ctx.work, ~w(push --quiet origin master))
+    String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
+  end
+
   @doc "Puts `commit` in the worktree of `copy`, as a Deploy does."
   def check_out(ctx, copy, commit) do
     dir = Path.join(ctx.home, copy)
@@ -70,10 +80,17 @@ defmodule Conductor.DeployWorld do
     git!(dir, ~w(checkout --quiet --force --detach) ++ [commit])
   end
 
-  @doc "Makes this Conductor the copy `copy` of the home of `ctx`, with the settings `more`, for this test only."
+  @doc """
+  Makes this Conductor the copy `copy` of the home of `ctx`, with the settings `more`, for this test only. When the
+  test ends, the StateKeeper of the tests forgets the failed Deploy that the check handed it (conductor#213).
+  """
   def configure(ctx, copy, more \\ []) do
     old = Application.fetch_env!(:conductor, Deploy)
-    on_exit(fn -> Application.put_env(:conductor, Deploy, old) end)
+
+    on_exit(fn ->
+      Application.put_env(:conductor, Deploy, old)
+      if Process.whereis(StateKeeper), do: StateKeeper.update(%DeployFailed{})
+    end)
 
     Application.put_env(
       :conductor,
