@@ -65,6 +65,7 @@ defmodule Conductor.Runtime.Deploy.Check do
         {:reply, decision, state}
 
       {:error, why} ->
+        # Each check hands the failed Deploy to the StateKeeper, also when master was not read.
         _failed = Failed.report()
         Logger.warning("deploy: master was not read: #{why}")
         {:reply, {:error, why}, state}
@@ -119,10 +120,7 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   # The job stops at its next step; the check logs it once.
   defp act({:replace, master}, %{job: %{stops: false} = job} = state) do
-    Logger.info(
-      "deploy: master moved to #{master}; the Deploy of #{job.commit} stops at its next step"
-    )
-
+    Logger.info("deploy: master moved to #{master}; the Deploy of #{job.commit} stops")
     %{state | job: %{job | stops: true}}
   end
 
