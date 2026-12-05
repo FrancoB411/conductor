@@ -115,13 +115,13 @@ flowchart LR
 ```
  The Conductor runs each Check in order:
 
-- When a Check gives **Pass**, the Conductor goes to the **Next Step**.
+- When a Check gives **Pass**, the Conductor runs the next Check.
 - When every Check of a Transition gives **Pass**, the Conductor moves the Card to the next Stage.
 - When a Check gives **Fail**, the Conductor stops the walk, and the CommandPicker picks the fix Command of that Check.
 
 ```mermaid
 flowchart TB
-  NX[Next Step]
+  NX[next Check]
   subgraph CS[ ]
     direction TB
     CH[Check]
@@ -206,7 +206,7 @@ When the Engineer pushes a new commit to a pull request in `Review`, or its CI f
 
 The Feature is the `gherkin` fence under the Epic card's `### Epic` heading; syntactic validation fails each Card of
 an Epic whose Feature is not well formed. Every Engineer of a Card of the Epic gets the Feature in its first
-instructions. Its Scenarios run as the Epic test, a Gap test until every Scenario passes. The first Card of the Epic
+instructions. Its Scenarios run as the Epic test, which fails until every Scenario passes. The first Card of the Epic
 writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it. When a
 Card of the Epic merges and the Epic test on the merge commit matches the newest Feature and carries no `:gap` tag,
 the CommandPicker picks `close_epic`, which closes the Epic with one comment that names the merge.
@@ -225,7 +225,7 @@ One rule bounds every fix:
 
 > A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
-- **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so a repeat of the same input is Dropped. A fix runs again only when its input changes, for example on a new commit.
+- **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so it drops a repeat of the same input. A fix runs again only when its input changes, for example on a new commit.
 - **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once ([a Delay starts one alert](../../docs/decisions/20261204204344-a-delay-starts-one-alert.md)).
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits ([ADR 0015](../../docs/decisions/0015-fresh-start.md)), and the code review counts its own reviews ([code review never loops](../../docs/decisions/20261204205500-code-review-never-loops.md)).
 

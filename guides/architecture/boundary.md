@@ -16,7 +16,7 @@ Conductor acts for the Roles on the OutsideWorld. Each time code goes around the
 
 - **The Authenticator does not see a direct call.** A script or `mix` task that calls an internal module directly runs with no proven caller and no Role check.
 - **The StateKeeper misses a Fact.** When no Sensor reports a change, the StateKeeper keeps an old Stage. The CommandPicker then selects Commands from that stale Stage.
-- **Conductor runs a Command twice, or misses the run.** When code changes the OutsideWorld without ObanUniqueJob, ObanUniqueJob neither drops duplicate runs nor records the run ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+- **Conductor runs a Command twice, or misses the run.** When code changes the OutsideWorld without ObanUniqueJob, ObanUniqueJob neither drops duplicate runs nor records the run ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 - **Tests pass while live code fails.** When Engineers test one code path, those tests verify nothing about a second path.
 
 When more than one module writes to Storage, operators cannot trace which module wrote a value, and readers cannot separate external Facts from internal state. On Sun 2026-11-22, the architecture audit found ten Facts that came from Conductor's own database writes (a state leak). With one writer, one module owns every table, and that module declares the table's size limit and remover (see [Capacity](capacity.md)).

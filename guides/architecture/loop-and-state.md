@@ -22,7 +22,7 @@ The Conductor moves information in one direction. Information enters at the [Bou
 
 **AI Coding Tool → API → webhook → EngineerState → Fact → StateKeeper**
 
-1. **A pull Sensor reads the OutsideWorld.** The Sensor turns raw data into Facts and sends an Update to the StateKeeper.
+1. **A pull Sensor reads the OutsideWorld.** The Sensor turns raw data into Facts and sends them to the StateKeeper.
 2. **A Role sends a Command or a Query, or the AI Coding Tool sends a webhook.** The API receives it, and the Authenticator proves who sent it. The API sends an authenticated Command to the StateKeeper, which records it as a Fact and publishes an Event, so the CommandPicker picks it; hands each authenticated webhook to the EngineerState Sensor, and sends the reply to the caller.
 3. **The StateKeeper records the Facts.** The StateKeeper calculates the Stage of each Card, and publishes an Event when a Fact changes.
 4. **The EventBus delivers the Event.** The EventBus sends the Event to the Displays and the CommandPicker.
@@ -39,14 +39,14 @@ Sensors bring Facts into Conductor, through the pull and push paths of [Boundary
 
 ```mermaid
 flowchart TB
-  subgraph PULL[Pull Sensors]
+  subgraph PULL[pull Sensors]
     SG[GitHost]
     SB[Board]
     SC[Clock]
     ST[TokenCounter]
     SO[Goals]
   end
-  subgraph PUSH[Push Sensors]
+  subgraph PUSH[push Sensors]
     SE[EngineerState]
   end
 
@@ -69,7 +69,7 @@ flowchart TB
 - **The Board Sensor reads column positions.** The Board Sensor reads the `Build` and `Review` columns of the Board, and reports the column and `Build` rank of each Card to the StateKeeper. It also reads the column of each Card that the StateKeeper last saw in `Build` or `Review` and that left them, so the StateKeeper sees a Card that the Owner moves back to `Draft`. It reads no other Card in `Draft` or `Done` ([0031](../../docs/decisions/0031-board-sensor-reads-cards-that-left.md)).
 - **The Clock Sensor gives the time.** The Clock Sensor sends one `Clock` Fact to the StateKeeper at the end of each Poller pass, with the time to the second. The API reads the time from the Clock Sensor when a request needs it, such as the time limit of a grant ([ADR 0034](../../docs/decisions/0034-tool-policy-build.md), item 7). No other Actor reads the system clock.
 - **The StateKeeper timestamps every Event.** The StateKeeper timestamps each Event and saves it in its database. When a Command reports a result, the StateKeeper timestamps the result Event and saves it. The Command posts its result on the Card.
-- **The EngineerState Sensor reads AI sessions.** The EngineerState Sensor receives the webhooks that the AI Coding Tool sends, only through the API. It keeps the Update with the newest time and drops older Updates. The StateKeeper calculates the Engineer's status (`working`, `waiting`, `delayed` or `stopped`) from Facts, keeps it as one Fact, and records each Wait and each Delay. It never trusts a status that the Engineer reports about itself.
+- **The EngineerState Sensor reads AI sessions.** The EngineerState Sensor receives the webhooks that the AI Coding Tool sends, only through the API. It keeps the Fact with the newest time and drops older Facts. The StateKeeper calculates the Engineer's status (`working`, `waiting`, `delayed` or `stopped`) from Facts, keeps it as one Fact, and records each Wait and each Delay. It never trusts a status that the Engineer reports about itself.
 
 ---
 
@@ -80,7 +80,7 @@ The StateKeeper is the one central process that records the Facts of each Card a
 ```mermaid
 flowchart TD
   SEN[Sensors]
-  UD{Update}
+  UD{Fact}
 
   subgraph ST[ ]
     SK[(StateKeeper)]
@@ -98,11 +98,11 @@ FP-->EV
 - **One StateKeeper records all Cards.** Only the Conductor copy that holds the lock runs the StateKeeper ([Security and Policy](security-and-policy.md#4-the-lock)).
 - **The StateKeeper calculates state from Facts.** The StateKeeper records only Facts from Sensors and authenticated Commands from the API. It never stores a separate copy of a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)).
 - **The Clock is a Sensor like the others.** At the end of each Poller pass, the Clock Sensor sends one `Clock` Fact. When the time passes a Card's due time, the StateKeeper publishes an Event. The CommandPicker decides from that Event, as from any other Event. The StateKeeper never picks Commands.
-- **The StateKeeper saves open Facts for fast restarts.** The StateKeeper saves the Facts of each open Card in the `card_states` table of the Repo, each time they change, and deletes the row when the Card reaches Done. At start, the StateKeeper reads every row and computes each walk again, so a restart publishes no Event for a Card that did not change. The reconcile gives a Card with no row its Facts again ([0011](../../docs/decisions/0011-facts-in-sqlite.md)).
+- **The StateKeeper saves open Facts for fast restarts.** The StateKeeper saves the Facts of each open Card in the `card_states` table of the Repo, each time they change, and deletes the row when the Card reaches Done. At start, the StateKeeper reads every row and computes each walk again, so a restart publishes no Event for a Card that did not change. The Poller pass gives a Card with no row its Facts again ([0011](../../docs/decisions/0011-facts-in-sqlite.md)).
 
 ---
 
-## 5. Events, Decisions and Commands
+## 5. Events, Checks and Commands
 
 ```mermaid
 flowchart TD
@@ -116,7 +116,7 @@ flowchart TD
   PICK[CommandPicker]
   OJ{ObanUniqueJob}
   CMD[Commands]
-  DROP((Dropped))
+  DROP((dropped))
   
   SK-->EV
   EV-->DS
@@ -141,7 +141,7 @@ A timer is a call such as `Process.send_after`, `:timer.send_interval`, `Process
 
 | Kind | What the timer is for | Its place in the design |
 |---|---|---|
-| Due time | It waits for a time that decides a Card's state, such as the end of a block. | The StateKeeper's pass on each time Update of the Clock handles it and publishes an Event. |
+| Due time | It waits for a time that decides a Card's state, such as the end of a block. | The StateKeeper's pass on each `Clock` Fact handles it and publishes an Event. |
 | Poll loop | It reads something outside the StateKeeper, or does other outside work, again and again at an interval. | The Poller (`Conductor.Runtime.Poller`) runs it: the one shared loop, which runs a job at an interval and skips a tick while the last run still goes. A Sensor runs on the Poller, and its Facts reach the StateKeeper. Every poll loop of Deploy, which runs without the runtime, runs on the Poller too (below). |
 | Display refresh | It redraws a Display for stored or outside data. | The Display's EventBus subscription to the Event of the data it shows (`modules.md`: a Display updates when the Facts it shows change). |
 | Wait in an action | It waits inside one action for something outside the Card, with a time limit, such as the new copy of Conductor that starts during a Deploy. | One shared wait function, `Conductor.Runtime.Poller.wait_until/2`, which runs without the Clock and without the runtime. |
@@ -150,5 +150,5 @@ A timer is a call such as `Process.send_after`, `:timer.send_interval`, `Process
 - **Only a wait for a Card's due time is the StateKeeper's concern.** A poll loop and a wait inside one action are other concerns, and the owner fixes only the timers that the owner wants fixed.
 - **A minute that passes changes no Card's state.** So no Event for the minute exists, and a Display that only redraws the time (`ProgressLive` `:minute`) is kept: it decides no state and takes the time from the StateKeeper.
 - **Every timer of Deploy is a poll loop, a wait in an action or kept, never a due time or a Display refresh.** Deploy (`Conductor.Runtime.Deploy` and its parts) runs without the Clock and the runtime, so no StateKeeper pass and no Display runs in it.
-- **Each timer has one entry.** The scan file `test/support/gap_scan/timers.ex` holds the kind of each timer by its timer key: the module, the function that holds it, the call and the message. A timer with no entry and no kept item fails `timers_scan_test.exs`; an entry that matches no timer is a gap test that passes, which the card that moved the timer deletes.
+- **Each timer has one entry.** The scan file `test/support/gap_scan/timers.ex` holds the kind of each timer by its timer key: the module, the function that holds it, the call and the message. A timer with no entry and no kept item fails `timers_scan_test.exs`; the card that moves a timer deletes its entry.
 - **Every loop calls one shared function, from a library that we do not maintain.** The Poller runs on `Periodic` of the package `parent` ([the decision](../../docs/decisions/20261205051903-poller-library.md)).

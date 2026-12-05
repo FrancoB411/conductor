@@ -73,7 +73,7 @@ Before GitHost allows a merge, CI runs automated checks to protect code structur
 
 - **Module boundaries (the `boundary` compiler):** The build fails on each crossing that [Boundary](boundary.md#how-conductor-keeps-the-rules) lists.
 - **Style and safety rules (Credo):** Custom Credo checks block unsafe patterns, such as a permission defined outside the policy, an API action with no permission, or a GitHost call inside the loop.
-- **Event publisher test:** A test fails the build when a module other than the StateKeeper publishes a Card Event ([Signal Loop and State](loop-and-state.md#5-events-decisions-and-commands)).
+- **Event publisher test:** A test fails the build when a module other than the StateKeeper publishes a Card Event ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 - **Shortcut tag validation:** CI checks every shortcut tag on every commit ([Validation and Review](validation-and-review.md#6-shortcut-tags)).
 - **Rule and term parity:** Tests verify that every term in `guides/ubiquitous-language.md` matches the diagrams and that every Transition module names only Check modules that exist. The term check is built: each Check and Command is a bold term of `guides/ubiquitous-language.md` (`test/architecture/term_parity_test.exs`).
 - **Retired words:** The word check fails the build on each word of `priv/retired_words.txt`, such as the old name of a Check, and names the file, the line and the new word (`Conductor.RetiredWords`). CI runs it on every pull request, also one that changes only text. It skips the decision log and the recorded Gitea answers, which keep the words as they were.
