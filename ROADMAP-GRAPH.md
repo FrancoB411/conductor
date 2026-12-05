@@ -72,6 +72,10 @@ flowchart LR
   conductor_219["conductor#219: An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log"]
   conductor_222["conductor#222: An Engineer's guard never refuses a file or a command that its Card names, and a refusal it cannot lift becomes a Wait for the TechLead"]
   conductor_223["conductor#223: An Engineer's input box never holds a suggested prompt, so a stray Enter never sends a false TechLead message or a merge"]
+  conductor_224["conductor#224: A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone"]
+  conductor_225["conductor#225: The TechLead's tool policy sends a command that can run longer than 30 seconds to the background, so the Owner always gets an answer"]
+  conductor_226["conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent"]
+  conductor_227["conductor#227: The build fails on a new shell script in Conductor, so each new step is Elixir unless the Owner lists the script"]
   conductor_121 --> conductor_13
   conductor_219 --> conductor_49
   conductor_57 --> conductor_49
@@ -111,7 +115,7 @@ flowchart LR
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_194,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
 ```
 
 ## Layer 0
@@ -149,6 +153,10 @@ flowchart LR
 - conductor#218: A new Command needs no Credo exception: one pattern exempts every module whose only job is to hold a list, and the limit stays 10
 - conductor#222: An Engineer's guard never refuses a file or a command that its Card names, and a refusal it cannot lift becomes a Wait for the TechLead
 - conductor#223: An Engineer's input box never holds a suggested prompt, so a stray Enter never sends a false TechLead message or a merge
+- conductor#224: A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone
+- conductor#225: The TechLead's tool policy sends a command that can run longer than 30 seconds to the background, so the Owner always gets an answer
+- conductor#226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent
+- conductor#227: The build fails on a new shell script in Conductor, so each new step is Elixir unless the Owner lists the script
 
 ## Layer 1
 
