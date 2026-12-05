@@ -25,7 +25,6 @@ flowchart LR
   conductor_94["conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history"]
   conductor_107["conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token"]
   conductor_114["conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand"]
-  conductor_115["conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup"]
   conductor_121["conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)"]
   conductor_122["conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may"]
   conductor_123["conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column"]
@@ -71,9 +70,8 @@ flowchart LR
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
-  conductor_115 --> conductor_259
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_259 ready
 ```
 
 ## Layer 0
@@ -89,7 +87,6 @@ flowchart LR
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
 - conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
-- conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run it with no Dendral setup
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
 - conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
@@ -116,6 +113,7 @@ flowchart LR
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
+- conductor#259: The build fails when a module outside the start-up code reads the env, when code holds a real account name, or when Core reads config at run time
 
 ## Layer 1
 
@@ -129,7 +127,6 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
-- conductor#259: The build fails when a module outside the start-up code reads the env, when code holds a real account name, or when Core reads config at run time
 
 ## Layer 2
 
