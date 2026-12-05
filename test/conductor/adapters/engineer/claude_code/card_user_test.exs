@@ -155,4 +155,74 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.CardUserTest do
 
     assert File.stat!(login).mode |> Bitwise.band(0o777) == 0o600
   end
+
+  test "a login file that is no login gives its path and why, and a login with no OAuth part goes as it is",
+       %{
+         home: home,
+         tmp_dir: tmp
+       } do
+    :ok = CardUser.create("conductor#5")
+    source = Path.join(tmp, "credentials.json")
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :claude_login, source))
+    on_exit(fn -> Application.put_env(:conductor, ClaudeCode, config) end)
+
+    File.write!(source, "[1, 2]")
+    assert Claude.write_login("conductor#5") == {:error, {:claude_login, source, :not_a_login}}
+
+    File.write!(source, "{oops")
+
+    assert {:error, {:claude_login, ^source, %Jason.DecodeError{}}} =
+             Claude.write_login("conductor#5")
+
+    File.write!(source, ~s({"apiKey": "k"}))
+    assert Claude.write_login("conductor#5") == :ok
+    assert File.read!(Path.join(home, ".claude/.credentials.json")) == ~s({"apiKey":"k"})
+  end
+
+  test "with no claude on the PATH of Conductor, the user gets no program, and the error says why" do
+    path = System.get_env("PATH")
+    System.put_env("PATH", "/nonexistent")
+    on_exit(fn -> System.put_env("PATH", path) end)
+
+    assert {:error, reason} = Claude.program("conductor#5")
+    assert reason =~ "no claude on the PATH of Conductor"
+  end
+
+  test "Conductor's own settings that are not an object give the user's file only the onboarding seen",
+       %{
+         home: home,
+         tmp_dir: tmp
+       } do
+    :ok = CardUser.create("conductor#5")
+    File.write!(Path.join(tmp, "own.json"), "[1]")
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.put(config, :claude_settings, Path.join(tmp, "own.json"))
+    )
+
+    on_exit(fn -> Application.put_env(:conductor, ClaudeCode, config) end)
+
+    assert Claude.settings("conductor#5", Path.join(home, "conductor-5")) == :ok
+    settings = Jason.decode!(File.read!(Path.join(home, ".claude.json")))
+    assert settings["hasCompletedOnboarding"] == true
+    refute Map.has_key?(settings, "mcpServers")
+  end
+
+  test "a program that ends before it reads all its bytes gives its error", %{
+    home: home,
+    tmp_dir: tmp
+  } do
+    :ok = CardUser.create("conductor#5")
+    # A file at the path of the folder stops the write at once, before the user reads the bytes.
+    File.write!(Path.join(home, "folder"), "")
+    source = Path.join(tmp, "big")
+    File.write!(source, :binary.copy(<<0>>, 4_000_000))
+
+    assert {:error, {:sh, _code, _out}} =
+             CardFiles.put("conductor#5", Path.join(home, "folder/file"), {:file, source}, 0o600)
+  end
 end

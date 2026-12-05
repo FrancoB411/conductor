@@ -311,6 +311,17 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     refute File.exists?(Path.join(tmp, "tmux.log"))
   end
 
+  test "a hook script that the Card's user cannot write starts no session", %{
+    home: home,
+    tmp_dir: tmp
+  } do
+    File.mkdir_p!(Path.join(home, ".hooks/session_end.exs.new"))
+    File.chmod!(home, 0o700)
+
+    assert {:error, {:sh, _code, _out}} = ClaudeCode.start("conductor#7", prompt())
+    refute File.exists?(Path.join(tmp, "tmux.log"))
+  end
+
   test "a home that the root helper cannot make starts no session, and the error names it",
        %{home: home, tmp_dir: tmp} do
     # A file at the path of the home stops the root helper.
@@ -518,6 +529,20 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
                read.("engineers/tech-lead/.claude/settings.local.json"),
                "promptSuggestionEnabled"
              )
+    end
+
+    test "a settings write that the place of the session refuses gives its error", %{
+      folder: folder,
+      homes: homes
+    } do
+      # A file at the path of the Engineer folder stops the hook script of the TechLead.
+      File.write!(folder, "")
+      assert {:error, _reason} = ClaudeCode.write_settings("dendral-tech-lead", [])
+
+      # A folder at the path of the git exclude file stops its read.
+      exclude = Path.join(homes, "card-conductor-8/conductor-8/.git/info/exclude")
+      File.mkdir_p!(exclude)
+      assert {:error, _reason} = ClaudeCode.write_settings("card-conductor-8", [])
     end
 
     test "a Card whose Linux user has no home has no settings to write: the next start writes them",
@@ -984,6 +1009,28 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
                "send-keys -t =card-conductor-7: -l Go on.\n"
     end
 
+    test "its settings, its token use and its token file stay in the Engineer folder", %{
+      clone: clone,
+      tmp_dir: tmp
+    } do
+      config = Application.fetch_env!(:conductor, ClaudeCode)
+
+      Application.put_env(
+        :conductor,
+        ClaudeCode,
+        Keyword.put(config, :claude_projects, Path.join(tmp, "projects"))
+      )
+
+      assert ClaudeCode.write_settings("card-conductor-7", []) == :ok
+
+      settings =
+        clone |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+
+      [%{"hooks" => [hook]}] = settings["hooks"]["PreToolUse"]
+      assert hook["command"] =~ "#{Conductor.Tokens.file("conductor-7")}'"
+      assert {:ok, %{input: 0, output: 0}} = ClaudeCode.token_use("conductor#7", 0)
+    end
+
     test "its next start runs as the Card's Linux user", %{home: home, tmp_dir: tmp} do
       assert ClaudeCode.restart("conductor#7", prompt(), nil) == :ok
 
@@ -1017,7 +1064,29 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       refute File.exists?(Path.join(homes, "card-conductor-8/.claude/.credentials.json"))
     end
 
+    test "a login that cannot be written is logged, and the next pass writes it again", %{
+      homes: homes,
+      tmp_dir: tmp
+    } do
+      :ok = ClaudeCode.start("conductor#7", prompt())
+      File.write!(Path.join(tmp, "credentials.json"), ~s({"claudeAiOauth": {"accessToken": "a"}}))
+      # A folder at the path of the temporary file stops the write.
+      File.mkdir_p!(Path.join(homes, "card-conductor-7/.claude/.credentials.json.new"))
+
+      log = ExUnit.CaptureLog.capture_log(fn -> assert ClaudeCode.renew_logins() == :ok end)
+      assert log =~ "The Claude login of the Engineer of conductor#7 was not renewed"
+    end
+
+    test "with no folder of the homes, no Card user runs", %{homes: homes} do
+      File.rm_rf!(homes)
+      assert ClaudeCode.engineers() == []
+    end
+
     test "the Engineer Adapter renews the logins of each tool that keeps them, and the Poller runs it every 5 minutes" do
+      tools = Application.fetch_env!(:conductor, :engineer_tools)
+      Application.put_env(:conductor, :engineer_tools, Map.put(tools, "claude_code", ClaudeCode))
+      on_exit(fn -> Application.put_env(:conductor, :engineer_tools, tools) end)
+
       assert Conductor.Adapters.Engineer.renew_logins() == :ok
 
       config =

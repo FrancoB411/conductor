@@ -65,8 +65,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.CardFiles do
         args: sudo_args ++ [Programs.path(:sh), "-c", script | args] ++ ["#{size(data)}"]
       ])
 
+    # A program that ends before it reads every byte breaks the pipe, and the port ends: unlinked, it ends alone, and
+    # its monitor says why, so the caller gets an error and lives on.
+    Process.unlink(port)
+    ref = Port.monitor(port)
     send_data(port, data)
-    await(port, [])
+    result = await(port, ref, [])
+    Process.demonitor(ref, [:flush])
+    result
   end
 
   # The mode as chmod takes it: three octal digits.
@@ -85,16 +91,19 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.CardFiles do
     ArgumentError -> :closed
   end
 
-  defp await(port, out) do
+  defp await(port, ref, out) do
     receive do
       {^port, {:data, data}} ->
-        await(port, [out, data])
+        await(port, ref, [out, data])
 
       {^port, {:exit_status, 0}} ->
         :ok
 
       {^port, {:exit_status, code}} ->
         {:error, {:sh, code, IO.iodata_to_binary(out)}}
+
+      {:DOWN, ^ref, :port, ^port, reason} ->
+        {:error, {:sh, reason, IO.iodata_to_binary(out)}}
     end
   end
 end

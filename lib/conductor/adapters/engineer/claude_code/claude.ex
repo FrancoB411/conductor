@@ -31,14 +31,16 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Claude do
   def program(card) do
     target = Path.join(CardUser.home(card), ".local/bin/claude")
 
-    with source when is_binary(source) <- System.find_executable("claude"),
-         {:ok, %{size: size}} <- File.stat(source) do
-      if CardUser.run(card, {:stat, ["-c", "%s", target]}) == {:ok, "#{size}\n"},
-        do: :ok,
-        else: CardFiles.put(card, target, {:file, source}, 0o755)
-    else
-      nil -> {:error, "no claude on the PATH of Conductor: each Engineer runs a copy of it"}
-      {:error, reason} -> {:error, {:claude, reason}}
+    case System.find_executable("claude") do
+      nil ->
+        {:error, "no claude on the PATH of Conductor: each Engineer runs a copy of it"}
+
+      source ->
+        size = File.stat!(source).size
+
+        if CardUser.run(card, {:stat, ["-c", "%s", target]}) == {:ok, "#{size}\n"},
+          do: :ok,
+          else: CardFiles.put(card, target, {:file, source}, 0o755)
     end
   end
 
