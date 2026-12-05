@@ -28,7 +28,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
   notice of a new Input (conductor#57). It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
   Engineer reads the prompt after its turn. `between_turns?/1` reads the state line of the Card: the Engineer is
-  between turns when the last hook that wrote the line is `Stop`, so the notice of an Input waits for it.
+  between turns when the line is that of `Stop`, so the notice of an Input waits for it. An Engineer that sits idle
+  after `Stop` stays between turns: Claude Code's idle `Notification` never replaces that line
+  (`ClaudeCode.Settings.waits_for_prompt?/1`).
 
   `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
   Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
@@ -196,11 +198,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
 
   @impl true
   @doc """
-  True when the last hook that wrote the state line of `card` is `Stop`: Claude Code ended its turn, and waits for a
-  prompt. False with no line, or a line it cannot read.
+  True when the state line of `card` shows that Claude Code ended its turn and waits for a prompt: the line of `Stop`,
+  also after the Engineer sat idle for a while. False with no line, or a line it cannot read.
   """
   @spec between_turns?(String.t()) :: boolean()
-  def between_turns?(card), do: Settings.last_hook(state_file(card)) == "Stop"
+  def between_turns?(card), do: Settings.waits_for_prompt?(state_file(card))
 
   @impl true
   @doc """

@@ -396,7 +396,44 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
         assert ClaudeCode.between_turns?("conductor#7") == between?, hook
       end
 
+      idle =
+        ~s({"at":1764950060,"hook":"Notification","input":{"notification_type":"idle_prompt"}}\n)
+
+      File.write!(state, idle)
+      assert ClaudeCode.between_turns?("conductor#7")
+
       File.write!(state, "not a line")
+      refute ClaudeCode.between_turns?("conductor#7")
+    end
+
+    test "an Engineer that sits idle after Stop stays between turns until its next prompt", %{
+      dir: dir
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
+
+      HookRunner.run(hooks, "Stop", %{"hook_event_name" => "Stop"})
+      assert ClaudeCode.between_turns?("conductor#7")
+
+      # Claude Code fires this hook when its prompt has waited 60 seconds after the turn.
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "notification_type" => "idle_prompt",
+        "message" => "Claude is waiting for your input"
+      })
+
+      assert %{"hook" => "Stop"} = Jason.decode!(File.read!(dir <> ".state"))
+      assert ClaudeCode.between_turns?("conductor#7")
+
+      HookRunner.run(hooks, "UserPromptSubmit", %{"hook_event_name" => "UserPromptSubmit"})
+      refute ClaudeCode.between_turns?("conductor#7")
+
+      HookRunner.run(hooks, "Notification", %{
+        "hook_event_name" => "Notification",
+        "notification_type" => "permission_prompt",
+        "message" => "Claude needs your permission to use Bash"
+      })
+
       refute ClaudeCode.between_turns?("conductor#7")
     end
   end
@@ -558,6 +595,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
       HookRunner.run(hooks, "Notification", %{
         "hook_event_name" => "Notification",
+        "notification_type" => "permission_prompt",
         "message" => "Claude needs your permission to use Bash"
       })
 

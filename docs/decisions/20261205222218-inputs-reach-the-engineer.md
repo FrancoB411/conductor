@@ -23,7 +23,9 @@ Start) already reached the Engineer.
 3. **Only the delivery belongs to the AI Coding Tool.** The prompts of the notices are files of
    `priv/prompts/engineer/`, as every prompt is ([0008](0008-prompts-in-one-folder.md)). Each tool's `tell/2` types
    a text its own way, and its `between_turns?/1` reads its own state. ClaudeCode types into its `tmux` session, as
-   it types the prompt of a red CI, and reads its state line: the Engineer is between turns after the hook `Stop`.
+   it types the prompt of a red CI, and reads its state line: the Engineer is between turns after the hook `Stop`,
+   and stays so while it sits idle. Claude Code's idle `Notification` (60 seconds after a turn) never replaces the
+   line of `Stop`, so a notice never waits for a person to prompt an idle Engineer.
 4. **A Comment names its writer by its marker, not by its account.** Conductor, the TechLead and the Engineers write
    with one Gitea account. A Comment with a marker of Conductor (`from=conductor`, `code-review`, `shortcuts`,
    `approved-input-changed`) or of an Engineer (`from=engineer`) is no Input; every other Comment is.
