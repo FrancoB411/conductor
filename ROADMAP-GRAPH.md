@@ -62,7 +62,9 @@ flowchart LR
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
   conductor_246["conductor#246: The release burn-down counts the README and the Hermes run"]
+  conductor_248["conductor#248: The Owner approves one design for the release screens in Phoenix Storybook, so the landing page, the Progress page, the public board and the Controls page look like one product"]
   conductor_121 --> conductor_13
+  conductor_248 --> conductor_46
   conductor_57 --> conductor_49
   conductor_121 --> conductor_68
   Dendral_Platform_738 --> conductor_81
@@ -70,17 +72,18 @@ flowchart LR
   conductor_159 --> conductor_139
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
+  conductor_248 --> conductor_182
+  conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_246 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_246,conductor_248 ready
 ```
 
 ## Layer 0
 
 - Dendral-Platform#720: The Owner runs Hermes on the workstation with its OpenRouter setup, rebuilt from the server's nightly backup
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
-- conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
 - conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
@@ -102,7 +105,6 @@ flowchart LR
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
-- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#198: Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)
 - conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a Card with a missing section or a broken Story (SpecValid)
 - conductor#200: The TechLead gets a design review of a Card before Build, with each finding tagged blocking or advice and by its origin
@@ -121,14 +123,17 @@ flowchart LR
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#246: The release burn-down counts the README and the Hermes run
+- conductor#248: The Owner approves one design for the release screens in Phoenix Storybook, so the landing page, the Progress page, the public board and the Controls page look like one product
 
 ## Layer 1
 
+- conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
+- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 
