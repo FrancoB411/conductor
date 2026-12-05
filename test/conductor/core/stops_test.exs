@@ -336,6 +336,13 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.label(:ended, open("ci-running", @now)) == "Now: working"
     end
 
+    test "Each Cause has words, so the label of no Stop raises" do
+      causes =
+        ~w(owner-decision pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
+
+      for cause <- causes, do: assert(Stops.label(:shown, open(cause, @now)) =~ ~r/^Now: \w/)
+    end
+
     test "The alert names the Cause and the start of the Stop" do
       alert = Stops.alert(open("owner-decision", ~U[2026-12-04 15:00:00Z]))
       assert alert =~ "waiting on the Owner"
