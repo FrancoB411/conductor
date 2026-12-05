@@ -104,6 +104,19 @@ defmodule Conductor.Inputs.PollerPassTest do
     assert :conductor_sensor_git_host in ids
   end
 
+  test "a second attach changes nothing: each pull Sensor keeps one handler" do
+    handlers = fn ->
+      for id <- [:conductor_sensor_board, :conductor_sensor_engineers, :conductor_sensor_git_host],
+          do: length(:telemetry.list_handlers([Periodic, id, :finished]))
+    end
+
+    before = handlers.()
+
+    assert :ok = SensorReads.attach()
+    assert handlers.() == before
+    assert before == [1, 1, 1]
+  end
+
   test "a StateKeeper that does not answer loses the SensorRead Fact, and the handler stays attached" do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
