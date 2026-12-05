@@ -13,8 +13,6 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   table (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes the jobs through Oban.
   """
 
-  import Ecto.Query, only: [from: 2]
-
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.Storage.CardState
@@ -80,31 +78,4 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
 
     :ok
   end
-
-  @doc "The ends of the sessions of the Engineer of `card`, the oldest first."
-  @spec session_ends(String.t()) :: [session_end()]
-  def session_ends(card) do
-    from(row in SessionEndRow, where: row.card == ^card, order_by: [row.ended_at, row.id])
-    |> Repo.all()
-    |> Enum.map(&session_end/1)
-  end
-
-  defp session_end(row),
-    do: %SessionEnd{
-      card: row.card,
-      exit_code: row.exit_code,
-      started_at: row.started_at,
-      ended_at: row.ended_at,
-      tokens: tokens(row)
-    }
-
-  defp tokens(%SessionEndRow{input_tokens: nil}), do: nil
-
-  defp tokens(row),
-    do: %{
-      input: row.input_tokens,
-      cache_write: row.cache_write_tokens,
-      output: row.output_tokens,
-      cache_read: row.cache_read_tokens
-    }
 end

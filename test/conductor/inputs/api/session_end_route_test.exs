@@ -10,7 +10,7 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
 
   alias Conductor.Adapters.Engineer.ClaudeCode
   alias Conductor.Core.Facts.SessionEnd
-  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.LinuxUserHeader
 
   @endpoint ConductorWeb.Endpoint
@@ -73,6 +73,6 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
       end)
 
     assert log =~ "could not count the tokens of the session of #{card}"
-    assert [%SessionEnd{exit_code: 1, tokens: nil}] = StateKeeper.session_ends(card)
+    assert [%SessionEnd{exit_code: 1, tokens: nil}] = SessionEnds.of_card(card)
   end
 end

@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor117Test do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.HookServer
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -63,7 +64,7 @@ defmodule Conductor.Features.Conductor117Test do
           _,
           %{session: session} do
     assert [%SessionEnd{exit_code: 0, tokens: @tokens} = ended] =
-             StateKeeper.session_ends(session.card)
+             SessionEnds.of_card(session.card)
 
     assert ended.card == session.card
     assert ended.started_at <= ended.ended_at
@@ -73,7 +74,7 @@ defmodule Conductor.Features.Conductor117Test do
           _,
           %{session: session} do
     # A shell gives 128 plus the number of the signal; KILL is signal 9.
-    assert [%SessionEnd{exit_code: 137, tokens: @tokens}] = StateKeeper.session_ends(session.card)
+    assert [%SessionEnd{exit_code: 137, tokens: @tokens}] = SessionEnds.of_card(session.card)
   end
 
   # Scenario: A wrapper that the API does not answer gives up in time
@@ -101,7 +102,7 @@ defmodule Conductor.Features.Conductor117Test do
     assert log =~ "not sent"
     assert log =~ ~s("card":"#{session.card}")
     assert log =~ ~s("exit_code":0)
-    assert StateKeeper.session_ends(session.card) == []
+    assert SessionEnds.of_card(session.card) == []
   end
 
   # Scenario: A session reports only for its own Card
@@ -137,8 +138,8 @@ defmodule Conductor.Features.Conductor117Test do
           _,
           %{card_a: card_a, card_b: card_b, status: status, log: log} do
     assert status == 0
-    assert StateKeeper.session_ends(card_b) == []
-    assert StateKeeper.session_ends(card_a) == []
+    assert SessionEnds.of_card(card_b) == []
+    assert SessionEnds.of_card(card_a) == []
     assert File.read!(log) =~ "403"
   end
 

@@ -17,6 +17,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeSessionEndTest do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.HookServer
 
   @moduletag :real_claude
@@ -84,7 +85,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeSessionEndTest do
     tmux!(["send-keys", "-t", @session, "C-c"])
     wait_end()
 
-    assert [%SessionEnd{exit_code: 0, tokens: tokens} = ended] = StateKeeper.session_ends(@card)
+    assert [%SessionEnd{exit_code: 0, tokens: tokens} = ended] = SessionEnds.of_card(@card)
     IO.puts("the end of the session: #{inspect(ended)}")
     assert tokens.output > 0
     assert tokens.input + tokens.cache_write + tokens.cache_read > 0

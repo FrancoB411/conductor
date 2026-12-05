@@ -123,14 +123,6 @@ defmodule Conductor.Runtime.StateKeeper do
   def withdraw(account, at), do: GenServer.call(__MODULE__, {:withdraw, account, at})
 
   @doc """
-  The end of each session of the Engineer of `card`, the oldest first (conductor#117). The StateKeeper reads them in its
-  own process, through its helper `StateKeeper.CardTable`.
-  """
-  # shortcut: [sc-d25e7c76] only the tests read the ends of the Engineer sessions; the upgrade path is conductor#121
-  @spec session_ends(binary()) :: [CardTable.session_end()]
-  def session_ends(card), do: GenServer.call(__MODULE__, {:session_ends, card})
-
-  @doc """
   The Stops of `card`, the oldest start first, with the open Stop last (conductor#53). The StateKeeper reads them in its
   own process, through its helper `StateKeeper.StopTable`, so the caller never calls `Repo`
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
@@ -277,9 +269,6 @@ defmodule Conductor.Runtime.StateKeeper do
     cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
     {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
   end
-
-  def handle_call({:session_ends, card}, _from, state),
-    do: {:reply, CardTable.session_ends(card), state}
 
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
