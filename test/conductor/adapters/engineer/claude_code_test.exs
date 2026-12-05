@@ -494,6 +494,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert hook["command"] =~ "api_hook.sh' 'pre_tool_use'"
       assert hook["command"] =~ "conductor-7'"
       refute Map.has_key?(settings["hooks"], "UserPromptSubmit")
+
+      # Each refusal of Claude Code's auto mode classifier goes to the API too (conductor#222).
+      assert [%{"matcher" => "*", "hooks" => [denied]}] = settings["hooks"]["PermissionDenied"]
+      assert denied["command"] =~ "api_hook.sh' 'permission_denied'"
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
     end
 

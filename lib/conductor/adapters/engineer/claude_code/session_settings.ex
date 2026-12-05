@@ -6,6 +6,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   - `permissions.deny`: the deny rules of the policy, as Claude Code's patterns. They refuse a command when the hook
     breaks or the API does not answer, and they refuse it even when the hook allows it.
   - `hooks.PreToolUse`: the hook that asks the API before each tool call, for every tool.
+  - `hooks.PermissionDenied`, for an Engineer only: the hook that reports each refusal of Claude Code's auto mode
+    classifier to the API, so the TechLead gets a Wait (conductor#222).
   - `hooks.UserPromptSubmit`, for the TechLead only: the hook that sends each line of its chat to the API, so the
     Owner grants in plain words.
   - `promptSuggestionEnabled: false`, for an Engineer only: Claude Code puts no suggested prompt in the Engineer's

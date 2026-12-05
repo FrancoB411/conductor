@@ -32,9 +32,9 @@ defmodule Conductor.Core.ToDo do
   @type role :: :owner | :tech_lead
 
   @typedoc """
-  One item of a list: the Card, the Cause of its Stop and its words, the text of the Stop (nil for none), the start of
-  the Stop, the time it became a Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget,
-  below 0 for a Delay).
+  One item of a list: the Card, the Cause of its Stop and its words, the text of the Stop (such as the refusal of the
+  AI Coding Tool's guard and the Card's line, conductor#222; nil for none), the start of the Stop, the time it became
+  a Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget, below 0 for a Delay).
   """
   @type item :: %{
           card: String.t(),

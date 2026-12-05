@@ -5,9 +5,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
   - the deny rules of the Authorizer policy for the session's Role, as Claude Code's patterns, but those that a live
     grant lifts;
-  - the hook (`ClaudeCode.Hook`) before each tool call, and for the TechLead at each line of its chat and at the start
-    of its session, which gives the session the Checks it can run again (conductor#204). The hook reads the session's
-    token file and asks the API;
+  - the hook (`ClaudeCode.Hook`) before each tool call; for the TechLead at each line of its chat and at the start of
+    its session, which gives the session the Checks it can run again (conductor#204); and for an Engineer after each
+    refusal of Claude Code's own guard, the auto mode classifier (conductor#222). The hook reads the session's token
+    file and sends to the API;
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
@@ -98,7 +99,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
       {"SessionStart", "session_start"}
     ]
 
-  defp hooks(:engineer), do: [{"PreToolUse", "pre_tool_use"}]
+  # An Engineer also reports each refusal of the AI Coding Tool's own guard, its auto mode classifier, which no setting
+  # of Conductor lifts (conductor#222).
+  defp hooks(:engineer),
+    do: [{"PreToolUse", "pre_tool_use"}, {"PermissionDenied", "permission_denied"}]
 
   # The other settings of each Role's session, by their Claude Code key.
   defp values(:tech_lead), do: %{}

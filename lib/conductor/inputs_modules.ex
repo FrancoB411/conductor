@@ -29,6 +29,7 @@ defmodule Conductor.Inputs do
       SessionStart,
       Sensors.Board,
       Sensors.Clock,
+      Sensors.Refusals,
       Sensors.SessionEnd
     ]
 end
