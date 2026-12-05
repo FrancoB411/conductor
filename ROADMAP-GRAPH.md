@@ -106,14 +106,12 @@ flowchart LR
   conductor_219 --> conductor_209
   conductor_219 --> conductor_210
   conductor_219 --> conductor_211
-  conductor_218 --> conductor_212
   conductor_219 --> conductor_215
-  conductor_218 --> conductor_219
   conductor_217 --> conductor_219
   conductor_195 --> conductor_219
   conductor_193 --> conductor_219
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_196,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_54,conductor_59,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_193,conductor_196,conductor_212,conductor_213,conductor_214,conductor_216,conductor_217,conductor_218,conductor_222,conductor_223,conductor_224,conductor_225,conductor_226,conductor_227 ready
 ```
 
 ## Layer 0
@@ -143,6 +141,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#193: An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview
 - conductor#196: Oban's jobs table has a stated bound and a remover, so it stays small after 1,000 Card runs
+- conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 - conductor#213: The TechLead gets one message when a Deploy of Conductor fails, with the commit and the failed step
 - conductor#214: A newer master commit stops a Deploy that is still running, so Conductor goes live on the newest commit with no wasted build
 - conductor#216: Conductor reads each label by its scope name, such as type/, so a second Check that reads a label never mistakes one label for another
@@ -164,7 +163,6 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#195: An agent reads a ubiquitous language of about 50 terms, each the name of a thing that Conductor has built
-- conductor#212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running
 
 ## Layer 2
 
