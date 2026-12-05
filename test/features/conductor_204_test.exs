@@ -20,22 +20,26 @@ defmodule Conductor.Features.Conductor204Test do
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
 
-  @text """
-  ### Story
-  ```gherkin
-  Feature: The Owner reads the report
-    Scenario: The report names the Card
-  ```
-
-  ### Success Criteria
-  - The report names the Card in its first line. Test: unit
-  """
+  # A Card whose text passes SpecValid (conductor#199).
+  @text CardText.valid(
+          story: """
+          Feature: The Owner reads the report
+            Scenario: The report names the Card
+              Given a Card
+              When the report runs
+              Then the report holds it
+          """,
+          put: %{
+            "Success Criteria" => "- The report names the Card in its first line. Test: unit"
+          }
+        )
 
   @diff """
   diff --git a/lib/report.ex b/lib/report.ex

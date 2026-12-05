@@ -6,6 +6,7 @@ defmodule Conductor.Features.Conductor71Test do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-71.feature"
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Fingerprinter
@@ -13,6 +14,7 @@ defmodule Conductor.Features.Conductor71Test do
   alias Conductor.FingerprintLists
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -51,6 +53,8 @@ defmodule Conductor.Features.Conductor71Test do
   # CI failed on the newest commit of the Card's pull request, so the StateKeeper saved the result Fail of CIGreen.
   defgiven ~r/^a Check with a saved result\z/, _, %{card: card} do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    # A text that passes SpecValid (conductor#199), so the walk reaches CIGreen.
+    :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
     :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: "failure"})
     assert %{result: :fail} = saved = StateKeeperReads.results(card)[CIGreen]
     {:ok, %{saved: saved}}

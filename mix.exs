@@ -186,8 +186,9 @@ defmodule Conductor.MixProject do
       {:oban, "~> 2.24"},
       # Periodic runs each poll loop at an interval, and skips a tick while the last run still goes (Conductor.Runtime.Poller).
       {:parent, "~> 0.13"},
-      # Cabbage reads the scenarios with it; test only, so it never reaches production (test/features/app-template-11.feature).
-      {:gherkin, "~> 2.0", only: [:test, :laws]},
+      # Reads the Story of a Card for SpecValid (Conductor.Core.CardSpec, conductor#199), the parser that Cabbage reads
+      # the feature tests with, so a Story that passes is a feature file that Cabbage reads.
+      {:gherkin, "~> 2.0"},
       {:ex_doc, "~> 0.40", only: [:dev, :test, :laws], runtime: false},
       {:lazy_html, ">= 0.1.0", only: [:test, :laws]},
       # Record and replay for code that calls an outside service (AGENTS.md, "Testing").

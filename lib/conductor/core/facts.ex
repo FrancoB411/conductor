@@ -9,6 +9,10 @@ defmodule Conductor.Core.Facts do
   A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
   `:failed_commits` key, so its Facts stay as before.
 
+  A `Card` Fact also puts the Card's `:spec` Fact: the syntactic rules of the Card's spec that its text breaks
+  (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
+  (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules.
+
   A `RunAgain` Fact puts the time of the newest request to run a Check again under that Check, in the Card's
   `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key.
 
@@ -17,6 +21,7 @@ defmodule Conductor.Core.Facts do
   """
 
   alias Conductor.Core.Approval
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
@@ -28,6 +33,7 @@ defmodule Conductor.Core.Facts do
   @type t :: %{
           optional(:card) => Card.t(),
           optional(:approved) => Card.t(),
+          optional(:spec) => [String.t()],
           optional(:column) => String.t() | nil,
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t(),
@@ -45,7 +51,8 @@ defmodule Conductor.Core.Facts do
   @spec put(t(), fact()) :: t()
   def put(facts, fact), do: facts |> put_fact(fact) |> Approval.approve()
 
-  defp put_fact(facts, %Card{} = card), do: Map.put(facts, :card, card)
+  defp put_fact(facts, %Card{} = card),
+    do: facts |> Map.put(:card, card) |> Map.put(:spec, CardSpec.problems(card.body))
 
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 

@@ -10,6 +10,7 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Fingerprinter
@@ -17,6 +18,7 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.ValidSpec
 
   @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
 
@@ -61,10 +63,10 @@ defmodule Conductor.Core.RunAgainTest do
       plain = Fingerprinter.fingerprint(CIGreen, facts)
       # A wrong saved Pass: CI ended red. The walk reuses it while no request names CIGreen.
       saved = %{CIGreen => %{fingerprint: plain, result: :pass}}
-      assert {%{stage: :review}, _results} = Lifecycle.walk("c#1", facts, saved)
+      assert {%{stage: :review}, _results} = ValidSpec.walk("c#1", facts, saved)
 
       again = Map.put(facts, :run_again, %{CIGreen => "100"})
-      {walk, results} = Lifecycle.walk("c#1", again, saved)
+      {walk, results} = ValidSpec.walk("c#1", again, saved)
 
       assert walk == %{stage: :build, fix: :tell_engineer, fingerprint: "abc", again: "100"}
       assert results[CIGreen] == %{fingerprint: plain <> ":again-100", result: :fail}
@@ -72,19 +74,20 @@ defmodule Conductor.Core.RunAgainTest do
 
     test "a request for a Check that does not stop the walk leaves the walk as it is" do
       facts = %{column: "Build", pull_request: @red}
-      {walk, _results} = Lifecycle.walk("c#1", facts, %{})
+      {walk, _results} = ValidSpec.walk("c#1", facts, %{})
 
       assert {^walk, _results} =
-               Lifecycle.walk("c#1", Map.put(facts, :run_again, %{CIEnded => "100"}), %{})
+               ValidSpec.walk("c#1", Map.put(facts, :run_again, %{CIEnded => "100"}), %{})
     end
   end
 
   describe "the Events of a request" do
     test "a walk that names a request gives CardChanged, then CheckRanAgain; another walk gives no CheckRanAgain" do
-      facts = %{column: "Build", pull_request: @red}
-      {before, _results} = Lifecycle.walk("c#1", facts, %{})
-      again = Map.put(facts, :run_again, %{CIGreen => "100"})
-      {walk, _results} = Lifecycle.walk("c#1", again, %{})
+      card = %Card{card: "c#1", labels: [], updated_at: "2026-12-05T19:00:00Z"}
+      facts = %{card: card, column: "Build", pull_request: @red, spec: []}
+      {before, _results} = ValidSpec.walk("c#1", facts, %{})
+      again = Facts.put(facts, %RunAgain{card: "c#1", check: CIGreen, at: "100"})
+      {walk, _results} = ValidSpec.walk("c#1", again, %{})
 
       assert [%CardChanged{fix: :tell_engineer} = changed, ran_again] =
                Events.of_update("c#1", facts, again, before, walk)

@@ -11,6 +11,9 @@ defmodule Conductor.Runtime.Storage.CardState do
   (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
   review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
 
+  It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
+  saved `:card` Fact, as `Conductor.Core.Facts` does.
+
   It does not hold the `:run_again` Fact either (conductor#204): a request to run a Check again lives in memory only,
   as the saved results of the Checks do, and a restart runs each Check again.
 
@@ -24,6 +27,7 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   use Ecto.Schema
 
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -42,12 +46,18 @@ defmodule Conductor.Runtime.Storage.CardState do
   def new(card, facts),
     do: %__MODULE__{
       card: card,
-      facts: facts |> Map.drop([:code_review, :run_again]) |> Map.new(&saved/1)
+      facts: facts |> Map.drop([:code_review, :spec, :run_again]) |> Map.new(&saved/1)
     }
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()
-  def facts(%__MODULE__{card: card, facts: saved}), do: Map.new(saved, &read(card, &1))
+  def facts(%__MODULE__{card: card, facts: saved}),
+    do: saved |> Map.new(&read(card, &1)) |> put_spec()
+
+  defp put_spec(%{card: %Card{body: body}} = facts),
+    do: Map.put(facts, :spec, CardSpec.problems(body))
+
+  defp put_spec(facts), do: facts
 
   defp saved({:column, column}), do: {"column", column}
 

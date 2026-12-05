@@ -36,7 +36,9 @@ defmodule Conductor.Runtime.RedCITest do
       ci: "failure"
     }
 
-    {walk, _results} = Lifecycle.walk(card, %{column: "Build", pull_request: pull_request}, %{})
+    # `spec: []`: the Card's text passes SpecValid (conductor#199).
+    {walk, _results} =
+      Lifecycle.walk(card, %{column: "Build", spec: [], pull_request: pull_request}, %{})
 
     event =
       struct!(

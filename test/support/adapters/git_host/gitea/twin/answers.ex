@@ -19,10 +19,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # (conductor#165). A test writes a comment of another account with `Twin.comment/3`.
   @login "conductor"
 
-  @doc "The state of a new twin, for the org and Board project of the Gitea Adapter's config."
-  @spec new(keyword()) :: map()
-  def new(config),
+  @doc """
+  The state of a new twin, for the org and Board project of the Gitea Adapter's config, with `card_body` the text of
+  each new Card.
+  """
+  @spec new(keyword(), String.t()) :: map()
+  def new(config, card_body),
     do: %{
+      card_body: card_body,
       org: Keyword.fetch!(config, :org),
       project: Keyword.fetch!(config, :project),
       columns: @columns,
@@ -46,7 +50,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       title: "Card #{number} of #{repo}",
       blockers: [],
       labels: [],
-      body: "",
+      body: state.card_body,
       comments: [],
       edits: 0
     }
