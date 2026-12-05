@@ -53,7 +53,7 @@ The parts that repeat across the approved screens are the function components of
 | Lane (`lane/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/lane.story.exs` | working, waiting, owner, long |
 | To-do row (`to_do_row/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/to_do_row.story.exs` | delay, wait, long |
 | Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, not_measured |
-| Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long |
+| Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long, no_band, off_band |
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
 
