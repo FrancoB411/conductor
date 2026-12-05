@@ -139,7 +139,10 @@ gives both the same fingerprint (`fingerprinter.ex:19`, `Map.get`), so the walk 
 - Check: property test. Why: the Fingerprinter and the eight Checks must agree, or a saved result lies; this is the
   case the fingerprint cannot tell apart.
 
-### 1.3 The Transitions (`lib/conductor/core/lifecycle/transitions/`)
+### 1.3 The Transitions (`lib/conductor/core/lifecycle/transitions/`, `lifecycle/transition.ex`)
+
+`Conductor.Core.Lifecycle.Transition` is the behaviour (`from/0`, `checks/0`); it has no function and no law of its
+own.
 
 **Law 1.3.1. The three Transitions go Draft, Build, Review, in that order, and each Check list holds each Check once.**
 `DraftToBuild.from() == :draft`, `BuildToReview.from() == :build`, `ReviewToDone.from() == :review`; each `checks/0`
@@ -748,7 +751,13 @@ allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic
 
 ---
 
-## 10. The candidate bugs, with their inputs
+## 10. `Conductor.Core` itself (`lib/conductor/core_modules.ex`)
+
+The module lists what Core exports, and holds no function. Its one law is static: each module of `lib/conductor/core/`
+that another group calls is in `exports`, and Core declares no dependency on another group. The Boundary compiler
+checks it on each build (`guides/architecture/boundary.md`), so card 135 adds no test.
+
+## 11. The candidate bugs, with their inputs
 
 Each one reproduced on `origin/master` at `9dbe916` with `MIX_ENV=test mix run`. The first is the one that matters.
 
