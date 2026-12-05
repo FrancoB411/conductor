@@ -36,7 +36,6 @@ flowchart LR
   conductor_132["conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)"]
   conductor_133["conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count"]
   conductor_135["conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check"]
-  conductor_137["conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it"]
   conductor_138["conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time"]
   conductor_139["conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it"]
   conductor_141["conductor#141: The Deploy test #quot;the Owner deletes the failed-commit file#quot; passes on every run, so a red CI on it always means a real bug"]
@@ -76,7 +75,7 @@ flowchart LR
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_137,conductor_138,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_115,conductor_117,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_138,conductor_141,conductor_150,conductor_182,conductor_198,conductor_199,conductor_200,conductor_201,conductor_202,conductor_204,conductor_205,conductor_207,conductor_209,conductor_210,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245 ready
 ```
 
 ## Layer 0
@@ -103,7 +102,6 @@ flowchart LR
 - conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
 - conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
-- conductor#137: Each law of Conductor's Core is written down, with the cheapest check that proves it
 - conductor#138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
