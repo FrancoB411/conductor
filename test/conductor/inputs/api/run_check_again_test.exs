@@ -1,0 +1,158 @@
+defmodule Conductor.Inputs.API.RunCheckAgainTest do
+  # conductor#204: the replies of the Command run_check_again that the scenarios do not reach, and the text that each
+  # TechLead session gets at its start. The hook test runs the real hook script of the TechLead's settings, as Claude
+  # Code runs it, against a real server of the Endpoint on a free port (test/support/hook_server.ex).
+  # Not async: the StateKeeper is a named process, and a test changes the config of the ClaudeCode Adapter.
+  use ExUnit.Case, async: false
+  import Phoenix.ConnTest
+  import Plug.Conn
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+
+  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Runtime.Storage.CardState
+  alias Conductor.StateKeeperReads
+  alias Conductor.Test.HookServer
+  alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.TokenFiles
+  alias Conductor.Tokens
+
+  @endpoint ConductorWeb.Endpoint
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+
+    {:ok,
+     owner: as(build_conn(), LinuxUserHeader.owner(), nil),
+     tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())}
+  end
+
+  defp post_json(conn, path, params) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> post(path, Jason.encode!(params))
+  end
+
+  defp run_again(conn, params), do: post_json(conn, "/api/commands/run_check_again", params)
+
+  describe "the Command run_check_again" do
+    test "the Owner runs a Check again too, and the Card keeps the request in memory only", %{
+      owner: owner
+    } do
+      card = card_in("Review")
+
+      assert json_response(run_again(owner, %{card: card, check: "CIGreen"}), 202) == %{
+               "ran_again" => "CIGreen",
+               "card" => card
+             }
+
+      facts = StateKeeperReads.facts(card)
+      assert %{Conductor.Core.Lifecycle.Checks.CIGreen => at} = facts.run_again
+      assert is_binary(at)
+
+      # The saved row of the Card holds no request: a RollBack's older code reads each key of the row.
+      refute Map.has_key?(CardState.new(card, facts).facts, "run_again")
+    end
+
+    test "a name of no Check gets 422 with the name of each Check, and makes no atom", %{
+      tech_lead: tech_lead
+    } do
+      card = card_in("Review")
+      name = "NoSuchCheck#{System.unique_integer([:positive])}"
+
+      assert %{"error" => "unprocessable", "reason" => reason} =
+               json_response(run_again(tech_lead, %{card: card, check: name}), 422)
+
+      assert reason =~ "no Check named #{name}; the Checks are "
+      assert reason =~ "CodeReviewPassed"
+      assert_raise ArgumentError, fn -> String.to_existing_atom(name) end
+      refute Map.has_key?(StateKeeperReads.facts(card), :run_again)
+    end
+
+    test "a Card that Conductor holds no Facts of gets 404", %{tech_lead: tech_lead} do
+      card = "conductor##{System.unique_integer([:positive])}"
+
+      assert %{"error" => "not_found", "reason" => reason} =
+               json_response(run_again(tech_lead, %{card: card, check: "CIGreen"}), 404)
+
+      assert reason == "Conductor holds no Facts of #{card}"
+    end
+
+    test "a request with no Card or no Check names the parameters", %{tech_lead: tech_lead} do
+      for params <- [
+            %{},
+            %{card: "conductor#1"},
+            %{check: "CIGreen"},
+            %{card: 1, check: "CIGreen"}
+          ] do
+        assert json_response(run_again(tech_lead, params), 422)["reason"] =~
+                 "needs the parameters card, as <repo>#<n>, and check"
+      end
+    end
+  end
+
+  describe "the start of a TechLead session" do
+    test "the TechLead gets the Command and each Check it can run again; an Engineer gets 403", %{
+      tech_lead: tech_lead
+    } do
+      assert %{
+               "hookSpecificOutput" => %{
+                 "hookEventName" => "SessionStart",
+                 "additionalContext" => text
+               }
+             } = json_response(post_json(tech_lead, "/api/hooks/session_start", %{}), 200)
+
+      assert text =~ "POST /api/commands/run_check_again"
+
+      for name <- ["CodeReviewPassed", "CIGreen", "PullRequestMerged"],
+          do: assert(text =~ "- `#{name}`")
+
+      card = card_in("Build")
+      engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+
+      assert json_response(post_json(engineer, "/api/hooks/session_start", %{}), 403)["reason"] ==
+               "the Role engineer may not start_session"
+    end
+
+    test "the TechLead's settings run the hook at the start of its session, and Claude Code reads its text" do
+      tmp = Path.join(System.tmp_dir!(), "conductor-204-#{System.unique_integer([:positive])}")
+      config = Application.fetch_env!(:conductor, ClaudeCode)
+      server = start_supervised!(HookServer)
+
+      on_exit(fn ->
+        Application.put_env(:conductor, ClaudeCode, config)
+        File.rm_rf!(tmp)
+      end)
+
+      Application.put_env(
+        :conductor,
+        ClaudeCode,
+        Keyword.merge(config,
+          folder: Path.join(tmp, "engineers"),
+          api_urls: [HookServer.url(server)]
+        )
+      )
+
+      :ok = Tokens.write_tech_lead()
+      assert ClaudeCode.write_settings("dendral-tech-lead", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-9", []) == :ok
+
+      read = fn name ->
+        Path.join([tmp, "engineers", name, ".claude/settings.local.json"])
+        |> File.read!()
+        |> Jason.decode!()
+      end
+
+      # Only the TechLead's session gets the hook.
+      refute Map.has_key?(read.("conductor-9")["hooks"], "SessionStart")
+      dir = Path.join([tmp, "engineers", "tech-lead"])
+      [%{"hooks" => [%{"command" => command}]}] = read.("tech-lead")["hooks"]["SessionStart"]
+      input = Path.join(dir, "hook-input.json")
+      File.write!(input, ~s({"hook_event_name":"SessionStart","source":"startup"}))
+
+      {out, 0} = System.cmd("sh", ["-c", command <> " < " <> input], cd: dir)
+
+      assert %{"hookSpecificOutput" => %{"additionalContext" => text}} = Jason.decode!(out)
+      assert text =~ "- `CodeReviewPassed`"
+    end
+  end
+end

@@ -15,6 +15,9 @@ defmodule Conductor.Core.Facts do
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
   (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules.
 
+  A `RunAgain` Fact puts the time of the newest request to run a Check again under that Check, in the Card's
+  `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key.
+
   After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
   (`Conductor.Core.Approval.approve/1`, conductor#84).
   """
@@ -37,11 +40,19 @@ defmodule Conductor.Core.Facts do
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t(),
           optional(:code_review) => CodeReview.t(),
-          optional(:shortcuts) => Shortcuts.t()
+          optional(:shortcuts) => Shortcuts.t(),
+          optional(:run_again) => %{module() => String.t()}
         }
 
   @typedoc "A Fact that a Sensor sends."
-  @type fact :: Card.t() | Column.t() | PullRequest.t() | CodeReview.t() | Shortcuts.t()
+  @type fact ::
+          Card.t() | Column.t() | PullRequest.t() | CodeReview.t() | Shortcuts.t() | run_again()
+
+  @typedoc """
+  A `Conductor.Core.Facts.RunAgain` Fact. This module names it by its fields `check` and `at`, which no other Fact has, so
+  it stays within the limit of module dependencies.
+  """
+  @type run_again :: %{card: String.t(), check: module(), at: String.t()}
 
   @doc """
   `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
@@ -60,6 +71,9 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Shortcuts{listed: [], search: nil}), do: Map.delete(facts, :shortcuts)
 
   defp put_fact(facts, %Shortcuts{} = shortcuts), do: Map.put(facts, :shortcuts, shortcuts)
+
+  defp put_fact(facts, %{check: check, at: at}),
+    do: Map.update(facts, :run_again, %{check => at}, &Map.put(&1, check, at))
 
   defp put_fact(facts, %PullRequest{} = pull_request) do
     facts = Map.put(facts, :pull_request, pull_request)

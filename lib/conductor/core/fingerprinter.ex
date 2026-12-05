@@ -10,6 +10,8 @@ defmodule Conductor.Core.Fingerprinter do
   results.
   """
 
+  @again ":again-"
+
   @doc "The fingerprint, `v1:<hex>`, of the Facts in `facts` that `check` names."
   @spec fingerprint(module(), map()) :: String.t()
   def fingerprint(check, facts),
@@ -18,6 +20,18 @@ defmodule Conductor.Core.Fingerprinter do
         inspect(check)
         | Enum.map(check.facts(), &[Atom.to_string(&1), Map.get(facts, &1)])
       ])
+
+  @doc """
+  `fingerprint` for a request at `at` to run a Check again (conductor#204): `fingerprint` with `:again-<at>` added.
+  The walk saves the Check's result under it, and ObanUniqueJob keys the Check's fix with it, so the fix runs once
+  more.
+  """
+  @spec again(String.t(), String.t()) :: String.t()
+  def again(fingerprint, at), do: fingerprint <> @again <> at
+
+  @doc "The fingerprint before `again/2` added the request at `at`."
+  @spec plain(String.t(), String.t()) :: String.t()
+  def plain(fingerprint, at), do: String.replace_suffix(fingerprint, @again <> at, "")
 
   @doc """
   The fingerprint, `v1:<hex>`, of `value` written as canonical JSON, as for a Check: the CommandPicker's redraw of

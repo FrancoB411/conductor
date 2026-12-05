@@ -12,6 +12,11 @@ defmodule Conductor.Inputs.API.HookRoute do
     (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent, grants nothing, and the reply says why.
     Only the TechLead's session sends it: the Owner writes in the TechLead's chat.
 
+  - `session_start`: at the start of each TechLead session (conductor#204). Only the TechLead and the Owner may ask
+    (`:start_session`). The reply is the text of `Conductor.Inputs.SessionStart`, which names each Check that the
+    TechLead can run again, in the form of a Claude Code SessionStart hook, so the session reads it as context. The
+    hook script prints the reply as it is.
+
   The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
   (conductor#117).
   """
@@ -21,6 +26,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.Sensors.Clock
+  alias Conductor.Inputs.SessionStart
   alias Conductor.Runtime.StateKeeper
 
   @doc false
@@ -41,6 +47,9 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   def call(%{path_params: %{"name" => "user_prompt_submit"}} = conn, _opts),
     do: user_prompt_submit(conn, conn.assigns.scope)
+
+  def call(%{path_params: %{"name" => "session_start"}} = conn, _opts),
+    do: session_start(conn, conn.assigns.scope)
 
   def call(%{path_params: %{"name" => name}} = conn, _opts),
     do: Reply.refuse(conn, 404, "no hook named #{name}")
@@ -93,7 +102,7 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   # Counts one use of the grant that lifts `rule` for the call; the settings take the rule back when the grant ends.
   defp use(account, live, rule, call, at) do
-    grant = Enum.find(live, &(&1.rule == Atom.to_string(rule) and &1.card in [nil, call.card]))
+    grant = Enum.find(live, &(&1.rule == to_string(rule) and &1.card in [nil, call.card]))
     used = StateKeeper.use_grant(grant.id, %{tool: call.tool, command: command(call)}, at)
     if used.ended_why, do: SettingsJob.hand(account, "grant-#{used.id}-end")
     used
@@ -112,6 +121,21 @@ defmodule Conductor.Inputs.API.HookRoute do
 
       {:ok, _params} ->
         Reply.refuse(conn, 422, "the hook user_prompt_submit needs the field prompt")
+    end
+  end
+
+  defp session_start(conn, scope) do
+    case Authorizer.authorize(scope, :start_session) do
+      :ok ->
+        Reply.json(conn, 200, %{
+          hookSpecificOutput: %{
+            hookEventName: "SessionStart",
+            additionalContext: SessionStart.text()
+          }
+        })
+
+      {:error, :unauthorized} ->
+        Reply.refuse(conn, 403, "the Role #{scope.role} may not start_session")
     end
   end
 

@@ -1,0 +1,34 @@
+defmodule Conductor.Core.Events.CheckRanAgain do
+  @moduledoc """
+  The Event the StateKeeper publishes after a `CardChanged` whose walk stops at a Check that the Owner or the TechLead
+  asked to run again (conductor#204). `again` is the time of the newest request, in Unix seconds as text. `commands`
+  holds the fix that the CommandPicker picks from that `CardChanged`, with the time added to its fingerprint
+  (`Conductor.Core.Fingerprinter.again/2`) and named in it (`:again`). The EventBus hands `commands` to ObanUniqueJob,
+  which runs the fix once more.
+
+  It is an Event of its own, not a field of `CardChanged`: Lean proves the laws of the CommandPicker on the exact
+  shape of `CardChanged` (docs/decisions/0023-commandpicker-laws-with-lynx.md).
+  """
+
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Fingerprinter
+
+  @type t :: %__MODULE__{card: String.t(), again: String.t(), commands: [CommandPicker.command()]}
+
+  @enforce_keys [:card, :again, :commands]
+  defstruct [:card, :again, :commands]
+
+  @doc "The Event that follows `changed` when the walk names a request to run its stopping Check again; or none."
+  @spec of([CardChanged.t()], map()) :: [t()]
+  def of([%CardChanged{card: card, fix: fix} = changed], %{again: at}) do
+    commands =
+      for %{command: ^fix, fingerprint: fingerprint} = command <-
+            CommandPicker.pick(changed, merge?: true),
+          do: Map.merge(command, %{fingerprint: Fingerprinter.again(fingerprint, at), again: at})
+
+    [%__MODULE__{card: card, again: at, commands: commands}]
+  end
+
+  def of(_changed, _walk), do: []
+end

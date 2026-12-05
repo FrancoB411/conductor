@@ -5,8 +5,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
   - the deny rules of the Authorizer policy for the session's Role, as Claude Code's patterns, but those that a live
     grant lifts;
-  - the hook (`ClaudeCode.Hook`) before each tool call, and for the TechLead at each line of its chat. The hook reads
-    the session's token file and asks the API;
+  - the hook (`ClaudeCode.Hook`) before each tool call, and for the TechLead at each line of its chat and at the start
+    of its session, which gives the session the Checks it can run again (conductor#204). The hook reads the session's
+    token file and asks the API;
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
@@ -60,7 +61,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
   # The hooks of each Role's session: the Claude Code event and the route of the API.
   defp hooks(:tech_lead),
-    do: [{"PreToolUse", "pre_tool_use"}, {"UserPromptSubmit", "user_prompt_submit"}]
+    do: [
+      {"PreToolUse", "pre_tool_use"},
+      {"UserPromptSubmit", "user_prompt_submit"},
+      {"SessionStart", "session_start"}
+    ]
 
   defp hooks(:engineer), do: [{"PreToolUse", "pre_tool_use"}]
 
