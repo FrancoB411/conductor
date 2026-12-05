@@ -215,9 +215,11 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 ### 2.1 `Conductor.Core.CommandNames` (`lib/conductor/core/command_names.ex`)
 
 **Law 2.1.1. The list holds each name once, and `name!/1` is the identity on it and raises off it.**
-- Where: `command_names.ex:9-23,34`.
-- Check: unit test over the whole input. Why: one fixed list of 13 atoms (`command_names_test.exs` checks part of it);
-  `Conductor.Runtime.CommandModules` fails to compile when its map differs from the list, which is the static check.
+- Where: `command_names.ex`; the list comes from the name that each module of `lib/conductor/commands/` declares
+  (`Conductor.CommandFiles`, conductor#249), not from a list written by hand.
+- Check: unit test over the whole input. Why: 13 atoms today (`command_names_test.exs` checks part of it);
+  `Conductor.CommandFiles` fails the compile on a name that two modules declare, and `Conductor.Runtime.CommandModules`
+  fails to compile when its modules differ from the list, which are the static checks.
 
 ### 2.2 `Conductor.Core.CommandPicker` (`lib/conductor/core/command_picker.ex`)
 
