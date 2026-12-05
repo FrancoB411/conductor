@@ -40,4 +40,17 @@ defmodule Conductor.Features.Conductor203Test do
   # Capacity: the limit is one Setting row. Laws: none.
   @tag card: 203
   pending "A high change failure rate lowers the limit by one, once"
+
+  # Card: http://127.0.0.1:3000/dendral/conductor/issues/203
+  # Design: guides/architecture/ui-and-operations.md#3-controls-and-token-tracking (line 37), the Controls page; its
+  # look is the approved screen test/visual/designs/controls.html with its states (card 248,
+  # test/visual/designs/README.md).
+  # Build: the page from the function components of lib/conductor_web/components/ that card 248 made, on the one theme
+  # of assets/css/app.css; no literal color or length (test/architecture/theme_values_test.exs).
+  # Prove: a visual test that snapshots both at 1440 px and 390 px: the real Controls page in each state (empty,
+  # saved, invalid, error), next to the approved screen, and the storybook pages of its components in each story
+  # state (Playwright, test/visual/).
+  # Capacity: none. Laws: none.
+  @tag card: 203
+  pending "The Controls page matches its approved design"
 end

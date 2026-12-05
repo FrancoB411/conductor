@@ -7,7 +7,8 @@ defmodule Conductor.DesignValues do
   every template names only these variables, the theme's color names and the Tailwind scale:
 
   - `literals/1` finds a literal color (`#1d232a`, `rgb(`, `oklch(` and the other color functions) or a literal length
-    (`12px`, `.5rem`) in a stylesheet, and a Tailwind arbitrary value with a number or a `#` (`p-[13px]`) or a color
+    (`12px`, `.5rem`) in a stylesheet, and a Tailwind arbitrary value with a hex color, a color function or a length
+    (`p-[13px]`; not a grid fraction such as `grid-cols-[auto_1fr]`) or a color
     of Tailwind's palette (`text-zinc-500`) in a template. In a template it reads only the `class`, `style`, `fill`,
     `stroke` and `stop-color` attributes and the `<style>` elements, so a Card number such as `#182` in a comment is no
     color.
@@ -22,7 +23,7 @@ defmodule Conductor.DesignValues do
   @hex ~r/(?<![\w&#\/-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/
   @color_fn ~r/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/
   @length ~r/(?<![\w-])-?\d*\.?\d+(?:px|rem|em)\b/
-  @arbitrary ~r/[\w:-]+-\[[^\]]*[\d#][^\]]*\]/
+  @arbitrary ~r/[\w:-]+-\[[^\]]*(?:#[0-9a-fA-F]|\d(?:px|rem|em)\b|\b(?:rgba?|hsla?|oklch|oklab)\()[^\]]*\]/
   @palette ~r/(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|fill|stroke|ring|outline|divide|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
   @attribute ~r/\b(class|style|fill|stroke|stop-color)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/s
   @style_element ~r/<style[^>]*>(.*?)<\/style>/s
@@ -57,6 +58,12 @@ defmodule Conductor.DesignValues do
         {line, literal} <- literals_of(file, text) do
       {file, line, literal}
     end
+  end
+
+  @doc "The message of a failed check: one `file:line: literal` line for each literal."
+  def report(literals) do
+    "literal values outside #{@theme_file}:\n" <>
+      Enum.map_join(literals, "\n", fn {file, line, value} -> "#{file}:#{line}: #{value}" end)
   end
 
   @doc "Each literal value of the text of one file: a stylesheet when `file` ends in `.css`, a template otherwise."

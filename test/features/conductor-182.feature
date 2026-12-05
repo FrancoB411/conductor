@@ -20,3 +20,8 @@ Feature: The Progress page shows what each Card does
     When the Owner opens /progress
     Then the page shows each measure, its goal and its trend over the 4 weeks, next to the burn-down
     And tokens per card shows "not measured" until card 117 is built
+
+  Scenario: The Progress page and the public board match their approved designs
+    Given the approved designs of the Progress page and the public board, and the story states of their components
+    When the visual test opens each page in each data state at 1440 px and 390 px
+    Then each picture matches its approved design, and each component matches its story states

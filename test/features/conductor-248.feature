@@ -3,7 +3,7 @@ Feature: The release screens share one approved design
   So that the landing page, the Progress page, the public board and the Controls page look like one product
   I want the whole screens designed and approved first, then the parts they share made into components
 
-  # The Owner approves in the side doc; until then the scenarios after the approval stay pending (conductor#248).
+  # The Owner approves in the side doc; until then scenarios 1 and 2 stay pending (conductor#248).
   @pending
   Scenario: The Owner approves the whole screens first
     Given the screen mockups, started from the Dendral Dashboard's design and daisyUI's ready-made components
@@ -29,7 +29,6 @@ Feature: The release screens share one approved design
     When the check runs
     Then it finds no literal color or spacing value outside the theme file
 
-  @pending
   Scenario: Each screen Card tests its page against its approved design
     Given conductor#46, conductor#182 and conductor#203 wait on this Card
     When this Card closes

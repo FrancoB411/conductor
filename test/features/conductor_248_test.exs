@@ -170,11 +170,7 @@ defmodule Conductor.Features.Conductor248Test do
   defthen ~r/^it finds no literal color or spacing value outside the theme file\z/, _, %{
     literals: literals
   } do
-    assert literals == [],
-           "literal values outside #{DesignValues.theme_file()}:\n" <>
-             Enum.map_join(literals, "\n", fn {file, line, value} ->
-               "#{file}:#{line}: #{value}"
-             end)
+    assert literals == [], DesignValues.report(literals)
   end
 
   # Scenario: Each screen Card tests its page against its approved design

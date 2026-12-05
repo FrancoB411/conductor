@@ -42,4 +42,5 @@ before the first save, `saved`, `invalid` a value out of range, and `error` a sa
   Playwright's own browser (NixOS), `CHROMIUM=<path to chromium>` uses another.
 
 `test/features/conductor_248_test.exs` checks this table, the states of each design and the theme;
-`Conductor.DesignValues` finds a literal color or length outside the theme file.
+`Conductor.DesignValues` finds a literal color or length outside the theme file, and
+`test/architecture/theme_values_test.exs` proves that it finds each kind of literal.
