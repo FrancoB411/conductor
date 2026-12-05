@@ -6,7 +6,7 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
   use ExUnit.Case, async: false
 
   import Conductor.Adapters.GitHost.Gitea.Cassette,
-    only: [with_gitea_stub: 2, with_page_size: 2, requests: 1]
+    only: [with_gitea_stub: 2, with_page_size: 2, with_archive_limit: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
 
@@ -31,6 +31,19 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
         assert {:ok, cards} = Gitea.cards_in("Done")
         assert "conductor#17" in cards and "app-template#23" in cards
         assert length(cards) == 9
+      end)
+    end)
+  end
+
+  # dendral/conductor#198: the recorded archive of conductor's first commit holds more than 1,000 bytes of files, so
+  # with that limit the read unpacks nothing.
+  test "refuses an archive whose files hold more than the archive limit" do
+    with_archive_limit(1_000, fn ->
+      with_gitea_stub("gitea_archive", fn ->
+        assert {:error, {:archive, {:too_big, bytes}}} =
+                 Gitea.archive("conductor", "c563242bb2ca9de002dfa93d7f2b6d97fc5e6ec4")
+
+        assert bytes > 1_000
       end)
     end)
   end
