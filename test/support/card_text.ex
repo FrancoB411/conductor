@@ -1,0 +1,44 @@
+defmodule Conductor.Test.CardText do
+  @moduledoc """
+  The text of a test Card that passes the rules of `Conductor.Core.CardSpec` (conductor#199): each required section of
+  the card-writing guide, and a Story that parses. The test GitHost and the Gitea twin give it to each new Card, so a
+  test Card in Build passes `SpecValid` unless the test writes a broken text.
+  """
+
+  # Its own top-level boundary: the test GitHosts and the tests call it.
+  use Conductor.Boundaries.Declare, top_level?: true, deps: [{Conductor, :compile}], exports: []
+
+  @story """
+  Feature: A test Card
+    As the Owner
+    So that a test has a Card to build
+    I want a Card that passes the rules
+
+    Scenario: The Card builds
+      Given a Card in Build
+      When its Engineer works
+      Then its pull request opens
+  """
+
+  @doc """
+  The text of a Card that passes the rules. The option `story` gives the text of its gherkin block, and the option
+  `drop` names a section heading to leave out, such as `"Why It Matters"`.
+  """
+  @spec valid(keyword()) :: String.t()
+  def valid(opts \\ []) do
+    sections = [
+      {"Now We Can", "The Owner can test a Card."},
+      {"Why It Matters", "A test needs a Card."},
+      {"Story", "```gherkin\n" <> Keyword.get(opts, :story, @story) <> "```"},
+      {"Success Criteria", "- Given a Card, when it builds, then its test passes."},
+      {"Implementation Plan", "- `test/support/card_text.ex`"},
+      {"Out of Scope", "- Nothing."}
+    ]
+
+    drop = Keyword.get(opts, :drop)
+
+    for {heading, text} <- sections, heading != drop, into: "" do
+      "### #{heading}\n#{text}\n\n"
+    end
+  end
+end

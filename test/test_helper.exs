@@ -25,7 +25,8 @@ Mimic.copy(Req)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 
 # The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/adapters/git_host/gitea/twin.ex, conductor#63).
-:ok = Conductor.Adapters.GitHost.Gitea.Twin.start()
+# Each new Card's text passes SpecValid (conductor#199).
+:ok = Conductor.Adapters.GitHost.Gitea.Twin.start(card_body: Conductor.Test.CardText.valid())
 
 Ecto.Adapters.SQL.Sandbox.mode(Conductor.Runtime.Storage.Repo, :manual)
 

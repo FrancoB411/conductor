@@ -13,12 +13,31 @@ defmodule Conductor.Features.Conductor98Test do
   alias Conductor.StateKeeperReads
 
   # The Card's text as the TechLead writes it: its Story.
+  # A Card whose text passes SpecValid (conductor#199).
   @text """
+  ### Now We Can
+  The Owner reads the rule in the guide.
+
+  ### Why It Matters
+  The guide holds the rules.
+
   ### Story
   ```gherkin
   Feature: The Owner reads the guide
     Scenario: The guide names the rule
+      Given the guide
+      When the Owner reads it
+      Then the Owner sees the rule
   ```
+
+  ### Success Criteria
+  - Given the guide, when the Owner reads it, then the Owner sees the rule.
+
+  ### Implementation Plan
+  - The guide.
+
+  ### Out of Scope
+  - Nothing.
   """
 
   # The same Card after the TechLead's edit in Draft: a new Story.

@@ -16,14 +16,36 @@ defmodule Conductor.Core.ApprovalTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
 
+  # The walk of `facts` with the `:spec` Fact of a Card whose text breaks no rule, unless `facts` names one
+  # (SpecValid, conductor#199).
+  defp walk_spec(card, facts, saved),
+    do: Lifecycle.walk(card, Map.put_new(facts, :spec, []), saved)
+
+  # A Card whose text breaks no rule of SpecValid (conductor#199), so its walk goes past DraftToBuild.
   @text """
+  ### Now We Can
+  The Owner reads the guide.
+
+  ### Why It Matters
+  The guide holds the rules.
+
   ### Story
   ```gherkin
   Feature: The Owner reads the guide
+    Scenario: A read
+      Given a guide
+      When the Owner opens it
+      Then the Owner sees its rules
   ```
+
+  ### Success Criteria
+  - Given a guide, when the Owner opens it, then the Owner sees its rules.
 
   ### Implementation Plan
   Change `PHOENIX.md`.
+
+  ### Out of Scope
+  - Nothing.
 
   ### Closing Checklist
   - [ ] CI passing
@@ -137,7 +159,7 @@ defmodule Conductor.Core.ApprovalTest do
       moved = Facts.put(%{column: "Build", pull_request: %{@pull_request | card: card}}, story)
 
       changed = Facts.put(moved, %{@pull_request | card: card, files: files})
-      {walk, _results} = Lifecycle.walk(card, changed, %{})
+      {walk, _results} = walk_spec(card, changed, %{})
       Enum.flat_map(Events.of_update(card, moved, changed, walk, walk), &CommandPicker.report/1)
     end
 
@@ -170,7 +192,7 @@ defmodule Conductor.Core.ApprovalTest do
       facts =
         Facts.put(saved, %{@card | labels: ["Building", "change/irreversible"], updated_at: at})
 
-      {walk, _results} = Lifecycle.walk("c#1", facts, %{})
+      {walk, _results} = walk_spec("c#1", facts, %{})
 
       # The key holds the time of the Card's newest edit and the newest commit of its pull request.
       key = "label:irreversible@2026-12-03T07:00:00Z/abc"
@@ -197,7 +219,7 @@ defmodule Conductor.Core.ApprovalTest do
       changed = Facts.put(moved(), %{irreversible | updated_at: "2026-12-03T07:00:00Z"})
       undone = Facts.put(changed, %{@card | updated_at: "2026-12-03T07:01:00Z"})
       again = Facts.put(undone, %{irreversible | updated_at: "2026-12-03T07:02:00Z"})
-      {walk, _results} = Lifecycle.walk("c#1", again, %{})
+      {walk, _results} = walk_spec("c#1", again, %{})
 
       [first] = Events.of_update("c#1", moved(), changed, walk, walk)
       assert Events.of_update("c#1", changed, undone, walk, walk) == []
@@ -211,14 +233,14 @@ defmodule Conductor.Core.ApprovalTest do
     test "a change of the Story or of the locked files keeps the Card in its Stage" do
       green = %{@pull_request | ci: "success"}
       before = Facts.put(moved(), green)
-      {walk, _results} = Lifecycle.walk("c#1", before, %{})
+      {walk, _results} = walk_spec("c#1", before, %{})
 
       changed =
         before
         |> Facts.put(%{@card | body: String.replace(@text, "reads", "writes")})
         |> Facts.put(%{green | files: ["AGENTS.md"]})
 
-      {changed_walk, _results} = Lifecycle.walk("c#1", changed, %{})
+      {changed_walk, _results} = walk_spec("c#1", changed, %{})
       assert changed_walk.stage == walk.stage
 
       # The walk stops at the code review of the newest commit, as before the change (conductor#165).

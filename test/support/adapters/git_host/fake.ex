@@ -8,12 +8,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # Its own top-level boundary: a test GitHost implements the GitHost Adapter, and nothing else calls it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Test.CardText],
     exports: []
 
   use Agent
 
   @behaviour Conductor.Adapters.GitHost
+
+  alias Conductor.Test.CardText
 
   @spec start_link(term()) :: Agent.on_start()
   def start_link(_arg), do: Agent.start_link(fn -> %{} end, name: __MODULE__)
@@ -44,10 +46,15 @@ defmodule Conductor.Adapters.GitHost.Fake do
       merges: 0,
       labels: [],
       moves: [],
-      body: "",
+      # A text that passes SpecValid (conductor#199), so a Card in Build gets its Engineer.
+      body: CardText.valid(),
       state: "open",
       comments: []
     }
+
+  @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
+  @spec write_card(String.t(), String.t()) :: :ok
+  def write_card(card, body), do: change(card, &%{&1 | body: body})
 
   @doc "Moves the Card into `column`: the Owner's drag, or the MoveCard Command. It records each move."
   @impl true

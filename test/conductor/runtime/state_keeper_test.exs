@@ -7,6 +7,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Conductor.DataCase, async: false
 
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Card
@@ -20,6 +21,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
   setup do
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
@@ -55,10 +57,15 @@ defmodule Conductor.Runtime.StateKeeperTest do
     :ok = StateKeeper.update(text)
     :ok = StateKeeper.update(pull_request)
 
+    # The row keeps no `:spec` Fact, so the code before conductor#199 reads it after a RollBack; the read computes the
+    # Fact again from the Card's text.
+    refute Map.has_key?(Repo.get!(CardState, card).facts, "spec")
+
     assert CardState.facts(Repo.get!(CardState, card)) == %{
              column: "Build",
              card: text,
              approved: text,
+             spec: CardSpec.problems(text.body),
              pull_request: pull_request
            }
   end
@@ -196,6 +203,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
   describe "the failed commits (conductor#33)" do
     test "the same failed commit read on many reconciles publishes one Event", %{card: card} do
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+
+      # A text that passes SpecValid (conductor#199), so the walk reaches the Checks of the pull request.
+      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
       :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
       StateKeeperReads.subscribe_to_events()
 
