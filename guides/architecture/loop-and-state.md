@@ -67,7 +67,7 @@ flowchart TB
 - **The GitHost Sensor reads cheap lists first.** On each read, the GitHost Sensor gets one short list of Cards for each repository. It gets detail data (`timeline`, `comments` and `dependencies`) only for active or changed Cards, up to a fixed number each read. The GitHost Sensor holds no Stage or label rules of its own.
 - **The GitHost Sensor reads marker comments.** The GitHost Sensor reads the append-only HTML marker comments on Cards and pull requests ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)), and turns them into Facts.
 - **The Board Sensor reads column positions.** The Board Sensor reads the `Build` and `Review` columns of the Board, and reports the column and `Build` rank of each Card to the StateKeeper. It also reads the column of each Card that the StateKeeper last saw in `Build` or `Review` and that left them, so the StateKeeper sees a Card that the Owner moves back to `Draft`. It reads no other Card in `Draft` or `Done` ([0031](../../docs/decisions/0031-board-sensor-reads-cards-that-left.md)).
-- **The Clock Sensor gives the time.** The Clock Sensor reads the system time once each second and sends an Update to the StateKeeper. No other Actor reads the system clock.
+- **The Clock Sensor gives the time.** The Clock Sensor sends one `Clock` Fact to the StateKeeper at the end of each Poller pass, with the time to the second. The API reads the time from the Clock Sensor when a request needs it, such as the time limit of a grant ([ADR 0034](../../docs/decisions/0034-tool-policy-build.md), item 7). No other Actor reads the system clock.
 - **The StateKeeper timestamps every Event.** The StateKeeper timestamps each Event and saves it in its database. When a Command reports a result, the StateKeeper timestamps the result Event and saves it. The Command posts its result on the Card.
 - **The EngineerState Sensor reads AI sessions.** The EngineerState Sensor receives the webhooks that the AI Coding Tool sends, only through the API. It keeps the Update with the newest time and drops older Updates. The StateKeeper calculates the Engineer's status (`working`, `waiting`, `delayed` or `stopped`) from Facts, keeps it as one Fact, and records each Wait and each Delay. It never trusts a status that the Engineer reports about itself.
 
@@ -97,7 +97,7 @@ FP-->EV
 
 - **One StateKeeper records all Cards.** Only the Conductor copy that holds the lock runs the StateKeeper ([Security and Policy](security-and-policy.md#4-the-lock)).
 - **The StateKeeper calculates state from Facts.** The StateKeeper records only Facts from Sensors and authenticated Commands from the API. It never stores a separate copy of a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)).
-- **The Clock is a Sensor like the others.** Each second, the Clock Sensor sends a time Update. When the time passes a Card's due time, the StateKeeper publishes an Event. The CommandPicker decides from that Event, as from any other Event. The StateKeeper never picks Commands.
+- **The Clock is a Sensor like the others.** At the end of each Poller pass, the Clock Sensor sends one `Clock` Fact. When the time passes a Card's due time, the StateKeeper publishes an Event. The CommandPicker decides from that Event, as from any other Event. The StateKeeper never picks Commands.
 - **The StateKeeper saves open Facts for fast restarts.** The StateKeeper saves the Facts of each open Card in the `card_states` table of the Repo, each time they change, and deletes the row when the Card reaches Done. At start, the StateKeeper reads every row and computes each walk again, so a restart publishes no Event for a Card that did not change. The reconcile gives a Card with no row its Facts again ([0011](../../docs/decisions/0011-facts-in-sqlite.md)).
 
 ---
@@ -137,7 +137,7 @@ flowchart TD
 
 ## 6. Timers
 
-A timer is a call of the list of `Harness.Check.TimerWarner` (`Process.send_after`, `:timer.send_interval`, `Process.sleep`, `receive ... after` and the others). Every timer outside the Clock has one kind, and each kind has one place in the design. The owner decided the kinds and their places on Wed 2026-11-25 and Fri 2026-11-27. `mix harness.gap_report` prints one gap test for each timer that the design moves, with its module, its function, its line, its kind and its place.
+A timer is a call such as `Process.send_after`, `:timer.send_interval`, `Process.sleep` or `receive ... after`. Every timer outside the Clock has one kind, and each kind has one place in the design. The owner decided the kinds and their places on Wed 2026-11-25 and Fri 2026-11-27.
 
 | Kind | What the timer is for | Its place in the design |
 |---|---|---|
@@ -145,24 +145,10 @@ A timer is a call of the list of `Harness.Check.TimerWarner` (`Process.send_afte
 | Poll loop | It reads something outside the StateKeeper, or does other outside work, again and again at an interval. | The Poller (`Conductor.Runtime.Poller`) runs it: the one shared loop, which runs a job at an interval and skips a tick while the last run still goes. A Sensor runs on the Poller, and its Facts reach the StateKeeper. Every poll loop of Deploy, which runs without the runtime, runs on the Poller too (below). |
 | Display refresh | It redraws a Display for stored or outside data. | The Display's EventBus subscription to the Event of the data it shows (`modules.md`: a Display updates when the Facts it shows change). |
 | Wait in an action | It waits inside one action for something outside the Card, with a time limit, such as the new copy of Conductor that starts during a Deploy. | One shared wait function, `Conductor.Runtime.Poller.wait_until/2`, which runs without the Clock and without the runtime. |
-| Kept | It is none of the four: `Task.yield` that waits for one task, a read of the mailbox with a limit of 0 ms, or a Display that only redraws the time. | It stays, as a named exception with its reason (`Harness.Check.TimerWarner.kept/0`). It is no gap, and the check gives no warning for it. |
+| Kept | It is none of the four: `Task.yield` that waits for one task, a read of the mailbox with a limit of 0 ms, or a Display that only redraws the time. | It stays, as a named exception with its reason. It is no gap, and the check gives no warning for it. |
 
 - **Only a wait for a Card's due time is the StateKeeper's concern.** A poll loop and a wait inside one action are other concerns, and the owner fixes only the timers that the owner wants fixed.
 - **A minute that passes changes no Card's state.** So no Event for the minute exists, and a Display that only redraws the time (`ProgressLive` `:minute`) is kept: it decides no state and takes the time from the StateKeeper.
 - **Every timer of Deploy is a poll loop, a wait in an action or kept, never a due time or a Display refresh.** Deploy (`Conductor.Runtime.Deploy` and its parts) runs without the Clock and the runtime, so no StateKeeper pass and no Display runs in it.
 - **Each timer has one entry.** The scan file `test/support/gap_scan/timers.ex` holds the kind of each timer by its timer key: the module, the function that holds it, the call and the message. A timer with no entry and no kept item fails `timers_scan_test.exs`; an entry that matches no timer is a gap test that passes, which the card that moved the timer deletes.
-- **Every loop calls one shared function, from a library that we do not maintain.** The choice is below. The expand card of the timer triplet adds it to `mix.exs`; this section adds no library.
-
-### The library of the Poller and the shared wait
-
-An Engineer compared what the Runner's timer and the Deploy loops can run on: `Periodic` of the Hex package `parent`, the Cron plugin of Oban, `Quantum` and `:timer.send_interval/2` of Erlang. `Periodic` is the choice. The Cron plugin of Oban is a dependency already, but it is off (only Lifeline runs), it runs at set times of day only, and it needs the database, which Deploy has not. `Quantum` (Apache-2.0, 3.4.0, 2021-08-10) is a cron scheduler for jobs at set times of day, and its last release is old. `:timer.send_interval/2` has no option for overlap, so each caller would write its own.
-
-- **Library:** `Periodic` of the Hex package `parent` (https://hex.pm/packages/parent), by Saša Jurić.
-- **Version:** 0.13.0.
-- **Licence:** MIT.
-- **Last release:** 0.13.0 on 2026-06-02 (the release before it is 0.12.1 of 2021-10-10).
-- **Option for overlap:** `:on_overlap`, one of `:run` (the default: a new job starts while the previous job runs), `:ignore` (the new tick is dropped, as the Runner does today) or `:stop_previous` (the running job stops and the new one starts). `:delay_mode` is `:regular` (the interval counts from the start of a job) or `:shifted` (it counts from the end).
-- **How a test runs a tick without real time:** start the loop with `mode: :manual`, which sets no timer, and call `Periodic.Test.sync_tick(pid_or_name)`. It runs one job, waits for it and returns `{:ok, reason}`, so the test sleeps for nothing.
-- **Runs without the Clock and the runtime:** yes. `Periodic.start_link/1` is one process of the `:parent` application, which starts on its own, and it needs no Clock, no StateKeeper and no part of the supervision tree of Conductor, so Deploy may use the Poller.
-- **The shared wait function:** `Periodic` has no function that waits until a condition holds or a time limit passes, so the library has none to call. The shared wait function is one small function of ours, `Conductor.Runtime.Poller.wait_until/2`. It runs the check in the caller until the check holds or the time limit ends. It sends no message, because Conductor forbids a message to another process ([ADR 0028](../../docs/decisions/0028-blue-green-deploy.md), item 9).
-- **A job at a time of day** (the Goals Sensor `Conductor.Inputs.Sensors.Goals`, one pass after 6 AM Eastern): a Sensor on the Poller. Its read takes the time from the Clock's time Fact and runs the pass once after 6 AM Eastern, so it needs no second scheduler and no Oban Cron plugin, which is off and would add a third loop.
+- **Every loop calls one shared function, from a library that we do not maintain.** The Poller runs on `Periodic` of the package `parent` ([the decision](../../docs/decisions/20261205051903-poller-library.md)).

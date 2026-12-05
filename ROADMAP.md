@@ -25,10 +25,11 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
 - **The label scope names:** the label scope names (such as `type/`) before a second Check reads a label. The `Reversible`
   CheckStep of conductor#84 reads the label `Irreversible` in any case (conductor has `Irreversible`, the org has
   `irreversible`), and Conductor merges a green, reversible Card (ADR 0024). No Card yet.
-- **Card 8, the EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle ([conductor#121](http://127.0.0.1:3000/dendral/conductor/issues/121), Draft).
-- **Card 8.1, the design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
-  ([conductor#13](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
-- **Card 9, the lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
+- **The EngineerState Sensor:** the Engineer's Claude Code hooks reach the API as webhooks and become Facts, so Conductor knows working from idle
+  ([card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121), Draft).
+- **The design reminder:** each time an Engineer takes WIP off, Conductor reminds it to bring the Card, the design doc and the decision log up to date
+  ([card 13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date](http://127.0.0.1:3000/dendral/conductor/issues/13), open, a stub).
+- **The lane view:** a LiveView page that shows, for each Card, what it does now and since when. The server sends the activity and its start time;
   the browser counts the timer. Each change of activity is recorded with its time. No history display yet. No Card yet.
 - **After:** the check lists per type label (`priv/.../profiles/<label>.yaml`), with the first judgment check (the code review or the design review);
   then real checks, one at a time.
@@ -47,7 +48,7 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The Controls page for runtime Settings (ui-and-operations.md).
 - The front door: one fixed address on port 4010, and a status command that names the working copy
   ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
-- A message to the TechLead on a failed Deploy, after Card 7.
+- A message to the TechLead on a failed Deploy, after [card 97: Every Role and every webhook reaches Conductor through one API, and the Authenticator proves who sent it](http://127.0.0.1:3000/dendral/conductor/issues/97).
 - A newer master commit stops a running Deploy.
 - Conductor starts at boot (conductor#39, ADR 0009).
 
