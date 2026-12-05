@@ -69,6 +69,9 @@ defmodule Conductor.MixProject do
         {Conductor.Core.CommandNames, :name!, 1},
         # shortcut: [sc-d992c034] only the tests read the Stops; the upgrade path is conductor#94
         {Conductor.Runtime.StateKeeper, :stops_of, 1},
+        # shortcut: [sc-d25e7c76] only the tests read the ends of the Engineer sessions; the upgrade path is
+        # conductor#121, the EngineerState Sensor, which reads them
+        {Conductor.Runtime.StateKeeper, :session_ends, 1},
         # shortcut: [sc-cc6f72fd] no caller in lib/ yet: a Command that needs its Card on the Board adds that one
         # Card to Draft; the upgrade path is conductor#49
         {Conductor.Adapters.GitHost, :add, 2},
@@ -108,6 +111,8 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.CommandRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.HookRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.SessionEndRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.GiteaWebhook, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.

@@ -69,6 +69,7 @@ read a record for the why.
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
 | The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |

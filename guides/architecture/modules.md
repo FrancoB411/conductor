@@ -28,6 +28,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
+   - **SessionEnd (`sensors/session_end.ex`):** A push Sensor. It sits behind the API's `session_end` hook, counts the tokens of an Engineer session that ended through the Engineer Adapter, and sends the end to the StateKeeper as a Fact of the Card ([Tool Policy](tool-policy.md#5-the-events)).
    - **TokenCounter (`sensors/token_counter.ex`):** Reads model usage logs ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
 
 ---

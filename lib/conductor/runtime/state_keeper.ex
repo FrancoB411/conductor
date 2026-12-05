@@ -55,6 +55,10 @@ defmodule Conductor.Runtime.StateKeeper do
   a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
   `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
   Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
+
+  It records the end of each Engineer session, a `SessionEnd` Fact of its Card, in the `session_ends` table, through
+  its helper `StateKeeper.SessionEnds` (conductor#117). The Fact changes no walk and publishes no Event: the
+  EngineerState Sensor of conductor#121 reads it later.
   """
 
   use GenServer
@@ -65,6 +69,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
+  alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Runtime.StateKeeper.StopRecorder
 
   @spec start_link(term()) :: GenServer.on_start()
@@ -107,6 +112,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def withdraw(account, at), do: GenServer.call(__MODULE__, {:withdraw, account, at})
 
   @doc """
+  The end of each session of the Engineer of `card`, the oldest first (conductor#117). The StateKeeper reads them in its
+  own process, through its helper `StateKeeper.SessionEnds`.
+  """
+  # shortcut: [sc-d25e7c76] only the tests read the ends of the Engineer sessions; the upgrade path is conductor#121
+  @spec session_ends(binary()) :: [SessionEnds.fact()]
+  def session_ends(card), do: GenServer.call(__MODULE__, {:session_ends, card})
+
+  @doc """
   The Stops of `card`, the oldest start first, with the open Stop last (conductor#53). The StateKeeper reads them in its
   own process, through its helper `StateKeeper.StopTable`, so the caller never calls `Repo`
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
@@ -139,7 +152,7 @@ defmodule Conductor.Runtime.StateKeeper do
   Records `fact`, and publishes a `CardChanged` Event when it changes the walk of its Card. An `Engineers` Fact is
   kept for the Stops, and a `Clock` Fact records the Stops at its time: neither changes a walk.
   """
-  @spec update(Facts.fact() | StopRecorder.fact()) :: :ok
+  @spec update(Facts.fact() | StopRecorder.fact() | SessionEnds.fact()) :: :ok
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
@@ -209,6 +222,11 @@ defmodule Conductor.Runtime.StateKeeper do
        for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card),
        state}
 
+  # The end of an Engineer session: a Fact of its Card, in a table of its own, so it changes no walk (conductor#117).
+  # It names the Fact by its field `exit_code`, which no other Fact has.
+  def handle_call({:update, %{exit_code: _code} = fact}, _from, state),
+    do: {:reply, SessionEnds.record(fact), state}
+
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
 
@@ -234,6 +252,9 @@ defmodule Conductor.Runtime.StateKeeper do
     cards = state.cards |> delete_done_jobs() |> mark_engineers(fact)
     {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
   end
+
+  def handle_call({:session_ends, card}, _from, state),
+    do: {:reply, SessionEnds.of_card(card), state}
 
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
@@ -310,7 +331,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # Marks each Card of `events` that the StateKeeper keeps: its Events may have given it jobs.
   defp mark_jobs(cards, events) do
     Enum.reduce(events, cards, fn %{card: card}, cards ->
-      if Map.has_key?(cards, card), do: put_in(cards[card].jobs?, true), else: cards
+      if is_map_key(cards, card), do: put_in(cards[card].jobs?, true), else: cards
     end)
   end
 

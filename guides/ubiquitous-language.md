@@ -141,6 +141,6 @@ A guide uses each word below, but no built part has it yet. The open Card that b
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
 - MISSING: Epic (card 201 builds it).
-- MISSING: TokenCounter (card 117 builds the token count).
+- MISSING: TokenCounter (card 117 counts the tokens of each Engineer session; a later Card builds the daily sums).
 - MISSING: Expand (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
 - MISSING: Contract (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
