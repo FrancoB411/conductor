@@ -54,18 +54,15 @@ flowchart LR
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_57 --> conductor_49
-  conductor_212 --> conductor_57
   conductor_121 --> conductor_68
   conductor_226 --> conductor_78
   conductor_81 --> conductor_78
   conductor_59 --> conductor_78
   conductor_57 --> conductor_78
   Dendral_Platform_738 --> conductor_81
-  conductor_212 --> conductor_107
   conductor_57 --> conductor_107
   conductor_226 --> conductor_126
   conductor_222 --> conductor_126
-  conductor_212 --> conductor_126
   conductor_159 --> conductor_139
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
@@ -75,7 +72,7 @@ flowchart LR
   conductor_222 --> conductor_226
   guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_201,conductor_208,conductor_212,conductor_222,conductor_234,conductor_245,conductor_248,guides_11 ready
 ```
 
 ## Layer 0
@@ -83,6 +80,7 @@ flowchart LR
 - Dendral-Platform#720: The Owner runs Hermes on the workstation with its OpenRouter setup, rebuilt from the server's nightly backup
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
+- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
@@ -111,9 +109,10 @@ flowchart LR
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
-- conductor#57: The Engineer always works from the latest Card state, without a reminder or a prompt
+- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
+- conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
@@ -123,15 +122,13 @@ flowchart LR
 
 ## Layer 2
 
-- conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#78: Communication in Conductor follows the communication style guide
-- conductor#107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token
 - conductor#126: The tool policy closes the gaps of its first build: live grants at a session start, labels by id, and the time from the StateKeeper
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
 
 ## The longest chain
 
-conductor#212 --> conductor#57 --> conductor#49 (3 Cards)
+Dendral-Platform#738 --> conductor#81 --> conductor#78 (3 Cards)
 
 ## Cycles
 
