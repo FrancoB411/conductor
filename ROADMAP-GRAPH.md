@@ -58,6 +58,8 @@ flowchart LR
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
   conductor_248["conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product"]
   conductor_259["conductor#259: The build fails when a module outside the start-up code reads the env, when code holds a real account name, or when Core reads config at run time"]
+  conductor_260["conductor#260: The Engineer gets each check its Card names as a task and the exact fix when one is missing, so each rule has its check and no Card waits on a gate"]
+  guides_11["guides#11: Each Card names the check that keeps each rule it adds, so a rule never depends on someone noticing a break"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_57 --> conductor_49
@@ -70,8 +72,10 @@ flowchart LR
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   conductor_207 --> conductor_208
+  conductor_199 --> conductor_260
+  guides_11 --> conductor_260
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_259 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_57,conductor_59,conductor_70,conductor_75,conductor_78,conductor_94,conductor_107,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_126,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_198,conductor_199,conductor_200,conductor_201,conductor_204,conductor_205,conductor_207,conductor_211,conductor_212,conductor_215,conductor_222,conductor_226,conductor_234,conductor_245,conductor_248,conductor_259,guides_11 ready
 ```
 
 ## Layer 0
@@ -114,6 +118,7 @@ flowchart LR
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
 - conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
 - conductor#259: The build fails when a module outside the start-up code reads the env, when code holds a real account name, or when Core reads config at run time
+- guides#11: Each Card names the check that keeps each rule it adds, so a rule never depends on someone noticing a break
 
 ## Layer 1
 
@@ -127,6 +132,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
+- conductor#260: The Engineer gets each check its Card names as a task and the exact fix when one is missing, so each rule has its check and no Card waits on a gate
 
 ## Layer 2
 
