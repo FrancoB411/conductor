@@ -19,6 +19,7 @@ defmodule Conductor.Runtime.Deploy.Copy do
   """
 
   alias Conductor.Adapters.Shell
+  alias Conductor.Runtime.Deploy.Settings
 
   @typedoc "The name of a copy."
   @type t :: String.t()
@@ -46,6 +47,13 @@ defmodule Conductor.Runtime.Deploy.Copy do
   @doc "The web port of `copy`."
   @spec port(t()) :: pos_integer()
   def port(copy), do: Map.fetch!(config(:ports), copy)
+
+  @doc """
+  The env of a copy that a Deploy starts: the settings of Conductor's own `<home>/.env`, which the Owner writes from
+  `.env.example`, with the names of `copy_env` on top (conductor#115, `Deploy.Settings`).
+  """
+  @spec with_settings([{String.t(), String.t()}]) :: [{String.t(), String.t()}]
+  def with_settings(copy_env), do: Settings.with_file(file(".env"), copy_env)
 
   @doc "The lock file: the copy that holds it with `flock` does the work."
   @spec lock_file() :: Path.t()

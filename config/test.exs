@@ -51,7 +51,12 @@ config :conductor, roadmap: nil
 # that the test stubs for its own process (Conductor.Adapters.GitHost.Gitea.Cassette), so the contract tests stay async. A test reaches
 # no real Gitea. No test config sets a receive_timeout for all Gitea calls: a short one made each test depend on the
 # speed of the machine (conductor#140).
+# The Git host and the Board of the tests are stand-ins: config/runtime.exs takes no GITEA_URL, GITEA_ORG or
+# GITEA_PROJECT in the tests (conductor#115).
 config :conductor, Conductor.Adapters.GitHost.Gitea,
+  url: "http://127.0.0.1:3000",
+  org: "dendral",
+  project: "Conductor",
   req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
 # The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
@@ -64,6 +69,7 @@ config :conductor, :reviewer, Conductor.FakeReviewer
 # The settings file of Claude Code for a test that starts the Claude Code Engineer with the default config: a file in
 # the build folder, never the real ~/.claude.json of the user who runs the tests (conductor#42).
 config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  repo_base: "ssh://git@gitea.test/dendral",
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   keys_pause: 0,
   stop_wait: 100
@@ -75,7 +81,7 @@ config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/.tokens
 # The Authenticator reads the Linux user of a test request from a test header (test/support/linux_user_header.ex), not
 # from /proc/net/tcp, and checks the webhooks of the Gitea twin with a test secret (conductor#97).
 config :conductor, Conductor.Inputs.API.Authenticator,
-  owner: "francob411",
+  owner: "the-owner",
   linux_user: Conductor.Test.LinuxUserHeader,
   gitea_webhook_secret: "test webhook secret"
 

@@ -240,7 +240,8 @@ defmodule Conductor.Features.Conductor40Test do
   end
 
   defwhen ~r/^the Owner runs make start\z/, _, %{start: start} do
-    {out, code} = StartCommand.run(start, [{"GITEA_TOKEN", "read-x"}])
+    StartCommand.env_file(start, ["GITEA_TOKEN=read-x"])
+    {out, code} = StartCommand.run(start)
     {:ok, %{out: out, code: code}}
   end
 

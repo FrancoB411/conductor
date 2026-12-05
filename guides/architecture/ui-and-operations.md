@@ -68,6 +68,7 @@ flowchart TB
 3. **Conductor transfers the single-writer lock.** When the smoke test passes, the working copy stops its work, lets go of the lock, and exits. The standby takes the lock and starts the work.
 4. **Conductor recovers from failed self-updates.** If the build, the migration or the smoke test fails, Conductor stops the standby and keeps the working copy. The working copy keeps working on the migrated database, because each migration only adds ([Changing Code](changing-code.md#when-conductor-needs-two-cards)). Conductor writes the commit and the error to `~/conductor/deploy-failed`, and does not try that commit again. A later Card adds **RollBack** for a copy that crashes after it takes the lock.
 5. **The start command starts no second copy.** When a copy holds the lock, `make start` names it and starts nothing. Otherwise it builds the release of Blue, migrates, and starts it, with the same steps as a Deploy.
+6. **Each copy reads its settings from one file.** The Conductor home holds `~/conductor/.env`, a copy of `.env.example` with the values filled in. `make start` reads it, and refuses with the name of each setting that has no default and no value. Each Deploy reads it again and gives its values to the new copy, so an edit of the file reaches the next Deploy. The port and the copy name stay the ones that the Deploy sets for that copy.
 
 ---
 

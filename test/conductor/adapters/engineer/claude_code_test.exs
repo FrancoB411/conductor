@@ -80,10 +80,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     assert File.stat!(Path.dirname(file)).mode |> Bitwise.band(0o777) == 0o700
   end
 
-  test "the default clone folder and repo come from config/config.exs, with no environment value" do
+  # The repo base names a Git host, an identity: it comes from ENGINEER_REPO_BASE only (conductor#115).
+  test "the default clone folder comes from config/config.exs, and the repo base has no default" do
     config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
     assert config[:folder] == "/var/lib/conductor/engineers"
-    assert config[:repo_base] == "ssh://git@dendral-git/dendral"
+    assert config[:repo_base] == nil
     assert config[:claude_settings] == "~/.claude.json"
   end
 

@@ -1,24 +1,47 @@
 # conductor
 
-Made from the Gitea template `dendral/app-template` (`make new-app` in `dendral-platform`). Read `AGENTS.md` first.
-
-The `Dockerfile` start command must migrate, then serve: `CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]`. Coolify's pre-deployment command runs in the old container, so it never makes the new code's tables. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations lacks this.
-
-## A full Phoenix app
-
-This template is a Phoenix 1.8 app (`mix phx.new --database sqlite3`) with Tailwind v4 and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix setup` makes the database and builds the assets. `mix phx.server` starts it on port 4000. `mix precommit` is the one list of checks. `mix docs` builds this README, `AGENTS.md` and `guides/` into `priv/static/docs`.
-
-Gitea fills the repo name in the files listed in `.gitea/template`, and in the paths of those files (`lib/conductor/`). `scripts/check-template-names.sh` checks that list.
+Conductor runs a Board of Cards in Gitea. When the Owner moves a Card into Build, Conductor starts an Engineer, an AI
+coding agent, in its own clone and `tmux` session, and walks the Card to a merged pull request. Read `AGENTS.md` first.
 
 ## Start
 
-- `make start` starts or restarts Conductor in the `tmux` session `conductor`, with the Poller on
-  ([ADR 0009](docs/decisions/0009-start-command.md)). It does not stop the Engineer sessions or the harness.
-- Run `make start` only on the workstation. The workstation is the machine that runs the Poller
-  ([ADR 0012](docs/decisions/0012-workstation-home-with-nix.md)). Run `tmux ls` first. If a second machine also runs
-  the Poller, each Card gets a second Engineer.
-- `make start` needs Nix. It builds and runs Conductor in the devShell of `flake.nix`, so `flake.lock` sets the
-  versions of Elixir, Erlang and tmux. If `nix` is not on `PATH`, `make start` shows one warning and uses the `mix`
-  and `tmux` on `PATH`.
+You need git, [Nix](https://nixos.org/download) with flakes, a Gitea server with a project that holds the Board, and
+Claude Code, logged in, for the Engineers. Nix gives Elixir, Erlang and tmux: the versions that `flake.lock` pins.
+
+1. Clone this repo, and go into the clone.
+2. Copy the settings file to the Conductor home, `~/conductor`:
+
+   ```sh
+   mkdir -p ~/conductor && cp .env.example ~/conductor/.env
+   ```
+
+3. Fill in the required values in `~/conductor/.env`: your Linux user, the Gitea URL, organization and project, a
+   Gitea token, and the base that Engineers clone repos from. Each line of `.env.example` says what its value is.
+4. Start Conductor:
+
+   ```sh
+   make start
+   ```
+
+`make start` builds Conductor and starts it in the `tmux` session `conductor`, with the Poller on. To see it, run
+`tmux attach -t conductor`. Run the same command to restart Conductor: it stops the session `conductor` only, so each
+Engineer session keeps running ([ADR 0009](docs/decisions/0009-start-command.md)).
+
+- `make start` stops with the name of each setting that has no value, and with no Nix on `PATH`.
+- `make start` reads `~/conductor/.env`, and each Deploy reads it again. To change a setting,
+  edit the file (the [decision log](docs/decisions/README.md), "Conductor's settings").
+- Run Conductor on one machine only. If a second machine also runs the Poller, each Card gets a second Engineer.
 - To change how Conductor starts, edit `Conductor.Start` (Elixir). Do not edit `scripts/start.sh`: it only does the
   bootstrap ([ADR 0018](docs/decisions/0018-start-logic-in-a-mix-task.md)).
+
+## Develop
+
+Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`) made from the Gitea template `dendral/app-template`,
+with Tailwind v4 and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix setup` makes the database and builds the
+assets. `mix phx.server` starts it on port 4000. `mix precommit` is the one list of checks. `mix docs` builds this
+README, `AGENTS.md` and `guides/` into `priv/static/docs`.
+
+Gitea fills the repo name in the files listed in `.gitea/template`, and in the paths of those files (`lib/conductor/`).
+`scripts/check-template-names.sh` checks that list.
+
+The `Dockerfile` start command must migrate, then serve: `CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]`. Coolify's pre-deployment command runs in the old container, so it never makes the new code's tables. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations lacks this.

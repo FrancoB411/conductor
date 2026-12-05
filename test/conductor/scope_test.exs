@@ -10,8 +10,8 @@ defmodule Conductor.ScopeTest do
   end
 
   test "for_account/2 builds the Scope of the Owner or the TechLead, with no Card" do
-    assert %Scope{account: "francob411", role: :owner, card: nil} =
-             Scope.for_account("francob411", :owner)
+    assert %Scope{account: "the-owner", role: :owner, card: nil} =
+             Scope.for_account("the-owner", :owner)
 
     assert %Scope{role: :tech_lead, card: nil} =
              Scope.for_account("dendral-tech-lead", :tech_lead)
