@@ -89,6 +89,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Transcript do
   end
 
   # A transcript holds a few MB, 13 MB for a long session, so the file is read whole.
+  # The caller builds `file` from Claude Code's projects folder and the clone of the token's Card, never from the
+  # request. Sobelow flags each `File` call with a path that is not a fixed string, and cannot see this, so the skip
+  # names this read only.
+  # sobelow_skip ["Traversal.FileModule"]
   defp replies(file) do
     with {:ok, text} <- File.read(file) do
       {:ok,

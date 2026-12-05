@@ -22,6 +22,9 @@ defmodule Conductor.Inputs.API.QueryRoute do
   def call(%{path_params: %{"name" => "to_do"}} = conn, _opts),
     do: answer(conn, Queries.ToDo.run(conn.assigns.scope), "read_to_do")
 
+  def call(%{path_params: %{"name" => "refactor_list"}} = conn, _opts),
+    do: answer(conn, Queries.RefactorList.run(conn.assigns.scope), "read_refactor_list")
+
   def call(%{path_params: %{"name" => "card"}, params: %{"card" => card}} = conn, _opts)
       when is_binary(card),
       do: answer(conn, Queries.Card.run(conn.assigns.scope, card), "read_card on #{card}")
