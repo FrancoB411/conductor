@@ -122,8 +122,7 @@ defmodule Conductor.Core.CommandPickerTest do
   test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do
     for {ci, commands} <- [
           {"pending", [@start]},
-          {"failure",
-           [@start, %{command: :tell_engineer, card: "c#1", fingerprint: "abc", commit: "abc"}]}
+          {"failure", [@start, %{command: :tell_engineer, card: "c#1", fingerprint: "abc"}]}
         ] do
       pull_request = %Conductor.Core.Facts.PullRequest{
         card: "c#1",
@@ -154,7 +153,7 @@ defmodule Conductor.Core.CommandPickerTest do
 
       assert CommandPicker.pick(event) == [
                @start,
-               %{command: :tell_engineer, card: "c#1", fingerprint: "a", commit: "a"}
+               %{command: :tell_engineer, card: "c#1", fingerprint: "a"}
              ]
     end
 

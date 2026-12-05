@@ -15,6 +15,12 @@ defmodule Conductor.Runtime.EventBus do
   An `EngineerEnded` Event goes to the subscribers and to the CommandPicker, which picks the removal of the Card's
   `Building` label from it (conductor#202).
 
+  A `CheckRanAgain` Event follows a `CardChanged` whose walk stops at a Check that the Owner or the TechLead asked to
+  run again (conductor#204). The EventBus hands only the fix Command that the CommandPicker picks from that
+  `CardChanged`, with the time of the request added to its fingerprint and named in the Command (`:again`), so
+  ObanUniqueJob runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64 and their proofs
+  stay as they are.
+
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -39,10 +45,25 @@ defmodule Conductor.Runtime.EventBus do
           | %{required(:ended) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:checks) => [map()], optional(atom()) => term()}
+          | %{required(:changed) => CardChanged.t(), optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+
     Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
+  end
+
+  # The CheckRanAgain Event, named by its field `changed`, which no other Event has (conductor#204): it goes to the
+  # CommandPicker only, and only the fix goes on.
+  def publish(%{changed: %CardChanged{fix: fix} = changed, again: at}) do
+    for %{command: ^fix, fingerprint: fingerprint} = command <-
+          CommandPicker.pick(changed, merge?: true),
+        do:
+          ObanUniqueJob.enqueue(
+            put_in(%{command | fingerprint: fingerprint <> ":again-" <> at}, [:again], at)
+          )
+
+    :ok
   end
 
   # The ChecksRan Event, named by its field `checks`, which no other Event has (conductor#54): it goes to the

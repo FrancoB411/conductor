@@ -277,7 +277,7 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
 2. The StateKeeper records the request as a Fact of the Card, with the time of the Clock. It finds the Check by its name
    in the list of the Checks, and refuses a name of no Check with that list.
 3. The walk drops the saved result of that Check and runs the Check again.
-4. When that Check stops the Card, the CommandPicker keys its fix with the time of the request, so ObanUniqueJob runs the
+4. When that Check stops the Card, the EventBus keys its fix with the time of the request, so ObanUniqueJob runs the
    fix once more, such as the code review.
 
 The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of

@@ -6,10 +6,6 @@ defmodule Conductor.Core.Events.CardChanged do
   Board column of the Card (nil before the Board Sensor reads it), the newest commit of its pull request, which the
   merge names (nil before the Card has one), and the commits of its pull request on which CI
   failed, oldest first. The StateKeeper publishes it too when CI fails on a new commit, with no change of the walk.
-
-  `again` is the time, in Unix seconds as text, of the newest request of the Owner or the TechLead to run the Check
-  that stops the Card again (conductor#204), or nil. The CommandPicker joins it to the fingerprint of the fix, so
-  ObanUniqueJob runs the fix once more.
   """
 
   alias Conductor.Core.Lifecycle
@@ -21,10 +17,9 @@ defmodule Conductor.Core.Events.CardChanged do
           fingerprint: String.t() | nil,
           column: String.t() | nil,
           head: String.t() | nil,
-          failed_commits: [String.t()],
-          again: String.t() | nil
+          failed_commits: [String.t()]
         }
 
   @enforce_keys [:card, :stage]
-  defstruct [:card, :stage, :fix, :fingerprint, :column, :head, :again, failed_commits: []]
+  defstruct [:card, :stage, :fix, :fingerprint, :column, :head, failed_commits: []]
 end

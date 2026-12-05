@@ -27,10 +27,13 @@ result. Two findings changed that plan:
    the time of the Clock, as the path "Owner, TechLead or Engineer → API → Command → StateKeeper" of
    [Signal Loop and State](../../guides/architecture/loop-and-state.md#2-the-one-way-signal-loop) says.
 2. **The time joins the fingerprints.** The walk adds the time of the newest request to the fingerprint of the saved
-   result of that Check, so the walk runs the Check again. When that Check stops the walk, the CommandPicker adds the
-   time to the fingerprint of the fix, so ObanUniqueJob runs the fix once more. A time, not a count, keys the request:
-   the request lives in memory only, so a count would start at one again after a restart, and ObanUniqueJob would drop
-   the fix as a repeat.
+   result of that Check, so the walk runs the Check again. When that Check stops the walk, the StateKeeper publishes a
+   `CheckRanAgain` Event after the `CardChanged`. From it, the EventBus adds the time to the fingerprint of the fix
+   that the CommandPicker picks, so ObanUniqueJob runs the fix once more. The CommandPicker and `CardChanged` stay as
+   they are: Lean proves the laws on the exact shape of `pick/2` and of the Event
+   ([0023](0023-commandpicker-laws-with-lynx.md)), and a step in `pick/2` or a field in `CardChanged` broke each proof.
+   A time, not a count, keys the request: the request lives in memory only, so a count would start at one again after
+   a restart, and ObanUniqueJob would drop the fix as a repeat.
 3. **The request stays out of the `card_states` row.** A RollBack starts the old code on that table, and the old code
    cannot read a key that it does not know (as for the `:code_review` Fact). A restart runs each Check again anyway.
 4. **The TechLead's settings get a SessionStart hook.** Conductor does not start the TechLead's session, but it writes
@@ -50,8 +53,8 @@ result. Two findings changed that plan:
   again and changes nothing else.
 - The ReviewCode Command still writes no second review of a commit that has one. So a request runs the review again
   when the call failed and wrote no review, as in the Card's scenario, and not when a review comment exists.
-- TellEngineer reads its commit from its own job arg `commit`, because the request can change its fingerprint. A job of
-  the older form names the commit by its fingerprint, and still runs.
+- TellEngineer reads its commit from its fingerprint. When the job names the time of a request (`again`), it takes the
+  suffix `:again-<time>` off. A job of the older form has no `again`, and runs as before.
 - The TechLead has no way to send the Command yet: the tool policy refuses each command that reads a token file, until
   [card 107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token](http://127.0.0.1:3000/dendral/conductor/issues/107)
   gives each Card its own Linux user. The Owner sends it from the Owner's terminal.

@@ -1,0 +1,75 @@
+defmodule Conductor.Runtime.RunAgainJobsTest do
+  @moduledoc """
+  A request to run a Check again (conductor#204): from the `CheckRanAgain` Event, the EventBus keys the fix that the
+  CommandPicker picks with the time of the request, so ObanUniqueJob keeps it once more, and TellEngineer takes the time off its commit.
+  """
+
+  # Not async: ObanUniqueJob writes to the shared sandbox, and the test Engineer is a named process.
+  use ExUnit.Case, async: false
+  import Ecto.Query, only: [from: 2]
+
+  alias Conductor.Commands.TellEngineer
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.CheckRanAgain
+  alias Conductor.FakeEngineer
+  alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Scope
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    start_supervised!(FakeEngineer)
+    {:ok, card: "conductor##{System.unique_integer([:positive])}"}
+  end
+
+  defp jobs(card, command),
+    do:
+      Repo.all(
+        from(job in Oban.Job,
+          where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+          where: fragment("json_extract(?, '$.command')", job.args) == ^command,
+          select: job.args
+        )
+      )
+
+  test "each request keeps the fix once more, and no other Command", %{card: card} do
+    changed = %CardChanged{
+      card: card,
+      stage: :build,
+      fix: :tell_engineer,
+      fingerprint: "abc",
+      column: "Review",
+      head: "abc",
+      failed_commits: ["abc"]
+    }
+
+    again = %CheckRanAgain{card: card, changed: changed, again: "100"}
+
+    for event <- [changed, changed, again, again, %{again | again: "200"}],
+        do: :ok = EventBus.publish(event)
+
+    assert jobs(card, "tell_engineer") |> Enum.map(& &1["fingerprint"]) |> Enum.sort() ==
+             ["abc", "abc:again-100", "abc:again-200"]
+
+    assert [%{"again" => "100"}] =
+             Enum.filter(jobs(card, "tell_engineer"), &(&1["fingerprint"] == "abc:again-100"))
+
+    # The start of the Engineer and the move are no fix: only the CardChanged hands them, once.
+    assert length(jobs(card, "start_engineer")) == 1
+  end
+
+  test "TellEngineer tells the red commit, with or without the time of a request", %{card: card} do
+    FakeEngineer.start(card, "first prompt")
+
+    assert TellEngineer.run(Scope.system(), %{card: card, commit: "c0ffee1"}) == :ok
+
+    assert TellEngineer.run(Scope.system(), %{
+             card: card,
+             commit: "c0ffee2:again-100",
+             again: "100"
+           }) == :ok
+
+    assert for({:tell, ^card, commit} <- FakeEngineer.calls(), do: commit) ==
+             ["c0ffee1", "c0ffee2"]
+  end
+end

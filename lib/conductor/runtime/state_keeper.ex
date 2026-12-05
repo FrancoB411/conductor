@@ -20,8 +20,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It takes the Owner's or the TechLead's request to run one Check of a Card again (`run_again/3`, conductor#204) as a
   `RunAgain` Fact of the Card: the walk drops the saved result of that Check and runs it again, and when the Check
-  stops the Card, the new walk names the request, so it publishes `CardChanged` and the CommandPicker picks the fix
-  once more. It keeps the request in memory only, as it keeps the saved results; a restart runs each Check again.
+  stops the Card, the new walk names the request, so it publishes `CardChanged` and then `CheckRanAgain`, from which
+  the EventBus hands the fix to ObanUniqueJob once more. It keeps the request in memory only, as it keeps the saved
+  results; a restart runs each Check again.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper

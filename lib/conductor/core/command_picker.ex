@@ -20,8 +20,6 @@ defmodule Conductor.Core.CommandPicker do
     the fix is the Fresh Start of a failed code review, so the Engineer never gets two Fresh Starts for one Event. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
-    when the Event names a request to run the stopping Check again (`:again`, conductor#204), the fix's fingerprint
-    ends with `:again-<time>`, so ObanUniqueJob runs the fix once more for each request;
   - `:move_card`, when the Card's Stage is later than its Board column. It carries the column of the Stage
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
@@ -57,7 +55,6 @@ defmodule Conductor.Core.CommandPicker do
           optional(:column) => binary(),
           optional(:text) => binary(),
           optional(:review) => binary(),
-          optional(:commit) => binary(),
           optional(:ended) => boolean(),
           optional(:label_only) => true,
           optional(:checks) => [%{required(binary()) => binary()}]
@@ -94,8 +91,7 @@ defmodule Conductor.Core.CommandPicker do
   def pick(%CardChanged{} = event, opts \\ []),
     do:
       start(event) ++
-        again(fix(event, Keyword.get(opts, :merge?, false)), event) ++
-        fresh_start(event) ++ move(event)
+        fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
 
   @doc """
   The Command for `event`, a change of an input the Owner approved (conductor#84): `:report_change`, which writes the
@@ -265,15 +261,9 @@ defmodule Conductor.Core.CommandPicker do
          _merge?
        )
        when is_binary(commit) and length(failed) < 2,
-       do: [%{command: @tell_engineer, card: card, fingerprint: commit, commit: commit}]
+       do: [%{command: @tell_engineer, card: card, fingerprint: commit}]
 
   defp fix(%CardChanged{}, _merge?), do: []
-
-  # The fix of a Check that the Owner or the TechLead asked to run again: its fingerprint names the time of the request.
-  defp again([%{fingerprint: fingerprint} = command], %CardChanged{again: at}) when is_binary(at),
-    do: [%{command | fingerprint: fingerprint <> ":again-" <> at}]
-
-  defp again(commands, %CardChanged{}), do: commands
 
   # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only.
   defp fresh_start(%CardChanged{

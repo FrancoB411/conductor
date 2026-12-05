@@ -4,6 +4,7 @@ defmodule Conductor.Core.Events do
   calls `of_update/5` after each Fact, and publishes each Event it gives on the EventBus:
 
   - one `CardChanged`, when the walk of the Card's Transitions changes, or when CI failed on a new commit (conductor#33);
+    after it one `CheckRanAgain`, when the walk names a request to run its stopping Check again (conductor#204);
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
     (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
     commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
@@ -26,6 +27,7 @@ defmodule Conductor.Core.Events do
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.InputChanged
@@ -37,10 +39,20 @@ defmodule Conductor.Core.Events do
   the StateKeeper publishes them.
   """
   @spec of_update(String.t(), Facts.t(), Facts.t(), map() | nil, map()) :: [
-          CardChanged.t() | InputChanged.t()
+          CardChanged.t() | CheckRanAgain.t() | InputChanged.t()
         ]
   def of_update(card, saved, facts, before, walk),
-    do: card_changed(card, saved, facts, before, walk) ++ inputs_changed(card, saved, facts)
+    do:
+      ran_again(card_changed(card, saved, facts, before, walk), walk) ++
+        inputs_changed(card, saved, facts)
+
+  # The newest commit of the Card's pull request, or nil before the Card has one.
+  defp head(%{pull_request: %{head: head}}), do: head
+  defp head(_facts), do: nil
+
+  # A `CardChanged` whose walk names a request to run its stopping Check again is followed by its `CheckRanAgain`
+  # (conductor#204).
+  defp ran_again(changed, walk), do: changed ++ CheckRanAgain.of(changed, walk)
 
   @doc """
   The Event of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
@@ -145,9 +157,8 @@ defmodule Conductor.Core.Events do
           fix: walk.fix,
           fingerprint: walk.fingerprint,
           column: facts[:column],
-          head: get_in(facts, [:pull_request, Access.key(:head)]),
-          failed_commits: failed,
-          again: walk[:again]
+          head: head(facts),
+          failed_commits: failed
         }
       ],
       else: []
@@ -162,5 +173,5 @@ defmodule Conductor.Core.Events do
 
   # The time of the Card's newest edit and the newest commit of its pull request. A change has a `:card` Fact.
   defp at(%{card: card} = facts),
-    do: "#{card.updated_at}/#{get_in(facts, [:pull_request, Access.key(:head)])}"
+    do: "#{card.updated_at}/#{head(facts)}"
 end

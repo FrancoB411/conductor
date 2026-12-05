@@ -14,7 +14,7 @@ defmodule Conductor.Core.Lifecycle do
 
   A request to run a Check again (the Card's `:run_again` Fact, conductor#204) drops the saved result of that Check:
   its time joins the Check's fingerprint, so the walk runs the Check again. When that Check stops the walk, the result
-  names the time (`again`), and the CommandPicker keys the fix Command with it, so ObanUniqueJob runs the fix once
+  names the time (`again`), and the EventBus keys the fix Command with it, so ObanUniqueJob runs the fix once
   more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name.
 
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same

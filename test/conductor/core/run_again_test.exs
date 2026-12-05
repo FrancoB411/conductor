@@ -1,13 +1,14 @@
 defmodule Conductor.Core.RunAgainTest do
   @moduledoc """
   A request to run a Check again (conductor#204): the `RunAgain` Fact finds its Check by name and makes no atom, the
-  walk drops the saved result of that Check, and the CommandPicker keys the fix with the time of the request.
+  walk drops the saved result of that Check, and the walk names the time of the request.
   """
 
   use ExUnit.Case, async: true
 
-  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Facts
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RunAgain
@@ -78,33 +79,18 @@ defmodule Conductor.Core.RunAgainTest do
     end
   end
 
-  describe "the CommandPicker keys the fix with the time" do
-    test "the fix's fingerprint ends with the time; the other Commands keep theirs" do
-      event = %CardChanged{
-        card: "c#1",
-        stage: :review,
-        fix: :review_code,
-        fingerprint: "abc",
-        column: "Review",
-        head: "abc",
-        again: "100"
-      }
+  describe "the Events of a request" do
+    test "a walk that names a request gives CardChanged, then CheckRanAgain; another walk gives no CheckRanAgain" do
+      facts = %{column: "Build", pull_request: @red}
+      {before, _results} = Lifecycle.walk("c#1", facts, %{})
+      again = Map.put(facts, :run_again, %{CIGreen => "100"})
+      {walk, _results} = Lifecycle.walk("c#1", again, %{})
 
-      assert CommandPicker.pick(event) == [
-               %{command: :review_code, card: "c#1", fingerprint: "abc:again-100", head: "abc"}
-             ]
+      assert [%CardChanged{fix: :tell_engineer} = changed, ran_again] =
+               Events.of_update("c#1", facts, again, before, walk)
 
-      assert CommandPicker.pick(%{event | again: nil}) == [
-               %{command: :review_code, card: "c#1", fingerprint: "abc", head: "abc"}
-             ]
-    end
-
-    test "a request with no fix to run picks no fix" do
-      event = %CardChanged{card: "c#1", stage: :build, column: "Build", again: "100"}
-
-      assert CommandPicker.pick(event) == [
-               %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
-             ]
+      assert ran_again == %CheckRanAgain{card: "c#1", changed: changed, again: "100"}
+      assert [%CardChanged{}] = Events.of_update("c#1", %{}, facts, nil, before)
     end
   end
 end

@@ -32,13 +32,7 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
       "head" => "abc"
     }
 
-    # A run again of CIGreen keys the tell with the time of the request, so the commit has its own arg (conductor#204).
-    tell = %{
-      "command" => "tell_engineer",
-      "card" => card,
-      "fingerprint" => "c0ffee1:again-1764800000",
-      "commit" => "c0ffee1"
-    }
+    tell = %{"command" => "tell_engineer", "card" => card, "fingerprint" => "c0ffee1"}
 
     assert ObanUniqueJob.perform(%Oban.Job{args: merge}) == :ok
     assert ObanUniqueJob.perform(%Oban.Job{args: tell}) == :ok
