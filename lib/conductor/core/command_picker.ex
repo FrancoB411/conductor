@@ -24,7 +24,8 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `show/1` picks the Command of a change of a Card's open Stop (conductor#83).
+  `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
+  `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -70,6 +71,7 @@ defmodule Conductor.Core.CommandPicker do
   @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
+  @remove_building_label CommandNames.name!(:remove_building_label)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -150,6 +152,23 @@ defmodule Conductor.Core.CommandPicker do
     do: [%{command: @stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}]
 
   def stop(%WorkEnded{}), do: []
+
+  @doc """
+  The Command for `event`, the end of the Engineer of a Card whose work goes on (conductor#202):
+  `:remove_building_label`, which removes the Card's `Building` label. Its fingerprint is
+  `<card>:engineer-ended:<end>`, with the end that the Event names, so ObanUniqueJob removes the label once for each
+  end of an Engineer. `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes by its
+  fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec unlabel(%{card: binary(), ended: binary()}) :: [command()]
+  def unlabel(%{card: card, ended: ended}),
+    do: [
+      %{
+        command: @remove_building_label,
+        card: card,
+        fingerprint: card <> ":engineer-ended:" <> ended
+      }
+    ]
 
   @doc """
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):

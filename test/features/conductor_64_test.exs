@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
@@ -150,6 +151,7 @@ defmodule Conductor.Features.Conductor64Test do
           hash: "v1:c0ffee"
         }) ++
         CommandPicker.stop(%WorkEnded{card: card, why: :done, engineer?: true}) ++
+        CommandPicker.unlabel(%EngineerEnded{card: card, ended: "no-line"}) ++
         CommandPicker.show(stop_changed(card, :shown)) ++
         CommandPicker.show(stop_changed(card, :delayed)) ++
         CommandPicker.report(%InputChanged{

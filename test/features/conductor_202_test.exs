@@ -1,27 +1,100 @@
 defmodule Conductor.Features.Conductor202Test do
-  # Pending stubs of card 202: the Owner sees the Building label only on a Card whose Engineer runs, because Conductor
-  # removes it whenever the Engineer stops. The Card turns each stub into a Cabbage test first, then builds until it
-  # passes (conductor#138).
-  use Conductor.PendingFeature, file: "conductor-202.feature"
+  # dendral/conductor#202: the Owner sees the Building label only on a Card whose Engineer runs, because Conductor
+  # removes it whenever the Engineer stops.
+  # The scenarios run on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
+  # (test/support/fake_engineer.ex): the Owner drags the Card into Build, and each step runs one Poller pass, then each
+  # Command it picked. The test counts the Commands that ran through ObanUniqueJob's jobs.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
+  use Cabbage.Feature, async: false, file: "conductor-202.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/202
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 170), "The Building label".
-  # Build: lib/conductor/core/command_picker.ex picks one label removal when the Facts say the label is set and no
-  # Engineer runs (a Fact for the Card's labels in lib/conductor/inputs/sensors/git_host.ex or board.ex if none
-  # exists); the removal reuses GitHost.remove_label/2, as a small Command or a clause of stop_engineer.
-  # Prove: given a Card in Build with the Building label (the test GitHost), when the test Engineer ends and the
-  # Engineers Sensor runs, then the next Poller pass removes the label once, fingerprinted by the Engineer's end.
-  # Capacity: none. Laws: the CommandPicker laws of test/laws (card 64) cover the new pick.
-  @tag card: 202
-  pending "An Engineer exits on a Card in Build"
+  import Conductor.BoardActions, only: [drag_into_build: 1]
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/202
-  # Design: guides/architecture/card-lifecycle.md#drafttobuild (line 170), "The Building label": Conductor adds the
-  # label when it spawns the Card's Engineer.
-  # Build: the existing StartEngineer path; the test proves the label comes back after a removal.
-  # Prove: given the same Card with no label, when Conductor starts its Engineer again, then the Card has the
-  # Building label and no second removal is picked.
-  # Capacity: none. Laws: none.
-  @tag card: 202
-  pending "A restarted Engineer gets the label again"
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.BoardActions
+  alias Conductor.FakeEngineer
+  alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.Storage.Repo
+
+  # Sat 2026-12-05, 10:00 AM EST: the Engineer writes its last state line.
+  @t0 ~U[2026-12-05 15:00:00Z]
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    BoardActions.start_board()
+  end
+
+  # Scenario: An Engineer exits on a Card in Build
+
+  defgiven ~r/^a Card in Build with the Building label\z/, _, %{card: card} do
+    drag_into_build(card)
+    assert FakeEngineer.starts() == [card]
+    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", @t0, %{}))
+    pass(later(10))
+    assert Fake.labels(card) == ["Building"]
+    :ok
+  end
+
+  defwhen ~r/^its Engineer session ends and the Engineers Sensor reads no running Engineer\z/,
+          _,
+          %{card: card} do
+    :ok = FakeEngineer.stop(card)
+    pass(later(20))
+    :ok
+  end
+
+  defthen ~r/^Conductor removes the Building label once\z/, _, %{card: card} do
+    assert Fake.labels(card) == []
+    pass(later(30))
+    pass(later(40))
+    assert ran(card, "remove_building_label") == 1
+    :ok
+  end
+
+  # Scenario: A restarted Engineer gets the label again
+
+  defgiven ~r/^the same Card with no label\z/, _, %{card: card} do
+    drag_into_build(card)
+    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", @t0, %{}))
+    pass(later(10))
+    :ok = FakeEngineer.stop(card)
+    pass(later(20))
+    assert Fake.labels(card) == []
+    :ok
+  end
+
+  # ObanUniqueJob holds the first start of the Card already (`<card>:start_engineer`), so the step runs the start
+  # with a new fingerprint, as a later start of the same Card does.
+  defwhen ~r/^Conductor starts its Engineer again\z/, _, %{card: card} do
+    :ok = ObanUniqueJob.enqueue(%{command: :start_engineer, card: card, fingerprint: "again"})
+    Oban.drain_queue(queue: :default)
+    pass(later(30))
+    :ok
+  end
+
+  defthen ~r/^the Card has the Building label\z/, _, %{card: card} do
+    assert FakeEngineer.running?(card)
+    assert Fake.labels(card) == ["Building"]
+    assert ran(card, "remove_building_label") == 1
+    :ok
+  end
+
+  # One Poller pass at `now`: the Engineers Sensor and the Clock, then each Command it picked.
+  defp pass(now) do
+    StopsPass.run(now)
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+
+  defp later(seconds), do: DateTime.add(@t0, seconds)
+
+  # The jobs of `command` for `card` that ran.
+  defp ran(card, command),
+    do:
+      length(
+        for %Oban.Job{args: %{"command" => ^command, "card" => ^card}, state: "completed"} <-
+              Repo.all(Oban.Job),
+            do: :ran
+      )
 end

@@ -55,6 +55,11 @@ defmodule Conductor.Runtime.StateKeeper do
   a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
   `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
   Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
+
+  It also keeps the time of the last state line of each running Engineer. When a new `Engineers` Fact no longer names
+  the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper
+  `StateKeeper.EngineerMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
+  After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
   """
 
   use GenServer
@@ -64,6 +69,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper.CardTable
+  alias Conductor.Runtime.StateKeeper.EngineerMarks
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
 
@@ -169,6 +175,7 @@ defmodule Conductor.Runtime.StateKeeper do
            walk: walk,
            results: results,
            engineer?: false,
+           line_at: nil,
            behind?: Events.behind?(facts, walk),
            jobs?: false
          }}
@@ -255,7 +262,15 @@ defmodule Conductor.Runtime.StateKeeper do
   defp put_fact(cards, fact) do
     entry =
       cards[fact.card] ||
-        %{facts: %{}, walk: nil, results: %{}, engineer?: false, behind?: false, jobs?: false}
+        %{
+          facts: %{},
+          walk: nil,
+          results: %{},
+          engineer?: false,
+          line_at: nil,
+          behind?: false,
+          jobs?: false
+        }
 
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
@@ -294,23 +309,18 @@ defmodule Conductor.Runtime.StateKeeper do
     events
   end
 
-  # Marks whether the Engineer of each Card runs, from the Engineers Fact, and publishes the Event of each Card whose
-  # work ended and whose Engineer runs where none ran.
-  defp mark_engineers(cards, %{engineers: engineers}) do
-    running = for engineer <- engineers, do: engineer.card
-
-    for {card, %{facts: facts, walk: walk, engineer?: was} = entry} <- cards, into: %{} do
-      now = card in running
-      events = Events.of_engineer(card, facts, walk, was, now)
-      Enum.each(events, &EventBus.publish/1)
-      {card, %{entry | engineer?: now, jobs?: entry.jobs? or events != []}}
-    end
+  # Marks the Engineer of each Card from the Engineers Fact (StateKeeper.EngineerMarks), and publishes the Events of
+  # the marks.
+  defp mark_engineers(cards, fact) do
+    {cards, events} = EngineerMarks.mark(cards, fact)
+    Enum.each(events, &EventBus.publish/1)
+    cards
   end
 
   # Marks each Card of `events` that the StateKeeper keeps: its Events may have given it jobs.
   defp mark_jobs(cards, events) do
     Enum.reduce(events, cards, fn %{card: card}, cards ->
-      if Map.has_key?(cards, card), do: put_in(cards[card].jobs?, true), else: cards
+      if is_map_key(cards, card), do: put_in(cards[card].jobs?, true), else: cards
     end)
   end
 

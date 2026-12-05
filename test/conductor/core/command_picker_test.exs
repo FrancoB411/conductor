@@ -5,6 +5,7 @@ defmodule Conductor.Core.CommandPickerTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
@@ -271,5 +272,19 @@ defmodule Conductor.Core.CommandPickerTest do
       assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: true}) == [stop]
       assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: false}) == []
     end
+  end
+
+  test "the end of an Engineer gives one removal of the Building label, fingerprinted by that end (conductor#202)" do
+    assert CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T15:00:00Z"}) == [
+             %{
+               command: :remove_building_label,
+               card: "c#1",
+               fingerprint: "c#1:engineer-ended:2026-12-05T15:00:00Z"
+             }
+           ]
+
+    [first] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "no-line"})
+    [later] = CommandPicker.unlabel(%EngineerEnded{card: "c#1", ended: "2026-12-05T16:00:00Z"})
+    assert first.fingerprint != later.fingerprint
   end
 end

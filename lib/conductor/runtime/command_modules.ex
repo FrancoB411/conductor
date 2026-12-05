@@ -10,6 +10,7 @@ defmodule Conductor.Runtime.CommandModules do
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.PostChecks
   alias Conductor.Commands.RedrawRoadmap
+  alias Conductor.Commands.RemoveBuildingLabel
   alias Conductor.Commands.ReportChange
   alias Conductor.Commands.ReportDelay
   alias Conductor.Commands.ReviewCode
@@ -34,7 +35,8 @@ defmodule Conductor.Runtime.CommandModules do
     review_code: ReviewCode,
     show_state: ShowState,
     report_delay: ReportDelay,
-    post_checks: PostChecks
+    post_checks: PostChecks,
+    remove_building_label: RemoveBuildingLabel
   ]
 
   if Enum.sort(Keyword.keys(@modules)) != Enum.sort(CommandNames.all()),

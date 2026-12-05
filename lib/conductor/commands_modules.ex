@@ -25,6 +25,7 @@ defmodule Conductor.Commands do
       MoveCard,
       PostChecks,
       RedrawRoadmap,
+      RemoveBuildingLabel,
       ReportChange,
       ReviewCode,
       ReportDelay,

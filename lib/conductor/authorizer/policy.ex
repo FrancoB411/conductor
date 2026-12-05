@@ -88,6 +88,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The removal of the `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
+    action :remove_building_label do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The `Now:` label that shows what a Card is doing (conductor#83).
     action :show_state do
       allow role: :owner
