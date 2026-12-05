@@ -13,8 +13,9 @@ defmodule Conductor.Start do
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
-  `(run copy, env) -> :ok | {:error, reason}`), `:systemctl` (`Conductor.Start.Boot.systemctl/0`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
-  (default: `/proc/<pid>` exists; the CI image has no `kill` program).
+  `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` (`(home) -> :ok | {:error, reason}`)
+  has no default: `mix conductor.start` gives it `Conductor.Start.Boot.install/2` with the real `systemctl`.
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
@@ -24,7 +25,6 @@ defmodule Conductor.Start do
   **Remover:** the new session deletes the env file when it reads it, and the start deletes it when it fails.
   """
 
-  alias Conductor.Start.Boot
   alias Conductor.Start.Release
 
   # The settings of .env.example, besides those above, that the new session gets when they are set: scripts/start.sh
@@ -68,7 +68,7 @@ defmodule Conductor.Start do
   # The start at boot (conductor#215): each start installs and enables the unit of the run copy. A machine with no
   # systemd still starts Conductor, with a warning.
   defp boot(o) do
-    with {:error, why} <- Boot.install(o.env["HOME"], o.systemctl),
+    with {:error, why} <- o.boot.(o.env["HOME"]),
          do: o.say.("start: warning: Conductor does not start at boot: " <> why)
   end
 
@@ -156,7 +156,6 @@ defmodule Conductor.Start do
       cmd: &System.cmd(&1, &2, stderr_to_stdout: true),
       build: &Release.build/2,
       migrate: &Release.migrate/2,
-      systemctl: Boot.systemctl(),
       # coveralls-ignore-stop
       say: &IO.puts/1,
       wait_ms: 15_000,
@@ -212,7 +211,8 @@ defmodule Conductor.Start do
 
         panes
         |> String.split()
-        |> Enum.find_value(:ok, &with(:ok <- wait(o, &1, o.wait_ms), do: nil))
+        |> Stream.map(&wait(o, &1, o.wait_ms))
+        |> Enum.find(:ok, &(&1 != :ok))
 
       _none ->
         :ok

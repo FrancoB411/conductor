@@ -30,10 +30,11 @@ defmodule Conductor.StartTest do
         :ok
       end,
       say: &send(test, {:said, &1}),
-      systemctl: fn args ->
-        send(test, {:systemctl, args})
-        {"", 0}
-      end
+      boot:
+        &Conductor.Start.Boot.install(&1, fn args ->
+          send(test, {:systemctl, args})
+          {"", 0}
+        end)
     ]
 
     Start.run(Keyword.merge(defaults, opts))
@@ -415,7 +416,12 @@ defmodule Conductor.StartTest do
     end
 
     test "a machine with no systemd starts Conductor, with a warning", %{tmp_dir: tmp} do
-      assert :ok = start(tmp, systemctl: fn _args -> {"no systemctl on PATH", 127} end)
+      assert :ok =
+               start(tmp,
+                 boot:
+                   &Conductor.Start.Boot.install(&1, fn _args -> {"no systemctl on PATH", 127} end)
+               )
+
       lines = said()
 
       assert ("start: warning: Conductor does not start at boot: systemctl --user daemon-reload exited 127: " <>

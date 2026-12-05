@@ -1,14 +1,15 @@
 defmodule Conductor.Start.Boot do
   @moduledoc """
-  The start at boot (conductor#215, guides/architecture/ui-and-operations.md, section 4 step 5). Each `make start`
+  The start at boot (conductor#215, guides/architecture/ui-and-operations.md, section 4 step 6). Each `make start`
   copies the systemd user unit of the run copy, `priv/systemd/conductor.service`, to
   `~/.config/systemd/user/conductor.service`, reloads the user's systemd and enables the unit. At each boot, systemd
   runs the unit, which runs `make start` in the run copy. Lingering, which the workstation has on for Conductor's
   user, starts the user's systemd at boot with no login. So no person installs the unit, and a change of the unit
   reaches the workstation at the next `make start`.
 
-  `systemctl` is an option of `install/2`, so no test changes the systemd of the machine. A machine with no systemd
-  (CI, a container) gets an error, and the start goes on: Conductor runs, and does not start at boot.
+  `systemctl` is an argument of `install/2`: `mix conductor.start` gives it `systemctl/0`, and a test gives a stand-in,
+  so no test changes the systemd of the machine. A machine with no systemd (CI, a container) gets an error, and the
+  start goes on: Conductor runs, and does not start at boot.
 
   **Bound:** one file, `~/.config/systemd/user/conductor.service`, of about 2 KB, and the link of `systemctl enable`,
   after any number of starts (guides/architecture/capacity.md).

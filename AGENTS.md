@@ -9,6 +9,10 @@
 | Repo | Conductor: [README.md](README.md) and [ROADMAP.md](ROADMAP.md). |
 | Task | An Engineer: its Card, which its first prompt names. The TechLead: its first prompt. |
 
+## When the workstation restarts
+
+Conductor starts by itself at each boot: `make start` installs a systemd user unit that runs `make start` again at the next boot. After a restart, run `systemctl --user status conductor` before you run `make start` by hand. While it shows `activating`, the start at boot still builds Conductor and holds no Lock yet, so a second `make start` starts a second copy. See [ui-and-operations.md, section 4, step 6](guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback) and [README.md](README.md).
+
 ## Why you do it
 
 | Level | Link |

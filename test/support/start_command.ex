@@ -129,10 +129,11 @@ defmodule Conductor.StartCommand do
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
       say: &send(test, {:start_said, &1}),
-      systemctl: fn args ->
-        send(test, {:start_systemctl, args})
-        {"", 0}
-      end
+      boot:
+        &Conductor.Start.Boot.install(&1, fn args ->
+          send(test, {:start_systemctl, args})
+          {"", 0}
+        end)
     ]
 
     result = Conductor.Start.run(Keyword.merge(defaults, opts))
@@ -273,5 +274,18 @@ defmodule Conductor.StartCommand do
   defp git!(args) do
     {out, 0} = System.cmd("git", args, stderr_to_stdout: true)
     out
+  end
+
+  @doc """
+  The settings of a systemd unit file: each key with its values, in order. A line that ends with `\\` goes on, and
+  comments and section headers are left out.
+  """
+  def unit_settings(unit) do
+    unit
+    |> String.replace("\\\n", " ")
+    |> String.split("\n")
+    |> Enum.reject(&(&1 =~ ~r/^\s*(#|;|\[|$)/))
+    |> Enum.map(&String.split(&1, "=", parts: 2))
+    |> Enum.group_by(&hd/1, &String.trim(List.last(&1)))
   end
 end

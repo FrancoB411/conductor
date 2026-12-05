@@ -8,17 +8,28 @@ defmodule Mix.Tasks.Conductor.Start do
 
   `make start` runs it in the run copy, `~/conductor-run`, inside the devShell of the run copy's `flake.lock`. Mix
   compiles the run copy first, so a run copy that does not compile stops the start before any `tmux` call. It exits 1
-  with one line `start: <reason>` when the start fails.
+  with one line `start: <reason>` when the start fails. It gives the start the install of the unit that starts Conductor
+  at boot (`Conductor.Start.Boot`, conductor#215).
   """
   use Mix.Task
   use Conductor.Boundaries.Declare, classify_to: Conductor
+
+  alias Conductor.Start.Boot
 
   # The config only: this command must never start Conductor itself, or a second Poller would run.
   @requirements ["app.config"]
 
   @impl true
-  # A test of this line would start Conductor; the scenarios of conductor#43 run Conductor.Start.run/1 with options.
-  # coveralls-ignore-next-line
-  def run([]), do: with({:error, _} <- Conductor.Start.run([]), do: exit({:shutdown, 1}))
+  # A test of this function would start Conductor and change the systemd of the machine; the scenarios of conductor#43
+  # and conductor#215 run Conductor.Start.run/1 with options.
+  # coveralls-ignore-start
+  def run([]) do
+    systemctl = Boot.systemctl()
+
+    with {:error, _} <- Conductor.Start.run(boot: &Boot.install(&1, systemctl)),
+         do: exit({:shutdown, 1})
+  end
+
+  # coveralls-ignore-stop
   def run(_args), do: Mix.raise("usage: mix conductor.start (it takes no arguments)")
 end

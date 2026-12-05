@@ -26,38 +26,22 @@ defmodule Conductor.Features.Conductor215Test do
     assert ["daemon-reload"] in started.systemctl
     assert ["enable", "conductor.service"] in started.systemctl
     unit = File.read!(Path.join(start.home, ".config/systemd/user/conductor.service"))
-    {:ok, %{unit: unit, settings: unit_settings(unit)}}
+    {:ok, %{unit: unit, settings: StartCommand.unit_settings(unit)}}
   end
 
   defthen ~r/^Conductor runs within 5 minutes, holds the Lock and reads the Board\z/,
           _,
           %{unit: unit, settings: settings} do
-    # The unit is the file of the run copy, and it runs make start in the run copy, as the TechLead does.
+    # The installed unit is the file of the run copy, enabled at boot: test/conductor/start/boot_test.exs checks that it
+    # runs make start in the run copy and names no secret. make start takes the Lock and starts the Poller, which reads
+    # the Board (test/features/conductor_31_test.exs). The real reboot is the smoke test that the TechLead records.
     assert unit == File.read!("priv/systemd/conductor.service")
-
-    assert settings["ExecStart"] == [
-             "/usr/bin/env make --no-print-directory -C %h/conductor/blue start"
-           ]
-
     assert settings["WantedBy"] == ["default.target"]
-    assert settings["Type"] == ["oneshot"]
-    assert settings["RemainAfterExit"] == ["yes"]
-
-    # Nix comes from the Nix profiles: systemd gives a unit no PATH of a login shell.
-    [path] = settings["Environment"]
-    assert path =~ "/nix/var/nix/profiles/default/bin"
 
     # A boot before the Git host answers fails; systemd tries again each 30 s, so Conductor runs within 5 minutes of
-    # the Git host. A stop of the unit ends no tmux session of Conductor or of an Engineer.
+    # the Git host.
     assert settings["Restart"] == ["on-failure"]
     assert settings["RestartSec"] == ["30"]
-    assert settings["KillMode"] == ["process"]
-
-    # make start reads the settings from ~/conductor/.env: the unit names no secret and no setting.
-    code = settings |> Enum.map_join("\n", fn {key, values} -> Enum.join([key | values], " ") end)
-    refute code =~ ~r/TOKEN|SECRET|PASSWORD|EnvironmentFile/i
-    refute unit =~ "read-215"
-    refute unit =~ "merge-215"
   end
 
   # Scenario: A person runs make start after the boot start
@@ -86,15 +70,5 @@ defmodule Conductor.Features.Conductor215Test do
     refute File.exists?(start.tmux_log)
     refute File.exists?(start.mix_log)
     assert DeployWorld.held?(world)
-  end
-
-  # The settings of a unit file: each key with its values, in order; a line that ends with `\` goes on.
-  defp unit_settings(unit) do
-    unit
-    |> String.replace("\\\n", " ")
-    |> String.split("\n")
-    |> Enum.reject(&(&1 =~ ~r/^\s*(#|;|\[|$)/))
-    |> Enum.map(&String.split(&1, "=", parts: 2))
-    |> Enum.group_by(&hd/1, &String.trim(List.last(&1)))
   end
 end
