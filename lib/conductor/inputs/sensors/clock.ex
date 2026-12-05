@@ -3,7 +3,8 @@ defmodule Conductor.Inputs.Sensors.Clock do
   The Clock Sensor: the only module that reads the system clock (guides/architecture/boundary.md, rule 8). Every other
   module gets the time from it. It gives the time as Unix seconds, as each Sensor records a moment
   (guides/architecture/loop-and-state.md, section 3). At the end of each Poller pass, it sends the time to the
-  StateKeeper as a `Clock` Fact, to the second (conductor#53).
+  StateKeeper as a `Clock` Fact, with `StateKeeper.update_time/1`, to the second (conductor#53). It is the only module that sets the
+  StateKeeper's time (`Conductor.Check.OnlyClockUpdatesTime`).
   """
 
   # shortcut: [sc-d15cb6e9] the API reads the Clock when a request needs the time, such as a grant's time limit
@@ -19,5 +20,5 @@ defmodule Conductor.Inputs.Sensors.Clock do
 
   @doc "Sends the time now to the StateKeeper."
   @spec read() :: :ok
-  def read, do: StateKeeper.update(%Clock{now: DateTime.from_unix!(now())})
+  def read, do: StateKeeper.update_time(%Clock{now: DateTime.from_unix!(now())})
 end
