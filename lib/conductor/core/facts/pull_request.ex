@@ -6,6 +6,11 @@ defmodule Conductor.Core.Facts.PullRequest do
   branch that the Git host does not link to the Card, so a merge would not close it (conductor#160); nil for none.
   `behind` is the newest commit of master when the branch lacks it, and nil when the branch has the newest master
   (conductor#49): the Check MasterCurrent reads it.
+
+  `title` is the title of the pull request (`NotDraft`), `mergeable` is false when the Git host reports a merge
+  conflict with master (`NoConflicts`), and `ci_commit` is the commit whose statuses gave `ci` (`CommitMatches`)
+  (conductor#122). Each is nil in a row saved before conductor#122, and in a Fact of the test GitHost that does not
+  set it.
   """
 
   @type t :: %__MODULE__{
@@ -16,9 +21,24 @@ defmodule Conductor.Core.Facts.PullRequest do
           merged: boolean(),
           files: [String.t()],
           unlinked: pos_integer() | nil,
-          behind: String.t() | nil
+          behind: String.t() | nil,
+          title: String.t() | nil,
+          mergeable: boolean() | nil,
+          ci_commit: String.t() | nil
         }
 
   @enforce_keys [:card]
-  defstruct [:card, :number, :head, :ci, :unlinked, :behind, merged: false, files: []]
+  defstruct [
+    :card,
+    :number,
+    :head,
+    :ci,
+    :unlinked,
+    :behind,
+    :title,
+    :mergeable,
+    :ci_commit,
+    merged: false,
+    files: []
+  ]
 end

@@ -156,14 +156,15 @@ own.
 **Law 1.3.1. The three Transitions go Draft, Build, Review, in that order, and each Check list holds each Check once.**
 `DraftToBuild.from() == :draft`, `BuildToReview.from() == :build`, `ReviewToDone.from() == :review`; each `checks/0`
 has no repeat; each Check module implements `CheckTemplate`.
-- Where: `draft_to_build.ex:9,13`, `build_to_review.ex:12,19`, `review_to_done.ex:12,18`, `lifecycle.ex:38`.
+- Where: `draft_to_build.ex:9,13`, `build_to_review_modules.ex:12,19`, `review_to_done.ex:12,18`, `lifecycle.ex:38`.
 - Check: unit test over the whole input. Why: three fixed lists.
 
 **Law 1.3.2. The merge comes last, after `Reversible`; the code review comes after CI.** In `ReviewToDone.checks/0`,
-`CIGreen` comes before `CodeReviewPassed`, `CodeReviewPassed` before `Reversible`, and `PullRequestMerged` is last.
-In `BuildToReview.checks/0`, `CIEnded` comes before `CIGreen`. `CheckTemplate.order/1` keeps these orders, since
+`CodeReviewPassed` comes before `Reversible`, and `PullRequestMerged` is last; CI is green before the walk reaches it,
+since `CIGreen` is in `BuildToReview` (conductor#122). In `BuildToReview.checks/0`, `RequiredChecksReported` comes
+before `CIEnded`, and `CIEnded` before `CIGreen`. `CheckTemplate.order/1` keeps these orders, since
 `PullRequestMerged` and `Reversible` both wait on outside work and `CodeReviewPassed` does too.
-- Where: `review_to_done.ex:18`, `build_to_review.ex:19`, `check_template.ex:27-30`.
+- Where: `review_to_done.ex:18`, `build_to_review_modules.ex:19`, `check_template.ex:27-30`.
 - Check: unit test over the whole input. Why: a fixed list; the order is the design of the two approvals
   ([card-lifecycle.md](../../guides/architecture/card-lifecycle.md), "The Owner's Two Approvals").
 
@@ -173,8 +174,9 @@ Each Check is a pattern match on a map. Its truth table has unit tests (`lifecyc
 `ci_ended_test.exs`, `lifecycle_test.exs`). The laws below are the ones that hold between Checks, for any Facts.
 
 **Law 1.4.1. A merged pull request passes every Check that reads it, but `CIEnded`, `CIGreen` and `PullRequestOpen`.**
-For any Facts with `pull_request.merged == true`: `PullRequestMerged`, `Reversible`, `CodeReviewPassed` and
-`ReviewNotFailed` give `:pass`.
+For any Facts with `pull_request.merged == true`: `PullRequestMerged`, `Reversible`, `CodeReviewPassed`,
+`ReviewNotFailed`, `NotDraft`, `CommitMatches`, `NoConflicts` and `RequiredChecksReported` give `:pass`
+(conductor#122).
 - Where: `pull_request_merged.ex:14`, `reversible.ex:20`, `code_review_passed.ex:22`, `review_not_failed.ex:18`.
 - Check: property test. Why: four modules each hold the same first clause; a property over any Facts catches a new
   Check or an edit that drops the clause, which Law 1.1.5 then needs.
@@ -207,6 +209,19 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 - Where: `moved_into_build.ex:11`, `approval.ex:25,49`.
 - Check: unit test over the whole input. Why: two modules hold the same list `["Build", "Review", "Done"]` by hand;
   the test lists the four columns, nil and one other string.
+
+**Law 1.4.6. `NoBlockers` fails only on an open blocker.** For any Facts: `NoBlockers` gives `:fail` if and only if
+the `:blockers` Fact holds at least one Card; no `:blockers` Fact gives `:pass`, so a row saved before conductor#122
+does not stop its Card. The GitHost Sensor sends the Fact before the `Card` Fact, so the walk of a Card that the Owner
+moved knows its blockers before `SpecValid` can pass.
+- Where: `no_blockers.ex`, `inputs/sensors/git_host.ex`.
+- Check: unit test over the whole input (`lifecycle_checks_test.exs`). Why: three cases.
+
+**Law 1.4.7. `NotDraft`, `CommitMatches` and `NoConflicts` fail only on a known bad value.** `NotDraft` fails on a
+title that starts with `WIP:`, `CommitMatches` on a `ci_commit` that is not `head`, and `NoConflicts` on `mergeable`
+false; nil passes each, so a row saved before conductor#122 does not stop its Card until the next read.
+- Where: `not_draft.ex`, `commit_matches.ex`, `no_conflicts.ex`.
+- Check: unit test over the whole input (`lifecycle_checks_test.exs`). Why: one field each.
 
 ---
 
@@ -644,11 +659,13 @@ with an open Stop, the result is `[]` if and only if the Cause stays and no late
   `now`) tries the orders that 14 unit tests list one each.
 
 **Law 7.1.3. The first Rule that matches gives the Cause.** For any view: a running session of a closed Card gives
-`session-not-ended` before any other Rule; a Card outside Build and Review gives nil otherwise; then
+`session-not-ended` before any other Rule; a Card held in Draft gives `blocked` for an open blocker, then
+`spec-invalid` for a broken rule (conductor#122, conductor#199); a Card outside Build and Review gives nil otherwise;
+then
 `conductor-error`; then `owner-decision` for a spent review in Review; then `merge-not-run` for a green pull request
 in Review from 10 minutes on, else nil; then an Engineer with no hook gives nil; a working hook nil, an asking hook
 `owner-decision`; then the idle rules in order: an asking last message, `pull-request-unlinked` in Build,
-`ci-running`, `ci-failed`, `no-reason`.
+`ci-running` for a required check with no status in Build (conductor#122), `ci-running`, `ci-failed`, `no-reason`.
 - Where: `stops.ex:193-227`.
 - Check: property test. Why: the Rules are an ordered `cond` over seven fields; the property re-states the table as a
   reference function and compares on generated views, so a new Rule in the wrong place fails at once.

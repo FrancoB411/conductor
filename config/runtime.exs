@@ -74,6 +74,12 @@ if config_env() not in [:test, :laws] do
   config :conductor, Conductor.Adapters.Activepieces, url: setting.("ACTIVEPIECES_ALERT_URL")
 end
 
+# The seconds after which a Card's Stop names each required check with no status on its newest commit (conductor#122).
+# With none, Conductor uses 10 minutes (Conductor.Runtime.StateKeeper.StopView).
+if no_ci_started_after = setting.("NO_CI_STARTED_AFTER") do
+  config :conductor, :no_ci_started_after, String.to_integer(no_ci_started_after)
+end
+
 # The secret that signs each webhook of Gitea (conductor#97). With none, the API takes no webhook.
 if gitea_webhook_secret = setting.("GITEA_WEBHOOK_SECRET") do
   config :conductor, Conductor.Inputs.API.Authenticator,

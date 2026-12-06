@@ -63,6 +63,11 @@ defmodule Conductor.Features.Conductor108Test do
     # fix of the text comes before the walk goes on.
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
 
+    # Gitea recorded pull request 112 as not mergeable, and NoConflicts comes before the CI Checks since conductor#122.
+    # The scenario is about the CI result, so the Engineer's merge of master comes before the walk goes on.
+    pull_request = StateKeeperReads.facts(card).pull_request
+    :ok = StateKeeper.update(%{pull_request | mergeable: true})
+
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs). TellEngineer reads the
     # failed checks of the red commit from the same recorded answers (conductor#274).
     with_gitea(cassette, fn -> Oban.drain_queue(queue: :default) end)

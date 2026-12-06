@@ -11,6 +11,7 @@ defmodule Conductor.Core.CodeReviewTest do
   alias Conductor.Core.CodeReview.Checklist
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.CodeReview.Diff
+  alias Conductor.Core.CodeReview.Keeps
   alias Conductor.Core.Facts.CodeReview, as: Review
 
   @spec_text """
@@ -225,6 +226,91 @@ defmodule Conductor.Core.CodeReviewTest do
 
         assert result.blocking == [], "#{line} / #{where} blocked"
       end
+    end
+  end
+
+  describe "the Guide line of a kept Rule (unit, conductor#287)" do
+    @rule "Each report names its Card in its first line"
+    @quoted ~s("#{@rule}": kept by `test/report_test.exs`.)
+    @by_review ~s("#{@rule}": kept by review: no code reads a screen.)
+
+    defp guides(line),
+      do: [{"guides/a.md", "# A\n\nOther text.\n"}, {"guides/b.md", "# B\n\n#{line}\n"}]
+
+    test "finds the Guide line of a Rule by its quoted text, up to white space, in each Guide" do
+      items = keeps_items([@quoted, ~s(A rule "short one": `test/a_test.exs`.)])
+
+      assert {[%{key: "KEEPS 1", where: "guides/b.md:3", quote: @rule}], ["KEEPS 1"]} =
+               Keeps.check(
+                 [],
+                 items,
+                 guides("Each report  names its Card\tin its first line.")
+               )
+
+      assert CodeReview.reads_guides?(items)
+      refute CodeReview.reads_guides?(keeps_items(["A rule: `test/a_test.exs`."]))
+
+      assert CodeReview.guides([{"guides/a.md", "A"}, {"guides/a.txt", "B"}, {"lib/a.md", "C"}]) ==
+               [{"guides/a.md", "A"}]
+    end
+
+    test "a Guide line with no kept by fails the row, and names the line and the text to add" do
+      result =
+        answer(["| KEEPS 1 | Pass | | | Fine. |"])
+        |> CodeReview.judge(keeps_items([@quoted]), @diff, [], guides("#{@rule}."))
+
+      assert result.blocking == ["KEEPS 1"]
+
+      assert [
+               %{
+                 key: "KEEPS 1",
+                 result: "Fail",
+                 quote: @rule,
+                 where: "guides/b.md:3",
+                 reason: reason
+               }
+             ] =
+               Enum.filter(result.rows, &(&1.key == "KEEPS 1"))
+
+      assert reason =~ "Add `(kept by `test/report_test.exs`)` to the end of guides/b.md:3"
+    end
+
+    test "a kept by review line asks for its reason in the Guide" do
+      result =
+        answer([])
+        |> CodeReview.judge(keeps_items([@by_review]), @diff, [], guides("#{@rule}."))
+
+      assert [%{reason: reason}] = Enum.filter(result.rows, &(&1.key == "KEEPS 1"))
+      assert reason =~ "`(kept by review: no code reads a screen)`"
+    end
+
+    test "the row passes when the Guide line names the check file or kept by review, or no Guide holds the Rule" do
+      for {line, guide_line} <- [
+            {@quoted, "#{@rule} (kept by `test/report_test.exs`)."},
+            {@quoted, "#{@rule} (kept by review: no code reads it)."},
+            {@by_review, "#{@rule} (kept by review: no code reads a screen)."},
+            {@quoted, "Another rule."},
+            {"The report names its Card: `test/report_test.exs`.", "The report names its Card."}
+          ] do
+        result =
+          answer(["| KEEPS 1 | Pass | | | Fine. |"])
+          |> CodeReview.judge(keeps_items([line]), @diff, [], guides(guide_line))
+
+        assert result.blocking == [], "#{line} / #{guide_line} blocked"
+      end
+    end
+
+    test "a Guide line that names another check file fails the row" do
+      result =
+        answer([])
+        |> CodeReview.judge(
+          keeps_items([@quoted]),
+          @diff,
+          [],
+          guides("#{@rule} (kept by `test/x_test.exs`).")
+        )
+
+      assert result.blocking == ["KEEPS 1"]
     end
   end
 

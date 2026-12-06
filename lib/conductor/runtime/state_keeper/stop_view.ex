@@ -21,6 +21,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           cards: map(),
           engineers: map(),
           green: map(),
+          unreported: map(),
           errors: %{String.t() => FailedCommands.t()},
           refused: map()
         }
@@ -40,15 +41,24 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
-  `engineers`, and the time since each Card in Review has its pull request green, `green`.
+  `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
+  time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122).
   """
-  @spec known(map(), map(), map()) :: {:ok, %{String.t() => StopTable.stop()}, known()} | :error
-  def known(cards, engineers, green) do
+  @spec known(map(), map(), %{green: map(), unreported: map()}) ::
+          {:ok, %{String.t() => StopTable.stop()}, known()} | :error
+  def known(cards, engineers, %{green: green, unreported: unreported}) do
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, refused} <- RefusalRecorder.unanswered(engineers) do
       {:ok, open,
-       %{cards: cards, engineers: engineers, green: green, errors: errors, refused: refused}}
+       %{
+         cards: cards,
+         engineers: engineers,
+         green: green,
+         unreported: unreported,
+         errors: errors,
+         refused: refused
+       }}
     end
   end
 
@@ -65,13 +75,52 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       conductor_error: failed_text(known.errors[card]),
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
-      refused: known.refused[card]
+      refused: known.refused[card],
+      blockers: blockers(get_in(known.cards, [card, :facts])),
+      unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card])
     }
   end
 
   # The text of the failed Command of a Card that Oban runs again, for its `conductor-error` Stop (conductor#284).
   defp failed_text(nil), do: nil
   defp failed_text(failed), do: FailedCommands.text(failed)
+
+  @doc """
+  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
+  else nil: the commit that `StateKeeper.StopRecorder` keys the time since by.
+  """
+  @spec unreported_commit(map()) :: String.t() | nil
+  def unreported_commit(%{
+        required_checks: %{commit: head, required: required, reported: reported},
+        pull_request: %{head: head, merged: false}
+      })
+      when is_binary(head) do
+    if required -- reported == [], do: nil, else: head
+  end
+
+  def unreported_commit(_facts), do: nil
+
+  # The open blockers of a Card that the Owner moved into Build or Review (conductor#122).
+  defp blockers(%{column: column, blockers: blockers}) when column in ["Build", "Review"],
+    do: blockers
+
+  defp blockers(_facts), do: []
+
+  # The required checks with no status on the newest commit, and the time that "No CI started after" passes for it
+  # (conductor#122); nil when each one reported. The StopRecorder times the newest commit from the same Facts at the
+  # same Clock Fact (`known/3`), so the timed commit is the newest one.
+  defp unreported(%{required_checks: checks}, {commit, since}),
+    do: %{
+      commit: commit,
+      checks: checks.required -- checks.reported,
+      over: DateTime.add(since, no_ci_started_after())
+    }
+
+  defp unreported(_facts, nil), do: nil
+
+  # The seconds after which a check that has no status names itself on the Card's Stop: the setting
+  # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
+  defp no_ci_started_after, do: Application.get_env(:conductor, :no_ci_started_after) || 600
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last

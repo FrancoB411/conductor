@@ -38,7 +38,6 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The reset of the connections of one Engineer: which outside tools and which files a reset renews. The restart and the
   swap of the model or the AI Coding Tool of one Engineer are built (`restart_engineer`, conductor#212).
-- `NoBlockers`, the missing Check of DraftToBuild (card-lifecycle.md; conductor#199 built `SpecValid`), with the missing Checks of the other Transitions ([conductor#122](http://127.0.0.1:3000/dendral/conductor/issues/122), Draft).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
 - The front door: one fixed address on port 4010, and a status command that names the working copy

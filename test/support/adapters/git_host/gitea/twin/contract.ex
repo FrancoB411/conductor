@@ -26,7 +26,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["head", "ref"],
       ["head", "label"]
     ],
-    pull: [["number"], ["state"], ["merged"], ["head", "sha"], ["merge_base"], ["base", "sha"]],
+    pull: [
+      ["number"],
+      ["title"],
+      ["state"],
+      ["merged"],
+      ["mergeable"],
+      ["head", "sha"],
+      ["merge_base"],
+      ["base", "sha"]
+    ],
     timeline: [
       ["type"],
       ["ref_action"],
@@ -36,13 +45,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["ref_issue", "repository", "full_name"]
     ],
     edit_issue: [],
-    status: [["state"], ["statuses"]],
+    status: [["state"], ["sha"], ["statuses"]],
     post_status: [],
     issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"], ["projects"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
-    contents: [["content"], ["sha"], ["last_commit_sha"]],
+    contents: [["name"], ["path"], ["type"], ["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
     user: [["login"]],
     issue_comments: [["id"], ["body"], ["user", "login"]],
@@ -242,9 +251,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:contents, %{status: 404} = recorded, seed),
     do: get(repo_path(seed.repo, "/contents/NO-SUCH-FILE.md"), recorded.query)
 
-  defp send_call(:contents, recorded, seed) do
-    Twin.commit_file(seed.repo, "ROADMAP-GRAPH.md", "# Roadmap Graph\n")
-    get(repo_path(seed.repo, "/contents/ROADMAP-GRAPH.md"), recorded.query)
+  # The CI files of a commit (conductor#122): Gitea lists the folder, and gives each file of it.
+  defp send_call(:contents, %{call: "GET " <> path} = recorded, seed) do
+    if String.contains?(path, "/.gitea/workflows"),
+      do: workflows(recorded, seed),
+      else: roadmap_graph(recorded, seed)
   end
 
   defp send_call(:status, _recorded, seed),
@@ -283,6 +294,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:update_pull, recorded, seed) do
     Twin.move_master(seed.card)
     post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
+
+  defp workflows(%{call: "GET " <> path} = recorded, seed) do
+    [_, rest] = String.split(path, "/contents/", parts: 2)
+    file = if rest == ".gitea/workflows", do: rest <> "/pr-qa.yml", else: rest
+    Twin.commit_file(seed.repo, file, "name: PR QA\n")
+    get(repo_path(seed.repo, "/contents/#{rest}"), recorded.query)
+  end
+
+  defp roadmap_graph(recorded, seed) do
+    Twin.commit_file(seed.repo, "ROADMAP-GRAPH.md", "# Roadmap Graph\n")
+    get(repo_path(seed.repo, "/contents/ROADMAP-GRAPH.md"), recorded.query)
   end
 
   defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
