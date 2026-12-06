@@ -90,6 +90,32 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert Fake.comments(card) == {:ok, []}
   end
 
+  test "the checklist holds a RULE row for each section with a kept by review line, of dendral/guides and then of the Card's repo, at master (conductor#300)",
+       %{card: card} do
+    Fake.put_archive("guides", "master", [
+      {"testing.md", "## Scenarios\n\nRun them.\n(kept by review: one)\n"},
+      {"notes.txt", "## Not a Guide\n(kept by review: no)\n"}
+    ])
+
+    Fake.put_archive("conductor", "master", [
+      {"guides/architecture/simple.md", "## Simple\n\n(kept by review: two)\n"},
+      {"README.md", "## Not Under guides\n(kept by review: no)\n"}
+    ])
+
+    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert [{prompt, _ask}] = FakeReviewer.calls(card)
+    assert prompt =~ "RULE testing.md#scenarios:\n## Scenarios\n\nRun them."
+    assert prompt =~ "RULE guides/architecture/simple.md#simple:"
+    refute prompt =~ "not-a-guide"
+    refute prompt =~ "not-under-guides"
+
+    [universal, own] =
+      for key <- ["RULE testing.md#scenarios", "RULE guides/architecture/simple.md#simple"],
+          do: :binary.match(prompt, key)
+
+    assert universal < own
+  end
+
   test "an Engineer's Scope may not run the code review", %{card: card} do
     engineer = %Scope{account: "engineer-1", role: :engineer}
 

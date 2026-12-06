@@ -40,6 +40,8 @@ defmodule Conductor.Core.CodeReviewTest do
 
   A test must fail when the change is removed.
 
+  (kept by review: the review checks each pull request against its Card's scenarios)
+
   ### A Detail
 
   Each scenario is one test.
@@ -68,10 +70,7 @@ defmodule Conductor.Core.CodeReviewTest do
   @rule "RULE testing.md#the-scenarios-are-the-acceptance-tests"
 
   defp items,
-    do:
-      Checklist.items(@spec_text, %{
-        @rule => Checklist.section(@guide, "the-scenarios-are-the-acceptance-tests")
-      })
+    do: Checklist.items(@spec_text, Checklist.rules([{"testing.md", @guide}]))
 
   defp answer(rows),
     do:
@@ -99,16 +98,68 @@ defmodule Conductor.Core.CodeReviewTest do
       refute rule =~ "Many unit tests."
     end
 
-    test "a guide rule whose section its repo lacks is left out" do
-      assert Checklist.section("# Other\n\ntext", "the-scenarios-are-the-acceptance-tests") == nil
-      keys = for item <- Checklist.items(@spec_text, %{@rule => nil}), do: item.key
+    test "with no guide, the checklist holds no RULE row: it keeps no fixed list of rules (conductor#300)" do
+      assert Checklist.rules([]) == []
+      keys = for item <- Checklist.items(@spec_text, Checklist.rules([])), do: item.key
       assert keys == ["DOD 1", "DOD 2", "SCENARIO 1", "SCENARIO 2"]
     end
 
-    test "every guide rule is a key of its own" do
-      keys = Enum.map(Checklist.rules(), &Checklist.key/1)
-      assert @rule in keys
-      assert keys == Enum.uniq(keys)
+    test "each section with a kept by review line is one row, in the order of the guides (conductor#300)" do
+      two = """
+      ## First
+
+      (kept by review: one)
+      (kept by review: two)
+
+      ### Inner
+
+      (kept by review: three)
+
+      ## Plain
+      """
+
+      assert [
+               %{key: "RULE b.md#first", text: first},
+               %{key: "RULE b.md#inner", text: "### Inner\n\n(kept by review: three)"},
+               %{key: @rule}
+             ] = Checklist.rules([{"b.md", two}, {"testing.md", @guide}, {"testing.md", @guide}])
+
+      assert first =~ "### Inner"
+      refute first =~ "## Plain"
+    end
+
+    test "a mark in backticks, a mark in a code fence and a mark before the first heading make no row (conductor#300)" do
+      guide = """
+      (kept by review: before any heading)
+
+      ## Names the Mark
+
+      A rule ends with `(kept by review: <reason>)`.
+
+      ## Shows an Example
+
+      ```markdown
+      # A heading in the fence
+      (kept by review: an example)
+      ```
+      """
+
+      assert Checklist.rules([{"c.md", guide}]) == []
+    end
+
+    test "a heading in a code fence does not end the section (conductor#300)" do
+      guide = """
+      ## Rule
+
+      ```sh
+      # a shell comment
+      ```
+
+      (kept by review: why)
+      """
+
+      assert [%{key: "RULE d.md#rule", text: text}] = Checklist.rules([{"d.md", guide}])
+      assert text =~ "# a shell comment"
     end
 
     test "the review drops every row whose key is not on the checklist" do
@@ -187,7 +238,7 @@ defmodule Conductor.Core.CodeReviewTest do
         @spec_text <>
           "\n### Rules It Keeps\n" <> Enum.map_join(lines, "\n", &("- " <> &1)) <> "\n"
 
-      Checklist.items(text, %{})
+      Checklist.items(text, [])
     end
 
     test "one row for each line of the Card's Rules It Keeps, whose text is the line" do
@@ -198,7 +249,7 @@ defmodule Conductor.Core.CodeReviewTest do
                |> keeps_items()
                |> Enum.filter(&(&1.key =~ "KEEPS"))
 
-      assert Enum.filter(Checklist.items(@spec_text, %{}), &(&1.key =~ "KEEPS")) == []
+      assert Enum.filter(Checklist.items(@spec_text, []), &(&1.key =~ "KEEPS")) == []
     end
 
     test "a Fail blocks when it quotes the line and names a check file of the line that the diff lacks" do

@@ -22,10 +22,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc """
   The state of a new twin, for the org and Board project of the Gitea Adapter's config, with `card_body` the text of
-  each new Card.
+  each new Card. The org holds the repo `guides`, as each Dendral org holds dendral/guides: the code review reads its
+  guides at master (conductor#300).
   """
   @spec new(keyword(), String.t()) :: map()
   def new(config, card_body),
+    do: put_repo(new_state(config, card_body), "guides")
+
+  defp new_state(config, card_body),
     do: %{
       card_body: card_body,
       org: Keyword.fetch!(config, :org),

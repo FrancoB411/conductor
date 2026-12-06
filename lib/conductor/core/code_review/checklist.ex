@@ -2,25 +2,16 @@ defmodule Conductor.Core.CodeReview.Checklist do
   @moduledoc """
   The closed checklist of a code review (conductor#165; guides/architecture/validation-and-review.md, section 5): one
   row for each Definition of Done line of the Card (`DOD n`), one for each scenario (`SCENARIO n`), one for each line
-  of the Card's `### Rules It Keeps` (`KEEPS n`, conductor#260), and one for each guide rule of `@rules`
-  (`RULE <guide>#<anchor>`) whose section its guide holds. The review drops every other row. Each row keeps its text: a
+  of the Card's `### Rules It Keeps` (`KEEPS n`, conductor#260), and one for each guide section that holds a line
+  `(kept by review: ...)` (`RULE <guide>#<anchor>`, conductor#300). The review drops every other row. Each row keeps its text: a
   Fail row must quote it word for word to block. The text of a `KEEPS` row is the Card's line itself, so its Fail
   quotes the Card's line.
   """
 
   alias Conductor.Core.CardSpec
 
-  # The guide rules of the checklist, each read at master: `repo: "guides"` is dendral/guides, and `repo: :card` the
-  # Card's own repo. A rule whose section its repo lacks is left out of the checklist.
-  @rules [
-    %{repo: "guides", path: "testing.md", anchor: "the-scenarios-are-the-acceptance-tests"},
-    %{repo: "guides", path: "changing-code.md", anchor: "how-to-change-code"},
-    %{
-      repo: :card,
-      path: "guides/architecture/changing-code.md",
-      anchor: "how-conductor-keeps-the-code-simple"
-    }
-  ]
+  # A line that marks the rule of its section as kept by the code review. A mark in backticks only names the mark.
+  @kept_by_review ~r/(?<!`)\(kept by review:/
 
   # A Scenario line, with the lines after it up to the next Scenario line or the end of the gherkin fence.
   @scenario ~r/^[ \t]*Scenario(?: Outline)?:.*(?:\n(?![ \t]*(?:Scenario(?: Outline)?:|```)).*)*/m
@@ -28,77 +19,106 @@ defmodule Conductor.Core.CodeReview.Checklist do
   @typedoc "One row of the checklist: its key, such as `DOD 2`, and the text that a quote must come from."
   @type item :: %{key: String.t(), text: String.t()}
 
-  @typedoc "A guide rule: the repo that holds its guide, the guide's path, and the anchor of its section."
-  @type rule :: %{repo: String.t() | :card, path: String.t(), anchor: String.t()}
-
-  @doc "The guide rules of the checklist."
-  @spec rules() :: [rule()]
-  def rules, do: @rules
-
-  @doc "The key of the checklist row of `rule`: `RULE <path>#<anchor>`."
-  @spec key(rule()) :: String.t()
-  def key(%{path: path, anchor: anchor}), do: "RULE #{path}##{anchor}"
+  @typedoc "A guide: its path in its repo, such as `testing.md`, and its Markdown text."
+  @type guide :: {String.t(), String.t()}
 
   @doc """
-  The section of the Markdown `text` under the heading whose anchor is `anchor`, as Gitea makes an anchor: from the
-  heading to the next heading of the same or a higher level. Nil when `text` has no such heading.
-  """
-  @spec section(String.t(), String.t()) :: String.t() | nil
-  def section(text, anchor) do
-    case text |> String.split("\n") |> Enum.drop_while(&(anchor(&1) != anchor)) do
-      [] ->
-        nil
+  The RULE rows of `guides`, in order (conductor#300): one for each section that holds a line with
+  `(kept by review:`, keyed `RULE <path>#<anchor>`, with the section's text. The section of a line is the one under
+  the nearest heading above it. A line inside a code fence, a line before the first heading, and a mark in backticks
+  make no row.
 
-      [heading | rest] ->
-        body = Enum.take_while(rest, &below?(&1, level(heading)))
+      iex> Conductor.Core.CodeReview.Checklist.rules([{"a.md", "# A\n\n## Rule\n\nDo it.\n(kept by review: why)\n"}])
+      [%{key: "RULE a.md#rule", text: "## Rule\n\nDo it.\n(kept by review: why)"}]
+  """
+  @spec rules([guide()]) :: [item()]
+  def rules(guides) do
+    rows =
+      for {path, text} <- guides,
+          anchor <- kept_anchors(text),
+          do: %{key: "RULE #{path}##{anchor}", text: section(text, anchor)}
+
+    Enum.uniq_by(rows, & &1.key)
+  end
+
+  # The anchor of each section of `text` that holds a kept by review line, once each, in order.
+  defp kept_anchors(text) do
+    text
+    |> lines()
+    |> Enum.map_reduce(nil, fn
+      {line, nil, false}, anchor ->
+        {if(anchor && Regex.match?(@kept_by_review, line), do: anchor), anchor}
+
+      {line, _level, false}, _anchor ->
+        {nil, anchor(line)}
+
+      {_line, nil, true}, anchor ->
+        {nil, anchor}
+    end)
+    |> elem(0)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  # Each line of `text` as `{line, level, fenced}`: the level of a heading, nil for a line that is no heading, and true
+  # for a line of a code fence, which is never a heading.
+  defp lines(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map_reduce(false, fn line, fenced ->
+      cond do
+        String.starts_with?(String.trim_leading(line), "```") -> {{line, nil, true}, not fenced}
+        fenced -> {{line, nil, true}, fenced}
+        true -> {{line, level(line), false}, fenced}
+      end
+    end)
+    |> elem(0)
+  end
+
+  # The section of the Markdown `text` under the heading whose anchor is `anchor`, as Gitea makes an anchor: from the
+  # heading to the next heading of the same or a higher level. A line of a code fence is never a heading.
+  defp section(text, anchor) do
+    case text |> lines() |> Enum.drop_while(&(not heading?(&1, anchor))) do
+      [{heading, level, _fenced} | rest] ->
+        body = for {line, _level, _fenced} <- Enum.take_while(rest, &below?(&1, level)), do: line
         [heading | body] |> Enum.join("\n") |> String.trim()
     end
   end
 
-  # The anchor of a heading line, or nil for a line that is no heading.
-  defp anchor(line) do
-    case Regex.run(~r/^#+\s+(.+)$/, line) do
-      [_line, title] ->
-        title
-        |> String.downcase()
-        |> String.replace(~r/[^\w\s-]/u, "")
-        |> String.trim()
-        |> String.replace(~r/\s/, "-")
+  defp heading?({line, level, _fenced}, anchor), do: level != nil and anchor(line) == anchor
 
-      nil ->
-        nil
-    end
+  # The anchor of a heading line.
+  defp anchor(line) do
+    [_line, title] = Regex.run(~r/^#+\s+(.+)$/, line)
+
+    title
+    |> String.downcase()
+    |> String.replace(~r/[^\w\s-]/u, "")
+    |> String.trim()
+    |> String.replace(~r/\s/, "-")
   end
 
   defp level(line) do
-    case Regex.run(~r/^(#+)\s/, line) do
+    case Regex.run(~r/^(#+)\s+\S/, line) do
       [_line, marks] -> String.length(marks)
       nil -> nil
     end
   end
 
-  # True when `line` stays in a section whose heading has `level`: it is no heading, or a heading of a lower level.
-  defp below?(line, level) do
-    case level(line) do
-      nil -> true
-      other -> other > level
-    end
-  end
+  # True when the line stays in a section whose heading has `level`: it is no heading, or a heading of a lower level.
+  defp below?({_line, nil, _fenced}, _level), do: true
+  defp below?({_line, other, _fenced}, level), do: other > level
 
   @doc """
   The checklist of a Card with the text `spec`: each Definition of Done line, each scenario, each line of its Rules It
-  Keeps, then each guide rule of `sections` (the text of each rule's section by its key, nil for a section its repo
-  lacks).
+  Keeps, then the RULE rows `rules` (`rules/1`).
   """
-  @spec items(String.t(), %{String.t() => String.t() | nil}) :: [item()]
-  def items(spec, sections) do
+  @spec items(String.t(), [item()]) :: [item()]
+  def items(spec, rules) do
     numbered("DOD", dod_lines(spec)) ++
       numbered("SCENARIO", scenarios(spec)) ++
       numbered("KEEPS", CardSpec.keeps(spec)) ++
-      for rule <- @rules,
-          text = sections[key(rule)],
-          is_binary(text),
-          do: %{key: key(rule), text: text}
+      rules
   end
 
   defp numbered(kind, texts),
