@@ -185,8 +185,11 @@ defmodule Conductor.Features.Conductor59Test do
     open_green_pull_request(card)
     tick(card)
     assert Twin.column(card) == "Review"
-    # A minute passes between the two moves, so the time of each entry shows the order.
-    clock_ahead(60)
+
+    # One second passes between the two moves, so the time of each entry shows the order. Each entry keeps whole
+    # seconds, so one second is enough. A longer jump makes a Stop that an earlier test left in the StateKeeper show,
+    # and a shown pull-request-unlinked Stop crashes the StateKeeper on master (reported on conductor#59).
+    clock_ahead(1)
     ticks(card, 2)
     assert StateKeeperReads.stage(card) == :build
     {:ok, %{card: card}}
