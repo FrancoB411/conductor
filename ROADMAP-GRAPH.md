@@ -40,7 +40,6 @@ flowchart LR
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
   conductor_234["conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away"]
   conductor_245["conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR"]
-  conductor_248["conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product"]
   conductor_271["conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner"]
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
@@ -50,7 +49,6 @@ flowchart LR
   conductor_292["conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too"]
   conductor_293["conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person"]
   conductor_121 --> conductor_13
-  conductor_248 --> conductor_46
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
   conductor_59 --> conductor_78
@@ -58,21 +56,20 @@ flowchart LR
   conductor_159 --> conductor_139
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
-  conductor_248 --> conductor_182
-  conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   conductor_291 --> conductor_275
   conductor_59 --> conductor_275
   conductor_292 --> conductor_291
   conductor_291 --> conductor_293
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_287,conductor_292 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_287,conductor_292 ready
 ```
 
 ## Layer 0
 
 - Dendral-Platform#720: The Owner runs Hermes on the workstation with its OpenRouter setup, rebuilt from the server's nightly backup
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
+- conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
 - conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
@@ -89,10 +86,10 @@ flowchart LR
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
 - conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds
+- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 - conductor#234: The server of a copy writes its own rotating log through Erlang's logger, so rotate-log.sh goes away
 - conductor#245: Every Saturday morning a Fable review reports on Conductor's code quality, legibility, goals and design, so the Owner reads one report instead of every PR
-- conductor#248: The Owner approves the release screens as whole pages first, then their shared parts become Storybook components, so the landing page, the Progress page, the public board and the Controls page look like one product
 - conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
@@ -102,12 +99,10 @@ flowchart LR
 ## Layer 1
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
-- conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
-- conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs
 
