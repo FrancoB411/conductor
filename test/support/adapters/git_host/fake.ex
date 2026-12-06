@@ -126,7 +126,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
       held ->
         {:ok,
-         %{body: held.body, labels: Enum.reverse(held.labels), updated_at: nil, state: held.state}}
+         %{
+           body: held.body,
+           labels: Enum.reverse(held.labels),
+           label_ids: Map.new(held.labels, &{&1, [label_id(&1)]}),
+           updated_at: nil,
+           state: held.state
+         }}
     end
   end
 
@@ -249,6 +255,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @doc "Each later read of a column answers `{:error, reason}`, as Gitea answers when it is down."
   @spec fail_cards_in(term()) :: :ok
   def fail_cards_in(reason), do: Agent.update(__MODULE__, &Map.put(&1, :cards_in_error, reason))
+
+  @doc "The id of the label `name`, as the test GitHost gives it: the same for each Card."
+  @spec label_id(String.t()) :: pos_integer()
+  def label_id(name), do: :erlang.phash2(name) + 1
 
   @impl true
   def add_label(card, label),

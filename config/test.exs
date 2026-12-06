@@ -77,7 +77,14 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   stop_wait: 100,
   # No API listens on port 9 of the tests, so a session wrapper that a test runs gets its refusal at once, and never
   # reaches the API of the running Conductor on the workstation (conductor#117).
-  api_urls: ["http://127.0.0.1:9"]
+  api_urls: ["http://127.0.0.1:9"],
+  # The homes of the Card users and the root helper of the tests: the helper's own copy, which the stand-in sudo runs
+  # in its test mode (test/support/claude_code_test_setup.ex), never the real one. No real login and no file of the real
+  # home reach a test's Card user.
+  homes: Path.expand("../_build/test/homes", __DIR__),
+  user_helper: Path.expand("../priv/adapters/shell/session-user-root.sh", __DIR__),
+  claude_login: Path.expand("../_build/test/claude-login.json", __DIR__),
+  home_files: []
 
 # The session path that the scan of a reply and a tool output finds (conductor#226): the stand-in of the home folder of
 # the Linux user that runs the sessions, whatever user runs the tests.
@@ -110,6 +117,10 @@ config :conductor, Conductor.Runtime.Deploy,
 
 # The tests hand the Command write_settings themselves: no start hands it outside the sandbox (conductor#72).
 config :conductor, Conductor.Inputs.API.SettingsJob, at_start: false
+
+# No Clock Fact at the start of the tests: it would write the Stops and the weekly refactor list outside each test's
+# sandbox. Each test that reads the time sends its own Clock Fact.
+config :conductor, Conductor.Inputs.Sensors.Clock, first_read: false
 
 # The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and
 # every other repo uses the app template's list (config/config.exs).

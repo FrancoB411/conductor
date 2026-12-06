@@ -28,6 +28,8 @@ defmodule Conductor.Features.Conductor64Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
 

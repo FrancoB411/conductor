@@ -6,7 +6,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
 
   The clone runs the real `git` on a repo in the temporary folder. CI has no `tmux` and no `claude`, so two stand-in
   scripts take their place (test/fixtures/shell): the tmux records each call, runs the claude in the clone and keeps
-  what it shows, and the claude shows the dialogs of Claude Code when the settings file has not accepted them.
+  what it shows, and the claude shows the dialogs of Claude Code when the settings file of its home has not accepted
+  them. A test makes no Linux user (conductor#107): the stand-in sudo records each call and runs it as the user of the
+  test, and the root helper runs in its own test mode, with the homes in the temporary folder.
   The caller is not async: `setup/1` names the Engineer in the app's config and puts the stand-ins first on the PATH
   of the whole VM.
   """
@@ -15,7 +17,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   # call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Adapters.GitHost.Fake],
+    deps: [
+      {Conductor, :compile},
+      Conductor.Adapters,
+      Conductor.Adapters.GitHost.Fake,
+      Conductor.Tokens
+    ],
     exports: []
 
   import ExUnit.Callbacks, only: [on_exit: 1]
@@ -23,7 +30,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   alias Conductor.Adapters.Engineer.ClaudeCode
   alias Conductor.Adapters.GitHost.Fake
 
-  @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_CLAUDE_SETTINGS)
+  @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_SUDO_LOG SESSION_USER_TEST
+           SESSION_USER_HOMEBASE SESSION_USER_EXIT_WAIT SESSION_USER_GRACE)
 
   @doc """
   Makes ClaudeCode the Engineer of the app on a new origin repo in `tmp`, and adds a new Card to the test GitHost.
@@ -31,33 +39,131 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   """
   def setup(tmp) do
     restore_on_exit()
-    origin = Path.join(tmp, "origin")
-    folder = Path.join(tmp, "engineers")
-    settings = Path.join(tmp, "claude.json")
-    screens = Path.join(tmp, "screens")
-    tmux_log = Path.join(tmp, "tmux.log")
-    sessions = Path.join(tmp, "sessions")
-    File.mkdir_p!(screens)
-    {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(origin, "conductor.git")])
-
-    use_claude_code(folder: folder, repo_base: origin, claude_settings: settings, keys_pause: 0)
-
-    System.put_env("PATH", Path.expand("test/fixtures/shell") <> ":" <> System.get_env("PATH"))
-    values = [tmux_log, sessions, screens, settings]
-    Enum.each(Enum.zip(@envs, values), fn {name, value} -> System.put_env(name, value) end)
+    paths = paths(tmp)
+    File.mkdir_p!(paths.screens)
+    File.mkdir_p!(paths.homes)
+    {_out, 0} = System.cmd("git", ["init", "--quiet", Path.join(paths.origin, "conductor.git")])
+    stand_ins(paths)
 
     number = System.unique_integer([:positive])
     Fake.add_card("conductor##{number}")
+    home = Path.join(paths.homes, "card-conductor-#{number}")
 
-    %{
+    Map.merge(paths, %{
       card: "conductor##{number}",
-      origin: origin,
-      folder: folder,
-      settings: settings,
-      sessions: sessions,
-      tmux_log: tmux_log,
-      screen: Path.join(screens, "card-conductor-#{number}")
+      home: home,
+      clone: Path.join(home, "conductor-#{number}"),
+      card_settings: Path.join(home, ".claude.json"),
+      screen: Path.join(paths.screens, "card-conductor-#{number}")
+    })
+  end
+
+  defp paths(tmp) do
+    %{
+      origin: Path.join(tmp, "origin"),
+      folder: Path.join(tmp, "engineers"),
+      settings: Path.join(tmp, "claude.json"),
+      screens: Path.join(tmp, "screens"),
+      tmux_log: Path.join(tmp, "tmux.log"),
+      sessions: Path.join(tmp, "sessions"),
+      homes: Path.join(tmp, "homes"),
+      sudo_log: Path.join(tmp, "sudo.log"),
+      login: Path.join(tmp, "claude-login.json")
     }
+  end
+
+  # ClaudeCode on the folders of `paths`, and the stand-ins first on the PATH, with their values.
+  defp stand_ins(paths) do
+    path = Path.expand("test/fixtures/shell") <> ":" <> System.get_env("PATH")
+    System.put_env("PATH", path)
+
+    use_claude_code(
+      folder: paths.folder,
+      repo_base: paths.origin,
+      claude_settings: paths.settings,
+      keys_pause: 0,
+      homes: paths.homes,
+      claude_login: paths.login,
+      user_env: [{"PATH", path}]
+    )
+
+    values = [
+      paths.tmux_log,
+      paths.sessions,
+      paths.screens,
+      paths.sudo_log,
+      "1",
+      paths.homes,
+      "0",
+      "0"
+    ]
+
+    Enum.each(Enum.zip(@envs, values), fn {name, value} -> System.put_env(name, value) end)
+  end
+
+  @doc """
+  The Card users of a test that starts no Engineer (conductor#107): the homes in `tmp/homes`, the stand-in sudo first on
+  the PATH, and the root helper in its test mode. The config, the PATH and the values go back when the test ends. Gives
+  the folder of the homes.
+  """
+  def card_users(tmp) do
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    path = System.get_env("PATH")
+    homes = Path.join(tmp, "homes")
+    File.mkdir_p!(homes)
+    stand_ins = Path.expand("test/fixtures/shell") <> ":" <> path
+    System.put_env("PATH", stand_ins)
+    System.put_env("SESSION_USER_TEST", "1")
+    System.put_env("SESSION_USER_HOMEBASE", homes)
+    users = [homes: homes, user_env: [{"PATH", stand_ins}]]
+    Application.put_env(:conductor, ClaudeCode, Keyword.merge(config, users))
+
+    on_exit(fn ->
+      now = Application.fetch_env!(:conductor, ClaudeCode)
+
+      Application.put_env(
+        :conductor,
+        ClaudeCode,
+        Keyword.merge(now, Keyword.take(config, [:homes, :user_env]))
+      )
+
+      System.put_env("PATH", path)
+      Enum.each(~w(SESSION_USER_TEST SESSION_USER_HOMEBASE), &System.delete_env/1)
+    end)
+
+    homes
+  end
+
+  @doc """
+  The home of the Linux user of `card` in `homes`, as a start leaves it for the tool policy: the hook script and the
+  report in `~/.hooks/`, and a new Engineer token of the Card in `~/.tokens/<repo>-<n>`. Gives the home.
+  """
+  def card_home(homes, card) do
+    dash = String.replace(card, "#", "-")
+    home = Path.join(homes, "card-" <> dash)
+
+    for file <- ~w(api_hook.sh session_end.exs) do
+      target = Path.join([home, ".hooks", file])
+      File.mkdir_p!(Path.dirname(target))
+      File.cp!(Application.app_dir(:conductor, "priv/adapters/claude_code/" <> file), target)
+      File.chmod!(target, 0o755)
+    end
+
+    token = Path.join([home, ".tokens", dash])
+    File.mkdir_p!(Path.dirname(token))
+    File.write!(token, Conductor.Tokens.engineer(card))
+    File.chmod!(home, 0o700)
+    home
+  end
+
+  @doc """
+  Writes `text` to the file `path` in a Card's home, mode 700, which the root helper then takes as the home of a user
+  that exists.
+  """
+  def write_home(path, text) do
+    File.mkdir_p!(Path.dirname(path))
+    File.chmod!(Path.dirname(path), 0o700)
+    File.write!(path, text)
   end
 
   # Puts back the app's Engineer, its tools, its config and the PATH, and deletes the values of the stand-ins, when the

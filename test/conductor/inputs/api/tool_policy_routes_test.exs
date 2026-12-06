@@ -15,12 +15,15 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     conn = build_conn()
 
     {:ok,
@@ -70,7 +73,7 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     tech_lead: tech_lead
   } do
     card = card_in("Build")
-    assert StateKeeper.labels(card) == []
+    assert StateKeeper.card(card) == nil
     [repo, number] = String.split(card, "#")
 
     call = %{
@@ -81,6 +84,78 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", call), 200) == %{
              "decision" => "allow"
            }
+  end
+
+  # conductor#126: the API adds the file facts to an Engineer's file call, and the locked files come from the Card's
+  # Implementation Plan. The test Engineer counts each path as a tracked file of the clone.
+  test "an Engineer's edit of a locked file is refused until the Card's Implementation Plan names it",
+       %{
+         tech_lead: tech_lead
+       } do
+    card = card_in("Build")
+    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    edit = %{"tool_name" => "Edit", "tool_input" => %{"file_path" => "AGENTS.md"}}
+
+    assert %{"decision" => "deny", "rule" => "locked_file"} =
+             json_response(post_json(engineer, "/api/hooks/pre_tool_use", edit), 200)
+
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: "### Implementation Plan\n- `AGENTS.md`: a link.\n"
+      })
+
+    assert json_response(post_json(engineer, "/api/hooks/pre_tool_use", edit), 200) == %{
+             "decision" => "allow"
+           }
+
+    # The TechLead runs in no clone: no file rule meets its edit.
+    assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", edit), 200) == %{
+             "decision" => "allow"
+           }
+  end
+
+  # conductor#126: a file tool's call with no path names no file, so the API adds no file facts and no file rule meets
+  # it. Claude Code itself rejects such a call.
+  test "an Engineer's file call with no path meets no file rule" do
+    engineer =
+      as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card_in("Build")))
+
+    edit = %{"tool_name" => "Edit", "tool_input" => %{"old_string" => "a"}}
+
+    assert json_response(post_json(engineer, "/api/hooks/pre_tool_use", edit), 200) == %{
+             "decision" => "allow"
+           }
+  end
+
+  # conductor#126: each session start hands the write of the session's settings.
+  test "an Engineer's session start hands write_settings with the live grants and the locked files",
+       %{
+         owner: owner
+       } do
+    card = card_in("Build")
+    account = Scope.for_engineer(card).account
+    :ok = StateKeeper.update(%Card{card: card, body: "### Implementation Plan\n- `PHOENIX.md`\n"})
+    json_response(grant(owner, "the engineer of #{card} may push the branch to master once"), 201)
+    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    start = %{"session_id" => "s1", "source" => "clear"}
+
+    reply = post_json(engineer, "/api/hooks/session_start", start)
+    assert json_response(reply, 200) == %{"settings" => "handed"}
+    fingerprint = "#{account}:session-start-s1-#{StateKeeper.now()}"
+
+    assert [
+             %{
+               "lifted" => ["push_master"],
+               "locked" => ["AGENTS.md", "engineering-guidelines.md"]
+             }
+           ] =
+             Repo.all(
+               from(job in Oban.Job,
+                 where: fragment("json_extract(?, '$.fingerprint')", job.args) == ^fingerprint,
+                 select: job.args
+               )
+             )
   end
 
   test "the use of a grant on a Gitea tool records the tool and its input", %{

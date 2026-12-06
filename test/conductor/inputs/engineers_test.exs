@@ -88,7 +88,7 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
   } do
     state = Path.join(tmp, "conductor-7.state")
     settings = Path.join(tmp, "conductor-7.settings.json")
-    :ok = ClaudeCode.Settings.write_hooks(settings, state)
+    :ok = ClaudeCode.Settings.write_hooks(settings, state, :conductor)
     hooks = Jason.decode!(File.read!(settings))["hooks"]
 
     HookRunner.run(hooks, "UserPromptSubmit", %{

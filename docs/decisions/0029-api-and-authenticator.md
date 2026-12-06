@@ -66,7 +66,12 @@ apart.
 - **No real webhook is recorded yet.** Gitea runs on another host and cannot reach Conductor. The webhook in the
   Gitea twin is a `shortcut:`. dendral/Dendral-Platform#742 adds a reverse tunnel, the webhook secret and real
   recordings. Until then, the API takes no webhook and says why.
-- **The proof is weak inside one Linux user.** Every Engineer can read every token file. Every Engineer can type
-  `Conductor.Tokens.tech_lead()` into the iex shell of tmux session `conductor`. So an Engineer can act as another
-  Engineer or as the TechLead. A local relay, such as socat, can act as the Owner. conductor#107 gives each Card its
-  own Linux user and a Unix socket. The Owner accepts this limit until then.
+- **Each Engineer is its own Linux user (conductor#107, Sat 2026-12-05).** Conductor runs each Engineer as its Card's
+  Linux user, `card-<repo>-<n>`, with its token in its own home (mode 0700). So the kernel names the Card of each
+  Engineer's call, no Engineer can read another Card's token or the TechLead's, and no Engineer can reach the memory
+  that holds the secret of the tokens. An Engineer that a copy before conductor#107 started still runs as the Linux
+  user of Conductor until it stops, so that user may still send an Engineer token (conductor#273).
+- **The proof is still weak for two callers.** The TechLead runs as the Linux user of Conductor, so it can read every
+  token file of that user and type `Conductor.Tokens.tech_lead()` into the iex shell of tmux session `conductor`
+  (conductor#271). A local relay, such as socat, can act as the Owner (conductor#272). The Owner accepts these limits
+  until then.

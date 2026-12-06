@@ -65,6 +65,10 @@ defmodule Conductor.MixProject do
         {:_, ~r/^__.+__\??$/, :_},
         # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :all, 0},
+        # The Authorizer calls it when it compiles, and mix_unused sees no call at compile time (conductor#126).
+        {Conductor.Authorizer.RuleNames, :by_action, 1},
+        # The supervisor of the work calls it, through child_spec/1 (conductor#126).
+        {Conductor.Inputs.Sensors.Clock, :first_read, 0},
         # The CommandPicker calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :name!, 1},
         # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.

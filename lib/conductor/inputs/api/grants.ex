@@ -17,7 +17,6 @@ defmodule Conductor.Inputs.API.Grants do
 
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.SettingsJob
-  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
 
@@ -48,7 +47,7 @@ defmodule Conductor.Inputs.API.Grants do
   end
 
   defp grant(scope, fields, line, via) do
-    at = Clock.now()
+    at = StateKeeper.now()
 
     {:ok, grant} =
       StateKeeper.grant(
@@ -98,7 +97,7 @@ defmodule Conductor.Inputs.API.Grants do
   end
 
   defp withdraw(account) do
-    ended = StateKeeper.withdraw(account, Clock.now())
+    ended = StateKeeper.withdraw(account, StateKeeper.now())
     Enum.each(ended, &SettingsJob.hand(account, "grant-#{&1.id}-end"))
     {:withdrawn, ended}
   end

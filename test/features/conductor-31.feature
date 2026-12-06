@@ -21,7 +21,7 @@ Feature: Conductor starts with one command
   Scenario: Conductor starts Engineers in the folder from its environment
     Given the start command sets the Engineer folder to a folder the user owns
     When the Owner drags a Card into Build
-    Then the Engineer's clone is in that folder, with no setting typed in iex
+    Then the Engineer starts with that folder, and its clone is in the home of its Card's Linux user, with no setting typed in iex
 
   Scenario: The start command refuses with no token
     Given no read token in the environment or in .env

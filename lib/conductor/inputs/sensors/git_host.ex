@@ -34,6 +34,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
         card: card,
         body: text.body,
         labels: text.labels,
+        label_ids: text.label_ids,
         updated_at: text.updated_at,
         state: text.state
       })

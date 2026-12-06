@@ -21,6 +21,7 @@ defmodule Conductor.Application do
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorReads
+  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
@@ -54,12 +55,29 @@ defmodule Conductor.Application do
     Supervisor.start_link(children, opts)
   end
 
-  # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. After
-  # Oban, the start hands the Command that writes the settings of the TechLead's session (conductor#72).
+  # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. Then the
+  # first Clock Fact, so each read of the time finds one (conductor#126). After Oban, the start hands the Command that
+  # writes the settings of the TechLead's session (conductor#72). The Poller of the Engineers' logins comes last.
   defp work do
-    [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
-      SettingsJob.children() ++
-      PollerPass.children(Application.get_env(:conductor, Poller, []))
+    pollers = Application.get_env(:conductor, Poller, [])
+
+    [Conductor.Runtime.StateKeeper, Clock, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
+      SettingsJob.children() ++ PollerPass.children(pollers) ++ login_keeper(pollers)
+  end
+
+  # Each Engineer runs as its Card's Linux user with a copy of the Claude login, so a Poller writes the login again
+  # while the Pollers of the Sensors run (conductor#107).
+  defp login_keeper(pollers) do
+    if Keyword.get(pollers, :enabled, false),
+      do: [
+        Poller.child_spec(
+          run: &Conductor.Adapters.Engineer.renew_logins/0,
+          every: Keyword.fetch!(pollers, :login_every),
+          timeout: Keyword.fetch!(pollers, :timeout),
+          name: :conductor_engineer_logins
+        )
+      ],
+      else: []
   end
 
   # Tell Phoenix to update the endpoint configuration
