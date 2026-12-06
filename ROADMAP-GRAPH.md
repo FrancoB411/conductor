@@ -42,7 +42,6 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_275["conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded"]
-  conductor_293["conductor#293: The developer sees the root step of the boot start, and can turn the boot start off"]
   conductor_121 --> conductor_13
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
@@ -52,7 +51,7 @@ flowchart LR
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_275,conductor_293 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_275 ready
 ```
 
 ## Layer 0
@@ -82,7 +81,6 @@ flowchart LR
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
-- conductor#293: The developer sees the root step of the boot start, and can turn the boot start off
 
 ## Layer 1
 
