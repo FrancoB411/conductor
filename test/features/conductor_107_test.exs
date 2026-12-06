@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor107Test do
   # or forge another Card's token. The steps run the real Claude Code Engineer with its stand-ins
   # (test/support/claude_code_test_setup.ex). The stand-in sudo (test/fixtures/shell/sudo) records each call and runs
   # it as the user of the test, and the root helper runs in its own test mode (SESSION_USER_TEST=1), so a test makes no
-  # Linux user. The kernel's refusal itself needs two real users: test/conductor/adapters/engineer/claude_code/
+  # Linux user. The kernel's refusal itself needs two real users: test/conductor/adapters/ai_session/claude_code/
   # card_user_workstation_test.exs proves it on the workstation (`mix test --only card_users`).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
@@ -13,9 +13,9 @@ defmodule Conductor.Features.Conductor107Test do
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.CardUser
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.CardUser
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper

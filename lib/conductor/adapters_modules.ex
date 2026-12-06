@@ -19,5 +19,5 @@ defmodule Conductor.Adapters do
       Conductor.Scope,
       Conductor.Tokens
     ],
-    exports: [Activepieces, GitHost, Engineer, Reviewer, Shell]
+    exports: [Activepieces, GitHost, AISession, Reviewer, Shell]
 end

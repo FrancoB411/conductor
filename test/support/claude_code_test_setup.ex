@@ -1,6 +1,6 @@
-defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
+defmodule Conductor.Adapters.AISession.ClaudeCode.TestSetup do
   @moduledoc """
-  The test setup of the Claude Code Engineer Adapter (lib/conductor/adapters/engineer/claude_code.ex): it runs the
+  The test setup of the Claude Code AI Session Adapter (lib/conductor/adapters/ai_session/claude_code.ex): it runs the
   real adapter in a temporary folder, for the feature tests of conductor#27 and conductor#44. The Owner's board
   actions are in test/support/board_actions.ex.
 
@@ -27,7 +27,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
 
   import ExUnit.Callbacks, only: [on_exit: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.GitHost.Fake
 
   @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_SUDO_LOG SESSION_USER_TEST
@@ -169,14 +169,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
   # Puts back the app's Engineer, its tools, its config and the PATH, and deletes the values of the stand-ins, when the
   # test ends.
   defp restore_on_exit do
-    engineer = Application.fetch_env!(:conductor, :engineer)
-    tools = Application.fetch_env!(:conductor, :engineer_tools)
+    engineer = Application.fetch_env!(:conductor, :ai_session)
+    tools = Application.fetch_env!(:conductor, :ai_session_tools)
     config = Application.fetch_env!(:conductor, ClaudeCode)
     path = System.get_env("PATH")
 
     on_exit(fn ->
-      Application.put_env(:conductor, :engineer, engineer)
-      Application.put_env(:conductor, :engineer_tools, tools)
+      Application.put_env(:conductor, :ai_session, engineer)
+      Application.put_env(:conductor, :ai_session_tools, tools)
       Application.put_env(:conductor, ClaudeCode, config)
       System.put_env("PATH", path)
       Enum.each(@envs, &System.delete_env/1)
@@ -185,8 +185,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.TestSetup do
 
   # ClaudeCode as the Engineer and the only tool of the app, with `settings` over its config.
   defp use_claude_code(settings) do
-    Application.put_env(:conductor, :engineer, ClaudeCode)
-    Application.put_env(:conductor, :engineer_tools, %{"claude_code" => ClaudeCode})
+    Application.put_env(:conductor, :ai_session, ClaudeCode)
+    Application.put_env(:conductor, :ai_session_tools, %{"claude_code" => ClaudeCode})
     config = Application.fetch_env!(:conductor, ClaudeCode)
     Application.put_env(:conductor, ClaudeCode, Keyword.merge(config, settings))
   end

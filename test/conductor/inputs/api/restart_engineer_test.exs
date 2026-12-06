@@ -8,7 +8,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   import Conductor.Test.APIRequests, only: [as: 3]
 
   alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -20,7 +20,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     # The API reads the time from the StateKeeper (conductor#126).
     :ok = Conductor.Test.APIRequests.clock_fact()
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
 
     {:ok,
      owner: as(build_conn(), LinuxUserHeader.owner(), nil),
@@ -51,16 +51,16 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   } do
     card = card_in("Review")
     other = card_in("Build")
-    for c <- [card, other], do: FakeEngineer.start(c, "The first prompt.")
+    for c <- [card, other], do: FakeAISession.start(c, "The first prompt.")
 
     assert json_response(restart(tech_lead, %{card: card, model: "opus"}), 202) == %{
              "kept" => "restart_engineer",
              "card" => card
            }
 
-    assert FakeEngineer.stops() == [card]
-    assert {:model, card, "opus"} in FakeEngineer.calls()
-    assert FakeEngineer.running?(card) and FakeEngineer.running?(other)
+    assert FakeAISession.stops() == [card]
+    assert {:model, card, "opus"} in FakeAISession.calls()
+    assert FakeAISession.running?(card) and FakeAISession.running?(other)
   end
 
   test "a model that the config does not list gets 422 with the listed models, and keeps no Command",
@@ -71,7 +71,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
              json_response(restart(owner, %{card: card, model: "gpt"}), 422)
 
     assert reason == "no model named gpt; the models are opus, sonnet"
-    assert FakeEngineer.calls() == []
+    assert FakeAISession.calls() == []
   end
 
   test "a tool that the config does not list gets 422 with the listed tools", %{owner: owner} do
@@ -87,7 +87,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     assert json_response(restart(owner, %{card: card}), 409)["reason"] ==
              "#{card} is in neither Build nor Review, so it has no Engineer"
 
-    assert FakeEngineer.calls() == []
+    assert FakeAISession.calls() == []
   end
 
   test "a request with no Card, or with a model that is no name, gets 422", %{owner: owner} do
@@ -102,7 +102,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     owner: owner
   } do
     card = card_in("Build")
-    FakeEngineer.start(card, "The first prompt.")
+    FakeAISession.start(card, "The first prompt.")
 
     {first, second} = two_requests_in_one_second(owner, %{card: card})
     assert json_response(first, 202)["kept"] == "restart_engineer"
@@ -111,7 +111,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
              "a restart_engineer of #{card} is kept already in this second"
 
     Oban.drain_queue(queue: :default)
-    assert FakeEngineer.stops() == [card]
+    assert FakeAISession.stops() == [card]
   end
 
   # Two requests whose fingerprints hold the same second of the Clock. A pair that crosses into the next second

@@ -15,7 +15,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Refusal
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.CardTable
@@ -86,7 +86,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
     assert ended.ended_at == DateTime.add(@t0, 30)
 
     # The answer holds when the Engineer's line moves on: no second Wait starts.
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card,
       Jason.encode!(%{
         "at" => DateTime.to_unix(DateTime.add(@t0, 50)),
@@ -150,7 +150,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
 
   defp prompt_line(card, at, prompt),
     do:
-      FakeEngineer.write_line(
+      FakeAISession.write_line(
         card,
         Jason.encode!(%{
           "at" => DateTime.to_unix(at),

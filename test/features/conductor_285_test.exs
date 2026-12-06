@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor285Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Test.CardText
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor285Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end

@@ -10,22 +10,22 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
 
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Core.Facts.Engineer
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.HookRunner
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.StateKeeperReads
 
   setup do
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     card = "conductor##{System.unique_integer([:positive])}"
-    FakeEngineer.start(card, "The first prompt.")
+    FakeAISession.start(card, "The first prompt.")
     {:ok, card: card}
   end
 
   defp read(card, line) do
-    if line, do: FakeEngineer.write_line(card, line)
+    if line, do: FakeAISession.write_line(card, line)
     :ok = Engineers.read_all()
     assert [%Engineer{card: ^card} = engineer] = StateKeeperReads.engineers()
     engineer
@@ -38,7 +38,7 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
 
     assert engineer == %Engineer{
              card: card,
-             session: FakeEngineer.session(card),
+             session: FakeAISession.session(card),
              hook: "Stop",
              at: ~U[2026-12-03 00:29:57Z],
              text: "pong",
@@ -116,7 +116,7 @@ defmodule Conductor.Inputs.Sensors.EngineersTest do
 
   test "Zero: a session with no line yet has no hook, and the Sensor logs it", %{card: card} do
     log = capture_log(fn -> assert read(card, nil).hook == nil end)
-    assert log =~ "The Engineer #{FakeEngineer.session(card)} has no state line"
+    assert log =~ "The Engineer #{FakeAISession.session(card)} has no state line"
   end
 
   test "Exceptions: a line that the Sensor cannot read gives no hook", %{card: card} do

@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor201Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor201Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end
@@ -128,7 +128,7 @@ defmodule Conductor.Features.Conductor201Test do
   defwhen ~r/^a Card of the Epic reaches BuildToReview\z/, _, %{epic: epic, repo: repo} do
     card = new_card(repo, epic)
     # The Engineer ended its turn: a notice reaches it only between its turns (conductor#57).
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
 
     Twin.commit_tree(repo, "c0ffee1", %{
@@ -146,12 +146,12 @@ defmodule Conductor.Features.Conductor201Test do
           %{card: card, epic: epic, repo: repo} do
     assert Twin.statuses(card)["conductor/EpicTestMatchesFeature"] == "failure"
     assert StateKeeperReads.stage(card) == :build
-    assert [{^card, notice}] = FakeEngineer.notices()
+    assert [{^card, notice}] = FakeAISession.notices()
     assert notice =~ feature_path(epic)
 
     # More walks of the same Epic test tell the Engineer nothing again.
     ticks(card, 2)
-    assert length(FakeEngineer.notices()) == 1
+    assert length(FakeAISession.notices()) == 1
 
     # The Engineer adds the second Scenario: the Check passes, and the Card goes on.
     Twin.push(card, "c0ffee2", "")

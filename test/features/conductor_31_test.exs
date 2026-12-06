@@ -6,10 +6,10 @@ defmodule Conductor.Features.Conductor31Test do
   # workstation is the smoke test of the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: scenario 3 and 4 load config/runtime.exs with process-wide env vars, and scenario 4 changes the config
-  # of the Engineer Adapter.
+  # of the AI Session Adapter.
   use Cabbage.Feature, async: false, file: "conductor-31.feature"
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.StartCommand
 
   @moduletag :tmp_dir
@@ -113,7 +113,7 @@ defmodule Conductor.Features.Conductor31Test do
   end
 
   defwhen ~r/^the Owner drags a Card into Build\z/, _, ctx do
-    # The drag makes Conductor run the Engineer Adapter's start for the Card (conductor#20), with the config that
+    # The drag makes Conductor run the AI Session Adapter's start for the Card (conductor#20), with the config that
     # config/runtime.exs reads from the start command's env vars. The repo of the Card is the local remote.
     config = Application.fetch_env!(:conductor, ClaudeCode)
     path = System.get_env("PATH")

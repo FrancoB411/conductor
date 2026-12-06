@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.BoardActions
   alias Conductor.DeployPage
   alias Conductor.DeployWorld
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.StateKeeper
@@ -191,7 +191,7 @@ defmodule Conductor.Features.Conductor40Test do
     world = DeployWorld.home(tmp)
     DeployWorld.configure(world, nil)
     blue = DeployWorld.hold_lock(world, "blue", world.a)
-    {:ok, %{world: world, blue: blue, starts: FakeEngineer.starts()}}
+    {:ok, %{world: world, blue: blue, starts: FakeAISession.starts()}}
   end
 
   defwhen ~r/^Green takes the lock after a Deploy\z/, _, %{world: world, blue: blue} do
@@ -226,7 +226,7 @@ defmodule Conductor.Features.Conductor40Test do
 
     # The CommandPicker picks only from an Event, and Green published none: ObanUniqueJob holds no new Command.
     assert %{success: 0, failure: 0} = Oban.drain_queue(queue: :default)
-    assert FakeEngineer.starts() == starts
+    assert FakeAISession.starts() == starts
   end
 
   # Scenario: The start command starts no second copy

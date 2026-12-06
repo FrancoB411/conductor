@@ -93,12 +93,12 @@ config :conductor, Conductor.Core.Approval,
   app_template_files: ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"],
   locked_files: %{}
 
-# The Engineer Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
+# The AI Session Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.
-config :conductor, :engineer, Conductor.Adapters.Engineer.ClaudeCode
+config :conductor, :ai_session, Conductor.Adapters.AISession.ClaudeCode
 
 # The AI coding tools that a restart of one Card's Engineer may swap it to, each name with its module (conductor#212).
-config :conductor, :engineer_tools, %{"claude_code" => Conductor.Adapters.Engineer.ClaudeCode}
+config :conductor, :ai_session_tools, %{"claude_code" => Conductor.Adapters.AISession.ClaudeCode}
 
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
@@ -107,7 +107,7 @@ config :conductor, :engineer_tools, %{"claude_code" => Conductor.Adapters.Engine
 # longest wait in milliseconds for Claude Code to quit after "/exit", before the Stop ends its tmux session (conductor#58).
 # api_urls are the addresses of the API that the hook of each session asks before each tool call (conductor#72), in
 # order: the ports of Blue and Green, since either copy may run. hook_secs is the hook's whole wait for them.
-config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   claude_settings: "~/.claude.json",
   # The transcripts of Claude Code for the Linux user of Conductor, which runs each Engineer: the API counts the tokens

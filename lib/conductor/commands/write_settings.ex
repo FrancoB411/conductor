@@ -19,7 +19,7 @@ defmodule Conductor.Commands.WriteSettings do
     params: [account: "card", lifted: "lifted"],
     optional: [locked: "locked"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Authorizer
   alias Conductor.Core.Approval
   alias Conductor.Scope
@@ -36,7 +36,7 @@ defmodule Conductor.Commands.WriteSettings do
   def run(%Scope{} = scope, %{account: account, lifted: lifted} = params) do
     with :ok <- Authorizer.authorize(scope, :write_settings, account),
          do:
-           Engineer.write_settings(
+           AISession.write_settings(
              account,
              lifted,
              Map.get_lazy(params, :locked, fn -> all_locked(account) end)

@@ -11,7 +11,7 @@ defmodule Conductor.BoardActions do
     deps: [
       {Conductor, :compile},
       Conductor.Core,
-      Conductor.FakeEngineer,
+      Conductor.FakeAISession,
       Conductor.Adapters.GitHost.Fake,
       Conductor.Inputs,
       Conductor.Runtime
@@ -22,7 +22,7 @@ defmodule Conductor.BoardActions do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.StateKeeper
 
@@ -32,7 +32,7 @@ defmodule Conductor.BoardActions do
   """
   def start_board do
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
 
     card = "conductor##{System.unique_integer([:positive])}"
     Fake.add_card(card)

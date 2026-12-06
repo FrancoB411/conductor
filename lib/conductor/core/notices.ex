@@ -7,7 +7,7 @@ defmodule Conductor.Core.Notices do
   Check already: the prompt of a red CI, or the Fresh Start of a failed code review.
 
   `of/4` compares the saved Facts of a Card with its new Facts, and gives one notice for each Input: the key that names
-  the Input once, its kind, and its detail. The kind names the prompt of the notice, which the Engineer Adapter fills:
+  the Input once, its kind, and its detail. The kind names the prompt of the notice, which the AI Session Adapter fills:
   `card_changed` (the detail names each section that changed), `new_comment` or `new_pull_request_comment` (the detail
   is the Comment's text). The key of a Card text names the hash of the new text and the time of the Card's newest
   edit, so the same text read again gives no second notice. The key of a Comment names its id on the Git host.

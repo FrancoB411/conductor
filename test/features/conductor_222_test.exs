@@ -11,8 +11,8 @@ defmodule Conductor.Features.Conductor222Test do
   use Cabbage.Feature, async: false, file: "conductor-222.feature"
   import Conductor.Test.APIRequests, only: [card_in: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Clock
   alias Conductor.Core.ToDo

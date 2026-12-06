@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor260Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.GuideChecks
   alias Conductor.Inputs.Sensors
@@ -36,7 +36,7 @@ defmodule Conductor.Features.Conductor260Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end
@@ -56,7 +56,7 @@ defmodule Conductor.Features.Conductor260Test do
   end
 
   defthen ~r/^the first prompt lists that test file as a task\z/, _, %{card: card} do
-    assert [{^card, prompt}] = FakeEngineer.first_prompts()
+    assert [{^card, prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "read AGENTS.md"
     assert prompt =~ "- [ ] " <> @line
   end
@@ -96,7 +96,7 @@ defmodule Conductor.Features.Conductor260Test do
 
   defthen ~r/^the Engineer gets a Fresh Start with the review comment\z/, _, %{card: card} do
     assert StateKeeperReads.stage(card) == :build
-    assert [{^card, prompt}] = FakeEngineer.fresh_start_prompts()
+    assert [{^card, prompt}] = FakeAISession.fresh_start_prompts()
     assert prompt =~ "code-review comment of commit c0ffee1"
     assert prompt =~ "- [ ] " <> @line
   end
@@ -168,7 +168,7 @@ defmodule Conductor.Features.Conductor260Test do
     Twin.move(card, "Build")
     tick(card)
     # The Engineer ends its turn, so a Fresh Start types at once (conductor#274).
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")

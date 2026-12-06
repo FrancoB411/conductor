@@ -3,7 +3,7 @@ defmodule Conductor.RuntimeConfigTest do
   # Not async: each test loads runtime.exs with process-wide env vars (test/support/start_command.ex).
   use ExUnit.Case, async: false
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.StartCommand
 

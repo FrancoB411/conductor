@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor63Test do
 
   defwhen ~r/^the walking-skeleton scenario runs with the real Gitea Adapter\z/, _, %{card: card} do
     with_gitea_adapter(fn ->
-      start_supervised!(Conductor.FakeEngineer)
+      start_supervised!(Conductor.FakeAISession)
 
       # The Owner drags the Card into Build; Conductor starts its Engineer and adds the Building label.
       Twin.move(card, "Build")

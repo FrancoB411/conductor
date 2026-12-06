@@ -11,7 +11,7 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
   alias Conductor.Commands.TellEngineer
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.CheckRanAgain
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
@@ -19,7 +19,7 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Conductor.Adapters.GitHost.Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
 
@@ -61,7 +61,7 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
   end
 
   test "TellEngineer tells the red commit, with or without the time of a request", %{card: card} do
-    FakeEngineer.start(card, "first prompt")
+    FakeAISession.start(card, "first prompt")
 
     assert TellEngineer.run(Scope.system(), %{card: card, commit: "c0ffee1"}) == :ok
 
@@ -71,6 +71,6 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
              again: "100"
            }) == :ok
 
-    assert for({^card, commit} <- FakeEngineer.prompts(), do: commit) == ["c0ffee1", "c0ffee2"]
+    assert for({^card, commit} <- FakeAISession.prompts(), do: commit) == ["c0ffee1", "c0ffee2"]
   end
 end

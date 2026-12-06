@@ -71,7 +71,7 @@ defmodule Conductor.Application do
     if Keyword.get(pollers, :enabled, false),
       do: [
         Poller.child_spec(
-          run: &Conductor.Adapters.Engineer.renew_logins/0,
+          run: &Conductor.Adapters.AISession.renew_logins/0,
           every: Keyword.fetch!(pollers, :login_every),
           timeout: Keyword.fetch!(pollers, :timeout),
           name: :conductor_engineer_logins

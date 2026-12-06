@@ -28,10 +28,10 @@ defmodule Conductor.GapScan.Timers do
 
   @entries %{
     # The pause between the commands that start an Engineer's session, inside the one start.
-    {"Conductor.Adapters.Engineer.ClaudeCode.Programs", "run_all/2", "Process.sleep", nil} =>
+    {"Conductor.Adapters.AISession.ClaudeCode.Programs", "run_all/2", "Process.sleep", nil} =>
       :wait_in_action,
     # A wait for the Engineer's session, with a time limit; it runs on its own copy of Poller.wait_until/2.
-    {"Conductor.Adapters.Engineer.ClaudeCode.Programs", "wait_until/3", "Process.sleep", nil} =>
+    {"Conductor.Adapters.AISession.ClaudeCode.Programs", "wait_until/3", "Process.sleep", nil} =>
       :wait_in_action,
     # The one shared wait function, Poller.wait_until/2.
     {"Conductor.Runtime.Poller", "tries/3", "Process.sleep", nil} => :wait_in_action,

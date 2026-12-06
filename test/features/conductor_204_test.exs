@@ -16,7 +16,7 @@ defmodule Conductor.Features.Conductor204Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
@@ -57,7 +57,7 @@ defmodule Conductor.Features.Conductor204Test do
     :ok = Conductor.Test.APIRequests.clock_fact()
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     {:ok, %{conn: build_conn()}}
   end

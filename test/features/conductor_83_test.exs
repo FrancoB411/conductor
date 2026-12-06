@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor83Test do
   # time budget becomes one Delay, which alerts the Owner (the `Delay` label and one comment). The two to-do lists are
   # one API Query, filtered by Role.
   # Scenarios 1 to 5 run as the tests of conductor#53 do: the board reconcile on the test GitHost
-  # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer (test/support/fake_engineer.ex),
+  # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer (test/support/fake_ai_session.ex),
   # and one Poller pass at a fixed time, then each Command it picked. Scenario 4 reads the to-do Query through the real
   # Endpoint. Scenario 6 runs the Stop Command on the Gitea twin, so the real Gitea Adapter removes the label.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor83Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.Events.WorkEnded
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -201,8 +201,8 @@ defmodule Conductor.Features.Conductor83Test do
     Twin.label(card, "Building")
     Twin.label(card, "status:backlog")
     Twin.move(card, "Done")
-    FakeEngineer.start(card, "the first prompt")
-    assert FakeEngineer.running?(card)
+    FakeAISession.start(card, "the first prompt")
+    assert FakeAISession.running?(card)
     {:ok, %{twin_card: card}}
   end
 
@@ -215,7 +215,7 @@ defmodule Conductor.Features.Conductor83Test do
   end
 
   defthen ~r/^the Card no longer has the label "Building"\z/, _, %{twin_card: card} do
-    refute FakeEngineer.running?(card)
+    refute FakeAISession.running?(card)
     assert Twin.labels(card) == ["status:backlog"]
     :ok
   end
@@ -237,12 +237,12 @@ defmodule Conductor.Features.Conductor83Test do
   end
 
   defp ends_turn(card, at, message),
-    do: FakeEngineer.write_line(card, line("Stop", at, %{"last_assistant_message" => message}))
+    do: FakeAISession.write_line(card, line("Stop", at, %{"last_assistant_message" => message}))
 
   defp prompt(card, at),
-    do: FakeEngineer.write_line(card, line("UserPromptSubmit", at, %{"prompt" => "Go on."}))
+    do: FakeAISession.write_line(card, line("UserPromptSubmit", at, %{"prompt" => "Go on."}))
 
-  defp line(hook, at, input), do: FakeEngineer.state_line(hook, at, input)
+  defp line(hook, at, input), do: FakeAISession.state_line(hook, at, input)
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 

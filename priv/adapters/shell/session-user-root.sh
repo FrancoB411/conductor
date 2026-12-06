@@ -21,7 +21,7 @@
 # **Bound:** one Linux user and one home for each Card whose Engineer runs or whose clone holds work that is not
 #   pushed, a line of /etc/subuid and of /etc/subgid each, and the image archives of SHARED_IMAGES
 #   (guides/architecture/capacity.md).
-# **Remover:** delete, at the Stop of the Engineer (Conductor.Adapters.Engineer.ClaudeCode.CardUser.delete/1); images
+# **Remover:** delete, at the Stop of the Engineer (Conductor.Adapters.AISession.ClaudeCode.CardUser.delete/1); images
 #   keeps one archive for each image of its fixed list.
 # It sources nothing, takes no option and runs no passthrough command. Every other verb is refused.
 # Files it reads (data only): session-tools.conf next to it (root-owned, not group/world writable; the PODMAN path only).

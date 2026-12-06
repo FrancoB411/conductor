@@ -59,9 +59,9 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   project: "Conductor",
   req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
-# The Engineer Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_engineer.ex).
-config :conductor, :engineer, Conductor.FakeEngineer
-config :conductor, :engineer_tools, %{"fake" => Conductor.FakeEngineer}
+# The AI Session Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_ai_session.ex).
+config :conductor, :ai_session, Conductor.FakeAISession
+config :conductor, :ai_session_tools, %{"fake" => Conductor.FakeAISession}
 
 # The Reviewer Adapter: the test Reviewer, which gives the saved answer of each round and runs nothing
 # (test/support/fake_reviewer.ex).
@@ -69,7 +69,7 @@ config :conductor, :reviewer, Conductor.FakeReviewer
 
 # The settings file of Claude Code for a test that starts the Claude Code Engineer with the default config: a file in
 # the build folder, never the real ~/.claude.json of the user who runs the tests (conductor#42).
-config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   repo_base: "ssh://git@gitea.test/dendral",
   claude_settings: Path.expand("../_build/test/claude.json", __DIR__),
   claude_projects: Path.expand("../_build/test/claude-projects", __DIR__),

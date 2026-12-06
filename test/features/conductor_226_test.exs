@@ -5,12 +5,12 @@ defmodule Conductor.Features.Conductor226Test do
   # The steps run the real hooks: the ClaudeCode Adapter writes the settings of the TechLead's session, and each step
   # runs the hook command of those settings, as Claude Code runs it, with the hook input on stdin. The hook calls a real
   # server of the Endpoint on a free port (test/support/hook_server.ex). The end-to-end check with a real TechLead
-  # session is test/conductor/adapters/engineer/claude_code_reply_scan_test.exs (`mix test --only real_claude`).
+  # session is test/conductor/adapters/ai_session/claude_code_reply_scan_test.exs (`mix test --only real_claude`).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps change the app's config.
   use Cabbage.Feature, async: false, file: "conductor-226.feature"
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Scope
   alias Conductor.Test.HookServer
 

@@ -4,8 +4,8 @@ defmodule Conductor.Features.Conductor57Test do
   # into the Engineer's session, and waits until the Engineer is between turns. A changed Check result or CI result
   # reaches the Engineer once, by the prompt of a red CI or the Fresh Start of a failed review.
   # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
-  # (test/support/fake_engineer.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
-  # unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
+  # (test/support/fake_ai_session.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
+  # unit tests (test/conductor/adapters/ai_session/claude_code_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
   # the shared sandbox.
@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor57Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Test.CardText
 
   setup tags do
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor57Test do
     Fake.open_pull_request(card, "commit-1")
     turn(card, "UserPromptSubmit")
     reconcile()
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
     :ok
   end
 
@@ -42,7 +42,7 @@ defmodule Conductor.Features.Conductor57Test do
     reconcile()
 
     # The Engineer is on a turn: Conductor types nothing into it yet.
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
 
     # The turn ends; the notices wait no longer.
     turn(card, "Stop")
@@ -52,7 +52,7 @@ defmodule Conductor.Features.Conductor57Test do
   end
 
   defthen ~r/^the Engineer acts on the comment with no person passing it on\z/, _, %{card: card} do
-    assert [{^card, on_card}, {^card, on_pull_request}] = FakeEngineer.notices()
+    assert [{^card, on_card}, {^card, on_pull_request}] = FakeAISession.notices()
 
     assert on_card =~ "New comment on #{card}: Cover the empty list too. Thanks."
     assert on_card =~ "Act on it."
@@ -64,7 +64,7 @@ defmodule Conductor.Features.Conductor57Test do
     # One notice for each comment: the reconcile after the delivery sends nothing again.
     reconcile()
     run_waiting_commands()
-    assert length(FakeEngineer.notices()) == 2
+    assert length(FakeAISession.notices()) == 2
     :ok
   end
 
@@ -80,12 +80,12 @@ defmodule Conductor.Features.Conductor57Test do
   defthen ~r/^the Engineer works from the new text with no person passing it on\z/, _, %{
     card: card
   } do
-    assert [{^card, notice}] = FakeEngineer.notices()
+    assert [{^card, notice}] = FakeAISession.notices()
     assert notice =~ "Card #{card} changed: Out of Scope. Read the Card again"
 
     # The same text again sends nothing.
     reconcile()
-    assert length(FakeEngineer.notices()) == 1
+    assert length(FakeAISession.notices()) == 1
     :ok
   end
 
@@ -120,17 +120,17 @@ defmodule Conductor.Features.Conductor57Test do
   defthen ~r/^the Engineer receives the change once, and receives nothing for the repeat\z/,
           _,
           %{card: card} do
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
-    assert FakeEngineer.fresh_starts() == [card]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.fresh_starts() == [card]
 
     # Conductor's own comment is no Input: the review reached the Engineer by its Fresh Start only.
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
     :ok
   end
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
   defp turn(card, hook),
-    do: FakeEngineer.write_line(card, FakeEngineer.state_line(hook, DateTime.utc_now(), %{}))
+    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
 
   # Runs each Command that waits for a later time, such as a notice that waited for the end of a turn.
   defp run_waiting_commands, do: Oban.drain_queue(queue: :default, with_scheduled: true)

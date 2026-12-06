@@ -1,14 +1,14 @@
 defmodule Conductor.Commands.NotifyEngineerTest do
   @moduledoc """
   NotifyEngineer types the notice of a new Input into a running Engineer's session, between its turns, through the
-  Engineer Adapter (lib/conductor/commands/notify_engineer.ex, conductor#57).
+  AI Session Adapter (lib/conductor/commands/notify_engineer.ex, conductor#57).
   """
 
   # Not async: the test Engineer is a named process.
   use ExUnit.Case, async: false
 
   alias Conductor.Commands.NotifyEngineer
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Prompts
   alias Conductor.Scope
 
@@ -16,15 +16,15 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   @notice %{card: @card, input: "new_comment", text: "Go."}
 
   setup do
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     :ok
   end
 
   defp hook(name),
-    do: FakeEngineer.write_line(@card, FakeEngineer.state_line(name, DateTime.utc_now(), %{}))
+    do: FakeAISession.write_line(@card, FakeAISession.state_line(name, DateTime.utc_now(), %{}))
 
   test "types the prompt of the Input into an Engineer that is between turns" do
-    FakeEngineer.start(@card, "The first prompt.")
+    FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
 
     assert NotifyEngineer.run(Scope.system(), @notice) == :ok
@@ -38,7 +38,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
     assert NotifyEngineer.run(Scope.system(), %{@notice | input: "new_pull_request_comment"}) ==
              :ok
 
-    assert FakeEngineer.notices() == [
+    assert FakeAISession.notices() == [
              {@card, Prompts.fill("engineer/new_comment", card: @card, comment: "Go.")},
              {@card,
               Prompts.fill("engineer/card_changed", card: @card, sections: "Story, Out of Scope")},
@@ -56,12 +56,12 @@ defmodule Conductor.Commands.NotifyEngineerTest do
       "### Now We Can\nAll.\n\nEpic: conductor#300\n"
     )
 
-    FakeEngineer.start(@card, "The first prompt.")
+    FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
     stale = %{card: @card, input: "epic_test", text: @card}
 
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
-    assert [{@card, notice}] = FakeEngineer.notices()
+    assert [{@card, notice}] = FakeAISession.notices()
     assert notice =~ "conductor#300"
     assert notice =~ "test/features/epic-conductor-300.feature"
     assert notice =~ "test/features/epic_conductor_300_test.exs"
@@ -70,7 +70,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
     # A Card that names no Epic any more gets no notice.
     Conductor.Adapters.GitHost.Fake.write_card(@card, "### Now We Can\nAll.\n")
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
-    assert length(FakeEngineer.notices()) == 1
+    assert length(FakeAISession.notices()) == 1
   end
 
   test "the prompts name the Card and the Input, on one line, from Conductor" do
@@ -87,17 +87,17 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   end
 
   test "an Input of no known kind types nothing" do
-    FakeEngineer.start(@card, "The first prompt.")
+    FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
 
     assert NotifyEngineer.run(Scope.system(), %{@notice | input: "../first"}) ==
              {:error, {:unknown_input, "../first"}}
 
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
   end
 
   test "waits while the Engineer works on a turn, waits on a dialog, or has not ended its first turn" do
-    FakeEngineer.start(@card, "The first prompt.")
+    FakeAISession.start(@card, "The first prompt.")
     assert NotifyEngineer.run(Scope.system(), @notice) == {:snooze, 30}
 
     for name <- ["UserPromptSubmit", "PostToolUse", "Notification", "PreToolUse"] do
@@ -105,20 +105,20 @@ defmodule Conductor.Commands.NotifyEngineerTest do
       assert NotifyEngineer.run(Scope.system(), @notice) == {:snooze, 30}
     end
 
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
   end
 
   test "types nothing with no Engineer running: the next start reads the newest Card" do
     assert NotifyEngineer.run(Scope.system(), @notice) == :ok
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
   end
 
   test "an Engineer's Scope may not notify an Engineer" do
-    FakeEngineer.start(@card, "The first prompt.")
+    FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
     engineer = %Scope{account: "engineer-1", role: :engineer}
 
     assert NotifyEngineer.run(engineer, @notice) == {:error, :unauthorized}
-    assert FakeEngineer.notices() == []
+    assert FakeAISession.notices() == []
   end
 end

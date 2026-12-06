@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor33Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir

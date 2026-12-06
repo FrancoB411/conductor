@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor165Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.Clock
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
@@ -90,7 +90,7 @@ defmodule Conductor.Features.Conductor165Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     Twin.commit_file("guides", "testing.md", @testing)
     :ok
@@ -186,7 +186,7 @@ defmodule Conductor.Features.Conductor165Test do
     assert %{merged: false} = Twin.pull_request(card)
 
     # One Fresh Start, whose prompt holds the first prompt (the Card and AGENTS.md) and names the review comment.
-    assert [{^card, prompt}] = FakeEngineer.fresh_start_prompts()
+    assert [{^card, prompt}] = FakeAISession.fresh_start_prompts()
     assert prompt =~ "read AGENTS.md"
     assert prompt =~ "code-review comment of commit c0ffee1"
   end
@@ -244,7 +244,7 @@ defmodule Conductor.Features.Conductor165Test do
     assert [_one, _two, third] = reviews(card)
     assert third =~ "round=3 blocking=DOD 2 verdict=stop"
     # Two Fresh Starts, one for each failed try; the spent budget gives none.
-    assert length(FakeEngineer.fresh_start_prompts()) == 2
+    assert length(FakeAISession.fresh_start_prompts()) == 2
     # The Card waits in Review, and a later tick reviews nothing again.
     ticks(card, 2)
     assert StateKeeperReads.stage(card) == :review
@@ -265,7 +265,7 @@ defmodule Conductor.Features.Conductor165Test do
     Twin.move(card, "Build")
     tick(card)
     # The Engineer ends its turn, so a Fresh Start types at once (conductor#274).
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")

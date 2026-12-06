@@ -8,8 +8,8 @@ defmodule Conductor.Features.Conductor34Test do
   # PATH of the whole VM, and the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-34.feature"
 
-  alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Prompts
   alias Conductor.PromptSlots
@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor34Test do
   end
 
   defwhen ~r/^Conductor starts the Engineer of a Card\z/, _, %{card: card} do
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
     :ok
   end
 

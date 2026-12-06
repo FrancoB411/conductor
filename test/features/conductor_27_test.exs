@@ -13,8 +13,8 @@ defmodule Conductor.Features.Conductor27Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
 
-  alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir
@@ -117,7 +117,7 @@ defmodule Conductor.Features.Conductor27Test do
     screen: screen
   } do
     File.rm!(screen)
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
     :ok
   end
 
@@ -155,7 +155,7 @@ defmodule Conductor.Features.Conductor27Test do
   end
 
   defwhen ~r/^Conductor starts an Engineer\z/, _, %{card: card} do
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
     :ok
   end
 
