@@ -7,7 +7,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   The state of one test org: the org and Board names of the Gitea Adapter's config, the ids and titles of the Board's
   columns, the next issue id, each repository with its Cards (issues, each with its state, title, text, labels,
   comments and the Cards it depends on), pull requests (each with the files it changes and the link that Gitea sets
-  from it to its Card) and CI results, its branches
+  from it to its Card, its merge base and whether master conflicts with it), the newest commit of master, and CI
+  results, its branches
   with their files (master first), and the failures on demand. A Card in no column of the Board has the column nil.
   """
 
@@ -78,7 +79,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           posts: 0,
           branches: %{"master" => %{}},
           trees: %{},
-          commits: 0
+          commits: 0,
+          master: "master-0",
+          masters: 0
         })
       )
 
@@ -138,7 +141,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       state: "open",
       merged: false,
       files: files,
-      diff: ""
+      diff: "",
+      # The branch starts from the newest master, with no conflict (conductor#49).
+      merge_base: state.repos[repo].master,
+      conflict: false
     }
 
     state
@@ -212,6 +218,35 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def put_ci(state, card, ci) do
     {repo, _number} = parse(card)
     put_in(state, [:repos, repo, :statuses, newest_pull(state, card).head], ci)
+  end
+
+  @doc """
+  The state with a new commit on master of the Card's repo, as a merge of another Card makes it (conductor#49): each
+  open pull request of the repo is behind master now.
+  """
+  @spec move_master(map(), String.t()) :: map()
+  def move_master(state, card) do
+    {repo, _number} = parse(card)
+    n = state.repos[repo].masters + 1
+
+    state
+    |> put_in([:repos, repo, :masters], n)
+    |> put_in([:repos, repo, :master], "master-#{n}")
+  end
+
+  @doc "The state with master changing the same lines as the Card's newest pull request, so Gitea cannot update it."
+  @spec put_conflict(map(), String.t()) :: map()
+  def put_conflict(state, card), do: update_newest_pull(state, card, &%{&1 | conflict: true})
+
+  @doc """
+  The state with `head` as the newest commit of the Card's newest pull request, after the Engineer merged the newest
+  master into it and fixed each conflict (conductor#49).
+  """
+  @spec merge_master(map(), String.t(), String.t()) :: map()
+  def merge_master(state, card, head) do
+    {repo, _number} = parse(card)
+    master = state.repos[repo].master
+    update_newest_pull(state, card, &%{&1 | head: head, merge_base: master, conflict: false})
   end
 
   @doc "The state with the Card's newest pull request merged."
@@ -706,6 +741,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # Gitea's update of a pull request's branch from master (conductor#49): a merge commit on the branch, or 409 when
+  # master changed the same lines. The words of the 409 are Gitea's (test/cassettes/gitea_update_branch_conflict.json).
+  defp repo_answer(state, :update_pull, repo, r, %{"number" => n}) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      %{state: "open", conflict: true} ->
+        {{409, %{"message" => "merge failed because of conflict", "url" => "/api/swagger"}},
+         state}
+
+      %{state: "open"} = pull ->
+        r = %{r | commits: r.commits + 1}
+        head = "update-#{r.commits}"
+        pull = %{pull | head: head, merge_base: r.master}
+
+        {{200, ""}, put_in(state, [:repos, repo], put_in(r, [:pulls, pull.number], pull))}
+
+      _closed ->
+        {{422, %{"message" => "The PR is closed"}}, state}
+    end
+  end
+
   # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
   defp merge_pull(state, repo, pull) do
     state =
@@ -844,13 +902,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # The twin's id of a label: the same for each name, as an org label of Gitea has one id.
   defp label_id(name), do: :erlang.phash2(name, 1_000_000) + 1
 
-  defp pull_json(_state, _repo, pull),
+  # `merge_base` and `base.sha` tell whether the branch is behind master (conductor#49).
+  defp pull_json(state, repo, pull),
     do: %{
       "number" => pull.number,
       "state" => pull.state,
       "merged" => pull.merged,
+      "mergeable" => not pull.conflict,
+      "merge_base" => pull.merge_base,
       "body" => pull.body,
-      "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref}
+      "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref},
+      "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
     }
 
   defp pull_ref_json(state, repo, pull),

@@ -126,6 +126,18 @@ defmodule Conductor.Adapters.Engineer do
   end
 
   @doc """
+  Tells the Engineer of `card` that the GitHost cannot update the branch at `commit` from master, with the GitHost's
+  `reason` (conductor#49): the prompt `priv/prompts/engineer/merge_conflict.md`.
+  """
+  @spec tell_conflict(card(), String.t(), String.t()) :: :ok | {:error, term()}
+  def tell_conflict(card, commit, reason),
+    do:
+      tell(
+        card,
+        Prompts.fill("engineer/merge_conflict", card: card, commit: commit, reason: reason)
+      )
+
+  @doc """
   Tells the Engineer of `card` of a new Input (conductor#57): the prompt `priv/prompts/engineer/<input>.md`, filled
   with `detail`. `card_changed` names the sections that changed; `new_comment` and `new_pull_request_comment` hold
   the Comment's text. Any other kind gives `{:error, {:unknown_input, input}}` and types nothing.

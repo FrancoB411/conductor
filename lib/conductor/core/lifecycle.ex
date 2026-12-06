@@ -171,6 +171,11 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(:tell_engineer, facts, _fingerprint),
     do: get_in(facts, [:pull_request, Access.key(:head)])
 
+  # The update of a branch behind master runs once for each newest commit (conductor#49): an update gives a new commit,
+  # and a conflict goes to the Engineer once for that commit, however often master moves before its push.
+  defp fingerprint(:update_branch, facts, _fingerprint),
+    do: get_in(facts, [:pull_request, Access.key(:head)])
+
   # The code review runs once for each commit (conductor#165): its fingerprint is the newest commit while no review of
   # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. The Fresh Start
   # of a failed review names the reviewed commit, so the Engineer gets one for each failed review.

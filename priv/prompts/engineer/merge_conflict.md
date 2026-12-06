@@ -1,0 +1,1 @@
+Gitea cannot update the branch of the pull request of {{card}} from master at commit {{commit}}. Gitea's reason: {{reason}}. If you pushed a newer commit after {{commit}}, skip this prompt. Otherwise merge master into your branch, fix each conflict, run `make precommit`, and push. Conductor merges the pull request after CI passes on your push. <!-- from=conductor -->

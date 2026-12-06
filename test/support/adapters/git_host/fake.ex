@@ -223,6 +223,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
+  # The test GitHost holds no master, so no pull request of it is behind master (conductor#49), and it updates nothing.
+  @impl true
+  def update_branch(_card), do: {:error, :no_master}
+
   # A read of the columns waits first when the test made the GitHost slow, and answers an error when the test made it
   # fail (conductor#205). The wait runs in the caller, so a Poller that stops the read stops the wait.
   @impl true

@@ -126,7 +126,10 @@ defmodule Conductor.Runtime.Storage.CardState do
        # A row saved before conductor#84 holds no files.
        files: saved["files"] || [],
        # A row saved before conductor#160 holds no `unlinked`.
-       unlinked: saved["unlinked"]
+       unlinked: saved["unlinked"],
+       # A row saved before conductor#49 holds no `behind`. The old code reads only the keys it knows of the saved pull
+       # request, so a RollBack reads this row too.
+       behind: saved["behind"]
      }}
   end
 

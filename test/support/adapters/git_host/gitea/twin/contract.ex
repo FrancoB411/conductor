@@ -26,7 +26,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["head", "ref"],
       ["head", "label"]
     ],
-    pull: [["number"], ["state"], ["merged"], ["head", "sha"]],
+    pull: [["number"], ["state"], ["merged"], ["head", "sha"], ["merge_base"], ["base", "sha"]],
     timeline: [
       ["type"],
       ["ref_action"],
@@ -52,7 +52,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     remove_label: [],
     move: [],
     add: [],
-    merge: []
+    merge: [],
+    update_pull: []
   }
 
   @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
@@ -259,12 +260,25 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:merge, _recorded, seed),
     do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))
 
+  # The update of a branch behind master (conductor#49); the recorded 409 is a branch that master conflicts with.
+  defp send_call(:update_pull, %{status: 409} = recorded, seed) do
+    Twin.move_master(seed.card)
+    Twin.conflict(seed.card)
+    post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
+
+  defp send_call(:update_pull, recorded, seed) do
+    Twin.move_master(seed.card)
+    post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
+
   defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
 
   # The calls name the test org that seed/0 made, as the Gitea Adapter's calls do (Twin.Route).
   defp get(path, query), do: send_twin(:get, path, params: query)
   defp post(path, nil), do: send_twin(:post, path, [])
   defp post(path, json), do: send_twin(:post, path, json: json)
+  defp post_query(path, query), do: send_twin(:post, path, params: query)
   defp patch(path, json), do: send_twin(:patch, path, json: json)
 
   defp send_twin(method, path, options) do

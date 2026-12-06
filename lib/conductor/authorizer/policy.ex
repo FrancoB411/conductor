@@ -21,6 +21,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The update of a branch behind master from master: the fix Command of the Check MasterCurrent (conductor#49).
+    action :update_branch do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The code review of a Card's pull request: the fix Command of the Check CodeReviewPassed (conductor#165).
     action :review_code do
       allow role: :owner

@@ -1,8 +1,12 @@
 defmodule Conductor.Core.Lifecycle.CheckTemplate do
   @moduledoc """
   The Check template: what each Check module gives (guides/architecture/modules.md, section 5). One pure `check/1` of
-  a Card's Facts, the fix Command that the CommandPicker picks when the Check does not pass (nil when no Command can fix
-  it), the Facts that `check/1` reads, and whether the Check waits on outside work (`outside_work?/0`).
+  a Card's Facts, the fix Command that the CommandPicker picks when the Check does not pass, the Facts that `check/1`
+  reads, and whether the Check waits on outside work (`outside_work?/0`).
+
+  A fix Command tries to make its Check pass, by the party that the design gives that fix to. `fix/0` gives nil only
+  when a person must decide, such as the Owner's move into Build, or while Conductor waits on outside work, such as CI
+  that runs (conductor#49; docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
 
   A Check waits on outside work when it passes only after a Command or the Owner does work outside Conductor, such as
   the code review or the merge. The walk runs the Checks that only read Facts before the Checks that wait on outside
