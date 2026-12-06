@@ -1,10 +1,14 @@
 defmodule Conductor.Core.CodeReview.Checklist do
   @moduledoc """
   The closed checklist of a code review (conductor#165; guides/architecture/validation-and-review.md, section 5): one
-  row for each Definition of Done line of the Card (`DOD n`), one for each scenario (`SCENARIO n`), and one for each
-  guide rule of `@rules` (`RULE <guide>#<anchor>`) whose section its guide holds. The review drops every other row.
-  Each row keeps its text: a Fail row must quote it word for word to block.
+  row for each Definition of Done line of the Card (`DOD n`), one for each scenario (`SCENARIO n`), one for each line
+  of the Card's `### Rules It Keeps` (`KEEPS n`, conductor#260), and one for each guide rule of `@rules`
+  (`RULE <guide>#<anchor>`) whose section its guide holds. The review drops every other row. Each row keeps its text: a
+  Fail row must quote it word for word to block. The text of a `KEEPS` row is the Card's line itself, so its Fail
+  quotes the Card's line.
   """
+
+  alias Conductor.Core.CardSpec
 
   # The guide rules of the checklist, each read at master: `repo: "guides"` is dendral/guides, and `repo: :card` the
   # Card's own repo. A rule whose section its repo lacks is left out of the checklist.
@@ -82,13 +86,15 @@ defmodule Conductor.Core.CodeReview.Checklist do
   end
 
   @doc """
-  The checklist of a Card with the text `spec`: each Definition of Done line, each scenario, then each guide rule of
-  `sections` (the text of each rule's section by its key, nil for a section its repo lacks).
+  The checklist of a Card with the text `spec`: each Definition of Done line, each scenario, each line of its Rules It
+  Keeps, then each guide rule of `sections` (the text of each rule's section by its key, nil for a section its repo
+  lacks).
   """
   @spec items(String.t(), %{String.t() => String.t() | nil}) :: [item()]
   def items(spec, sections) do
     numbered("DOD", dod_lines(spec)) ++
       numbered("SCENARIO", scenarios(spec)) ++
+      numbered("KEEPS", CardSpec.keeps(spec)) ++
       for rule <- @rules,
           text = sections[key(rule)],
           is_binary(text),

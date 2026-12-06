@@ -9,7 +9,9 @@ defmodule Conductor.Core.CodeReview do
 
   1. **A closed checklist.** The review keeps only the rows of the checklist, and one Score row.
   2. **A Fail row blocks only with a citation that verifies.** Its quote is in the text of its own checklist row, word
-     for word, and it names a line of the diff (`file:line`). Any other Fail row is advice.
+     for word, and it names a line of the diff (`file:line`). A `KEEPS` row names a file instead (conductor#260): a
+     check file that its line names and that the diff does not hold. A line that says `kept by review:` names no check
+     file, so its row never blocks. Any other Fail row is advice.
   3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
      round before. So a later round never adds a blocking row.
   4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
@@ -18,6 +20,7 @@ defmodule Conductor.Core.CodeReview do
   The Score row is recorded with its reason; it does not gate the merge.
   """
 
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.CodeReview.Answer
   alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Facts.CodeReview, as: Review
@@ -63,7 +66,7 @@ defmodule Conductor.Core.CodeReview do
   def judge(answer, items, diff, history) do
     texts = Map.new(items, &{&1.key, &1.text})
     {score, rows} = rows(answer, texts)
-    blocking = rows |> verified(texts, Diff.lines(diff)) |> blocking(Enum.at(history, -1))
+    blocking = rows |> verified(texts, diff) |> blocking(Enum.at(history, -1))
     round = length(history) + 1
 
     %{
@@ -85,14 +88,23 @@ defmodule Conductor.Core.CodeReview do
      for(row <- rows, Map.has_key?(texts, row.key), row.result in ["Pass", "Fail"], do: row)}
   end
 
-  # The keys of the Fail rows whose quote is in the text of their own checklist row and which name a line of the diff.
-  defp verified(rows, texts, lines) do
+  # The keys of the Fail rows whose quote is in the text of their own checklist row and whose Where verifies.
+  defp verified(rows, texts, diff) do
+    lines = Diff.lines(diff)
+    files = Diff.files(diff)
+
     for %{result: "Fail", key: key, quote: quote, where: where} <- rows,
         squeeze(quote) != "",
         String.contains?(squeeze(texts[key]), squeeze(quote)),
-        where in lines,
+        cited?(key, texts[key], where, lines, files),
         do: key
   end
+
+  # A `KEEPS` row names a check file of its line that the diff lacks; any other row names a line of the diff.
+  defp cited?("KEEPS " <> _n, text, where, _lines, files),
+    do: where in CardSpec.check_files(text) and where not in files
+
+  defp cited?(_key, _text, where, lines, _files), do: where in lines
 
   defp squeeze(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
 

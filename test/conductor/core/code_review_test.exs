@@ -177,6 +177,57 @@ defmodule Conductor.Core.CodeReviewTest do
     end
   end
 
+  describe "the KEEPS rows (unit, conductor#260)" do
+    @keeps "The report names its Card: `test/report_test.exs`."
+    @kept "The report reads well: kept by review: `test/report_test.exs` cannot judge prose."
+
+    defp keeps_items(lines) do
+      text =
+        @spec_text <>
+          "\n### Rules It Keeps\n" <> Enum.map_join(lines, "\n", &("- " <> &1)) <> "\n"
+
+      Checklist.items(text, %{})
+    end
+
+    test "one row for each line of the Card's Rules It Keeps, whose text is the line" do
+      assert [%{key: "KEEPS 1", text: @keeps}, %{key: "KEEPS 2", text: @kept}] =
+               @keeps
+               |> List.wrap()
+               |> Kernel.++([@kept])
+               |> keeps_items()
+               |> Enum.filter(&(&1.key =~ "KEEPS"))
+
+      assert Enum.filter(Checklist.items(@spec_text, %{}), &(&1.key =~ "KEEPS")) == []
+    end
+
+    test "a Fail blocks when it quotes the line and names a check file of the line that the diff lacks" do
+      result =
+        answer(["| KEEPS 1 | Fail | #{@keeps} | test/report_test.exs | Add the test. |"])
+        |> CodeReview.judge(keeps_items([@keeps]), @diff, [])
+
+      assert result.blocking == ["KEEPS 1"]
+    end
+
+    test "a Fail is advice when the diff holds the file, the line names no such file, or the line is kept by review" do
+      with_test =
+        @diff <>
+          "diff --git a/test/report_test.exs b/test/report_test.exs\n+++ b/test/report_test.exs\n"
+
+      for {line, where, diff} <- [
+            {@keeps, "test/report_test.exs", with_test},
+            {@keeps, "test/other_test.exs", @diff},
+            {@keeps, "lib/report.ex:2", @diff},
+            {@kept, "test/report_test.exs", @diff}
+          ] do
+        result =
+          answer(["| KEEPS 1 | Fail | #{line} | #{where} | Missing. |"])
+          |> CodeReview.judge(keeps_items([line]), diff, [])
+
+        assert result.blocking == [], "#{line} / #{where} blocked"
+      end
+    end
+  end
+
   describe "the rounds (unit)" do
     @fail_dod_2 "| DOD 2 | Fail | The report lists each test of the Card. | lib/report.ex:2 | Missing. |"
     @fail_scenario_2 "| SCENARIO 2 | Fail | Scenario: The report lists the tests | lib/report.ex:2 | Missing. |"

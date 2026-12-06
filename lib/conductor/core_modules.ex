@@ -23,6 +23,7 @@ defmodule Conductor.Core do
       Lifecycle,
       Approval,
       Stops,
+      Refusals,
       ToDo,
       RefactorList,
       Shortcuts,

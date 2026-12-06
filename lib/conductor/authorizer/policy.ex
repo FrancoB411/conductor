@@ -179,6 +179,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer, own_card: true
     end
 
+    # A refusal of the AI Coding Tool's own guard, which the PermissionDenied hook of an Engineer session sends
+    # (conductor#222): the Engineer of the Card, as the refusal comes from its own session, and the Owner, who may do
+    # every action. The TechLead may not.
+    action :report_refusal do
+      allow role: :owner
+      allow role: :engineer, own_card: true
+    end
+
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).
     action :grant do
       allow role: :owner

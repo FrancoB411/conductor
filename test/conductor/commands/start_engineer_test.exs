@@ -26,6 +26,21 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
+  test "the first prompt lists each line of the Card's Rules It Keeps as a task (conductor#260)" do
+    line = "Each report names its Card: `test/report_test.exs`."
+
+    Fake.write_card(
+      "conductor#7",
+      Conductor.Test.CardText.valid(put: %{"Rules It Keeps" => "- " <> line})
+    )
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert prompt =~ "read AGENTS.md"
+    assert prompt =~ "### Rules It Keeps"
+    assert prompt =~ "- [ ] " <> line
+  end
+
   test "the first prompt of a Card of an Epic holds the Epic's Feature (conductor#201)" do
     Fake.add_card("conductor#300")
     feature = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n"
@@ -38,13 +53,21 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert prompt =~ feature
   end
 
-  test "the first prompt of a Card of no Epic, or of an Epic with no Feature, holds no Epic" do
+  test "the first prompt of a Card of an Epic with no Feature holds no Epic" do
     Fake.add_card("conductor#300")
     Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
     refute prompt =~ "Epic"
+  end
+
+  test "a Card whose Rules It Keeps says None gets the first prompt alone" do
+    Fake.write_card("conductor#7", Conductor.Test.CardText.valid())
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    refute prompt =~ "Rules It Keeps"
   end
 
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do

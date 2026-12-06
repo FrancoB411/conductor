@@ -1,12 +1,13 @@
 defmodule Conductor.Inputs.API.RestartEngineerTest do
   # conductor#212: the replies of the Command restart_engineer that the scenarios do not reach, and the text that each
   # TechLead session gets at its start.
-  # Not async: the StateKeeper and the test Engineer are named processes.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+  import Conductor.Test.APIRequests, only: [as: 3]
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.FakeEngineer
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
@@ -16,14 +17,19 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
-
-    # RestartEngineer reads the Card's Epic for the first prompt (conductor#201): the Cards name none.
-    start_supervised!(Conductor.Adapters.GitHost.Fake)
 
     {:ok,
      owner: as(build_conn(), LinuxUserHeader.owner(), nil),
      tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())}
+  end
+
+  # A Card in `column`, which the test GitHost holds too: the restart reads the Card's text (conductor#260).
+  defp card_in(column) do
+    card = Conductor.Test.APIRequests.card_in(column)
+    Fake.add_card(card)
+    card
   end
 
   defp post_json(conn, path, params) do

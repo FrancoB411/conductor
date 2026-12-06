@@ -1,18 +1,18 @@
 defmodule Conductor.Commands.FreshStartTest do
   @moduledoc "FreshStart gives a running Engineer a Fresh Start through the Engineer Adapter (lib/conductor/commands/fresh_start.ex)."
 
-  # Not async: the test Engineer is a named process.
+  # Not async: the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.FreshStart
   alias Conductor.FakeEngineer
   alias Conductor.Scope
 
   setup do
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
-    # The first prompt reads the Card's Epic (conductor#201): this Card names none.
-    start_supervised!(Conductor.Adapters.GitHost.Fake)
-    Conductor.Adapters.GitHost.Fake.add_card("conductor#7")
+    Fake.add_card("conductor#7")
     :ok
   end
 
