@@ -14,7 +14,10 @@ defmodule Conductor.Core.CommandPicker do
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
     checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
     fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
-    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The
+    `:notify_engineer` of a stale Epic test, for a Card in Build, tells the Engineer to update the Epic test
+    (`input: "epic_test"`), only while CI failed on fewer than two commits, as `:tell_engineer`; its fingerprint is
+    `<card>:epic-test:<hash>`, so the Engineer hears once for each Feature and Epic test (conductor#201). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
     commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
     review (conductor#165);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
@@ -26,7 +29,8 @@ defmodule Conductor.Core.CommandPicker do
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
   `update/1` picks the update of a branch behind master (conductor#49). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
-  `Building` label when a Card's Engineer stops while its work goes on (conductor#202).
+  `Building` label when a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of
+  an Epic when the merge of a Card of the Epic meets it (conductor#201).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -59,6 +63,7 @@ defmodule Conductor.Core.CommandPicker do
           optional(:review) => binary(),
           optional(:ended) => boolean(),
           optional(:label_only) => true,
+          optional(:epic) => binary(),
           optional(:checks) => [%{required(binary()) => binary()}]
         }
 
@@ -78,6 +83,7 @@ defmodule Conductor.Core.CommandPicker do
   @find_shortcuts CommandNames.name!(:find_shortcuts)
   @notify_engineer CommandNames.name!(:notify_engineer)
   @update_branch CommandNames.name!(:update_branch)
+  @close_epic CommandNames.name!(:close_epic)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -213,6 +219,25 @@ defmodule Conductor.Core.CommandPicker do
     ]
 
   @doc """
+  The Command for `event`, an `EpicMet` Event: the merge of a Card of an open Epic whose Epic test passes on the merged
+  commit (conductor#201). `:close_epic` closes the Epic (`:epic`) with one comment that names the Card and the merged
+  commit (`:head`). Its fingerprint is `<card>:close-epic:<epic>`, so each merge closes its Epic once. `pick/2` does
+  not call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within
+  the limit of its dependencies.
+  """
+  @spec close(%{card: binary(), epic: binary(), head: binary()}) :: [command()]
+  def close(%{card: card, epic: epic, head: head}),
+    do: [
+      %{
+        command: @close_epic,
+        card: card,
+        fingerprint: card <> ":close-epic:" <> epic,
+        epic: epic,
+        head: head
+      }
+    ]
+
+  @doc """
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
 
   - `:shown`: `:show_state`, which puts the Event's `Now:` label on the Card in place of its other `Now:` label. Its
@@ -289,6 +314,30 @@ defmodule Conductor.Core.CommandPicker do
        )
        when is_binary(fingerprint),
        do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
+
+  # The notice of a stale Epic test, for a Card in Build only (conductor#201): the Engineer updates the Epic test. As
+  # the tell of a red CI, it comes only while CI failed on fewer than two commits: from the second, the Fresh Start
+  # gives the first prompt again, which holds the Epic's Feature, so an Event never gives more than three Commands.
+  defp fix(
+         %CardChanged{
+           card: card,
+           stage: :build,
+           fix: :notify_engineer,
+           fingerprint: fingerprint,
+           failed_commits: failed
+         },
+         _merge?
+       )
+       when is_binary(fingerprint) and length(failed) < 2,
+       do: [
+         %{
+           command: @notify_engineer,
+           card: card,
+           fingerprint: card <> ":epic-test:" <> fingerprint,
+           input: "epic_test",
+           text: card
+         }
+       ]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
   defp fix(

@@ -209,6 +209,21 @@ defmodule Conductor.Core.Lifecycle do
        ),
        do: head <> ":" <> Enum.join(listed, ",")
 
+  # The notice of a stale Epic test goes once for each Feature and Epic test (conductor#201): its fingerprint hashes the
+  # Scenarios of both, so a push that leaves the Epic test as it was tells the Engineer nothing again. While the Epic
+  # test is of an older commit than the newest, it is nil: the Sensor reads the newest commit at its next pass.
+  defp fingerprint(
+         :notify_engineer,
+         %{
+           epic: %{scenarios: scenarios, test: %{commit: head} = test},
+           pull_request: %{head: head}
+         },
+         _fp
+       ),
+       do: Fingerprinter.hash([scenarios, test.scenarios])
+
+  defp fingerprint(:notify_engineer, _facts, _fingerprint), do: nil
+
   defp fingerprint(:fresh_start, facts, _fingerprint),
     do: get_in(facts, [:code_review, Access.key(:commit)])
 

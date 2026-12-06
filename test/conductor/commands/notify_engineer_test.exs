@@ -47,6 +47,32 @@ defmodule Conductor.Commands.NotifyEngineerTest do
            ]
   end
 
+  test "the notice of a stale Epic test names the Epic and the two files of its Epic test (conductor#201)" do
+    start_supervised!(Conductor.Adapters.GitHost.Fake)
+    Conductor.Adapters.GitHost.Fake.add_card(@card)
+
+    Conductor.Adapters.GitHost.Fake.write_card(
+      @card,
+      "### Now We Can\nAll.\n\nEpic: conductor#300\n"
+    )
+
+    FakeEngineer.start(@card, "The first prompt.")
+    hook("Stop")
+    stale = %{card: @card, input: "epic_test", text: @card}
+
+    assert NotifyEngineer.run(Scope.system(), stale) == :ok
+    assert [{@card, notice}] = FakeEngineer.notices()
+    assert notice =~ "conductor#300"
+    assert notice =~ "test/features/epic-conductor-300.feature"
+    assert notice =~ "test/features/epic_conductor_300_test.exs"
+    refute notice =~ "\n"
+
+    # A Card that names no Epic any more gets no notice.
+    Conductor.Adapters.GitHost.Fake.write_card(@card, "### Now We Can\nAll.\n")
+    assert NotifyEngineer.run(Scope.system(), stale) == :ok
+    assert length(FakeEngineer.notices()) == 1
+  end
+
   test "the prompts name the Card and the Input, on one line, from Conductor" do
     changed = Prompts.fill("engineer/card_changed", card: @card, sections: "Story")
     assert changed =~ "Card conductor#7 changed: Story. Read the Card again"

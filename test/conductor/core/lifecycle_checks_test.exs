@@ -15,6 +15,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
@@ -37,7 +38,14 @@ defmodule Conductor.Core.LifecycleChecksTest do
       for check <- [CodeReviewPassed, PullRequestMerged, Reversible], do: check.outside_work?()
 
     reads =
-      for check <- [MovedIntoBuild, PullRequestOpen, ReviewNotFailed, CIEnded, CIGreen],
+      for check <- [
+            MovedIntoBuild,
+            PullRequestOpen,
+            ReviewNotFailed,
+            EpicTestMatchesFeature,
+            CIEnded,
+            CIGreen
+          ],
           do: check.outside_work?()
 
     assert Enum.all?(outside)
@@ -53,18 +61,21 @@ defmodule Conductor.Core.LifecycleChecksTest do
     assert Lifecycle.ran(@red, results(@red)) == [
              {PullRequestOpen, :pass},
              {ReviewNotFailed, :pass},
+             {EpicTestMatchesFeature, :pass},
              {CIEnded, :pass},
              {CIGreen, :fail}
            ]
 
     # A green CI walks on into ReviewToDone: CIGreen, a Check of both Transitions, is in the list once. A Card that
-    # lists no shortcut tag passes NoShortcuts (conductor#198).
+    # lists no shortcut tag passes NoShortcuts (conductor#198), and a Card of no Epic passes EpicTestMatchesFeature
+    # (conductor#201).
     green = put_in(@red.pull_request.ci, "success")
     green = Map.put(green, :card, %Card{card: "c#1", labels: []})
 
     assert Lifecycle.ran(green, results(green)) == [
              {PullRequestOpen, :pass},
              {ReviewNotFailed, :pass},
+             {EpicTestMatchesFeature, :pass},
              {CIEnded, :pass},
              {CIGreen, :pass},
              {MasterCurrent, :pass},

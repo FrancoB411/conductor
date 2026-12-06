@@ -39,6 +39,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The close of an Epic when the merge of a Card of the Epic meets it (conductor#201).
+    action :close_epic do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The start of a Card's Engineer: the fix Command of the Check PullRequestOpen.
     action :start_engineer do
       allow role: :owner

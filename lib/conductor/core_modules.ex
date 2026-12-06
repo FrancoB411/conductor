@@ -28,6 +28,7 @@ defmodule Conductor.Core do
       ToDo,
       RefactorList,
       Shortcuts,
+      Epic,
       {Events, :all},
       {Facts, :all}
     ]
