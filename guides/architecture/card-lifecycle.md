@@ -244,6 +244,12 @@ One rule bounds every fix:
 - **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
 
+### Stop Causes
+
+Each Stop has one [Cause](../ubiquitous-language.md#stops). Some Causes also give the Stop a text, so the Owner and the TechLead see why the Card stops with no server log:
+
+- **`conductor-error`:** a Command of the Card failed, and Oban runs it again. The text names the Command, its tries and its last error, with each secret removed ([conductor#284](http://127.0.0.1:3000/dendral/conductor/issues/284)). The Delay comment and the to-do lists quote the text. The text changes when the tries or the error change.
+
 ### Red CI
 
 When CI ends red on a commit of a Card's pull request, the Conductor tells the Card's Engineer once, so the Card never waits for a human to notice:
