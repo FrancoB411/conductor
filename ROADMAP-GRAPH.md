@@ -50,6 +50,7 @@ flowchart LR
   conductor_287["conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all"]
   conductor_291["conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs"]
   conductor_292["conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too"]
+  conductor_293["conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_121 --> conductor_68
@@ -66,6 +67,7 @@ flowchart LR
   conductor_59 --> conductor_275
   conductor_292 --> conductor_291
   conductor_274 --> conductor_292
+  conductor_291 --> conductor_293
   classDef ready stroke-width:4px
   class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_284,conductor_287 ready
 ```
@@ -122,6 +124,7 @@ flowchart LR
 ## Layer 3
 
 - conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
+- conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person
 
 ## The longest chain
 
