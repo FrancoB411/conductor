@@ -94,6 +94,9 @@ defmodule Conductor.Features.Conductor57Test do
   defwhen ~r/^a Check result or the CI result changes, and then the same result shows again\z/,
           _,
           %{card: card} do
+    # The Engineer ends its turn, so the Fresh Start of the failed review types at once (conductor#274).
+    turn(card, "Stop")
+
     # The CI result: CI fails on the newest commit, and the same red result shows on the next reconciles.
     Fake.ci_failed(card)
     reconcile()
