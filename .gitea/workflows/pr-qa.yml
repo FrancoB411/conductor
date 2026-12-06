@@ -157,6 +157,32 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: mix credo --strict
 
+      # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
+      # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
+      # its baseline (test/visual/stories.spec.mjs). Debian's nodejs comes without npm; Playwright installs its Chromium
+      # and the system libraries it needs. `mix test` leaves the e2e tag out, so this step runs it.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('test/visual/package-lock.json') }}
+      - if: steps.changes.outputs.code == 'true'
+        name: End-to-end checks in a real browser
+        run: |
+          apt-get install -y --no-install-recommends npm
+          (cd test/visual && npm ci && npx playwright install --with-deps chromium)
+          mix test --only e2e
+      # A baseline that is missing is written by the visual test, which then fails. This step prints each new picture as
+      # lines `BASELINE-B64 <file> <base64 part>` of 60,000 characters, because the runner cuts a log line at 64 KiB: the
+      # Engineer joins the parts of each file in order, decodes them and commits the pictures, so every baseline comes
+      # from this browser and its fonts (test/visual/designs/README.md, "The visual test").
+      - if: failure() && steps.changes.outputs.code == 'true'
+        name: Print the new baselines of the visual test
+        run: |
+          git ls-files --others --exclude-standard test/visual/baselines | while read -r file; do
+            base64 -w 60000 "$file" | while read -r part; do echo "BASELINE-B64 $file $part"; done
+          done
+
       # Runs the full test suite (fails the job on any test failure) and
       # writes cover/cobertura.xml for the coverage-diff gate.
       - if: steps.changes.outputs.code == 'true'

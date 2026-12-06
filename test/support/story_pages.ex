@@ -1,0 +1,73 @@
+defmodule Conductor.StoryPages do
+  @moduledoc """
+  Saves the pages of the Phoenix Storybook as the test env draws them (conductor#248), with the stylesheets they load,
+  so a browser opens them with no server of Conductor: the static server of `test/visual/serve.mjs` serves them.
+
+  For each component of `test/visual/designs/README.md` ("Components") it saves the story page, which holds all the
+  states of its part, and the page of each state alone. `index.json` lists both: `pages` for the visual test
+  (`test/visual/stories.spec.mjs`) and `states` for the pictures of `test/visual/shoot.mjs`.
+  """
+
+  alias Conductor.DesignValues
+
+  @doc "The folder of the saved pages."
+  def out, do: Path.expand("../visual/out/stories", __DIR__)
+
+  @doc "Saves every story page and every state into `out/0`, and returns the index that it writes there."
+  def save do
+    File.rm_rf!(out())
+
+    stories =
+      for %{story: story, states: states} <- DesignValues.components(), do: {name(story), states}
+
+    pages =
+      for {name, _states} <- stories do
+        save_page("/storybook/screen/#{name}", "#{name}.html")
+
+        %{
+          story: name,
+          file: "#{name}.html",
+          target: "#story-variations-storybook_screen_#{name}"
+        }
+      end
+
+    states =
+      for {name, states} <- stories, state <- states do
+        file = "#{name}-#{state}.html"
+        save_page("/storybook/iframe/screen/#{name}?variation_id=#{state}", file)
+        %{story: name, state: state, file: file}
+      end
+
+    index = %{pages: pages, states: states}
+    File.write!(Path.join(out(), "index.json"), Jason.encode!(index))
+    index
+  end
+
+  # storybook/screen/lane.story.exs is the story "lane".
+  defp name(story), do: Path.basename(story, ".story.exs")
+
+  defp save_page(path, file) do
+    html = get(path)
+
+    # The stylesheets of the page: Storybook's own, and the app's (an @import of the page's style element).
+    for [href] <-
+          Regex.scan(~r{(?:href="|@import ")(/[^"?]+\.css)}, html, capture: :all_but_first),
+        do: write(href, get(href))
+
+    write("/" <> file, html)
+  end
+
+  defp get(path) do
+    conn =
+      Phoenix.ConnTest.dispatch(Phoenix.ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
+
+    200 = conn.status
+    conn.resp_body
+  end
+
+  defp write(path, body) do
+    file = Path.join(out(), path)
+    File.mkdir_p!(Path.dirname(file))
+    File.write!(file, body)
+  end
+end
