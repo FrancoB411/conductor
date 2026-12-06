@@ -185,12 +185,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
             stop: open.id,
             change: notice,
             label: Stops.label(notice, open),
-            comment: if(notice == :delayed, do: Stops.alert(open))
+            comment: if(notice == :delayed, do: Stops.alert(with_text(open, changes)))
           }
     else
       :error -> []
     end
   end
+
+  # `open` with the new text that `changes` give it, so a Delay comment quotes the newest error (conductor#284).
+  defp with_text(open, [{:text, text}]), do: %{open | text: text}
+  defp with_text(open, _changes), do: open
 
   defp delay(open, notices, now),
     do: if(:delayed in notices, do: StopTable.delay(open, now), else: :ok)

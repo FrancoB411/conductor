@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
 
+  alias Conductor.Core.FailedCommands
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
@@ -21,7 +22,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           engineers: map(),
           green: map(),
           unreported: map(),
-          errors: [String.t()],
+          errors: %{String.t() => FailedCommands.t()},
           refused: map()
         }
 
@@ -71,7 +72,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      conductor_error?: card in known.errors,
+      conductor_error: failed_text(known.errors[card]),
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: known.refused[card],
@@ -79,6 +80,10 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card])
     }
   end
+
+  # The text of the failed Command of a Card that Oban runs again, for its `conductor-error` Stop (conductor#284).
+  defp failed_text(nil), do: nil
+  defp failed_text(failed), do: FailedCommands.text(failed)
 
   @doc """
   The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
