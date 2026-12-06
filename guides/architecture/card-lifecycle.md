@@ -77,6 +77,7 @@ flowchart LR
     BRC[RequiredChecksReported]
     BCE[CIEnded]
     BCI[CIGreen]
+    BMC[MasterCurrent]
 
     BNB-->BPR
     BPR-->BND
@@ -87,6 +88,7 @@ flowchart LR
     BET-->BRC
     BRC-->BCE
     BCE-->BCI
+    BCI-->BMC
   end
 
   subgraph REV[Review]
@@ -99,13 +101,11 @@ flowchart LR
   subgraph RTD[ReviewToDone]
     direction TB
     NH[NotHeld]
-    MC[MasterCurrent]
     NS[NoShortcuts]
     CR[CodeReviewPassed]
     RV[Reversible]
 
-    NH-->MC
-    MC-->NS
+    NH-->NS
     NS-->CR
     CR-->RV
   end
@@ -185,6 +185,7 @@ Moves a Card from `Build` to `Review`.
 | 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
 | 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
+| 11 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, its fix UpdateBranch updates it from master, once for each newest commit, and CI runs on the new commit. A conflict goes to the Engineer as one line. It comes after `CIGreen`, so a red CI goes to the Engineer first. |
 
 ### ReviewToDone
 
@@ -193,10 +194,9 @@ Moves a Card from `Review` to `Done`.
 | Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
 | 1 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
-| 2 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, the Conductor updates it. |
-| 3 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
-| 4 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 5 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
+| 2 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
+| 3 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
+| 4 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
 
@@ -233,6 +233,8 @@ When a Check gives `Fail`, the CommandPicker picks its fix. A fix is one of thes
 - **A wait:** no Command. The Conductor waits for an Actor in the OutsideWorld, for example for the GitHost to finish CI.
 - **A Command:** for example, a Command starts an Engineer, updates a branch from master, or runs the code review.
 - **An act by a role:** a role does the fix, for example the TechLead fixes a Card spec that failed validation. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows the task.
+
+A fix tries to make its Check pass, the best way: by the party that the design gives that fix to. Conductor stops a Card only for a decision that a person must make, and says that one decision. A stop cancels its Command's job, so the Command runs no more.
 
 One rule bounds every fix:
 

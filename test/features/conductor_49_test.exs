@@ -1,69 +1,338 @@
 defmodule Conductor.Features.Conductor49Test do
-  # Pending stubs of card 49: a Command whose check fails tries to pass it; Conductor stops a Card only for a decision
-  # a person must make. Part 2 (folded from card 197) runs MasterCurrent in Build. The Card turns each stub into a
-  # Cabbage test first, then builds until it passes (conductor#138).
-  use Conductor.PendingFeature, file: "conductor-49.feature"
+  # dendral/conductor#49: a Command whose check fails tries to pass it, and Conductor stops a Card only for a decision
+  # that a person must make. Part 2 (folded from card 197) runs MasterCurrent in Build. Each scenario drives the real
+  # Gitea Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), as the tests of conductor#204
+  # do: the twin holds the newest commit of master, the merge base of each pull request and its conflicts.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
+  # named process.
+  use Cabbage.Feature, async: false, file: "conductor-49.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 220): a fix is a wait, a Command or an act by a role;
-  # the Card adds the rule as one decision record and one sentence there.
-  # Build: lib/conductor/adapters/git_host.ex and git_host/gitea.ex get update_branch/1 (Gitea's POST
-  # /repos/{owner}/{repo}/pulls/{index}/update) and the twin answers it; lib/conductor/commands/merge_pull_request.ex
-  # updates the branch on "behind master" and gives no error; lib/conductor/runtime/oban_unique_job.ex cancels the job
-  # of a stopped Command, so Oban runs it no 20 times.
-  # Prove: given a Card whose pull request is behind master (the test GitHost refuses the merge for that reason), when
-  # ObanUniqueJob runs MergePullRequest, then the Adapter updated the branch and the Command gave no error. Contract
-  # test: the recorded Gitea refusal tells "behind master" from the other refusals.
-  # Capacity: none. Laws: none.
-  @tag card: 49
-  pending "A failed check with a known fix applies the fix and the Command goes on"
+  import Ecto.Query, only: [from: 2]
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 284), "Board
-  # sync": the Conductor acts only on the Cards of its Board; guides/architecture/card-lifecycle.md#the-owners-two-approvals
-  # (line 139): the move into Build approves the Card.
-  # Build: each Command that needs the Card on the Board (MergePullRequest, MoveCard) puts the one Card of the running
-  # Command in Draft with GitHost.add/2 and writes one comment; it never sweeps for Cards with no column.
-  # Prove: given a Card in no column of the Board (the test GitHost) and a second such Card with no running Command,
-  # when a Command that needs the Board runs for the first, then the first is in Draft with exactly one comment and
-  # the second stays on no column.
-  # Capacity: none. Laws: the CommandPicker laws of test/laws (card 64), if the pick changes.
-  @tag card: 49
-  pending "A Command that needs the Card on the Board puts it in Draft for the Owner's approval"
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.FakeEngineer
+  alias Conductor.FakeReviewer
+  alias Conductor.Inputs.Sensors
+  alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#4-fixes (line 227), "An act by a role": the fix goes to the party the
-  # design gives it to; the Owner's words on the Card: a merge conflict goes to the Engineer.
-  # Build: on a refusal that the Engineer can fix, MergePullRequest types the GitHost's reason into the Engineer's
-  # session through the Engineer Adapter (TellEngineer), fingerprinted by the newest commit; the Card stays in Review.
-  # Prove: given a Card whose branch the test GitHost cannot update from master, when MergePullRequest gets the
-  # refusal, then the test Engineer gets one line with the reason, the Card stays in Review, and a second run for the
-  # same newest commit types no second line.
-  # Capacity: none. Laws: none.
-  @tag card: 49
-  pending "A merge conflict goes to the Engineer"
+  # A Card whose text passes SpecValid (conductor#199).
+  @text CardText.valid(
+          story: """
+          Feature: The Owner reads the report
+            Scenario: The report names the Card
+              Given a Card
+              When the report runs
+              Then the report holds it
+          """,
+          put: %{
+            "Success Criteria" => "- The report names the Card in its first line. Test: unit"
+          }
+        )
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: the MasterCurrent row of guides/architecture/card-lifecycle.md#reviewtodone (line 196); the Card moves the
-  # row to guides/architecture/card-lifecycle.md#buildtoreview after NoConflicts.
-  # Build: lib/conductor/core/lifecycle/checks/master_current.ex in transitions/build_to_review.ex after NoConflicts, a
-  # Fact for "behind master" in lib/conductor/inputs/sensors/git_host.ex (Gitea's compare or the pull request's
-  # merge_base), and lib/conductor/commands/update_branch.ex with its name in core/command_names.ex and its pick in
-  # core/command_picker.ex; the Adapter call update_branch/1 is the one of the first scenario.
-  # Prove: given a Card in Build whose pull request is behind master with no conflict, when the Walk runs
-  # BuildToReview, then MasterCurrent gives Fail with the update as its fix, fingerprinted by the master commit, the
-  # branch is updated once for that commit, and CI runs on the new commit.
-  # Capacity: none. Laws: the CommandPicker laws of test/laws (card 64) cover the new pick.
-  @tag card: 49
-  pending "Conductor updates a branch behind master in Build"
+  @diff """
+  diff --git a/lib/report.ex b/lib/report.ex
+  --- a/lib/report.ex
+  +++ b/lib/report.ex
+  @@ -1,2 +1,3 @@
+   defmodule Report do
+  +  def lines(card), do: [card]
+   end
+  """
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/49
-  # Design: guides/architecture/card-lifecycle.md#buildtoreview (line 172): a Check of BuildToReview that fails keeps
-  # the Card in Build; the conflict goes to the Engineer, as in Review.
-  # Build: UpdateBranch, on a refusal, tells the Engineer once for the newest commit, as MergePullRequest does.
-  # Prove: given a Card in Build whose branch the test GitHost cannot update from master, when the update is refused,
-  # then the test Engineer gets one line that names the conflict and the Card stays in Build.
-  # Capacity: none. Laws: none.
-  @tag card: 49
-  pending "A conflict in Build goes to the Engineer"
+  # Gitea's words for a branch that it cannot update from master (test/cassettes/gitea_update_branch_conflict.json).
+  @conflict "merge failed because of conflict"
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    start_supervised!(FakeEngineer)
+    start_supervised!(FakeReviewer)
+    :ok
+  end
+
+  # Scenario: A failed check with a known fix applies the fix and the Command goes on
+
+  defgiven ~r/^a Card whose pull request is behind master\z/, _, _ do
+    card = reviewed_card()
+    # The walk picked the merge of c0ffee1; then another Card merged, before the merge ran.
+    assert [_merge] = waiting(card, "merge_pull_request")
+    Twin.move_master(card)
+    {:ok, %{card: card}}
+  end
+
+  defgiven ~r/^the GitHost refuses the merge because the branch is behind master\z/,
+           _,
+           %{card: card} do
+    Twin.fail(card, :merge, 405)
+    :ok
+  end
+
+  defwhen ~r/^ObanUniqueJob runs the Command MergePullRequest\z/, _, _ do
+    drain()
+    :ok
+  end
+
+  defthen ~r/^the Command updates the branch from master\z/, _, %{card: card} do
+    assert %{merged: false, head: "update-1"} = Twin.pull_request(card)
+  end
+
+  defthen ~r/^the Command gives no error, so the Card goes on to the next walk\z/,
+          _,
+          %{card: card} do
+    assert job_states(card, "merge_pull_request") == ["completed"]
+
+    # The next walk waits on CI of the new commit, then merges it.
+    tick(card)
+    assert StateKeeperReads.facts(card).pull_request.head == "update-1"
+    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    Twin.ci(card, "success")
+    ticks(card, 3)
+    assert %{merged: true, head: "update-1"} = Twin.pull_request(card)
+  end
+
+  # Scenario: A Command that needs the Card on the Board puts it in Draft for the Owner's approval
+
+  defgiven ~r/^a Card that is in no column of the Board project\z/, _, _ do
+    card = Twin.add_card("draft-#{System.unique_integer([:positive])}")
+    other = Twin.add_card("draft-#{System.unique_integer([:positive])}")
+    Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
+    Twin.take_off_board(card)
+    Twin.take_off_board(other)
+    {:ok, %{card: card, other: other}}
+  end
+
+  defwhen ~r/^a Command that needs the Card on the Board runs for that Card\z/,
+          _,
+          %{card: card} do
+    :ok =
+      ObanUniqueJob.enqueue(%{
+        command: :merge_pull_request,
+        card: card,
+        fingerprint: "c0ffee1",
+        head: "c0ffee1"
+      })
+
+    drain()
+    :ok
+  end
+
+  defthen ~r/^Conductor puts the Card in Draft with the GitHost Adapter's add \(conductor#77\)\z/,
+          _,
+          %{card: card} do
+    assert Twin.column(card) == "Draft"
+    assert %{merged: false} = Twin.pull_request(card)
+    # The Command stopped: Oban runs it no more.
+    assert job_states(card, "merge_pull_request") == ["cancelled"]
+  end
+
+  defthen ~r/^Conductor writes one comment: the Card was on no column, it is in Draft now, and the Owner's move into Build approves it\z/,
+          _,
+          %{card: card} do
+    assert [comment] = Twin.comments(card)
+    assert comment =~ "no column of the Board"
+    assert comment =~ "Draft"
+    assert comment =~ "move into Build approves it"
+  end
+
+  defthen ~r/^Conductor puts no other Card in Draft: it never sweeps for Cards with no column\z/,
+          _,
+          %{other: other} do
+    assert Twin.column(other) == nil
+    assert Twin.comments(other) == []
+  end
+
+  # Scenario: A merge conflict goes to the Engineer
+
+  defgiven ~r/^a Card whose branch the GitHost cannot update from master\z/, _, _ do
+    card = reviewed_card()
+    assert [_merge] = waiting(card, "merge_pull_request")
+
+    # Another Card merged and changed the same lines, before the merge ran; Gitea refuses a pull request that it cannot
+    # merge, as the recorded answer shows (test/cassettes/gitea_merge_behind.json).
+    Twin.move_master(card)
+    Twin.conflict(card)
+    {:ok, %{card: card}}
+  end
+
+  defwhen ~r/^the Command MergePullRequest gets the GitHost's refusal\z/, _, %{card: card} do
+    drain()
+
+    # The merge stopped; the next walk stops at MasterCurrent, whose fix hands the conflict to the Engineer.
+    assert job_states(card, "merge_pull_request") == ["cancelled"]
+    tick(card)
+    :ok
+  end
+
+  defthen ~r/^Conductor types the GitHost's reason into the Engineer's session, to merge master and push\z/,
+          _,
+          %{card: card} do
+    assert [line] = conflict_lines(card)
+    assert line =~ @conflict
+    assert line =~ "c0ffee1"
+    assert line =~ "merge master into your branch"
+    assert line =~ "push"
+  end
+
+  defthen ~r/^the Card stays in Review, and the merge runs again after the push\z/,
+          _,
+          %{card: card} do
+    assert Twin.column(card) == "Review"
+    assert %{merged: false, head: "c0ffee1"} = Twin.pull_request(card)
+
+    Twin.merge_master(card, "pushed1")
+    Twin.ci(card, "success")
+    ticks(card, 3)
+    assert %{merged: true, head: "pushed1"} = Twin.pull_request(card)
+    {:ok, %{pushed?: true}}
+  end
+
+  defthen ~r/^Conductor types no second line for the same newest commit\z/, _, %{card: card} do
+    # The merge ended the Card; the line of c0ffee1 came once, though the walk ran again after it.
+    assert length(conflict_lines(card)) == 1
+  end
+
+  # Scenario: Conductor updates a branch behind master in Build
+
+  defgiven ~r/^a Card in Build whose pull request is behind master and has no conflict\z/,
+           _,
+           _ do
+    card = card_in_build()
+    Twin.ci(card, "success")
+    # Another Card merged into master.
+    Twin.move_master(card)
+    {:ok, %{card: card}}
+  end
+
+  defwhen ~r/^the Walk runs BuildToReview\z/, _, %{card: card} do
+    tick(card)
+    :ok
+  end
+
+  defthen ~r/^MasterCurrent fails, Conductor updates the branch once for that master commit, and CI runs on the new commit\z/,
+          _,
+          %{card: card} do
+    # The walk of the last read stopped at MasterCurrent, and its fix updated the branch.
+    assert StateKeeperReads.results(card)[MasterCurrent].result == :fail
+    assert %{head: "update-1"} = Twin.pull_request(card)
+
+    ticks(card, 2)
+    # One update: the walk waits on CI of the new commit.
+    assert %{head: "update-1"} = Twin.pull_request(card)
+    assert StateKeeperReads.facts(card).pull_request.behind == nil
+    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    assert StateKeeperReads.stage(card) == :build
+
+    # CI passes on the new commit, which has the newest master, and the Card reaches Review.
+    Twin.ci(card, "success")
+    ticks(card, 2)
+    assert StateKeeperReads.results(card)[MasterCurrent].result == :pass
+    assert %{head: "update-1"} = Twin.pull_request(card)
+    assert Twin.column(card) == "Review"
+  end
+
+  # Scenario: A conflict in Build goes to the Engineer
+
+  defgiven ~r/^a Card in Build whose branch the GitHost cannot update from master\z/, _, _ do
+    card = card_in_build()
+    Twin.ci(card, "success")
+    Twin.move_master(card)
+    Twin.conflict(card)
+    {:ok, %{card: card}}
+  end
+
+  defwhen ~r/^the update is refused\z/, _, %{card: card} do
+    tick(card)
+    :ok
+  end
+
+  defthen ~r/^the Engineer gets one line that names the conflict, and the Card stays in Build\z/,
+          _,
+          %{card: card} do
+    assert [line] = conflict_lines(card)
+    assert line =~ @conflict
+    assert line =~ "c0ffee1"
+
+    # Master moves again before the Engineer pushes: the same commit gets no second line.
+    Twin.move_master(card)
+    ticks(card, 2)
+    assert length(conflict_lines(card)) == 1
+    assert Twin.column(card) == "Build"
+    assert %{head: "c0ffee1"} = Twin.pull_request(card)
+  end
+
+  # A reversible Card of its own repository with @text, moved into Build by the Owner, whose pull request at c0ffee1
+  # waits on CI. Its Engineer runs. MasterCurrent comes after CIGreen, so each scenario puts a green CI first.
+  defp card_in_build do
+    card = Twin.add_card("current-#{System.unique_integer([:positive])}")
+    Twin.write_card(card, @text)
+    Twin.move(card, "Build")
+    tick(card)
+    Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
+    Twin.diff(card, @diff)
+    card
+  end
+
+  # The Card in Review, whose code review passed on c0ffee1: the last read picked the merge, and it waits to run.
+  defp reviewed_card do
+    card = card_in_build()
+    Twin.ci(card, "success")
+    until_merge_waits(card, 5)
+    assert Twin.column(card) == "Review"
+    assert [review] = Enum.filter(Twin.comments(card), &(&1 =~ "<!-- code-review "))
+    assert review =~ "verdict=pass"
+    card
+  end
+
+  # Reads the Card, and runs the picked Commands, until a read picks the merge; at most `n` reads.
+  defp until_merge_waits(card, n) when n > 0 do
+    read(card)
+
+    if waiting(card, "merge_pull_request") == [] do
+      drain()
+      until_merge_waits(card, n - 1)
+    end
+  end
+
+  defp conflict_lines(card),
+    do: for({^card, text} <- FakeEngineer.notices(), text =~ "cannot update", do: text)
+
+  # The jobs of `command` for `card` that wait to run.
+  defp waiting(card, command),
+    do: Enum.filter(jobs(card, command), &(&1.state in ["available", "scheduled"]))
+
+  defp job_states(card, command), do: Enum.map(jobs(card, command), & &1.state)
+
+  defp jobs(card, command),
+    do:
+      Repo.all(
+        from(job in Oban.Job,
+          where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+          where: fragment("json_extract(?, '$.command')", job.args) == ^command,
+          order_by: job.id
+        )
+      )
+
+  defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
+
+  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  defp tick(card) do
+    read(card)
+    drain()
+  end
+
+  defp read(card) do
+    :ok = BoardActions.read_column(card)
+    :ok = Sensors.GitHost.read(card)
+  end
+
+  defp drain, do: Oban.drain_queue(queue: :default)
 end

@@ -155,6 +155,14 @@ defmodule Conductor.Features.Conductor64Test do
           head: "c0ffee2",
           column: "Review"
         }) ++
+        CommandPicker.update(%CardChanged{
+          card: card,
+          stage: :build,
+          fix: :update_branch,
+          fingerprint: "c0ffee3",
+          head: "c0ffee3",
+          column: "Build"
+        }) ++
         CommandPicker.post(%ChecksRan{
           card: card,
           head: "c0ffee2",

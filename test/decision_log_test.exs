@@ -90,4 +90,25 @@ defmodule Conductor.DecisionLogTest do
     assert record =~ "## Context"
     assert record =~ "## Alternatives"
   end
+
+  # conductor#49: one record states the rule that a Command tries to pass its failed Check, and lists the refusals of
+  # the Card's audit, each with who fixes it; the log links it, and the Card Lifecycle guide states the rule.
+  test "the record of conductor#49 states the rule and lists each refusal of the audit" do
+    name = "20261205235729-commands-try-to-pass-their-checks.md"
+    record = File.read!(Path.join("docs/decisions", name))
+
+    assert record =~ "tries to make the Check pass"
+    assert record =~ "only for a decision that a person must make"
+
+    for refusal <-
+          ~w(MovedIntoBuild CIGreen MergePullRequest StartEngineer MoveCard ObanUniqueJob),
+        do: assert(record =~ "`#{refusal}`", "the record lists the refusals of #{refusal}")
+
+    assert record =~ "Known fix"
+    assert record =~ "A person decides"
+    assert File.read!(@guide) =~ "(#{name})"
+
+    assert File.read!("guides/architecture/card-lifecycle.md") =~
+             "only for a decision that a person must make"
+  end
 end

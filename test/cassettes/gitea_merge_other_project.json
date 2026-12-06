@@ -1680,6 +1680,51 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-06T00:36:59.614216Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/harness/issues/564"
+      },
+      "response": {
+        "body_json": {
+          "body": "(The Engineer of conductor#49 trimmed the body of this recorded answer for size.)",
+          "id": 2219,
+          "labels": [
+            {
+              "name": "obj:platform"
+            },
+            {
+              "name": "type:chore"
+            }
+          ],
+          "number": 564,
+          "projects": [
+            {
+              "id": 4,
+              "title": "Cards"
+            }
+          ],
+          "repository": {
+            "full_name": "dendral/harness"
+          },
+          "state": "closed",
+          "title": "Every runtime module gets the time from the StateKeeper's time Query, and the old time code is gone",
+          "updated_at": "2026-12-01T05:09:49Z"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

@@ -76,7 +76,8 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   head: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",
                   ci: "success",
                   merged: true,
-                  unlinked: nil
+                  unlinked: nil,
+                  behind: nil
                 }}
     end)
   end

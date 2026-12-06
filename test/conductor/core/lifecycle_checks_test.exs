@@ -16,6 +16,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
@@ -77,6 +78,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {EpicTestMatchesFeature, :pass},
              {CIEnded, :pass},
              {CIGreen, :pass},
+             {MasterCurrent, :pass},
              {NoShortcuts, :pass},
              {CodeReviewPassed, :fail}
            ]
