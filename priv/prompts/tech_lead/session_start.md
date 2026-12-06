@@ -20,3 +20,9 @@ Send the Command `restart_engineer` to the API of Conductor: `POST /api/commands
 ends the Engineer's session, keeps its clone and its commits, and starts it again in the clone with its first prompt.
 
 The models: {{models}}. The tools: {{tools}}.
+
+Conductor restarts your own session from your hand-off. Before your context runs out, write your hand-off into your
+hand-off folder: the work in progress, the decisions, and the next steps. Then send the Command `restart_tech_lead` to
+the API of Conductor: `POST /api/commands/restart_tech_lead` with the JSON body `{"handoff": "<path>", "model":
+"<model>", "tool": "<tool>"}`. Leave out `handoff` to name the newest file of the folder, and leave out `model` or
+`tool` to keep it. Conductor ends your session and starts it again with a first prompt that names that hand-off.

@@ -77,6 +77,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   files in the Engineer folder `folder`. This module still reaches it there, until it stops: the Card has a clone in
   the Engineer folder, and its Linux user has no home. Its next start runs as the Card's user.
 
+  The TechLead's session (`:tech_lead`, conductor#291) uses the same steps where they fit: `start/2`, `restart/3`,
+  `end_session/1`, `tell/2`, `between_turns?/1` and `running?/1` take it as they take a Card. It runs as the Linux user
+  of Conductor, in the folder `<folder>/tech-lead` (`ClaudeCode.Place`), in the `tmux` session `tech-lead`, with Remote
+  Control under that name, its hooks file `tech-lead.settings.json` and its state line `tech-lead.state` beside the
+  folder. Its start makes the folder, trusts it in the Claude Code settings of Conductor's user, and writes its hooks
+  file; it clones nothing, writes no token (Conductor writes the TechLead token at each of its starts) and no tool
+  policy (the settings job writes it at each start of Conductor and at each grant, so a start keeps the live grants).
+  It runs `claude` with no session wrapper: the wrapper counts the tokens of a Card's sessions (conductor#117).
+
   Config (`config :conductor, Conductor.Adapters.AISession.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
   `claude_projects`, `claude_login`, `homes`, `user_helper`, `home_files`, `keys_pause`, `stop_wait`, `api_urls`,
   `hook_secs` and `models`, with fixed defaults in config/config.exs.
@@ -105,8 +114,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   @type command :: Programs.command()
 
   @impl true
-  @doc "True when the `tmux` server of the Engineer's user has a session named exactly `card-<repo>-<n>`."
-  @spec running?(String.t()) :: boolean()
+  @doc """
+  True when the `tmux` server of the session's user has a session named exactly `card-<repo>-<n>`, or `tech-lead` for
+  the TechLead.
+  """
+  @spec running?(Place.session()) :: boolean()
   def running?(card),
     do:
       match?(
@@ -120,7 +132,17 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   `prompt` as that user, in order, and stops at the first that fails: the clone, unless the folder holds one, the
   settings of the tool policy, then the session.
   """
-  @spec start(String.t(), String.t()) :: :ok | {:error, term()}
+  @spec start(Place.session(), String.t()) :: :ok | {:error, term()}
+  def start(:tech_lead, prompt) do
+    with {:ok, dir} <- Place.tech_lead_dir(),
+         :ok <- Settings.accept_dialogs(Place.claude_settings(), dir, :conductor, %{}),
+         :ok <- Settings.write_hooks(dir <> ".settings.json", dir <> ".state", :conductor),
+         do:
+           Programs.run_all([
+             {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, dir, prompt)}
+           ])
+  end
+
   def start(card, prompt) do
     user = {:card, card}
     dir = Place.dir(card, user)
@@ -168,7 +190,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   with `prompt`. A `model` goes to the model file of the Card first, so this start and each later one run on it; nil
   keeps the file as it is.
   """
-  @spec restart(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
+  @spec restart(Place.session(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def restart(card, prompt, model) do
     with :ok <- end_session(card),
          :ok <- Settings.write_model(Place.model_file(card), model),
@@ -185,7 +207,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   Types `/exit` into the running session of `card`, then waits up to `stop_wait` milliseconds for it to end, and ends
   it when it does not. It keeps the clone. With no session, it does nothing.
   """
-  @spec end_session(String.t()) :: :ok | {:error, term()}
+  @spec end_session(Place.session()) :: :ok | {:error, term()}
   def end_session(card) do
     if running?(card) do
       _typed =
@@ -249,7 +271,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   @impl true
   @doc "Types `text`, then Enter, into the session of `card`."
-  @spec tell(String.t(), String.t()) :: :ok | {:error, term()}
+  @spec tell(Place.session(), String.t()) :: :ok | {:error, term()}
   def tell(card, text),
     do: Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
 
@@ -258,7 +280,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   True when the state line of `card` shows that Claude Code ended its turn and waits for a prompt: the line of `Stop`,
   also after the Engineer sat idle for a while. False with no line, or a line it cannot read.
   """
-  @spec between_turns?(String.t()) :: boolean()
+  @spec between_turns?(Place.session()) :: boolean()
   def between_turns?(card) do
     user = Place.user(card)
     Settings.waits_for_prompt?(Place.dir(card, user) <> ".state", user)
@@ -303,19 +325,27 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   # The tmux session of `card`, which runs claude in its clone `dir` with `prompt`, in the session wrapper
   # (conductor#117), as the Card's Linux user.
   defp session_command(card, dir, prompt, wrapper) do
-    name = Place.session(card)
     files = {CardHome.token_file(card), dir <> ".log"}
-
-    claude =
-      ["claude", "--name", name, "--remote-control", name, "--settings", dir <> ".settings.json"] ++
-        Settings.model_flags(Place.model_file(card)) ++ [prompt]
 
     Place.command(
       card,
       {:tmux,
-       ["new-session", "-d", "-s", name, "-c", dir] ++
-         Wrapper.wrap(wrapper, card, files, claude, config())}
+       new_session(card, dir) ++
+         Wrapper.wrap(wrapper, card, files, claude(card, dir, prompt), config())}
     )
+  end
+
+  # The `tmux` arguments that start the detached session of `session` in the folder `dir`.
+  defp new_session(session, dir),
+    do: ["new-session", "-d", "-s", Place.session(session), "-c", dir]
+
+  # The `claude` command of `session` in `dir`: its session and its Remote Control both have the name of the `tmux`
+  # session, it reads its hooks file, and it runs on the model of its model file, with `prompt` as its first prompt.
+  defp claude(session, dir, prompt) do
+    name = Place.session(session)
+
+    ["claude", "--name", name, "--remote-control", name, "--settings", dir <> ".settings.json"] ++
+      Settings.model_flags(Place.model_file(session)) ++ [prompt]
   end
 
   defp setting(key), do: Config.setting(key)

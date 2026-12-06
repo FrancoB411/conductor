@@ -10,6 +10,10 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   the question of an `AskUserQuestion` dialog) and the sender of a prompt: `tech-lead` for a prompt that holds
   `from=tech-lead`, `conductor` for one that holds `from=conductor` (the prompt files), and `owner` for any other. A
   `PostToolUse` line has no sender: `Conductor.Core.Stops` gives the end of an asking Stop to the Owner.
+
+  It also asks whether the TechLead's session runs (conductor#291), and puts the answer in the Fact: `:running` or
+  `:missing`. When `config :conductor, :tech_lead` is false (`TECH_LEAD=off`), it does not ask, and the Fact says nil,
+  so Conductor starts no TechLead.
   """
 
   alias Conductor.Adapters.AISession, as: Adapter
@@ -27,7 +31,15 @@ defmodule Conductor.Inputs.Sensors.Engineers do
     engineers =
       for {card, session, line} <- Adapter.engineers(), do: engineer(card, session, line)
 
-    StateKeeper.update(%Engineers{engineers: engineers})
+    StateKeeper.update(%Engineers{engineers: engineers, tech_lead: tech_lead()})
+  end
+
+  defp tech_lead do
+    cond do
+      not Application.get_env(:conductor, :tech_lead, true) -> nil
+      Adapter.tech_lead_running?() -> :running
+      true -> :missing
+    end
   end
 
   defp engineer(card, session, line) do

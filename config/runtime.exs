@@ -102,6 +102,15 @@ if (engineer_folder = System.get_env("ENGINEER_FOLDER")) && config_env() not in 
   config :conductor, Conductor.Tokens, folder: Path.join(engineer_folder, ".tokens")
 end
 
+# The TechLead (conductor#291): TECH_LEAD=off starts none; with no value Conductor starts it. Its hand-offs are in
+# ~/conductor/handoffs, beside Conductor's own settings. The tests and the laws keep config/test.exs.
+if config_env() not in [:test, :laws] do
+  config :conductor, :tech_lead, setting.("TECH_LEAD") != "off"
+
+  if home = System.get_env("HOME"),
+    do: config(:conductor, :tech_lead_handoffs, Path.join(home, "conductor/handoffs"))
+end
+
 # The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no
 # Board and start no Engineer (AGENTS.md, "Previews"). The tests and the laws keep the Poller off, whatever the shell
 # sets: an Engineer's shell inherits BOARD_POLLER_ENABLED=true from the running Conductor, and a Poller pass during a

@@ -39,7 +39,8 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 - **Owner** (Actor): Sets goals, approves a Card by its move into Build, and merges an Irreversible Card.
 - **Owner approval** (Thing): The Owner's move of a Card into Build, or the Owner's merge of an Irreversible Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
-- **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data.
+- **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data. Conductor starts it through the AI Session Adapter, as it starts an Engineer, and restarts it from its hand-off.
+- **Hand-off** (Thing): The file that the TechLead writes before its context runs out: its work in progress, its decisions and its next steps. The first prompt of its next session names it.
 - **Engineer** (Actor): An AI session that builds one Card in its own workspace.
 
 ### Boundary
@@ -110,6 +111,8 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **NotifyEngineer** (Thing): The Command that tells the Engineer of a Card in Build of one new Input. It types one short notice into the Engineer's session, only between its turns, and the Engineer keeps its session ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Fresh Start** or **FreshStart** (Thing): The Command that clears an Engineer's session and gives it its first prompt again, on the same work ([Card Lifecycle](architecture/card-lifecycle.md#the-fresh-start)).
 - **RestartEngineer** (Thing): The Command `restart_engineer` that the Owner or the TechLead sends to restart one Card's Engineer in its clone, and that may swap its model or its AI Coding Tool. The other Engineers keep running.
+- **StartTechLead** (Thing): The Command that starts the TechLead when no session of it runs, with its newest hand-off, or with the introduction on a new install. `TECH_LEAD=off` turns it off.
+- **RestartTechLead** (Thing): The Command `restart_tech_lead` that the TechLead or the Owner sends to restart the TechLead from a hand-off, and that may swap its model or its AI Coding Tool.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **UpdateBranch** (Thing): The Command that updates the branch of a Card's pull request from master. It is the fix of `NoConflicts` and `MasterCurrent`. A conflict goes to the Engineer as one line for each commit ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes)).
