@@ -56,6 +56,39 @@ defmodule Conductor.Core.CodeReview do
   def inputs(parts), do: Fingerprinter.hash(["code-review", Map.new(parts)])
 
   @doc """
+  The part of `diff` that the Reviewer reads (conductor#285): every file part of `diff` unchanged, except each one
+  under `test/cassettes/`, a recorded test answer. For each answer it leaves out, one line comes first instead, with
+  its path and the count of its changed lines. A large recorded answer would push the prompt past the Reviewer's
+  input size, and the Card's own tests replay the answers.
+  """
+  @spec reviewable_diff(String.t()) :: String.t()
+  def reviewable_diff(diff) do
+    {answers, code} =
+      diff
+      |> String.split(~r/^(?=diff --git )/m)
+      |> Enum.split_with(&recorded_answer?/1)
+
+    Enum.map_join(answers, &left_out/1) <> Enum.join(code)
+  end
+
+  @recorded_answer ~r{\Adiff --git a/test/cassettes/(\S+) b/}
+
+  defp recorded_answer?(part), do: Regex.match?(@recorded_answer, part)
+
+  defp left_out(part) do
+    [_match, name] = Regex.run(@recorded_answer, part)
+
+    # The changed lines are in the hunks: the header lines before the first `@@` are not counted.
+    changed =
+      part
+      |> String.split("\n")
+      |> Enum.drop_while(&(not String.starts_with?(&1, "@@")))
+      |> Enum.count(&String.starts_with?(&1, ["+", "-"]))
+
+    "A recorded test answer, left out of this review: test/cassettes/#{name} (#{changed} lines).\n"
+  end
+
+  @doc """
   Judges the Reviewer's `answer` for `items`, the checklist, and `diff`, the diff of the pull request, after the
   earlier reviews `history` of the Card, oldest first: the rows of the checklist, the Score, the round, the blocking
   rows and the verdict. In the first round every verified Fail row blocks; in each later round, only those that blocked

@@ -7,7 +7,8 @@ defmodule Conductor.Commands.ReviewCode do
   It reads the Card's comments first, and runs no review when one of that commit exists already: a saved result is
   never sampled again. It runs none either when the pull request has a newer commit; the review of that commit comes
   with its own Event. Otherwise it reads the Card spec, the diff and the section of each guide rule of the checklist
-  at master, calls the Reviewer once, and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
+  at master, leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
+  the fingerprint read the same diff), calls the Reviewer once, and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
   citation check, the shrinking blocking set and the budget. The comment ends with the marker that the GitHost Sensor
   reads back as the Card's `CodeReview` Fact.
 
@@ -44,6 +45,7 @@ defmodule Conductor.Commands.ReviewCode do
   defp review(card, head, number, history) do
     with {:ok, %{body: spec}} <- GitHost.card(card),
          {:ok, diff} <- GitHost.diff(card, number),
+         diff = CodeReview.reviewable_diff(diff),
          {:ok, guides} <- guides(card),
          items = checklist(spec, guides),
          inputs = %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff},
