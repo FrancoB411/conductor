@@ -40,6 +40,11 @@ defmodule Conductor.Core.Events.MovedBackTest do
            }
   end
 
+  test "a Card with no pull request gives an Event with no commit" do
+    assert [%MovedBack{head: nil}] =
+             MovedBack.of(@card, Map.delete(@facts, :pull_request), @review, @failed)
+  end
+
   test "the same Stage, a later Stage, a restart, the Owner's move and a new commit in Review give none" do
     assert MovedBack.of(@card, @facts, %{@review | stage: :build}, @failed) == []
     assert MovedBack.of(@card, @facts, %{@failed | stage: :draft}, @failed) == []

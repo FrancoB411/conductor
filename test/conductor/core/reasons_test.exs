@@ -110,6 +110,23 @@ defmodule Conductor.Core.ReasonsTest do
              "Ran review_code again: the Owner or the TechLead asked to run its Check again."
   end
 
+  test "a missing field gives a plain fallback in the sentence" do
+    assert Reasons.of(%{command: :move_card, column: "Review"}, %{@in_build | head: nil}) ==
+             "Moved from Build to Review: each Check of BuildToReview passed."
+
+    assert Reasons.of(%{command: :start_engineer}, %{role: :engineer}) ==
+             "Started the Engineer: the engineer asked through the API."
+
+    assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "grant-12-x-y"}) ==
+             "Wrote the tool settings of a: grant 12-x-y changed."
+
+    assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "reload"}) ==
+             "Wrote the tool settings of a: reload."
+
+    assert Reasons.of(%{command: :post_checks}, %{again: 1}) ==
+             "Ran post_checks: Conductor has no Reason for it yet."
+  end
+
   test "a long or many-line detail still gives one sentence of at most 200 characters" do
     detail = String.duplicate("word ", 100) <> "\nsecond line"
     reason = Reasons.of(%{command: :notify_engineer, input: "comment"}, %{detail: detail})
@@ -151,6 +168,12 @@ defmodule Conductor.Core.ReasonsTest do
 
       assert Reasons.moved_back(%{stage: :draft, check: SpecValid}, facts) ==
                "Moved back to Draft: SpecValid gave Fail."
+
+      assert Reasons.moved_back(%{stage: :build, check: CIGreen}, %{}) ==
+               "Moved back to Build: CI failed on commit none."
+
+      assert Reasons.moved_back(%{stage: :build, check: ReviewNotFailed}, %{}) ==
+               "Moved back to Build: the code review failed."
     end
   end
 end
