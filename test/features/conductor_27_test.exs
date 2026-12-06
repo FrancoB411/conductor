@@ -115,7 +115,7 @@ defmodule Conductor.Features.Conductor27Test do
     screen: screen
   } do
     File.rm!(screen)
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, []) == :ok
     :ok
   end
 
@@ -153,7 +153,7 @@ defmodule Conductor.Features.Conductor27Test do
   end
 
   defwhen ~r/^Conductor starts an Engineer\z/, _, %{card: card} do
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, []) == :ok
     :ok
   end
 

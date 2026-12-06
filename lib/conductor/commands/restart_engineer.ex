@@ -9,13 +9,17 @@ defmodule Conductor.Commands.RestartEngineer do
   prompt. `model` and `tool` name the new model and the new tool; with none, the Engineer keeps its own. A name that
   the config does not list restarts nothing, and the error names the listed values.
 
+  It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260).
+
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may restart an Engineer.
   """
 
   use Conductor.Command, name: :restart_engineer, optional: [model: "model", tool: "tool"]
 
   alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Core.CardSpec
   alias Conductor.Scope
 
   @doc """
@@ -28,6 +32,7 @@ defmodule Conductor.Commands.RestartEngineer do
         }) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :restart_engineer, card),
-         do: Engineer.restart(card, params[:model], params[:tool])
+         {:ok, %{body: body}} <- GitHost.card(card),
+         do: Engineer.restart(card, params[:model], params[:tool], CardSpec.keeps(body))
   end
 end
