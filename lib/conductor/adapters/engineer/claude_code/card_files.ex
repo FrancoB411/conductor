@@ -81,6 +81,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.CardFiles do
   defp size({:file, source}), do: File.stat!(source).size
   defp size(data), do: IO.iodata_length(data)
 
+  # The source is Conductor's own `claude` program or a script of this release, never text of a Card or a request.
+  # sobelow_skip ["Traversal.FileModule"]
   defp send_data(port, {:file, source}),
     do: for(chunk <- File.stream!(source, @chunk), do: send_data(port, chunk))
 
