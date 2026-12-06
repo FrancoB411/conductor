@@ -507,6 +507,32 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
+  @impl true
+  @doc """
+  Each CI check that failed on the commit `commit` of the Card's repo (conductor#274): each red status of a Gitea
+  Actions job, as `ci/1` counts it, by its context, with the address of its job's log. Gitea writes the address as a
+  path; the url of config completes it, so the Engineer opens it.
+  """
+  @spec failed_checks(String.t(), String.t()) ::
+          {:ok, [Conductor.Adapters.GitHost.failed_check()]} | {:error, term()}
+  def failed_checks(card, commit) do
+    {repo, _number} = parse(card)
+
+    with {:ok, status} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{commit}/status", []) do
+      {:ok,
+       for(
+         %{"context" => name, "target_url" => url} = job <- jobs(status["statuses"] || []),
+         red?(job),
+         do: %{name: name, log: log(url)}
+       )}
+    end
+  end
+
+  # The address of a job's log: Gitea writes a path, such as `/<org>/<repo>/actions/runs/<n>/jobs/<n>`, which the url
+  # of config completes. A full address stays as it is.
+  defp log(url), do: setting(:url) |> URI.merge(url) |> URI.to_string()
+
   # The newest commit of master when the open pull request lacks it (conductor#49): Gitea's `merge_base` of the pull
   # request is not the newest commit of its base branch (`base.sha`). Gitea moves the merge base when it updates the
   # branch. A merged or closed pull request is behind nothing.
@@ -598,8 +624,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # `pending` for any other mix. Gitea counts a `skipped` or a `warning` job as passed, so they count as passed here
   # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
   # "" and does not count.
-  defp ci(statuses),
-    do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1) |> combined()
+  defp ci(statuses), do: statuses |> jobs() |> combined()
+
+  # The statuses that a Gitea Actions job wrote, but those that Conductor posted.
+  defp jobs(statuses), do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1)
 
   # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link. Gitea gives each status
   # its context.
