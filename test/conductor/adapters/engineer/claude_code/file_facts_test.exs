@@ -99,10 +99,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.FileFactsTest do
     assert %{inside: true} = FileFacts.of(clone, Path.join(link, "lib/x.ex"), :conductor)
   end
 
-  test "a clone that is no git repo counts each path in it as ignored, the safe side", %{tmp: tmp} do
-    plain = Path.join(tmp, "plain")
-    File.mkdir_p!(plain)
-    assert %{inside: true, ignored: true} = FileFacts.of(plain, "lib/x.ex", :conductor)
+  # A clone folder that is gone: git cannot even enter it. A plain folder under the test's tmp_dir does not serve, since
+  # tmp_dir sits inside the project's own git repo, where git finds that repo and answers for it.
+  test "a clone that git cannot read counts each path in it as ignored, the safe side", %{
+    tmp: tmp
+  } do
+    gone = Path.join(tmp, "gone")
+    assert %{inside: true, ignored: true} = FileFacts.of(gone, "lib/x.ex", :conductor)
   end
 
   test "a loop of links ends, and the path counts as outside the clone", %{clone: clone, tmp: tmp} do
