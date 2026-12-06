@@ -144,7 +144,7 @@ defmodule Conductor.Features.Conductor126Test do
   # Starts the Engineer of `card`, then runs the SessionStart hook of its settings, as Claude Code does at the start of
   # the session, and runs the jobs that the hook hands. The session's settings and its folder.
   defp start_session(card) do
-    assert Engineer.start(card, []) == :ok
+    assert Engineer.start(card, [], nil) == :ok
     run_session_start(session(card))
   end
 
