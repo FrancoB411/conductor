@@ -87,13 +87,13 @@ defmodule Conductor.Features.Conductor249Test do
       {%{"command" => "tell_engineer", "card" => "c#1", "fingerprint" => "c0ffee1"},
        %{card: "c#1", commit: "c0ffee1"}},
       {%{"command" => "fresh_start", "card" => "c#1", "fingerprint" => "c#1:fresh-start:b"},
-       %{card: "c#1"}},
+       %{card: "c#1", fingerprint: "c#1:fresh-start:b"}},
       {%{
          "command" => "fresh_start",
          "card" => "c#1",
          "fingerprint" => "c#1:review-failed:abc",
          "review" => "abc"
-       }, %{card: "c#1", review: "abc"}},
+       }, %{card: "c#1", fingerprint: "c#1:review-failed:abc", review: "abc"}},
       {%{
          "command" => "move_card",
          "card" => "c#1",
