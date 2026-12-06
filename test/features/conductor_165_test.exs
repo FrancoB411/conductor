@@ -264,6 +264,8 @@ defmodule Conductor.Features.Conductor165Test do
     Twin.write_card(card, @text)
     Twin.move(card, "Build")
     tick(card)
+    # The Engineer ends its turn, so a Fresh Start types at once (conductor#274).
+    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", DateTime.utc_now(), %{}))
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")

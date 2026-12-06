@@ -48,8 +48,11 @@ defmodule Conductor.Features.Conductor33Test do
     :ok
   end
 
-  defwhen ~r/^CI fails on a newer commit of the same pull request\z/, _, %{card: card} do
-    fail_on_newer_commit(card)
+  defwhen ~r/^CI fails on a newer commit of the same pull request\z/, _, %{
+    card: card,
+    clone: clone
+  } do
+    fail_on_newer_commit(card, clone)
     :ok
   end
 
@@ -59,7 +62,9 @@ defmodule Conductor.Features.Conductor33Test do
     # The keys before the Fresh Start are the prompt of the first red CI (conductor#66).
     assert [stop, clear, enter, prompt, enter_again] = Enum.take(keys(log), -5)
     session = session(card)
-    # Escape stops the Engineer's turn, so /clear reaches an empty input line.
+
+    # The Fresh Start waits for the end of the Engineer's turn (conductor#274); Escape empties the input line, so
+    # /clear reaches an empty one.
     assert stop == "send-keys -t =#{session}: Escape"
     assert clear == "send-keys -t =#{session}: -l /clear"
     assert enter == "send-keys -t =#{session}: Enter"
@@ -70,10 +75,12 @@ defmodule Conductor.Features.Conductor33Test do
 
   # Scenario: The Engineer goes on from its own work
 
-  defgiven ~r/^an Engineer whose session Conductor cleared\z/, _, %{card: card, tmux_log: log} do
+  defgiven ~r/^an Engineer whose session Conductor cleared\z/,
+           _,
+           %{card: card, clone: clone, tmux_log: log} do
     open_pull_request(card)
     fail_once(card)
-    fail_on_newer_commit(card)
+    fail_on_newer_commit(card, clone)
     assert "send-keys -t =#{session(card)}: -l /clear" in keys(log)
     :ok
   end
@@ -110,12 +117,21 @@ defmodule Conductor.Features.Conductor33Test do
   end
 
   # The Engineer pushes a newer commit; the reconcile reads it while CI runs, then reads its failure.
-  defp fail_on_newer_commit(card) do
+  defp fail_on_newer_commit(card, clone) do
     Fake.push(card, "commit-2")
     reconcile()
     Fake.ci_failed(card)
+    between_turns(clone)
     reconcile()
   end
+
+  # The Engineer ends its turn: its Stop hook writes the state line, so the Fresh Start types (conductor#274).
+  defp between_turns(clone),
+    do:
+      File.write!(
+        clone <> ".state",
+        ~s({"at":#{System.os_time(:second)},"hook":"Stop","input":{}}\n)
+      )
 
   # The keys that Conductor typed into a session: each send-keys call of the stand-in tmux log.
   defp keys(log) do

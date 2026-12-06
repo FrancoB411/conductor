@@ -405,7 +405,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
            tmp_dir: tmp
          } do
       prompt =
-        Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
+        Prompts.fill("engineer/ci_red",
+          card: "conductor#7",
+          number: "7",
+          commit: "c0ffee1",
+          checks: "`test` (log: http://git.test/actions/runs/1/jobs/1)"
+        )
 
       assert ClaudeCode.tell("conductor#7", prompt) == :ok
 
@@ -418,7 +423,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
 
     test "the prompt names the commit and the Card, and says to skip it after a newer push" do
       prompt =
-        Prompts.fill("engineer/ci_red", card: "conductor#7", number: "7", commit: "c0ffee1")
+        Prompts.fill("engineer/ci_red",
+          card: "conductor#7",
+          number: "7",
+          commit: "c0ffee1",
+          checks: "`test` (log: http://git.test/actions/runs/1/jobs/1)"
+        )
 
       assert prompt =~ "commit c0ffee1"
       assert prompt =~ "conductor#7, whose body says `Closes #7`"
