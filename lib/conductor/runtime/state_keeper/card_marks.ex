@@ -52,11 +52,15 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
           {TechLeadMissing.mark(), [TechLeadMissing.t()]}
   def mark_tech_lead(was, %{tech_lead: now}, at), do: TechLeadMissing.of(was, now, at)
 
-  @doc "The Cards with each Card of `events` that the StateKeeper keeps marked: its Events may have given it jobs."
-  @spec mark_jobs(%{String.t() => map()}, [%{card: String.t()}]) :: %{String.t() => map()}
+  @doc """
+  The Cards with each Card of `events` that the StateKeeper keeps marked: its Events may have given it jobs. An Event of
+  no Card, such as `ToDoChanged`, marks none.
+  """
+  @spec mark_jobs(%{String.t() => map()}, [map()]) :: %{String.t() => map()}
   def mark_jobs(cards, events) do
-    Enum.reduce(events, cards, fn %{card: card}, cards ->
-      if Map.has_key?(cards, card), do: put_in(cards[card].jobs?, true), else: cards
+    Enum.reduce(events, cards, fn
+      %{card: card}, cards when is_map_key(cards, card) -> put_in(cards[card].jobs?, true)
+      _event, cards -> cards
     end)
   end
 

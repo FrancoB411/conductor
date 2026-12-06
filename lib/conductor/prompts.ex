@@ -13,7 +13,7 @@ defmodule Conductor.Prompts do
 
   use Conductor.Boundaries.Declare, top_level?: true, deps: [{Conductor, :compile}], exports: []
 
-  @slots ~w(card number commit spec checklist diff checks models tools sections comment reason keeps epic feature runner handoff folder)a
+  @slots ~w(card number commit spec checklist diff checks models tools sections comment reason keeps epic feature runner handoff folder fingerprint time count items)a
   @slot ~r/\{\{(\w+)\}\}/
   # A prompt name is lower-case words, split by `/`: it has no `..` and no leading `/`, so it stays in the folder.
   @name ~r/\A[a-z0-9_]+(\/[a-z0-9_]+)*\z/
@@ -38,6 +38,10 @@ defmodule Conductor.Prompts do
           | :runner
           | :handoff
           | :folder
+          | :fingerprint
+          | :time
+          | :count
+          | :items
 
   @doc """
   The text of the prompt `name` (its path in the folder, with no `.md`), with each slot filled from `values`.

@@ -90,6 +90,12 @@ defmodule Conductor.Runtime.StateKeeper do
   The log of an open Card stays whole; in its daily delete the helper deletes the log of each Card that is not open 30
   days after its newest entry, and each entry of a key that is not a Card when it is 30 days old.
 
+  It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.StopRecorder`
+  (conductor#275): at a Clock Fact at which the list changed and the TechLead is between turns, it publishes a
+  `ToDoChanged` Event, from which the CommandPicker picks `TellTechLead`. It records each list that the TechLead read
+  in the Action log of the key `tech-lead`, and publishes a `StopChanged` Event (`:not_acknowledged`) for each Wait that
+  the TechLead did not see in time. It keeps what it knows in memory only.
+
   It records each refusal by the AI Coding Tool's own guard of a call that its Card names, a `Refusal` Fact of the
   Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
   walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
@@ -368,8 +374,11 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, StopRecorder.of_card(card), state}
 
   # One run of a Command, for log_action/1, at the time of the last Clock Fact.
-  def handle_call({:log_action, entry}, _from, state),
-    do: {:reply, StopRecorder.log_action(state.stops, entry), state}
+  # A run of tell_tech_lead that typed marks the TechLead's list as typed (conductor#275).
+  def handle_call({:log_action, entry}, _from, state) do
+    {result, stops} = StopRecorder.log_action(state.stops, entry)
+    {:reply, result, %{state | stops: stops}}
+  end
 
   # The Action log of one Card, for actions_of/1.
   def handle_call({:actions_of, card}, _from, state),

@@ -468,5 +468,40 @@ defmodule Conductor.Core.StopsTest do
       assert alert =~ "`owner-decision`"
       assert alert =~ "2026-12-04 15:00 UTC"
     end
+
+    # conductor#275: each Cause has its words, since the TechLead's list reads them at each Clock Fact.
+    test "Each Cause has its words" do
+      for cause <-
+            ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason not-acknowledged),
+          do: assert(is_binary(Stops.words(cause)))
+    end
+
+    # conductor#275: the Delay names who must act.
+    test "The alert of a Cause that the TechLead can end names the TechLead" do
+      for cause <- ~w(no-reason ci-running ci-failed conductor-error spec-invalid merge-not-run),
+          do:
+            assert(
+              Stops.alert(open(cause, @now)) =~ "The TechLead must act, or Conductor has a bug."
+            )
+
+      assert Stops.alert(Map.put(open("owner-decision", @now), :stage, :build)) =~
+               "The TechLead must act"
+    end
+
+    test "The alert of a Cause that only the Owner can end names the Owner" do
+      for cause <- ~w(guard-refused blocked),
+          do: assert(Stops.alert(open(cause, @now)) =~ "The Owner must act.")
+
+      review = Stops.alert(Map.put(open("owner-decision", @now), :stage, :review))
+      assert review =~ "The Owner must act."
+      refute review =~ "The TechLead must act"
+    end
+
+    test "The alert of an item that the TechLead did not see says so" do
+      alert = Stops.alert(open("not-acknowledged", @now))
+      assert alert =~ "The TechLead did not see this"
+      assert alert =~ "The Owner must act."
+      assert alert =~ "not seen by the TechLead"
+    end
   end
 end

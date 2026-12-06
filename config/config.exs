@@ -108,6 +108,10 @@ config :conductor, :tech_lead, true
 config :conductor, :tech_lead_tool, nil
 config :conductor, :tech_lead_handoffs, "/var/lib/conductor/handoffs"
 
+# The seconds within which the TechLead reads an item of its to-do list after Conductor typed it into its session; an
+# item that no read list holds by then goes on the Owner's list as `not-acknowledged` (conductor#275).
+config :conductor, :ack_within, 600
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.

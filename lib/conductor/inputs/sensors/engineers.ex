@@ -13,12 +13,15 @@ defmodule Conductor.Inputs.Sensors.Engineers do
 
   It also asks whether the TechLead's session runs (conductor#291), and puts the answer in the Fact: `:running` or
   `:missing`. When `config :conductor, :tech_lead` is false (`TECH_LEAD=off`), it does not ask, and the Fact says nil,
-  so Conductor starts no TechLead.
+  so Conductor starts no TechLead. While the TechLead's session runs, it reads the session's state line too, as it reads
+  an Engineer's, and keeps the fingerprint of the to-do list that a prompt names (`Conductor.Core.ToDo.fingerprint_in/1`,
+  conductor#275).
   """
 
   alias Conductor.Adapters.AISession, as: Adapter
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
+  alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper
 
   require Logger
@@ -31,7 +34,13 @@ defmodule Conductor.Inputs.Sensors.Engineers do
     engineers =
       for {card, session, line} <- Adapter.engineers(), do: engineer(card, session, line)
 
-    StateKeeper.update(%Engineers{engineers: engineers, tech_lead: tech_lead()})
+    tech_lead = tech_lead()
+
+    StateKeeper.update(%Engineers{
+      engineers: engineers,
+      tech_lead: tech_lead,
+      tech_lead_line: tech_lead_line(tech_lead)
+    })
   end
 
   defp tech_lead do
@@ -41,6 +50,15 @@ defmodule Conductor.Inputs.Sensors.Engineers do
       true -> :missing
     end
   end
+
+  defp tech_lead_line(:running),
+    do:
+      struct!(
+        Engineer,
+        [card: "tech-lead", session: "tech-lead"] ++ fields(decode(Adapter.tech_lead_line()))
+      )
+
+  defp tech_lead_line(_tech_lead), do: nil
 
   defp engineer(card, session, line) do
     engineer = struct!(Engineer, [card: card, session: session] ++ fields(decode(line)))
@@ -78,7 +96,8 @@ defmodule Conductor.Inputs.Sensors.Engineers do
          hook: hook,
          at: DateTime.from_unix!(at),
          text: text(hook, input),
-         from: from(hook, input)
+         from: from(hook, input),
+         list: list(hook, input)
        ]
 
   defp fields(_unreadable), do: []
@@ -102,6 +121,9 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   # A prompt with no text comes from the Owner.
   defp from("UserPromptSubmit", _input), do: "owner"
   defp from(_hook, _input), do: nil
+
+  defp list("UserPromptSubmit", %{"prompt" => prompt}), do: ToDo.fingerprint_in(prompt)
+  defp list(_hook, _input), do: nil
 
   defp string(text) when is_binary(text), do: text
   defp string(_other), do: nil

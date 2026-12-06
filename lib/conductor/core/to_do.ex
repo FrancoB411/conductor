@@ -3,8 +3,9 @@ defmodule Conductor.Core.ToDo do
   One to-do list mechanism, filtered by Role (conductor#83). The function is pure: the StateKeeper reads the open Stops
   and the time of the last Clock Fact, and the to-do Query of the API serves the list.
 
-  - **The Owner's list holds only Delays:** the open Stops that passed their time budget (`delayed_at`). Each Delay
-    means that the Owner must act, or that Conductor has a bug. The oldest comes first.
+  - **The Owner's list holds only Delays:** the open Stops that passed their time budget (`delayed_at`). The comment
+    of each Delay names who must act (`Conductor.Core.Stops.alert/1`). The oldest comes first. The StateKeeper adds
+    each Wait that the TechLead did not see in time (`not_acknowledged/2`, `Conductor.Core.ToDoReads`).
   - **The TechLead's list holds the Waits under their budget:** the open Stops that are not Delays yet, so the TechLead
     can end them before they become Delays. The one with the least time left comes first; a Stop with no budget
     (`session-not-ended`) comes last. Each item holds the text of its Stop, such as the rules that the
@@ -20,11 +21,15 @@ defmodule Conductor.Core.ToDo do
     memory only. One item for each Sensor, with its last result and its failures in a row, so the list holds at most
     one such item for each Sensor. One read that ends takes the item off.
 
+  - **The TechLead's list goes into the TechLead's session** (conductor#275): `key/1` names each item, `fingerprint/1`
+    names the list, and `text/2` writes it as one line, with `NEW` before each item that the TechLead did not read.
+
   A Card has at most one open Stop (a unique index of the `stops` table), so each list holds a Card once at most, and
   the Owner's list holds at most one Delay for each Card.
   """
 
   alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.Stops
 
@@ -32,12 +37,13 @@ defmodule Conductor.Core.ToDo do
   @type role :: :owner | :tech_lead
 
   @typedoc """
-  One item of a list: the Card, the Cause of its Stop and its words, the text of the Stop (such as the refusal of the
+  One item of a list: the Card, the id of its open Stop (nil for none), the Cause of its Stop and its words, the text of the Stop (such as the refusal of the
   AI Coding Tool's guard and the Card's line, conductor#222; nil for none), the start of the Stop, the time it became
   a Delay (nil for a Wait), and the seconds left of its time budget (nil for no budget, below 0 for a Delay).
   """
   @type item :: %{
           card: String.t(),
+          stop: pos_integer() | nil,
           cause: String.t(),
           waits_on: String.t(),
           text: String.t() | nil,
@@ -186,6 +192,7 @@ defmodule Conductor.Core.ToDo do
     for stop <- stops,
         do: %{
           card: stop.card,
+          stop: Map.get(stop, :id),
           cause: stop.cause,
           waits_on: Stops.words(stop.cause),
           text: Map.get(stop, :text),
@@ -194,4 +201,101 @@ defmodule Conductor.Core.ToDo do
           time_left: Stops.time_left(stop, now)
         }
   end
+
+  @doc """
+  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start, or for a failed Deploy its
+  commit. A Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
+
+      iex> Conductor.Core.ToDo.key(%{card: "conductor#1", cause: "ci-failed", since: ~U[2026-12-05 20:00:00Z]})
+      "conductor#1 ci-failed 2026-12-05T20:00:00Z"
+      iex> Conductor.Core.ToDo.key(%{card: nil, cause: "deploy-failed", commit: "abc"})
+      "deploy-failed abc"
+  """
+  @spec key(item() | deploy_item()) :: String.t()
+  def key(%{card: nil, cause: cause, commit: commit}), do: cause <> " " <> commit
+
+  def key(%{card: card, cause: cause, since: since}),
+    do: Enum.join([card, cause, DateTime.to_iso8601(since)], " ")
+
+  @doc """
+  The fingerprint, `v1:<hex>`, of the TechLead's list `items` (conductor#275): the hash of the key of each item, in
+  order (`Conductor.Core.Fingerprinter.hash/1`). The same items give the same fingerprint, also after a restart, and an
+  item that comes, goes or starts again gives a new one. The time left of an item does not change it.
+  """
+  @spec fingerprint([item() | deploy_item()]) :: String.t()
+  def fingerprint(items), do: Fingerprinter.hash(Enum.map(items, &key/1))
+
+  @doc """
+  The fingerprint of a list that `prompt` names, as `text/1` and `priv/prompts/tech_lead/to_do.md` write it (`list
+  v1:<hex>`), or nil when it names none.
+
+      iex> Conductor.Core.ToDo.fingerprint_in("This is your to-do list v1:" <> String.duplicate("a", 64) <> ", 1 item")
+      "v1:" <> String.duplicate("a", 64)
+      iex> Conductor.Core.ToDo.fingerprint_in("Go on.")
+      nil
+      iex> Conductor.Core.ToDo.fingerprint_in(nil)
+      nil
+  """
+  @spec fingerprint_in(String.t() | nil) :: String.t() | nil
+  def fingerprint_in(prompt) when is_binary(prompt) do
+    case Regex.run(~r/to-do list (v1:[0-9a-f]{64})/, prompt) do
+      [_whole, fingerprint] -> fingerprint
+      nil -> nil
+    end
+  end
+
+  def fingerprint_in(_prompt), do: nil
+
+  @doc ~S"""
+  The items of the TechLead's list as one line, for the prompt `priv/prompts/tech_lead/to_do.md` (conductor#275): one
+  part for each item, split by ` | `, with `NEW` before an item whose `:new` is true, an item that no list that the
+  TechLead read held (`Conductor.Core.ToDoReads` marks each item). Each part names the Card, the words and the Cause,
+  the time left, and the text of the Stop, cut to 300 characters. The AI Session Adapter types one line, so each line
+  break becomes a space.
+
+      iex> item = %{card: "conductor#1", cause: "ci-failed", waits_on: "CI failed", text: "Red\nlog",
+      ...>   since: ~U[2026-12-05 20:00:00Z], time_left: 600, new: true}
+      iex> Conductor.Core.ToDo.text([item])
+      "NEW conductor#1 CI failed (ci-failed), 10 min left: Red log"
+      iex> Conductor.Core.ToDo.text([%{item | new: false}])
+      "conductor#1 CI failed (ci-failed), 10 min left: Red log"
+  """
+  @spec text([item() | deploy_item()]) :: String.t()
+  def text(items), do: Enum.map_join(items, " | ", &(new(&1) <> part(&1)))
+
+  defp new(%{new: true}), do: "NEW "
+  defp new(_item), do: ""
+
+  defp part(%{card: nil, commit: commit, step: step, error: error}),
+    do: one_line("a failed Deploy of Conductor at commit #{commit}, step #{step}: #{error}")
+
+  defp part(%{card: card, cause: cause, waits_on: words} = item),
+    do:
+      one_line("#{card} #{words} (#{cause}), #{left(item[:time_left])}" <> stop_text(item[:text]))
+
+  defp left(nil), do: "no time budget"
+  defp left(seconds), do: "#{max(div(seconds, 60), 0)} min left"
+
+  defp stop_text(text) when is_binary(text) and text != "", do: ": " <> String.slice(text, 0, 300)
+  defp stop_text(_text), do: ""
+
+  defp one_line(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
+
+  @doc """
+  The item of the Owner's list for `item`, an item of the TechLead's list since `joined_at` that no read list held
+  within `ack_within` seconds (conductor#275): the Cause `not-acknowledged`, its words, the start of
+  the TechLead's wait for it, and the words of the Cause of the item as its text.
+  """
+  @spec not_acknowledged(item() | deploy_item(), DateTime.t()) :: map()
+  def not_acknowledged(item, joined_at),
+    do: %{
+      card: item.card,
+      stop: item[:stop],
+      cause: "not-acknowledged",
+      waits_on: Stops.words("not-acknowledged"),
+      text: "The TechLead did not see this: " <> item.waits_on,
+      since: joined_at,
+      delayed_at: nil,
+      time_left: nil
+    }
 end

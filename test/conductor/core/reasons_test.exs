@@ -34,6 +34,9 @@ defmodule Conductor.Core.ReasonsTest do
        %{since: "100"}},
     restart_tech_lead:
       {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
+    tell_tech_lead:
+      {%{command: :tell_tech_lead, card: "tech-lead", fingerprint: "v1:ab", count: 2},
+       %{fingerprint: "v1:ab", count: 2, text: "two items", at: "2026-12-05 20:00 UTC"}},
     write_settings:
       {%{command: :write_settings, card: "dendral-tech-lead"}, %{event: "grant-12-start"}},
     merge_pull_request:

@@ -21,7 +21,9 @@ defmodule Conductor.Runtime.EventBus do
   Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
   and their proofs stay as they are.
 
-  A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291).
+  A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291). A
+  `ToDoChanged` Event goes to the CommandPicker only, which picks the typing of the TechLead's to-do list into its
+  session (conductor#275).
 
   From a `CardChanged` it also hands on the update of a branch behind master, which the CommandPicker picks outside
   `pick/2` (`CommandPicker.update/1`, conductor#49).
@@ -59,6 +61,11 @@ defmodule Conductor.Runtime.EventBus do
           | %{required(:epic) => binary(), optional(atom()) => term()}
           | %{required(:since) => binary(), optional(atom()) => term()}
           | StopChanged.t()
+          | %{
+              required(:fingerprint) => binary(),
+              required(:count) => pos_integer(),
+              optional(atom()) => term()
+            }
           | %{required(:reason) => binary(), optional(atom()) => term()}
           | %{required(:checks) => [map()], optional(atom()) => term()}
           | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
@@ -68,6 +75,11 @@ defmodule Conductor.Runtime.EventBus do
 
     hand_all(CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event), event)
   end
+
+  # The ToDoChanged Event, named by its fields `fingerprint` and `count`, which no other Event has (conductor#275): it
+  # goes to the CommandPicker only.
+  def publish(%{fingerprint: _fingerprint, count: _count} = event),
+    do: hand_all(CommandPicker.tell_tech_lead(event), event)
 
   # The CheckRanAgain Event, named by its field `commands`, which no other Event has (conductor#204): only its fix
   # goes on, with the time of the request in its fingerprint.

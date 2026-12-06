@@ -44,8 +44,11 @@ defmodule Conductor.FakeAISession do
         do: {card, commit}
       )
 
-  @doc "Each notice of a new Input, as `{card, text}`, in order (conductor#57): each text it got but a red CI prompt."
-  @spec notices() :: [{String.t(), String.t()}]
+  @doc """
+  Each notice of a new Input, as `{card, text}`, in order (conductor#57): each text it got but a red CI prompt. A text
+  typed into the TechLead's session, such as its to-do list, has `:tech_lead` for its Card (conductor#275).
+  """
+  @spec notices() :: [{String.t() | :tech_lead, String.t()}]
   def notices, do: for({card, text} <- tells(), not Regex.match?(@red_ci, text), do: {card, text})
 
   defp tells,
@@ -80,8 +83,11 @@ defmodule Conductor.FakeAISession do
         for event <- Enum.reverse(events), not line?(event), do: event
       end)
 
-  @doc "Writes `line` as the state line of the Engineer of `card`, as its hooks do (conductor#53)."
-  @spec write_line(String.t(), String.t()) :: :ok
+  @doc """
+  Writes `line` as the state line of the Engineer of `card`, or of the TechLead's session (`:tech_lead`,
+  conductor#275), as its hooks do (conductor#53).
+  """
+  @spec write_line(String.t() | :tech_lead, String.t()) :: :ok
   def write_line(card, line), do: Agent.update(__MODULE__, &[{:line, card, line} | &1])
 
   @doc "The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code (conductor#53)."
@@ -173,11 +179,17 @@ defmodule Conductor.FakeAISession do
 
   # Between turns when the newest state line of the Card is that of the hook `Stop` (conductor#57).
   @impl true
-  def between_turns?(card) do
-    line = Agent.get(__MODULE__, fn events -> Enum.find_value(events, &line_of(&1, card)) end)
+  def between_turns?(card),
+    do:
+      match?(
+        {:ok, %{"input" => %{"hook_event_name" => "Stop"}}},
+        Jason.decode(state_line(card) || "")
+      )
 
-    match?({:ok, %{"input" => %{"hook_event_name" => "Stop"}}}, Jason.decode(line || ""))
-  end
+  # The newest state line of the session, a Card's or the TechLead's (conductor#275).
+  @impl true
+  def state_line(session),
+    do: Agent.get(__MODULE__, fn events -> Enum.find_value(events, &line_of(&1, session)) end)
 
   # The test Engineer's sessions write no transcript: they used no token.
   @impl true

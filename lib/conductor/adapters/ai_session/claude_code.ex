@@ -287,6 +287,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   end
 
   @impl true
+  @doc "The state line of `session`, or nil before the first line (conductor#275)."
+  @spec state_line(Place.session()) :: String.t() | nil
+  def state_line(session) do
+    user = Place.user(session)
+    Settings.state_line(Place.dir(session, user) <> ".state", user)
+  end
+
+  @impl true
   @doc """
   Each running Engineer, with its Card, its session `card-<repo>-<n>` and its state line, or nil before the first line
   (`ClaudeCode.Engineers`).

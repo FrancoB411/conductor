@@ -36,6 +36,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   It hands each refusal by the AI Coding Tool's own guard to its helper `StateKeeper.RefusalRecorder` (conductor#222).
   At each Clock Fact, the newest refusal of a Card that no prompt answered goes into the view of the Card, so
   `Conductor.Core.Stops` gives the Wait `guard-refused`.
+
+  It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.ToDoRecorder`
+  (conductor#275), in memory only: at each Clock Fact the list to type and the Waits that the TechLead did not see, at
+  each `Engineers` Fact the lists that the TechLead read, and at each entry of the Action log the lists that
+  `tell_tech_lead` typed. The Owner's list holds each Wait that the TechLead did not see.
   """
 
   alias Conductor.Runtime.StateKeeper.ActionTable
@@ -44,6 +49,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   alias Conductor.Runtime.StateKeeper.StopTable
   alias Conductor.Runtime.StateKeeper.StopView
   alias Conductor.Runtime.StateKeeper.StopWrites
+  alias Conductor.Runtime.StateKeeper.ToDoRecorder
 
   # The days that the table keeps a Stop after its end.
   @keep_days 56
@@ -68,8 +74,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
   request green, the time since each Card in Build waits on a required check with no status on its newest commit
   (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
-  last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, and the
-  failed reads in a row of each pull Sensor.
+  last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
+  failed reads in a row of each pull Sensor, and what it knows of the TechLead's list in the TechLead's session.
   """
   @type t :: %{
           engineers: list(),
@@ -80,7 +86,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           now: DateTime.t() | nil,
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
-          sensors: StopView.sensor_reads()
+          sensors: StopView.sensor_reads(),
+          to_do: ToDoRecorder.t()
         }
 
   @typedoc "One row of the `stops` table."
@@ -98,7 +105,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       now: nil,
       deploy_failed: nil,
       scores: ScoreRecorder.new(),
-      sensors: %{}
+      sensors: %{},
+      to_do: ToDoRecorder.new()
     }
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
@@ -135,32 +143,44 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Writes `action` into the Action log at the time of the last Clock Fact (conductor#59): `:ok`, or `:error` when the
-  write fails or no Clock Fact came yet.
+  write fails or no Clock Fact came yet. A run of `tell_tech_lead` that typed marks the list as typed (conductor#275).
   """
-  @spec log_action(t(), action()) :: :ok | :error
-  def log_action(%{now: nil}, _action), do: :error
-  def log_action(%{now: now}, action), do: ActionTable.write(action, now)
+  @spec log_action(t(), action()) :: {:ok | :error, t()}
+  def log_action(%{now: nil} = stops, _action), do: {:error, stops}
+
+  def log_action(%{now: now} = stops, action),
+    do:
+      {ActionTable.write(action, now),
+       %{stops | to_do: ToDoRecorder.typed(stops.to_do, action, now)}}
 
   @doc "The Action log of `card`, oldest first, read through `StateKeeper.ActionTable`; `:error` when the read fails."
   defdelegate actions_of(card), to: ActionTable, as: :of_card
 
-  @doc "Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact."
-  @spec keep_engineers(t(), %{required(:engineers) => list()}) :: t()
-  def keep_engineers(stops, %{engineers: engineers}), do: %{stops | engineers: engineers}
+  @doc """
+  Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and reads the TechLead's state line of the Fact
+  (conductor#275).
+  """
+  @spec keep_engineers(t(), %{required(:engineers) => list(), required(:tech_lead_line) => term()}) ::
+          t()
+  def keep_engineers(stops, %{engineers: engineers, tech_lead_line: line}),
+    do: %{stops | engineers: engineers, to_do: ToDoRecorder.line(stops.to_do, line)}
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
   holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Then records the
   Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). Gives the `StopChanged` Events
-  of the Clock Fact, for the StateKeeper to publish.
+  of the Clock Fact, then the Events of the TechLead's list (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper
+  to publish.
   """
-  @spec update(t(), %{required(:now) => DateTime.t()}, map()) :: {t(), [StopWrites.event()]}
+  @spec update(t(), %{required(:now) => DateTime.t()}, map()) ::
+          {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards) do
     green = green_since(cards, stops.green, now)
     unreported = unreported_since(cards, stops.unreported, now)
     times = %{green: green, unreported: unreported}
-    events = StopWrites.record(cards, Map.new(stops.engineers, &{&1.card, &1}), times, now)
+    events = StopWrites.record(cards, by_card(stops.engineers), times, now)
     {events, shown} = once(events, stops.shown)
+    {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
 
     {%{
        stops
@@ -169,17 +189,28 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,
-         scores: ScoreRecorder.update(stops.scores, now, cards)
-     }, events}
+         scores: ScoreRecorder.update(stops.scores, now, cards),
+         to_do: to_do
+     }, events ++ to_do_events}
   end
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.StopView`): the unreachable Sensors
   (conductor#205) and the last failed Deploy (conductor#213) first, then the open Stops at the time of the last Clock
-  Fact, none before the first one. `:error` when the read fails.
+  Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
+  (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
-  @spec to_do(t(), StopView.role()) :: {:ok, [StopView.item()]} | :error
-  def to_do(stops, role), do: StopView.to_do(stops.now, stops.deploy_failed, stops.sensors, role)
+  @spec to_do(t(), StopView.role()) :: {:ok, [StopView.item() | map()]} | :error
+  def to_do(stops, role) do
+    with {:ok, items} <- StopView.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
+         do: {:ok, items ++ not_acknowledged(stops, role)}
+  end
+
+  defp not_acknowledged(stops, :owner), do: ToDoRecorder.owner_items(stops.to_do, stops.now)
+  defp not_acknowledged(_stops, _role), do: []
+
+  defp by_card(engineers),
+    do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})
 
   # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends. A Stop is known by its Card and
   # its id: SQLite can give the id of a deleted row to a new one.
@@ -243,6 +274,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
          %{facts: %{pull_request: %{ci: "success", merged: false}}, walk: %{stage: :review}}} <-
           cards,
         into: %{},
-        do: {card, Map.get(green, card, now)}
+        do: {card, green[card] || now}
   end
 end

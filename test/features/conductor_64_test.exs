@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.TechLeadMissing
+  alias Conductor.Core.Events.ToDoChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.ObanUniqueJob
@@ -187,6 +188,15 @@ defmodule Conductor.Features.Conductor64Test do
         }) ++
         Enum.map(
           CommandPicker.start_tech_lead(%TechLeadMissing{since: "1"}),
+          &%{&1 | card: card}
+        ) ++
+        Enum.map(
+          CommandPicker.tell_tech_lead(%ToDoChanged{
+            fingerprint: "v1:1",
+            count: 1,
+            text: "one item",
+            at: "2026-12-05 20:00 UTC"
+          }),
           &%{&1 | card: card}
         ) ++
         Enum.map(
