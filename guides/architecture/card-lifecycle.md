@@ -208,12 +208,21 @@ When the Engineer pushes a new commit to a pull request in `Review`, or its CI f
 > the Scenarios of that Feature are its definition of done. When a Card of the Epic merges, the Conductor reads the
 > Epic's Feature, and when every Scenario passes, the Conductor closes the Epic.
 
-The Feature is the `gherkin` fence under the Epic card's `### Epic` heading; syntactic validation fails each Card of
-an Epic whose Feature is not well formed. Every Engineer of a Card of the Epic gets the Feature in its first
-instructions. Its Scenarios run as the Epic test, which fails until every Scenario passes. The first Card of the Epic
-writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it. When a
-Card of the Epic merges and the Epic test on the merge commit matches the newest Feature and carries no `:gap` tag,
-the CommandPicker picks `close_epic`, which closes the Epic with one comment that names the merge.
+The Feature is the `gherkin` fence under the Epic card's `### Epic` heading. A Card of the Epic names the Epic on one
+line of its text, such as `Epic: conductor#300`. Syntactic validation fails each Card of an Epic whose Feature is not
+well formed, by the rule of a Card's Story. Every Engineer of a Card of the Epic gets the Feature in its first
+instructions.
+
+The Scenarios run as the Epic test: the feature file `test/features/epic-<repo>-<number>.feature` and its runner
+`test/features/epic_<repo>_<number>_test.exs`, in the repo of the Card. A Scenario that does not pass yet carries the
+`:gap` tag in the runner, and `mix test` leaves it out, so CI passes while the Epic is open. The first Card of the Epic
+writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it: the
+Check gives Fail, and its fix, NotifyEngineer, tells the Engineer once for each Feature and Epic test. At each read of
+a Card, the GitHost Sensor reads its Epic and the Epic test on the newest commit of its pull request.
+
+When a Card of the Epic merges, and the Epic test on its merged commit holds the newest Feature and carries no `:gap`
+tag, the CommandPicker picks `close_epic`. CloseEpic closes the Epic with one comment that names the Card and the
+commit. It does nothing to an Epic that is closed already.
 
 ---
 

@@ -100,7 +100,7 @@ defmodule Conductor.Features.Conductor212Test do
 
   defp running_in_build(card) do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    assert Engineer.start(card, []) == :ok
+    assert Engineer.start(card, [], nil) == :ok
   end
 
   defp restart(conn, body) do

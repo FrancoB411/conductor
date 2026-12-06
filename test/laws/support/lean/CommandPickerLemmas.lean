@@ -237,6 +237,11 @@ theorem review_text : ∃ bytes last valid,
     Lynx.Term.Bitstring.integerSegment (.integer 303473451180897761008173784901182522) (.integer 120) 1 false =
       .ok (.bitstring bytes last valid) := ⟨_, _, _, rfl⟩
 
+/-- The text ":epic-test:" as one integer segment is a bitstring (conductor#201). -/
+theorem epic_test_text : ∃ bytes last valid,
+    Lynx.Term.Bitstring.integerSegment (.integer 70596730181717956387632186) (.integer 88) 1 false =
+      .ok (.bitstring bytes last valid) := ⟨_, _, _, rfl⟩
+
 /-- `fresh_start/1` gives no Command when the fix is the Fresh Start of a failed code review (conductor#165). -/
 theorem fresh_fix (card stage fp column head failed : Lynx.Term)
     (hs : stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done")
@@ -325,7 +330,8 @@ theorem fix_cases (card stage fp column head failed : Lynx.Term) (a : String)
     (hlen : ∃ n : Int, Erlang.erlang.«length/1» failed = .ok (.integer n)) :
     «fix/2» (ev card stage (.atom a) fp column head failed) (.atom "false") = .ok .nil ∨
     (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) (.atom "false") = .ok (.list [x]) ∧
-      (kind x "tell_engineer" ∨ kind x "review_code" ∨ kind x "fresh_start" ∨ kind x "find_shortcuts")) := by
+      (kind x "tell_engineer" ∨ kind x "review_code" ∨ kind x "fresh_start" ∨ kind x "find_shortcuts" ∨
+        kind x "notify_engineer")) := by
   obtain ⟨n, hn⟩ := hlen
   obtain ⟨cbytes, rfl⟩ := binary_cases hc
   obtain ⟨tbytes, tlast, tvalid, htext⟩ := review_text
@@ -352,12 +358,23 @@ theorem fix_cases (card stage fp column head failed : Lynx.Term) (a : String)
       simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, aligned, htext,
         Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
         Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
+  -- The notice of a stale Epic test (conductor#201) reads the Stage too.
+  by_cases h8 : a = "notify_engineer"
+  · subst h8
+    obtain ⟨ebytes, elast, evalid, hetext⟩ := epic_test_text
+    rcases hfp with rfl | hfp
+    · rcases hs with rfl | rfl | rfl | rfl <;> simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1»]
+    · obtain ⟨bytes, rfl⟩ := binary_cases hfp
+      rcases hs with rfl | rfl | rfl | rfl <;> by_cases h4 : n < 2 <;>
+      simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, aligned, hetext, h4, hn, Erlang.erlang.«is_binary/1»,
+        Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
+        Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
   rcases hfp with rfl | hfp
   · by_cases h2 : a = "merge_pull_request" <;> by_cases h3 : a = "tell_engineer" <;>
-      simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1», h2, h3, h5, h6, h7]
+      simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1», h2, h3, h5, h6, h7, h8]
   · obtain ⟨bytes, rfl⟩ := binary_cases hfp
     by_cases h2 : a = "merge_pull_request" <;> by_cases h3 : a = "tell_engineer" <;> by_cases h4 : n < 2 <;>
-      simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1», h2, h3, h4, h5, h6, h7, hn]
+      simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1», h2, h3, h4, h5, h6, h7, h8, hn]
 
 theorem no_merge_nil : «no_merge?/1» .nil = .ok Lynx.Term.true := rfl
 
@@ -381,7 +398,7 @@ theorem proof (card stage fix fp column head failed : Lynx.Term)
   have hE := ev_struct card stage (.atom a) fp column head failed
   rw [«no_merge_without_permission:ensures/7», law_event, pick_ev _ _ hE]
   generalize ev card stage (.atom a) fp column head failed = E at *
-  rcases hf with hf | ⟨x, hf, hx | hx | hx | hx⟩
+  rcases hf with hf | ⟨x, hf, hx | hx | hx | hx | hx⟩
   all_goals
     rcases hst with hst | ⟨w, hst, hw⟩ <;>
     rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
@@ -395,8 +412,11 @@ end NoMergeWithoutPermission
 namespace AtMostOneCommandOfEachKind
 open Common Picker
 
+set_option maxHeartbeats 800000 in
 /-- `fix/2` gives no Command, or one Command: the tell, while CI failed on fewer than two commits; the merge or the
-code review or the search for shortcut tags (conductor#198), for a Card in Review; or the Fresh Start of a failed code review, whose fix names it (conductor#165). -/
+code review or the search for shortcut tags (conductor#198), for a Card in Review; the notice of a stale Epic test
+(conductor#201); or the Fresh Start of a failed code review, whose fix names it (conductor#165). Each clause of
+`fix/2` adds to the cases that `simp` evaluates, so the proof needs more than the default heartbeats. -/
 theorem fix_cases (card stage fp column head failed m : Lynx.Term) (a : String) (n : Int)
     (hc : Erlang.erlang.«is_binary/1» card = .ok Lynx.Term.true)
     (hs : stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨ stage = .atom "done")
@@ -406,6 +426,8 @@ theorem fix_cases (card stage fp column head failed m : Lynx.Term) (a : String) 
     «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok .nil ∨
     (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok (.list [x]) ∧
       kind x "tell_engineer" ∧ n < 2) ∨
+    (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok (.list [x]) ∧
+      kind x "notify_engineer" ∧ n < 2) ∨
     (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok (.list [x]) ∧
       (kind x "merge_pull_request" ∨ kind x "review_code" ∨ kind x "find_shortcuts") ∧ stage = .atom "review") ∨
     (∃ x, «fix/2» (ev card stage (.atom a) fp column head failed) m = .ok (.list [x]) ∧
@@ -439,20 +461,31 @@ theorem fix_cases (card stage fp column head failed m : Lynx.Term) (a : String) 
         simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, aligned, htext,
           Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
           Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
+  by_cases h8 : a = "notify_engineer"
+  · subst h8
+    obtain ⟨ebytes, elast, evalid, hetext⟩ := epic_test_text
+    rcases hfp with rfl | hfp
+    · rcases hs with rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;>
+        simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1»]
+    · obtain ⟨bytes, rfl⟩ := binary_cases hfp
+      rcases hs with rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> by_cases h4 : n < 2 <;>
+        simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, aligned, hetext, h4, hn, Erlang.erlang.«is_binary/1»,
+          Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
+          Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
   rcases hfp with rfl | hfp
   · by_cases h2 : a = "merge_pull_request"
     · subst h2
       rcases hs with rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;>
         simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1»]
     · rcases hm with rfl | rfl <;> by_cases h3 : a = "tell_engineer" <;>
-        simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1», h2, h3, h5, h6, h7]
+        simp [«fix/2», ev, Lynx.Term.getMapKeys, Erlang.erlang.«is_binary/1», h2, h3, h5, h6, h7, h8]
   · obtain ⟨bytes, rfl⟩ := binary_cases hfp
     by_cases h2 : a = "merge_pull_request"
     · subst h2
       rcases hs with rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;>
         simp [«fix/2», ev, Lynx.Term.getMapKeys, kind]
     · rcases hm with rfl | rfl <;> by_cases h3 : a = "tell_engineer" <;> by_cases h4 : n < 2 <;>
-        simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1», h2, h3, h4, h5, h6, h7, hn]
+        simp [«fix/2», ev, Lynx.Term.getMapKeys, kind, Erlang.erlang.«is_binary/1», h2, h3, h4, h5, h6, h7, h8, hn]
 
 theorem kind_in_nil (k : Lynx.Term) : «kind_in?/2» k .nil = .ok Lynx.Term.false := rfl
 
@@ -493,9 +526,9 @@ theorem proof (card stage fix fp column head failed merge : Lynx.Term)
       (.atom "merge?") (.atom "false") = .ok merge := by
     simp [Elixir.Keyword.«get/3», Erlang.erlang.«is_list/1», Erlang.erlang.«is_atom/1», Erlang.lists.«keyfind/3»]
   -- The tell comes with fewer than two failed commits, so with no Fresh Start; the merge and the code review come in
-  -- Review, so with no start; the Fresh Start of a failed review comes with no Fresh Start of red CI. So the four parts
-  -- never give four Commands.
-  rcases hf with hf | ⟨x, hf, hx, hlt⟩ | ⟨x, hf, hx | hx | hx, hrev⟩ | ⟨x, hf, hx, rfl⟩
+  -- Review, so with no start; the notice of a stale Epic test comes, as the tell, with fewer than two failed commits;
+  -- the Fresh Start of a failed review comes with no Fresh Start of red CI. So the four parts never give four Commands.
+  rcases hf with hf | ⟨x, hf, hx, hlt⟩ | ⟨x, hf, hx, hlt⟩ | ⟨x, hf, hx | hx | hx, hrev⟩ | ⟨x, hf, hx, rfl⟩
   · generalize ev card stage (.atom a) fp column head failed = E at *
     rcases hst with hst | ⟨w, hst, hw⟩ <;>
     rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
@@ -505,6 +538,16 @@ theorem proof (card stage fix fp column head failed merge : Lynx.Term)
     (try simp only [unique_kinds_cons _ _ _ hy, kind_in_cons _ _ _ _ hy]) <;>
     (try simp only [unique_kinds_cons _ _ _ hz, kind_in_cons _ _ _ _ hz]) <;>
     simp [unique_kinds_nil, kind_in_nil]
+  · have hr := fresh_short card stage (.atom a) fp column head failed n hs hb hn hlt
+    generalize ev card stage (.atom a) fp column head failed = E at *
+    rcases hst with hst | ⟨w, hst, hw⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
+    simp [hget, hst, hf, hr, hm, Erlang.erlang.«++/2», Erlang.erlang.«length/1»,
+      Elixir.Conductor.Laws.CommandPicker.«one_of_each_kind?/1», unique_kinds_nil, kind_in_nil] <;>
+    (try simp only [unique_kinds_cons _ _ _ hw, kind_in_cons _ _ _ _ hw]) <;>
+    (try simp only [unique_kinds_cons _ _ _ hx, kind_in_cons _ _ _ _ hx]) <;>
+    (try simp only [unique_kinds_cons _ _ _ hz, kind_in_cons _ _ _ _ hz]) <;>
+    simp [unique_kinds_nil, kind_in_nil]
+  -- The notice of a stale Epic test comes, as the tell, with fewer than two failed commits, so with no Fresh Start.
   · have hr := fresh_short card stage (.atom a) fp column head failed n hs hb hn hlt
     generalize ev card stage (.atom a) fp column head failed = E at *
     rcases hst with hst | ⟨w, hst, hw⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>

@@ -13,6 +13,11 @@ defmodule Conductor.Runtime.Storage.CardState do
   It does not hold the `:shortcuts` Fact either, for the same reasons (conductor#198): the Sensor reads it from the
   Card's text and comments (`Conductor.Core.Lifecycle.Checks.NoShortcuts` says why no merge comes before that read).
 
+  It does not hold the `:epic` Fact either, for the same reasons (conductor#201): the Sensor reads it from the Card's
+  text, its Epic and its pull request on each pass. Right after a restart, `EpicTestMatchesFeature` passes until that
+  read, but no merge comes before it, as for `:shortcuts`; and the Sensor sends the `:epic` Fact before the pull
+  request, so the merge of a Card of an Epic always finds it.
+
   It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
   saved `:card` Fact, as `Conductor.Core.Facts` does.
 
@@ -58,7 +63,7 @@ defmodule Conductor.Runtime.Storage.CardState do
       card: card,
       facts:
         facts
-        |> Map.drop([:code_review, :shortcuts, :spec, :run_again, :comments])
+        |> Map.drop([:code_review, :shortcuts, :epic, :spec, :run_again, :comments])
         |> Map.new(&saved/1)
         |> put_comment_ids(facts[:comments])
     }

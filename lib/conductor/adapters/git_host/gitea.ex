@@ -324,7 +324,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp unroot(name), do: name |> String.split("/", parts: 2) |> List.last()
 
   @impl true
-  @doc "The file at `path` on `branch` of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."
+  @doc """
+  The file at `path` on `branch` of `repo`, a branch or a commit (conductor#201): its text and the commit that last
+  changed it; `\"\"` and nil for none.
+  """
   @spec file(String.t(), String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.file()} | {:error, term()}
   def file(repo, branch, path) do
