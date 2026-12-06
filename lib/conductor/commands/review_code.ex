@@ -8,7 +8,7 @@ defmodule Conductor.Commands.ReviewCode do
   never sampled again. It runs none either when the pull request has a newer commit; the review of that commit comes
   with its own Event. Otherwise it reads the Card spec, the diff and the section of each guide rule of the checklist
   at master, leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
-  the fingerprint read the same diff), calls the Reviewer once, and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
+  the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when a `KEEPS` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
   citation check, the shrinking blocking set and the budget. The comment ends with the marker that the GitHost Sensor
   reads back as the Card's `CodeReview` Fact.
 
@@ -49,8 +49,9 @@ defmodule Conductor.Commands.ReviewCode do
          {:ok, guides} <- guides(card),
          items = checklist(spec, guides),
          inputs = %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff},
-         {:ok, answer} <- Reviewer.review(card, inputs) do
-      result = CodeReview.judge(answer.text, items, diff, history)
+         {:ok, answer} <- Reviewer.review(card, inputs),
+         {:ok, rule_guides} <- rule_guides(card, head, items) do
+      result = CodeReview.judge(answer.text, items, diff, history, rule_guides)
       GitHost.add_comment(card, Comment.text(result, head, fingerprint(inputs, guides, answer)))
     end
   end
@@ -67,6 +68,19 @@ defmodule Conductor.Commands.ReviewCode do
         prompt: answer.prompt,
         model: answer.model
       )
+
+  # The Guides of the Card's repo at `head`, each `{path, text}`, for the code check of the Rules that the `KEEPS`
+  # rows quote (conductor#287): the Guides as the pull request leaves them, so master and the diff in one read. A
+  # checklist whose `KEEPS` rows quote no Rule needs no Guide, and reads none.
+  defp rule_guides(card, head, items) do
+    [repo, _number] = String.split(card, "#", parts: 2)
+
+    if CodeReview.reads_guides?(items) do
+      with {:ok, files} <- GitHost.archive(repo, head), do: {:ok, CodeReview.guides(files)}
+    else
+      {:ok, []}
+    end
+  end
 
   # The section of each guide rule of the checklist, with the commit that last changed its file, as
   # `{key, text, commit}`: nil text when the guide has no such section. A rule of the Card's repo reads that repo.

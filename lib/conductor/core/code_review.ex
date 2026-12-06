@@ -3,7 +3,8 @@ defmodule Conductor.Core.CodeReview do
   Judges one code review of a Card's pull request, as pure functions (conductor#165;
   guides/architecture/validation-and-review.md, section 5). The ReviewCode Command calls it after its one call of the
   Reviewer. Its helpers hold the closed checklist (`CodeReview.Checklist`), the lines of the diff (`CodeReview.Diff`),
-  the rows of the Reviewer's answer (`CodeReview.Answer`) and the comment with its marker (`CodeReview.Comment`).
+  the checks of the `KEEPS` rows (`CodeReview.Keeps`), the rows of the Reviewer's answer (`CodeReview.Answer`) and the
+  comment with its marker (`CodeReview.Comment`).
 
   The review never loops, by design:
 
@@ -11,7 +12,9 @@ defmodule Conductor.Core.CodeReview do
   2. **A Fail row blocks only with a citation that verifies.** Its quote is in the text of its own checklist row, word
      for word, and it names a line of the diff (`file:line`). A `KEEPS` row names a file instead (conductor#260): a
      check file that its line names and that the diff does not hold. A line that says `kept by review:` names no check
-     file, so its row never blocks. Any other Fail row is advice.
+     file, so its row never blocks. Any other Fail row is advice. A plain code check fails a `KEEPS` row whose
+     quoted Rule is in a Guide line that does not name its Check (`CodeReview.Keeps`, conductor#287): its row
+     names the Guide line and the text to add, and it needs no citation of the Reviewer.
   3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
      round before. So a later round never adds a blocking row.
   4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
@@ -20,9 +23,9 @@ defmodule Conductor.Core.CodeReview do
   The Score row is recorded with its reason; it does not gate the merge.
   """
 
-  alias Conductor.Core.CardSpec
   alias Conductor.Core.CodeReview.Answer
   alias Conductor.Core.CodeReview.Diff
+  alias Conductor.Core.CodeReview.Keeps
   alias Conductor.Core.Facts.CodeReview, as: Review
   alias Conductor.Core.Fingerprinter
 
@@ -88,18 +91,39 @@ defmodule Conductor.Core.CodeReview do
     "A recorded test answer, left out of this review: test/cassettes/#{name} (#{changed} lines).\n"
   end
 
+  @doc "True when a `KEEPS` row of `items` quotes a Rule (conductor#287): only then does the review read the Guides."
+  @spec reads_guides?([%{key: String.t(), text: String.t()}]) :: boolean()
+  defdelegate reads_guides?(items), to: Keeps, as: :any_rule?
+
+  @doc "The Guides among `files`, each `{path, text}` of the Card's repo, for `judge/5`: each Markdown file under `guides/`."
+  @spec guides([{String.t(), binary()}]) :: [Keeps.guide()]
+  defdelegate guides(files), to: Keeps
+
   @doc """
   Judges the Reviewer's `answer` for `items`, the checklist, and `diff`, the diff of the pull request, after the
   earlier reviews `history` of the Card, oldest first: the rows of the checklist, the Score, the round, the blocking
   rows and the verdict. In the first round every verified Fail row blocks; in each later round, only those that blocked
   in the round before.
+
+  `guides` are the Guides of the Card's repo at the commit of the pull request, each `{path, text}` (conductor#287).
+  The code check `Keeps` fails a `KEEPS` row whose quoted Rule is in a Guide line that does not name its Check:
+  its row takes the place of the Reviewer's row of that key, and the code verifies it.
   """
-  @spec judge(String.t(), [%{key: String.t(), text: String.t()}], String.t(), [Review.t()]) ::
-          result()
-  def judge(answer, items, diff, history) do
+  @spec judge(
+          String.t(),
+          [%{key: String.t(), text: String.t()}],
+          String.t(),
+          [Review.t()],
+          [Keeps.guide()]
+        ) :: result()
+  def judge(answer, items, diff, history, guides \\ []) do
     texts = Map.new(items, &{&1.key, &1.text})
     {score, rows} = rows(answer, texts)
-    blocking = rows |> verified(texts, diff) |> blocking(Enum.at(history, -1))
+    {rows, checked} = Keeps.check(rows, items, guides)
+
+    blocking =
+      (verified(rows, texts, diff) ++ checked) |> blocking(Enum.at(history, -1))
+
     round = length(history) + 1
 
     %{
@@ -134,8 +158,7 @@ defmodule Conductor.Core.CodeReview do
   end
 
   # A `KEEPS` row names a check file of its line that the diff lacks; any other row names a line of the diff.
-  defp cited?("KEEPS " <> _n, text, where, _lines, files),
-    do: where in CardSpec.check_files(text) and where not in files
+  defp cited?("KEEPS " <> _n, text, where, _lines, files), do: Keeps.cited?(text, where, files)
 
   defp cited?(_key, _text, where, lines, _files), do: where in lines
 
