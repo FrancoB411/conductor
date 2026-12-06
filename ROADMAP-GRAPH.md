@@ -42,7 +42,7 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_275["conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded"]
-  conductor_293["conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person"]
+  conductor_293["conductor#293: The developer sees the root step of the boot start, and can turn the boot start off"]
   conductor_121 --> conductor_13
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
@@ -82,7 +82,7 @@ flowchart LR
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
-- conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person
+- conductor#293: The developer sees the root step of the boot start, and can turn the boot start off
 
 ## Layer 1
 
