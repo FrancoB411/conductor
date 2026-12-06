@@ -117,6 +117,13 @@ defmodule Conductor.Core.ToDoReadsTest do
       refute event.text =~ "NEW conductor#1 "
     end
 
+    test "Exceptions: the prompt of another list, a tool call or no line reads nothing" do
+      {reads, _event} = typed([item("conductor#1")])
+      assert {^reads, []} = ToDoReads.line(reads, prompt(2, "another-list"))
+      assert {^reads, []} = ToDoReads.line(reads, %{hook: "PreToolUse", at: at(2), list: nil})
+      assert {^reads, []} = ToDoReads.line(reads, nil)
+    end
+
     test "Zero: with no typed list, a Stop reads nothing" do
       assert {_reads, []} = ToDoReads.line(ToDoReads.new(), stop(2))
       assert {_reads, []} = ToDoReads.line(ToDoReads.new(), nil)
