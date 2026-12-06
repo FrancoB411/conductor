@@ -16,9 +16,11 @@ defmodule Conductor.Features.Conductor59Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.Clock
   alias Conductor.FakeEngineer
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -183,7 +185,11 @@ defmodule Conductor.Features.Conductor59Test do
     card = card_in_build()
     FakeReviewer.answer(card, @fail_two_rows)
     open_green_pull_request(card)
-    ticks(card, 3)
+    tick(card)
+    assert Twin.column(card) == "Review"
+    # A minute passes between the two moves, so the time of each entry shows the order.
+    clock_ahead(60)
+    ticks(card, 2)
     assert StateKeeperReads.stage(card) == :build
     {:ok, %{card: card}}
   end
@@ -201,17 +207,19 @@ defmodule Conductor.Features.Conductor59Test do
     assert owner_log == tech_lead_log
 
     moves =
-      for %{"reason" => reason} <- owner_log["actions"],
+      for %{"reason" => reason, "at" => at} <- owner_log["actions"],
           String.starts_with?(reason, "Moved"),
-          do: reason
+          do: {reason, at}
 
-    assert moves == [
-             "Moved from Build to Review: each Check of BuildToReview passed on commit c0ffee1.",
-             @moved_back
-           ]
+    assert [
+             {"Moved from Build to Review: each Check of BuildToReview passed on commit c0ffee1.",
+              moved_at},
+             {@moved_back, moved_back_at}
+           ] = moves
 
-    times = Enum.map(owner_log["actions"], & &1["at"])
-    assert times == Enum.sort(times)
+    assert DateTime.compare(at(moved_at), at(moved_back_at)) == :lt
+    times = Enum.map(owner_log["actions"], &at(&1["at"]))
+    assert times == Enum.sort(times, DateTime)
   end
 
   defp tech_lead(conn), do: as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())
@@ -249,6 +257,18 @@ defmodule Conductor.Features.Conductor59Test do
   defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  defp at(text) do
+    {:ok, at, 0} = DateTime.from_iso8601(text)
+    at
+  end
+
+  # A Clock Fact `seconds` after now: each later entry of the Action log gets its time.
+  defp clock_ahead(seconds) do
+    now = DateTime.add(DateTime.truncate(DateTime.utc_now(), :second), seconds)
+    :ok = StateKeeper.update_time(%Clock{now: now})
+    _state = :sys.get_state(StateKeeper)
+  end
+
   defp tick(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
