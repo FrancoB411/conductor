@@ -5,8 +5,10 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
 
   - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.StopView.to_do/4`), and gives the
     `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) for each Wait that the
-    TechLead did not read `ack_within` seconds after Conductor first typed it. Its comment is the Delay comment of the
-    Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`).
+    TechLead did not read `ack_within` seconds after it joined the TechLead's list. Its comment is the Delay comment of
+    the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the last list
+    that the TechLead read from the Action log (`Conductor.Core.ToDoReads.restore/2`), so a restart does not ask the
+    TechLead again, nor alert the Owner, for a list that the TechLead read.
   - At each run of `tell_tech_lead` that the Action log gets (`typed/3`) it marks the list as typed, when the run ended
     `done`.
   - At each `Engineers` Fact (`line/3`) it reads the TechLead's state line, and writes each list that the TechLead read
@@ -30,12 +32,15 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   @typedoc "An Event of the TechLead's list at a Clock Fact."
   @type event :: ToDoChanged.t() | StopChanged.t()
 
-  @typedoc "What the helper keeps: the rules' value and the TechLead's newest state line."
-  @type t :: %{reads: ToDoReads.t(), line: ToDoReads.line()}
+  @typedoc """
+  What the helper keeps: the rules' value, the TechLead's newest state line, and whether it read back the last list
+  read.
+  """
+  @type t :: %{reads: ToDoReads.t(), line: ToDoReads.line(), restored: boolean()}
 
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
-  def new, do: %{reads: ToDoReads.new(), line: nil}
+  def new, do: %{reads: ToDoReads.new(), line: nil, restored: false}
 
   @doc """
   At a Clock Fact at `now`, with `stops` what the StopRecorder keeps: the new value, and the Events of the TechLead's
@@ -43,6 +48,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   """
   @spec clock(t(), map(), DateTime.t()) :: {t(), [event()]}
   def clock(to_do, stops, now) do
+    to_do = restore(to_do)
+
     case StopView.to_do(now, stops.deploy_failed, stops.sensors, :tech_lead) do
       {:ok, items} ->
         {reads, changed, late} =
@@ -56,15 +63,36 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
     end
   end
 
-  # The alert of a Wait that the TechLead did not see: the Delay comment of `not-acknowledged`, since Conductor first
-  # typed it.
-  defp alert(item, typed_at),
+  # The last list that the TechLead read, from the Action log, once. A read that fails tries again at the next Clock
+  # Fact.
+  defp restore(%{restored: true} = to_do), do: to_do
+
+  defp restore(to_do) do
+    case ActionTable.of_card(@key) do
+      {:ok, actions} ->
+        %{to_do | reads: ToDoReads.restore(to_do.reads, last_read(actions)), restored: true}
+
+      :error ->
+        to_do
+    end
+  end
+
+  defp last_read(actions) do
+    Enum.reduce(actions, nil, fn
+      %{command: "read_to_do", result: "read " <> fingerprint}, _last -> fingerprint
+      _action, last -> last
+    end)
+  end
+
+  # The alert of a Wait that the TechLead did not see: the Delay comment of `not-acknowledged`, since it joined the
+  # TechLead's list.
+  defp alert(item, joined_at),
     do: %StopChanged{
       card: item.card,
       stop: item.stop,
       change: :not_acknowledged,
       label: "Now: " <> item.waits_on,
-      comment: Stops.alert(%{cause: "not-acknowledged", began_at: typed_at})
+      comment: Stops.alert(%{cause: "not-acknowledged", began_at: joined_at})
     }
 
   @doc "The value after `entry`, one run of a Command for the Action log, at `now`: a run of `tell_tech_lead` that typed."

@@ -248,22 +248,23 @@ defmodule Conductor.Core.ToDo do
 
   @doc ~S"""
   The items of the TechLead's list as one line, for the prompt `priv/prompts/tech_lead/to_do.md` (conductor#275): one
-  part for each item, split by ` | `, with `NEW` before an item whose key is not in `seen`, the keys of the lists that
-  the TechLead read. Each part names the Card, the words and the Cause, the time left, and the text of the Stop, cut
-  to 300 characters. The AI Session Adapter types one line, so each line break becomes a space.
+  part for each item, split by ` | `, with `NEW` before an item whose `:new` is true, an item that no list that the
+  TechLead read held (`Conductor.Core.ToDoReads` marks each item). Each part names the Card, the words and the Cause,
+  the time left, and the text of the Stop, cut to 300 characters. The AI Session Adapter types one line, so each line
+  break becomes a space.
 
       iex> item = %{card: "conductor#1", cause: "ci-failed", waits_on: "CI failed", text: "Red\nlog",
-      ...>   since: ~U[2026-12-05 20:00:00Z], time_left: 600}
-      iex> Conductor.Core.ToDo.text([item], MapSet.new())
+      ...>   since: ~U[2026-12-05 20:00:00Z], time_left: 600, new: true}
+      iex> Conductor.Core.ToDo.text([item])
       "NEW conductor#1 CI failed (ci-failed), 10 min left: Red log"
-      iex> Conductor.Core.ToDo.text([item], MapSet.new([Conductor.Core.ToDo.key(item)]))
+      iex> Conductor.Core.ToDo.text([%{item | new: false}])
       "conductor#1 CI failed (ci-failed), 10 min left: Red log"
   """
-  @spec text([item() | deploy_item()], MapSet.t(String.t())) :: String.t()
-  def text(items, seen),
-    do: Enum.map_join(items, " | ", &(new(&1, seen) <> part(&1)))
+  @spec text([item() | deploy_item()]) :: String.t()
+  def text(items), do: Enum.map_join(items, " | ", &(new(&1) <> part(&1)))
 
-  defp new(item, seen), do: if(MapSet.member?(seen, key(item)), do: "", else: "NEW ")
+  defp new(%{new: true}), do: "NEW "
+  defp new(_item), do: ""
 
   defp part(%{card: nil, commit: commit, step: step, error: error}),
     do: one_line("a failed Deploy of Conductor at commit #{commit}, step #{step}: #{error}")
@@ -281,19 +282,19 @@ defmodule Conductor.Core.ToDo do
   defp one_line(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
 
   @doc """
-  The item of the Owner's list for `item`, an item of the TechLead's list that Conductor typed at `typed_at` and that no
-  read list held within `ack_within` seconds (conductor#275): the Cause `not-acknowledged`, its words, the start of
+  The item of the Owner's list for `item`, an item of the TechLead's list since `joined_at` that no read list held
+  within `ack_within` seconds (conductor#275): the Cause `not-acknowledged`, its words, the start of
   the TechLead's wait for it, and the words of the Cause of the item as its text.
   """
   @spec not_acknowledged(item() | deploy_item(), DateTime.t()) :: map()
-  def not_acknowledged(item, typed_at),
+  def not_acknowledged(item, joined_at),
     do: %{
       card: item.card,
       stop: item[:stop],
       cause: "not-acknowledged",
       waits_on: Stops.words("not-acknowledged"),
       text: "The TechLead did not see this: " <> item.waits_on,
-      since: typed_at,
+      since: joined_at,
       delayed_at: nil,
       time_left: nil
     }

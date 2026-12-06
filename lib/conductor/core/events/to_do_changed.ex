@@ -5,7 +5,7 @@ defmodule Conductor.Core.Events.ToDoChanged do
   whole list into the TechLead's session.
 
   It holds the list's fingerprint (`Conductor.Core.ToDo.fingerprint/1`), so ObanUniqueJob types each list once, also
-  after a restart; the count of its items; its items as one line (`Conductor.Core.ToDo.text/2`); and the time of the
+  after a restart; the count of its items; its items as one line (`Conductor.Core.ToDo.text/1`); and the time of the
   Clock Fact that saw it, as text, since no Command reads the time.
   """
 

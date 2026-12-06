@@ -91,6 +91,32 @@ defmodule Conductor.Core.ToDoReadsTest do
       assert fingerprint == event.fingerprint
     end
 
+    test "After a restart, the turn of a list handed on reads it, also when its job typed nothing" do
+      items = [item("conductor#1")]
+      {reads, [event], []} = ToDoReads.clock(ToDoReads.new(), items, stop(-10), {@t0, @within})
+      assert {reads, []} = ToDoReads.line(reads, stop(2))
+      assert {reads, []} = ToDoReads.line(reads, prompt(3, event.fingerprint))
+      assert {reads, [_read]} = ToDoReads.line(reads, stop(4))
+      assert {_reads, []} = ToDoReads.line(reads, stop(5))
+      assert {_r, [], []} = ToDoReads.clock(reads, items, stop(5), {at(@within), @within})
+    end
+
+    test "After a restart, the last list read stays read, and a changed list marks only its new item" do
+      one = [item("conductor#1")]
+      reads = ToDoReads.restore(ToDoReads.new(), ToDo.fingerprint(one))
+
+      assert {reads, [], []} = ToDoReads.clock(reads, one, stop(-10), {@t0, @within})
+      assert {reads, [], []} = ToDoReads.clock(reads, one, stop(-10), {at(@within), @within})
+
+      both = one ++ [item("conductor#2")]
+
+      assert {_reads, [event], []} =
+               ToDoReads.clock(reads, both, stop(-10), {at(@within + 1), @within})
+
+      assert event.text =~ "NEW conductor#2 "
+      refute event.text =~ "NEW conductor#1 "
+    end
+
     test "Zero: with no typed list, a Stop reads nothing" do
       assert {_reads, []} = ToDoReads.line(ToDoReads.new(), stop(2))
       assert {_reads, []} = ToDoReads.line(ToDoReads.new(), nil)
@@ -98,26 +124,44 @@ defmodule Conductor.Core.ToDoReadsTest do
   end
 
   describe "the item that the TechLead did not see" do
-    test "It reaches the Owner once, ack_within seconds after it was typed" do
+    test "It reaches the Owner once, ack_within seconds after it joined the list" do
       items = [item("conductor#1")]
       {reads, _event} = typed(items)
 
       assert {reads, [], []} =
-               ToDoReads.clock(reads, items, stop(-10), {at(1 + @within - 1), @within})
+               ToDoReads.clock(reads, items, stop(-10), {at(@within - 1), @within})
 
-      assert ToDoReads.owner_items(reads, at(@within), @within) == []
+      assert ToDoReads.owner_items(reads, at(@within - 1), @within) == []
 
-      assert {reads, [], [{late, typed_at}]} =
-               ToDoReads.clock(reads, items, stop(-10), {at(1 + @within), @within})
+      assert {reads, [], [{late, joined_at}]} =
+               ToDoReads.clock(reads, items, stop(-10), {at(@within), @within})
 
       assert late.card == "conductor#1"
-      assert typed_at == at(1)
+      assert joined_at == @t0
 
-      assert [%{cause: "not-acknowledged"}] =
-               ToDoReads.owner_items(reads, at(1 + @within), @within)
+      assert [%{cause: "not-acknowledged", since: @t0}] =
+               ToDoReads.owner_items(reads, at(@within), @within)
 
       assert {_reads, [], []} =
-               ToDoReads.clock(reads, items, stop(-10), {at(2 + @within), @within})
+               ToDoReads.clock(reads, items, stop(-10), {at(@within + 1), @within})
+    end
+
+    test "Exceptions: a list that Conductor never typed reaches the Owner too" do
+      items = [item("conductor#1")]
+
+      # A turn that never ends, or no TechLead session at all: nothing goes on to be typed.
+      for line <- [prompt(-5, nil), nil] do
+        {reads, [], []} = ToDoReads.clock(ToDoReads.new(), items, line, {@t0, @within})
+
+        assert {_r, [], [{%{card: "conductor#1"}, @t0}]} =
+                 ToDoReads.clock(reads, items, line, {at(@within), @within})
+      end
+
+      # A list handed on whose job ObanUniqueJob dropped: it is never typed.
+      {reads, [_event], []} = ToDoReads.clock(ToDoReads.new(), items, stop(-10), {@t0, @within})
+
+      assert {_r, [], [{%{card: "conductor#1"}, @t0}]} =
+               ToDoReads.clock(reads, items, stop(-10), {at(@within), @within})
     end
 
     test "A read item, or an item whose Stop ended, never reaches the Owner" do

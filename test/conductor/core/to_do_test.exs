@@ -6,7 +6,7 @@ defmodule Conductor.Core.ToDoTest do
   alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ToDo
 
-  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 2]
+  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1]
   doctest Redact
 
   @now ~U[2026-12-04 15:30:00Z]
@@ -186,12 +186,14 @@ defmodule Conductor.Core.ToDoTest do
     test "A failed Deploy has a key of its commit" do
       [deploy] = ToDo.deploy(%DeployFailed{commit: "abc", step: "build", error: "e"}, :tech_lead)
       assert ToDo.key(deploy) == "deploy-failed abc"
-      assert ToDo.text([deploy], MapSet.new()) =~ "NEW a failed Deploy of Conductor at commit abc"
+
+      assert ToDo.text([Map.put(deploy, :new, true)]) =~
+               "NEW a failed Deploy of Conductor at commit abc"
     end
   end
 
   describe "the text of the TechLead's list (conductor#275)" do
-    test "Many: one line, one part for each item, with NEW before each item not read" do
+    test "Many: one line, one part for each item, with NEW before each item marked new" do
       [one, two] =
         ToDo.for_role(
           [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
@@ -200,7 +202,12 @@ defmodule Conductor.Core.ToDoTest do
         )
 
       # The TechLead's list puts the least time left first: no-reason, then ci-failed.
-      text = ToDo.text([%{one | text: "line one\nline two"}, two], MapSet.new([ToDo.key(one)]))
+      text =
+        ToDo.text([
+          Map.merge(one, %{text: "line one\nline two", new: false}),
+          Map.put(two, :new, true)
+        ])
+
       refute text =~ "\n"
       assert [first, second] = String.split(text, " | ")
       assert first == "conductor#2 stopped (no-reason), 8 min left: line one line two"
@@ -209,7 +216,7 @@ defmodule Conductor.Core.ToDoTest do
 
     test "Boundaries: a long Stop text is cut, and a Wait with no budget says so" do
       [item] = ToDo.for_role([stop("conductor#1", "session-not-ended", 5)], :tech_lead, @now)
-      text = ToDo.text([%{item | text: String.duplicate("x", 1000)}], MapSet.new())
+      text = ToDo.text([%{item | text: String.duplicate("x", 1000)}])
       assert text =~ "no time budget"
       assert String.length(text) < 400
     end

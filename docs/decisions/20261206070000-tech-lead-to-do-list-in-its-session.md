@@ -23,21 +23,27 @@ Owner must act", also when the TechLead could act.
    TechLead's state line shows `Stop`, and no typed list waits for its read. So a list that changes during a turn goes
    once, as its newest form. Rejected: a job for each change that snoozes until the turn ends, which types each old
    form after the turn.
-3. **A list is typed when the Action log says so.** The run of `tell_tech_lead` that ended `done` marks its list typed.
-   A job that ObanUniqueJob dropped, or a run that failed, types nothing, so no item waits for a read that cannot come.
-   Rejected: a mark at the hand-on, which after a restart would wait for the read of a list that the job did not type
-   again.
+3. **A list is typed when the Action log says so.** The run of `tell_tech_lead` that ended `done` marks its list typed,
+   and only then does a bare `Stop` (decision 4) read it. The `UserPromptSubmit` that names the fingerprint of the list
+   handed on reads it with no mark, so a list typed before a restart, whose job ObanUniqueJob drops after it, still
+   counts as read. Rejected: a mark at the hand-on, which would take the `Stop` of a turn before the typing as a read.
 4. **A `Stop` after the typing reads the list too.** The Engineers Sensor reads the state line once each Poller pass
    (10 seconds), so a turn shorter than a pass shows only its `Stop`. Conductor typed the list between turns, so the
    next `Stop` ends the turn of that list. The `UserPromptSubmit` that names the fingerprint counts when the Sensor sees
    it. Rejected: the `UserPromptSubmit` alone, which misses each short turn and alerts the Owner for a list the
    TechLead read.
+5. **The 10 minutes start when a Wait joins the TechLead's list.** Rejected: start them when Conductor types the list.
+   A TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob drops after a restart types
+   nothing, so no Wait would ever alert the Owner. A Wait that joins during a long turn of the TechLead alerts the
+   Owner too: the TechLead did not see it.
 
 ## Consequences
 
 - A Wait reaches the TechLead within one Poller pass of the end of its turn.
 - The Action log of the key `tech-lead` holds each typed list and each read, with its fingerprint and time.
-- A Wait that no read list holds 10 minutes after Conductor first typed it reaches the Owner as `not-acknowledged`,
-  with one Delay comment. This also catches a TechLead session that is gone.
-- The memory of the reads is lost at a restart: the next list goes on again, and ObanUniqueJob drops a list it typed.
+- A Wait that no read list holds 10 minutes after it joined the TechLead's list reaches the Owner as
+  `not-acknowledged`, with one Delay comment. This also catches a TechLead session that is gone or stuck in a turn.
+- The memory of the reads is in memory only. At a restart Conductor reads back the last list read from the Action log:
+  when the list is still that list, its Waits count as seen. Each other Wait waits for a read again from the restart,
+  and a read of a list typed before the restart still counts.
 - Each Delay comment names who must act: the Owner, or the TechLead, or Conductor has a bug.

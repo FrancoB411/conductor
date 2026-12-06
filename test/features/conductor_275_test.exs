@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor275Test do
   # dendral/conductor#275: Conductor types the TechLead's whole to-do list into the TechLead's session each time it
   # changes, between turns, and records the list as read when the TechLead's turn of it starts and ends. An item that no
-  # read list holds 10 minutes after Conductor typed it reaches the Owner, and a Delay names who must act.
+  # read list holds 10 minutes after it joined the TechLead's list reaches the Owner, and a Delay names who must act.
   #
   # The steps run as the tests of conductor#83 do: the test GitHost (test/support/adapters/git_host/fake.ex), the
   # test Engineer as each Engineer's session and as the TechLead's session (test/support/fake_ai_session.ex), and one
@@ -216,6 +216,43 @@ defmodule Conductor.Features.Conductor275Test do
     assert [comment] = delay_comments(card)
     assert comment =~ "The TechLead must act, or Conductor has a bug."
     refute comment =~ "The Owner must act"
+  end
+
+  # Beyond the scenarios: the 10 minutes start when the item joins the TechLead's list, so the Owner hears of it also
+  # when Conductor never typed it (conductor#275, code review round 1).
+  test "A TechLead stuck in a turn types nothing, and the Owner hears of the item after 10 minutes",
+       %{card: card} do
+    tech_lead_line("UserPromptSubmit", later(@t0, -60), "a long task")
+    red_ci(card)
+    pass(later(@t0, 10))
+    pass(later(@t0, 10 + 10 * 60))
+
+    assert typed() == []
+    {:ok, items} = StateKeeper.to_do(:owner)
+    assert [%{cause: "not-acknowledged"}] = Enum.filter(items, &(&1.card == card))
+    assert [comment] = delay_comments(card)
+    assert comment =~ "The TechLead did not see this"
+  end
+
+  test "After a restart, a list that the TechLead read stays read", %{card: card} do
+    tech_lead_line("Stop", later(@t0, -60))
+    red_ci(card)
+    pass(later(@t0, 10))
+    assert [list] = typed()
+    tech_lead_line("UserPromptSubmit", later(@t0, 20), list)
+    pass(later(@t0, 20))
+    tech_lead_line("Stop", later(@t0, 30))
+    pass(later(@t0, 30))
+
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    pass(later(@t0, 40))
+    pass(later(@t0, 40 + 10 * 60))
+
+    assert [_list] = typed()
+    {:ok, items} = StateKeeper.to_do(:owner)
+    assert Enum.filter(items, &(&1.card == card)) == []
+    assert delay_comments(card) == []
   end
 
   # A Card of its own in Build, whose Engineer runs.
