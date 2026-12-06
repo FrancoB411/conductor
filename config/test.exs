@@ -63,6 +63,9 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
 config :conductor, :ai_session, Conductor.FakeAISession
 config :conductor, :ai_session_tools, %{"fake" => Conductor.FakeAISession}
 
+# No TechLead: a pass of the Engineers Sensor in a test starts none. The feature test of conductor#291 turns it on.
+config :conductor, :tech_lead, false
+
 # The Reviewer Adapter: the test Reviewer, which gives the saved answer of each round and runs nothing
 # (test/support/fake_reviewer.ex).
 config :conductor, :reviewer, Conductor.FakeReviewer

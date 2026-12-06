@@ -25,3 +25,9 @@ Conductor writes each Command that it runs on a Card, with its Reason, into the 
 learn what Conductor did to a Card and why, such as why it moved the Card back to Build:
 `GET /api/queries/action_log?card=<repo>#<n>`. The entries come oldest first, each with its time, its Command, its
 Reason and its result.
+
+Conductor restarts your own session from your hand-off. Before your context runs out, write your hand-off into your
+hand-off folder: the work in progress, the decisions, and the next steps. Then send the Command `restart_tech_lead` to
+the API of Conductor: `POST /api/commands/restart_tech_lead` with the JSON body `{"handoff": "<path>", "model":
+"<model>", "tool": "<tool>"}`. Leave out `handoff` to name the newest file of the folder, and leave out `model` or
+`tool` to keep it. Conductor ends your session and starts it again with a first prompt that names that hand-off.

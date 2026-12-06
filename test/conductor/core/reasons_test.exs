@@ -29,6 +29,11 @@ defmodule Conductor.Core.ReasonsTest do
     start_engineer: {%{command: :start_engineer, card: @card}, @in_build},
     restart_engineer:
       {%{command: :restart_engineer, card: @card, model: "opus", tool: nil}, %{role: :tech_lead}},
+    start_tech_lead:
+      {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
+       %{since: "100"}},
+    restart_tech_lead:
+      {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
     write_settings:
       {%{command: :write_settings, card: "dendral-tech-lead"}, %{event: "grant-12-start"}},
     merge_pull_request:

@@ -65,6 +65,14 @@ defmodule Conductor.Core.Reasons do
       "Restarted the Engineer: the #{role(role)} asked through the API (model #{command[:model] || "as before"}, " <>
         "tool #{command[:tool] || "as before"})."
 
+  defp sentence(%{command: :start_tech_lead}, %{since: _since}),
+    do: "Started the TechLead: no session of the TechLead ran."
+
+  defp sentence(%{command: :restart_tech_lead} = command, %{role: role}),
+    do:
+      "Restarted the TechLead from the hand-off #{command[:handoff] || "newest of its folder"}: the #{role(role)} " <>
+        "asked through the API."
+
   defp sentence(%{command: :write_settings, card: account}, %{event: event}),
     do: "Wrote the tool settings of #{account}: #{settings_event(event)}."
 

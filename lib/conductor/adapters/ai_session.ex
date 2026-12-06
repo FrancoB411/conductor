@@ -24,12 +24,24 @@ defmodule Conductor.Adapters.AISession do
   tools by name (`config :conductor, :ai_session_tools`, a map of each name to its module), and each tool's module lists
   its models (`models/0`). A Card's Engineer runs on the tool whose module runs it; a Card whose Engineer runs on no
   tool gets the tool of `config :conductor, :ai_session`.
+
+  The TechLead runs as one more session of this Adapter (conductor#291): each tool's `start/2`, `restart/3`,
+  `end_session/1`, `tell/2`, `between_turns?/1` and `running?/1` take `:tech_lead` as they take a Card, so a tool that
+  starts an Engineer starts the TechLead too, with no code of its own for the TechLead. `start_tech_lead/0` starts it on
+  the tool that `config :conductor, :tech_lead_tool` names (a name of `:ai_session_tools`; nil names the default tool),
+  and `restart_tech_lead/3` ends it and starts it again, and may swap its model or its tool, as `restart/5` does for a
+  Card. Its first prompt names its hand-off: `priv/prompts/tech_lead/first.md` with the newest file of the hand-off
+  folder (`config :conductor, :tech_lead_handoffs`), or with the file that a restart names. With no hand-off, as on a
+  new install, it is `priv/prompts/tech_lead/introduce.md`, which asks the TechLead to introduce itself to the Owner.
   """
 
   alias Conductor.Prompts
 
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
+
+  @typedoc "A session of this Adapter: the Engineer of a Card, named by its Card, or the TechLead (conductor#291)."
+  @type session :: card() | :tech_lead
 
   @typedoc "The lines of the Card's `### Rules It Keeps`, which the first prompt lists as tasks (conductor#260)."
   @type keeps :: [String.t()]
@@ -51,22 +63,25 @@ defmodule Conductor.Adapters.AISession do
   """
   @type file_facts :: %{inside: boolean(), ignored: boolean(), relative: String.t() | nil}
 
-  @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
-  @callback running?(card()) :: boolean()
+  @doc "True when the session runs: an Engineer on the Card, or the TechLead. The answer outlives a Conductor restart."
+  @callback running?(session()) :: boolean()
 
-  @doc "Starts the Engineer of the Card in the Card's own clone, with `prompt` as its first prompt."
-  @callback start(card(), prompt :: String.t()) :: :ok | {:error, term()}
+  @doc """
+  Starts the Engineer of the Card in the Card's own clone, or the TechLead in its own folder, with `prompt` as its first
+  prompt.
+  """
+  @callback start(session(), prompt :: String.t()) :: :ok | {:error, term()}
 
   @doc """
   Ends the session of the Card's Engineer when it runs, keeps the Card's clone, and starts the Engineer again in it
   with `prompt`, its first prompt. `model` names the model of the new session; nil keeps the model that the Card's
   Engineer had (conductor#212).
   """
-  @callback restart(card(), prompt :: String.t(), model :: String.t() | nil) ::
+  @callback restart(session(), prompt :: String.t(), model :: String.t() | nil) ::
               :ok | {:error, term()}
 
   @doc "Ends the session of the Card's Engineer when it runs, and keeps the Card's clone (conductor#212)."
-  @callback end_session(card()) :: :ok | {:error, term()}
+  @callback end_session(session()) :: :ok | {:error, term()}
 
   @doc "The names of the models that a restart may give the tool's Engineer, from the config (conductor#212)."
   @callback models() :: [String.t()]
@@ -78,13 +93,13 @@ defmodule Conductor.Adapters.AISession do
   Types `text`, one line, into the session of the Card's running Engineer as its next prompt, and keeps its session:
   the prompt of a red CI, or the notice of a new Input (conductor#57).
   """
-  @callback tell(card(), text :: String.t()) :: :ok | {:error, term()}
+  @callback tell(session(), text :: String.t()) :: :ok | {:error, term()}
 
   @doc """
   True when the Card's running Engineer is between turns: its last turn ended, and it waits for a prompt. False while
   it works on a turn, while it waits on a dialog, and before its first turn ends (conductor#57).
   """
-  @callback between_turns?(card()) :: boolean()
+  @callback between_turns?(session()) :: boolean()
 
   @doc """
   Ends the Engineer of the Card the way a person does, when it runs, then removes the Card's clone, unless the clone
@@ -310,6 +325,68 @@ defmodule Conductor.Adapters.AISession do
          :ok <- model_listed(module, model),
          :ok <- end_on_other_tool(card, module),
          do: module.restart(card, first_prompt(card, keeps, epic), model)
+  end
+
+  @doc "True when the TechLead's session runs on any tool (conductor#291)."
+  @spec tech_lead_running?() :: boolean()
+  def tech_lead_running?, do: Enum.any?(modules(), & &1.running?(:tech_lead))
+
+  @doc """
+  Starts the TechLead on the tool of `config :conductor, :tech_lead_tool`, with its first prompt: the newest hand-off of
+  the hand-off folder, or the introduction when the folder holds none (conductor#291). A tool name that the config does
+  not list starts nothing, and the error names the listed values.
+  """
+  @spec start_tech_lead() :: :ok | {:error, String.t() | term()}
+  def start_tech_lead do
+    with {:ok, module} <- tool_module(nil, Application.get_env(:conductor, :tech_lead_tool)),
+         do: module.start(:tech_lead, tech_lead_prompt(newest_handoff()))
+  end
+
+  @doc """
+  Ends the TechLead's session and starts it again with the first prompt that names `handoff`, a file of its hand-off;
+  nil names the newest hand-off of the folder (conductor#291). `model` and `tool` swap its model and its tool, as
+  `restart/5` does for a Card; nil keeps its own. A swap of the tool ends the session on the old tool first.
+  """
+  @spec restart_tech_lead(String.t() | nil, String.t() | nil, String.t() | nil) ::
+          :ok | {:error, String.t() | term()}
+  def restart_tech_lead(handoff, model, tool) do
+    with {:ok, module} <- tech_lead_module(tool),
+         :ok <- model_listed(module, model),
+         :ok <- end_on_other_tool(:tech_lead, module),
+         do: module.restart(:tech_lead, tech_lead_prompt(handoff || newest_handoff()), model)
+  end
+
+  defp handoff_folder, do: Application.get_env(:conductor, :tech_lead_handoffs)
+
+  # The tool named `tool`; for nil, the tool that runs the TechLead, else the TechLead's tool of the config.
+  defp tech_lead_module(nil) do
+    case Enum.find(modules(), & &1.running?(:tech_lead)) do
+      nil -> tool_module(nil, Application.get_env(:conductor, :tech_lead_tool))
+      module -> {:ok, module}
+    end
+  end
+
+  defp tech_lead_module(tool), do: tool_module(nil, tool)
+
+  defp tech_lead_prompt(nil),
+    do: Prompts.fill("tech_lead/introduce", folder: handoff_folder() || "not set")
+
+  defp tech_lead_prompt(handoff), do: Prompts.fill("tech_lead/first", handoff: handoff)
+
+  # The newest file of the hand-off folder, by the time of its last change; nil when the folder holds none.
+  # The folder comes from the app's config.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp newest_handoff do
+    folder = handoff_folder()
+
+    with true <- is_binary(folder),
+         {:ok, names} <- File.ls(folder),
+         [_ | _] = files <-
+           for(name <- names, path = Path.join(folder, name), File.regular?(path), do: path) do
+      Enum.max_by(files, &{File.stat!(&1, time: :posix).mtime, &1})
+    else
+      _none -> nil
+    end
   end
 
   @doc """

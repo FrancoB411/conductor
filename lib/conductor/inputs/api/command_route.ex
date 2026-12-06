@@ -21,6 +21,11 @@ defmodule Conductor.Inputs.API.CommandRoute do
   not list (422, with the listed values, `Conductor.Inputs.EngineerChoice`). The fingerprint holds the time of the
   Clock, so each request restarts once, and a second request in the same second gets 409.
 
+  The Command `restart_tech_lead` (`{"handoff": ..., "model": ..., "tool": ...}`, conductor#291) restarts the
+  TechLead from its hand-off, and may swap its model or its tool; each parameter may be left out. The route refuses a
+  model or a tool that the config does not list (422), as for `restart_engineer`. The fingerprint holds the time of
+  the Clock, so each request restarts once, and a second request in the same second gets 409.
+
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
   (201), the grants that a withdraw ended (200), or why the line names neither (422).
@@ -44,6 +49,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   def call(%{path_params: %{"name" => "restart_engineer"}} = conn, _opts),
     do: restart_engineer(conn, conn.params)
+
+  def call(%{path_params: %{"name" => "restart_tech_lead"}} = conn, _opts),
+    do: restart_tech_lead(conn, conn.params)
 
   def call(%{path_params: %{"name" => "run_check_again"}} = conn, _opts),
     do: run_check_again(conn, conn.params)
@@ -146,6 +154,56 @@ defmodule Conductor.Inputs.API.CommandRoute do
   end
 
   defp name?(value), do: is_nil(value) or is_binary(value)
+
+  defp restart_tech_lead(conn, params) do
+    scope = conn.assigns.scope
+
+    case keep_tech_lead_restart(scope, params["handoff"], params["model"], params["tool"]) do
+      {:ok, handoff} ->
+        Reply.json(conn, 202, %{kept: :restart_tech_lead, handoff: handoff})
+
+      :not_names ->
+        Reply.refuse(
+          conn,
+          422,
+          "the Command restart_tech_lead takes handoff, the path of a hand-off, and model and tool, as names"
+        )
+
+      {:error, :unauthorized} ->
+        Reply.refuse(conn, 403, "the Role #{scope.role} may not restart_tech_lead")
+
+      :dropped ->
+        Reply.refuse(conn, 409, "a restart_tech_lead is kept already in this second")
+
+      {:error, reason} ->
+        Reply.refuse(conn, 422, reason)
+    end
+  end
+
+  # Checks the request in order, then hands the Command to ObanUniqueJob, with the time of the request in its
+  # fingerprint (conductor#291).
+  defp keep_tech_lead_restart(scope, handoff, model, tool) do
+    with true <- name?(handoff) and name?(model) and name?(tool),
+         :ok <- Authorizer.authorize(scope, :restart_tech_lead),
+         :ok <- EngineerChoice.check(model, tool),
+         :ok <-
+           EventBus.hand(
+             %{
+               command: :restart_tech_lead,
+               card: "tech-lead",
+               handoff: handoff,
+               model: model,
+               tool: tool,
+               fingerprint: "tech-lead:restart_tech_lead:#{StateKeeper.now()}"
+             },
+             %{role: scope.role}
+           ) do
+      {:ok, handoff}
+    else
+      false -> :not_names
+      other -> other
+    end
+  end
 
   defp has_engineer(card),
     do: if(StateKeeper.column(card) in ["Build", "Review"], do: :ok, else: {:error, :no_engineer})

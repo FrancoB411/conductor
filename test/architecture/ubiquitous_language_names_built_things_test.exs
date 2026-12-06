@@ -56,7 +56,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Epic" => "card 201 adds it: Conductor closes an Epic when its Scenarios pass",
     "Epic test" => "card 201 adds it: EpicTestMatchesFeature compares it with the Epic's Feature",
     "Action log" => "card 59 adds it: ObanUniqueJob writes one entry for each run of a Command",
-    "Reason" => "card 59 adds it: each entry of the Action log holds one"
+    "Reason" => "card 59 adds it: each entry of the Action log holds one",
+    "Hand-off" =>
+      "card 291 adds it: the first prompt of the TechLead names it, and RestartTechLead takes it"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

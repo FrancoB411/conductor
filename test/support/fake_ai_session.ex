@@ -106,7 +106,9 @@ defmodule Conductor.FakeAISession do
     events = Agent.get(__MODULE__, & &1)
     started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
 
+    # The TechLead's session (`:tech_lead`, conductor#291) is no Engineer.
     for card <- started,
+        is_binary(card),
         running?(card),
         do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
   end

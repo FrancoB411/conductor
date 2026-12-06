@@ -32,7 +32,8 @@ defmodule Conductor.Core.CommandPicker do
   (conductor#59). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the
   Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
-  of a Card of the Epic meets it (conductor#201).
+  of a Card of the Epic meets it (conductor#201). `start_tech_lead/1` picks the start of the TechLead when its session
+  is missing (conductor#291).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -86,6 +87,7 @@ defmodule Conductor.Core.CommandPicker do
   @notify_engineer CommandNames.name!(:notify_engineer)
   @update_branch CommandNames.name!(:update_branch)
   @close_epic CommandNames.name!(:close_epic)
+  @start_tech_lead CommandNames.name!(:start_tech_lead)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -236,6 +238,19 @@ defmodule Conductor.Core.CommandPicker do
         label_only: true,
         fingerprint: card <> ":engineer-ended:" <> ended
       }
+    ]
+
+  @doc """
+  The Command for `event`, a `TechLeadMissing` Event (conductor#291): `:start_tech_lead`, which starts the TechLead when
+  no session of it runs. Its key is `tech-lead`, which is no Card, and its fingerprint is `tech-lead:start:<since>`,
+  with the time the TechLead went missing, so ObanUniqueJob starts it once for each absence. `pick/2` does not call
+  it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within the
+  limit of its dependencies.
+  """
+  @spec start_tech_lead(%{since: binary()}) :: [command()]
+  def start_tech_lead(%{since: since}),
+    do: [
+      %{command: @start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:" <> since}
     ]
 
   @doc """

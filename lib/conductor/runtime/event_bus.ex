@@ -21,6 +21,8 @@ defmodule Conductor.Runtime.EventBus do
   Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
   and their proofs stay as they are.
 
+  A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291).
+
   From a `CardChanged` it also hands on the update of a branch behind master, which the CommandPicker picks outside
   `pick/2` (`CommandPicker.update/1`, conductor#49).
 
@@ -55,6 +57,7 @@ defmodule Conductor.Runtime.EventBus do
           | WorkEnded.t()
           | %{required(:ended) => binary(), optional(atom()) => term()}
           | %{required(:epic) => binary(), optional(atom()) => term()}
+          | %{required(:since) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:reason) => binary(), optional(atom()) => term()}
           | %{required(:checks) => [map()], optional(atom()) => term()}
@@ -112,6 +115,11 @@ defmodule Conductor.Runtime.EventBus do
   # CommandPicker only.
   def publish(%{epic: _epic} = event),
     do: hand_all(CommandPicker.close(event), event)
+
+  # The TechLeadMissing Event, named by its field `since`, which no other Event has (conductor#291): it goes to the
+  # CommandPicker only.
+  def publish(%{since: _since} = event),
+    do: hand_all(CommandPicker.start_tech_lead(event), event)
 
   # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
   def publish(%{ended: _ended} = event) do

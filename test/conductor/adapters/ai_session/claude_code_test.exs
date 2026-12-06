@@ -1193,6 +1193,23 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     end
   end
 
+  describe "the TechLead's session (conductor#291)" do
+    test "a folder that Conductor cannot make starts no session, and the error names the folder",
+         %{
+           tmp_dir: tmp
+         } do
+      # The Engineer folder is a file, so its folder `tech-lead` cannot be made.
+      file = Path.join(tmp, "not-a-folder")
+      File.write!(file, "")
+      config = Application.fetch_env!(:conductor, ClaudeCode)
+      Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :folder, file))
+
+      dir = Path.join(file, "tech-lead")
+      assert ClaudeCode.start(:tech_lead, "Hi.") == {:error, {:tech_lead_folder, dir, :enotdir}}
+      refute ClaudeCode.running?(:tech_lead)
+    end
+  end
+
   # The first prompt of conductor#7, which the AI Session Adapter fills and passes to the module (conductor#103).
   defp prompt, do: Prompts.fill("engineer/first", card: "conductor#7", number: "7")
 end
