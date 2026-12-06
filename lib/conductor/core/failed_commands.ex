@@ -1,0 +1,44 @@
+defmodule Conductor.Core.FailedCommands do
+  @moduledoc """
+  The text of a Command that failed and that Oban runs again, for its `conductor-error` Stop (conductor#284), as a pure
+  function. The text names the Command, its tries and the error of its last try, so the Delay comment and the to-do
+  lists explain the Stop with no server log. `Conductor.Core.Helpers.Redact` removes each secret from the error before
+  the text is cut to the length that a Stop keeps.
+  """
+
+  alias Conductor.Core.Helpers.Redact
+
+  @typedoc """
+  A Command of a Card that failed and that Oban runs again: its name, the number of its tries, and the error of its
+  last try as Oban saved it (nil when Oban saved none).
+  """
+  @type t :: %{command: String.t(), tries: pos_integer(), error: String.t() | nil}
+
+  # The first words of the error that Oban saves for a Command that gave `{:error, reason}`: the text says the rest.
+  @oban_banner ~r/\A\*\* \(Oban\.PerformError\) \S+ failed with /
+
+  @doc ~S'''
+  The text of `failed`, at most `length` characters long: the Command, its tries, and its last error in a code block,
+  with no secret.
+
+      iex> Conductor.Core.FailedCommands.text(%{command: "review_code", tries: 2, error: "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} TOKEN=abc"}, 4000)
+      "The Command `review_code` failed after 2 tries, and Oban runs it again. Its last error:\n\n```\n{:error, :timeout} TOKEN=[REDACTED]\n```"
+  '''
+  @spec text(t(), pos_integer()) :: String.t()
+  def text(%{command: command, tries: tries, error: error}, length) do
+    tried = if tries == 1, do: "1 try", else: "#{tries} tries"
+
+    head =
+      "The Command `#{command}` failed after #{tried}, and Oban runs it again. Its last error:"
+
+    # The cut comes after the redaction, so no cut leaves a part of a secret that the redaction cannot see.
+    error =
+      (error || "Oban saved no error.")
+      |> String.replace(@oban_banner, "")
+      |> String.trim()
+      |> Redact.redact()
+      |> String.slice(0, length - String.length(head) - 10)
+
+    head <> "\n\n```\n" <> error <> "\n```"
+  end
+end

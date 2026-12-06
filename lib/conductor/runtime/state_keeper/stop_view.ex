@@ -20,7 +20,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           cards: map(),
           engineers: map(),
           green: map(),
-          errors: [String.t()],
+          errors: %{String.t() => Conductor.Core.FailedCommands.t()},
           refused: map()
         }
 
@@ -61,7 +61,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      conductor_error?: card in known.errors,
+      conductor_error: known.errors[card],
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: known.refused[card]
