@@ -51,6 +51,16 @@ defmodule Conductor.Core.ReplyScanTest do
         assert ReplyScan.tool_output(text, @paths) == nil, text
       end
     end
+
+    # The Bearer or Basic rule needs a digit or a sign in the credential, so the prose of a build log keeps its words,
+    # and a credential is still masked.
+    test "redact masks a Bearer or Basic credential and keeps prose" do
+      assert Redact.redact("H: Bearer eyJhbGciOi.J9x-1 ok") == "H: Bearer [REDACTED] ok"
+      assert Redact.redact("Basic dXNlcjpwYXNzd29yZA==") == "Basic [REDACTED]"
+
+      assert Redact.redact("Basic tests pass. Bearer of good news.") ==
+               "Basic tests pass. Bearer of good news."
+    end
   end
 
   describe "the reply rules of the TechLead" do

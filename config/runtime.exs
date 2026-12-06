@@ -70,8 +70,9 @@ end
 
 # The session path that the scan of a reply and a tool output finds (conductor#226): the home folder of the Linux user
 # that runs Conductor and its sessions. The tests and the laws keep the stand-in of config/test.exs.
+# A start with no HOME, such as a bare systemd unit, still starts, and scans for secrets only.
 if config_env() not in [:test, :laws] do
-  config :conductor, Conductor.Inputs.OutputScan, session_paths: [System.fetch_env!("HOME")]
+  config :conductor, Conductor.Inputs.OutputScan, session_paths: List.wrap(System.get_env("HOME"))
 end
 
 # The start command (mix conductor.start, lib/conductor/start.ex) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,

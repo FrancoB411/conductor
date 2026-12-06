@@ -81,7 +81,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a Check evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made.
 6. **CodeReview (`core/code_review.ex`, `core/code_review/`):** Judges each code review of a pull request: the closed checklist, the citation check of each Fail row, the blocking set that can only shrink, the budget of fix tries, and the comment with its marker ([Validation and Review](validation-and-review.md#5-code-review)).
 7. **Roadmap (`core/roadmap.ex`):** Calculates the roadmap graph of the open Cards from their dependencies: its layers, its cycles and its longest chain, and the text of `ROADMAP-GRAPH.md`. It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file on the `roadmap-graph` branch stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
-8. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
+8. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
 
 ---
 

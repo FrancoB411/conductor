@@ -55,8 +55,7 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 - **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the Engineer
   Adapter (ClaudeCode today) reads the policy and writes the settings of each session, TechLead or Engineer, before
-  the session starts. The settings hold the deny rules and one hook that runs before each tool call. They also hold
-  the hooks of the scan of section 3: one at the end of each turn, and one after each tool call.
+  the session starts. The settings hold the deny rules and one hook that runs before each tool call.
 - **The settings file is the session's local settings.** ClaudeCode writes `.claude/settings.local.json` in the folder
   of the session. Claude Code reads this file again while the session runs, so a grant takes effect at once. Claude
   Code reads a file of `--settings` only at its start, so ClaudeCode does not use one. The folder of an Engineer is
@@ -85,15 +84,6 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   tool shows the reason to the session, so the session calls the named tool next.
 - **The hook waits 2 seconds at most.** When the API does not answer in time, the hook gives no answer, and the coding
   tool's settings decide. The deny rules of the settings still refuse each refused command.
-
-- **The hook scans each reply and each tool output.** At the end of each turn, the Stop hook sends the session's
-  reply to `POST /api/hooks/stop`. A reply that holds a secret form of the secret redaction
-  ([Modules](modules.md#5-conductorcore-libconductorcore)) or a session path goes back to the session, with each form
-  named and no value shown. The session writes the reply again. A reply of the TechLead also keeps the Owner's reply
-  rules: each time in Eastern, no cleanup by hand asked of the Owner, no command handed to the Owner that the session
-  may run, and each Card named with its title. The hook refuses once per turn. After each tool call, the PostToolUse
-  hook sends the output to `POST /api/hooks/post_tool_use`; an output with a secret form or a session path gets a
-  note that the session must not show it to the Owner.
 
 ## 4. The Owner's Override
 
