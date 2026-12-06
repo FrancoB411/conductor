@@ -99,6 +99,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.FileFactsTest do
     assert %{inside: true} = FileFacts.of(clone, Path.join(link, "lib/x.ex"), :conductor)
   end
 
+  test "a clone that is no git repo counts each path in it as ignored, the safe side", %{tmp: tmp} do
+    plain = Path.join(tmp, "plain")
+    File.mkdir_p!(plain)
+    assert %{inside: true, ignored: true} = FileFacts.of(plain, "lib/x.ex", :conductor)
+  end
+
   test "a loop of links ends, and the path counts as outside the clone", %{clone: clone, tmp: tmp} do
     File.ln_s!(Path.join(tmp, "b"), Path.join(tmp, "a"))
     File.ln_s!(Path.join(tmp, "a"), Path.join(tmp, "b"))

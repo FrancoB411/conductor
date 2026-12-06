@@ -115,6 +115,19 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
            }
   end
 
+  # conductor#126: a file tool's call with no path names no file, so the API adds no file facts and no file rule meets
+  # it. Claude Code itself rejects such a call.
+  test "an Engineer's file call with no path meets no file rule" do
+    engineer =
+      as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card_in("Build")))
+
+    edit = %{"tool_name" => "Edit", "tool_input" => %{"old_string" => "a"}}
+
+    assert json_response(post_json(engineer, "/api/hooks/pre_tool_use", edit), 200) == %{
+             "decision" => "allow"
+           }
+  end
+
   # conductor#126: each session start hands the write of the session's settings.
   test "an Engineer's session start hands write_settings with the live grants and the locked files",
        %{
