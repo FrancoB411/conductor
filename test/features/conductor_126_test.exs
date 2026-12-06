@@ -1,32 +1,173 @@
 defmodule Conductor.Features.Conductor126Test do
-  # Pending stubs of card 126: the tool policy closes the gaps of its first build: live grants at a session start,
-  # labels by id, and the time from the StateKeeper; Part 2 lifts a rule that the Card names, as a grant does. A Draft:
-  # the TechLead designs it before Build. The Card turns each stub into a Cabbage test first, then builds until it
-  # passes (conductor#138).
-  use Conductor.PendingFeature, file: "conductor-126.feature"
+  # dendral/conductor#126: the tool policy closes the gaps of its first build. A new session gets the live grants of
+  # its Account, and an Engineer's file rules follow git and the Card: a locked file that the Card's Implementation
+  # Plan names is no longer denied, and no Card opens a secret file.
+  #
+  # The steps run the real Claude Code Engineer with its stand-ins (test/support/claude_code_test_setup.ex), and the
+  # real hook of its settings, as Claude Code runs it, against a real server of the Endpoint
+  # (test/support/hook_server.ex). The Owner sends the grant through the Endpoint, and the steps drain Oban, so
+  # ObanUniqueJob writes the settings.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
+  # and the StateKeeper is a named process.
+  use Cabbage.Feature, async: false, file: "conductor-126.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/126
-  # Design: guides/architecture/tool-policy.md#4-the-owners-override (line 114), "The Adapter closes the one gap": the
-  # Adapter writes no deny rule for a command that has a live grant.
-  # Build: lib/conductor/adapters/engineer/claude_code.ex reads the live grants of the Account from the StateKeeper
-  # when it writes a new session's settings, and leaves out each lifted rule; with it, the labels by id in
-  # lib/conductor/authorizer/tool_policy.ex, the time from the StateKeeper in lib/conductor/inputs/sensors/clock.ex and
-  # one LetMe object in lib/conductor/authorizer.ex; remove the four shortcut tags that name this Card.
-  # Prove: given a live grant that lifts a rule for an Account (a recorded grant Fact), when Conductor starts a new
-  # session for that Account (the test Engineer records the settings), then the settings hold every deny rule but that
-  # one, and the session runs the lifted command with no refusal.
-  # Capacity: none. Laws: none.
-  @tag card: 126
-  pending "A new session gets the live grants"
+  import Conductor.Test.APIRequests, only: [as: 3]
+  import Phoenix.ConnTest
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/126
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56), "The Adapter writes the coding tool's settings
-  # from the policy"; the Card as a source of lifted rules is new design that the Owner approves before Build.
-  # Build: the same filter in lib/conductor/adapters/engineer/claude_code.ex, fed by the paths and the commands that the
-  # Card's spec names (the spec read of card 199 if built first).
-  # Prove: given a Card whose spec names AGENTS.md as a deliverable, when Conductor writes the Engineer's settings, then
-  # no deny rule matches an edit of AGENTS.md; a Card that names nothing keeps every deny rule.
-  # Capacity: none. Laws: none.
-  @tag card: 126
-  pending "The Engineer settings allow a file that the Card names"
+  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Column
+  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Test.HookServer
+  alias Conductor.Test.LinuxUserHeader
+
+  @endpoint ConductorWeb.Endpoint
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: tmp} = tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
+    start_supervised!(Fake)
+    setup = TestSetup.setup(tmp)
+    server = start_supervised!(HookServer)
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.put(config, :api_urls, [HookServer.url(server)])
+    )
+
+    :ok = StateKeeper.update(%Column{card: setup.card, column: "Build"})
+    {:ok, Map.put(setup, :conn, build_conn())}
+  end
+
+  # Scenario: A new session gets the live grants
+
+  defgiven ~r/^the Owner's live grant lifts a rule for an Account\z/,
+           _,
+           %{conn: conn, card: card} do
+    start_session(card)
+    line = "the engineer of #{card} may push the branch to master once"
+    reply = conn |> as(LinuxUserHeader.owner(), nil) |> command("grant", %{"line" => line})
+    assert %{"granted" => %{"rule" => "push_master"}} = json_response(reply, 201)
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+
+  defwhen ~r/^Conductor starts a new session for that Account\z/, _, %{card: card} do
+    # The restart starts a new session in the same clone; its start writes the settings with no rule lifted.
+    assert ClaudeCode.restart(card, "You are the Engineer of Card #{card}.", nil) == :ok
+    started = session(card)
+    assert "Bash(git push *master*)" in deny(started)
+    {:ok, %{session: run_session_start(started)}}
+  end
+
+  defthen ~r/^the session's settings do not hold that rule\z/, _, %{session: session} do
+    refute "Bash(git push *master*)" in deny(session)
+    # The other deny rules stay.
+    assert "Edit(**/.claude/settings.local.json)" in deny(session)
+  end
+
+  # Scenario: The Engineer settings allow a locked file that the Card names
+
+  defgiven ~r/^a Card whose spec names AGENTS.md as a deliverable\z/, _, %{card: card} do
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: """
+        ### Implementation Plan
+        - `AGENTS.md`: the Engineer adds the link to the new guide.
+
+        ### Out of Scope
+        - `PHOENIX.md`: card 9.
+        """
+      })
+
+    :ok
+  end
+
+  defwhen ~r/^Conductor writes the Engineer's settings\z/, _, %{card: card} do
+    {:ok, %{session: start_session(card)}}
+  end
+
+  defthen ~r/^the settings do not deny an edit of AGENTS.md\z/, _, %{session: session} do
+    refute Enum.any?(deny(session), &(&1 =~ "AGENTS.md"))
+    # A locked file that only the Out of Scope names stays denied.
+    assert "Edit(**/PHOENIX.md)" in deny(session)
+    assert "Write(**/engineering-guidelines.md)" in deny(session)
+  end
+
+  # Scenario: No Card opens a git-ignored file
+
+  defgiven ~r/^a Card whose spec names .envrc\z/, _, %{card: card} do
+    :ok =
+      StateKeeper.update(%Card{
+        card: card,
+        body: "### Implementation Plan\n- `.envrc`: the Engineer sets the new variable.\n"
+      })
+
+    session = start_session(card)
+    File.write!(Path.join(session.dir, ".gitignore"), ".envrc\n")
+    File.write!(Path.join(session.dir, ".envrc"), "export SECRET=x\n")
+    {:ok, %{session: session}}
+  end
+
+  defwhen ~r/^the Engineer tries to read .envrc\z/, _, %{session: session} do
+    read = %{
+      "tool_name" => "Read",
+      "tool_input" => %{"file_path" => Path.join(session.dir, ".envrc")}
+    }
+
+    edit = %{
+      "tool_name" => "Edit",
+      "tool_input" => %{"file_path" => Path.join(session.dir, ".envrc")}
+    }
+
+    {:ok, %{read: HookServer.run_hook(session, read), edit: HookServer.run_hook(session, edit)}}
+  end
+
+  defthen ~r/^the tool policy denies it\z/, _, %{read: read, edit: edit, session: session} do
+    for {out, 0} <- [read, edit] do
+      assert %{"hookSpecificOutput" => %{"permissionDecision" => "deny"}} = Jason.decode!(out)
+    end
+
+    # The settings deny it too, when the hook breaks.
+    assert "Read(**/.envrc)" in deny(session)
+  end
+
+  # Starts the Engineer of `card`, then runs the SessionStart hook of its settings, as Claude Code does at the start of
+  # the session, and runs the jobs that the hook hands. The session's settings and its folder.
+  defp start_session(card) do
+    assert Engineer.start(card, []) == :ok
+    run_session_start(session(card))
+  end
+
+  # Runs the SessionStart hook of `session`, then the jobs that it hands; the settings after them.
+  defp run_session_start(session) do
+    input = %{"source" => "startup", "session_id" => "s#{System.unique_integer([:positive])}"}
+    assert {"", 0} = HookServer.run_hook(session, input, "SessionStart")
+    Oban.drain_queue(queue: :default)
+    session(session.card)
+  end
+
+  defp session(card) do
+    folder = Application.fetch_env!(:conductor, ClaudeCode)[:folder]
+    dir = Path.join(folder, String.replace(card, "#", "-"))
+    settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+    %{card: card, dir: dir, settings: settings}
+  end
+
+  defp deny(session), do: session.settings["permissions"]["deny"]
+
+  defp command(conn, name, body) do
+    conn
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> post("/api/commands/#{name}", Jason.encode!(body))
+  end
 end
