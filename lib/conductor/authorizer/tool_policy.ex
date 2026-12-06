@@ -74,9 +74,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
     },
-    # shortcut: [sc-748420fc] every session runs as the Linux user of Conductor and can read every token file, so the
-    # rule refuses each command that names the hook script, the token folder or the route of the chat; the upgrade
-    # path is a Linux user for each Card, which cannot read the TechLead's token, conductor#107
+    # shortcut: [sc-748420fc] the TechLead runs as the Linux user of Conductor and can read every token file of that
+    # user, so the rule refuses each command that names the hook script, the token folder or the route of the chat; the
+    # upgrade path is the TechLead's own Linux user, which cannot read the files of Conductor, conductor#271
     %{
       id: :forge_owner_line,
       use:
@@ -118,9 +118,8 @@ defmodule Conductor.Authorizer.ToolPolicy do
       use:
         "no session opens .envrc, .env or the token folder: they hold secrets. Read the setting's name in " <>
           ".env.example, and ask the Owner when the Card needs a new secret.",
-      # shortcut: [sc-b8a2185b] the settings deny only a shell command that names .envrc, so with a broken hook a shell
-      # command can read another file that git ignores; the upgrade path is a Linux user for each Card that cannot read
-      # those files, conductor#107
+      # The settings deny only a shell command that names .envrc. With a broken hook, the Card's own Linux user is the
+      # backstop: it cannot read the files of Conductor's Linux user (conductor#107).
       settings: [
         "Read(**/.envrc)",
         "Edit(**/.envrc)",

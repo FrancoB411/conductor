@@ -74,9 +74,8 @@ defmodule Conductor.Features.Conductor212Test do
 
   # Scenario: A restart keeps unpushed work
 
-  defgiven ~r/^an Engineer with unpushed commits\z/, _, %{card: card, folder: folder} do
+  defgiven ~r/^an Engineer with unpushed commits\z/, _, %{card: card, clone: dir} do
     running_in_build(card)
-    dir = Path.join(folder, String.replace(card, "#", "-"))
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
     git(dir, ["add", "work.txt"])
     git(dir, ["-c", "user.name=e", "-c", "user.email=e@x", "commit", "-q", "-m", "work"])

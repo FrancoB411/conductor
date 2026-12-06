@@ -7,73 +7,83 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
     grant lifts; and for an Engineer, a deny of each edit of a locked file that its Card does not name (conductor#126);
   - the hook (`ClaudeCode.Hook`) before each tool call; for the TechLead at each line of its chat and at the start of
     its session, which gives the session the Checks it can run again (conductor#204); for an Engineer at the start of
-    its session, which has the API write its settings again (conductor#126), and after each refusal of Claude Code's own guard, the auto mode classifier (conductor#222); and for both Roles at the end of each
-    turn and after each tool call, so the API scans each reply and tool output for secrets and session paths
-    (conductor#226). The hook reads the session's token file and sends to the API;
+    its session, which has the API write its settings again (conductor#126), and after each refusal of Claude Code's
+    own guard, the auto mode classifier (conductor#222); and for both Roles at the end of each turn and after each
+    tool call, so the API scans each reply and tool output for secrets and session paths (conductor#226). The hook
+    reads the session's token file and sends to the API;
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
-  The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, `<folder>/<repo>-<n>`. The TechLead's is
-  the folder `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a
-  folder of its own.
+  The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, and the Card's Linux user writes its
+  settings: `ClaudeCode` gives the place of the session (conductor#107). The TechLead's is the folder
+  `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a folder of
+  its own, as the Linux user of Conductor.
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Hook
   alias Conductor.Adapters.Engineer.ClaudeCode.SessionSettings
-  alias Conductor.Adapters.Engineer.ClaudeCode.Settings
   alias Conductor.Authorizer
   alias Conductor.Scope
+
+  @typedoc """
+  The place of a session: its folder, the hook script and the token file that its hooks name, and the Linux user who
+  writes its settings.
+  """
+  @type session :: %{
+          dir: Path.t(),
+          script: Path.t(),
+          token_file: Path.t(),
+          user: :conductor | {:card, String.t()}
+        }
 
   @doc "The Account of the Engineer of `card` (`<repo>#<n>`)."
   @spec account(String.t()) :: String.t()
   def account(card), do: Scope.for_engineer(card).account
 
+  @doc "The Card (`<repo>#<n>`) of an Engineer's Account `card-<repo>-<n>`; nil for the TechLead's Account."
+  @spec card(String.t()) :: String.t() | nil
+  def card(account) do
+    if account == Scope.tech_lead_account(),
+      do: nil,
+      else: account |> String.replace_prefix("card-", "") |> String.replace(~r/-(\d+)\z/, "#\\1")
+  end
+
   @doc """
-  Writes the settings of the session of `account`, with the deny rules `lifted` left out and an edit of each locked
-  file of `locked` denied, by `config`.
+  The place of the TechLead's session, all of the Linux user of Conductor: the folder `<folder>/tech-lead`, the hook
+  script that `Hook.install/2` copies beside the clones, and the token file `tech-lead`.
   """
-  @spec write(String.t(), [String.t()], [String.t()], keyword()) :: :ok | {:error, term()}
-  def write(account, lifted, locked, config) do
-    {role, name} = session_of(account)
-
+  @spec tech_lead_session(keyword()) :: {:ok, session()} | {:error, term()}
+  def tech_lead_session(config) do
     with {:ok, script} <- Hook.install(config) do
-      hooks =
-        Map.new(hooks(role), fn {event, route} ->
-          {event, Hook.command(script, route, Conductor.Tokens.file(name), config)}
-        end)
-
-      SessionSettings.write(Path.join(Keyword.fetch!(config, :folder), name), %{
-        deny: deny(role, lifted) ++ locked(locked),
-        hooks: hooks,
-        values: values(role)
-      })
+      {:ok,
+       %{
+         dir: Path.join(Keyword.fetch!(config, :folder), "tech-lead"),
+         script: script,
+         token_file: Conductor.Tokens.file("tech-lead"),
+         user: :conductor
+       }}
     end
   end
 
   @doc """
-  The command prefixes that the settings of the session of `account` allow with no prompt, by `config`: each
-  `Bash(<prefix>*)` or `Bash(<prefix>:*)` of `permissions.allow` in the session's `.claude/settings.json` and
-  `.claude/settings.local.json`. The Stop hook of the TechLead refuses a reply that hands the Owner such a command
-  (conductor#226). A file that is missing or not JSON allows nothing.
+  Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out and an
+  edit of each locked file of `locked` denied, by `config`.
   """
-  @spec allowed_commands(String.t(), keyword()) :: [String.t()]
-  def allowed_commands(account, config) do
-    {_role, name} = session_of(account)
-    dir = Path.join([Keyword.fetch!(config, :folder), name, ".claude"])
+  @spec write(String.t(), [String.t()], [String.t()], keyword(), session()) ::
+          :ok | {:error, term()}
+  def write(account, lifted, locked, config, session) do
+    role = if account == Scope.tech_lead_account(), do: :tech_lead, else: :engineer
 
-    for file <- ["settings.json", "settings.local.json"],
-        {:ok, %{"permissions" => %{"allow" => [_ | _] = allow}}, _mode} <- [
-          Settings.read(Path.join(dir, file))
-        ],
-        "Bash(" <> rule <- allow,
-        prefix =
-          rule
-          |> String.trim_trailing(")")
-          |> String.trim_trailing("*")
-          |> String.trim_trailing(":"),
-        prefix != "",
-        uniq: true,
-        do: prefix
+    hooks =
+      Map.new(hooks(role), fn {event, route} ->
+        {event, Hook.command(session.script, route, session.token_file, config)}
+      end)
+
+    SessionSettings.write(
+      session.dir,
+      %{deny: deny(role, lifted) ++ locked(locked), hooks: hooks, values: values(role)},
+      session.user
+    )
   end
 
   # The Claude Code patterns of the deny rules of `role`, but those of the rules `lifted`.
@@ -88,13 +98,6 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   # (conductor#126).
   defp locked(files),
     do: for(file <- files, tool <- ["Edit", "Write", "MultiEdit"], do: "#{tool}(**/#{file})")
-
-  # The Role and the folder name of the session of `account`; its token file has the same name.
-  defp session_of(account) do
-    if account == Scope.tech_lead_account(),
-      do: {:tech_lead, "tech-lead"},
-      else: {:engineer, String.replace_prefix(account, "card-", "")}
-  end
 
   # The hooks of each Role's session: the Claude Code event and the route of the API.
   # Each Role's session also sends each reply (Stop) and each tool output (PostToolUse) to the scan of secrets and

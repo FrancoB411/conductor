@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor222Test do
   import Conductor.Test.APIRequests, only: [card_in: 1]
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Clock
   alias Conductor.Core.ToDo
@@ -19,7 +20,6 @@ defmodule Conductor.Features.Conductor222Test do
   alias Conductor.Scope
   alias Conductor.Test.CardText
   alias Conductor.Test.HookServer
-  alias Conductor.Test.TokenFiles
 
   @line "- The Engineer installs the npm package `left-pad`, which pads the report's columns."
   @plan """
@@ -54,10 +54,10 @@ defmodule Conductor.Features.Conductor222Test do
       )
     )
 
-    {:ok, %{tmp: tmp}}
+    {:ok, %{tmp: tmp, homes: TestSetup.card_users(tmp)}}
   end
 
-  defgiven ~r/^a Card whose spec names a package to install\z/, _, %{tmp: tmp} do
+  defgiven ~r/^a Card whose spec names a package to install\z/, _, %{homes: homes} do
     card = card_in("Build")
 
     :ok =
@@ -67,9 +67,11 @@ defmodule Conductor.Features.Conductor222Test do
         state: "open"
       })
 
-    TokenFiles.engineer(card)
+    # The start fills the home of the Card's Linux user with its token and hook script (conductor#107).
+    home = TestSetup.card_home(homes, card)
     :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [], [])
-    dir = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
+    dir = Path.join(home, String.replace(card, "#", "-"))
+    File.mkdir_p!(dir)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     {:ok, %{card: card, engineer: %{settings: settings, dir: dir}}}
   end

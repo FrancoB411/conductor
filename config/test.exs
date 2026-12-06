@@ -77,7 +77,14 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   stop_wait: 100,
   # No API listens on port 9 of the tests, so a session wrapper that a test runs gets its refusal at once, and never
   # reaches the API of the running Conductor on the workstation (conductor#117).
-  api_urls: ["http://127.0.0.1:9"]
+  api_urls: ["http://127.0.0.1:9"],
+  # The homes of the Card users and the root helper of the tests: the helper's own copy, which the stand-in sudo runs
+  # in its test mode (test/support/claude_code_test_setup.ex), never the real one. No real login and no file of the real
+  # home reach a test's Card user.
+  homes: Path.expand("../_build/test/homes", __DIR__),
+  user_helper: Path.expand("../priv/adapters/shell/session-user-root.sh", __DIR__),
+  claude_login: Path.expand("../_build/test/claude-login.json", __DIR__),
+  home_files: []
 
 # The session path that the scan of a reply and a tool output finds (conductor#226): the stand-in of the home folder of
 # the Linux user that runs the sessions, whatever user runs the tests.

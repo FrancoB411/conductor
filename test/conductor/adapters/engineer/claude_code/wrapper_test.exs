@@ -1,6 +1,6 @@
 defmodule Conductor.Adapters.Engineer.ClaudeCode.WrapperTest do
   @moduledoc """
-  The install of the session wrapper (lib/conductor/adapters/engineer/claude_code/wrapper.ex, conductor#117) refuses a
+  The programs of the session wrapper (lib/conductor/adapters/engineer/claude_code/wrapper.ex, conductor#117) refuses a
   PATH with no `sh` or no `elixir`, as the wrapper of each Engineer runs in them. The feature test of conductor#117 runs
   the wrapper itself.
   """
@@ -19,7 +19,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.WrapperTest do
     System.put_env("PATH", empty)
     on_exit(fn -> System.put_env("PATH", path) end)
 
-    assert {:error, reason} = Wrapper.install(folder: Path.join(tmp, "engineers"))
+    assert {:error, reason} = Wrapper.programs(Path.join(tmp, "session_end.exs"))
     assert reason =~ "no sh or no elixir on the PATH"
   end
 end

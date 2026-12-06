@@ -40,6 +40,7 @@ Clock, and the Authorizer keyed each LetMe rule by its action on a guess.
 ## Consequences
 
 - An approved deliverable no longer stops a Card, and no rule opens a secret file.
-- A broken hook leaves a gap: the settings cannot name a file that git ignores, so a shell command can read one. The
-  shortcut tag in `Conductor.Authorizer.ToolPolicy` names its upgrade, a Linux user for each Card (conductor#107).
-- Each file call of an Engineer runs one `git` command in the API.
+- With a broken hook, the settings cannot name each file that git ignores, so a shell command can read one in the
+  Card's own clone. The Card's own Linux user (conductor#107) cannot read the files of Conductor's Linux user, so no
+  secret of Conductor is open to it.
+- Each file call of an Engineer runs `realpath` and `git` as the Engineer's Linux user, through `sudo`, in the API.

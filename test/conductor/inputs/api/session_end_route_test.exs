@@ -51,6 +51,10 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
     projects = Path.join(tmp, "projects")
     File.mkdir_p!(Path.join([projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"), "a.jsonl"]))
 
+    # A clone in the Engineer folder and no Card home: the Engineer runs as the Linux user of Conductor
+    # (`ClaudeCode.Place`), so the count reads the transcripts itself, with no sudo, and fails on the folder `a.jsonl`.
+    File.mkdir_p!(Path.join(clone, ".git"))
+
     engineer = Application.fetch_env!(:conductor, :engineer)
     config = Application.fetch_env!(:conductor, ClaudeCode)
     Application.put_env(:conductor, :engineer, ClaudeCode)

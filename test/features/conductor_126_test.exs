@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor126Test do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.Engineer.ClaudeCode.Place
   alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Card
@@ -156,9 +157,9 @@ defmodule Conductor.Features.Conductor126Test do
     session(session.card)
   end
 
+  # The Engineer's clone is in the home of its Card's Linux user (conductor#107).
   defp session(card) do
-    folder = Application.fetch_env!(:conductor, ClaudeCode)[:folder]
-    dir = Path.join(folder, String.replace(card, "#", "-"))
+    dir = Place.dir(card, {:card, card})
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     %{card: card, dir: dir, settings: settings}
   end

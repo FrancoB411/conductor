@@ -9,23 +9,25 @@ defmodule Conductor.Tokens do
   token signed before a Deploy works after it. The two kinds have their own salt, so a token checks only as its own kind. An Engineer token names one
   Card. No token ends on a clock: the Authenticator refuses an Engineer token when its Card is not in Build or Review.
 
-  Conductor writes each token to a file of its token folder (config `folder`), mode 600 in a folder of mode 700:
-  `write_engineer/1` at each start of an Engineer (the ClaudeCode Adapter calls it), to `<repo>-<n>`, and
-  `write_tech_lead/0` at each start of Conductor, to `tech-lead`, which the TechLead's session reads. The Owner's Query
-  `tech_lead_token` also signs a TechLead token. The Authenticator checks each token. The Tokens are their own
-  top-level boundary, so each of them may call it.
+  `write_tech_lead/0` writes the TechLead token at each start of Conductor to the file `tech-lead` of its token folder
+  (config `folder`), mode 600 in a folder of mode 700, which the TechLead's session reads. The Owner's Query
+  `tech_lead_token` also signs a TechLead token. `engineer/1` signs an Engineer token at each start of an Engineer: the
+  ClaudeCode Adapter has the Card's Linux user write it to its own home (conductor#107), so no other Engineer can read
+  it. The Authenticator checks each token. The Tokens are their own top-level boundary, so each of them may call it.
 
-  **Bound:** the token folder holds the `tech-lead` file and one file for each Card whose Engineer started, each under
-  1 KB. After 1,000 Card runs it holds about 1,000 files, under 1 MB (guides/architecture/capacity.md).
+  The secret is safe from the processes of every other Linux user: each Engineer runs as its Card's Linux user, which
+  cannot read the memory, the environment or the files of Conductor's user.
 
-  **Remover:** none yet for the file of a Card. A token of a Card out of Build and Review fails its check, so an old
-  file grants nothing. Each start writes the `tech-lead` file again.
+  **Bound:** the token folder holds the `tech-lead` file, under 1 KB, and the files that a copy of Conductor before
+  conductor#107 wrote for its Engineers (guides/architecture/capacity.md).
+
+  **Remover:** each start writes the `tech-lead` file again. The token of a Card goes with the home of its Linux user.
+  An old file of a Card grants nothing: a token of a Card out of Build and Review fails its check.
   """
 
-  # shortcut: [sc-7025b700] the secret is safe only from processes of other Linux users; every Engineer and the
-  # TechLead run as the Linux user of Conductor, so each can read every token file, and can type
-  # `Conductor.Tokens.tech_lead()` into the iex shell of the tmux session `conductor`, where Conductor runs, and read
-  # the token; the upgrade path is conductor#107
+  # shortcut: [sc-7025b700] the TechLead runs as the Linux user of Conductor, so it can type
+  # `Conductor.Tokens.tech_lead()` or `Conductor.Tokens.engineer/1` into the iex shell of the tmux session `conductor`,
+  # where Conductor runs, and sign a token; the upgrade path is the TechLead's own Linux user, conductor#271
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
@@ -66,16 +68,13 @@ defmodule Conductor.Tokens do
   @spec hand_over_env() :: [{String.t(), String.t()}]
   def hand_over_env, do: [{@handed, Base.encode64(secret())}]
 
-  @doc "Writes a new Engineer token of `card` (`<repo>#<n>`) to the file `<repo>-<n>` of the token folder."
-  @spec write_engineer(String.t()) :: :ok | {:error, File.posix()}
-  def write_engineer(card), do: write(String.replace(card, "#", "-"), engineer(card))
-
   @doc "Writes a new TechLead token to the file `tech-lead` of the token folder, for the TechLead's session."
   @spec write_tech_lead() :: :ok | {:error, File.posix()}
   def write_tech_lead, do: write("tech-lead", tech_lead())
 
-  # A new Engineer token for `card` (`<repo>#<n>`).
-  defp engineer(card), do: Phoenix.Token.sign(secret(), @engineer, card)
+  @doc "A new Engineer token of `card` (`<repo>#<n>`), for the start of its Engineer."
+  @spec engineer(String.t()) :: String.t()
+  def engineer(card), do: Phoenix.Token.sign(secret(), @engineer, card)
 
   @doc "A new TechLead token."
   @spec tech_lead() :: String.t()
@@ -106,8 +105,8 @@ defmodule Conductor.Tokens do
   defp secret, do: :persistent_term.get(__MODULE__)
 
   @doc """
-  The token file `name` of the token folder: `tech-lead`, or `<repo>-<n>` for the Engineer of a Card. The hook of a
-  session reads its token there (conductor#72).
+  The token file `name` of the token folder: `tech-lead`, or `<repo>-<n>` for an Engineer that a copy of Conductor
+  before conductor#107 started. The hook of such a session reads its token there (conductor#72).
   """
   @spec file(String.t()) :: Path.t()
   def file(name), do: Path.join(folder(), name)

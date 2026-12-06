@@ -39,7 +39,10 @@ config :conductor, Conductor.Runtime.Poller,
   enabled: false,
   every: 10_000,
   clock_every: 1_000,
-  timeout: 60_000
+  timeout: 60_000,
+  # The Claude login of each Engineer's Linux user is a copy with no refresh token, so a Poller writes it again every 5
+  # minutes: a Claude Code that a call refused reads the file again (conductor#107).
+  login_every: 300_000
 
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
@@ -117,7 +120,26 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
   # door), conductor#132
   api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
-  hook_secs: 2
+  hook_secs: 2,
+  # Each Engineer runs as the Linux user of its Card, card-<repo>-<n>, with its home in `homes` (conductor#107). The
+  # root helper `user_helper` makes and removes that user; scripts/setup-session-helper.sh installs it once, with its
+  # sudo rule. Each start copies into the home the Claude login of Conductor's user (`claude_login`, without its
+  # refresh token), and the files `home_files` of Conductor's home (ENGINEER_HOME_FILES, config/runtime.exs): what the
+  # Engineer needs to push to the Git host and to reach the Gitea MCP server.
+  homes: "/home",
+  user_helper: "/opt/dendral-session-helper/session-user-root.sh",
+  claude_login: "~/.claude/.credentials.json",
+  home_files: [
+    ".gitconfig",
+    ".claude/settings.json",
+    ".mix",
+    ".ssh/config",
+    ".ssh/known_hosts",
+    ".ssh/dendral_git",
+    ".ssh/dendral_git.pub",
+    ".config/dendral/gitea-mcp.token",
+    "projects/dendral-platform/scripts/gitea-mcp-headers.sh"
+  ]
 
 # The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). claude is the
 # program; timeout_secs limits one review; model nil runs the default model of claude, as the Engineer does.
