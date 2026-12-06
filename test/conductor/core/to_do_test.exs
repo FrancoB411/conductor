@@ -6,7 +6,7 @@ defmodule Conductor.Core.ToDoTest do
   alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ToDo
 
-  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2]
+  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 2]
   doctest Redact
 
   @now ~U[2026-12-04 15:30:00Z]
@@ -157,5 +157,68 @@ defmodule Conductor.Core.ToDoTest do
 
       assert owner_sensors(results) == [:board, :engineers]
     end
+  end
+
+  describe "the fingerprint of the TechLead's list (conductor#275)" do
+    test "Zero, One, Many: the same items give the same fingerprint" do
+      items =
+        ToDo.for_role(
+          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
+          :tech_lead,
+          @now
+        )
+
+      assert ToDo.fingerprint(items) == ToDo.fingerprint(items)
+      assert ToDo.fingerprint([]) =~ ~r/\Av1:[0-9a-f]{64}\z/
+      assert ToDo.fingerprint([hd(items)]) != ToDo.fingerprint(items)
+    end
+
+    test "The time left does not change it, and a Stop that starts again does" do
+      [item] = ToDo.for_role([stop("conductor#1", "ci-failed", 5)], :tech_lead, @now)
+      later = %{item | time_left: 0}
+      assert ToDo.fingerprint([item]) == ToDo.fingerprint([later])
+
+      again = %{item | since: DateTime.add(item.since, 60)}
+      assert ToDo.fingerprint([item]) != ToDo.fingerprint([again])
+      assert ToDo.fingerprint([item]) != ToDo.fingerprint([%{item | cause: "ci-running"}])
+    end
+
+    test "A failed Deploy has a key of its commit" do
+      [deploy] = ToDo.deploy(%DeployFailed{commit: "abc", step: "build", error: "e"}, :tech_lead)
+      assert ToDo.key(deploy) == "deploy-failed abc"
+      assert ToDo.text([deploy], MapSet.new()) =~ "NEW a failed Deploy of Conductor at commit abc"
+    end
+  end
+
+  describe "the text of the TechLead's list (conductor#275)" do
+    test "Many: one line, one part for each item, with NEW before each item not read" do
+      [one, two] =
+        ToDo.for_role(
+          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
+          :tech_lead,
+          @now
+        )
+
+      # The TechLead's list puts the least time left first: no-reason, then ci-failed.
+      text = ToDo.text([%{one | text: "line one\nline two"}, two], MapSet.new([ToDo.key(one)]))
+      refute text =~ "\n"
+      assert [first, second] = String.split(text, " | ")
+      assert first == "conductor#2 stopped (no-reason), 8 min left: line one line two"
+      assert second =~ "NEW conductor#1 CI failed (ci-failed), 10 min left"
+    end
+
+    test "Boundaries: a long Stop text is cut, and a Wait with no budget says so" do
+      [item] = ToDo.for_role([stop("conductor#1", "session-not-ended", 5)], :tech_lead, @now)
+      text = ToDo.text([%{item | text: String.duplicate("x", 1000)}], MapSet.new())
+      assert text =~ "no time budget"
+      assert String.length(text) < 400
+    end
+  end
+
+  test "The item of the Owner's list for an item that the TechLead did not see (conductor#275)" do
+    [item] = ToDo.for_role([stop("conductor#1", "ci-failed", 5)], :tech_lead, @now)
+    owner = ToDo.not_acknowledged(item, @now)
+    assert %{card: "conductor#1", cause: "not-acknowledged", since: @now} = owner
+    assert owner.text =~ "The TechLead did not see this"
   end
 end

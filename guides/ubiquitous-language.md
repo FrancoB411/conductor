@@ -113,6 +113,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **RestartEngineer** (Thing): The Command `restart_engineer` that the Owner or the TechLead sends to restart one Card's Engineer in its clone, and that may swap its model or its AI Coding Tool. The other Engineers keep running.
 - **StartTechLead** (Thing): The Command that starts the TechLead when no session of it runs, with its newest hand-off, or with the introduction on a new install. `TECH_LEAD=off` turns it off.
 - **RestartTechLead** (Thing): The Command `restart_tech_lead` that the TechLead or the Owner sends to restart the TechLead from a hand-off, and that may swap its model or its AI Coding Tool.
+- **TellTechLead** (Thing): The Command that types the TechLead's whole to-do list into the TechLead's session when the list changed, between turns.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **UpdateBranch** (Thing): The Command that updates the branch of a Card's pull request from master. It is the fix of `NoConflicts` and `MasterCurrent`. A conflict goes to the Engineer as one line for each commit ([Card Lifecycle](architecture/card-lifecycle.md#4-fixes)).
@@ -137,9 +138,9 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
 - **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error` or `no-reason`.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
-- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. Each Delay means that the Owner must act, or that Conductor has a bug.
+- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. The comment names who must act: the Owner, or the TechLead, or Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Each Cause has a fixed budget for now; `session-not-ended` has none, so it is never a Delay.
-- **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card. The TechLead's list holds the Waits, the least time left first.
+- **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card, and each Wait that the TechLead did not see in time (`not-acknowledged`). The TechLead's list holds the Waits, the least time left first. Conductor types the whole TechLead's list into the TechLead's session at each change, between turns. The TechLead's next turn reads it: an item is read when that turn starts and ends, and done when its Stop ends, never by a written marker.
 - **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.
 
 ### Conductor versions

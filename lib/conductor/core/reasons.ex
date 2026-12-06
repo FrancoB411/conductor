@@ -68,6 +68,9 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :start_tech_lead}, %{since: _since}),
     do: "Started the TechLead: no session of the TechLead ran."
 
+  defp sentence(%{command: :tell_tech_lead, count: count}, _changed),
+    do: "Typed the TechLead's to-do list of #{count} items into its session: the list changed."
+
   defp sentence(%{command: :restart_tech_lead} = command, %{role: role}),
     do:
       "Restarted the TechLead from the hand-off #{command[:handoff] || "newest of its folder"}: the #{role(role)} " <>

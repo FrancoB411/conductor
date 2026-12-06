@@ -52,14 +52,18 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
             stop: open.id,
             change: notice,
             label: Stops.label(notice, open),
-            comment: if(notice == :delayed, do: Stops.alert(with_text(open, changes)))
+            comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view)))
           }
     else
       :error -> []
     end
   end
 
-  # `open` with the new text that `changes` give it, so a Delay comment quotes the newest error (conductor#284).
+  # `open` with the new text that `changes` give it, so a Delay comment quotes the newest error (conductor#284), and
+  # with the Stage of its Card, so the comment names who must act (conductor#275).
+  defp for_alert(open, changes, view),
+    do: open |> with_text(changes) |> Map.put(:stage, view.stage)
+
   defp with_text(open, [{:text, text}]), do: %{open | text: text}
   defp with_text(open, _changes), do: open
 

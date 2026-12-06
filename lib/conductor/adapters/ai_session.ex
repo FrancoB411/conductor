@@ -26,13 +26,15 @@ defmodule Conductor.Adapters.AISession do
   tool gets the tool of `config :conductor, :ai_session`.
 
   The TechLead runs as one more session of this Adapter (conductor#291): each tool's `start/2`, `restart/3`,
-  `end_session/1`, `tell/2`, `between_turns?/1` and `running?/1` take `:tech_lead` as they take a Card, so a tool that
+  `end_session/1`, `tell/2`, `between_turns?/1`, `running?/1` and `state_line/1` take `:tech_lead` as they take a Card, so a tool that
   starts an Engineer starts the TechLead too, with no code of its own for the TechLead. `start_tech_lead/0` starts it on
   the tool that `config :conductor, :tech_lead_tool` names (a name of `:ai_session_tools`; nil names the default tool),
   and `restart_tech_lead/3` ends it and starts it again, and may swap its model or its tool, as `restart/5` does for a
   Card. Its first prompt names its hand-off: `priv/prompts/tech_lead/first.md` with the newest file of the hand-off
   folder (`config :conductor, :tech_lead_handoffs`), or with the file that a restart names. With no hand-off, as on a
   new install, it is `priv/prompts/tech_lead/introduce.md`, which asks the TechLead to introduce itself to the Owner.
+  `tell_to_do/1` types the TechLead's to-do list into its session with `priv/prompts/tech_lead/to_do.md`, and
+  `tech_lead_line/0` gives its state line, from which Conductor records that the TechLead read the list (conductor#275).
   """
 
   alias Conductor.Prompts
@@ -94,6 +96,12 @@ defmodule Conductor.Adapters.AISession do
   the prompt of a red CI, or the notice of a new Input (conductor#57).
   """
   @callback tell(session(), text :: String.t()) :: :ok | {:error, term()}
+
+  @doc """
+  The state line of the session as the tool wrote it, or nil before the first line, or when it does not run: the
+  Engineers Sensor reads the TechLead's line with it (conductor#275).
+  """
+  @callback state_line(session()) :: String.t() | nil
 
   @doc """
   True when the Card's running Engineer is between turns: its last turn ended, and it waits for a prompt. False while
@@ -266,8 +274,11 @@ defmodule Conductor.Adapters.AISession do
 
   defp tell(card, text), do: engineer(card).tell(card, text)
 
-  @doc "True when the Engineer of `card` is between turns, so a prompt reaches it with no turn to stop (conductor#57)."
-  @spec between_turns?(card()) :: boolean()
+  @doc """
+  True when the session, the Engineer of a Card or the TechLead, is between turns, so a prompt reaches it with no turn
+  to stop (conductor#57).
+  """
+  @spec between_turns?(session()) :: boolean()
   def between_turns?(card), do: engineer(card).between_turns?(card)
 
   @doc "Ends the Engineer of `card` when it runs, and removes its clone when the clone holds no work that is not pushed."
@@ -330,6 +341,38 @@ defmodule Conductor.Adapters.AISession do
   @doc "True when the TechLead's session runs on any tool (conductor#291)."
   @spec tech_lead_running?() :: boolean()
   def tech_lead_running?, do: Enum.any?(modules(), & &1.running?(:tech_lead))
+
+  @doc "The state line of the TechLead's session on the tool that runs it, or nil when none runs (conductor#275)."
+  @spec tech_lead_line() :: String.t() | nil
+  def tech_lead_line do
+    case Enum.find(modules(), & &1.running?(:tech_lead)) do
+      nil -> nil
+      module -> module.state_line(:tech_lead)
+    end
+  end
+
+  @doc """
+  Types the TechLead's to-do list into its session (conductor#275): the prompt `priv/prompts/tech_lead/to_do.md`, with
+  the list's fingerprint, the time of the list, the count of its items and the items as one line.
+  """
+  @spec tell_to_do(%{
+          fingerprint: String.t(),
+          count: pos_integer(),
+          text: String.t(),
+          at: String.t()
+        }) ::
+          :ok | {:error, term()}
+  def tell_to_do(%{fingerprint: fingerprint, count: count, text: text, at: at}),
+    do:
+      tell(
+        :tech_lead,
+        Prompts.fill("tech_lead/to_do",
+          fingerprint: fingerprint,
+          time: at,
+          count: Integer.to_string(count),
+          items: text
+        )
+      )
 
   @doc """
   Starts the TechLead on the tool of `config :conductor, :tech_lead_tool`, with its first prompt: the newest hand-off of

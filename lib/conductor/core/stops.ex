@@ -41,8 +41,8 @@ defmodule Conductor.Core.Stops do
 
   An Engineer with no state line (it started with no hooks) gives no Stop from Rule 9 on: Conductor cannot tell.
 
-  Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner
-  must act, or Conductor has a bug. A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
+  Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
+  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
   TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's open Stop: it
   shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end
   shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1` the comment of a
@@ -84,8 +84,16 @@ defmodule Conductor.Core.Stops do
     "merge-not-run" => "waiting on the merge",
     "session-not-ended" => "session not ended",
     "spec-invalid" => "Card spec invalid",
-    "blocked" => "waiting on a blocker"
+    "blocked" => "waiting on a blocker",
+    "pull-request-unlinked" => "pull request not linked",
+    "not-acknowledged" => "not seen by the TechLead"
   }
+
+  # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
+  # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
+  # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
+  # TechLead can end each other Delay.
+  @owner_causes ~w(guard-refused blocked not-acknowledged)
 
   # The time after which a Stop shows on the Card, in seconds: a shorter Stop shows nothing.
   @shown_after 120
@@ -230,17 +238,28 @@ defmodule Conductor.Core.Stops do
   def label(_notice, %{cause: cause}), do: "Now: " <> words(cause)
 
   @doc """
-  The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start. For a `conductor-error`
-  Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284). For a `blocked` Stop
-  it quotes the text that names each blocker (conductor#122).
+  The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
+  (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), and on `owner-decision`
+  of a Card in Review (`open.stage`); the TechLead must act on each other Delay, or Conductor has a bug. For a
+  `conductor-error` Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
+  For a `blocked` Stop it quotes the text that names each blocker (conductor#122). For `not-acknowledged`, an item of
+  the TechLead's to-do list that no read list held in time, it says that the TechLead did not see it.
   """
   @spec alert(open()) :: String.t()
   def alert(%{cause: cause, began_at: began_at} = open),
     do:
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
         Calendar.strftime(began_at, "%Y-%m-%d %H:%M UTC") <>
-        ", past the time budget of its Cause. The Owner must act, or Conductor has a bug. " <>
-        "Conductor removes the `Delay` label when the Stop ends." <> quote_text(open)
+        ", past the time budget of its Cause. " <>
+        actor(open) <>
+        " Conductor removes the `Delay` label when the Stop ends." <> quote_text(open)
+
+  defp actor(%{cause: "not-acknowledged"}),
+    do: "The TechLead did not see this on its to-do list. The Owner must act."
+
+  defp actor(%{cause: cause}) when cause in @owner_causes, do: "The Owner must act."
+  defp actor(%{cause: "owner-decision", stage: :review}), do: "The Owner must act."
+  defp actor(_open), do: "The TechLead must act, or Conductor has a bug."
 
   # The text of a `conductor-error` or a `blocked` Stop, as a block below the comment; nothing for any other Stop.
   defp quote_text(%{cause: cause, text: text})

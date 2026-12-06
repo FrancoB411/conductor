@@ -33,7 +33,8 @@ defmodule Conductor.Core.CommandPicker do
   Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
   of a Card of the Epic meets it (conductor#201). `start_tech_lead/1` picks the start of the TechLead when its session
-  is missing (conductor#291).
+  is missing (conductor#291). `tell_tech_lead/1` picks the typing of the TechLead's to-do list when it changed
+  (conductor#275).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -67,7 +68,9 @@ defmodule Conductor.Core.CommandPicker do
           optional(:ended) => boolean(),
           optional(:label_only) => true,
           optional(:epic) => binary(),
-          optional(:checks) => [%{required(binary()) => binary()}]
+          optional(:checks) => [%{required(binary()) => binary()}],
+          optional(:count) => pos_integer(),
+          optional(:at) => binary()
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -88,6 +91,7 @@ defmodule Conductor.Core.CommandPicker do
   @update_branch CommandNames.name!(:update_branch)
   @close_epic CommandNames.name!(:close_epic)
   @start_tech_lead CommandNames.name!(:start_tech_lead)
+  @tell_tech_lead CommandNames.name!(:tell_tech_lead)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -254,6 +258,32 @@ defmodule Conductor.Core.CommandPicker do
     ]
 
   @doc """
+  The Command for `event`, a `ToDoChanged` Event (conductor#275): `:tell_tech_lead`, which types the TechLead's whole
+  to-do list (`:text`, with `:count` items, as it was at `:at`) into the TechLead's session between turns. Its key is `tech-lead`, which is
+  no Card, and its fingerprint is the list's fingerprint, so ObanUniqueJob types each list once, also after a restart.
+  `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module
+  stays within the limit of its dependencies.
+  """
+  @spec tell_tech_lead(%{
+          fingerprint: binary(),
+          count: pos_integer(),
+          text: binary(),
+          at: binary()
+        }) ::
+          [command()]
+  def tell_tech_lead(%{fingerprint: fingerprint, count: count, text: text, at: at}),
+    do: [
+      %{
+        command: @tell_tech_lead,
+        card: "tech-lead",
+        fingerprint: fingerprint,
+        count: count,
+        text: text,
+        at: at
+      }
+    ]
+
+  @doc """
   The Command for `event`, an `EpicMet` Event: the merge of a Card of an open Epic whose Epic test passes on the merged
   commit (conductor#201). `:close_epic` closes the Epic (`:epic`) with one comment that names the Card and the merged
   commit (`:head`). Its fingerprint is `<card>:close-epic:<epic>`, so each merge closes its Epic once. `pick/2` does
@@ -281,6 +311,9 @@ defmodule Conductor.Core.CommandPicker do
     is `<card>:now-end:<stop id>`.
   - `:delayed`: `:report_delay`, which adds the `Delay` label and writes the Event's comment. Its fingerprint is
     `<card>:delay:<stop id>`, so each Stop gives one Delay at most.
+  - `:not_acknowledged`: `:report_delay` with the Event's comment, for a Wait that the TechLead did not see in time
+    (conductor#275). Its fingerprint is `<card>:not-acknowledged:<stop id>`, so it alerts once, and the Stop's own
+    Delay later alerts again.
 
   ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/2` does not call it, so
   the laws of `pick/2` stay as they are.
@@ -291,6 +324,16 @@ defmodule Conductor.Core.CommandPicker do
   def show(%StopChanged{card: card, stop: stop, change: :delayed, comment: comment}),
     do: [
       %{command: @report_delay, card: card, fingerprint: "#{card}:delay:#{stop}", text: comment}
+    ]
+
+  def show(%StopChanged{card: card, stop: stop, change: :not_acknowledged, comment: comment}),
+    do: [
+      %{
+        command: @report_delay,
+        card: card,
+        fingerprint: "#{card}:not-acknowledged:#{stop}",
+        text: comment
+      }
     ]
 
   def show(%StopChanged{card: card, stop: stop, change: change, label: label}),

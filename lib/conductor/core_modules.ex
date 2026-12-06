@@ -28,6 +28,7 @@ defmodule Conductor.Core do
       FailedCommands,
       ReplyScan,
       ToDo,
+      ToDoReads,
       RefactorList,
       Shortcuts,
       Epic,

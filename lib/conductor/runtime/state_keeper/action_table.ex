@@ -16,8 +16,17 @@ defmodule Conductor.Runtime.StateKeeper.ActionTable do
   alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Repo
 
-  @typedoc "One entry of the Action log, as ObanUniqueJob gives it."
-  @type entry :: %{card: String.t(), command: String.t(), reason: String.t(), result: String.t()}
+  @typedoc """
+  One entry of the Action log, as ObanUniqueJob gives it, with the job's fingerprint, which the table does not keep
+  (conductor#275).
+  """
+  @type entry :: %{
+          required(:card) => String.t(),
+          required(:command) => String.t(),
+          required(:reason) => String.t(),
+          required(:result) => String.t(),
+          optional(:fingerprint) => String.t() | nil
+        }
 
   @doc "Writes `entry` at `at`, the time of the last Clock Fact."
   @spec write(entry(), DateTime.t()) :: :ok | :error

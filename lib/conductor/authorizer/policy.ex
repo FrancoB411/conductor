@@ -77,6 +77,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The typing of the TechLead's to-do list into its session, when the list changed (conductor#275).
+    action :tell_tech_lead do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The restart of the TechLead from its hand-off (conductor#291): the TechLead and the Owner send it through the
     # API, and ObanUniqueJob runs it with the system Scope.
     action :restart_tech_lead do
