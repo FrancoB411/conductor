@@ -43,7 +43,6 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_275["conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded"]
-  conductor_291["conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs"]
   conductor_293["conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person"]
   conductor_121 --> conductor_13
   conductor_121 --> conductor_68
@@ -54,11 +53,9 @@ flowchart LR
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
-  conductor_291 --> conductor_275
   conductor_59 --> conductor_275
-  conductor_291 --> conductor_293
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_291 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_293 ready
 ```
 
 ## Layer 0
@@ -88,7 +85,7 @@ flowchart LR
 - conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
-- conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs
+- conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person
 
 ## Layer 1
 
@@ -99,7 +96,6 @@ flowchart LR
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
-- conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person
 
 ## Layer 2
 
