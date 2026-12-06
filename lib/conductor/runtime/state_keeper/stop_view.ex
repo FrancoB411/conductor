@@ -102,22 +102,14 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp blockers(_facts), do: []
 
   # The required checks with no status on the newest commit, and the time that "No CI started after" passes for it
-  # (conductor#122); nil when each one reported, or for a commit the StopRecorder did not time yet.
-  defp unreported(facts, {commit, since}) do
-    case unreported_commit(facts) do
-      ^commit ->
-        checks = facts.required_checks
-
-        %{
-          commit: commit,
-          checks: checks.required -- checks.reported,
-          over: DateTime.add(since, no_ci_started_after())
-        }
-
-      _other ->
-        nil
-    end
-  end
+  # (conductor#122); nil when each one reported. The StopRecorder times the newest commit from the same Facts at the
+  # same Clock Fact (`known/3`), so the timed commit is the newest one.
+  defp unreported(%{required_checks: checks}, {commit, since}),
+    do: %{
+      commit: commit,
+      checks: checks.required -- checks.reported,
+      over: DateTime.add(since, no_ci_started_after())
+    }
 
   defp unreported(_facts, nil), do: nil
 

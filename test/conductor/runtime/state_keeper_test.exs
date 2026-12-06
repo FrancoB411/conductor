@@ -10,6 +10,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.CardSpec
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.Blockers
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
@@ -124,6 +125,25 @@ defmodule Conductor.Runtime.StateKeeperTest do
             Repo.all(from(job in Oban.Job, order_by: job.id, select: job.args)),
           do: fingerprint
     end
+  end
+
+  # conductor#122: the row keeps the open blockers inside the saved Card text, so a restart keeps a blocked Card in
+  # Draft before the next read.
+  test "the row saves the open blockers inside the Card text, and reads them back", %{card: card} do
+    blocker = %{
+      card: "conductor#212",
+      title: "The report",
+      column: "Draft",
+      since: "2026-11-28T09:00:00Z"
+    }
+
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+    :ok = StateKeeper.update(%Blockers{card: card, open: [blocker]})
+
+    saved = Repo.get!(CardState, card).facts
+    refute Map.has_key?(saved, "blockers")
+    assert CardState.facts(Repo.get!(CardState, card)).blockers == [blocker]
   end
 
   test "a row saved before conductor#84 reads a pull request with no files" do

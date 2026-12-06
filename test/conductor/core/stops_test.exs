@@ -75,7 +75,8 @@ defmodule Conductor.Core.StopsTest do
           since: "2026-11-28T09:00:00Z"
         },
         %{card: "harness#7", title: "The runner", column: "Build", since: "2026-11-30T13:00:00Z"},
-        %{card: "dendral/guides#3", title: "The guide", column: nil, since: nil}
+        %{card: "dendral/guides#3", title: "The guide", column: nil, since: nil},
+        %{card: "harness#9", title: "The log", column: "Review", since: nil}
       ]
 
       assert [{:start, %{cause: "blocked", began_at: @now, text: text}}] =
@@ -88,7 +89,8 @@ defmodule Conductor.Core.StopsTest do
       assert text ==
                ~s(Waits on conductor#212 "The report", in Draft for 3 days: it waits on the Owner. ) <>
                  ~s(Waits on harness#7 "The runner", in Build for 1 day. ) <>
-                 ~s(Waits on dendral/guides#3 "The guide", in no column of the Board.)
+                 ~s(Waits on dendral/guides#3 "The guide", in no column of the Board. ) <>
+                 ~s(Waits on harness#9 "The log", in Review.)
 
       assert Stops.time_left(open("blocked", @before), @now) == 1800 - 3600
       assert Stops.label(:shown, open("blocked", @before)) == "Now: waiting on a blocker"

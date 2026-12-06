@@ -12,6 +12,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Lifecycle.Checks.CIEnded
 
+  # A CI file that the folder lists (conductor#122).
+  @gone %{"type" => "file", "name" => "qa.yml", "path" => ".gitea/workflows/qa.yml"}
+
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
                       "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
 
@@ -106,6 +109,29 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert "Code Scan / code-scan (pull_request)" in required
       assert "PR current / pr-current (pull_request)" in required
     end)
+  end
+
+  # A folder in `.gitea/workflows` is no CI file, and a CI file that Gitea no longer finds gives no check.
+  test "the checks of CI files leave out a folder and a file that is gone" do
+    stub_workflows(fn
+      ".gitea/workflows" ->
+        {200, [%{"type" => "dir", "name" => "old", "path" => ".gitea/workflows/old"}, @gone]}
+
+      _gone ->
+        {404, %{"message" => "object does not exist"}}
+    end)
+
+    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end) == {:ok, []}
+  end
+
+  test "a failed read of a CI file is an error" do
+    stub_workflows(fn
+      ".gitea/workflows" -> {200, [@gone]}
+      _file -> {500, %{"message" => "busy"}}
+    end)
+
+    assert {:error, "Gitea answered 500" <> _rest} =
+             Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end)
   end
 
   # Pull request 120 says `Closes #106` on its first line: the form that Conductor's old rule did not read.
@@ -537,5 +563,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
 
     Route.cassette(fun)
+  end
+
+  # Answers each contents read of the Gitea module by `answer`, from the path of the read.
+  defp stub_workflows(answer) do
+    Req.Test.stub(Gitea, fn conn ->
+      [_, path] = String.split(conn.request_path, "/contents/", parts: 2)
+      {status, body} = answer.(path)
+      conn |> Plug.Conn.put_status(status) |> Req.Test.json(body)
+    end)
   end
 end
