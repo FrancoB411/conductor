@@ -1,0 +1,13 @@
+{
+  "name": "conductor-visual",
+  "private": true,
+  "description": "The pictures of the screen designs (designs/README.md). A test tool, not app code.",
+  "type": "module",
+  "scripts": {
+    "shoot": "node shoot.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.55.0",
+    "playwright": "1.55.0"
+  }
+}

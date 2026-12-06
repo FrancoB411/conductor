@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
 
+  alias Conductor.Core.FailedCommands
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
@@ -20,7 +21,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           cards: map(),
           engineers: map(),
           green: map(),
-          errors: [String.t()],
+          errors: %{String.t() => FailedCommands.t()},
           refused: map()
         }
 
@@ -61,12 +62,16 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      conductor_error?: card in known.errors,
+      conductor_error: failed_text(known.errors[card]),
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: known.refused[card]
     }
   end
+
+  # The text of the failed Command of a Card that Oban runs again, for its `conductor-error` Stop (conductor#284).
+  defp failed_text(nil), do: nil
+  defp failed_text(failed), do: FailedCommands.text(failed)
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last

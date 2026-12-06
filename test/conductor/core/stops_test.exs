@@ -3,6 +3,7 @@ defmodule Conductor.Core.StopsTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.FailedCommands
   alias Conductor.Core.Stops
 
   @now ~U[2026-12-01 14:00:00Z]
@@ -24,7 +25,7 @@ defmodule Conductor.Core.StopsTest do
           ci: nil,
           engineer: nil,
           green_since: nil,
-          conductor_error?: false
+          conductor_error: nil
         },
         Map.new(fields)
       )
@@ -87,8 +88,45 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "Exceptions: a failed Command of the Card is conductor-error" do
-      assert cause(view(conductor_error?: true, engineer: engineer("Stop")), @now) ==
+      failed = "The Command `review_code` failed after 1 try, and Oban runs it again."
+
+      assert cause(view(conductor_error: failed, engineer: engineer("Stop")), @now) ==
                {"conductor-error", @now}
+    end
+
+    # conductor#284: the text names the Command, its tries and its last error, with no secret, and follows the error.
+    test "a conductor-error Stop names its Command, its tries and its last error, and its text follows the error" do
+      error =
+        "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} GITEA_TOKEN=s3cr3t"
+
+      failed =
+        view(
+          conductor_error: FailedCommands.text(%{command: "review_code", tries: 3, error: error})
+        )
+
+      assert [{:start, %{cause: "conductor-error", text: text}}] =
+               Stops.changes(nil, failed, @now)
+
+      assert text =~ "The Command `review_code` failed after 3 tries"
+      assert text =~ "{:error, :timeout} GITEA_TOKEN=[REDACTED]"
+      refute text =~ "s3cr3t"
+      refute text =~ "Oban.PerformError"
+
+      open = %{cause: "conductor-error", began_at: @before, text: text}
+      assert Stops.changes(open, failed, @now) == []
+
+      again =
+        view(
+          conductor_error: FailedCommands.text(%{command: "review_code", tries: 4, error: nil})
+        )
+
+      assert [{:text, new}] = Stops.changes(open, again, @now)
+      assert new =~ "after 4 tries"
+      assert new =~ "Oban saved no error."
+      assert Stops.notices(open, [{:text, new}], @now) == Stops.notices(open, [], @now)
+
+      assert Stops.alert(%{open | text: new}) =~ new
+      refute Stops.alert(%{open | cause: "no-reason"}) =~ "review_code"
     end
 
     # conductor#165: the code review after the last fix try still blocks, so the Card waits for the Owner's decision,

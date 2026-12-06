@@ -7,7 +7,9 @@
 # pending` lists what is left, and the Card turns its stubs into real tests.
 # A Scenario of an Epic test that does not pass yet carries the :gap tag (conductor#201,
 # guides/architecture/card-lifecycle.md, "Epic done"): `mix test --only gap` lists what the Epic still lacks.
-ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap, :card_users])
+# The end-to-end checks open pages in a real browser (Playwright, test/visual/): `mix test --only e2e`; the test job of
+# CI installs the browser and runs them.
+ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)

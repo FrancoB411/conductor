@@ -53,4 +53,17 @@ defmodule Conductor.Features.Conductor182Test do
   # Capacity: none. Laws: none.
   @tag card: 182
   pending "The Owner sees the six Performance measures and their trend"
+
+  # Card: http://127.0.0.1:3000/dendral/conductor/issues/182
+  # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 25), the Progress page; its
+  # look is the approved screens test/visual/designs/progress.html and test/visual/designs/board.html, each with its
+  # data states (card 248, test/visual/designs/README.md).
+  # Build: the page and the board from the function components of lib/conductor_web/components/ that card 248 made,
+  # on the one theme of assets/css/app.css; no literal color or length (test/architecture/theme_values_test.exs).
+  # Prove: a visual test that snapshots both at 1440 px and 390 px: the real /progress and the public board in each
+  # data state (empty, one, short, long, error), next to the approved screen, and the storybook pages of their
+  # components in each story state (Playwright, test/visual/).
+  # Capacity: none. Laws: none.
+  @tag card: 182
+  pending "The Progress page and the public board match their approved designs"
 end
