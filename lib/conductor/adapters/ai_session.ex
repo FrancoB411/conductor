@@ -344,12 +344,8 @@ defmodule Conductor.Adapters.AISession do
 
   @doc "The state line of the TechLead's session on the tool that runs it, or nil when none runs (conductor#275)."
   @spec tech_lead_line() :: String.t() | nil
-  def tech_lead_line do
-    case Enum.find(modules(), & &1.running?(:tech_lead)) do
-      nil -> nil
-      module -> module.state_line(:tech_lead)
-    end
-  end
+  def tech_lead_line,
+    do: Enum.find_value(modules(), &(&1.running?(:tech_lead) && &1.state_line(:tech_lead)))
 
   @doc """
   Types the TechLead's to-do list into its session (conductor#275): the prompt `priv/prompts/tech_lead/to_do.md`, with

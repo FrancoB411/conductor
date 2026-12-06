@@ -233,6 +233,8 @@ defmodule Conductor.Core.ToDo do
       "v1:" <> String.duplicate("a", 64)
       iex> Conductor.Core.ToDo.fingerprint_in("Go on.")
       nil
+      iex> Conductor.Core.ToDo.fingerprint_in(nil)
+      nil
   """
   @spec fingerprint_in(String.t() | nil) :: String.t() | nil
   def fingerprint_in(prompt) when is_binary(prompt) do

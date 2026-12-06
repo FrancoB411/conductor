@@ -160,16 +160,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and reads the TechLead's state line of the Fact
   (conductor#275).
   """
-  @spec keep_engineers(t(), %{required(:engineers) => list()}) :: t()
-  def keep_engineers(stops, %{engineers: engineers} = fact),
-    do: %{
-      stops
-      | engineers: engineers,
-        to_do: ToDoRecorder.line(stops.to_do, tech_lead_line(fact))
-    }
-
-  defp tech_lead_line(%{tech_lead_line: line}), do: line
-  defp tech_lead_line(_fact), do: nil
+  @spec keep_engineers(t(), %{required(:engineers) => list(), required(:tech_lead_line) => term()}) ::
+          t()
+  def keep_engineers(stops, %{engineers: engineers, tech_lead_line: line}),
+    do: %{stops | engineers: engineers, to_do: ToDoRecorder.line(stops.to_do, line)}
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
