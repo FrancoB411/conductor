@@ -26,7 +26,7 @@ Before an Engineer builds a Card, Conductor validates the **Card spec**: the tex
 ### How Conductor Uses Validation Results
 
 - **Conductor blocks on the rules.** When the Card's text breaks a rule, `SpecValid` records Fail. The Card stays in `Draft`, so no Engineer starts, even after the Owner moves it into Build.
-- **Conductor sends failures to the TechLead.** The Card gets a `spec-invalid` Stop whose text names each broken rule. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows it. The Stop has no time budget, so it never becomes a Delay.
+- **Conductor sends failures to the TechLead.** The Card gets a `spec-invalid` Stop whose text names each broken rule. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows it. When the Stop passes its time budget, it becomes a Delay on the Owner's list, so a Card that waits on the TechLead does not wait unseen.
 - **The TechLead fixes the text.** No Command fixes the Card. The TechLead edits the Card's text, and the next walk passes the Card.
 - **The move into Build approves the Card as it stands.** When its Story changes after the move, Conductor writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
 
@@ -71,6 +71,7 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 - **Conductor tells first.** The Engineer's first prompt lists each line of `### Rules It Keeps` as a task, so the Engineer builds each check with the code.
 - **The failure names the fix.** A `KEEPS` row that fails quotes the Card's line and names the missing check file, and the Engineer gets a Fresh Start with the review comment, as for any blocking row.
 - **Only the Card that makes a gap fails.** The test `test/architecture/guides_name_existing_checks_test.exs` fails when a guide line names a check file that does not exist. Its message names the guide, the line, the file and the two ways out. Master holds no such gap, so a Card that does not touch the guide or the check never fails on it.
+- **The Guide names the Check too.** A Rule that a Card adds to a Guide names the Check that keeps it on the same line (kept by `test/features/conductor_287_test.exs`). The line ends with ``(kept by `<check file>`)`` or `(kept by review: <reason>)`, the same `kept by` as the Card's line. A Card's line names its Rule in double quotes, and a plain code check finds the Guide line that holds that text, at the commit of the pull request. When that Guide line names neither the check file nor `kept by review:`, the check fails the `KEEPS` row by itself: the row names the Guide line and the exact text to add ([conductor#287](http://127.0.0.1:3000/dendral/conductor/issues/287)). The Reviewer does not judge it, so it cannot loop. The gap check above then covers each such Rule.
 - **There is always a way out.** `kept by review:` with a reason is a valid answer, in a Card and in a guide.
 
 **Two kinds of row.** The module of each review `Check` states which rows Conductor writes: Pass/Fail rows, Score rows, or both.

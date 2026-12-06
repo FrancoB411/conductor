@@ -57,19 +57,21 @@ defmodule Conductor.Core.ToDoTest do
   test "each item holds the text of its Stop, nil for none" do
     text = ~s(The Card's text breaks these rules: Scenario "One" has no Then step.)
 
+    # conductor#122: a spec-invalid Stop has a budget of 30 minutes, as ci-running has.
     open = [
-      Map.put(stop("conductor#1", "spec-invalid", 5), :text, text),
+      Map.put(stop("conductor#1", "spec-invalid", 10), :text, text),
       stop("conductor#2", "ci-running", 5)
     ]
 
     assert [
-             %{card: "conductor#2", text: nil},
              %{
                card: "conductor#1",
                cause: "spec-invalid",
                waits_on: "Card spec invalid",
-               text: ^text
-             }
+               text: ^text,
+               time_left: 1200
+             },
+             %{card: "conductor#2", text: nil}
            ] = ToDo.for_role(open, :tech_lead, @now)
   end
 

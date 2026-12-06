@@ -22,7 +22,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   size). In the same daily delete it has `StateKeeper.ActionTable` delete the old Action log (conductor#59;
   `Conductor.Runtime.Storage.Action` states the size). It writes each entry of the Action log at the time of the last
   Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). The time since a green pull request waits
-  in Review stays in the StateKeeper's memory only: a restart starts its Time budget again.
+  in Review stays in the StateKeeper's memory only: a restart starts its Time budget again. So does the time since a
+  Card in Build waits on a required check with no status (conductor#122).
 
   It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
@@ -65,13 +66,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
-  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
+  request green, the time since each Card in Build waits on a required check with no status on its newest commit
+  (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, and the
   failed reads in a row of each pull Sensor.
   """
   @type t :: %{
           engineers: list(),
           green: map(),
+          unreported: map(),
           cleaned_on: term(),
           shown: MapSet.t(),
           now: DateTime.t() | nil,
@@ -89,6 +92,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       green: %{},
+      unreported: %{},
       cleaned_on: nil,
       shown: MapSet.new(),
       now: nil,
@@ -153,12 +157,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec update(t(), %{required(:now) => DateTime.t()}, map()) :: {t(), [StopWrites.event()]}
   def update(stops, %{now: now}, cards) do
     green = green_since(cards, stops.green, now)
-    events = StopWrites.record(cards, Map.new(stops.engineers, &{&1.card, &1}), green, now)
+    unreported = unreported_since(cards, stops.unreported, now)
+    times = %{green: green, unreported: unreported}
+    events = StopWrites.record(cards, Map.new(stops.engineers, &{&1.card, &1}), times, now)
     {events, shown} = once(events, stops.shown)
 
     {%{
        stops
        | green: green,
+         unreported: unreported,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,
@@ -212,6 +219,21 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # The open Cards of `cards`, the StateKeeper's Cards: each one that is not Done.
   defp open(cards),
     do: for({card, %{walk: walk}} <- cards, not match?(%{stage: :done}, walk), do: card)
+
+  # The time since each Card in Build waits on a required check with no status on its newest commit (conductor#122):
+  # kept from the last Clock Fact for the same commit, else now. The key is the Card; the value its commit and time.
+  # It lives in memory, as the time of a green pull request does: a restart starts "No CI started after" again.
+  defp unreported_since(cards, unreported, now) do
+    for {card, %{facts: facts, walk: %{stage: :build}}} <- cards,
+        commit = StopView.unreported_commit(facts),
+        commit != nil,
+        into: %{} do
+      case unreported[card] do
+        {^commit, since} -> {card, {commit, since}}
+        _new -> {card, {commit, now}}
+      end
+    end
+  end
 
   # The time since each Card in Review has its pull request green: kept from the last Clock Fact, else now.
   # shortcut: [sc-7918e822] the time lives in memory, so a restart ends an open merge-not-run Stop by card-changed and

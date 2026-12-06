@@ -26,6 +26,10 @@ defmodule ConductorWeb.Router do
   # Conductor.Inputs.API.Router.
   forward "/api", Conductor.Inputs.API.Router
 
+  # The component gallery, /storybook, in dev and test only (conductor#248).
+  require ConductorWeb.StorybookRoutes
+  ConductorWeb.StorybookRoutes.routes()
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:conductor, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put

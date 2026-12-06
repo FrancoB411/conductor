@@ -3,7 +3,6 @@ defmodule Conductor.Core.Lifecycle.Transitions.ReviewToDone do
 
   @behaviour Conductor.Core.Lifecycle.Transition
 
-  alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
@@ -12,10 +11,11 @@ defmodule Conductor.Core.Lifecycle.Transitions.ReviewToDone do
   @impl true
   def from, do: :review
 
-  # Reversible comes before the merge, so an Irreversible Card waits on the Owner's merge (conductor#84). The code
-  # review comes after CI and before Reversible, so the Owner merges only reviewed code (conductor#165). NoShortcuts
-  # comes before the code review, so no review runs while a tag that the Card fixes stays (conductor#198).
-  # shortcut: [sc-e935e8a8] four Checks, the walking skeleton; the upgrade path is conductor#122
+  # The Checks that are new in Review: a Card in Review passed each Check of BuildToReview already, so CI is green
+  # (conductor#193, conductor#122). Reversible comes before the merge, so an Irreversible Card waits on the Owner's
+  # merge (conductor#84). The code review comes before Reversible, so the Owner merges only reviewed code
+  # (conductor#165). NoShortcuts comes before the code review, so no review runs while a tag that the Card fixes stays
+  # (conductor#198).
   @impl true
-  def checks, do: [CIGreen, NoShortcuts, CodeReviewPassed, Reversible, PullRequestMerged]
+  def checks, do: [NoShortcuts, CodeReviewPassed, Reversible, PullRequestMerged]
 end

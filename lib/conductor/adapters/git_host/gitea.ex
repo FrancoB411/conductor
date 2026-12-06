@@ -13,6 +13,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
+  For the Checks of conductor#122, `column_since/1` reads the column of a Card that another Card waits on and the time
+  it entered that column, and `required_checks/2` reads the jobs of the CI files of a repo.
+
   `archive/2` reads the files of one commit from Gitea's archive of it, for the search of the shortcut tags that a Card
   fixes (conductor#198).
 
@@ -36,6 +39,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   """
 
   @behaviour Conductor.Adapters.GitHost
+
+  alias Conductor.Adapters.GitHost.Gitea.Workflows
+
+  # The folder of the CI files of a repo (conductor#122).
+  @workflows ".gitea/workflows"
 
   @limit 50
 
@@ -299,6 +307,67 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
+  The Board column of the Card, nil for none, and the time it entered that column (conductor#122): the newest
+  `project_board` item of its timeline, which Gitea writes when it adds an issue to a column or moves it. A Card of
+  another org, `<org>/<repo>#<number>`, gives nil for both, with no call. Its spec is the callback's.
+  """
+  def column_since(card) do
+    if String.contains?(card, "/"),
+      do: {:ok, %{column: nil, since: nil}},
+      else: read_column_since(card)
+  end
+
+  defp read_column_since(card) do
+    {repo, number} = parse(card)
+
+    with {:ok, column} <- column_or_nil(card),
+         {:ok, items} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/timeline") do
+      moves = for %{"type" => "project_board", "created_at" => at} <- items, do: at
+      {:ok, %{column: column, since: if(column, do: Enum.at(moves, -1))}}
+    end
+  end
+
+  defp column_or_nil(card) do
+    case column(card) do
+      {:error, :not_in_project} -> {:ok, nil}
+      read -> read
+    end
+  end
+
+  @impl true
+  @doc """
+  The checks that the commit or branch `ref` of `repo` requires of a pull request (conductor#122): for each CI file of
+  `.gitea/workflows/` at `ref`, the status name of each job that runs on a pull request
+  (`Conductor.Adapters.GitHost.Gitea.Workflows`). A repo with no such folder gives none. Its spec is the callback's.
+  """
+  def required_checks(repo, ref) do
+    with {:ok, entries} <- contents(repo, ref, @workflows) do
+      (entries || [])
+      |> Enum.filter(&workflow_file?/1)
+      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, &1, &2))
+    end
+  end
+
+  defp workflow_file?(%{"type" => "file", "name" => name}),
+    do: String.ends_with?(name, [".yml", ".yaml"])
+
+  defp workflow_file?(_entry), do: false
+
+  defp add_required(repo, ref, %{"path" => path}, {:ok, names}) do
+    case contents(repo, ref, path) do
+      {:ok, %{"content" => content}} ->
+        {:cont, {:ok, names ++ Workflows.required(path, decode(content))}}
+
+      {:ok, nil} ->
+        {:cont, {:ok, names}}
+
+      error ->
+        {:halt, error}
+    end
+  end
+
+  @impl true
+  @doc """
   The files of `ref`, a commit or a branch, of `repo` (conductor#198), from one read of Gitea's gzipped tar archive of
   it: each `{path, text}`, with the path from the root of the repo. Gitea puts each path under `<repo>/`, which this
   read takes off. Its spec is the callback's.
@@ -340,7 +409,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The path of an archive entry with its first segment, the `<repo>/` folder, taken off.
-  defp unroot(name), do: name |> String.split("/", parts: 2) |> List.last()
+  defp unroot(name), do: name |> String.split("/", parts: 2) |> Enum.at(-1)
 
   @impl true
   @doc """
@@ -495,14 +564,21 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
     with {:ok, status} <-
            get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []) do
+      statuses = status["statuses"] || []
+
       {:ok,
        %{
          number: pull["number"],
          head: sha,
-         ci: ci(status["statuses"] || []),
+         ci: ci(statuses),
          merged: pull["merged"] == true,
          unlinked: nil,
-         behind: behind(pull)
+         behind: behind(pull),
+         title: pull["title"],
+         mergeable: pull["mergeable"],
+         ci_commit: status["sha"] || sha,
+         base: get_in(pull, ["base", "sha"]),
+         reported: reported(statuses)
        }}
     end
   end
@@ -628,6 +704,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # The statuses that a Gitea Actions job wrote, but those that Conductor posted.
   defp jobs(statuses), do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1)
+
+  # The names of the CI checks that reported a status on the commit, in any state (conductor#122): the statuses that a
+  # Gitea Actions job wrote, as `ci/1` counts them.
+  defp reported(statuses),
+    do:
+      statuses
+      |> Enum.reject(&own?/1)
+      |> Enum.filter(&actions_job?/1)
+      |> Enum.map(& &1["context"])
+      |> Enum.uniq()
 
   # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link. Gitea gives each status
   # its context.

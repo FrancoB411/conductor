@@ -22,6 +22,7 @@ defmodule Conductor.StartCommand do
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT ENGINEER_REPO_BASE CONDUCTOR_OWNER
             ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH
             PHX_SERVER PHX_HOST SECRET_KEY_BASE POOL_SIZE DNS_CLUSTER_QUERY GITEA_WEBHOOK_SECRET CONDUCTOR_REPO
+            NO_CI_STARTED_AFTER
             harness_gitea_tech_lead_token harness_gitea_reviewer_token)
 
   @doc "A new home in `tmp`: the remote of master with one commit, and the files of the two stand-ins."

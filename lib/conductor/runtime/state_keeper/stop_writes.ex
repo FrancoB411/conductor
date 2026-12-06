@@ -20,13 +20,14 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
-  `engineers` (by Card) runs on, or that has an open Stop, with `green`, the time since each Card in Review has its
-  pull request green. Gives the `StopChanged` Event of each notice.
+  `engineers` (by Card) runs on, or that has an open Stop, with `times`: `green`, the time since each Card in Review has
+  its pull request green, and `unreported`, the time since each Card in Build waits on a required check with no status
+  (conductor#122). Gives the `StopChanged` Event of each notice.
   """
   @spec record(map(), map(), map(), DateTime.t()) :: [event()]
-  def record(cards, engineers, green, now) do
+  def record(cards, engineers, times, now) do
     # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
-    case StopView.known(cards, engineers, green) do
+    case StopView.known(cards, engineers, times) do
       {:ok, open, known} ->
         for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
             event <- record_card(card, open[card], StopView.of(card, known), now),
