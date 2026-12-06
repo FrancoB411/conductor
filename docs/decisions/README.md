@@ -96,6 +96,7 @@ read a record for the why.
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md) | [0009](0009-start-command.md) |
+| Turning the boot start off, and its root step | [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md) |  |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |

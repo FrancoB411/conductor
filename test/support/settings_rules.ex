@@ -42,6 +42,8 @@ defmodule Conductor.SettingsRules do
     "lib/conductor/start.ex" => "the start command reads the env that it hands to the release",
     "lib/conductor/application.ex" =>
       "the application reads RELEASE_NAME to tell a release from mix",
+    "lib/mix/tasks/conductor.boot.ex" =>
+      "make boot-off and make boot-on read the home and the user of the developer",
     "lib/conductor/tokens.ex" =>
       "the token hand-off reads the token that the start command handed over",
     "lib/conductor/runtime/deploy/settings.ex" =>

@@ -24,9 +24,9 @@ defmodule Mix.Tasks.Conductor.Start do
   # and conductor#215 run Conductor.Start.run/1 with options.
   # coveralls-ignore-start
   def run([]) do
-    systemctl = Boot.systemctl()
+    tools = Boot.tools()
 
-    with {:error, _} <- Conductor.Start.run(boot: &Boot.install(&1, systemctl)),
+    with {:error, _} <- Conductor.Start.run(boot: &Boot.at_start(&1, tools)),
          do: exit({:shutdown, 1})
   end
 

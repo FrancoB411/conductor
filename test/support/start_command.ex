@@ -94,20 +94,38 @@ defmodule Conductor.StartCommand do
   Runs `make start` (`run/3`), then, when it passes, the Mix task's logic (`start/2`): `%{out, code, started}`, with
   `started` nil when `make start` fails.
   """
-  def make_start(ctx, env \\ [], dir \\ File.cwd!()) do
+  def make_start(ctx, env \\ [], dir \\ File.cwd!(), opts \\ []) do
     {out, code} = run(ctx, env, dir)
-    %{out: out, code: code, started: if(code == 0, do: start(ctx))}
+    %{out: out, code: code, started: if(code == 0, do: start(ctx, opts))}
   end
 
   @doc """
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
   the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
-  and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` that changes no systemd.
-  `opts` replace the options of the run, such as `:wait_ms` or `:env`. It gives `%{result, said, calls}`: the result,
-  each line the run said, each command it ran, as `[program | args]`, and the arguments of each `systemctl --user`.
+  and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` and `loginctl` that change no
+  systemd (`boot_tools/2`). `opts` replace the options of the run, such as `:wait_ms` or `:env`; `:linger` is the
+  lingering that the stand-in `loginctl` gives, `"yes"` by default. It gives `%{result, said, calls, systemctl,
+  loginctl}`: the result, each line the run said, each command it ran, as `[program | args]`, and the arguments of each
+  `systemctl --user` and each `loginctl`.
   """
   def start(ctx, opts \\ []) do
     test = self()
+    {linger, opts} = Keyword.pop(opts, :linger, "yes")
+    result = Conductor.Start.run(Keyword.merge(start_options(ctx, test, linger), opts))
+    boot = received(:start_boot)
+
+    %{
+      result: result,
+      said: received(:start_said),
+      calls: received(:start_cmd),
+      systemctl: for({:systemctl, args} <- boot, do: args),
+      loginctl: for({:loginctl, args} <- boot, do: args)
+    }
+  end
+
+  # The options of `start/2`: each outside effect a stand-in that reports to `test`.
+  defp start_options(ctx, test, linger) do
+    tools = boot_tools(linger, &send(test, {:start_boot, &1}))
 
     tmux_env = [
       {"FAKE_TMUX_LOG", ctx.tmux_log},
@@ -124,26 +142,31 @@ defmodule Conductor.StartCommand do
       end
     end
 
-    defaults = [
+    [
       env: env_of(File.read!(ctx.mix_env)),
       cmd: cmd,
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
       say: &send(test, {:start_said, &1}),
-      boot:
-        &Conductor.Start.Boot.install(&1, fn args ->
-          send(test, {:start_systemctl, args})
-          {"", 0}
-        end)
+      boot: &Conductor.Start.Boot.at_start(&1, tools)
     ]
+  end
 
-    result = Conductor.Start.run(Keyword.merge(defaults, opts))
-
+  @doc """
+  A stand-in `systemctl --user` and `loginctl` for `Conductor.Start.Boot`, which change no systemd of the machine. Each
+  passes. `loginctl` gives `linger` as the lingering of the user. `report` gets `{:systemctl, args}` or
+  `{:loginctl, args}` for each call.
+  """
+  def boot_tools(linger \\ "yes", report \\ fn _call -> :ok end) do
     %{
-      result: result,
-      said: received(:start_said),
-      calls: received(:start_cmd),
-      systemctl: received(:start_systemctl)
+      systemctl: fn args ->
+        report.({:systemctl, args})
+        {"", 0}
+      end,
+      loginctl: fn args ->
+        report.({:loginctl, args})
+        {linger <> "\n", 0}
+      end
     }
   end
 
