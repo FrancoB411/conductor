@@ -20,7 +20,7 @@ defmodule Conductor.Core.Stops do
      (`Conductor.Core.Refusals`).
   5. A Command of the Card failed, and Oban runs it again: `conductor-error`. Its text names the Command, its tries and
      its last error, with each secret removed (`Conductor.Core.FailedCommands`, conductor#284), and changes when they
-     change.
+     change. The view of the Card gives that text.
   6. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
   7. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
@@ -44,7 +44,6 @@ defmodule Conductor.Core.Stops do
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
-  alias Conductor.Core.FailedCommands
   alias Conductor.Core.Refusals
 
   @causes ~w(owner-decision guard-refused spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
@@ -93,8 +92,8 @@ defmodule Conductor.Core.Stops do
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
-  the time since its pull request is green in Review, the failed Command of the Card that Oban runs again (nil for
-  none), whether
+  the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
+  (nil for none), whether
   the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
   Review breaks (`spec`, [] for none), and the newest refusal of its AI Coding Tool's guard that no prompt answered yet
   (nil for none).
@@ -106,7 +105,7 @@ defmodule Conductor.Core.Stops do
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
-          required(:conductor_error) => FailedCommands.t() | nil,
+          required(:conductor_error) => String.t() | nil,
           optional(:review_spent?) => boolean(),
           optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil
@@ -235,7 +234,7 @@ defmodule Conductor.Core.Stops do
   defp cause(%{refused: %{at: at}}, _now) when is_integer(at),
     do: {"guard-refused", DateTime.from_unix!(at)}
 
-  defp cause(%{conductor_error: %{}}, _now), do: {"conductor-error", nil}
+  defp cause(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
   defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
   # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
@@ -272,7 +271,7 @@ defmodule Conductor.Core.Stops do
   # True when the last paragraph of `text` asks the Owner: a line of it ends with a question mark (markdown marks after
   # it count), or it offers a menu of two or more choices, `1)` or `A)`, as the Engineer of conductor#34 did.
   defp asks?(text) do
-    last = text |> String.trim() |> String.split(~r/\n\s*\n/) |> Enum.at(-1)
+    last = text |> String.trim() |> String.split(~r/\n\s*\n/) |> List.last()
 
     Regex.match?(~r/\?[*_`)\s]*$/m, last) or
       length(Regex.scan(~r/(?:^|\s)(?:\d{1,2}|[A-Z])\)\s/, last)) >= 2
@@ -305,8 +304,8 @@ defmodule Conductor.Core.Stops do
   defp text("guard-refused", %{refused: refused}),
     do: refused |> Refusals.text() |> String.slice(0, @text_length)
 
-  defp text("conductor-error", %{conductor_error: failed}),
-    do: FailedCommands.text(failed, @text_length)
+  defp text("conductor-error", %{conductor_error: text}),
+    do: String.slice(text, 0, @text_length)
 
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)

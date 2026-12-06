@@ -3,7 +3,7 @@ defmodule Conductor.Core.FailedCommands do
   The text of a Command that failed and that Oban runs again, for its `conductor-error` Stop (conductor#284), as a pure
   function. The text names the Command, its tries and the error of its last try, so the Delay comment and the to-do
   lists explain the Stop with no server log. `Conductor.Core.Helpers.Redact` removes each secret from the error before
-  the text is cut to the length that a Stop keeps.
+  the error is cut. `StateKeeper.StopView` gives the text to `Conductor.Core.Stops` in the view of the Card.
   """
 
   alias Conductor.Core.Helpers.Redact
@@ -14,18 +14,22 @@ defmodule Conductor.Core.FailedCommands do
   """
   @type t :: %{command: String.t(), tries: pos_integer(), error: String.t() | nil}
 
+  # The most characters of the last error that the text keeps: the text then fits in the 4000 characters of a Stop's
+  # text, with its code block closed.
+  @error_length 3000
+
   # The first words of the error that Oban saves for a Command that gave `{:error, reason}`: the text says the rest.
   @oban_banner ~r/\A\*\* \(Oban\.PerformError\) \S+ failed with /
 
   @doc ~S'''
-  The text of `failed`, at most `length` characters long: the Command, its tries, and its last error in a code block,
+  The text of `failed`: the Command, its tries, and its last error in a code block, at most 3000 characters of it,
   with no secret.
 
-      iex> Conductor.Core.FailedCommands.text(%{command: "review_code", tries: 2, error: "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} TOKEN=abc"}, 4000)
+      iex> Conductor.Core.FailedCommands.text(%{command: "review_code", tries: 2, error: "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} TOKEN=abc"})
       "The Command `review_code` failed after 2 tries, and Oban runs it again. Its last error:\n\n```\n{:error, :timeout} TOKEN=[REDACTED]\n```"
   '''
-  @spec text(t(), pos_integer()) :: String.t()
-  def text(%{command: command, tries: tries, error: error}, length) do
+  @spec text(t()) :: String.t()
+  def text(%{command: command, tries: tries, error: error}) do
     tried = if tries == 1, do: "1 try", else: "#{tries} tries"
 
     head =
@@ -37,7 +41,7 @@ defmodule Conductor.Core.FailedCommands do
       |> String.replace(@oban_banner, "")
       |> String.trim()
       |> Redact.redact()
-      |> String.slice(0, length - String.length(head) - 10)
+      |> String.slice(0, @error_length)
 
     head <> "\n\n```\n" <> error <> "\n```"
   end

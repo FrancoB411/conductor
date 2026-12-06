@@ -3,6 +3,7 @@ defmodule Conductor.Core.StopsTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.FailedCommands
   alias Conductor.Core.Stops
 
   @now ~U[2026-12-01 14:00:00Z]
@@ -87,7 +88,7 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "Exceptions: a failed Command of the Card is conductor-error" do
-      failed = %{command: "review_code", tries: 1, error: "boom"}
+      failed = "The Command `review_code` failed after 1 try, and Oban runs it again."
 
       assert cause(view(conductor_error: failed, engineer: engineer("Stop")), @now) ==
                {"conductor-error", @now}
@@ -98,7 +99,10 @@ defmodule Conductor.Core.StopsTest do
       error =
         "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} GITEA_TOKEN=s3cr3t"
 
-      failed = view(conductor_error: %{command: "review_code", tries: 3, error: error})
+      failed =
+        view(
+          conductor_error: FailedCommands.text(%{command: "review_code", tries: 3, error: error})
+        )
 
       assert [{:start, %{cause: "conductor-error", text: text}}] =
                Stops.changes(nil, failed, @now)
@@ -111,7 +115,11 @@ defmodule Conductor.Core.StopsTest do
       open = %{cause: "conductor-error", began_at: @before, text: text}
       assert Stops.changes(open, failed, @now) == []
 
-      again = view(conductor_error: %{command: "review_code", tries: 4, error: nil})
+      again =
+        view(
+          conductor_error: FailedCommands.text(%{command: "review_code", tries: 4, error: nil})
+        )
+
       assert [{:text, new}] = Stops.changes(open, again, @now)
       assert new =~ "after 4 tries"
       assert new =~ "Oban saved no error."

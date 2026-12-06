@@ -6,9 +6,9 @@ defmodule Conductor.Core.FailedCommandsTest do
 
   doctest FailedCommands
 
-  test "a long error is cut after the redaction, so the text keeps its length and its code block" do
+  test "a long error is cut after the redaction, so the text fits in a Stop and keeps its code block" do
     error = "GITEA_TOKEN=s3cr3t " <> String.duplicate("x", 5000)
-    text = FailedCommands.text(%{command: "merge", tries: 1, error: error}, 4000)
+    text = FailedCommands.text(%{command: "merge", tries: 1, error: error})
     assert String.length(text) <= 4000
     assert text =~ "failed after 1 try,"
     assert text =~ "GITEA_TOKEN=[REDACTED]"

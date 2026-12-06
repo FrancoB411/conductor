@@ -241,8 +241,14 @@ One rule bounds every fix:
 > A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
 - **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so it drops a repeat of the same input. A fix runs again only when its input changes, for example on a new commit.
-- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once. A `conductor-error` Stop names the Command that fails, its tries and its last error, with each secret removed, so its Delay comment and the to-do lists explain it with no server log.
+- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
+
+### Stop Causes
+
+Each Stop has one [Cause](../ubiquitous-language.md#stops). Some Causes also give the Stop a text, so the Owner and the TechLead see why the Card stops with no server log:
+
+- **`conductor-error`:** a Command of the Card failed, and Oban runs it again. The text names the Command, its tries and its last error, with each secret removed ([conductor#284](http://127.0.0.1:3000/dendral/conductor/issues/284)). The Delay comment and the to-do lists quote the text. The text changes when the tries or the error change.
 
 ### Red CI
 
