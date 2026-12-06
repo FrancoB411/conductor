@@ -15,6 +15,8 @@ defmodule Conductor.Core.Reasons do
   stays within the limit of its dependencies.
   """
 
+  alias Conductor.Core.Facts
+
   @max 200
 
   @typedoc "A picked Command (`Conductor.Core.CommandPicker.command/0`)."
@@ -169,8 +171,7 @@ defmodule Conductor.Core.Reasons do
   # The last part of the name of a Check module, such as "CIGreen".
   defp name(check), do: check |> Module.split() |> List.last()
 
-  defp head(%{pull_request: %{head: head}}), do: head
-  defp head(_facts), do: "none"
+  defp head(facts), do: Facts.head(facts) || "none"
 
   # "A", "A and B", "A, B and C".
   defp words([one]), do: one

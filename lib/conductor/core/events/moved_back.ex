@@ -12,6 +12,7 @@ defmodule Conductor.Core.Events.MovedBack do
   before it is unknown.
   """
 
+  alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Reasons
@@ -45,7 +46,7 @@ defmodule Conductor.Core.Events.MovedBack do
           card: card,
           from: from,
           to: to,
-          head: head(facts),
+          head: Facts.head(facts),
           reason: Reasons.moved_back(walk, facts)
         }
       ],
@@ -53,7 +54,4 @@ defmodule Conductor.Core.Events.MovedBack do
   end
 
   def of(_card, _facts, _before, _walk), do: []
-
-  defp head(%{pull_request: %{head: head}}), do: head
-  defp head(_facts), do: nil
 end

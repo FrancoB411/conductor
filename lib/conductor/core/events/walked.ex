@@ -39,14 +39,10 @@ defmodule Conductor.Core.Events.Walked do
           fix: walk.fix,
           fingerprint: walk.fingerprint,
           column: facts[:column],
-          head: head(facts),
+          head: Facts.head(facts),
           failed_commits: failed
         }
       ],
       else: []
   end
-
-  # The newest commit of the Card's pull request, or nil before the Card has one.
-  defp head(%{pull_request: %{head: head}}), do: head
-  defp head(_facts), do: nil
 end

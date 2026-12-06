@@ -78,8 +78,9 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%{checks: _checks} = event),
     do: hand_all(CommandPicker.post(event), event)
 
-  # The MovedBack Event, named by its field `reason`, which no other Event has (conductor#59).
-  def publish(%{reason: _reason} = event) do
+  # The MovedBack Event, named by its fields `from`, `to` and `reason`, which no other Event has (conductor#59): it
+  # posts the Reason of the move back as one comment.
+  def publish(%{from: _from, to: _to, reason: _reason} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     hand_all(CommandPicker.back(event), event)
   end
