@@ -51,6 +51,7 @@ flowchart LR
   conductor_285["conductor#285: The code review leaves recorded answers out of the diff and bounds the rest, so a large pull request never stops its review"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
+  conductor_49 --> conductor_59
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
   conductor_59 --> conductor_78
@@ -63,7 +64,7 @@ flowchart LR
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_275,conductor_284,conductor_285 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_275,conductor_284,conductor_285 ready
 ```
 
 ## Layer 0
@@ -72,7 +73,6 @@ flowchart LR
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
 - conductor#49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
-- conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
@@ -102,6 +102,7 @@ flowchart LR
 
 - conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
+- conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
@@ -117,7 +118,7 @@ flowchart LR
 
 ## The longest chain
 
-Dendral-Platform#738 --> conductor#81 --> conductor#78 (3 Cards)
+conductor#49 --> conductor#59 --> conductor#78 (3 Cards)
 
 ## Cycles
 
