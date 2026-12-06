@@ -7,4 +7,4 @@ Feature: The AI Session Adapter serves every AI session
     Given the code, the config, the tests, the guides, AGENTS.md, README.md and the prompts
     When the rename is done
     Then none of them names Conductor.Adapters.Engineer or the Engineer Adapter
-    And the decision records in docs/decisions are not searched
+    And the decision records in docs/decisions and the recorded Gitea answers in test/cassettes are not searched
