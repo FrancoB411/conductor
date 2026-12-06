@@ -53,6 +53,7 @@ flowchart LR
   conductor_81 --> conductor_78
   conductor_59 --> conductor_78
   Dendral_Platform_738 --> conductor_81
+  conductor_49 --> conductor_122
   conductor_159 --> conductor_139
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
@@ -60,7 +61,7 @@ flowchart LR
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_275 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_49,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_275 ready
 ```
 
 ## Layer 0
@@ -75,7 +76,6 @@ flowchart LR
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
 - conductor#114: A merge that changes Conductor's Erlang or Elixir version goes live on the new version, with no restart by hand
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
-- conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
 - conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
 - conductor#127: Every recorded cassette passes the secret filter, so no token or address reaches the repo
@@ -100,6 +100,7 @@ flowchart LR
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#68: The TechLead session restarts when its context fills, and the restart fires
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
+- conductor#122: Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
