@@ -63,19 +63,25 @@ defmodule Conductor.Features.Conductor284Test do
     Twin.diff(card, @diff)
     Twin.ci(card, "success")
 
-    # Two tries, each with the same error, as Oban runs a failed Command again.
-    FakeReviewer.answer(card, error)
+    # The first try fails, and Oban runs it again later.
     FakeReviewer.answer(card, error)
     tick(card)
-    Oban.drain_queue(queue: :default, with_scheduled: true)
-    assert length(FakeReviewer.calls(card)) == 2
-    {:ok, %{card: card}}
+    assert length(FakeReviewer.calls(card)) == 1
+    {:ok, %{card: card, error: error}}
   end
 
-  defwhen ~r/^the Stop becomes a Delay\z/, _, %{card: card} do
+  # The Stop opens after the first try. The second try fails while it is open, so the pass past the budget gives the
+  # Stop its new text and saves the Delay at the same time: the comment quotes the newest tries.
+  defwhen ~r/^the Stop becomes a Delay\z/, _, %{card: card, error: error} do
     t0 = DateTime.truncate(DateTime.utc_now(), :second)
     capture_log(fn -> pass(t0) end)
-    assert [%Stop{cause: "conductor-error", delayed_at: nil}] = stops(card)
+    assert [%Stop{cause: "conductor-error", delayed_at: nil, text: first}] = stops(card)
+    assert first =~ "1 try,"
+
+    FakeReviewer.answer(card, error)
+    Oban.drain_queue(queue: :default, with_scheduled: true)
+    assert length(FakeReviewer.calls(card)) == 2
+
     capture_log(fn -> pass(DateTime.add(t0, @past_budget)) end)
     assert [%Stop{cause: "conductor-error", delayed_at: %DateTime{}}] = stops(card)
     :ok
@@ -92,6 +98,7 @@ defmodule Conductor.Features.Conductor284Test do
     # The Stop keeps the same text, so the to-do lists show it too.
     assert [%Stop{text: text}] = stops(card)
     assert text =~ "`review_code`"
+    assert text =~ "2 tries"
     assert text =~ "Prompt is too long"
     {:ok, %{comment: comment, text: text}}
   end
