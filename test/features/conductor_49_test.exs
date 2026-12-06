@@ -114,12 +114,10 @@ defmodule Conductor.Features.Conductor49Test do
           _,
           %{card: card} do
     :ok =
-      ObanUniqueJob.enqueue(%{
-        command: :merge_pull_request,
-        card: card,
-        fingerprint: "c0ffee1",
-        head: "c0ffee1"
-      })
+      ObanUniqueJob.enqueue(
+        %{command: :merge_pull_request, card: card, fingerprint: "c0ffee1", head: "c0ffee1"},
+        "A test enqueues it."
+      )
 
     drain()
     :ok

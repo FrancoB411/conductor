@@ -1,8 +1,9 @@
 defmodule Conductor.Commands.ReportChange do
   @moduledoc """
   Writes one comment on a Card that names a change of an input the Owner approved with the move into Build
-  (`Conductor.Core.Approval`, conductor#84). The comment tells the Owner what changed; the Card goes on. The
-  CommandPicker picks it once for each change, and ObanUniqueJob drops a repeat.
+  (`Conductor.Core.Approval`, conductor#84), or a move back of the Card with its Reason (conductor#59). The comment
+  tells the Owner what changed; the Card goes on. The CommandPicker picks it once for each change, and ObanUniqueJob
+  drops a repeat.
 
   It asks the Authorizer first; only the system Scope and the Owner may report a change.
   """

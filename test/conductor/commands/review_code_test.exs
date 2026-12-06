@@ -36,8 +36,8 @@ defmodule Conductor.Commands.ReviewCodeTest do
          card: card
        } do
     command = %{command: :review_code, card: card, fingerprint: "c0ffee1", head: "c0ffee1"}
-    assert ObanUniqueJob.enqueue(command) == :ok
-    assert ObanUniqueJob.enqueue(command) == :dropped
+    assert ObanUniqueJob.enqueue(command, "A test enqueues it.") == :ok
+    assert ObanUniqueJob.enqueue(command, "A test enqueues it.") == :dropped
     assert %{success: 1} = Oban.drain_queue(queue: :default)
 
     # A second run of the Command, such as a retry after a restart, finds the saved result and reviews nothing.

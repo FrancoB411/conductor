@@ -52,6 +52,18 @@ defmodule Conductor.AuthorizerTest do
     end
   end
 
+  # conductor#59: the query of the Action log of a Card.
+  test "the Owner and the TechLead read the Action log of any Card; an Engineer and the system Scope may not" do
+    for scope <- [@owner, @tech_lead] do
+      assert Authorizer.authorize(scope, :read_action_log, "conductor#2") == :ok
+    end
+
+    for scope <- [Scope.for_engineer("conductor#2"), Scope.system()] do
+      assert Authorizer.authorize(scope, :read_action_log, "conductor#2") ==
+               {:error, :unauthorized}
+    end
+  end
+
   test "only the Owner reads the TechLead token" do
     assert Authorizer.authorize(@owner, :read_tech_lead_token) == :ok
 
