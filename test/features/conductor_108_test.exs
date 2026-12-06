@@ -62,8 +62,10 @@ defmodule Conductor.Features.Conductor108Test do
     # The recorded text of conductor#108 predates the required sections of SpecValid (conductor#199): the TechLead's
     # fix of the text comes before the walk goes on.
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-    # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs).
-    Oban.drain_queue(queue: :default)
+
+    # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs). TellEngineer reads the
+    # failed checks of the red commit from the same recorded answers (conductor#274).
+    with_gitea(cassette, fn -> Oban.drain_queue(queue: :default) end)
     :ok
   end
 
@@ -80,6 +82,15 @@ defmodule Conductor.Features.Conductor108Test do
     pull_request = StateKeeperReads.facts(card).pull_request
     assert pull_request.ci == "failure"
     assert FakeEngineer.prompts() == [{card, pull_request.head}]
+
+    # The prompt names the one job that failed, and the address of its log on Gitea (conductor#274); the jobs that
+    # passed or still run are not in it.
+    assert [{:tell, ^card, prompt}] =
+             for({:tell, _card, _text} = tell <- FakeEngineer.calls(), do: tell)
+
+    assert prompt =~
+             "The failed checks: `PR current / pr-current (pull_request)` (log: http://127.0.0.1:3000/dendral/conductor/actions/runs/17017/jobs/20722)."
+
     :ok
   end
 end

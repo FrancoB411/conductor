@@ -6,7 +6,8 @@ defmodule Conductor.Commands.TellEngineer do
   Engineer Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
   after its turn.
 
-  It names the red commit by its fingerprint. A request to run CIGreen again adds `:again-<time>` to the fingerprint,
+  It names the red commit by its fingerprint, and each failed check of the commit with the address of its log, which
+  it reads from the GitHost (conductor#274). A request to run CIGreen again adds `:again-<time>` to the fingerprint,
   and names the time in the job (`again`, conductor#204), so TellEngineer takes that suffix off.
 
   It asks the Authorizer first; only the system Scope and the Owner may tell an Engineer. With no Engineer running on
@@ -19,6 +20,7 @@ defmodule Conductor.Commands.TellEngineer do
     optional: [again: "again"]
 
   alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Scope
@@ -35,10 +37,9 @@ defmodule Conductor.Commands.TellEngineer do
         do: RunAgain.plain(commit, params.again),
         else: commit
 
-    with :ok <- Authorizer.authorize(scope, :tell_engineer, card) do
-      if Engineer.running?(card),
-        do: Engineer.tell_red_ci(card, commit),
-        else: {:error, :not_running}
-    end
+    with :ok <- Authorizer.authorize(scope, :tell_engineer, card),
+         true <- Engineer.running?(card) || {:error, :not_running},
+         {:ok, checks} <- GitHost.failed_checks(card, commit),
+         do: Engineer.tell_red_ci(card, commit, checks)
   end
 end
