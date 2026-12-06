@@ -320,6 +320,83 @@ defmodule Conductor.Core.CodeReviewTest do
     end
   end
 
+  describe "the reviewable diff (unit, conductor#285)" do
+    @code_part """
+    diff --git a/lib/report.ex b/lib/report.ex
+    --- a/lib/report.ex
+    +++ b/lib/report.ex
+    @@ -1,2 +1,3 @@
+     defmodule Report do
+    +  def lines(card), do: [card]
+     end
+    """
+
+    @cassette_part """
+    diff --git a/test/cassettes/board.json b/test/cassettes/board.json
+    new file mode 100644
+    --- /dev/null
+    +++ b/test/cassettes/board.json
+    @@ -0,0 +1,3 @@
+    +[
+    +  {"token": "answer-body"}
+    +]
+    """
+
+    @test_part """
+    diff --git a/test/report_test.exs b/test/report_test.exs
+    --- a/test/report_test.exs
+    +++ b/test/report_test.exs
+    @@ -1 +1,2 @@
+     defmodule ReportTest do
+    +  # reads the cassettes of the board
+    """
+
+    test "a diff with no recorded answer comes back unchanged" do
+      diff = @code_part <> @test_part
+      assert CodeReview.reviewable_diff(diff) == diff
+      assert CodeReview.reviewable_diff("") == ""
+    end
+
+    test "each file part under test/cassettes/ leaves, and one line names its path and line count" do
+      diff = @code_part <> @cassette_part <> @test_part
+      reviewable = CodeReview.reviewable_diff(diff)
+
+      assert reviewable =~ @code_part <> @test_part
+      refute reviewable =~ "answer-body"
+      refute reviewable =~ "+++ b/test/cassettes/"
+
+      assert [line] =
+               reviewable
+               |> String.split("\n")
+               |> Enum.filter(&(&1 =~ "test/cassettes/board.json"))
+
+      assert line =~ "3 lines"
+    end
+
+    test "the lines of the diff that a Fail row can cite stay the same for the code" do
+      diff = @code_part <> @cassette_part <> @test_part
+      reviewable = CodeReview.reviewable_diff(diff)
+
+      assert Diff.lines(reviewable) == Diff.lines(@code_part <> @test_part)
+      assert Diff.files(reviewable) == Diff.files(@code_part <> @test_part)
+    end
+
+    test "a changed or deleted recorded answer counts its changed lines" do
+      deleted = """
+      diff --git a/test/cassettes/old.json b/test/cassettes/old.json
+      deleted file mode 100644
+      --- a/test/cassettes/old.json
+      +++ /dev/null
+      @@ -1,2 +0,0 @@
+      -{
+      -}
+      """
+
+      assert CodeReview.reviewable_diff(@code_part <> deleted) =~
+               ~r/test\/cassettes\/old\.json\b.*\b2 lines/
+    end
+  end
+
   describe "the comment and its marker (unit)" do
     test "the marker gives back the commit, the round, the blocking rows and the verdict" do
       result =
