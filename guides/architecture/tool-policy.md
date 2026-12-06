@@ -66,7 +66,7 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 ## 2. The Adapter
 
-- **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the Engineer
+- **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the AI Session
   Adapter (ClaudeCode today) reads the policy and writes the settings of each session, TechLead or Engineer, before
   the session starts. The settings hold the deny rules and one hook that runs before each tool call. They also hold
   the hooks of the scan of section 3: one at the end of each turn, and one after each tool call.
@@ -88,7 +88,7 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   the safe side.
 - **The Adapter owns the hook file.** The hook script lives in `priv/adapters/claude_code/`, as every file of an
   Adapter does ([Modules](modules.md#7-conductoradapters-libconductoradapters)).
-- **Another coding tool gets another module.** A new AI Coding Tool needs a new module of the Engineer Adapter, which
+- **Another coding tool gets another module.** A new AI Coding Tool needs a new module of the AI Session Adapter, which
   turns the same policy into that tool's own settings and hook. The policy does not change.
 
 ## 3. The Hook

@@ -2,14 +2,14 @@ defmodule Conductor.Inputs.Sensors.SessionEnd do
   @moduledoc """
   The SessionEnd Sensor (conductor#117; guides/architecture/tool-policy.md, section 5): a push Sensor that the API
   calls when the wrapper of an Engineer session sends the end of the session. It reads the tokens of the session
-  through the Engineer Adapter, from the AI Coding Tool's own record, takes the time of the end from the Clock, and
+  through the AI Session Adapter, from the AI Coding Tool's own record, takes the time of the end from the Clock, and
   sends one `SessionEnd` Fact of the Card to the StateKeeper.
 
   A token count that fails still records the end, with no tokens, and logs why: the exit matters most, as Conductor
   learns nothing else of a session that crashed.
   """
 
-  alias Conductor.Adapters.Engineer, as: Adapter
+  alias Conductor.Adapters.AISession, as: Adapter
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.StateKeeper

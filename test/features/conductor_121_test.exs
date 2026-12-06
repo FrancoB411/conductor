@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor121Test do
   # Build: lib/conductor/inputs/sensors/engineer_state/ (a push Sensor behind the API, which only the API calls), the
   # hook route of lib/conductor/inputs/api/hook_route.ex hands it each authenticated webhook of an Engineer's AI Coding
   # Tool, and the StateKeeper records each Wait and Delay of the Engineer from the Facts; remove the state file and the
-  # shortcut tags that name this Card in lib/conductor/adapters/engineer/claude_code.ex and claude_code/settings.ex.
+  # shortcut tags that name this Card in lib/conductor/adapters/ai_session/claude_code.ex and claude_code/settings.ex.
   # Prove: given an Engineer whose session shows a question to the Owner (a recorded Notification hook), when a
   # subagent tool of the same session ends (a recorded PostToolUse hook), then the StateKeeper still records the
   # Engineer as asking.

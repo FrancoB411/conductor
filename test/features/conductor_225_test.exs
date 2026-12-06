@@ -9,7 +9,7 @@ defmodule Conductor.Features.Conductor225Test do
   # Not async: the steps change the app's config and write the TechLead's token file.
   use Cabbage.Feature, async: false, file: "conductor-225.feature"
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Authorizer
   alias Conductor.Scope
   alias Conductor.Test.HookServer

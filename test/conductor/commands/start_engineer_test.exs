@@ -1,5 +1,5 @@
 defmodule Conductor.Commands.StartEngineerTest do
-  @moduledoc "StartEngineer starts one Engineer for each Card through the Engineer Adapter (lib/conductor/commands/start_engineer.ex)."
+  @moduledoc "StartEngineer starts one Engineer for each Card through the AI Session Adapter (lib/conductor/commands/start_engineer.ex)."
 
   # Not async: the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
@@ -10,19 +10,19 @@ defmodule Conductor.Commands.StartEngineerTest do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Scope
 
   setup do
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     Fake.add_card("conductor#7")
     :ok
   end
 
   test "starts the Engineer of the Card through the Adapter in config, then adds the Building label" do
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert FakeEngineer.starts() == ["conductor#7"]
+    assert FakeAISession.starts() == ["conductor#7"]
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
@@ -35,7 +35,7 @@ defmodule Conductor.Commands.StartEngineerTest do
     )
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "read AGENTS.md"
     assert prompt =~ "### Rules It Keeps"
     assert prompt =~ "- [ ] " <> line
@@ -48,7 +48,7 @@ defmodule Conductor.Commands.StartEngineerTest do
     Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "Epic conductor#300"
     assert prompt =~ feature
   end
@@ -58,7 +58,7 @@ defmodule Conductor.Commands.StartEngineerTest do
     Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     refute prompt =~ "Epic"
   end
 
@@ -66,24 +66,24 @@ defmodule Conductor.Commands.StartEngineerTest do
     Fake.write_card("conductor#7", Conductor.Test.CardText.valid())
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     refute prompt =~ "Rules It Keeps"
   end
 
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
-    FakeEngineer.start("conductor#7", "The first prompt.")
+    FakeAISession.start("conductor#7", "The first prompt.")
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
-    assert FakeEngineer.starts() == ["conductor#7"]
+    assert FakeAISession.starts() == ["conductor#7"]
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
   # The StateKeeper deletes a Card's jobs at Done, so a Card reopened after Done has no start job to drop a second
   # start (conductor#196). Its walk gives Build, the CommandPicker picks the start again, and StartEngineer asks the
-  # Engineer Adapter (`running?/1`): the Engineer that still runs gets no second start (ADR 0005, item 1).
+  # AI Session Adapter (`running?/1`): the Engineer that still runs gets no second start (ADR 0005, item 1).
   test "a Card reopened after Done, with no start job left, gets no second Engineer" do
     card = "conductor#7"
-    FakeEngineer.start(card, "The first prompt.")
+    FakeAISession.start(card, "The first prompt.")
 
     merged = %PullRequest{card: card, number: 1, head: "abc", ci: "success", merged: true}
     {done, _results} = Lifecycle.walk(card, %{column: "Done", pull_request: merged}, %{})
@@ -100,21 +100,21 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert [%{command: :start_engineer} = start] = CommandPicker.pick(event)
 
     assert StartEngineer.run(Scope.system(), start) == :ok
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
   end
 
   test "an Engineer's Scope may not start an Engineer" do
     engineer = %Scope{account: "engineer-1", role: :engineer}
     assert StartEngineer.run(engineer, %{card: "conductor#7"}) == {:error, :unauthorized}
-    assert FakeEngineer.starts() == []
+    assert FakeAISession.starts() == []
   end
 
-  test "no file of the Commands names an AI tool: the Engineer Adapter's module in config knows the tool" do
+  test "no file of the Commands names an AI tool: the AI Session Adapter's module in config knows the tool" do
     for file <- Path.wildcard("lib/conductor/commands/**/*.ex") do
       refute File.read!(file) =~ ~r/claude|anthropic|codex|openai|gemini|copilot|aider|cursor/i,
              file
     end
 
-    assert Application.fetch_env!(:conductor, :engineer) == Conductor.FakeEngineer
+    assert Application.fetch_env!(:conductor, :ai_session) == Conductor.FakeAISession
   end
 end

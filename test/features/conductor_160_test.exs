@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor160Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
@@ -24,7 +24,7 @@ defmodule Conductor.Features.Conductor160Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
 
     # The StateKeeper keeps the Cards of every test by name, so each scenario names a repository of its own.
     card = Twin.add_card("links-#{System.unique_integer([:positive])}")
@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor160Test do
     open_unlinked(card)
 
     # The Engineer, which Conductor started at the move into Build, ended its turn: it waits.
-    FakeEngineer.write_line(card, stop_line(@t0, "PR open."))
+    FakeAISession.write_line(card, stop_line(@t0, "PR open."))
     {:ok, %{pull: Twin.pull_request(card).number}}
   end
 

@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor259Test do
 
     runtime = """
     import Config
-    config :conductor, Conductor.Adapters.Engineer.ClaudeCode, repo_base: "ssh://git@host/an-org"
+    config :conductor, Conductor.Adapters.AISession.ClaudeCode, repo_base: "ssh://git@host/an-org"
     """
 
     module = """

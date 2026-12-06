@@ -33,7 +33,7 @@ defmodule Conductor.Features.Conductor98Test do
     host = Application.fetch_env!(:conductor, :git_host)
     Application.put_env(:conductor, :git_host, Gitea)
     on_exit(fn -> Application.put_env(:conductor, :git_host, host) end)
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
 
     # The Poller as the app starts it, with the board reconcile; manual, so the test ticks it.
     start_supervised!(

@@ -4,7 +4,7 @@ defmodule Conductor.Commands.RestartEngineer do
   docs/decisions/20261205211830-restart-one-engineer.md). The Owner or the TechLead sends it through the API
   when one Engineer is stuck, runs on the wrong model, or lost a connection; the other Engineers keep running.
 
-  The Engineer Adapter ends the session of the Card's Engineer, keeps its clone, so no work is lost
+  The AI Session Adapter ends the session of the Card's Engineer, keeps its clone, so no work is lost
   (docs/decisions/20261204162842-engineer-ends-with-its-work.md), and starts it again in the clone with its first
   prompt. `model` and `tool` name the new model and the new tool; with none, the Engineer keeps its own. A name that
   the config does not list restarts nothing, and the error names the listed values.
@@ -17,7 +17,7 @@ defmodule Conductor.Commands.RestartEngineer do
 
   use Conductor.Command, name: :restart_engineer, optional: [model: "model", tool: "tool"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Commands.StartEngineer
@@ -36,7 +36,7 @@ defmodule Conductor.Commands.RestartEngineer do
     with :ok <- Authorizer.authorize(scope, :restart_engineer, card),
          {:ok, %{body: body}} <- GitHost.card(card),
          do:
-           Engineer.restart(
+           AISession.restart(
              card,
              params[:model],
              params[:tool],

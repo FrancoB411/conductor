@@ -15,10 +15,10 @@ defmodule Conductor.Features.Conductor126Test do
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
 
-  alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.Place
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.Place
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
@@ -145,7 +145,7 @@ defmodule Conductor.Features.Conductor126Test do
   # Starts the Engineer of `card`, then runs the SessionStart hook of its settings, as Claude Code does at the start of
   # the session, and runs the jobs that the hook hands. The session's settings and its folder.
   defp start_session(card) do
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
     run_session_start(session(card))
   end
 

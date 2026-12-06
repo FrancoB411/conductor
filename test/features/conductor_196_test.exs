@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor196Test do
   # dendral/conductor#196: Oban's jobs table has a bound and a remover. The scenarios run the Poller pass (the board
   # reconcile, then the Engineers Sensor) on the test GitHost (test/support/adapters/git_host/fake.ex) and the test
-  # Engineer (test/support/fake_engineer.ex), then run the Commands it picked, as conductor_58_test.exs does.
+  # Engineer (test/support/fake_ai_session.ex), then run the Commands it picked, as conductor_58_test.exs does.
   # The Pruner is a plugin, and Oban runs no plugin in the tests (config/test.exs), so scenario 2 runs the Pruner's own
   # delete, `Oban.Engine.prune_jobs/3`, with the `max_age` of config/config.exs.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor196Test do
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.Storage.CardState
@@ -23,7 +23,7 @@ defmodule Conductor.Features.Conductor196Test do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     {:ok, %{card: new_card()}}
   end
 
@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor196Test do
     assert "stop_engineer" in commands(card, "available")
     pass()
     pass()
-    refute FakeEngineer.running?(card)
+    refute FakeAISession.running?(card)
     :ok
   end
 
@@ -67,7 +67,7 @@ defmodule Conductor.Features.Conductor196Test do
   defgiven ~r/^a Card in Build whose start_engineer job completed\z/, _, %{card: card} do
     drag_into_build(card)
     pass()
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
     assert commands(card, "completed") == ["start_engineer"]
     :ok
   end
@@ -91,7 +91,7 @@ defmodule Conductor.Features.Conductor196Test do
           %{card: card} do
     assert commands(card, "completed") == ["start_engineer"]
     pass()
-    assert FakeEngineer.starts() |> Enum.filter(&(&1 == card)) == [card]
+    assert FakeAISession.starts() |> Enum.filter(&(&1 == card)) == [card]
 
     # A Card that stays open longer than max_age loses its start job to the Pruner. The CommandPicker picks the start
     # again only when the Walk changes; then ObanUniqueJob keeps it, and the Engineer runs, so the Command starts no
@@ -99,7 +99,7 @@ defmodule Conductor.Features.Conductor196Test do
     {:ok, _pruned} = prune(0)
     assert commands(card, "completed") == []
     pass()
-    assert FakeEngineer.starts() |> Enum.filter(&(&1 == card)) == [card]
+    assert FakeAISession.starts() |> Enum.filter(&(&1 == card)) == [card]
     :ok
   end
 

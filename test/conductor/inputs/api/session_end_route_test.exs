@@ -1,14 +1,14 @@
 defmodule Conductor.Inputs.API.SessionEndRouteTest do
   # conductor#117: the replies of the route of the end of an Engineer session that the scenarios do not reach. A report
   # that the route cannot read names why, and a token count that fails still records the end, with no tokens.
-  # Not async: the StateKeeper is a named process, and a test changes the app's Engineer Adapter.
+  # Not async: the StateKeeper is a named process, and a test changes the app's AI Session Adapter.
   use ExUnit.Case, async: false
   import ExUnit.CaptureLog
   import Phoenix.ConnTest
   import Plug.Conn
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.LinuxUserHeader
@@ -55,9 +55,9 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
     # (`ClaudeCode.Place`), so the count reads the transcripts itself, with no sudo, and fails on the folder `a.jsonl`.
     File.mkdir_p!(Path.join(clone, ".git"))
 
-    engineer = Application.fetch_env!(:conductor, :engineer)
+    engineer = Application.fetch_env!(:conductor, :ai_session)
     config = Application.fetch_env!(:conductor, ClaudeCode)
-    Application.put_env(:conductor, :engineer, ClaudeCode)
+    Application.put_env(:conductor, :ai_session, ClaudeCode)
 
     Application.put_env(
       :conductor,
@@ -66,7 +66,7 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
     )
 
     on_exit(fn ->
-      Application.put_env(:conductor, :engineer, engineer)
+      Application.put_env(:conductor, :ai_session, engineer)
       Application.put_env(:conductor, ClaudeCode, config)
     end)
 

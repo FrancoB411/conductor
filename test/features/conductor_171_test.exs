@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor171Test do
   # dendral/conductor#171: a merged pull request ends its Card, whoever merged it, whatever its CI result and its
   # column; a closed Card whose session runs gets a Stop; and a start moves a saved merged Card to Done.
   # The steps run the Poller pass (the board reconcile, then the Engineers Sensor) on the test GitHost
-  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_engineer.ex), then run the
+  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_ai_session.ex), then run the
   # Commands it picked. One Poller pass stands for the 2 minutes of scenario 1: the Poller reads the Board within them.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and scenario 4 restarts the
@@ -14,7 +14,7 @@ defmodule Conductor.Features.Conductor171Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.PullRequest
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
@@ -43,7 +43,7 @@ defmodule Conductor.Features.Conductor171Test do
     Fake.set_ci(card, nil)
     pass()
     assert StateKeeperReads.stage(card) == :build
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
     :ok
   end
 
@@ -61,8 +61,8 @@ defmodule Conductor.Features.Conductor171Test do
   end
 
   defthen ~r/^Conductor ends the Card's Engineer\z/, _, %{card: card} do
-    assert FakeEngineer.stops() == [card]
-    refute FakeEngineer.running?(card)
+    assert FakeAISession.stops() == [card]
+    refute FakeAISession.running?(card)
     :ok
   end
 
@@ -90,8 +90,8 @@ defmodule Conductor.Features.Conductor171Test do
   end
 
   defthen ~r/^Conductor sends the Engineer no red-CI message\z/, _, %{card: card} do
-    assert FakeEngineer.prompts() == []
-    assert FakeEngineer.fresh_starts() == []
+    assert FakeAISession.prompts() == []
+    assert FakeAISession.fresh_starts() == []
     :ok
   end
 
@@ -106,7 +106,7 @@ defmodule Conductor.Features.Conductor171Test do
     Fake.close(card)
     pass()
     assert StateKeeperReads.stage(card) == :build
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
     assert [%{hook: nil}] = StateKeeperReads.engineers()
     :ok
   end

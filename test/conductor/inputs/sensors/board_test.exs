@@ -15,7 +15,7 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     host = Application.fetch_env!(:conductor, :git_host)
     Application.put_env(:conductor, :git_host, Gitea)
     on_exit(fn -> Application.put_env(:conductor, :git_host, host) end)
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
 
     card = Twin.add_card("board-#{System.unique_integer([:positive])}")
     Twin.move(card, "Build")

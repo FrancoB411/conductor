@@ -31,7 +31,7 @@ defmodule Conductor.Features.Conductor210Test do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, %{conn: build_conn()}}

@@ -2,7 +2,7 @@ defmodule Conductor.Commands.StopEngineer do
   @moduledoc """
   Ends the Engineer of a Card whose work ended: the Card got to Done, or the Owner took it off the Board (conductor#58).
 
-  It asks the Authorizer first; only the system Scope and the Owner may end an Engineer. Then the Engineer Adapter ends
+  It asks the Authorizer first; only the system Scope and the Owner may end an Engineer. Then the AI Session Adapter ends
   the Engineer the way a person does, and removes the Card's clone when it holds no work that is not pushed. The
   Adapter works from what is on the machine, so a second run, such as a retry after a restart, changes nothing more.
   The Adapter's module in config knows the tool; this Command knows none.
@@ -20,7 +20,7 @@ defmodule Conductor.Commands.StopEngineer do
     optional: [label_only: "label_only"],
     run_off_board: true
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Scope
@@ -33,12 +33,12 @@ defmodule Conductor.Commands.StopEngineer do
           :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card, label_only: true}) do
     with :ok <- Authorizer.authorize(scope, :stop_engineer, card),
-         do: if(Engineer.running?(card), do: :ok, else: GitHost.remove_label(card, "Building"))
+         do: if(AISession.running?(card), do: :ok, else: GitHost.remove_label(card, "Building"))
   end
 
   def run(%Scope{} = scope, %{card: card}) do
     with :ok <- Authorizer.authorize(scope, :stop_engineer, card),
-         :ok <- Engineer.stop(card),
+         :ok <- AISession.stop(card),
          do: GitHost.remove_label(card, "Building")
   end
 end

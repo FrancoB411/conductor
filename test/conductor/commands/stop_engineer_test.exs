@@ -10,14 +10,14 @@ defmodule Conductor.Commands.StopEngineerTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.StopEngineer
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Scope
 
   @label_only %{card: "conductor#7", label_only: true}
 
   setup do
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     Fake.add_card("conductor#7")
     Fake.add_label("conductor#7", "Building")
     Fake.add_label("conductor#7", "status:backlog")
@@ -32,9 +32,9 @@ defmodule Conductor.Commands.StopEngineerTest do
   end
 
   test "label_only ends no Engineer and keeps the label when an Engineer runs on the Card again" do
-    FakeEngineer.start("conductor#7", "The first prompt.")
+    FakeAISession.start("conductor#7", "The first prompt.")
     assert StopEngineer.run(Scope.system(), @label_only) == :ok
-    assert FakeEngineer.running?("conductor#7")
+    assert FakeAISession.running?("conductor#7")
     assert "Building" in Fake.labels("conductor#7")
   end
 

@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor199Test do
   # dendral/conductor#199: Conductor validates a Card's spec before its Engineer starts, so no Engineer builds from a
   # Card with a missing section or a broken Story (SpecValid). The steps drive the board reconcile on the test GitHost
-  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_engineer.ex), then read the
+  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_ai_session.ex), then read the
   # TechLead's to-do Query through the real Endpoint. The Owner decided on the Card (Sat 2026-12-05) that this Card
   # builds the rule checks only, so the scenario of the semantic check is not in the feature file.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor199Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.SpecValid
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -61,7 +61,7 @@ defmodule Conductor.Features.Conductor199Test do
           %{card: card, conn: conn} do
     assert %{result: :fail} = StateKeeperReads.results(card)[SpecValid]
     assert StateKeeperReads.walk(card).stage == :draft
-    assert FakeEngineer.starts() == []
+    assert FakeAISession.starts() == []
 
     StopsPass.run(@now)
     tech_lead = as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())

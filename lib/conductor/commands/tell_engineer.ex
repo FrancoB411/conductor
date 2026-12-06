@@ -3,7 +3,7 @@ defmodule Conductor.Commands.TellEngineer do
   Tells the Engineer of a Card that CI ended red on a commit of its pull request (conductor#66;
   guides/architecture/card-lifecycle.md, "Red CI"). It is the fix Command of the Check CIGreen. The CommandPicker
   picks it once for each red commit, and only for the first: a second red commit gets the Fresh Start instead. The
-  Engineer Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
+  AI Session Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
   after its turn.
 
   It names the red commit by its fingerprint, and each failed check of the commit with the address of its log, which
@@ -19,7 +19,7 @@ defmodule Conductor.Commands.TellEngineer do
     params: [card: "card", commit: "fingerprint"],
     optional: [again: "again"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Core.Facts.RunAgain
@@ -38,8 +38,8 @@ defmodule Conductor.Commands.TellEngineer do
         else: commit
 
     with :ok <- Authorizer.authorize(scope, :tell_engineer, card),
-         true <- Engineer.running?(card) || {:error, :not_running},
+         true <- AISession.running?(card) || {:error, :not_running},
          {:ok, checks} <- GitHost.failed_checks(card, commit),
-         do: Engineer.tell_red_ci(card, commit, checks)
+         do: AISession.tell_red_ci(card, commit, checks)
   end
 end

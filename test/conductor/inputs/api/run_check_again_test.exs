@@ -8,8 +8,8 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
   import Plug.Conn
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
   alias Conductor.Test.HookServer

@@ -2,9 +2,9 @@ defmodule Conductor.Features.Conductor20Test do
   # dendral/conductor#20: Conductor moves a Card on the board's data: the drag into Build starts an Engineer, green CI
   # and the merge move the Card.
   # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
-  # (test/support/fake_engineer.ex), then runs the Commands it picked. The Gitea answers of the same calls are contract
+  # (test/support/fake_ai_session.ex), then runs the Commands it picked. The Gitea answers of the same calls are contract
   # tests on recorded cassettes (test/conductor/adapters/git_host/gitea_test.exs); the clone and the tmux session of the
-  # Claude Code Engineer are unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
+  # Claude Code Engineer are unit tests (test/conductor/adapters/ai_session/claude_code_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
   # the shared sandbox.
@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor20Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Poller
   alias Conductor.Runtime.StateKeeper
@@ -33,7 +33,7 @@ defmodule Conductor.Features.Conductor20Test do
     )
 
     tick()
-    assert FakeEngineer.starts() == []
+    assert FakeAISession.starts() == []
     {:ok, %{every: every}}
   end
 
@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor20Test do
     tick()
     run_commands()
 
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
   end
 
   defthen ~r/^the Card gets the Building label\z/, _, %{card: card} do
@@ -65,7 +65,7 @@ defmodule Conductor.Features.Conductor20Test do
   defgiven ~r/^a Card in Build with a running Engineer\z/, _, %{card: card} do
     Fake.move(card, "Build")
     reconcile()
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
     :ok
   end
 
@@ -78,7 +78,7 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defthen ~r/^Conductor starts no second Engineer on the Card\z/, _, %{card: card} do
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
   end
 
   # Scenario: A Card whose pull request passed CI moves to Review

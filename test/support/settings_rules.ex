@@ -56,7 +56,7 @@ defmodule Conductor.SettingsRules do
 
   @modules [
     Conductor.Adapters.GitHost.Gitea,
-    Conductor.Adapters.Engineer.ClaudeCode,
+    Conductor.Adapters.AISession.ClaudeCode,
     Conductor.Inputs.API.Authenticator
   ]
 

@@ -1,6 +1,6 @@
 defmodule Conductor.Inputs.Sensors.Engineers do
   @moduledoc """
-  Reads the state line of each running Engineer through the Engineer Adapter, and sends one `Engineers` Fact to the
+  Reads the state line of each running Engineer through the AI Session Adapter, and sends one `Engineers` Fact to the
   StateKeeper on each Poller pass (conductor#53). It changes nothing.
 
   A state line is `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input of Claude Code>}`. The Sensor checks each line where it
@@ -12,7 +12,7 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   `PostToolUse` line has no sender: `Conductor.Core.Stops` gives the end of an asking Stop to the Owner.
   """
 
-  alias Conductor.Adapters.Engineer, as: Adapter
+  alias Conductor.Adapters.AISession, as: Adapter
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Runtime.StateKeeper

@@ -8,7 +8,7 @@ defmodule Conductor.Features.Conductor81Test do
   # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56): the Adapter writes the settings and the hooks of
   # each session, TechLead or Engineer; the SessionStart hook of the AI Coding Tool matches startup, resume, clear and
   # compact.
-  # Build: a SessionStart hook in the settings that lib/conductor/adapters/engineer/claude_code/settings.ex writes, which
+  # Build: a SessionStart hook in the settings that lib/conductor/adapters/ai_session/claude_code/settings.ex writes, which
   # loads the four parts in order: the communication style guide, the guides, the tool list and the newest dated
   # hand-off of the vault (the start hook of Dendral-Platform picks it by date, not by name sort).
   # Prove: given a vault with dated hand-offs and other files, when the hook runs for the clear matcher, then its

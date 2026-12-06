@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor58Test do
   # dendral/conductor#58: when a Card gets to Done, or the Owner takes it off the Board, Conductor ends its Engineer.
   # Scenarios 1, 3, 4 and 5 run the Poller pass (the board reconcile, then the Engineers Sensor) on the test GitHost
-  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_engineer.ex), then run the
+  # (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_ai_session.ex), then run the
   # Commands it picked. Scenario 2 runs the real Claude Code Engineer on its stand-ins
   # (test/support/claude_code_test_setup.ex): the stand-in tmux quits Claude Code on "/exit" when FAKE_TMUX_QUITS is
   # set. No script reads the Sidebar: the 2 minutes of scenario 1 are the TechLead's `ListAgents` check after the
@@ -13,13 +13,13 @@ defmodule Conductor.Features.Conductor58Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.StopEngineer
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.EventBus
@@ -37,7 +37,7 @@ defmodule Conductor.Features.Conductor58Test do
     if tags[:claude_code] do
       {:ok, TestSetup.setup(tmp)}
     else
-      start_supervised!(FakeEngineer)
+      start_supervised!(FakeAISession)
       card = "conductor##{System.unique_integer([:positive])}"
       Fake.add_card(card)
       {:ok, %{card: card}}
@@ -62,9 +62,9 @@ defmodule Conductor.Features.Conductor58Test do
           _,
           %{card: card} do
     assert StateKeeperReads.stage(card) == :done
-    assert FakeEngineer.stops() == [card]
-    refute FakeEngineer.running?(card)
-    assert FakeEngineer.engineers() == []
+    assert FakeAISession.stops() == [card]
+    refute FakeAISession.running?(card)
+    assert FakeAISession.engineers() == []
     :ok
   end
 
@@ -123,7 +123,7 @@ defmodule Conductor.Features.Conductor58Test do
   defwhen ~r/^the Owner restarts Conductor before Conductor ends the Engineer\z/, _, %{card: card} do
     # The Stop Command waits in ObanUniqueJob, which keeps it in SQLite; the restart ends the StateKeeper.
     assert [_stop] = stop_jobs(card)
-    assert FakeEngineer.stops() == []
+    assert FakeAISession.stops() == []
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     :ok
@@ -131,8 +131,8 @@ defmodule Conductor.Features.Conductor58Test do
 
   defthen ~r/^Conductor ends the Engineer after the restart\z/, _, %{card: card} do
     pass()
-    assert FakeEngineer.stops() == [card]
-    refute FakeEngineer.running?(card)
+    assert FakeAISession.stops() == [card]
+    refute FakeAISession.running?(card)
     :ok
   end
 
@@ -141,7 +141,7 @@ defmodule Conductor.Features.Conductor58Test do
   defgiven ~r/^a Card in Done whose Engineer Conductor ended\z/, _, %{card: card} do
     in_done(card)
     Oban.drain_queue(queue: :default)
-    assert FakeEngineer.stops() == [card]
+    assert FakeAISession.stops() == [card]
     :ok
   end
 
@@ -155,8 +155,8 @@ defmodule Conductor.Features.Conductor58Test do
   defthen ~r/^Conductor runs no second Stop Command, and starts no Engineer for the Card\z/,
           _,
           %{card: card} do
-    assert FakeEngineer.stops() == [card]
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.stops() == [card]
+    assert FakeAISession.starts() == [card]
 
     # The pass deleted the Stop job that ran (conductor#196) before it ran the Commands. So a second Stop Command
     # would stay here, as a job that ran after the delete.
@@ -169,7 +169,7 @@ defmodule Conductor.Features.Conductor58Test do
   defgiven ~r/^a Card in Build or Review whose Engineer runs\z/, _, %{card: card} do
     drag_into_build(card)
     pass()
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
 
     # CI fails on the pull request: the prompt of a red CI waits in ObanUniqueJob, not run yet.
     Fake.open_pull_request(card, "commit-1")
@@ -190,8 +190,8 @@ defmodule Conductor.Features.Conductor58Test do
           %{card: card} do
     assert StateKeeperReads.facts(card).column == nil
     assert StateKeeper.cards_in(["Build", "Review"]) |> Enum.member?(card) == false
-    assert FakeEngineer.stops() == [card]
-    refute FakeEngineer.running?(card)
+    assert FakeAISession.stops() == [card]
+    refute FakeAISession.running?(card)
     :ok
   end
 
@@ -199,7 +199,7 @@ defmodule Conductor.Features.Conductor58Test do
           _,
           %{card: card} do
     assert [%Oban.Job{state: "cancelled"}] = jobs(card, "tell_engineer")
-    assert FakeEngineer.prompts() == []
+    assert FakeAISession.prompts() == []
     :ok
   end
 
@@ -217,7 +217,7 @@ defmodule Conductor.Features.Conductor58Test do
     # (conductor#165): the test Reviewer passes every pull request.
     Oban.drain_queue(queue: :default)
     :ok = Board.read_all()
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
   end
 
   # A Card in Done whose Engineer runs: the merge ran, and the Stop Command waits in ObanUniqueJob.
@@ -227,7 +227,7 @@ defmodule Conductor.Features.Conductor58Test do
     assert Fake.merges(card) == 1
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :done
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
   end
 
   # One Poller pass: the board reconcile and the Engineers Sensor, then each Command it picked.
