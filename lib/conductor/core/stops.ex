@@ -18,7 +18,9 @@ defmodule Conductor.Core.Stops do
      answered it yet: `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person
      decides, even while the Engineer works on. Its text quotes the refusal and the Card's line
      (`Conductor.Core.Refusals`).
-  5. A Command of the Card failed, and Oban runs it again: `conductor-error`.
+  5. A Command of the Card failed, and Oban runs it again: `conductor-error`. Its text names the Command, its tries and
+     its last error, with each secret removed (`Conductor.Core.FailedCommands`, conductor#284), and changes when they
+     change. The view of the Card gives that text.
   6. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
   7. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
@@ -37,7 +39,7 @@ defmodule Conductor.Core.Stops do
   Delay: only the TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's
   open Stop: it shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay
   once; and its end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1`
-  the comment of a Delay.
+  the comment of a Delay, which quotes the text of a `conductor-error` Stop.
   """
 
   alias Conductor.Core.Facts.Engineer
@@ -90,7 +92,8 @@ defmodule Conductor.Core.Stops do
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
-  the time since its pull request is green in Review, whether Oban runs a failed Command of the Card again, whether
+  the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
+  (nil for none), whether
   the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
   Review breaks (`spec`, [] for none), and the newest refusal of its AI Coding Tool's guard that no prompt answered yet
   (nil for none).
@@ -102,7 +105,7 @@ defmodule Conductor.Core.Stops do
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
-          required(:conductor_error?) => boolean(),
+          required(:conductor_error) => String.t() | nil,
           optional(:review_spent?) => boolean(),
           optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil
@@ -121,13 +124,17 @@ defmodule Conductor.Core.Stops do
   """
   @type notice :: :shown | :delayed | :ended
 
-  @typedoc "One change to the Stops of a Card: end the open Stop at a time, by someone or something; start a new one."
-  @type change :: {:end, DateTime.t(), String.t()} | {:start, map()}
+  @typedoc """
+  One change to the Stops of a Card: end the open Stop at a time, by someone or something; start a new one; or give the
+  open `conductor-error` Stop the new text of its failed Command (conductor#284).
+  """
+  @type change :: {:end, DateTime.t(), String.t()} | {:start, map()} | {:text, String.t() | nil}
 
   @doc """
   The changes to the Stops of the Card of `view` at `now`, with `open` its open Stop or nil: none while the Cause and
   its start stay the same. A Stop ends at the time that its end is known (a prompt, or the Engineer's next turn end),
-  else at `now`, and the next Stop starts at that same time.
+  else at `now`, and the next Stop starts at that same time. An open `conductor-error` Stop whose failed Command or
+  error changed gets its new text.
   """
   @spec changes(open() | nil, view(), DateTime.t()) :: [change()]
   def changes(nil, view, now) do
@@ -143,7 +150,7 @@ defmodule Conductor.Core.Stops do
         [{:end, since, ended_by(open, cause, view)} | start(cause, since, view)]
 
       cause == open.cause ->
-        []
+        new_text(open, view)
 
       true ->
         [{:end, now, ended_by(open, cause, view)} | start(cause, now, view)]
@@ -161,6 +168,8 @@ defmodule Conductor.Core.Stops do
   def notices(open, [{:end, at, _by} | _starts], _now) do
     if shown?(open, at) or Map.get(open, :delayed_at) != nil, do: [:ended], else: []
   end
+
+  def notices(open, [{:text, _text}], now), do: notices(open, [], now)
 
   def notices(open, [], now) do
     delayed =
@@ -193,14 +202,23 @@ defmodule Conductor.Core.Stops do
   def label(:ended, _open), do: "Now: working"
   def label(_notice, %{cause: cause}), do: "Now: " <> words(cause)
 
-  @doc "The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start."
+  @doc """
+  The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start. For a `conductor-error`
+  Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
+  """
   @spec alert(open()) :: String.t()
-  def alert(%{cause: cause, began_at: began_at}),
+  def alert(%{cause: cause, began_at: began_at} = open),
     do:
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
         Calendar.strftime(began_at, "%Y-%m-%d %H:%M UTC") <>
         ", past the time budget of its Cause. The Owner must act, or Conductor has a bug. " <>
-        "Conductor removes the `Delay` label when the Stop ends."
+        "Conductor removes the `Delay` label when the Stop ends." <> quote_text(open)
+
+  # The text of a `conductor-error` Stop, as a block below the comment; nothing for any other Stop.
+  defp quote_text(%{cause: "conductor-error", text: text}) when is_binary(text) and text != "",
+    do: "\n\n" <> text
+
+  defp quote_text(_open), do: ""
 
   defp shown?(%{began_at: began_at}, at), do: DateTime.diff(at, began_at) >= @shown_after
 
@@ -216,7 +234,7 @@ defmodule Conductor.Core.Stops do
   defp cause(%{refused: %{at: at}}, _now) when is_integer(at),
     do: {"guard-refused", DateTime.from_unix!(at)}
 
-  defp cause(%{conductor_error?: true}, _now), do: {"conductor-error", nil}
+  defp cause(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
   defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
   # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
@@ -286,6 +304,9 @@ defmodule Conductor.Core.Stops do
   defp text("guard-refused", %{refused: refused}),
     do: refused |> Refusals.text() |> String.slice(0, @text_length)
 
+  defp text("conductor-error", %{conductor_error: text}),
+    do: String.slice(text, 0, @text_length)
+
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)
 
@@ -295,6 +316,14 @@ defmodule Conductor.Core.Stops do
 
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
+
+  # The new text of an open `conductor-error` Stop whose failed Command or error changed; no change for any other Stop.
+  defp new_text(%{cause: "conductor-error"} = open, view) do
+    text = text("conductor-error", view)
+    if text == Map.get(open, :text), do: [], else: [{:text, text}]
+  end
+
+  defp new_text(_open, _view), do: []
 
   # Who or what ended `open`: the sender of the prompt that started a turn; the Owner, who answered the dialog of an
   # asking Stop, after which a tool ran; the Engineer, which worked by itself and stopped again; the close of the Card
