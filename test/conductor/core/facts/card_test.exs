@@ -34,7 +34,8 @@ defmodule Conductor.Core.Facts.CardTest do
     removal = %{
       tool: "mcp__gitea__issue_write",
       input: %{"method" => "remove_label"},
-      card: "conductor#1"
+      card: "conductor#1",
+      label_ids: %{}
     }
 
     assert ToolPolicy.refuses?(:remove_irreversible, Map.put(removal, :labels, [name]))

@@ -145,10 +145,13 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
-    # The text that each TechLead session gets at its start: the Checks it can run again (conductor#204).
+    # The start of a session of the TechLead or an Engineer: the TechLead's gets the Checks it can run again
+    # (conductor#204), and each session gets its settings with the rules that the live grants of its Account lift
+    # (conductor#126).
     action :start_session do
       allow role: :owner
       allow role: :tech_lead
+      allow role: :engineer
     end
 
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
@@ -168,6 +171,13 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :forge_owner_line
       deny refused_by: :type_into_tech_lead
       deny refused_by: :edit_policy_files
+
+      # An Engineer's file rules follow git and its Card, and no Engineer changes production (conductor#126). The
+      # TechLead runs in no clone, so the rules refuse only an Engineer.
+      deny refused_by: :secret_file, role: :engineer
+      deny refused_by: :file_outside_git, role: :engineer
+      deny refused_by: :locked_file, role: :engineer
+      deny refused_by: :production_command, role: :engineer
       # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
       deny refused_by: :long_command_in_foreground, role: :tech_lead
     end

@@ -330,4 +330,33 @@ defmodule Conductor.Runtime.StateKeeperTest do
     do: %Engineers{
       engineers: for(card <- cards, do: %Engineer{card: card, session: "card-" <> card})
     }
+
+  # conductor#126: the API reads the time and the Card Fact from the StateKeeper.
+  describe "the time and the Card Fact for the API (conductor#126)" do
+    test "now/0 gives the time of the last Clock Fact, in Unix seconds" do
+      :ok = StateKeeper.update_time(%Conductor.Core.Facts.Clock{now: ~U[2026-12-05 12:00:00Z]})
+      assert StateKeeper.now() == DateTime.to_unix(~U[2026-12-05 12:00:00Z])
+
+      :ok = StateKeeper.update_time(%Conductor.Core.Facts.Clock{now: ~U[2026-12-05 12:00:01Z]})
+      assert StateKeeper.now() == DateTime.to_unix(~U[2026-12-05 12:00:01Z])
+    end
+
+    test "card/1 gives the last Card Fact with its label ids, or nil", %{card: card} do
+      assert StateKeeper.card(card) == nil
+      fact = %Card{card: card, labels: ["type/feature"], label_ids: %{"type/feature" => [7]}}
+      :ok = StateKeeper.update(fact)
+      assert StateKeeper.card(card) == fact
+    end
+
+    test "the saved Card keeps its label ids, and a row saved before conductor#126 has none", %{
+      card: card
+    } do
+      fact = %Card{card: card, labels: ["type/feature"], label_ids: %{"type/feature" => [7]}}
+      :ok = StateKeeper.update(fact)
+      assert CardState.facts(Repo.get!(CardState, card)).card == fact
+
+      old = %CardState{card: "c#1", facts: %{"card" => %{"body" => "", "labels" => ["x"]}}}
+      assert CardState.facts(old).card.label_ids == %{}
+    end
+  end
 end

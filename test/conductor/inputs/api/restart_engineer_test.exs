@@ -17,6 +17,8 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     start_supervised!(Fake)
     start_supervised!(FakeEngineer)
 

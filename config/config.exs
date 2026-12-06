@@ -154,6 +154,10 @@ config :conductor, Conductor.Adapters.Reviewer.ClaudeCode,
 # tool policy (conductor#72). The tests turn it off: they hand the Command themselves.
 config :conductor, Conductor.Inputs.API.SettingsJob, at_start: true
 
+# The first Clock Fact at each start of the work (conductor#126): the API reads the time from the StateKeeper, so the
+# start sends one before the work that asks for it, also with the Pollers off.
+config :conductor, Conductor.Inputs.Sensors.Clock, first_read: true
+
 # Configure the endpoint
 config :conductor, ConductorWeb.Endpoint,
   url: [host: "localhost"],

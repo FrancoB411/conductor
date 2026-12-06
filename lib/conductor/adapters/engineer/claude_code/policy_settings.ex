@@ -4,12 +4,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   conductor#72), and has `ClaudeCode.SessionSettings` write them:
 
   - the deny rules of the Authorizer policy for the session's Role, as Claude Code's patterns, but those that a live
-    grant lifts;
+    grant lifts; and for an Engineer, a deny of each edit of a locked file that its Card does not name (conductor#126);
   - the hook (`ClaudeCode.Hook`) before each tool call; for the TechLead at each line of its chat and at the start of
-    its session, which gives the session the Checks it can run again (conductor#204); and for an Engineer after each
-    refusal of Claude Code's own guard, the auto mode classifier (conductor#222); and for both Roles at the end of each
-    turn and after each tool call, so the API scans each reply and tool output for secrets and session paths
-    (conductor#226). The hook reads the session's token file and sends to the API;
+    its session, which gives the session the Checks it can run again (conductor#204); for an Engineer at the start of
+    its session, which has the API write its settings again (conductor#126), and after each refusal of Claude Code's
+    own guard, the auto mode classifier (conductor#222); and for both Roles at the end of each turn and after each
+    tool call, so the API scans each reply and tool output for secrets and session paths (conductor#226). The hook
+    reads the session's token file and sends to the API;
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
@@ -65,11 +66,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
   end
 
   @doc """
-  Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out, by
-  `config`.
+  Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out and an
+  edit of each locked file of `locked` denied, by `config`.
   """
-  @spec write(String.t(), [String.t()], keyword(), session()) :: :ok | {:error, term()}
-  def write(account, lifted, config, session) do
+  @spec write(String.t(), [String.t()], [String.t()], keyword(), session()) ::
+          :ok | {:error, term()}
+  def write(account, lifted, locked, config, session) do
     role = if account == Scope.tech_lead_account(), do: :tech_lead, else: :engineer
 
     hooks =
@@ -79,7 +81,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
     SessionSettings.write(
       session.dir,
-      %{deny: deny(role, lifted), hooks: hooks, values: values(role)},
+      %{deny: deny(role, lifted) ++ locked(locked), hooks: hooks, values: values(role)},
       session.user
     )
   end
@@ -91,6 +93,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
         pattern <- rule.settings,
         do: pattern
   end
+
+  # The Claude Code patterns that deny each edit of the locked files `files`, in any folder of the clone
+  # (conductor#126).
+  defp locked(files),
+    do: for(file <- files, tool <- ["Edit", "Write", "MultiEdit"], do: "#{tool}(**/#{file})")
 
   # The hooks of each Role's session: the Claude Code event and the route of the API.
   # Each Role's session also sends each reply (Stop) and each tool output (PostToolUse) to the scan of secrets and
@@ -106,9 +113,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.PolicySettings do
 
   # An Engineer also reports each refusal of the AI Coding Tool's own guard, its auto mode classifier, which no setting
   # of Conductor lifts (conductor#222).
+  # Each session start, also after a restart and a `/clear`, has the API write the settings with the live grants of the
+  # Account and the locked files of its Card (conductor#126).
   defp hooks(:engineer),
     do: [
       {"PreToolUse", "pre_tool_use"},
+      {"SessionStart", "session_start"},
       {"PermissionDenied", "permission_denied"},
       {"Stop", "stop"},
       {"PostToolUse", "post_tool_use"}

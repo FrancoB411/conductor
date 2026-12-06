@@ -21,6 +21,7 @@ defmodule Conductor.Application do
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorReads
+  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
 
@@ -54,13 +55,13 @@ defmodule Conductor.Application do
     Supervisor.start_link(children, opts)
   end
 
-  # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. After
-  # Oban, the start hands the Command that writes the settings of the TechLead's session (conductor#72). The Poller of
-  # the Engineers' logins comes last.
+  # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. Then the
+  # first Clock Fact, so each read of the time finds one (conductor#126). After Oban, the start hands the Command that
+  # writes the settings of the TechLead's session (conductor#72). The Poller of the Engineers' logins comes last.
   defp work do
     pollers = Application.get_env(:conductor, Poller, [])
 
-    [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
+    [Conductor.Runtime.StateKeeper, Clock, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
       SettingsJob.children() ++ PollerPass.children(pollers) ++ login_keeper(pollers)
   end
 

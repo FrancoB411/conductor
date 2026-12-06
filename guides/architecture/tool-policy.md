@@ -46,6 +46,19 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   (conductor#107). The TechLead runs as the Linux user of Conductor and can read it, so the rules refuse each command
   that names the token folder, the hook script or the route of the chat, until conductor#271. A refusal never
   stops the Card: the session reads the `use` line and goes on.
+- **An Engineer's file rules follow git and its Card.** An Engineer works in its Card's clone, so four more deny rules
+  refuse only an Engineer, and no grant lifts them:
+  - an edit of a file outside the clone, or of a file that git ignores there. An Engineer may edit each file that git
+    tracks, and may create a new file that git does not ignore. A read stays allowed, so the Engineer reads `deps/`,
+    `_build/` and the guides cache;
+  - a read or an edit of a secret file: `.envrc`, `.env`, or the token folder;
+  - an edit of a locked file, such as `AGENTS.md`, unless the Card's `### Implementation Plan` names it as a
+    deliverable. A name in any other section of the Card does not count. So an approved deliverable
+    never stops the Card;
+  - a production command, such as `terraform apply` or `tofu destroy`.
+
+  The API resolves the path of each file call against the clone, with each link followed, and asks `git
+  check-ignore` whether git ignores it. The Card's Linux user runs both, since only it can read its home.
 - **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's
@@ -66,7 +79,13 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   breaks, or Conductor does not answer, the deny rule of the settings still refuses the command. That refusal shows
   no `use` line. A rule whose command the patterns of Claude Code cannot name has no deny rule in the settings, so
   only the hook refuses it. The rule for the label Irreversible is such a rule: the Gitea tool names a label by its
-  number.
+  number, so the hook reads the number of each label of the Card from the StateKeeper. The rule for a file outside
+  the clone or ignored by git is such a rule too. The settings of an Engineer deny the secret files by name, and each
+  locked file that its Card does not name.
+- **Each session start writes the settings again.** The SessionStart hook of each session, also after a restart and a
+  `/clear`, has the API write the settings with the rules that the live grants of its account lift, and, for an
+  Engineer, with the locked files of its Card. Until that write lands, the settings of a new session lift no rule:
+  the safe side.
 - **The Adapter owns the hook file.** The hook script lives in `priv/adapters/claude_code/`, as every file of an
   Adapter does ([Modules](modules.md#7-conductoradapters-libconductoradapters)).
 - **Another coding tool gets another module.** A new AI Coding Tool needs a new module of the Engineer Adapter, which

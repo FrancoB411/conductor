@@ -44,6 +44,12 @@ defmodule Conductor.Adapters.Engineer do
           cache_read: non_neg_integer()
         }
 
+  @typedoc """
+  The file facts of one path that an Engineer's tool call names (conductor#126): `inside` the Card's clone, `ignored`
+  by git there, and `relative`, the path relative to the clone, or nil outside it.
+  """
+  @type file_facts :: %{inside: boolean(), ignored: boolean(), relative: String.t() | nil}
+
   @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
   @callback running?(card()) :: boolean()
 
@@ -87,10 +93,18 @@ defmodule Conductor.Adapters.Engineer do
 
   @doc """
   Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's): the deny rules of the
-  tool policy but those of `lifted`, and the hook that asks the API before each tool call (conductor#72).
+  tool policy but those of `lifted`, a deny of each locked file of `locked` (conductor#126), and the hook that asks
+  the API before each tool call (conductor#72).
   """
-  @callback write_settings(account :: String.t(), lifted :: [String.t()]) ::
+  @callback write_settings(account :: String.t(), lifted :: [String.t()], locked :: [String.t()]) ::
               :ok | {:error, term()}
+
+  @doc """
+  The file facts of `path`, a file that a tool call of the Engineer of the Card names (conductor#126): whether the path,
+  resolved against the Card's clone with its links, is inside the clone, whether git ignores it there, and the path
+  relative to the clone (nil outside it).
+  """
+  @callback file_facts(card(), path :: String.t()) :: file_facts()
 
   @doc """
   The command prefixes that the settings of the session of `account` allow with no prompt: the Stop hook of the
@@ -196,9 +210,17 @@ defmodule Conductor.Adapters.Engineer do
   @spec stop(card()) :: :ok | {:error, term()}
   def stop(card), do: engineer(card).stop(card)
 
-  @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
-  @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted), do: default().write_settings(account, lifted)
+  @doc """
+  Writes the settings of the session of `account`, with the deny rules `lifted` left out and the locked files `locked`
+  denied.
+  """
+  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(account, lifted, locked),
+    do: default().write_settings(account, lifted, locked)
+
+  @doc "The file facts of `path` for the Engineer of `card`: inside its clone, ignored by git, and its relative path."
+  @spec file_facts(card(), String.t()) :: file_facts()
+  def file_facts(card, path), do: engineer(card).file_facts(card, path)
 
   @doc "Renews the login of each running Engineer of each tool that keeps a copy of the login for each Engineer."
   @spec renew_logins() :: :ok

@@ -102,6 +102,7 @@ defmodule Conductor.Runtime.Storage.CardState do
        %{
          "body" => card.body,
          "labels" => card.labels,
+         "label_ids" => card.label_ids,
          "updated_at" => card.updated_at,
          "state" => card.state
        }}
@@ -140,6 +141,9 @@ defmodule Conductor.Runtime.Storage.CardState do
       card: card,
       body: saved["body"],
       labels: saved["labels"],
+      # A row saved before conductor#126 holds no label ids: the tool policy then refuses each label removal on an
+      # Irreversible Card, until the next read of the Card.
+      label_ids: saved["label_ids"] || %{},
       updated_at: saved["updated_at"],
       # A row saved before conductor#171 holds no state.
       state: saved["state"]

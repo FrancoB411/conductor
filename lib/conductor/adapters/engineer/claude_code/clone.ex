@@ -8,6 +8,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
   of the clone with those of the merge, so a rebase does not keep a clone. With no such work, it removes the clone's
   trust entry from the settings file of Claude Code, then the clone.
 
+  `file_facts/3` gives the facts of one file that the Engineer's tool call names: inside the clone, and ignored by git
+  there (`ClaudeCode.FileFacts`, conductor#126).
+
   The Card's Linux user makes the clone in its home, and reads it for work that is not pushed (conductor#107):
   `ClaudeCode.stop/1` then removes the user with its home and clone. `remove/2` removes the clone of an Engineer that a
   copy of Conductor before conductor#107 started in the Engineer folder.
@@ -22,6 +25,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
   """
 
   alias Conductor.Adapters.Engineer.ClaudeCode.CardUser
+  alias Conductor.Adapters.Engineer.ClaudeCode.FileFacts
   alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.SessionUser
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
@@ -38,6 +42,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Clone do
       do: [],
       else: [SessionUser.command(user, {:git, ["clone", "--quiet", source, dir]})]
   end
+
+  @doc "The file facts of `path` in the clone `dir`, as its Linux user `user` reads them (`ClaudeCode.FileFacts`)."
+  @spec file_facts(Path.t(), String.t(), SessionUser.t()) ::
+          Conductor.Adapters.Engineer.file_facts()
+  def file_facts(dir, path, user), do: FileFacts.of(dir, path, user)
 
   @doc """
   Removes the clone `dir` of `user`, unless the clone holds work that is not pushed. For a Card's Linux user, it

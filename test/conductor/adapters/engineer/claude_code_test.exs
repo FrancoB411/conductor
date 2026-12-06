@@ -510,13 +510,54 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert [%{"matcher" => "*", "hooks" => [denied]}] = settings["hooks"]["PermissionDenied"]
       assert denied["command"] =~ "api_hook.sh' 'permission_denied'"
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
+
+      # Each session start has the API write the settings with the live grants and the Card's locked files
+      # (conductor#126).
+      assert [%{"matcher" => "*", "hooks" => [started]}] = settings["hooks"]["SessionStart"]
+      assert started["command"] =~ "api_hook.sh' 'session_start'"
+    end
+
+    test "an Engineer's settings deny each edit of the locked files they get, by name in any folder (conductor#126)",
+         %{homes: homes} do
+      File.mkdir_p!(Path.join(homes, "card-conductor-8"))
+      assert ClaudeCode.write_settings("card-conductor-8", [], ["AGENTS.md", "PHOENIX.md"]) == :ok
+
+      deny =
+        homes
+        |> Path.join("card-conductor-8/conductor-8/.claude/settings.local.json")
+        |> File.read!()
+        |> Jason.decode!()
+        |> get_in(["permissions", "deny"])
+
+      for tool <- ["Edit", "Write", "MultiEdit"], file <- ["AGENTS.md", "PHOENIX.md"] do
+        assert "#{tool}(**/#{file})" in deny
+      end
+
+      refute Enum.any?(deny, &(&1 =~ "engineering-guidelines.md"))
+      # The secret files and the production commands are denied whatever the Card names.
+      assert "Read(**/.envrc)" in deny
+      assert "Bash(*terraform apply*)" in deny
+    end
+
+    test "an Engineer's file facts come from its clone (conductor#126)", %{
+      tmp_dir: tmp,
+      homes: homes
+    } do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      clone = Path.join(homes, "card-conductor-7/conductor-7")
+
+      assert ClaudeCode.file_facts("conductor#7", "lib/x.ex") ==
+               %{inside: true, ignored: false, relative: "lib/x.ex"}
+
+      assert %{inside: false} = ClaudeCode.file_facts("conductor#7", Path.join(tmp, "x.ex"))
+      assert %{inside: true} = ClaudeCode.file_facts("conductor#7", Path.join(clone, "README.md"))
     end
 
     test "an Engineer's settings turn prompt suggestions off, and the TechLead's leave them as they are (conductor#223)",
          %{tmp_dir: tmp, homes: homes} do
       File.mkdir_p!(Path.join(homes, "card-conductor-8"))
-      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
-      assert ClaudeCode.write_settings("dendral-tech-lead", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
+      assert ClaudeCode.write_settings("dendral-tech-lead", [], []) == :ok
 
       read = fn path ->
         tmp |> Path.join(path) |> File.read!() |> Jason.decode!()
@@ -537,17 +578,17 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
     } do
       # A file at the path of the Engineer folder stops the hook script of the TechLead.
       File.write!(folder, "")
-      assert {:error, _reason} = ClaudeCode.write_settings("dendral-tech-lead", [])
+      assert {:error, _reason} = ClaudeCode.write_settings("dendral-tech-lead", [], [])
 
       # A folder at the path of the git exclude file stops its read.
       exclude = Path.join(homes, "card-conductor-8/conductor-8/.git/info/exclude")
       File.mkdir_p!(exclude)
-      assert {:error, _reason} = ClaudeCode.write_settings("card-conductor-8", [])
+      assert {:error, _reason} = ClaudeCode.write_settings("card-conductor-8", [], [])
     end
 
     test "a Card whose Linux user has no home has no settings to write: the next start writes them",
          %{homes: homes} do
-      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"]) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"], []) == :ok
       refute File.exists?(Path.join(homes, "card-conductor-8"))
     end
 
@@ -557,8 +598,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       clone = Path.join(homes, "card-conductor-8/conductor-8")
       File.mkdir_p!(Path.join(clone, ".git"))
 
-      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
-      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"]) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"], []) == :ok
 
       exclude = File.read!(Path.join(clone, ".git/info/exclude"))
       assert length(String.split(exclude, ".claude/settings.local.json")) == 2
@@ -574,7 +615,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
         Jason.encode!(%{"permissions" => %{"allow" => ["Bash(ls)"]}, "model" => "opus"})
       )
 
-      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"]) == :ok
+      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"], []) == :ok
       settings = path |> File.read!() |> Jason.decode!()
 
       assert settings["model"] == "opus"
@@ -597,7 +638,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
             {"dendral-tech-lead", "engineers/tech-lead"},
             {"card-conductor-8", "homes/card-conductor-8/conductor-8"}
           ] do
-        assert ClaudeCode.write_settings(account, []) == :ok
+        assert ClaudeCode.write_settings(account, [], []) == :ok
         path = Path.join([tmp, dir, ".claude/settings.local.json"])
         hooks = path |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
         assert [%{"hooks" => [stop]}] = hooks["Stop"]
@@ -1061,7 +1102,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
         Keyword.put(config, :claude_projects, Path.join(tmp, "projects"))
       )
 
-      assert ClaudeCode.write_settings("card-conductor-7", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-7", [], []) == :ok
 
       settings =
         clone |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()

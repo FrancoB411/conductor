@@ -32,6 +32,8 @@ defmodule Conductor.Features.Conductor222Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     tmp = Path.join(System.tmp_dir!(), "conductor-222-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
     config = Application.fetch_env!(:conductor, ClaudeCode)
@@ -67,7 +69,7 @@ defmodule Conductor.Features.Conductor222Test do
 
     # The start fills the home of the Card's Linux user with its token and hook script (conductor#107).
     home = TestSetup.card_home(homes, card)
-    :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [])
+    :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [], [])
     dir = Path.join(home, String.replace(card, "#", "-"))
     File.mkdir_p!(dir)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
