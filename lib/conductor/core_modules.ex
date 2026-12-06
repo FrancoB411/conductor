@@ -20,6 +20,7 @@ defmodule Conductor.Core do
       CardSpec,
       CommandNames,
       CommandPicker,
+      Reasons,
       Lifecycle,
       Approval,
       Stops,

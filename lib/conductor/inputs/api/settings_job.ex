@@ -35,20 +35,24 @@ defmodule Conductor.Inputs.API.SettingsJob do
 
   @doc """
   Hands `write_settings` of `account`. `event` names the start or end of a grant (`grant-<id>-start`,
-  `grant-<id>-end`) or of a session (`session-start-<time>`), so each change is its own job.
+  `grant-<id>-end`) or of a session (`session-start-<time>`), so each change is its own job; the Reason of the Command
+  names it (conductor#59).
   """
   @spec hand(String.t(), String.t()) :: :ok
   def hand(account, event) do
     {live, _late} = StateKeeper.live_grants(account, StateKeeper.now())
 
     _kept_or_dropped =
-      EventBus.hand(%{
-        command: :write_settings,
-        card: account,
-        fingerprint: "#{account}:#{event}",
-        lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule),
-        locked: locked(Scope.engineer_card(account))
-      })
+      EventBus.hand(
+        %{
+          command: :write_settings,
+          card: account,
+          fingerprint: "#{account}:#{event}",
+          lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule),
+          locked: locked(Scope.engineer_card(account))
+        },
+        %{event: event}
+      )
 
     :ok
   end

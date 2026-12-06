@@ -21,7 +21,12 @@ defmodule Conductor.Features.Conductor108Test do
   alias Conductor.Test.CardText
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
-  @waits %{stage: :build, fix: nil, fingerprint: nil}
+  @waits %{
+    stage: :build,
+    fix: nil,
+    fingerprint: nil,
+    check: Conductor.Core.Lifecycle.Checks.CIEnded
+  }
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)

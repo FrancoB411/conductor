@@ -200,7 +200,7 @@ Moves a Card from `Review` to `Done`.
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
 
-When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again.
+When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again. When a failed Check moves a Card back to an earlier Stage, the Conductor writes one comment on the Card with the Reason of the move back, such as "Moved back to Build: the code review failed on rows DOD 2 and SCENARIO 1." The Board column does not move back, because the Board moves forward only. A new commit in `Review` only waits for CI, so it gives no comment. The Reason also goes into the Action log of the Card ([Capacity](capacity.md#the-action-log)).
 
 ### Epic done
 

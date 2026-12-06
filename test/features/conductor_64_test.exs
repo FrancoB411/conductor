@@ -211,7 +211,7 @@ defmodule Conductor.Features.Conductor64Test do
   end
 
   defwhen ~r/^ObanUniqueJob keeps it as a job and reads the job back\z/, _vars, state do
-    Enum.each(state.commands, &ObanUniqueJob.enqueue/1)
+    Enum.each(state.commands, &ObanUniqueJob.enqueue(&1, "A law test enqueues it."))
 
     jobs =
       Repo.all(

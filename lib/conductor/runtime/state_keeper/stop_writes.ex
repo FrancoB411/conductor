@@ -1,0 +1,63 @@
+defmodule Conductor.Runtime.StateKeeper.StopWrites do
+  @moduledoc """
+  The helper of `StateKeeper.StopRecorder` that writes the Stops of each Card at a Clock Fact (conductor#53,
+  conductor#83). Only the StopRecorder calls it, so the StateKeeper stays the one owner of the `stops` table
+  (guides/architecture/boundary.md, rule 11).
+
+  For each Card it reads the view through `StateKeeper.StopView`, asks `Conductor.Core.Stops` for the changes and the
+  notices, and writes them through `StateKeeper.StopTable`: the end and the start of a Stop, and `delayed_at` once, when
+  the open Stop passes its time budget. It gives one `StopChanged` Event for each notice, and the StateKeeper publishes
+  them. A failed read or write gives no Event, and the next Clock Fact tries again.
+  """
+
+  alias Conductor.Core.Events.StopChanged
+  alias Conductor.Core.Stops
+  alias Conductor.Runtime.StateKeeper.StopTable
+  alias Conductor.Runtime.StateKeeper.StopView
+
+  @typedoc "An Event of the Stops of a Clock Fact."
+  @type event :: StopChanged.t()
+
+  @doc """
+  Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
+  `engineers` (by Card) runs on, or that has an open Stop, with `green`, the time since each Card in Review has its
+  pull request green. Gives the `StopChanged` Event of each notice.
+  """
+  @spec record(map(), map(), map(), DateTime.t()) :: [event()]
+  def record(cards, engineers, green, now) do
+    # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
+    case StopView.known(cards, engineers, green) do
+      {:ok, open, known} ->
+        for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
+            event <- record_card(card, open[card], StopView.of(card, known), now),
+            do: event
+
+      :error ->
+        []
+    end
+  end
+
+  # Writes the changes of one Card, and the Delay of its open Stop, and gives the Events of its notices. A failed write
+  # gives no Event: the next Clock Fact tries again.
+  defp record_card(card, open, view, now) do
+    changes = Stops.changes(open, view, now)
+    notices = Stops.notices(open, changes, now)
+
+    with :ok <- StopTable.write(card, open, changes),
+         :ok <- delay(open, notices, now) do
+      for notice <- notices,
+          do: %StopChanged{
+            card: card,
+            stop: open.id,
+            change: notice,
+            label: Stops.label(notice, open),
+            comment: if(notice == :delayed, do: Stops.alert(open))
+          }
+    else
+      :error -> []
+    end
+  end
+
+  defp delay(open, notices, now),
+    do: if(:delayed in notices, do: StopTable.delay(open, now), else: :ok)
+end

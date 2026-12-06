@@ -79,6 +79,12 @@ defmodule Conductor.Runtime.StateKeeper do
   its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event: the
   EngineerState Sensor of conductor#121 reads it later.
 
+  It keeps the Action log of each Card in the `actions` table (conductor#59). ObanUniqueJob writes one entry after each
+  run of a Command (`log_action/1`), and the Owner and the TechLead read the log of one Card (`actions_of/1`). Its
+  helper `StateKeeper.StopRecorder` writes each entry at the time of the last `Clock` Fact, none before the first one.
+  The log of an open Card stays whole; in its daily delete the helper deletes the log of each Card that is not open 30
+  days after its newest entry, and each entry of a key that is not a Card when it is 30 days old.
+
   It records each refusal by the AI Coding Tool's own guard of a call that its Card names, a `Refusal` Fact of the
   Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
   walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
@@ -170,6 +176,19 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec refactor_list() :: {:ok, %{week: binary() | nil, items: [map()]}} | {:error, term()}
   def refactor_list, do: read_stops(:refactor_list)
+
+  @doc """
+  Writes `entry`, one run of a Command, into the Action log of its Card, at the time of the last `Clock` Fact
+  (conductor#59): `:ok`, or `:error` when the write fails or no `Clock` Fact came yet. ObanUniqueJob calls it.
+  """
+  @spec log_action(StopRecorder.action()) :: :ok | :error
+  def log_action(entry), do: GenServer.call(__MODULE__, {:log_action, entry})
+
+  @doc """
+  The Action log of `card`, oldest first (conductor#59). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec actions_of(binary()) :: {:ok, [map()]} | {:error, term()}
+  def actions_of(card), do: read_stops({:actions_of, card})
 
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
@@ -332,6 +351,14 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
     do: {:reply, StopRecorder.of_card(card), state}
+
+  # One run of a Command, for log_action/1, at the time of the last Clock Fact.
+  def handle_call({:log_action, entry}, _from, state),
+    do: {:reply, StopRecorder.log_action(state.stops, entry), state}
+
+  # The Action log of one Card, for actions_of/1.
+  def handle_call({:actions_of, card}, _from, state),
+    do: {:reply, StopRecorder.actions_of(card), state}
 
   # The to-do list of one Role, for to_do/1.
   def handle_call({:to_do, role}, _from, state),

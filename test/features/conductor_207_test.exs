@@ -78,8 +78,8 @@ defmodule Conductor.Features.Conductor207Test do
       reconcile()
       pass(later(@t0, @past_budget + 60))
 
-      assert ObanUniqueJob.enqueue(delay) == :dropped
-      assert ObanUniqueJob.enqueue(delay) == :dropped
+      assert ObanUniqueJob.enqueue(delay, "A test enqueues it.") == :dropped
+      assert ObanUniqueJob.enqueue(delay, "A test enqueues it.") == :dropped
       pass(later(@t0, @past_budget + 120))
     end)
 

@@ -14,6 +14,11 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64). Each Command module turns the job's
   args into its own params (`use Conductor.Command`, option `params`), so ObanUniqueJob names no Command (conductor#249).
 
+  Each job carries the Reason of its Command (conductor#59), which the EventBus gives from the Event that picked it, or
+  the API from the person who asked. The Reason is no unique key, so a Command picked again for another Reason is still
+  dropped. After each run, its helper `ObanUniqueJob.Log` writes one entry into the Action log of the Card: the Command,
+  its Reason and its result.
+
   It owns Oban's jobs table, `oban_jobs` (guides/architecture/capacity.md, rule 3). Its jobs name a Card, or two other
   keys that are not Cards: `roadmap` (the Command that redraws the roadmap) and the Account of the Command that writes
   the settings of a grant.
@@ -38,20 +43,32 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Core.CommandNames
-  alias Conductor.Core.CommandPicker
   alias Conductor.Runtime.CommandModules
+  alias Conductor.Runtime.ObanUniqueJob.Log
   alias Conductor.Scope
 
   # The name of each Command that runs for a Card off the Board too, as its job names it (`run_off_board: true`).
   @run_off_board CommandModules.run_off_board()
 
-  @doc """
-  Keeps `command` as a job: `:ok`. When a job of the same Card, Command and fingerprint is kept already, it drops
-  `command` and gives `:dropped`, so the API can say that the request did nothing.
+  @typedoc """
+  A picked Command (`Conductor.Core.CommandPicker.command/0`): its name, its Card, its fingerprint, and its own params.
   """
-  @spec enqueue(CommandPicker.command()) :: :ok | :dropped
-  def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command) do
-    {:ok, job} = Oban.insert(new(command))
+  @type command :: %{
+          required(:command) => atom(),
+          required(:card) => binary(),
+          required(:fingerprint) => binary(),
+          optional(atom()) => term()
+        }
+
+  @doc """
+  Keeps `command` as a job, with `reason`, the Reason of the Command (conductor#59): `:ok`. When a job of the same Card,
+  Command and fingerprint is kept already, it drops `command` and gives `:dropped`, so the API can say that the request
+  did nothing.
+  """
+  @spec enqueue(command(), String.t()) :: :ok | :dropped
+  def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
+      when is_binary(reason) do
+    {:ok, job} = Oban.insert(new(put_in(command[:reason], reason)))
     if job.conflict?, do: :dropped, else: :ok
   end
 
@@ -80,6 +97,6 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   for name <- CommandNames.all() do
     def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args}),
-      do: CommandModules.run(unquote(name), Scope.system(), args)
+      do: Log.write(args, CommandModules.run(unquote(name), Scope.system(), args))
   end
 end

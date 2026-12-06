@@ -28,9 +28,11 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `update/1` picks the update of a branch behind master (conductor#49). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
-  `Building` label when a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of
-  an Epic when the merge of a Card of the Epic meets it (conductor#201).
+  `update/1` picks the update of a branch behind master (conductor#49). `back/1` picks the comment of a move back
+  (conductor#59). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the
+  Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
+  a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
+  of a Card of the Epic meets it (conductor#201).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -127,6 +129,24 @@ defmodule Conductor.Core.CommandPicker do
   def report(%InputChanged{card: card, key: key, text: text}),
     do: [
       %{command: @report_change, card: card, fingerprint: card <> ":changed:" <> key, text: text}
+    ]
+
+  @doc """
+  The Command for `event`, a `MovedBack` Event: a Check that failed moved the Card back to an earlier Stage
+  (conductor#59). `:report_change` writes the Reason of the move back on the Card (`:text`). Its fingerprint is
+  `<card>:moved-back:<stage>:<commit>`, so each move back to a Stage gets one comment for each commit. `pick/2` does not
+  call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within the
+  limit of its dependencies.
+  """
+  @spec back(%{card: binary(), to: atom(), head: binary() | nil, reason: binary()}) :: [command()]
+  def back(%{card: card, to: to, head: head, reason: reason}),
+    do: [
+      %{
+        command: @report_change,
+        card: card,
+        fingerprint: card <> ":moved-back:" <> Atom.to_string(to) <> ":" <> (head || "none"),
+        text: reason
+      }
     ]
 
   @doc """

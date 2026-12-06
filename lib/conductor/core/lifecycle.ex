@@ -35,13 +35,16 @@ defmodule Conductor.Core.Lifecycle do
   @type facts :: Conductor.Core.Facts.t()
 
   @typedoc """
-  The result of a walk: the Stage, the fix Command of the Check that stops it, and that fix's fingerprint. When the
-  Owner or the TechLead asked to run that Check again, `again` names the time of the newest request (conductor#204).
+  The result of a walk: the Stage, the fix Command of the Check that stops it, and that fix's fingerprint. `check`
+  names the module of the Check that stops the walk, so the Reason of a move back names it (conductor#59); a walk to
+  Done has none. When the Owner or the TechLead asked to run that Check again, `again` names the time of the newest
+  request (conductor#204).
   """
   @type result :: %{
           required(:stage) => stage(),
           required(:fix) => atom() | nil,
           required(:fingerprint) => String.t() | nil,
+          optional(:check) => module(),
           optional(:again) => String.t()
         }
 
@@ -139,15 +142,16 @@ defmodule Conductor.Core.Lifecycle do
     end)
   end
 
-  # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, and the time of the
-  # newest request to run `check` again, when one exists.
+  # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, the Check, and the
+  # time of the newest request to run `check` again, when one exists.
   defp stop(transition, check, facts, fingerprint) do
     fix = check.fix()
 
     stop = %{
       stage: transition.from(),
       fix: fix,
-      fingerprint: fingerprint(fix, facts, fingerprint)
+      fingerprint: fingerprint(fix, facts, fingerprint),
+      check: check
     }
 
     case again(check, facts) do

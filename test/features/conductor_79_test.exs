@@ -96,12 +96,15 @@ defmodule Conductor.Features.Conductor79Test do
 
     assert [job] = jobs
 
-    assert job.args == %{
+    # The new format carries the Reason of the move too (conductor#59).
+    assert Map.delete(job.args, "reason") == %{
              "command" => "move_card",
              "card" => card,
              "fingerprint" => "#{card}:review",
              "column" => "Review"
            }
+
+    assert job.args["reason"] =~ "Moved from Build to Review"
 
     :ok
   end

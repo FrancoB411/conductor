@@ -135,7 +135,9 @@ defmodule Conductor.Core.CommandPickerTest do
       {walk, _results} =
         ValidSpec.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
 
-      event = struct!(CardChanged, Map.merge(walk, %{card: "c#1", column: "Build"}))
+      # A CardChanged holds no Check: the walk names it for the Reason of a move back only (conductor#59).
+      event =
+        struct!(CardChanged, Map.merge(Map.delete(walk, :check), %{card: "c#1", column: "Build"}))
 
       assert CommandPicker.pick(event) == commands, ci
     end

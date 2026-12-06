@@ -43,7 +43,11 @@ defmodule Conductor.Runtime.RedCITest do
     event =
       struct!(
         CardChanged,
-        Map.merge(walk, %{card: card, column: "Build", failed_commits: ["c0ffee1"]})
+        Map.merge(Map.delete(walk, :check), %{
+          card: card,
+          column: "Build",
+          failed_commits: ["c0ffee1"]
+        })
       )
 
     for _walk <- 1..100, do: :ok = EventBus.publish(event)
@@ -53,7 +57,14 @@ defmodule Conductor.Runtime.RedCITest do
                where: fragment("json_extract(?, '$.command')", job.args) == "tell_engineer",
                select: job.args
              )
-           ) == [%{"card" => card, "command" => "tell_engineer", "fingerprint" => "c0ffee1"}]
+           ) == [
+             %{
+               "card" => card,
+               "command" => "tell_engineer",
+               "fingerprint" => "c0ffee1",
+               "reason" => "Told the Engineer: CI failed on commit c0ffee1."
+             }
+           ]
   end
 
   # End-to-end on the walking skeleton: the Poller's loop, the test GitHost and the test Engineer.

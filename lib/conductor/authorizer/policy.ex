@@ -144,6 +144,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The query of the Action log of one Card: each Command that Conductor ran on it, with its Reason (conductor#59).
+    action :read_action_log do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The request to run one Check of a Card again, which drops its saved result (conductor#204): the Owner and the
     # TechLead only.
     action :run_check_again do
