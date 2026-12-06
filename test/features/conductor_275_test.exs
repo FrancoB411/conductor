@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor275Test do
   use Cabbage.Feature, async: false, file: "conductor-275.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import ExUnit.CaptureLog, only: [capture_log: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -19,6 +20,7 @@ defmodule Conductor.Features.Conductor275Test do
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
+  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
 
   # Sat 2026-12-05, 3:00 PM EST: an Engineer ends its turn on red CI.
@@ -252,6 +254,35 @@ defmodule Conductor.Features.Conductor275Test do
     assert [_list] = typed()
     {:ok, items} = StateKeeper.to_do(:owner)
     assert Enum.filter(items, &(&1.card == card)) == []
+    assert delay_comments(card) == []
+  end
+
+  test "After a restart, a failed read of the Action log is tried again at the next Clock Fact",
+       %{
+         card: card
+       } do
+    tech_lead_line("Stop", later(@t0, -60))
+    red_ci(card)
+    pass(later(@t0, 10))
+    assert [list] = typed()
+    tech_lead_line("UserPromptSubmit", later(@t0, 20), list)
+    pass(later(@t0, 20))
+    tech_lead_line("Stop", later(@t0, 30))
+    pass(later(@t0, 30))
+
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, keeper} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    Repo.query!("ALTER TABLE actions RENAME TO actions_away")
+
+    log = capture_log(fn -> StopsPass.run(later(@t0, 40)) end)
+
+    assert log =~ "The StateKeeper could not read the Action log of tech-lead"
+    assert Process.whereis(StateKeeper) == keeper
+
+    Repo.query!("ALTER TABLE actions_away RENAME TO actions")
+    pass(later(@t0, 50))
+    pass(later(@t0, 50 + 10 * 60))
+
     assert delay_comments(card) == []
   end
 
