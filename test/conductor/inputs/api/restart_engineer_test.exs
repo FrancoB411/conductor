@@ -18,6 +18,9 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeEngineer)
 
+    # RestartEngineer reads the Card's Epic for the first prompt (conductor#201): the Cards name none.
+    start_supervised!(Conductor.Adapters.GitHost.Fake)
+
     {:ok,
      owner: as(build_conn(), LinuxUserHeader.owner(), nil),
      tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())}

@@ -3,7 +3,9 @@
 # The checks on the real Claude Code need claude, tmux and a login, which CI lacks: `mix test --only real_claude`.
 # A pending stub names a Card that is not built yet (conductor#138, test/support/pending_feature.ex): `mix test --only
 # pending` lists what is left, and the Card turns its stubs into real tests.
-ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending])
+# A Scenario of an Epic test that does not pass yet carries the :gap tag (conductor#201,
+# guides/architecture/card-lifecycle.md, "Epic done"): `mix test --only gap` lists what the Epic still lacks.
+ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)

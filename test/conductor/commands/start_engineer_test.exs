@@ -26,6 +26,27 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
+  test "the first prompt of a Card of an Epic holds the Epic's Feature (conductor#201)" do
+    Fake.add_card("conductor#300")
+    feature = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n"
+    Fake.write_card("conductor#300", "### Epic\n```gherkin\n" <> feature <> "```\n")
+    Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert prompt =~ "Epic conductor#300"
+    assert prompt =~ feature
+  end
+
+  test "the first prompt of a Card of no Epic, or of an Epic with no Feature, holds no Epic" do
+    Fake.add_card("conductor#300")
+    Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    refute prompt =~ "Epic"
+  end
+
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
     FakeEngineer.start("conductor#7", "The first prompt.")
 

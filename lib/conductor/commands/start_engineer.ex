@@ -6,6 +6,10 @@ defmodule Conductor.Commands.StartEngineer do
   Card's own clone. Then the Card gets the `Building` label. So a restart of Conductor never starts a second Engineer.
   The Adapter's module in config knows the tool; this Command knows none. It asks the Authorizer first; only the
   system Scope and the Owner may start an Engineer.
+
+  The first prompt of an Engineer of a Card of an Epic holds the Epic's Feature (conductor#201;
+  guides/architecture/card-lifecycle.md, "Epic done"): `epic/2` reads it, and FreshStart and RestartEngineer read it
+  the same way, since each gives the first prompt again.
   """
 
   use Conductor.Command, name: :start_engineer
@@ -13,6 +17,7 @@ defmodule Conductor.Commands.StartEngineer do
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Core.Epic
   alias Conductor.Scope
 
   @label "Building"
@@ -22,7 +27,25 @@ defmodule Conductor.Commands.StartEngineer do
   def run(%Scope{} = scope, %{card: card}) do
     # The label comes after the start, each time, so a failed label add retries with no second Engineer.
     with :ok <- Authorizer.authorize(scope, :start_engineer, card),
-         :ok <- if(Engineer.running?(card), do: :ok, else: Engineer.start(card)),
+         :ok <-
+           if(Engineer.running?(card), do: :ok, else: Engineer.start(card, epic(scope, card))),
          do: GitHost.add_label(card, @label)
+  end
+
+  @doc """
+  The Epic that the text of `card` names, with the text of its Feature, for the first prompt of the Card's Engineer;
+  nil for a Card of no Epic, and for an Epic that the GitHost cannot read or whose Feature it cannot find: `SpecValid`
+  keeps such a Card in Draft. `scope` names the caller, which the Authorizer asked already.
+  """
+  @spec epic(Scope.t(), String.t()) :: Engineer.epic()
+  def epic(%Scope{}, card) do
+    with {:ok, %{body: body}} <- GitHost.card(card),
+         epic when is_binary(epic) <- Epic.of(card, body),
+         {:ok, %{body: epic_body}} <- GitHost.card(epic),
+         {:ok, feature} <- Epic.feature_text(epic_body) do
+      %{epic: epic, feature: feature}
+    else
+      _none -> nil
+    end
   end
 end

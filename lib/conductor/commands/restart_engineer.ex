@@ -16,6 +16,7 @@ defmodule Conductor.Commands.RestartEngineer do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer
+  alias Conductor.Commands.StartEngineer
   alias Conductor.Scope
 
   @doc """
@@ -28,6 +29,12 @@ defmodule Conductor.Commands.RestartEngineer do
         }) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :restart_engineer, card),
-         do: Engineer.restart(card, params[:model], params[:tool])
+         do:
+           Engineer.restart(
+             card,
+             params[:model],
+             params[:tool],
+             StartEngineer.epic(scope, card)
+           )
   end
 end

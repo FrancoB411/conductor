@@ -17,6 +17,7 @@ defmodule Conductor.Commands.FreshStart do
 
   alias Conductor.Adapters.Engineer
   alias Conductor.Authorizer
+  alias Conductor.Commands.StartEngineer
   alias Conductor.Scope
 
   @doc """
@@ -28,7 +29,7 @@ defmodule Conductor.Commands.FreshStart do
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :fresh_start, card) do
       if Engineer.running?(card),
-        do: Engineer.fresh_start(card, params[:review]),
+        do: Engineer.fresh_start(card, params[:review], StartEngineer.epic(scope, card)),
         else: {:error, :not_running}
     end
   end

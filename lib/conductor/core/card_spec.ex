@@ -14,7 +14,8 @@ defmodule Conductor.Core.CardSpec do
      line and a Scenario, and each Scenario has a Given, a When and a Then step. The Background's steps count in each
      Scenario, and an `And` or a `But` step counts as the step before it.
 
-  A pure function: the same text always gives the same problems.
+  A pure function: the same text always gives the same problems. `Conductor.Core.Epic` checks an Epic's Feature by
+  rule 2 too (`gherkin_problems/2`), and finds its section with `section/2` (conductor#201).
   """
 
   # Each required section: one heading, or a list of headings of which one is enough.
@@ -54,29 +55,52 @@ defmodule Conductor.Core.CardSpec do
 
   # The problems of the Story; none when the Card has no Story section, which `missing/1` names.
   defp story(%{"Story" => text}) do
-    case Regex.run(~r/^```gherkin[ \t]*\n(.*?)^```/ms, text) do
-      [_block, gherkin] -> parse(gherkin)
+    case gherkin(text) do
       nil -> ["the Story has no gherkin block"]
+      gherkin -> gherkin_problems(gherkin, "the Story")
     end
   end
 
   defp story(_headings), do: []
 
-  # The lines come first: Gherkin raises on a Story with no Scenario, with a message that names no line.
-  defp parse(gherkin) do
+  @doc """
+  The text of the `### <heading>` section of `body`, or nil when `body` has no such section. A heading inside a code
+  fence is no section.
+  """
+  @spec section(String.t(), String.t()) :: String.t() | nil
+  def section(body, heading),
+    do: body |> String.replace("\r\n", "\n") |> sections() |> Map.get(heading)
+
+  @doc "The text of the first `gherkin` code block of `text`, or nil when it has none."
+  @spec gherkin(String.t()) :: String.t() | nil
+  def gherkin(text) do
+    case Regex.run(~r/^```gherkin[ \t]*\n(.*?)^```/ms, text) do
+      [_block, gherkin] -> gherkin
+      nil -> nil
+    end
+  end
+
+  @doc """
+  The rules of a well-formed Feature that `gherkin` breaks, each named after `what`, such as `"the Story"`: [] when it
+  breaks none. It has a `Feature:` line and a Scenario, Gherkin reads it, and each Scenario has a Given, a When and a
+  Then step (rule 2).
+  """
+  @spec gherkin_problems(String.t(), String.t()) :: [String.t()]
+  # The lines come first: Gherkin raises on a Feature with no Scenario, with a message that names no line.
+  def gherkin_problems(gherkin, what) do
     cond do
       not Regex.match?(~r/^\s*Feature:/m, gherkin) ->
-        ["the Story has no Feature line"]
+        [what <> " has no Feature line"]
 
       not Regex.match?(~r/^\s*(Scenario|Scenario Outline|Example):/m, gherkin) ->
-        ["the Story has no Scenario"]
+        [what <> " has no Scenario"]
 
       true ->
         gherkin |> Gherkin.parse() |> feature()
     end
   rescue
-    # Gherkin raises on a line it cannot read: that is a broken Story, not a crash.
-    error -> ["the Story does not parse: " <> Exception.message(error)]
+    # Gherkin raises on a line it cannot read: that is a broken Feature, not a crash.
+    error -> [what <> " does not parse: " <> Exception.message(error)]
   end
 
   defp feature(%{scenarios: scenarios, background_steps: background}) do

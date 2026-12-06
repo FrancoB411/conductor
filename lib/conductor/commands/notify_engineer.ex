@@ -6,6 +6,11 @@ defmodule Conductor.Commands.NotifyEngineer do
   of the Input and its detail that `Conductor.Core.Notices` gives. The Engineer Adapter fills the prompt of that kind
   (`priv/prompts/engineer/<kind>.md`) and types it into the Engineer's session.
 
+  The CommandPicker also picks it when the Epic test of a Card of an Epic does not hold the Epic's newest Feature
+  (`input: "epic_test"`, the fix of `EpicTestMatchesFeature`, conductor#201). Then it reads the Epic that the Card's
+  text names, and the Engineer Adapter types the prompt `priv/prompts/engineer/epic_test.md`, which names the Epic and
+  the two files of its Epic test.
+
   It never types during a turn. While the Engineer works on a turn, or waits on a dialog, the Command waits
   30 seconds and asks again (Oban's snooze), so the notice reaches the Engineer between its turns. With no Engineer
   running on the Card, it types nothing: the next start reads the newest Card by itself.
@@ -21,7 +26,9 @@ defmodule Conductor.Commands.NotifyEngineer do
     params: [card: "card", input: "input", text: "text"]
 
   alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Core.Epic
   alias Conductor.Scope
 
   # The seconds between two asks while the Engineer works on a turn.
@@ -38,9 +45,24 @@ defmodule Conductor.Commands.NotifyEngineer do
     with :ok <- Authorizer.authorize(scope, :notify_engineer, card) do
       cond do
         not Engineer.running?(card) -> :ok
-        Engineer.between_turns?(card) -> Engineer.tell_input(card, input, text)
+        Engineer.between_turns?(card) -> tell(card, input, text)
         true -> {:snooze, @wait}
       end
     end
   end
+
+  # A stale Epic test names the Epic that the Card's newest text names; a Card that names none any more gets nothing.
+  defp tell(card, "epic_test", _text) do
+    with {:ok, %{body: body}} <- GitHost.card(card) do
+      case Epic.of(card, body) do
+        nil ->
+          :ok
+
+        epic ->
+          Engineer.tell_epic_test(card, epic, Epic.feature_path(epic), Epic.runner_path(epic))
+      end
+    end
+  end
+
+  defp tell(card, input, text), do: Engineer.tell_input(card, input, text)
 end

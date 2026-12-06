@@ -14,6 +14,9 @@ defmodule Conductor.Commands.RestartEngineerTest do
 
   setup do
     start_supervised!(FakeEngineer)
+    # The first prompt reads the Card's Epic (conductor#201): this Card names none.
+    start_supervised!(Conductor.Adapters.GitHost.Fake)
+    Conductor.Adapters.GitHost.Fake.add_card("conductor#7")
     :ok
   end
 
