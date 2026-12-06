@@ -21,7 +21,7 @@ defmodule Conductor.Commands.MoveCard do
   def run(%Scope{} = scope, %{card: card, column: column}) do
     with :ok <- Authorizer.authorize(scope, :move_card, card) do
       case GitHost.move(card, column) do
-        {:error, {:not_in_project, _project}} -> Draft.put(card, :move_card)
+        {:error, {:not_in_project, _project}} = refusal -> Draft.put(card, :move_card, refusal)
         moved_or_error -> moved_or_error
       end
     end

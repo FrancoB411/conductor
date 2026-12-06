@@ -25,5 +25,5 @@ Feature: Conductor reads and merges a real Card of its Gitea project
 
   Scenario: Conductor never merges a Card of another project
     Given a Card on the Cards board of the harness
-    When the GitHost Adapter's merge runs for it
+    When the MergePullRequest Command runs for it
     Then Conductor merges nothing, and the error names the project

@@ -38,7 +38,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     edit_issue: [],
     status: [["state"], ["statuses"]],
     post_status: [],
-    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"]],
+    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"], ["projects"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
@@ -162,6 +162,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     post(org_path("/projects/5/columns/21/issues/#{seed.issue}"), nil)
   end
 
+  # Gitea gives null `projects` for an issue in no project (conductor#49): the twin's Card is then off the Board too.
+  defp send_call(:issue, %{body: %{"projects" => nil}}, seed) do
+    Twin.take_off_board(seed.card)
+    get(repo_path(seed.repo, "/issues/1"), %{})
+  end
+
   defp send_call(:issue, _recorded, seed), do: get(repo_path(seed.repo, "/issues/1"), %{})
 
   # The recorded 404 is the timeline of an issue of a repository that does not exist.
@@ -256,6 +262,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   # The recorded 409 is a merge at a commit that is no longer the newest.
   defp send_call(:merge, %{status: 409}, seed),
     do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("0ld"))
+
+  # The recorded 405 is a merge of a branch behind master that master conflicts with (conductor#49).
+  defp send_call(:merge, %{status: 405}, seed) do
+    Twin.move_master(seed.card)
+    Twin.conflict(seed.card)
+    post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))
+  end
 
   defp send_call(:merge, _recorded, seed),
     do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))

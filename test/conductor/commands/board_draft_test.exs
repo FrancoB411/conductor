@@ -32,6 +32,17 @@ defmodule Conductor.Commands.BoardDraftTest do
     assert comment =~ "`move_card`"
   end
 
+  test "MoveCard takes no Card of another project: it gives the refusal that names the Board project, and adds nothing" do
+    card = Twin.add_card()
+    Twin.put_on_other_project(card, "Cards")
+
+    assert MoveCard.run(Scope.system(), %{card: card, column: "Review"}) ==
+             {:error, {:not_in_project, "Conductor"}}
+
+    assert Twin.column(card) == nil
+    assert Twin.comments(card) == []
+  end
+
   test "an update that Gitea answers with an error other than a conflict gives the error, so Oban tries again" do
     card = Twin.add_card()
     Twin.open_pull_request(card, "c0ffee1")

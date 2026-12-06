@@ -8,7 +8,6 @@ defmodule Conductor.Features.Conductor17Test do
 
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2, requests: 1]
 
-  alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.BoardActions
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Core.Facts.PullRequest
@@ -107,10 +106,8 @@ defmodule Conductor.Features.Conductor17Test do
     {:ok, %{card: "harness#564", cassette: "gitea_merge_other_project"}}
   end
 
-  # The Adapter refuses the merge. The MergePullRequest Command then puts the Card in Draft for the Owner's approval
-  # (conductor#49, scenario 2), so this scenario runs the Adapter's merge.
-  defwhen ~r/^the GitHost Adapter's merge runs for it\z/, _, %{card: card, cassette: cassette} do
-    {:ok, %{result: with_gitea(cassette, fn -> Gitea.merge(card, "c0ffee1") end)}}
+  defwhen ~r/^the MergePullRequest Command runs for it\z/, _, %{card: card, cassette: cassette} do
+    {:ok, %{result: with_gitea(cassette, fn -> run_merge(card, "c0ffee1") end)}}
   end
 
   defthen ~r/^Conductor merges nothing, and the error names the project\z/, _, %{

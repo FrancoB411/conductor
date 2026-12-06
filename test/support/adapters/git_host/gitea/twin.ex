@@ -147,6 +147,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
     {[{"x-gitea-event", event}, {"x-gitea-signature", signature}], body}
   end
 
+  @doc "The Card is on another project of the organization, titled `title`, such as the harness's board (conductor#17)."
+  @spec put_on_other_project(String.t(), String.t()) :: :ok
+  def put_on_other_project(card, title),
+    do: update(&{:ok, Answers.put_other_project(&1, card, title)})
+
   @doc "The Owner takes the Card off the Board: the Card is in no column."
   @spec take_off_board(String.t()) :: :ok
   def take_off_board(card), do: update(&{:ok, Answers.put_column(&1, card, nil)})

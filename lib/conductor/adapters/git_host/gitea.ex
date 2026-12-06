@@ -220,6 +220,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Adds the Card, which is in no column of the Board project, to the column titled `title`. It reads the Card's column
   first: it sends no add for a Card in that column already, and refuses a Card in another column with
   `{:error, {:on_board, column}}` (`move/2` moves that Card). It finds the column by its title, never by its id.
+
+  It never takes a Card from another project of the organization, such as a Card of another board: Gitea's read of
+  the issue names its projects, and a Card in another project gives `{:error, {:other_project, title}}`
+  (conductor#49), with no add.
   """
   @spec add(String.t(), String.t()) :: :ok | {:error, term()}
   def add(card, title) do
@@ -236,11 +240,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Gitea adds an issue by its global id, which the issue's own read gives (`id`, not `number`).
   defp send_add(board, card, to) do
-    with {:ok, issue} <- issue(card) do
+    with {:ok, issue} <- issue(card),
+         :ok <- in_no_project(issue) do
       response = Req.post!(req(:read_token), url: "#{issues_path(board, to)}/#{issue["id"]}")
       if response.status == 201, do: :ok, else: {:error, why(response)}
     end
   end
+
+  defp in_no_project(%{"projects" => [%{"title" => title} | _]}),
+    do: {:error, {:other_project, title}}
+
+  defp in_no_project(_issue), do: :ok
 
   defp send_move(board, issue, to) do
     path = "#{board.path}/issues/#{issue["id"]}/move"

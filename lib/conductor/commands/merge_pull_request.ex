@@ -12,7 +12,8 @@ defmodule Conductor.Commands.MergePullRequest do
     Command stops, and the next walk stops at MasterCurrent, whose fix (UpdateBranch) types the GitHost's reason into
     the Engineer's session once for the newest commit. The Engineer's push gives a new commit, and the merge runs again.
   - A Card in no column of the Board: it puts the Card in Draft with one comment (`Conductor.Commands.Board.Draft`), and
-    stops. The Owner's move into Build approves it again.
+    stops. The Owner's move into Build approves it again. A Card of another project stays where it is, and the Command
+    merges nothing and gives the refusal that names the Board project (conductor#17).
 
   A stop gives `{:cancel, reason}`, so Oban runs the Command no more. Any other refusal gives its error, and Oban tries
   again.
@@ -31,9 +32,14 @@ defmodule Conductor.Commands.MergePullRequest do
   def run(%Scope{} = scope, %{card: card, head: head}) do
     with :ok <- Authorizer.authorize(scope, :merge_pull_request, card) do
       case GitHost.merge(card, head) do
-        {:error, {:not_in_project, _project}} -> Draft.put(card, :merge_pull_request)
-        {:error, {:behind_master, _head, _why}} -> update(card)
-        merged_or_error -> merged_or_error
+        {:error, {:not_in_project, _project}} = refusal ->
+          Draft.put(card, :merge_pull_request, refusal)
+
+        {:error, {:behind_master, _head, _why}} ->
+          update(card)
+
+        merged_or_error ->
+          merged_or_error
       end
     end
   end

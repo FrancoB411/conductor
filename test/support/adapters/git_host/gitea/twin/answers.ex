@@ -47,6 +47,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       id: state.next_id,
       number: number,
       column: "Draft",
+      # The title of another project of the organization that holds the Card, such as the harness's board.
+      other_project: nil,
       state: "open",
       title: "Card #{number} of #{repo}",
       blockers: [],
@@ -92,6 +94,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       state
       | columns: Enum.with_index(@columns, fn {_id, title}, i -> {first + i, title} end)
     }
+
+  @doc "The state with the Card on another project of the organization, titled `title`, and in no column of the Board."
+  @spec put_other_project(map(), String.t(), String.t()) :: map()
+  def put_other_project(state, card, title) do
+    {repo, number} = parse(card)
+
+    state
+    |> put_column(card, nil)
+    |> put_in([:repos, repo, :issues, number, :other_project], title)
+  end
 
   @doc "The state with the Card in the column titled `column`, or in no column of the Board for nil."
   @spec put_column(map(), String.t(), String.t() | nil) :: map()
@@ -730,6 +742,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       nil ->
         {@not_found, state}
 
+      # Gitea refuses a pull request that master conflicts with, in its own words
+      # (test/cassettes/gitea_merge_behind.json, conductor#49).
+      %{state: "open", conflict: true} ->
+        {{405, %{"message" => "Please try again later", "url" => "/api/swagger"}}, state}
+
       %{state: "open"} = pull ->
         # Gitea refuses a merge at a commit that is no longer the newest (the head check).
         if pull.head == params["head_commit_id"],
@@ -884,10 +901,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "state" => issue.state,
       "title" => issue.title,
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
+      # The projects of the organization that hold the issue, or null for none, as Gitea gives it (conductor#49).
+      "projects" => projects_json(state, issue),
       # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
       "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
       "repository" => repository_json(state, repo)
     }
+
+  defp projects_json(_state, %{other_project: title}) when is_binary(title),
+    do: [%{"id" => @project_id - 1, "title" => title}]
+
+  defp projects_json(_state, %{column: nil}), do: nil
+  defp projects_json(state, _issue), do: [project(state)]
 
   defp repository_json(state, repo),
     do: %{"name" => repo, "owner" => state.org, "full_name" => "#{state.org}/#{repo}"}

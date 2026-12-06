@@ -41,6 +41,25 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
     end)
   end
 
+  # Recorded on Sat 2026-12-05 with the reviewer's token: pull request 278 opened again for the recording, and closed
+  # after. Its branch lacked the newest commit of its base, and Gitea refused the merge. The other refusal, Gitea's 409
+  # "head out of date" on a branch with the newest master, gives `:not_merged` (gitea_test.exs, the head check).
+  test "Gitea refuses the merge of a branch behind master, and the error says the branch is behind master" do
+    head = "3420b726469a30b3d4193bab4c1287777c063c2c"
+
+    with_gitea_stub("gitea_merge_behind", fn ->
+      assert {:error, {:behind_master, ^head, "Gitea answered 405: " <> why}} =
+               Gitea.merge("conductor#15", head)
+
+      assert why =~ "Please try again later"
+    end)
+
+    assert [{"POST", uri, %{"head_commit_id" => ^head}}] =
+             Enum.filter(requests("gitea_merge_behind"), &(elem(&1, 0) == "POST"))
+
+    assert uri =~ ~r{/repos/dendral/conductor/pulls/278/merge\z}
+  end
+
   # Recorded for conductor#108: the open pull request's merge base was the newest commit of master.
   test "a branch with the newest master is behind nothing" do
     with_gitea_stub("gitea_pull_request_cancelled", fn ->

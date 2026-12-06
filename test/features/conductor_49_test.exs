@@ -157,10 +157,9 @@ defmodule Conductor.Features.Conductor49Test do
     assert [_merge] = waiting(card, "merge_pull_request")
 
     # Another Card merged and changed the same lines, before the merge ran; Gitea refuses a pull request that it cannot
-    # merge.
+    # merge, as the recorded answer shows (test/cassettes/gitea_merge_behind.json).
     Twin.move_master(card)
     Twin.conflict(card)
-    Twin.fail(card, :merge, 405)
     {:ok, %{card: card}}
   end
 
