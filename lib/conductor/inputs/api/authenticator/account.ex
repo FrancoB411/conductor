@@ -5,16 +5,17 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
 
   - The Owner's Linux user is the Owner. He needs no token.
   - The Linux user that runs Conductor needs a token: the TechLead token, or the Engineer token of one Card.
-  - A Card's Linux user (`card-<repo>-<n>`) needs the Engineer token of that same Card.
+  - A Card's Linux user (`card-<repo>-<n>`) needs the Engineer token of that same Card. Each Engineer runs as its
+    Card's Linux user (conductor#107), so the kernel names its Card, and a token of another Card fails.
   - Any other Linux user has no Account.
 
   An Engineer token holds only while its Card is in Build or Review, as the StateKeeper's `Column` Fact says. So a token
   ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped).
   """
 
-  # shortcut: [sc-f1c0041b] every Engineer and the TechLead run as the Linux user of Conductor today (ADR 0010,
-  # ADR 0013), so the token alone tells them apart, and any of them can read another's token. These rules already
-  # demand that a Card's Linux user (`card-<repo>-<n>`) hold its own token; the upgrade path is conductor#107
+  # shortcut: [sc-f1c0041b] the Linux user of Conductor may still send an Engineer token, for each Engineer that a copy
+  # of Conductor before conductor#107 started as that user; the upgrade path is that user sends only the TechLead
+  # token, once no such Engineer runs, conductor#273
 
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope

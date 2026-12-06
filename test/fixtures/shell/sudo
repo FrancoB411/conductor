@@ -1,0 +1,10 @@
+#!/bin/sh
+# A stand-in for sudo in the tests of the Claude Code Engineer (conductor#107, test/support/claude_code_test_setup.ex).
+# A test makes no Linux user, so it writes each call to the file FAKE_SUDO_LOG, when set, then runs the command as the
+# user of the test: `sudo -n -u <user> -- <command>` runs <command>, and `sudo -n <helper> ...` runs the root helper,
+# which the test puts in its own test mode (SESSION_USER_TEST=1).
+[ -z "$FAKE_SUDO_LOG" ] || echo "$*" >> "$FAKE_SUDO_LOG"
+[ "$1" = -n ] && shift
+[ "$1" = -u ] && shift 2
+[ "$1" = -- ] && shift
+exec "$@"

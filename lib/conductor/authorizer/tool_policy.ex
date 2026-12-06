@@ -58,9 +58,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
       settings: [],
       grant: ~r/\bremove\b.*\bIrreversible\b/i
     },
-    # shortcut: [sc-748420fc] every session runs as the Linux user of Conductor and can read every token file, so the
-    # rule refuses each command that names the hook script, the token folder or the route of the chat; the upgrade
-    # path is a Linux user for each Card, which cannot read the TechLead's token, conductor#107
+    # shortcut: [sc-748420fc] the TechLead runs as the Linux user of Conductor and can read every token file of that
+    # user, so the rule refuses each command that names the hook script, the token folder or the route of the chat; the
+    # upgrade path is the TechLead's own Linux user, which cannot read the files of Conductor, conductor#271
     %{
       id: :forge_owner_line,
       use:

@@ -17,7 +17,10 @@ Claude Code, logged in, for the Engineers. Nix gives Elixir, Erlang and tmux: th
 
 3. Fill in the required values in `~/conductor/.env`: your Linux user, the Gitea URL, organization and project, a
    Gitea token, and the base that Engineers clone repos from. Each line of `.env.example` says what its value is.
-4. Start Conductor:
+4. Each Engineer runs as its Card's own Linux user. Install the root helper that makes those users, and its sudo
+   rules, once: run `sudo scripts/setup-session-helper.sh on "$USER"` as the Linux user that runs Conductor. It asks
+   for your password. A machine where dendral-platform's `make team` installed the same helper skips this step.
+5. Start Conductor:
 
    ```sh
    make start

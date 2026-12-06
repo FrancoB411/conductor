@@ -27,6 +27,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   **Remover:** the removal of the clone, at the Stop of the Engineer. The TechLead's file stays: one file.
   """
 
+  alias Conductor.Adapters.Engineer.ClaudeCode.SessionUser
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
 
   @file_name ".claude/settings.local.json"
@@ -38,17 +39,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   """
   @type policy :: %{deny: [String.t()], hooks: %{String.t() => String.t()}, values: map()}
 
-  @doc "Writes `policy` into the settings of the session folder `dir`."
-  @spec write(Path.t(), policy()) :: :ok | {:error, term()}
-  # The folder comes from the app's config and a Card's repo and number, never from other text of a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  def write(dir, %{deny: deny, hooks: hooks, values: values}) do
+  @doc """
+  Writes `policy` into the settings of the session folder `dir`, as `user`: the Linux user of Conductor
+  for the TechLead, the Card's for an Engineer (conductor#107).
+  """
+  @spec write(Path.t(), policy(), SessionUser.t()) :: :ok | {:error, term()}
+  def write(dir, %{deny: deny, hooks: hooks, values: values}, user) do
     path = Path.join(dir, @file_name)
 
-    with :ok <- File.mkdir_p(Path.dirname(path)),
-         {:ok, %{} = settings, mode} <- Settings.read(path),
-         :ok <- Settings.write(path, Map.merge(put_policy(settings, deny, hooks), values), mode),
-         do: exclude(dir)
+    with {:ok, %{} = settings, mode} <- Settings.read(path, user),
+         merged = Map.merge(put_policy(settings, deny, hooks), values),
+         :ok <- Settings.write(path, merged, mode, user),
+         do: exclude(dir, user)
   end
 
   defp put_policy(settings, deny, hooks) do
@@ -68,20 +70,23 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.SessionSettings do
   defp hook(command), do: %{"type" => "command", "command" => command, "timeout" => 5}
 
   # The path is the session folder of config and a Card's repo and number, never other text of a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp exclude(dir) do
+  defp exclude(dir, user) do
     exclude = Path.join(dir, @exclude)
 
-    cond do
-      not File.dir?(Path.join(dir, ".git")) -> :ok
-      excluded?(File.read(exclude)) -> :ok
-      true -> with :ok <- File.mkdir_p(Path.dirname(exclude)), do: append(exclude)
+    if SessionUser.dir?(user, Path.join(dir, ".git")), do: add_line(exclude, user), else: :ok
+  end
+
+  # Adds the line of the settings file to the git exclude file `exclude`, unless the file holds it.
+  defp add_line(exclude, user) do
+    case SessionUser.read(user, exclude) do
+      {:ok, text} -> if excluded?(text), do: :ok, else: append(user, exclude, text)
+      {:error, :enoent} -> append(user, exclude, "")
+      error -> error
     end
   end
 
-  defp excluded?({:ok, text}), do: String.contains?(text, @file_name)
-  defp excluded?({:error, _none}), do: false
+  defp excluded?(text), do: String.contains?(text, @file_name)
 
-  # sobelow_skip ["Traversal.FileModule"]
-  defp append(exclude), do: File.write(exclude, "\n#{@file_name}\n", [:append])
+  defp append(user, exclude, text),
+    do: SessionUser.write(user, exclude, text <> "\n#{@file_name}\n", 0o644)
 end

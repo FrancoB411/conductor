@@ -110,6 +110,14 @@ defmodule Conductor.Adapters.Engineer do
   """
   @callback token_use(card(), since :: integer()) :: {:ok, tokens()} | {:error, term()}
 
+  @doc """
+  Renews the login of the AI coding tool of each running Engineer, when the tool keeps a copy of it for each Engineer
+  (conductor#107). A Poller calls it every `login_every` milliseconds.
+  """
+  @callback renew_logins() :: :ok
+
+  @optional_callbacks renew_logins: 0
+
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
   def running?(card), do: Enum.any?(modules(), & &1.running?(card))
@@ -191,6 +199,17 @@ defmodule Conductor.Adapters.Engineer do
   @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
   @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
   def write_settings(account, lifted), do: default().write_settings(account, lifted)
+
+  @doc "Renews the login of each running Engineer of each tool that keeps a copy of the login for each Engineer."
+  @spec renew_logins() :: :ok
+  def renew_logins do
+    for module <- modules(),
+        Code.ensure_loaded?(module),
+        function_exported?(module, :renew_logins, 0),
+        do: :ok = module.renew_logins()
+
+    :ok
+  end
 
   @doc "The command prefixes that the settings of the session of `account` allow, by the default tool."
   @spec allowed_commands(String.t()) :: [String.t()]

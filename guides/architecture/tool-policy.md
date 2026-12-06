@@ -42,9 +42,9 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   - write its own settings file or the hook script.
 
   The last three rules protect the Owner's grant: no session can write a line in the Owner's name, and no session can
-  turn the policy off. Every session runs as the Linux user of Conductor, so each one can read the TechLead's token
-  file. Until conductor#107 gives each Card its own Linux user, the rules refuse each command that names the token
-  folder, the hook script or the route of the chat. A refusal never
+  turn the policy off. Each Engineer runs as its Card's Linux user and cannot read the TechLead's token file
+  (conductor#107). The TechLead runs as the Linux user of Conductor and can read it, so the rules refuse each command
+  that names the token folder, the hook script or the route of the chat, until conductor#271. A refusal never
   stops the Card: the session reads the `use` line and goes on.
 - **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the

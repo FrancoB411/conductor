@@ -30,13 +30,18 @@ if config_env() == :prod and System.get_env("CONDUCTOR_COPY") not in [nil, ""] d
   Conductor.Runtime.Deploy.Settings.load(Path.join(System.fetch_env!("HOME"), "conductor/.env"))
 end
 
+# A setting with an empty value counts as not set: a copy of .env.example may hold `NAME=` (conductor#115).
+setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: value end
+
+# Each Engineer runs as its Card's Linux user through sudo, which resets the environment (conductor#107). So the user
+# gets the PATH and the locale of Conductor, and finds the same tools.
+config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  user_env: for(name <- ["PATH", "LANG", "LC_ALL"], value = setting.(name), do: {name, value})
+
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
 # reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md). Every name
 # here is in .env.example; no secret and no identity has a default in code (dendral/guides configuration.md, ADR
 # 20261205165805).
-# A setting with an empty value counts as not set: a copy of .env.example may hold `NAME=` (conductor#115).
-setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: value end
-
 config :conductor, Conductor.Adapters.GitHost.Gitea,
   read_token: setting.("GITEA_TOKEN"),
   merge_token: setting.("GITEA_REVIEWER_TOKEN")
@@ -51,6 +56,13 @@ if config_env() not in [:test, :laws] do
 
   config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
     repo_base: setting.("ENGINEER_REPO_BASE")
+
+  # The files of Conductor's home that each Card's Linux user gets (conductor#107): paths in that home, separated by
+  # commas. With none, the list of config/config.exs stays.
+  if home_files = setting.("ENGINEER_HOME_FILES") do
+    config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+      home_files: String.split(home_files, ",", trim: true)
+  end
 
   config :conductor, Conductor.Inputs.API.Authenticator, owner: setting.("CONDUCTOR_OWNER")
 end

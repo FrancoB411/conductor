@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor72Test do
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
   alias Conductor.Authorizer
   alias Conductor.Core.Facts.Card
   alias Conductor.Runtime.StateKeeper
@@ -46,7 +47,8 @@ defmodule Conductor.Features.Conductor72Test do
 
     server = start_supervised!(HookServer)
     use_api(tmp, [HookServer.url(server)])
-    {:ok, %{tmp: tmp, conn: build_conn()}}
+    homes = TestSetup.card_users(tmp)
+    {:ok, %{tmp: tmp, homes: homes, conn: build_conn()}}
   end
 
   # Scenario: A refused command names its tool
@@ -295,9 +297,10 @@ defmodule Conductor.Features.Conductor72Test do
       assert %{"decision" => "deny", "rule" => ^rule} = json_response(hook(who, call), 200)
     end
 
-    # Every session runs as the Linux user of Conductor, so an Engineer can read the TechLead's token file and run the
-    # hook script by hand with it (TechLead review of PR 116, item 1). The real hook refuses each such command, and the
-    # settings refuse it when the hook breaks.
+    # The TechLead runs as the Linux user of Conductor (conductor#271), so a session of that user can read the
+    # TechLead's token file and run the hook script by hand with it (TechLead review of PR 116, item 1). Each
+    # Engineer's own home holds its own hook script and token too (conductor#107). The real hook refuses each such
+    # command, and the settings refuse it when the hook breaks.
     session = engineer_session(tmp, card)
     folder = Path.join(tmp, "engineers")
     token = Tokens.file("tech-lead")
@@ -347,12 +350,14 @@ defmodule Conductor.Features.Conductor72Test do
     assert lifted_by_jobs(Scope.tech_lead_account()) == [[], ["push_master"]]
   end
 
-  # The Engineer's session of a new Card in Build: its settings, as the ClaudeCode Adapter writes them, and its folder.
+  # The Engineer's session of a new Card in Build: its settings, as the ClaudeCode Adapter writes them in the home of
+  # the Card's Linux user (conductor#107), and its folder.
   defp engineer_session(tmp, card \\ card_in("Build")) do
-    TokenFiles.engineer(card)
+    home = TestSetup.card_home(Path.join(tmp, "homes"), card)
     account = Scope.for_engineer(card).account
     :ok = ClaudeCode.write_settings(account, [])
-    dir = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
+    dir = Path.join(home, String.replace(card, "#", "-"))
+    File.mkdir_p!(dir)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     %{card: card, dir: dir, settings: settings}
   end

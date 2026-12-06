@@ -55,11 +55,28 @@ defmodule Conductor.Application do
   end
 
   # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. After
-  # Oban, the start hands the Command that writes the settings of the TechLead's session (conductor#72).
+  # Oban, the start hands the Command that writes the settings of the TechLead's session (conductor#72). The Poller of
+  # the Engineers' logins comes last.
   defp work do
+    pollers = Application.get_env(:conductor, Poller, [])
+
     [Conductor.Runtime.StateKeeper, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
-      SettingsJob.children() ++
-      PollerPass.children(Application.get_env(:conductor, Poller, []))
+      SettingsJob.children() ++ PollerPass.children(pollers) ++ login_keeper(pollers)
+  end
+
+  # Each Engineer runs as its Card's Linux user with a copy of the Claude login, so a Poller writes the login again
+  # while the Pollers of the Sensors run (conductor#107).
+  defp login_keeper(pollers) do
+    if Keyword.get(pollers, :enabled, false),
+      do: [
+        Poller.child_spec(
+          run: &Conductor.Adapters.Engineer.renew_logins/0,
+          every: Keyword.fetch!(pollers, :login_every),
+          timeout: Keyword.fetch!(pollers, :timeout),
+          name: :conductor_engineer_logins
+        )
+      ],
+      else: []
   end
 
   # Tell Phoenix to update the endpoint configuration

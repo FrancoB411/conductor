@@ -18,7 +18,6 @@ defmodule Conductor.Features.Conductor117Test do
   alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.HookServer
   alias Conductor.Test.TokenFiles
-  alias Conductor.Tokens
 
   @transcript Path.expand("test/fixtures/transcripts/one-line-per-message.jsonl")
   @stand_in Path.expand("test/fixtures/session_end")
@@ -109,17 +108,17 @@ defmodule Conductor.Features.Conductor117Test do
 
   defgiven ~r/^the Engineer token of Card A\z/, _, %{tmp: tmp} do
     card_a = in_build()
-    _token = TokenFiles.engineer(card_a)
-    {:ok, %{card_a: card_a, tmp: tmp}}
+    token_file = Path.join(tmp, "token-a")
+    File.write!(token_file, TokenFiles.engineer(card_a))
+    {:ok, %{card_a: card_a, tmp: tmp, token_file: token_file}}
   end
 
   defwhen ~r/^a wrapper sends the end of a session for Card B with it\z/,
           _,
-          %{card_a: card_a, tmp: tmp} do
+          %{tmp: tmp, token_file: token_file} do
     card_b = in_build()
     server = start_supervised!(HookServer)
     log = Path.join(tmp, "card-b.log")
-    token_file = Tokens.file(String.replace(card_a, "#", "-"))
 
     # The report of the session wrapper, as the wrapper runs it when `claude` ends with 0, with Card B in place of the
     # Card of its token.
@@ -149,21 +148,17 @@ defmodule Conductor.Features.Conductor117Test do
     :ok = StateKeeper.update(%Column{card: setup.card, column: "Build"})
     System.put_env("PATH", @stand_in <> ":" <> System.get_env("PATH"))
     name = setup.card |> String.replace("#", "-")
-    clone = Path.join(setup.folder, name)
-    projects = Path.join(tmp, "projects")
     ended_at = Path.join(tmp, "ended-at")
 
-    # Claude Code keeps the transcripts of a folder in `<projects>/<the folder, each character that is not a letter or
-    # a digit as ->`.
-    to = Path.join([projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"), "session.jsonl"])
+    # Claude Code keeps the transcripts of a folder in `~/.claude/projects/<the folder, each character that is not a
+    # letter or a digit as ->`, in the home of the Card's Linux user (conductor#107).
+    folder = String.replace(setup.clone, ~r/[^a-zA-Z0-9]/, "-")
+    to = Path.join([setup.home, ".claude/projects", folder, "session.jsonl"])
     System.put_env("FAKE_CLAUDE_TRANSCRIPT", @transcript)
     System.put_env("FAKE_CLAUDE_TRANSCRIPT_TO", to)
     System.put_env("FAKE_CLAUDE_ENDED_AT", ended_at)
 
-    config = Application.fetch_env!(:conductor, ClaudeCode)
-    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :claude_projects, projects))
-
-    %{card: setup.card, folder: setup.folder, name: name, ended_at: ended_at}
+    %{card: setup.card, folder: setup.home, name: name, ended_at: ended_at}
   end
 
   # The session's wrapper sends the end to the API at `urls`.
