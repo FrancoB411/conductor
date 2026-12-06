@@ -14,7 +14,6 @@ flowchart LR
   conductor_13["conductor#13: Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date"]
   conductor_46["conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page"]
   conductor_51["conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it"]
-  conductor_59["conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read"]
   conductor_68["conductor#68: The TechLead session restarts when its context fills, and the restart fires"]
   conductor_70["conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build"]
   conductor_75["conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it"]
@@ -52,9 +51,8 @@ flowchart LR
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
-  conductor_59 --> conductor_275
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_293 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_275,conductor_293 ready
 ```
 
 ## Layer 0
@@ -63,7 +61,6 @@ flowchart LR
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#51: Future design card: the Owner sees every decision record of a repo, with the Card and pull request that made it
-- conductor#59: Conductor writes each action that it takes, with its reason, into a log that the Owner and the TechLead read
 - conductor#70: A risk Check scores each Card, its Score picks the check list, and the Owner sees the Ready Cards ranked by hours saved per hour of build
 - conductor#75: Every tmux call of the Engineer Adapter goes through one module, so a second AI Coding Tool reuses it
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
@@ -84,6 +81,7 @@ flowchart LR
 - conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
+- conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
 - conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person
 
 ## Layer 1
@@ -94,7 +92,6 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
-- conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
 
 ## Layer 2
 
