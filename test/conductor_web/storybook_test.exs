@@ -10,6 +10,7 @@ defmodule ConductorWeb.StorybookTest do
 
     assert has_element?(view, "#psb-sidebar", "Screen parts")
     assert has_element?(view, "#psb-sidebar", "Trend Line")
+    assert has_element?(view, "#psb-sidebar", "Wing Mark")
   end
 
   # phoenix_storybook reads the index of each folder when it compiles the backend, so the menu above shows these names

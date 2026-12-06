@@ -45,6 +45,7 @@ The parts that repeat across the approved screens are the function components of
 
 | Part | Module | Story | States |
 |---|---|---|---|
+| Wing mark (`wing_mark/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/wing_mark.story.exs` | bar, header, splash |
 | Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, public |
 | Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, board, controls |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
@@ -59,8 +60,8 @@ The parts that repeat across the approved screens are the function components of
 
 `stories.exs` saves each story state as the Storybook draws it, and `../shoot.mjs` takes its pictures at 1440 px and
 390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen:
-`MIX_ENV=test mix run test/visual/stories.exs`, then the shots of Files below. The landing page's wing mark, buttons
-and adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
+`MIX_ENV=test mix run test/visual/stories.exs`, then the shots of Files below. The landing page's buttons and
+adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
 
 ## Where the design comes from
 
@@ -82,6 +83,11 @@ and adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 bu
 - `../shoot.mjs`: the pictures of each screen, state and width, into `test/visual/out/` (not in git):
   `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`; on a host without the libraries of
   Playwright's own browser (NixOS), `CHROMIUM=<path to chromium>` uses another.
+
+- `../open_designs.mjs`: the end-to-end check. A real browser opens each screen of the table in each state at 1440 px
+  and 390 px, and reports the state it shows, its width and its errors. The first scenario of
+  `test/features/conductor_248_test.exs` runs it: `mix test --only e2e` (CI runs it; `CHROMIUM` as above).
+  `../serve.mjs` holds what it shares with `../shoot.mjs`: the table, the small server and the browser page.
 
 `test/features/conductor_248_test.exs` checks this table, the states of each design and the theme;
 `Conductor.DesignValues` finds a literal color or length outside the theme file, and

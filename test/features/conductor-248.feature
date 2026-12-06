@@ -3,6 +3,7 @@ Feature: The release screens share one approved design
   So that the landing page, the Progress page, the public board and the Controls page look like one product
   I want the whole screens designed and approved first, then the parts they share made into components
 
+  @e2e
   Scenario: The Owner approves the whole screens first
     Given the screen mockups, started from the Dendral Dashboard's design and daisyUI's ready-made components
     When the Owner opens the design side doc

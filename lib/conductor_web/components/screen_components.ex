@@ -94,10 +94,15 @@ defmodule ConductorWeb.ScreenComponents do
     """
   end
 
-  # The Conductor wing mark: five curves in the color of the text, on a 36 by 32 box.
-  attr :class, :any, default: nil
+  @doc """
+  The Conductor wing mark: five curves in the color of the text, on a 36 by 32 box. Every screen shows it: in the top
+  bar and the foot of a page at `h-8 w-9`, larger in the landing page's header, and alone in the middle of the screen
+  while the landing page loads. The caller gives its size and color in `class`.
+  """
+  attr :class, :any, default: nil, doc: "the size and color, such as \"h-8 w-9 text-accent\""
 
-  defp wing_mark(assigns) do
+  @spec wing_mark(map()) :: Phoenix.LiveView.Rendered.t()
+  def wing_mark(assigns) do
     ~H"""
     <svg
       class={["block flex-none", @class]}

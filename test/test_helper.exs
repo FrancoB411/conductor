@@ -3,7 +3,9 @@
 # The checks on the real Claude Code need claude, tmux and a login, which CI lacks: `mix test --only real_claude`.
 # A pending stub names a Card that is not built yet (conductor#138, test/support/pending_feature.ex): `mix test --only
 # pending` lists what is left, and the Card turns its stubs into real tests.
-ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending])
+# The end-to-end checks open pages in a real browser (Playwright, test/visual/): `mix test --only e2e`; the test job of
+# CI installs the browser and runs them.
+ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :e2e])
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)

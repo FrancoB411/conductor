@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor248Test do
   @data_states ~w(empty one short long error)
   @widths [1440, 390]
 
-  # Scenario: The Owner approves the whole screens first
+  # Scenario: The Owner approves the whole screens first (tagged e2e: a real browser opens the screens)
 
   defgiven ~r/^the screen mockups, started from the Dendral Dashboard's design and daisyUI's ready-made components\z/,
            _,
@@ -28,25 +28,46 @@ defmodule Conductor.Features.Conductor248Test do
     {:ok, %{screens: screens, doc: doc}}
   end
 
+  # The side doc is a private claude.ai page that CI cannot open; it shows the pages of test/visual/designs/. So a real
+  # browser opens those pages, each screen in each state at both widths (test/visual/open_designs.mjs). The scenario is
+  # tagged e2e: `mix test` leaves it out, and the test job of CI runs it with a browser (`mix test --only e2e`).
   defwhen ~r/^the Owner opens the design side doc\z/, _, %{doc: doc} do
     assert doc =~ ~r{\Ahttps://claude\.ai/(code/)?artifact/[\w-]+\z},
            "the README names the side doc"
 
-    {:ok, %{shots: File.read!(design("../shoot.mjs"))}}
+    Mix.Task.rerun("tailwind", ["designs"])
+    assert System.find_executable("node"), "node is on PATH"
+
+    {output, status} =
+      System.cmd("node", [Path.join(DesignValues.designs_dir(), "../open_designs.mjs")],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+    {:ok, %{pages: output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()}}
   end
 
   defthen ~r/^it shows the landing page, the Progress page, the public board and the Controls page as whole pages at 1440 px and 390 px\z/,
           _,
-          %{screens: screens, shots: shots} do
-    for width <- @widths, do: assert(shots =~ "#{width}", "the shots are taken at #{width} px")
-    # The shots take every screen and state of the README's table: the script reads the table.
-    assert shots =~ "README.md", "the shots take each screen of the README"
-    assert length(screens) == 4
+          %{screens: screens, pages: pages} do
+    for %{file: file, states: states} <- screens, state <- states, width <- @widths do
+      page =
+        Enum.find(pages, &(&1["file"] == file and &1["state"] == state and &1["width"] == width))
+
+      assert page, "the browser opened #{file} in the state #{state} at #{width} px"
+      assert page["errors"] == [], "#{file}, #{state}, #{width} px: #{inspect(page["errors"])}"
+      refute page["overflow"], "#{file}, #{state}, #{width} px is no wider than the window"
+
+      assert page["marks"] >= 1,
+             "#{file}, #{state}, #{width} px shows the wing mark of its header"
+    end
+
+    assert pages |> Enum.map(& &1["file"]) |> Enum.uniq() == @screens
   end
 
   defthen ~r/^each page shows its data states: no data, one item, short, long, and error where it applies\z/,
           _,
-          %{screens: screens} do
+          %{screens: screens, pages: pages} do
     for %{file: file, states: states} <- screens do
       assert DesignValues.states(File.read!(design(file))) == states,
              "#{file} shows the states its row names"
@@ -55,6 +76,11 @@ defmodule Conductor.Features.Conductor248Test do
         assert @data_states -- states == [],
                "#{file} shows no data, one item, short, long and error"
       end
+    end
+
+    for %{"file" => file, "state" => state, "width" => width} = page <- pages do
+      assert page["shown"] == [state], "#{file} at #{width} px shows only the state #{state}"
+      assert page["text"] > 0, "#{file} at #{width} px shows the content of the state #{state}"
     end
   end
 
