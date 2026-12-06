@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.EpicMet
   alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
@@ -168,6 +169,7 @@ defmodule Conductor.Features.Conductor64Test do
           key: "story:abc",
           text: "The Story changed."
         }) ++
+        CommandPicker.close(%EpicMet{card: card, epic: "conductor#300", head: "c0ffee2"}) ++
         CommandPicker.notify(%InputArrived{
           card: card,
           key: "comment:7",

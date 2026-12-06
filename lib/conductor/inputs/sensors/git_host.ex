@@ -4,8 +4,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
   which it sends as a `CodeReview` Fact (conductor#165), the Score rows of its reviews, which it sends as a
   `ReviewScores` Fact (conductor#210), and the shortcut tags that its text lists with the newest search for them, which
-  it sends as a `Shortcuts` Fact (conductor#198), then its pull request, its CI result and the files it changes,
-  which it sends as a `PullRequest` Fact, then the Comments of the Owner and the TechLead on the Card and its pull
+  it sends as a `Shortcuts` Fact (conductor#198), then the Epic that its text names, with the Epic test on the newest
+  commit of its pull request, which it sends as an `Epic` Fact (conductor#201), then its pull request, its CI result
+  and the files it changes, which it sends as a `PullRequest` Fact, then the Comments of the Owner and the TechLead on the Card and its pull
   request, which it sends as a `Comments` Fact (conductor#57). The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
@@ -40,7 +41,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
     :ok = read_markers(card, text.body)
 
-    {pull_request, comments} = PullRequestReader.read(card)
+    # The Epic Fact comes before the pull request, so the merge of a Card of an Epic finds it (conductor#201).
+    {pull_request, epic, comments} = PullRequestReader.read(card, text.body)
+    :ok = StateKeeper.update(epic)
     :ok = StateKeeper.update(pull_request)
     StateKeeper.update(comments)
   end

@@ -5,6 +5,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
 
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
@@ -13,8 +14,9 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
 
   # A Card goes to Review only when CI passed on the newest commit of its pull request (conductor#20). While CI runs,
   # the walk stops at CIEnded, which has no fix, so Conductor waits; a red CI stops it at CIGreen (conductor#66). A
-  # failed code review of the newest commit keeps the Card in Build (conductor#165).
-  # shortcut: [sc-a832c387] four Checks, the walking skeleton; the upgrade path is conductor#122
+  # failed code review of the newest commit keeps the Card in Build (conductor#165). A Card of an Epic waits in Build
+  # until its Epic test holds the Epic's newest Feature (conductor#201).
+  # shortcut: [sc-a832c387] five Checks, the walking skeleton; the upgrade path is conductor#122
   @impl true
-  def checks, do: [PullRequestOpen, ReviewNotFailed, CIEnded, CIGreen]
+  def checks, do: [PullRequestOpen, ReviewNotFailed, EpicTestMatchesFeature, CIEnded, CIGreen]
 end
