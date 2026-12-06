@@ -10,7 +10,7 @@ defmodule Conductor.Commands.RestartEngineer do
   the config does not list restarts nothing, and the error names the listed values.
 
   It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
-  holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
+  holds the Feature of the Card's Epic (`StartEngineer.epic/2`, conductor#201).
 
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may restart an Engineer.
   """
@@ -41,7 +41,7 @@ defmodule Conductor.Commands.RestartEngineer do
              params[:model],
              params[:tool],
              CardSpec.keeps(body),
-             StartEngineer.epic(scope, card, body)
+             StartEngineer.epic(scope, body)
            )
   end
 end

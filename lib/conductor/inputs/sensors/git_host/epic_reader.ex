@@ -18,7 +18,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.EpicReader do
   @doc "The `Epic` Fact of `card`, from `body`, its text, and `head`, the newest commit of its pull request or nil."
   @spec read(String.t(), String.t(), String.t() | nil) :: EpicFact.t()
   def read(card, body, head) do
-    case Epic.of(card, body) do
+    case Epic.of(body) do
       nil -> %EpicFact{card: card}
       epic -> read_epic(card, epic, head)
     end

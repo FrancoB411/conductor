@@ -13,7 +13,7 @@ defmodule Conductor.Commands.FreshStart do
   running on the Card, it fails, and ObanUniqueJob tries it again: a Fresh Start that did not happen is never done.
 
   It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
-  holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
+  holds the Feature of the Card's Epic (`StartEngineer.epic/2`, conductor#201).
   """
 
   use Conductor.Command, name: :fresh_start, optional: [review: "review"]
@@ -40,7 +40,7 @@ defmodule Conductor.Commands.FreshStart do
              card,
              params[:review],
              CardSpec.keeps(body),
-             StartEngineer.epic(scope, card, body)
+             StartEngineer.epic(scope, body)
            )
   end
 end

@@ -54,7 +54,7 @@ defmodule Conductor.Commands.NotifyEngineer do
   # A stale Epic test names the Epic that the Card's newest text names; a Card that names none any more gets nothing.
   defp tell(card, "epic_test", _text) do
     with {:ok, %{body: body}} <- GitHost.card(card) do
-      case Epic.of(card, body) do
+      case Epic.of(body) do
         nil ->
           :ok
 

@@ -32,15 +32,15 @@ defmodule Conductor.Core.Epic do
   @type test :: %{commit: String.t(), scenarios: [scenario()] | nil, gap?: boolean()}
 
   @doc ~S'''
-  The Epic that `body`, the text of `card`, names on its `Epic:` line, as `<repo>#<number>`; nil for none.
+  The Epic that `body`, the text of a Card, names on its `Epic:` line, as `<repo>#<number>`; nil for none.
 
-      iex> Conductor.Core.Epic.of("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
+      iex> Conductor.Core.Epic.of("### Now We Can\nAll.\n\nEpic: conductor#300\n")
       "conductor#300"
-      iex> Conductor.Core.Epic.of("conductor#7", "### Now We Can\nAll.")
+      iex> Conductor.Core.Epic.of("### Now We Can\nAll.")
       nil
   '''
-  @spec of(String.t(), String.t()) :: String.t() | nil
-  def of(_card, body) do
+  @spec of(String.t()) :: String.t() | nil
+  def of(body) do
     case Regex.run(@line, body) do
       [_line, repo, number] -> repo <> "#" <> number
       nil -> nil
@@ -75,9 +75,13 @@ defmodule Conductor.Core.Epic do
       {scenarios(gherkin), []}
     else
       {:error, problem} -> {nil, ["the Epic " <> epic <> " " <> problem]}
-      problems -> {nil, problems}
+      problems -> {nil, Enum.map(problems, &named(&1, what))}
     end
   end
+
+  # A problem of a Scenario's steps names its Scenario but not the Epic: it gets the Epic's name in front.
+  defp named(problem, what),
+    do: if(String.starts_with?(problem, what), do: problem, else: what <> ": " <> problem)
 
   # The Scenarios of `gherkin`, the text of a Feature, in order: each Scenario's line with the lines of its steps. A
   # Background counts as a Scenario. The lines before the first Scenario do not count.

@@ -56,7 +56,7 @@ defmodule Conductor.Core.EpicTest do
       assert {nil, ["the Epic conductor#300 has no gherkin block under ### Epic"]} =
                Epic.feature("conductor#300", "### Epic\nThe report lists the Cards.")
 
-      assert {nil, [~s(Scenario "S" has no Then step)]} =
+      assert {nil, [~s(the Feature of the Epic conductor#300: Scenario "S" has no Then step)]} =
                Epic.feature(
                  "conductor#300",
                  epic_body("Feature: F\n  Scenario: S\n    Given a\n    When b\n")
