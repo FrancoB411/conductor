@@ -9,13 +9,14 @@ Write one Markdown table, and nothing else, with these columns:
 
 Rules for the table:
 
-1. Write one line for each row of the checklist, by its key exactly as the checklist writes it, such as `DOD 2`, `SCENARIO 1` or `RULE <guide>#<anchor>`. Write no other key.
+1. Write one line for each row of the checklist, by its key exactly as the checklist writes it, such as `DOD 2`, `SCENARIO 1`, `KEEPS 1` or `RULE <guide>#<anchor>`. Write no other key.
 2. Result is `Pass` or `Fail`.
 3. For a `Fail`, Quote holds the words of that checklist row that the code breaks, copied word for word from the row's text below. Where holds the line of the diff that breaks it, as `path:line`, with the line number of the new file. Reason says in one sentence what to change.
-4. For a `Pass`, leave Quote empty. Where and Reason are optional.
-5. Fail a row only when the diff breaks the words you quote. A concern that no row's words cover is advice: write it as the Reason of a `Pass` row.
-6. Last, write one Score line: `| SCORE | <1 to 10> | | | <reason> |`. Below 8, the reason says exactly what raises the Score to 8.
-7. Never write the sign `|` inside a cell.
+4. A `KEEPS` row is a line of the Card's Rules It Keeps. It passes when the diff adds or changes each check file that the line names, or when the line says `kept by review:` with a reason. For its `Fail`, Quote holds the whole line, and Where holds the path of the check file that the diff lacks, such as `test/architecture/x_test.exs`, with no line number.
+5. For a `Pass`, leave Quote empty. Where and Reason are optional.
+6. Fail a row only when the diff breaks the words you quote. A concern that no row's words cover is advice: write it as the Reason of a `Pass` row.
+7. Last, write one Score line: `| SCORE | <1 to 10> | | | <reason> |`. Below 8, the reason says exactly what raises the Score to 8.
+8. Never write the sign `|` inside a cell.
 
 ## The checklist
 

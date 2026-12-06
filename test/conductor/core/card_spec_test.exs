@@ -14,6 +14,7 @@ defmodule Conductor.Core.CardSpecTest do
     "Why It Matters",
     "Story",
     "Success Criteria",
+    "Rules It Keeps",
     "Implementation Plan",
     "Out of Scope"
   ]
@@ -30,6 +31,7 @@ defmodule Conductor.Core.CardSpecTest do
              "no section ### Why It Matters",
              "no section ### Story",
              "no section ### Success Criteria",
+             "no section ### Rules It Keeps",
              "no section ### Implementation Plan",
              "no section ### Out of Scope"
            ]
