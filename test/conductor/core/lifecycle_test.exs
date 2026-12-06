@@ -8,8 +8,14 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Facts.PullRequest
 
   alias Conductor.Core.Fingerprinter
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
+  alias Conductor.Core.Lifecycle.Checks.Reversible
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
 
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
@@ -21,13 +27,15 @@ defmodule Conductor.Core.LifecycleTest do
   # The walk of `facts` with no saved result.
   defp walk(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(0)
 
+  # The walk names the Check that stops it, so the Reason of a move back names it (conductor#59).
   test "each set of Facts gives its Stage and the fix of the Check that stops it" do
-    assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil}
+    assert walk(%{}) == %{stage: :draft, fix: nil, fingerprint: nil, check: MovedIntoBuild}
     assert walk(%{column: "Draft"}).stage == :draft
 
     # With no pull request, the walk stops at PullRequestOpen, which has no fix: the CommandPicker starts the Engineer
     # of every Card in Build (conductor#103).
-    assert walk(%{column: "Build"}) == %{stage: :build, fix: nil, fingerprint: nil}
+    assert walk(%{column: "Build"}) ==
+             %{stage: :build, fix: nil, fingerprint: nil, check: PullRequestOpen}
 
     assert walk(%{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage == :build
 
@@ -35,28 +43,30 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(%{column: "Build", pull_request: @open}) == %{
              stage: :build,
              fix: nil,
-             fingerprint: nil
+             fingerprint: nil,
+             check: CIEnded
            }
 
     # A red CI stops the walk at CIGreen, whose fix tells the Engineer about the newest commit (conductor#66). Its
     # fingerprint stays the commit, so the Engineer hears once for each red commit (docs/decisions/0021-fingerprinter.md).
     for red <- ["failure", "error"] do
       assert walk(%{column: "Build", pull_request: %{@open | ci: red}}) ==
-               %{stage: :build, fix: :tell_engineer, fingerprint: "abc"}
+               %{stage: :build, fix: :tell_engineer, fingerprint: "abc", check: CIGreen}
     end
 
     green = %{@open | ci: "success"}
 
     # With no code review of the newest commit, the walk stops at CodeReviewPassed, whose fix reviews that commit.
     assert walk(%{column: "Build", card: @reversible, pull_request: green}) ==
-             %{stage: :review, fix: :review_code, fingerprint: "abc"}
+             %{stage: :review, fix: :review_code, fingerprint: "abc", check: CodeReviewPassed}
 
     facts = %{column: "Build", card: @reversible, pull_request: green, code_review: @passed}
 
     assert walk(facts) == %{
              stage: :review,
              fix: :merge_pull_request,
-             fingerprint: Fingerprinter.fingerprint(PullRequestMerged, facts)
+             fingerprint: Fingerprinter.fingerprint(PullRequestMerged, facts),
+             check: PullRequestMerged
            }
 
     assert walk(%{column: "Build", pull_request: %{green | merged: true}}).stage == :done
@@ -74,7 +84,7 @@ defmodule Conductor.Core.LifecycleTest do
              pull_request: green,
              code_review: @passed
            }) ==
-             %{stage: :review, fix: nil, fingerprint: nil}
+             %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
 
     assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
              :done
@@ -88,7 +98,7 @@ defmodule Conductor.Core.LifecycleTest do
 
     # Conductor never merges a Card whose label it has not read.
     assert walk(%{column: "Review", pull_request: green, code_review: @passed}) ==
-             %{stage: :review, fix: nil, fingerprint: nil}
+             %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
   end
 
   # conductor#165: the code review of the newest commit decides the walk after CI.
@@ -100,20 +110,20 @@ defmodule Conductor.Core.LifecycleTest do
     failed = %{@passed | verdict: "fail", blocking: ["DOD 2"]}
 
     assert walk(Map.put(facts, :code_review, failed)) ==
-             %{stage: :build, fix: :fresh_start, fingerprint: "abc"}
+             %{stage: :build, fix: :fresh_start, fingerprint: "abc", check: ReviewNotFailed}
 
     # The review after the last fix try still blocks: the Card waits in Review, and no Command reviews it again.
     stopped = %{failed | round: 3, verdict: "stop"}
 
     assert walk(Map.put(facts, :code_review, stopped)) ==
-             %{stage: :review, fix: :review_code, fingerprint: nil}
+             %{stage: :review, fix: :review_code, fingerprint: nil, check: CodeReviewPassed}
 
     # A review of an older commit counts for nothing: the Engineer pushed, so the new commit gets its own review.
     pushed = %{facts | pull_request: %{green | head: "def"}}
 
     for review <- [failed, stopped, @passed] do
       assert walk(Map.put(pushed, :code_review, review)) ==
-               %{stage: :review, fix: :review_code, fingerprint: "def"}
+               %{stage: :review, fix: :review_code, fingerprint: "def", check: CodeReviewPassed}
     end
 
     # A pull request that the Owner merged reaches Done, whatever its review said.
@@ -130,10 +140,10 @@ defmodule Conductor.Core.LifecycleTest do
     reviewed = %{column: "Review", card: @reversible, code_review: @passed}
 
     assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def"})) ==
-             %{stage: :build, fix: nil, fingerprint: nil}
+             %{stage: :build, fix: nil, fingerprint: nil, check: CIEnded}
 
     assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def", ci: "failure"})) ==
-             %{stage: :build, fix: :tell_engineer, fingerprint: "def"}
+             %{stage: :build, fix: :tell_engineer, fingerprint: "def", check: CIGreen}
   end
 
   # conductor#171: a person's merge ends the Card as Conductor's merge does, whatever Check would stop the walk

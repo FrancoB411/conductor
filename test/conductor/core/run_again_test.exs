@@ -68,7 +68,14 @@ defmodule Conductor.Core.RunAgainTest do
       again = Map.put(facts, :run_again, %{CIGreen => "100"})
       {walk, results} = ValidSpec.walk("c#1", again, saved)
 
-      assert walk == %{stage: :build, fix: :tell_engineer, fingerprint: "abc", again: "100"}
+      assert walk == %{
+               stage: :build,
+               fix: :tell_engineer,
+               fingerprint: "abc",
+               check: CIGreen,
+               again: "100"
+             }
+
       assert results[CIGreen] == %{fingerprint: plain <> ":again-100", result: :fail}
     end
 

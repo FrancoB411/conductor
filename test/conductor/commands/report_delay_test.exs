@@ -32,13 +32,13 @@ defmodule Conductor.Commands.ReportDelayTest do
     Fake.fail_comment_once(@card, :gitea_down)
 
     Flow.with_flow(fn ->
-      assert ObanUniqueJob.enqueue(@delay) == :ok
+      assert ObanUniqueJob.enqueue(@delay, "A test enqueues it.") == :ok
       assert %{failure: 1} = Oban.drain_queue(queue: :default)
       refute_received {:alert_flow_got, _message}
 
       # Oban runs the failed job again, and the CommandPicker picks the same Delay again.
       assert %{success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
-      assert ObanUniqueJob.enqueue(@delay) == :dropped
+      assert ObanUniqueJob.enqueue(@delay, "A test enqueues it.") == :dropped
       assert %{success: 0} = Oban.drain_queue(queue: :default, with_scheduled: true)
     end)
 
@@ -61,7 +61,7 @@ defmodule Conductor.Commands.ReportDelayTest do
       Plug.Conn.send_resp(conn, 503, "")
     end
 
-    assert ObanUniqueJob.enqueue(@delay) == :ok
+    assert ObanUniqueJob.enqueue(@delay, "A test enqueues it.") == :ok
 
     Flow.with_config([url: Flow.url(), req_options: [plug: down]], fn ->
       assert %{failure: 1} = Oban.drain_queue(queue: :default)

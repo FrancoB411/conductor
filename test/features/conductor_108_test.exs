@@ -21,7 +21,12 @@ defmodule Conductor.Features.Conductor108Test do
   alias Conductor.Test.CardText
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
-  @waits %{stage: :build, fix: nil, fingerprint: nil}
+  @waits %{
+    stage: :build,
+    fix: nil,
+    fingerprint: nil,
+    check: Conductor.Core.Lifecycle.Checks.CIEnded
+  }
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -64,9 +69,12 @@ defmodule Conductor.Features.Conductor108Test do
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
 
     # Gitea recorded pull request 112 as not mergeable, and NoConflicts comes before the CI Checks since conductor#122.
-    # The scenario is about the CI result, so the Engineer's merge of master comes before the walk goes on.
+    # The scenario is about the CI result, so the Engineer's merge of master comes before the walk goes on. Gitea also
+    # recorded one title with the `WIP:` mark, and NotDraft comes before the CI Checks since conductor#122: the Engineer
+    # removes the mark, so the walk stops at CIEnded.
     pull_request = StateKeeperReads.facts(card).pull_request
-    :ok = StateKeeper.update(%{pull_request | mergeable: true})
+    title = String.replace_prefix(pull_request.title, "WIP: ", "")
+    :ok = StateKeeper.update(%{pull_request | mergeable: true, title: title})
 
     # ObanUniqueJob runs each Command it holds (Oban runs no queue in the tests: config/test.exs). TellEngineer reads the
     # failed checks of the red commit from the same recorded answers (conductor#274).

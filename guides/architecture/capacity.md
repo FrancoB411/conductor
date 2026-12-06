@@ -52,3 +52,9 @@ Deploy keeps at most nine files in `~/conductor`: a build log, a server log, an 
 ### The Jobs Table
 
 Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniqueJob` owns. A job stays while its Card is open, so the Card's start job keeps a second start out. After 1,000 Card runs the table holds about 900 jobs, about 3 MB: the jobs of the open Cards, and the jobs of the last 30 days that name no Card, such as the redraw of the roadmap. Two removers keep it there. When a Card steps into Done, the StateKeeper deletes its row and its jobs that ran in one transaction, and after each later Poller pass it deletes the jobs that the Card's Done Commands left, until no job of the Card waits. Oban's Pruner deletes each job that ran more than 30 days ago.
+
+---
+
+### The Action Log
+
+The StateKeeper keeps the Action log in the table `actions`: one entry for each run of a Command, at about 300 B. A Card run gives about 30 entries. The log of an open Card stays whole, so the Owner and the TechLead read every action on it. Once a day the StateKeeper deletes the log of each Card that is not open when its newest entry is 30 days old, and each entry of a key that is not a Card, such as the roadmap, when it is 30 days old. In the worst case 1,000 Cards close within 30 days: the table then holds about 30,000 rows, about 9 MB. The keys that are not Cards add about 750 rows in 30 days. The jobs table cannot hold the log: its remover deletes the jobs of a Card when the Card steps into Done.

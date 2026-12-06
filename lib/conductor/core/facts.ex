@@ -176,4 +176,9 @@ defmodule Conductor.Core.Facts do
   @spec failed_commits(t()) :: [String.t()]
   def failed_commits(%{failed_commits: %FailedCommits{heads: heads}}), do: heads
   def failed_commits(_facts), do: []
+
+  @doc "The newest commit of the Card's pull request: nil before the Card has one."
+  @spec head(t()) :: String.t() | nil
+  def head(%{pull_request: %{head: head}}), do: head
+  def head(_facts), do: nil
 end

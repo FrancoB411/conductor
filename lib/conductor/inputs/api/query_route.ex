@@ -32,6 +32,18 @@ defmodule Conductor.Inputs.API.QueryRoute do
   def call(%{path_params: %{"name" => "card"}} = conn, _opts),
     do: Reply.refuse(conn, 422, "the Query card needs the parameter card, as <repo>#<n>")
 
+  def call(%{path_params: %{"name" => "action_log"}, params: %{"card" => card}} = conn, _opts)
+      when is_binary(card),
+      do:
+        answer(
+          conn,
+          Queries.ActionLog.run(conn.assigns.scope, card),
+          "read_action_log on #{card}"
+        )
+
+  def call(%{path_params: %{"name" => "action_log"}} = conn, _opts),
+    do: Reply.refuse(conn, 422, "the query action_log needs the parameter card, as <repo>#<n>")
+
   def call(%{path_params: %{"name" => name}} = conn, _opts),
     do: Reply.refuse(conn, 404, "no Query named #{name}")
 

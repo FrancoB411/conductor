@@ -5,7 +5,8 @@ defmodule Conductor.Inputs.API.CommandRoute do
   the OutsideWorld (guides/architecture/boundary.md, rule 5). The job runs it with the system Scope, as it runs each
   Command.
 
-  It answers 202 when ObanUniqueJob keeps the Command, and 409 when ObanUniqueJob drops it as a repeat of a kept one,
+  The Reason of the Command names the Role of the person who asked (conductor#59). It answers 202 when ObanUniqueJob
+  keeps the Command, and 409 when ObanUniqueJob drops it as a repeat of a kept one,
   so a request that did nothing never gets 200. Each name has its own clause; a name with no Command answers 404.
 
   The Command `run_check_again` (`{"card": ..., "check": ...}`, conductor#204) runs one Check of a Card again. It
@@ -136,13 +137,16 @@ defmodule Conductor.Inputs.API.CommandRoute do
          :ok <- Authorizer.authorize(scope, :restart_engineer, card),
          :ok <- has_engineer(card),
          :ok <- EngineerChoice.check(model, tool) do
-      EventBus.hand(%{
-        command: :restart_engineer,
-        card: card,
-        model: model,
-        tool: tool,
-        fingerprint: "#{card}:restart_engineer:#{StateKeeper.now()}"
-      })
+      EventBus.hand(
+        %{
+          command: :restart_engineer,
+          card: card,
+          model: model,
+          tool: tool,
+          fingerprint: "#{card}:restart_engineer:#{StateKeeper.now()}"
+        },
+        %{role: scope.role}
+      )
     else
       false -> :not_names
       error -> error
@@ -183,14 +187,17 @@ defmodule Conductor.Inputs.API.CommandRoute do
          :ok <- Authorizer.authorize(scope, :restart_tech_lead),
          :ok <- EngineerChoice.check(model, tool),
          :ok <-
-           EventBus.hand(%{
-             command: :restart_tech_lead,
-             card: "tech-lead",
-             handoff: handoff,
-             model: model,
-             tool: tool,
-             fingerprint: "tech-lead:restart_tech_lead:#{StateKeeper.now()}"
-           }) do
+           EventBus.hand(
+             %{
+               command: :restart_tech_lead,
+               card: "tech-lead",
+               handoff: handoff,
+               model: model,
+               tool: tool,
+               fingerprint: "tech-lead:restart_tech_lead:#{StateKeeper.now()}"
+             },
+             %{role: scope.role}
+           ) do
       {:ok, handoff}
     else
       false -> :not_names
@@ -215,7 +222,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
     with :ok <- Authorizer.authorize(scope, name, card),
          :ok <-
-           EventBus.hand(%{command: name, card: card, fingerprint: "#{card}:#{name}"}) do
+           EventBus.hand(%{command: name, card: card, fingerprint: "#{card}:#{name}"}, %{
+             role: scope.role
+           }) do
       Reply.json(conn, 202, %{kept: name, card: card})
     else
       {:error, :unauthorized} ->

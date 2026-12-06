@@ -26,6 +26,12 @@ defmodule Conductor.Runtime.EventBus do
   From a `CardChanged` it also hands on the update of a branch behind master, which the CommandPicker picks outside
   `pick/2` (`CommandPicker.update/1`, conductor#49).
 
+  A `MovedBack` Event goes to the subscribers and to the CommandPicker, which picks the comment that tells the Reason of
+  the move back on the Card (`CommandPicker.back/1`, conductor#59).
+
+  Each Command goes to ObanUniqueJob with its Reason, which `Conductor.Core.Reasons` gives from the Event that picked it
+  (conductor#59). The Reason of the fix that a `CheckRanAgain` Event holds names the request to run its Check again.
+
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -36,6 +42,7 @@ defmodule Conductor.Runtime.EventBus do
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Reasons
   alias Conductor.Runtime.ObanUniqueJob
 
   # The tests subscribe to it too (test/support/state_keeper_reads.ex).
@@ -52,71 +59,85 @@ defmodule Conductor.Runtime.EventBus do
           | %{required(:epic) => binary(), optional(atom()) => term()}
           | %{required(:since) => binary(), optional(atom()) => term()}
           | StopChanged.t()
+          | %{required(:reason) => binary(), optional(atom()) => term()}
           | %{required(:checks) => [map()], optional(atom()) => term()}
           | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
-    Enum.each(
-      CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event),
-      &ObanUniqueJob.enqueue/1
-    )
+    hand_all(CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event), event)
   end
 
   # The CheckRanAgain Event, named by its field `commands`, which no other Event has (conductor#204): only its fix
   # goes on, with the time of the request in its fingerprint.
-  def publish(%{again: _at, commands: commands}),
-    do: Enum.each(commands, &ObanUniqueJob.enqueue/1)
+  def publish(%{again: _at, commands: commands}) do
+    for command <- commands, do: ObanUniqueJob.enqueue(command, Reasons.again(command))
+    :ok
+  end
 
   # The ChecksRan Event, named by its field `checks`, which no other Event has (conductor#54): it goes to the
   # CommandPicker only.
   def publish(%{checks: _checks} = event),
-    do: Enum.each(CommandPicker.post(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.post(event), event)
+
+  # The MovedBack Event, named by its fields `from`, `to` and `reason`, which no other Event has (conductor#59): it
+  # posts the Reason of the move back as one comment.
+  def publish(%{from: _from, to: _to, reason: _reason} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    hand_all(CommandPicker.back(event), event)
+  end
 
   def publish(%InputChanged{} = event),
-    do: Enum.each(CommandPicker.report(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.report(event), event)
 
   # The InputArrived Event, named by its field `detail`, which no other Event has (conductor#57): it goes to the
   # CommandPicker only.
   def publish(%{detail: _detail} = event),
-    do: Enum.each(CommandPicker.notify(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.notify(event), event)
 
   def publish(%DependenciesChanged{} = event),
-    do: Enum.each(CommandPicker.redraw(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.redraw(event), event)
 
   def publish(%StopChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    Enum.each(CommandPicker.show(event), &ObanUniqueJob.enqueue/1)
+    hand_all(CommandPicker.show(event), event)
   end
 
   # The cancel comes before the Stop Command, and spares it.
   def publish(%WorkEnded{card: card, why: why} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
-    Enum.each(CommandPicker.stop(event), &ObanUniqueJob.enqueue/1)
+    hand_all(CommandPicker.stop(event), event)
   end
 
   # The EpicMet Event, named by its field `epic`, which no other Event has (conductor#201): it goes to the
   # CommandPicker only.
   def publish(%{epic: _epic} = event),
-    do: Enum.each(CommandPicker.close(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.close(event), event)
 
   # The TechLeadMissing Event, named by its field `since`, which no other Event has (conductor#291): it goes to the
   # CommandPicker only.
   def publish(%{since: _since} = event),
-    do: Enum.each(CommandPicker.start_tech_lead(event), &ObanUniqueJob.enqueue/1)
+    do: hand_all(CommandPicker.start_tech_lead(event), event)
 
   # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
   def publish(%{ended: _ended} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    Enum.each(CommandPicker.unlabel(event), &ObanUniqueJob.enqueue/1)
+    hand_all(CommandPicker.unlabel(event), event)
   end
 
   @doc """
-  Hands one Command of the API to ObanUniqueJob: `:ok` when ObanUniqueJob keeps it, `:dropped` when a job of the same
-  Card, Command and fingerprint is kept already.
+  Hands one Command of the API to ObanUniqueJob, with the Reason that `asked` gives (`Conductor.Core.Reasons.of/2`):
+  the Role of the person who asked, or the start or end that the settings of an Account follow. `:ok` when
+  ObanUniqueJob keeps it, `:dropped` when a job of the same Card, Command and fingerprint is kept already.
   """
-  @spec hand(CommandPicker.command()) :: :ok | :dropped
-  def hand(command), do: ObanUniqueJob.enqueue(command)
+  @spec hand(CommandPicker.command(), %{role: atom()} | %{event: binary()}) :: :ok | :dropped
+  def hand(command, asked), do: ObanUniqueJob.enqueue(command, Reasons.of(command, asked))
+
+  # Hands each of `commands` to ObanUniqueJob, with the Reason that `event`, the Event that picked it, gives.
+  defp hand_all(commands, event) do
+    for command <- commands, do: ObanUniqueJob.enqueue(command, Reasons.of(command, event))
+    :ok
+  end
 end

@@ -12,6 +12,7 @@ defmodule Conductor.Core.NoShortcutsTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Shortcuts
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.ValidSpec
 
@@ -69,17 +70,33 @@ defmodule Conductor.Core.NoShortcutsTest do
   describe "the walk of ReviewToDone" do
     test "a Card that lists no tag goes on to the code review, with no search" do
       assert walk(facts(%Shortcuts{card: "c#1"})) ==
-               %{stage: :review, fix: :review_code, fingerprint: "c0ffee1"}
+               %{
+                 stage: :review,
+                 fix: :review_code,
+                 fingerprint: "c0ffee1",
+                 check: CodeReviewPassed
+               }
     end
 
     test "a listed tag with no search stops the walk at NoShortcuts, whose fingerprint is the commit and the list" do
       assert walk(facts(@listed)) ==
-               %{stage: :review, fix: :find_shortcuts, fingerprint: "c0ffee1:" <> @tag_}
+               %{
+                 stage: :review,
+                 fix: :find_shortcuts,
+                 fingerprint: "c0ffee1:" <> @tag_,
+                 check: NoShortcuts
+               }
     end
 
     test "after the search of the commit and the list, the walk picks no second search, whatever it found" do
       stays = facts(%{@listed | search: search("c0ffee1", [@tag_], [@tag_])})
-      assert walk(stays) == %{stage: :review, fix: :find_shortcuts, fingerprint: nil}
+
+      assert walk(stays) == %{
+               stage: :review,
+               fix: :find_shortcuts,
+               fingerprint: nil,
+               check: NoShortcuts
+             }
 
       # The same Facts walked again give the same result: the CommandPicker picks the search once.
       assert walk(stays) == walk(stays)

@@ -13,6 +13,8 @@ ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap, :
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)
+# The tests of ObanUniqueJob make the write of the Action log fail (conductor#59).
+Mimic.copy(Conductor.Runtime.StateKeeper)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 
 # Each Command module, read from lib/conductor/commands/ (conductor#249): a new Command adds no line here.

@@ -59,6 +59,7 @@ read a record for the why.
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
+| The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
 | An Epic and its Epic test | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |  |

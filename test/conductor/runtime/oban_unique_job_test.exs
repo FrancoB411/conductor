@@ -1,7 +1,8 @@
 defmodule Conductor.Runtime.ObanUniqueJobTest do
   @moduledoc """
   ObanUniqueJob runs the Command module of each Command name it keeps (conductor#64). It runs only the move Card
-  Command that carries its column (conductor#79).
+  Command that carries its column (conductor#79). Each job carries the Reason of its Command, and each run writes one
+  entry of the Action log, which never fails the Command (conductor#59).
   """
 
   # Not async: ObanUniqueJob writes to the shared sandbox.
@@ -10,9 +11,13 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
 
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Commands.MoveCard
+  alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.TellEngineer
   alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+
+  import Ecto.Query, only: [from: 2]
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -61,9 +66,75 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
   test "a second Command of the same Card, name and fingerprint is dropped, and enqueue/1 says so",
        %{card: card} do
     start = %{command: :start_engineer, card: card, fingerprint: "#{card}:start_engineer"}
-    assert ObanUniqueJob.enqueue(start) == :ok
-    assert ObanUniqueJob.enqueue(start) == :dropped
-    assert ObanUniqueJob.enqueue(%{start | fingerprint: "#{card}:other"}) == :ok
+    assert ObanUniqueJob.enqueue(start, "A test enqueues it.") == :ok
+    assert ObanUniqueJob.enqueue(start, "A test enqueues it.") == :dropped
+
+    assert ObanUniqueJob.enqueue(%{start | fingerprint: "#{card}:other"}, "Another reason.") ==
+             :ok
+  end
+
+  # Unit (conductor#59): the Reason goes with the job, and is no unique key.
+  test "the job keeps the Reason, and a second enqueue with another Reason is still dropped", %{
+    card: card
+  } do
+    start = %{command: :start_engineer, card: card, fingerprint: "#{card}:start_engineer"}
+    assert ObanUniqueJob.enqueue(start, "Started the Engineer: the Card is in Build.") == :ok
+
+    assert ObanUniqueJob.enqueue(start, "Started the Engineer: the Owner asked through the API.") ==
+             :dropped
+
+    assert [%{"reason" => "Started the Engineer: the Card is in Build."}] =
+             Conductor.Runtime.Storage.Repo.all(
+               from(job in Oban.Job,
+                 where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+                 select: job.args
+               )
+             )
+  end
+
+  # Unit (conductor#59): each run writes one entry with its result; a Command that waits writes none.
+  test "each run writes one entry of the Action log with its Reason and its result", %{card: card} do
+    # Each entry gets the time of the last Clock Fact.
+    :ok = Conductor.Test.APIRequests.clock_fact()
+
+    job = %{
+      "command" => "start_engineer",
+      "card" => card,
+      "fingerprint" => "#{card}:start_engineer",
+      "reason" => "Started the Engineer: the Card is in Build."
+    }
+
+    for result <- [{:snooze, 5}, {:error, :timeout}, {:cancel, "the Owner decides"}, :ok] do
+      expect(StartEngineer, :run, fn %Scope{}, _params -> result end)
+      assert ObanUniqueJob.perform(%Oban.Job{args: job}) == result
+    end
+
+    # A job that an older release kept has no Reason.
+    expect(StartEngineer, :run, fn %Scope{}, _params -> :ok end)
+    assert ObanUniqueJob.perform(%Oban.Job{args: Map.delete(job, "reason")}) == :ok
+
+    assert {:ok, actions} = StateKeeper.actions_of(card)
+
+    assert Enum.map(actions, &{&1.command, &1.reason, &1.result}) == [
+             {"start_engineer", "Started the Engineer: the Card is in Build.",
+              "failed: :timeout"},
+             {"start_engineer", "Started the Engineer: the Card is in Build.",
+              "stopped: the Owner decides"},
+             {"start_engineer", "Started the Engineer: the Card is in Build.", "done"},
+             {"start_engineer", "No reason: the job is older than conductor#59.", "done"}
+           ]
+  end
+
+  # Unit (conductor#59): a StateKeeper that does not answer never fails the Command.
+  test "a failed write to the log gives back the Command's result", %{card: card} do
+    expect(StartEngineer, :run, fn %Scope{}, _params -> :ok end)
+    expect(StateKeeper, :log_action, fn _entry -> exit({:timeout, {GenServer, :call, []}}) end)
+    job = %{"command" => "start_engineer", "card" => card, "fingerprint" => "f", "reason" => "R."}
+    assert ObanUniqueJob.perform(%Oban.Job{args: job}) == :ok
+
+    expect(StartEngineer, :run, fn %Scope{}, _params -> :ok end)
+    expect(StateKeeper, :log_action, fn _entry -> :error end)
+    assert ObanUniqueJob.perform(%Oban.Job{args: job}) == :ok
   end
 
   # A run/2 that sends its params to the test process, tagged `tag`.

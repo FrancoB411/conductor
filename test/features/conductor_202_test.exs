@@ -67,7 +67,12 @@ defmodule Conductor.Features.Conductor202Test do
   # ObanUniqueJob holds the first start of the Card already (`<card>:start_engineer`), so the step runs the start
   # with a new fingerprint, as a later start of the same Card does.
   defwhen ~r/^Conductor starts its Engineer again\z/, _, %{card: card} do
-    :ok = ObanUniqueJob.enqueue(%{command: :start_engineer, card: card, fingerprint: "again"})
+    :ok =
+      ObanUniqueJob.enqueue(
+        %{command: :start_engineer, card: card, fingerprint: "again"},
+        "A test enqueues it."
+      )
+
     Oban.drain_queue(queue: :default)
     pass(later(30))
     :ok

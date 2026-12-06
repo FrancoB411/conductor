@@ -1,0 +1,184 @@
+defmodule Conductor.Core.ReasonsTest do
+  @moduledoc """
+  Each Command name has a Reason, one plain sentence (lib/conductor/core/reasons.ex, conductor#59). The test gives each
+  Command name one Command and the Event that picks it, so a new Command fails here until it has its sentence.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.CommandNames
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.EpicMet
+  alias Conductor.Core.Events.InputChanged
+  alias Conductor.Core.Events.StopChanged
+  alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.CodeReview
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.SpecValid
+  alias Conductor.Core.Reasons
+
+  @card "conductor#1"
+  @in_build %CardChanged{card: @card, stage: :build, column: "Build", head: "c0ffee1"}
+
+  # One Command of each name, with the Event, the Role or the settings event that picks it.
+  @samples %{
+    start_engineer: {%{command: :start_engineer, card: @card}, @in_build},
+    restart_engineer:
+      {%{command: :restart_engineer, card: @card, model: "opus", tool: nil}, %{role: :tech_lead}},
+    start_tech_lead:
+      {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
+       %{since: "100"}},
+    restart_tech_lead:
+      {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
+    write_settings:
+      {%{command: :write_settings, card: "dendral-tech-lead"}, %{event: "grant-12-start"}},
+    merge_pull_request:
+      {%{command: :merge_pull_request, card: @card, head: "c0ffee1"},
+       %{@in_build | stage: :review}},
+    move_card:
+      {%{command: :move_card, card: @card, column: "Review"}, %{@in_build | stage: :review}},
+    tell_engineer: {%{command: :tell_engineer, card: @card, fingerprint: "c0ffee1"}, @in_build},
+    fresh_start: {%{command: :fresh_start, card: @card, review: "c0ffee1"}, @in_build},
+    review_code: {%{command: :review_code, card: @card, head: "c0ffee1"}, @in_build},
+    find_shortcuts: {%{command: :find_shortcuts, card: @card, head: "c0ffee1"}, @in_build},
+    update_branch: {%{command: :update_branch, card: @card, head: "c0ffee1"}, @in_build},
+    notify_engineer:
+      {%{command: :notify_engineer, card: @card, input: "comment"},
+       %{card: @card, key: "k", input: "comment", detail: "The Owner asks for a test.\nMore."}},
+    report_change:
+      {%{command: :report_change, card: @card},
+       %InputChanged{card: @card, key: "story@1/abc", text: "x"}},
+    post_checks:
+      {%{command: :post_checks, card: @card, head: "c0ffee1", checks: [%{}, %{}]},
+       %{card: @card, head: "c0ffee1", checks: [], hash: "h"}},
+    redraw_roadmap: {%{command: :redraw_roadmap, card: "roadmap"}, %{dependencies: %{}}},
+    report_delay:
+      {%{command: :report_delay, card: @card},
+       %StopChanged{
+         card: @card,
+         stop: 1,
+         change: :delayed,
+         label: "Now: x",
+         comment: "CI is slow. More."
+       }},
+    show_state:
+      {%{command: :show_state, card: @card},
+       %StopChanged{card: @card, stop: 1, change: :shown, label: "Now: waiting on CI"}},
+    stop_engineer:
+      {%{command: :stop_engineer, card: @card},
+       %WorkEnded{card: @card, why: :done, engineer?: true}},
+    close_epic:
+      {%{command: :close_epic, card: @card, epic: "conductor#9", head: "c0ffee1"},
+       %EpicMet{card: @card, epic: "conductor#9", head: "c0ffee1"}}
+  }
+
+  # One plain sentence: a capital first, at most 200 characters, no newline, a period last.
+  defp sentence?(reason), do: reason =~ ~r/\A[A-Z][^\n]{0,198}\.\z/
+
+  test "each Command name has a sample here, and its Reason is one plain sentence" do
+    assert Enum.sort(Map.keys(@samples)) == Enum.sort(CommandNames.all())
+
+    for {name, {command, event}} <- @samples do
+      reason = Reasons.of(command, event)
+      assert sentence?(reason), "#{name}: #{inspect(reason)}"
+      refute reason =~ "no Reason", "#{name}: #{inspect(reason)}"
+    end
+  end
+
+  test "the Reason names the fields of the Command and its Event" do
+    assert Reasons.of(%{command: :move_card, column: "Review"}, %{@in_build | stage: :review}) ==
+             "Moved from Build to Review: each Check of BuildToReview passed on commit c0ffee1."
+
+    assert Reasons.of(%{command: :move_card, column: "Done"}, %{@in_build | column: "Review"}) ==
+             "Moved from Review to Done: the pull request is merged."
+
+    assert Reasons.of(%{command: :move_card, column: "Review"}, %{@in_build | column: "Draft"}) ==
+             "Moved from Draft to Review: each Check from Draft to Review passed on commit c0ffee1."
+
+    assert Reasons.of(%{command: :start_engineer}, %{role: :owner}) ==
+             "Started the Engineer: the Owner asked through the API."
+
+    assert Reasons.of(%{command: :fresh_start}, %{@in_build | failed_commits: ["a1", "b2"]}) ==
+             "Gave the Engineer a Fresh Start: CI failed on 2 commits, the newest b2."
+
+    assert Reasons.of(%{command: :stop_engineer}, %{card: @card, ended: "end-1"}) ==
+             "Removed the Building label: the Engineer session ended while the work goes on."
+
+    assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "session-start-100"}) ==
+             "Wrote the tool settings of a: a session of the Account started."
+
+    assert Reasons.again(%{command: :review_code}) ==
+             "Ran review_code again: the Owner or the TechLead asked to run its Check again."
+  end
+
+  test "a missing field gives a plain fallback in the sentence" do
+    assert Reasons.of(%{command: :move_card, column: "Review"}, %{@in_build | head: nil}) ==
+             "Moved from Build to Review: each Check of BuildToReview passed."
+
+    assert Reasons.of(%{command: :start_engineer}, %{role: :engineer}) ==
+             "Started the Engineer: the engineer asked through the API."
+
+    assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "grant-12-x-y"}) ==
+             "Wrote the tool settings of a: grant 12-x-y changed."
+
+    assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "reload"}) ==
+             "Wrote the tool settings of a: reload."
+
+    assert Reasons.of(%{command: :post_checks}, %{again: 1}) ==
+             "Ran post_checks: Conductor has no Reason for it yet."
+  end
+
+  test "a long or many-line detail still gives one sentence of at most 200 characters" do
+    detail = String.duplicate("word ", 100) <> "\nsecond line"
+    reason = Reasons.of(%{command: :notify_engineer, input: "comment"}, %{detail: detail})
+    assert sentence?(reason)
+  end
+
+  describe "the Reason of a move back" do
+    test "a failed code review names the earlier Stage and the blocking rows" do
+      facts = %{
+        code_review: %CodeReview{
+          card: @card,
+          commit: "c0ffee1",
+          round: 1,
+          verdict: "fail",
+          blocking: ["DOD 2", "SCENARIO 1"]
+        }
+      }
+
+      assert Reasons.moved_back(%{stage: :build, check: ReviewNotFailed}, facts) ==
+               "Moved back to Build: the code review failed on rows DOD 2 and SCENARIO 1."
+
+      three = put_in(facts.code_review.blocking, ["DOD 1", "DOD 2", "RULE x"])
+
+      assert Reasons.moved_back(%{stage: :build, check: ReviewNotFailed}, three) ==
+               "Moved back to Build: the code review failed on rows DOD 1, DOD 2 and RULE x."
+    end
+
+    test "red CI, a closed pull request, a branch behind master, and any other Check" do
+      facts = %{pull_request: %PullRequest{card: @card, head: "c0ffee1"}}
+
+      assert Reasons.moved_back(%{stage: :build, check: CIGreen}, facts) ==
+               "Moved back to Build: CI failed on commit c0ffee1."
+
+      assert Reasons.moved_back(%{stage: :build, check: PullRequestOpen}, facts) ==
+               "Moved back to Build: the pull request is not open."
+
+      assert Reasons.moved_back(%{stage: :build, check: MasterCurrent}, facts) ==
+               "Moved back to Build: the branch at commit c0ffee1 is behind master."
+
+      assert Reasons.moved_back(%{stage: :draft, check: SpecValid}, facts) ==
+               "Moved back to Draft: SpecValid gave Fail."
+
+      assert Reasons.moved_back(%{stage: :build, check: CIGreen}, %{}) ==
+               "Moved back to Build: CI failed on commit none."
+
+      assert Reasons.moved_back(%{stage: :build, check: ReviewNotFailed}, %{}) ==
+               "Moved back to Build: the code review failed."
+    end
+  end
+end
