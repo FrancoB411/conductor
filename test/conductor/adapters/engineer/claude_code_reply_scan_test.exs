@@ -50,7 +50,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeReplyScanTest do
     )
 
     :ok = Conductor.Tokens.write_tech_lead()
-    :ok = ClaudeCode.write_settings(Scope.tech_lead_account(), [])
+    :ok = ClaudeCode.write_settings(Scope.tech_lead_account(), [], [])
     %{home: home, dir: Path.join([tmp, "engineers", "tech-lead"])}
   end
 

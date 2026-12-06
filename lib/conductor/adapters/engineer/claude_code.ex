@@ -47,10 +47,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   keeps its model after a Fresh Start and after a start that follows a crash. `stop/1` removes the file. `models/0`
   gives the models of the config, `models`, which a restart may name.
 
-  `write_settings/2` writes the tool policy into the settings of a session (`engineer/claude_code/policy_settings.ex`,
-  conductor#72): the deny rules of the Authorizer policy for its Role, but those that a live grant lifts, and the hook
-  that asks the API before each tool call. `start/2` writes the Engineer's settings after the clone and before the
-  session.
+  `write_settings/3` writes the tool policy into the settings of a session (`engineer/claude_code/policy_settings.ex`,
+  conductor#72): the deny rules of the Authorizer policy for its Role, but those that a live grant lifts, a deny of
+  each locked file that the Card does not name, and the hook that asks the API before each tool call. `start/2` writes
+  the Engineer's settings after the clone and before the session, with no rule lifted; the SessionStart hook of the
+  session then has the API write them with the live grants of its Account and the locked files of its Card
+  (conductor#126). `file_facts/2` gives the API the facts of a file that an Engineer's tool call names: inside its
+  clone, and ignored by git there (`ClaudeCode.FileFacts`).
 
   `start/2` also writes the hooks of the Engineer to `<folder>/<repo>-<n>.settings.json`, and starts `claude` with
   `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
@@ -72,6 +75,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @behaviour Conductor.Adapters.Engineer
 
   alias Conductor.Adapters.Engineer.ClaudeCode.Clone
+  alias Conductor.Adapters.Engineer.ClaudeCode.FileFacts
   alias Conductor.Adapters.Engineer.ClaudeCode.PolicySettings
   alias Conductor.Adapters.Engineer.ClaudeCode.Programs
   alias Conductor.Adapters.Engineer.ClaudeCode.Settings
@@ -104,9 +108,9 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
          # token file; the upgrade path is conductor#107
          :ok <- Conductor.Tokens.write_engineer(card),
          :ok <- Programs.run_all(clone(card)),
-         # shortcut: [sc-af8f3847] a new session lifts no rule, even when its Account has a live grant; the upgrade
-         # path is the start reads the live grants, as the API does when a grant starts, conductor#126
-         :ok <- write_settings(PolicySettings.account(card), []),
+         # The settings lift no rule and deny no locked file yet: the SessionStart hook of the session hands the write
+         # with the live grants and the Card's locked files (conductor#126).
+         :ok <- write_settings(PolicySettings.account(card), [], []),
          {:ok, wrapper} <- Wrapper.install(config()),
          do: Programs.run_all([session_command(card, prompt, wrapper)])
   end
@@ -178,11 +182,26 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   @impl true
   @doc """
   Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's `card-<repo>-<n>`): the deny
-  rules of its Role but those of `lifted`, the hook before each tool call, and for the TechLead the hook of its chat.
+  rules of its Role but those of `lifted`, a deny of each edit of a locked file of `locked`, the hook before each tool
+  call, and for the TechLead the hook of its chat.
   """
-  @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted),
-    do: PolicySettings.write(account, lifted, Application.get_env(:conductor, __MODULE__, []))
+  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(account, lifted, locked),
+    do:
+      PolicySettings.write(
+        account,
+        lifted,
+        locked,
+        Application.get_env(:conductor, __MODULE__, [])
+      )
+
+  @impl true
+  @doc """
+  The file facts of `path` for the Engineer of `card`: whether it is inside the Card's clone, with each link followed,
+  whether git ignores it there, and its path relative to the clone (`ClaudeCode.FileFacts`, conductor#126).
+  """
+  @spec file_facts(String.t(), String.t()) :: Conductor.Adapters.Engineer.file_facts()
+  def file_facts(card, path), do: FileFacts.of(dir(card), path)
 
   @impl true
   @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."

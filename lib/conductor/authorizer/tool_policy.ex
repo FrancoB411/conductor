@@ -14,16 +14,28 @@ defmodule Conductor.Authorizer.ToolPolicy do
     Claude Code's patterns cannot name has none, and only the hook refuses it.
   - `grant`: the words of an Owner's grant line that name the rule, or nil when no grant lifts it.
 
-  A command is a tool call of the session: `%{tool: name, input: map, card: card | nil, labels: [label]}`. The card is
-  the Card that the call names (`<repo>#<n>`), and the labels are that Card's labels, as the StateKeeper holds them.
+  A command is a tool call of the session: `%{tool: name, input: map, card: card | nil, labels: [label], label_ids:
+  %{label => [id]}, file: file | nil}`. The card is the Card that the call names (`<repo>#<n>`), and the labels are
+  that Card's labels, by name and by id, as the StateKeeper holds them. The file facts of a file tool's call of an
+  Engineer (conductor#126) say whether its path is inside the Card's clone, whether git ignores it, and whether it is a
+  locked file that the Card does not name; a call of any other kind has none.
+
+  An Engineer's file rules follow git (guides/architecture/tool-policy.md, section 1): an edit outside its clone or of
+  a file that git ignores is refused, a read of a secret file is refused, a locked file is refused unless the Card's
+  Implementation Plan names it, and a production command is refused. No grant lifts them.
   """
+
+  @typedoc "The file facts of one file tool's call of an Engineer."
+  @type file :: %{inside: boolean(), ignored: boolean(), locked: boolean()}
 
   @typedoc "One tool call of a session."
   @type call :: %{
-          tool: String.t(),
-          input: map(),
-          card: String.t() | nil,
-          labels: [String.t()]
+          required(:tool) => String.t(),
+          required(:input) => map(),
+          required(:card) => String.t() | nil,
+          required(:labels) => [String.t()],
+          required(:label_ids) => %{String.t() => [integer()]},
+          optional(:file) => file() | nil
         }
 
   @typedoc "One deny rule."
@@ -34,6 +46,10 @@ defmodule Conductor.Authorizer.ToolPolicy do
   # (conductor#216). The Authorizer calls no module of Core, so it names the label here, and a test keeps the two equal.
   @irreversible "change/irreversible"
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
+  @read_tools ["Read" | @file_tools]
+  # The secret files (conductor#126): `.envrc` and `.env` in any folder, and the token folder.
+  @secret_path ~r{(^|/)(\.envrc|\.env)\z|(^|/)\.tokens/}
+  @secret_word ~r{(^|[\s/"'=<])\.env(rc)?($|[\s"';|&)>])}
   @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
 
   # The long commands: each one can run longer than 30 seconds, or never ends. A simple command of a Bash call that
@@ -98,6 +114,57 @@ defmodule Conductor.Authorizer.ToolPolicy do
       grant: nil
     },
     %{
+      id: :secret_file,
+      use:
+        "no session opens .envrc, .env or the token folder: they hold secrets. Read the setting's name in " <>
+          ".env.example, and ask the Owner when the Card needs a new secret.",
+      # shortcut: [sc-b8a2185b] the settings deny only a shell command that names .envrc, so with a broken hook a shell
+      # command can read another file that git ignores; the upgrade path is a Linux user for each Card that cannot read
+      # those files, conductor#107
+      settings: [
+        "Read(**/.envrc)",
+        "Edit(**/.envrc)",
+        "Write(**/.envrc)",
+        "Read(**/.env)",
+        "Edit(**/.env)",
+        "Write(**/.env)",
+        "Bash(*.envrc*)"
+      ],
+      grant: nil
+    },
+    %{
+      id: :file_outside_git,
+      use:
+        "an Engineer changes only files of its Card's clone that git does not ignore: tracked files and new files. " <>
+          "Write the change in the clone, or ask the TechLead on the Card.",
+      # Claude Code's patterns cannot name a file that git ignores, nor the clone, so only the hook refuses it; the
+      # rule :secret_file names the secret files in the settings.
+      settings: [],
+      grant: nil
+    },
+    %{
+      id: :locked_file,
+      use:
+        "this locked file changes only when the Card's Implementation Plan names it: ask the TechLead to name it " <>
+          "there, and the Owner approves the Card again.",
+      # The settings deny each locked file that the Card does not name, by its name, as the Adapter writes them.
+      settings: [],
+      grant: nil
+    },
+    %{
+      id: :production_command,
+      use:
+        "no session runs terraform or tofu apply or destroy: the deploy of the repo changes production. Run plan, " <>
+          "and the Card's pull request ships the change.",
+      settings: [
+        "Bash(*terraform apply*)",
+        "Bash(*terraform destroy*)",
+        "Bash(*tofu apply*)",
+        "Bash(*tofu destroy*)"
+      ],
+      grant: nil
+    },
+    %{
       id: :long_command_in_foreground,
       use:
         "run this command in the background: call Bash again with the same command and run_in_background: true. " <>
@@ -117,14 +184,16 @@ defmodule Conductor.Authorizer.ToolPolicy do
   def refuses?(:push_master, call),
     do: Enum.any?(commands(call), &(&1 =~ ~r/\Agit\b.*\bpush\b.*\bmaster\b/))
 
-  # shortcut: [sc-bf3ef1ab] the Gitea tool names labels by id, so the rule refuses each label removal on a Card that
-  # has the label Irreversible, and a shell command only when it names the label; the upgrade path is the Card Fact
-  # keeps each label's id, conductor#126
+  # The Gitea tool names a label by its id, so the rule reads the ids of the Irreversible label from the Card's labels
+  # (conductor#126): it refuses a call that takes off one of those ids, and lets every other label change pass. A Card
+  # whose ids it does not know yet, such as one saved before conductor#126, gets the old answer: each removal is
+  # refused.
   # Enum.member?/2, not `in` a literal list: `cover` cannot compile that form here, and the coverage run of CI fails.
   # The rule reads the label by its full scoped name only (conductor#216).
-  def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call),
-    do:
-      Enum.member?(@label_removals, input["method"]) and Enum.member?(call.labels, @irreversible)
+  def refuses?(:remove_irreversible, %{tool: "mcp__gitea__issue_write", input: input} = call) do
+    Enum.member?(@label_removals, input["method"]) and Enum.member?(call.labels, @irreversible) and
+      takes_off?(input, Map.get(call.label_ids, @irreversible, []))
+  end
 
   def refuses?(:remove_irreversible, call) do
     command = bash(call)
@@ -160,6 +229,40 @@ defmodule Conductor.Authorizer.ToolPolicy do
     do: input["run_in_background"] != true and Enum.any?(commands(call), &(&1 =~ @long_commands))
 
   def refuses?(:long_command_in_foreground, _call), do: false
+
+  # A read or a change of a secret file: `.envrc`, `.env` or the token folder, by any file tool, or a shell command
+  # that names `.envrc` or `.env` as a file (conductor#126). `.env.example` is no secret: git tracks it.
+  def refuses?(:secret_file, %{tool: tool, input: input}) when tool in @read_tools,
+    do: path(input) =~ @secret_path
+
+  def refuses?(:secret_file, call), do: bash(call) =~ @secret_word
+
+  # An edit of a file outside the Card's clone, or of a file that git ignores there: the file facts of the call
+  # (conductor#126). A call with no file facts, such as one of the TechLead, names no clone.
+  def refuses?(:file_outside_git, %{tool: tool, file: %{inside: inside, ignored: ignored}})
+      when tool in @file_tools,
+      do: not inside or ignored
+
+  def refuses?(:file_outside_git, _call), do: false
+
+  # An edit of a locked file that the Card's Implementation Plan does not name (conductor#126).
+  def refuses?(:locked_file, %{tool: tool, file: %{locked: locked}}) when tool in @file_tools,
+    do: locked
+
+  def refuses?(:locked_file, _call), do: false
+
+  def refuses?(:production_command, call),
+    do: Enum.any?(commands(call), &(&1 =~ ~r/\A(terraform|tofu)\b.*\b(apply|destroy)\b/))
+
+  # True when the label call of `input` takes off one of `ids`, the ids of the Irreversible label; with no known id,
+  # each removal takes it off.
+  defp takes_off?(_input, []), do: true
+  defp takes_off?(%{"method" => "remove_label", "label_id" => id}, ids), do: Enum.member?(ids, id)
+
+  defp takes_off?(%{"method" => "replace_labels"} = input, ids),
+    do: not Enum.any?(List.wrap(input["labels"]), &Enum.member?(ids, &1))
+
+  defp takes_off?(_input, _ids), do: true
 
   # The path of a file tool's call; "" when it names none.
   defp path(input), do: to_string(input["file_path"] || input["notebook_path"])

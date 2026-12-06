@@ -11,6 +11,9 @@ defmodule Conductor.Core.Approval do
   copy. Each change goes on the Card as one comment, and the Card goes on: the Owner stops it with a move back to
   Draft. The Check `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's
   merge.
+
+  `unnamed_locked_files/2` gives the locked files that the Card's Implementation Plan does not name: the tool policy
+  denies an Engineer each of them (guides/architecture/tool-policy.md, section 1; conductor#126).
   """
 
   alias Conductor.Core.Facts.Card
@@ -119,6 +122,28 @@ defmodule Conductor.Core.Approval do
       )
     )
   end
+
+  @doc """
+  The locked files of the repo of `card` (`<repo>#<n>`) that the `### Implementation Plan` section of `fact`, the
+  Card's `Card` Fact, does not name (conductor#126). An Engineer may change a locked file only when the Plan names it
+  as a deliverable: a name in another section, such as `### Out of Scope`, does not count. With no Fact, or no Plan,
+  each locked file of the repo.
+  """
+  @spec unnamed_locked_files(String.t(), Card.t() | nil) :: [String.t()]
+  def unnamed_locked_files(card, fact) do
+    plan = plan(fact)
+    Enum.reject(locked_files(card), &String.contains?(plan, &1))
+  end
+
+  # The text of the `### Implementation Plan` section of the Card, up to the next `### ` heading; "" with none.
+  defp plan(%Card{body: body}) do
+    case Regex.run(~r/^### Implementation Plan[ \t]*\n(.*?)(?=^### |\z)/ms, body) do
+      [_section, plan] -> plan
+      nil -> ""
+    end
+  end
+
+  defp plan(nil), do: ""
 
   # The locked files of the repo of `card`, which Conductor names `<repo>#<number>`.
   defp locked_files(card) do

@@ -53,6 +53,8 @@ defmodule Conductor.Features.Conductor204Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     start_supervised!(FakeEngineer)

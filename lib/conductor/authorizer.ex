@@ -21,16 +21,15 @@ defmodule Conductor.Authorizer do
 
   alias Conductor.Authorizer.GrantLine
   alias Conductor.Authorizer.Policy
+  alias Conductor.Authorizer.RuleNames
   alias Conductor.Authorizer.ToolCalls
   alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
   # Each action of the policy, mapped to its LetMe rule name (`:merge_pull_request` to
   # `:conductor_merge_pull_request`). LetMe names a rule `<object>_<action>`, and the callers of the Authorizer name
-  # the action alone.
-  # shortcut: [sc-571ef839] one LetMe object, so each action name is unique, and the map keys on the action alone;
-  # the upgrade path is conductor#126
-  @rules Map.new(Policy.list_rules(), &{&1.action, &1.name})
+  # the action alone, so a second rule with the same action fails the compile (conductor#126).
+  @rules RuleNames.by_action(Policy.list_rules())
 
   @doc """
   `:ok` when the policy allows the Role of `scope` to do `action` on `object`, else `{:error, :unauthorized}`.

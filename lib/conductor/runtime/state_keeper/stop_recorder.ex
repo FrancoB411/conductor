@@ -92,6 +92,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable
 
+  @doc "The time of the last Clock Fact, in Unix seconds, for `StateKeeper.now/0` (conductor#126)."
+  @spec now(t()) :: integer()
+  def now(%{now: now}), do: DateTime.to_unix(now)
+
   @doc "Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213)."
   @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
   def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}

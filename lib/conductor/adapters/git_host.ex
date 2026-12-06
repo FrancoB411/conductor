@@ -37,12 +37,13 @@ defmodule Conductor.Adapters.GitHost do
         }
 
   @typedoc """
-  The text of a Card (the body of its issue), the names of its labels, the time of the newest edit of its issue, and
+  The text of a Card (the body of its issue), the names of its labels, the ids of its labels by name, the time of the newest edit of its issue, and
   the state of its issue: `"open"` or `"closed"`.
   """
   @type card_text :: %{
           body: String.t(),
           labels: [String.t()],
+          label_ids: %{String.t() => [integer()]},
           updated_at: String.t() | nil,
           state: String.t()
         }

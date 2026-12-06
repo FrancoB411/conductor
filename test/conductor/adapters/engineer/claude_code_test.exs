@@ -459,12 +459,49 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert [%{"matcher" => "*", "hooks" => [denied]}] = settings["hooks"]["PermissionDenied"]
       assert denied["command"] =~ "api_hook.sh' 'permission_denied'"
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
+
+      # Each session start has the API write the settings with the live grants and the Card's locked files
+      # (conductor#126).
+      assert [%{"matcher" => "*", "hooks" => [started]}] = settings["hooks"]["SessionStart"]
+      assert started["command"] =~ "api_hook.sh' 'session_start'"
+    end
+
+    test "an Engineer's settings deny each edit of the locked files they get, by name in any folder (conductor#126)",
+         %{tmp_dir: tmp} do
+      assert ClaudeCode.write_settings("card-conductor-8", [], ["AGENTS.md", "PHOENIX.md"]) == :ok
+
+      deny =
+        tmp
+        |> Path.join("engineers/conductor-8/.claude/settings.local.json")
+        |> File.read!()
+        |> Jason.decode!()
+        |> get_in(["permissions", "deny"])
+
+      for tool <- ["Edit", "Write", "MultiEdit"], file <- ["AGENTS.md", "PHOENIX.md"] do
+        assert "#{tool}(**/#{file})" in deny
+      end
+
+      refute Enum.any?(deny, &(&1 =~ "engineering-guidelines.md"))
+      # The secret files and the production commands are denied whatever the Card names.
+      assert "Read(**/.envrc)" in deny
+      assert "Bash(*terraform apply*)" in deny
+    end
+
+    test "an Engineer's file facts come from its clone (conductor#126)", %{tmp_dir: tmp} do
+      assert ClaudeCode.start("conductor#7", prompt()) == :ok
+      clone = Path.join(tmp, "engineers/conductor-7")
+
+      assert ClaudeCode.file_facts("conductor#7", "lib/x.ex") ==
+               %{inside: true, ignored: false, relative: "lib/x.ex"}
+
+      assert %{inside: false} = ClaudeCode.file_facts("conductor#7", Path.join(tmp, "x.ex"))
+      assert %{inside: true} = ClaudeCode.file_facts("conductor#7", Path.join(clone, "README.md"))
     end
 
     test "an Engineer's settings turn prompt suggestions off, and the TechLead's leave them as they are (conductor#223)",
          %{tmp_dir: tmp} do
-      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
-      assert ClaudeCode.write_settings("dendral-tech-lead", []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
+      assert ClaudeCode.write_settings("dendral-tech-lead", [], []) == :ok
 
       read = fn name ->
         tmp
@@ -483,8 +520,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       clone = Path.join(tmp, "engineers/conductor-8")
       File.mkdir_p!(Path.join(clone, ".git"))
 
-      assert ClaudeCode.write_settings("card-conductor-8", []) == :ok
-      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"]) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
+      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"], []) == :ok
 
       exclude = File.read!(Path.join(clone, ".git/info/exclude"))
       assert length(String.split(exclude, ".claude/settings.local.json")) == 2
@@ -500,7 +537,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
         Jason.encode!(%{"permissions" => %{"allow" => ["Bash(ls)"]}, "model" => "opus"})
       )
 
-      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"]) == :ok
+      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"], []) == :ok
       settings = path |> File.read!() |> Jason.decode!()
 
       assert settings["model"] == "opus"
@@ -521,7 +558,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
             {"dendral-tech-lead", "tech-lead"},
             {"card-conductor-8", "conductor-8"}
           ] do
-        assert ClaudeCode.write_settings(account, []) == :ok
+        assert ClaudeCode.write_settings(account, [], []) == :ok
         path = Path.join(tmp, "engineers/#{name}/.claude/settings.local.json")
         hooks = path |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
         assert [%{"hooks" => [stop]}] = hooks["Stop"]

@@ -11,6 +11,8 @@ defmodule Conductor.Inputs.API.SettingsJobTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     config = Application.fetch_env!(:conductor, SettingsJob)
     on_exit(fn -> Application.put_env(:conductor, SettingsJob, config) end)
   end

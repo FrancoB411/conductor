@@ -195,6 +195,7 @@
           {Conductor.Check.NoMessageToOtherProcess, []},
           {Conductor.Check.OnlyClockReadsTime, []},
           {Conductor.Check.OnlyClockUpdatesTime, []},
+          {Conductor.Check.StateKeeperTimeInAPI, []},
           {Conductor.Check.NoNowOption, []},
           {Conductor.Check.ScopeFirst, []}
         ],

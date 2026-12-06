@@ -24,6 +24,8 @@ defmodule Conductor.Features.Conductor212Test do
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     start_supervised!(Fake)
     setup = TestSetup.setup(tmp)
     # Claude Code quits after "/exit", as it does on the workstation (conductor#58).
