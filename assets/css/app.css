@@ -1,13 +1,16 @@
-/* See the Tailwind configuration guide for advanced usage
-   https://tailwindcss.com/docs/configuration */
+/* The theme file of Conductor's screens (conductor#248): every color, radius, border and type value is defined here,
+   once, in the daisyUI theme pair below and the @theme block. Every other stylesheet and template names these
+   variables, the theme's color names and the Tailwind scale only; test/features/conductor_248_test.exs checks it
+   (Conductor.DesignValues). The approved screens are in test/visual/designs/.
+   See the Tailwind configuration guide for advanced usage: https://tailwindcss.com/docs/configuration */
 
 @import "tailwindcss" source(none);
-/* The design presets (AGENTS.md, "Design presets"). */
-@import "./presets.css";
 @import "phoenix-colocated/conductor/colocated.css";
 @source "../css";
 @source "../js";
 @source "../../lib/conductor_web";
+/* The stories of the Storybook (conductor#248) name a few classes of their own, such as the width of a story box. */
+@source "../../storybook";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/conductor/*/";
 
@@ -15,82 +18,111 @@
    The heroicons installation itself is managed by your mix.exs */
 @plugin "../vendor/heroicons";
 
-/* daisyUI Tailwind Plugin. */
+/* daisyUI Tailwind Plugin: only the two themes below. */
 @plugin "daisyui/packages/bundle/daisyui" {
   themes: false;
 }
 
-/* daisyUI theme plugin.
-  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
-  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
+/* Type: Inter for all text, self-hosted (priv/static/fonts, SIL Open Font License), as on the landing page design.
+   font-display: block: a page never paints a fallback face and then swaps to Inter (conductor#248). */
+@font-face { font-family: Inter; src: url("/fonts/inter.woff2") format("woff2"); font-style: normal; font-weight: 400 700; font-display: block; }
+@font-face { font-family: Inter; src: url("/fonts/inter-italic.woff2") format("woff2"); font-style: italic; font-weight: 400 700; font-display: block; }
+
+/* The color rule, from the Dendral Dashboard (dendral-dashboard docs/DESIGN.md, "Color rule"), so every color says
+   one thing:
+     status colors are the only greens, ambers, reds and greys that say a state:
+       success  green: done, or working now
+       warning  amber: waits (on CI, on review, on a free Engineer)
+       error    red:   needs the Owner (a Delay, a failed check, an unreachable source)
+       idle     grey:  stopped on purpose, or no data yet
+     accent    the Conductor green of the wing mark: the brand, never a state (the logo and the landing page buttons)
+     secondary lavender: a group mark, never a state (the release Cards on the roadmap graph)
+     primary   the main button: light on dark, dark on light
+   Every other color is a base (surface) color, the line or the muted text.
+   Dark is the landing page's graphite theme; light passes 4.5:1 on white for each status color. */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "dark";
-  default: false;
+  default: true;
   prefersdark: true;
   color-scheme: "dark";
-  --color-base-100: oklch(30.33% 0.016 252.42);
-  --color-base-200: oklch(25.26% 0.014 253.1);
-  --color-base-300: oklch(20.15% 0.012 254.09);
-  --color-base-content: oklch(97.807% 0.029 256.847);
-  --color-primary: oklch(58% 0.233 277.117);
-  --color-primary-content: oklch(96% 0.018 272.314);
-  --color-secondary: oklch(58% 0.233 277.117);
-  --color-secondary-content: oklch(96% 0.018 272.314);
-  --color-accent: oklch(60% 0.25 292.717);
-  --color-accent-content: oklch(96% 0.016 293.756);
-  --color-neutral: oklch(37% 0.044 257.287);
-  --color-neutral-content: oklch(98% 0.003 247.858);
-  --color-info: oklch(58% 0.158 241.966);
-  --color-info-content: oklch(97% 0.013 236.62);
-  --color-success: oklch(60% 0.118 184.704);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
+  --color-base-100: #11151b;
+  --color-base-200: #000000;
+  --color-base-300: #1d232c;
+  --color-base-content: #edf2f5;
+  --color-primary: #cbd7de;
+  --color-primary-content: #182129;
+  --color-secondary: #debcff;
+  --color-secondary-content: #1d0c30;
+  --color-accent: #a7e791;
+  --color-accent-content: #182129;
+  --color-neutral: #1d232c;
+  --color-neutral-content: #edf2f5;
+  --color-info: #7dd3fc;
+  --color-info-content: #11151b;
+  --color-success: #4ade80;
+  --color-success-content: #11151b;
+  --color-warning: #fbbf24;
+  --color-warning-content: #11151b;
+  --color-error: #f87171;
+  --color-error-content: #11151b;
+  --idle: #94a3b8;
+  --line: #56616f;
+  --muted: #a3b1bd;
+  --radius-selector: 1rem;
+  --radius-field: 2rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.275rem;
+  --border: 1px;
+  --depth: 0;
   --noise: 0;
 }
 
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "light";
-  default: true;
+  default: false;
   prefersdark: false;
   color-scheme: "light";
-  --color-base-100: oklch(98% 0 0);
-  --color-base-200: oklch(96% 0.001 286.375);
-  --color-base-300: oklch(92% 0.004 286.32);
-  --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(70% 0.213 47.604);
-  --color-primary-content: oklch(98% 0.016 73.684);
-  --color-secondary: oklch(55% 0.027 264.364);
-  --color-secondary-content: oklch(98% 0.002 247.839);
-  --color-accent: oklch(0% 0 0);
-  --color-accent-content: oklch(100% 0 0);
-  --color-neutral: oklch(44% 0.017 285.786);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(62% 0.214 259.815);
-  --color-info-content: oklch(97% 0.014 254.604);
-  --color-success: oklch(70% 0.14 182.503);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
+  --color-base-100: #ffffff;
+  --color-base-200: #f3f5f7;
+  --color-base-300: #e3e8ec;
+  --color-base-content: #182129;
+  --color-primary: #182129;
+  --color-primary-content: #edf2f5;
+  --color-secondary: #7e3fc4;
+  --color-secondary-content: #ffffff;
+  --color-accent: #3f9b2e;
+  --color-accent-content: #ffffff;
+  --color-neutral: #e3e8ec;
+  --color-neutral-content: #182129;
+  --color-info: #0369a1;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #b45309;
+  --color-warning-content: #ffffff;
+  --color-error: #b91c1c;
+  --color-error-content: #ffffff;
+  --idle: #475569;
+  --line: #c4cdd5;
+  --muted: #4b5866;
+  --radius-selector: 1rem;
+  --radius-field: 2rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.275rem;
+  --border: 1px;
+  --depth: 0;
   --noise: 0;
+}
+
+/* The theme's own names for Tailwind (text-idle, border-line, text-muted), read from the theme above. The spacing,
+   the type sizes and the breakpoints are the Tailwind scale. */
+@theme inline {
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-idle: var(--idle);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
 }
 
 /* Add variants based on LiveView classes */
@@ -104,4 +136,7 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* This file is for your main application CSS */
+/* Reduced motion: nothing pulses, drifts or slides. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}

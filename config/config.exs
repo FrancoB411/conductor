@@ -203,6 +203,16 @@ config :tailwind,
     ),
     cd: Path.expand("..", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ],
+  # The stylesheet of the screen designs (test/visual/designs/README.md, conductor#248): the theme of app.css and the
+  # classes of the designs. `mix tailwind designs` builds it; test/visual/shoot.mjs reads it.
+  designs: [
+    args: ~w(
+      --input=test/visual/designs/designs.css
+      --output=test/visual/designs/out/designs.css
+    ),
+    cd: Path.expand("..", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
 
 # Configure Elixir's Logger
