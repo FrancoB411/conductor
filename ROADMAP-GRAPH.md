@@ -47,7 +47,7 @@ flowchart LR
   conductor_274["conductor#274: The Fresh Start of red CI names the red commit and its failed checks, so the Engineer never restarts blind while CI is red"]
   conductor_275["conductor#275: Each new Wait and Delay reaches the TechLead's session at once, so no Card waits on a person who does not know"]
   conductor_284["conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log"]
-  conductor_285["conductor#285: The code review leaves recorded answers out of the diff and bounds the rest, so a large pull request never stops its review"]
+  conductor_285["conductor#285: A pull request that records test answers gets its code review"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_121 --> conductor_68
@@ -94,7 +94,7 @@ flowchart LR
 - conductor#274: The Fresh Start of red CI names the red commit and its failed checks, so the Engineer never restarts blind while CI is red
 - conductor#275: Each new Wait and Delay reaches the TechLead's session at once, so no Card waits on a person who does not know
 - conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log
-- conductor#285: The code review leaves recorded answers out of the diff and bounds the rest, so a large pull request never stops its review
+- conductor#285: A pull request that records test answers gets its code review
 
 ## Layer 1
 
