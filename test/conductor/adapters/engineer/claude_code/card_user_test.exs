@@ -44,6 +44,21 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.CardUserTest do
            ]
   end
 
+  test "the user gets the locale of Conductor after its PATH", %{home: home} do
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    user_env = [{"LANG", "C.UTF-8"}, {"PATH", "/usr/bin"}, {"LC_ALL", "C.UTF-8"}]
+    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :user_env, user_env))
+
+    assert {:as, args, {:git, ["status"]}} = CardUser.command("conductor#5", {:git, ["status"]})
+
+    assert Enum.drop(args, 5) == [
+             "HOME=" <> home,
+             "PATH=" <> Path.join(home, ".local/bin") <> ":/usr/bin",
+             "LANG=C.UTF-8",
+             "LC_ALL=C.UTF-8"
+           ]
+  end
+
   test "the root helper makes the user once; a second create and a second delete change nothing",
        %{
          home: home,
