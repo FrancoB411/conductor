@@ -52,7 +52,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Card text" => "card 57 adds it: the Notices read it, and NotifyEngineer names its sections",
     "Comment" => "card 57 adds it: the GitHost Sensor reads it as the Comments Fact",
     "Card state" => "card 57 adds it: its Story names it",
-    "Input" => "card 57 adds it: NotifyEngineer tells the Engineer of each one"
+    "Input" => "card 57 adds it: NotifyEngineer tells the Engineer of each one",
+    "Epic" => "card 201 adds it: Conductor closes an Epic when its Scenarios pass",
+    "Epic test" => "card 201 adds it: EpicTestMatchesFeature compares it with the Epic's Feature"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
@@ -73,7 +75,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Delivered", ~r/\bDelivered\b/},
     {"Waiting", ~r/\bWaiting\b|`waiting`/},
     {"Delayed", ~r/\bDelayed\b|`delayed`/},
-    {"Epic", ~r/\bEpic/},
     {"Warning", ~r/\bWarnings?\b/},
     {"Update", ~r/\bUpdates?\b/},
     {"Pull Sensor", ~r/Pull Sensor/},

@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.EventBus do
   @moduledoc """
   Delivers each Event of the StateKeeper (guides/architecture/loop-and-state.md, step 4): to the Displays that
   subscribe, through `Phoenix.PubSub`, and to the CommandPicker, whose Commands it hands to ObanUniqueJob. An
-  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event and a `DependenciesChanged` Event go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
+  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event, a `DependenciesChanged` Event and an `EpicMet` Event (conductor#201) go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
   A `StopChanged` Event goes to the subscribers and to the CommandPicker, which picks the Command that shows the Card's
@@ -44,6 +44,7 @@ defmodule Conductor.Runtime.EventBus do
           | DependenciesChanged.t()
           | WorkEnded.t()
           | %{required(:ended) => binary(), optional(atom()) => term()}
+          | %{required(:epic) => binary(), optional(atom()) => term()}
           | StopChanged.t()
           | %{required(:checks) => [map()], optional(atom()) => term()}
           | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
@@ -86,6 +87,11 @@ defmodule Conductor.Runtime.EventBus do
     if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
     Enum.each(CommandPicker.stop(event), &ObanUniqueJob.enqueue/1)
   end
+
+  # The EpicMet Event, named by its field `epic`, which no other Event has (conductor#201): it goes to the
+  # CommandPicker only.
+  def publish(%{epic: _epic} = event),
+    do: Enum.each(CommandPicker.close(event), &ObanUniqueJob.enqueue/1)
 
   # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
   def publish(%{ended: _ended} = event) do

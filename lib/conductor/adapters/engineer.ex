@@ -13,7 +13,9 @@ defmodule Conductor.Adapters.Engineer do
   (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
   tool's module types the text it gets (conductor#103). The first prompt lists the lines of the Card's
   `### Rules It Keeps` as tasks, with `priv/prompts/engineer/keeps.md` (conductor#260): the Command that starts the
-  Engineer reads them from the Card, since no Adapter reads the Card for another. Only the delivery belongs to the tool: each tool's `tell/2`
+  Engineer reads them from the Card, since no Adapter reads the Card for another. The first prompt of an Engineer of a
+  Card of an Epic holds the Epic's Feature too, with `priv/prompts/engineer/epic.md` (conductor#201): that Command
+  reads it the same way. Only the delivery belongs to the tool: each tool's `tell/2`
   types a text its own way, and its `between_turns?/1` reads its own state, so the notice of an Input waits for the end
   of a turn on any tool (conductor#57).
 
@@ -30,6 +32,9 @@ defmodule Conductor.Adapters.Engineer do
 
   @typedoc "The lines of the Card's `### Rules It Keeps`, which the first prompt lists as tasks (conductor#260)."
   @type keeps :: [String.t()]
+
+  @typedoc "The Epic of a Card and the text of its Feature, for the first prompt; nil for a Card of no Epic."
+  @type epic :: %{epic: String.t(), feature: String.t()} | nil
 
   @typedoc "The tokens of a session (conductor#117)."
   @type tokens :: %{
@@ -109,24 +114,28 @@ defmodule Conductor.Adapters.Engineer do
   @spec running?(card()) :: boolean()
   def running?(card), do: Enum.any?(modules(), & &1.running?(card))
 
-  @doc "Starts the Engineer of `card` in its clone, with its first prompt, which lists `keeps` as tasks."
-  @spec start(card(), keeps()) :: :ok | {:error, term()}
-  def start(card, keeps), do: engineer(card).start(card, first_prompt(card, keeps))
+  @doc """
+  Starts the Engineer of `card` in its clone, with its first prompt, which lists `keeps` as tasks and holds the Feature
+  of `epic`.
+  """
+  @spec start(card(), keeps(), epic()) :: :ok | {:error, term()}
+  def start(card, keeps, epic), do: engineer(card).start(card, first_prompt(card, keeps, epic))
 
   @doc """
   Clears the session of the Engineer of `card`, and gives it its first prompt again, which lists `keeps` as tasks. When
   `review` names a commit whose code review failed, the prompt of a failed review,
-  `priv/prompts/engineer/review_failed.md`, follows the first prompt (conductor#165).
+  `priv/prompts/engineer/review_failed.md`, follows the first prompt (conductor#165). The first prompt holds the
+  Feature of `epic`, as at the start.
   """
-  @spec fresh_start(card(), String.t() | nil, keeps()) :: :ok | {:error, term()}
-  def fresh_start(card, nil, keeps),
-    do: engineer(card).fresh_start(card, first_prompt(card, keeps))
+  @spec fresh_start(card(), String.t() | nil, keeps(), epic()) :: :ok | {:error, term()}
+  def fresh_start(card, nil, keeps, epic),
+    do: engineer(card).fresh_start(card, first_prompt(card, keeps, epic))
 
-  def fresh_start(card, review, keeps),
+  def fresh_start(card, review, keeps, epic),
     do:
       engineer(card).fresh_start(
         card,
-        first_prompt(card, keeps) <>
+        first_prompt(card, keeps, epic) <>
           "\n\n" <> Prompts.fill("engineer/review_failed", card: card, commit: review)
       )
 
@@ -150,6 +159,24 @@ defmodule Conductor.Adapters.Engineer do
     do: tell(card, Prompts.fill("engineer/" <> input, card: card, comment: detail))
 
   def tell_input(_card, input, _detail), do: {:error, {:unknown_input, input}}
+
+  @doc """
+  Tells the Engineer of `card` that the Epic test does not hold the newest Feature of `epic` (conductor#201): the
+  prompt `priv/prompts/engineer/epic_test.md`, which names the feature file `feature` and the runner `runner` of the
+  Epic test.
+  """
+  @spec tell_epic_test(card(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
+  def tell_epic_test(card, epic, feature, runner),
+    do:
+      tell(
+        card,
+        Prompts.fill("engineer/epic_test",
+          card: card,
+          epic: epic,
+          feature: feature,
+          runner: runner
+        )
+      )
 
   defp tell(card, text), do: engineer(card).tell(card, text)
 
@@ -184,15 +211,15 @@ defmodule Conductor.Adapters.Engineer do
   Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists
   `keeps` as tasks (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
   model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
-  the tool ends the session on the old tool first.
+  the tool ends the session on the old tool first. The first prompt holds the Feature of `epic`, as at the start.
   """
-  @spec restart(card(), String.t() | nil, String.t() | nil, keeps()) ::
+  @spec restart(card(), String.t() | nil, String.t() | nil, keeps(), epic()) ::
           :ok | {:error, String.t() | term()}
-  def restart(card, model, tool, keeps) do
+  def restart(card, model, tool, keeps, epic) do
     with {:ok, module} <- tool_module(card, tool),
          :ok <- model_listed(module, model),
          :ok <- end_on_other_tool(card, module),
-         do: module.restart(card, first_prompt(card, keeps), model)
+         do: module.restart(card, first_prompt(card, keeps, epic), model)
   end
 
   @doc """
@@ -261,7 +288,10 @@ defmodule Conductor.Adapters.Engineer do
 
   defp default, do: Application.fetch_env!(:conductor, :engineer)
 
-  # The first prompt of `card`; with lines in `keeps`, the prompt of the checks follows it, one task for each line.
+  # The first prompt of `card`; with lines in `keeps`, the prompt of the checks follows it, one task for each line;
+  # for a Card of an Epic, the Feature of the Epic comes last (conductor#201).
+  defp first_prompt(card, keeps, epic), do: first_prompt(card, keeps) <> epic_prompt(card, epic)
+
   defp first_prompt(card, keeps) do
     [_repo, number] = String.split(card, "#", parts: 2)
     first = Prompts.fill("engineer/first", card: card, number: number)
@@ -276,4 +306,9 @@ defmodule Conductor.Adapters.Engineer do
           Prompts.fill("engineer/keeps", keeps: Enum.map_join(lines, "\n", &("- [ ] " <> &1)))
     end
   end
+
+  defp epic_prompt(_card, nil), do: ""
+
+  defp epic_prompt(card, %{epic: epic, feature: feature}),
+    do: "\n\n" <> Prompts.fill("engineer/epic", card: card, epic: epic, feature: feature)
 end

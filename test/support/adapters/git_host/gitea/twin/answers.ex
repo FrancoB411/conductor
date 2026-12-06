@@ -480,9 +480,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea gives the text in base64, with a line end after each 60 signs, and the commit that last changed the file.
+  # Gitea gives the text in base64, with a line end after each 60 signs, and the commit that last changed the file. A
+  # ref may name a branch, or a commit whose files a test set (`put_tree/4`, conductor#201).
   defp repo_answer(state, :contents, _repo, r, %{"path" => path} = params) do
-    case r.branches[Map.get(params, "ref", "master")][path] do
+    case ref_file(r, Map.get(params, "ref", "master"), path) do
       nil ->
         {{404, %{"message" => "object does not exist [id: , rel_path: #{path}]"}}, state}
 
@@ -770,6 +771,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       File.read!(file)
     after
       File.rm(file)
+    end
+  end
+
+  # The file at `path` of the branch or the commit `ref`, or nil. A file of a commit's tree is its text alone: the
+  # commit is its own last commit.
+  defp ref_file(r, ref, path) do
+    case r.branches[ref] do
+      nil ->
+        case get_in(r, [:trees, ref, path]) do
+          nil -> nil
+          text -> %{text: text, sha: blob_sha(text), commit: ref}
+        end
+
+      branch ->
+        branch[path]
     end
   end
 

@@ -12,7 +12,8 @@ defmodule Conductor.Commands.FreshStart do
   It asks the Authorizer first; only the system Scope and the Owner may give an Engineer a Fresh Start. With no Engineer
   running on the Card, it fails, and ObanUniqueJob tries it again: a Fresh Start that did not happen is never done.
 
-  It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260).
+  It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
+  holds the Feature of the Card's Epic (`StartEngineer.epic/2`, conductor#201).
   """
 
   use Conductor.Command, name: :fresh_start, optional: [review: "review"]
@@ -20,6 +21,7 @@ defmodule Conductor.Commands.FreshStart do
   alias Conductor.Adapters.Engineer
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CardSpec
   alias Conductor.Scope
 
@@ -33,6 +35,12 @@ defmodule Conductor.Commands.FreshStart do
     with :ok <- Authorizer.authorize(scope, :fresh_start, card),
          true <- Engineer.running?(card) || {:error, :not_running},
          {:ok, %{body: body}} <- GitHost.card(card),
-         do: Engineer.fresh_start(card, params[:review], CardSpec.keeps(body))
+         do:
+           Engineer.fresh_start(
+             card,
+             params[:review],
+             CardSpec.keeps(body),
+             StartEngineer.epic(scope, body)
+           )
   end
 end

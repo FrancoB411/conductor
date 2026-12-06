@@ -85,6 +85,8 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Irreversible** (Thing): The label `change/irreversible` on a Card whose change cannot be undone. The org and each repo name it so, and Conductor reads it by that full scoped name only. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, each with a list of Checks, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Epic** (Thing): A Card that states a goal of the Owner as a Feature, under its `### Epic` heading. The Scenarios of the Feature are its definition of done. A Card of the Epic names it on an `Epic:` line. Conductor does not move an Epic through the Stages: it closes the Epic when the merge of a Card of the Epic makes every Scenario pass ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
+- **Epic test** (Thing): The feature test that runs the Scenarios of an Epic's Feature, in the repo of each Card of the Epic. A Scenario that does not pass yet carries the `:gap` tag, and `mix test` leaves it out.
 - **Walk** (Thing): The result of one pass of the StateKeeper through a Card's Transitions, in order: the Stage, the fix Command of the Check that stops the pass, and that fix's Fingerprint. The StateKeeper computes the Walk from the Facts, and never saves it ([Signal Loop and State](architecture/loop-and-state.md)).
 
 ### Checks
@@ -95,7 +97,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Fail** (Thing): The result of a Check whose test does not hold.
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
-- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **SpecValid**, **PullRequestOpen**, **ReviewNotFailed**, **CIEnded**, **CIGreen**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
+- The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **SpecValid**, **PullRequestOpen**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **CIEnded**, **CIGreen**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
 - **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
 
@@ -112,6 +114,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
 - **ReviewCode** (Thing): The Command that runs the code review of the newest commit of a Card's pull request. It is the fix of `CodeReviewPassed` ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **FindShortcuts** (Thing): The Command that searches the code for the shortcut tags that a Card fixes, and writes the tags that stay on the Card. It is the fix of `NoShortcuts` ([Validation and Review](architecture/validation-and-review.md#6-shortcut-tags)).
+- **CloseEpic** (Thing): The Command that closes an Epic with one comment that names the merge, when the merge of a Card of the Epic makes every Scenario of the Epic test pass ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.
@@ -147,7 +150,6 @@ A guide uses each word below, but no built part has it yet. The open Card that b
 - MISSING: Settings (card 203 builds the Controls page).
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
-- MISSING: Epic (card 201 builds it).
 - MISSING: TokenCounter (card 117 builds the token count).
 - MISSING: Expand (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
 - MISSING: Contract (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
