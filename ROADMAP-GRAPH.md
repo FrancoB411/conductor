@@ -45,7 +45,7 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_274["conductor#274: The Fresh Start of red CI names the red commit and its failed checks, so the Engineer never restarts blind while CI is red"]
-  conductor_275["conductor#275: Each new Wait and Delay reaches the TechLead's session at once, so no Card waits on a person who does not know"]
+  conductor_275["conductor#275: The TechLead to-do list is pushed to the TechLead session on each change, and each new item is acknowledged"]
   conductor_284["conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log"]
   conductor_287["conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all"]
   conductor_121 --> conductor_13
@@ -60,8 +60,9 @@ flowchart LR
   conductor_248 --> conductor_182
   conductor_248 --> conductor_203
   conductor_94 --> conductor_203
+  conductor_59 --> conductor_275
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_275,conductor_284,conductor_287 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_284,conductor_287 ready
 ```
 
 ## Layer 0
@@ -92,7 +93,6 @@ flowchart LR
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#274: The Fresh Start of red CI names the red commit and its failed checks, so the Engineer never restarts blind while CI is red
-- conductor#275: Each new Wait and Delay reaches the TechLead's session at once, so no Card waits on a person who does not know
 - conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log
 - conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all
 
@@ -106,6 +106,7 @@ flowchart LR
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
+- conductor#275: The TechLead to-do list is pushed to the TechLead session on each change, and each new item is acknowledged
 
 ## Layer 2
 
