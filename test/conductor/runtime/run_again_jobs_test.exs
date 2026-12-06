@@ -18,6 +18,7 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    start_supervised!(Conductor.Adapters.GitHost.Fake)
     start_supervised!(FakeEngineer)
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
