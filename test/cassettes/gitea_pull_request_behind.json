@@ -1,0 +1,162 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-05T23:55:38.585264Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/19/timeline"
+      },
+      "response": {
+        "body_json": [
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 29,
+              "pull_request": {
+                "merged": true
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "closed"
+            },
+            "type": "pull_ref"
+          },
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 184,
+              "pull_request": {
+                "merged": true
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "closed"
+            },
+            "type": "pull_ref"
+          },
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 277,
+              "pull_request": {
+                "merged": false
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "open"
+            },
+            "type": "pull_ref"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:38.674534Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/277"
+      },
+      "response": {
+        "body_json": {
+          "base": {
+            "label": "cassette-49-base",
+            "ref": "cassette-49-base",
+            "sha": "e94881cc92a1409905a4b7d975dc9408cadf06b5"
+          },
+          "head": {
+            "label": "cassette-49-behind",
+            "ref": "cassette-49-behind",
+            "sha": "60e7691ca82acf7a78c257879f3ec8b7df1d8cab"
+          },
+          "merge_base": "08ff419e23664eae0b801582d2f4fb0cd88a93c4",
+          "mergeable": true,
+          "merged": false,
+          "number": 277,
+          "state": "open"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:38.733994Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/60e7691ca82acf7a78c257879f3ec8b7df1d8cab/status"
+      },
+      "response": {
+        "body_json": {
+          "sha": "60e7691ca82acf7a78c257879f3ec8b7df1d8cab",
+          "state": "failure",
+          "statuses": [
+            {
+              "context": "Code Scan / code-scan (pull_request)",
+              "description": "Skipped",
+              "status": "skipped",
+              "target_url": ""
+            },
+            {
+              "context": "PR QA / lint-workflows (pull_request)",
+              "description": "Skipped",
+              "status": "skipped",
+              "target_url": ""
+            },
+            {
+              "context": "PR QA / test (pull_request)",
+              "description": "Skipped",
+              "status": "skipped",
+              "target_url": ""
+            },
+            {
+              "context": "Secret Scan / secret-scan (pull_request)",
+              "description": "Skipped",
+              "status": "skipped",
+              "target_url": ""
+            },
+            {
+              "context": "PR current / pr-current (pull_request)",
+              "description": "Failing after 7s",
+              "status": "failure",
+              "target_url": "/dendral/conductor/actions/runs/18424/jobs/22642"
+            }
+          ]
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

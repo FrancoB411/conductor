@@ -26,7 +26,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["head", "ref"],
       ["head", "label"]
     ],
-    pull: [["number"], ["state"], ["merged"], ["head", "sha"]],
+    pull: [["number"], ["state"], ["merged"], ["head", "sha"], ["merge_base"], ["base", "sha"]],
     timeline: [
       ["type"],
       ["ref_action"],
@@ -38,7 +38,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     edit_issue: [],
     status: [["state"], ["statuses"]],
     post_status: [],
-    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"]],
+    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"], ["projects"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
@@ -52,7 +52,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     remove_label: [],
     move: [],
     add: [],
-    merge: []
+    merge: [],
+    update_pull: []
   }
 
   @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
@@ -161,6 +162,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     post(org_path("/projects/5/columns/21/issues/#{seed.issue}"), nil)
   end
 
+  # Gitea gives null `projects` for an issue in no project (conductor#49): the twin's Card is then off the Board too.
+  defp send_call(:issue, %{body: %{"projects" => nil}}, seed) do
+    Twin.take_off_board(seed.card)
+    get(repo_path(seed.repo, "/issues/1"), %{})
+  end
+
   defp send_call(:issue, _recorded, seed), do: get(repo_path(seed.repo, "/issues/1"), %{})
 
   # The recorded 404 is the timeline of an issue of a repository that does not exist.
@@ -256,8 +263,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:merge, %{status: 409}, seed),
     do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("0ld"))
 
+  # The recorded 405 is a merge of a branch behind master that master conflicts with (conductor#49).
+  defp send_call(:merge, %{status: 405}, seed) do
+    Twin.move_master(seed.card)
+    Twin.conflict(seed.card)
+    post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))
+  end
+
   defp send_call(:merge, _recorded, seed),
     do: post(repo_path(seed.repo, "/pulls/#{seed.pull}/merge"), merge_at("c0ffee1"))
+
+  # The update of a branch behind master (conductor#49); the recorded 409 is a branch that master conflicts with.
+  defp send_call(:update_pull, %{status: 409} = recorded, seed) do
+    Twin.move_master(seed.card)
+    Twin.conflict(seed.card)
+    post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
+
+  defp send_call(:update_pull, recorded, seed) do
+    Twin.move_master(seed.card)
+    post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
 
   defp merge_at(head), do: %{Do: "merge", head_commit_id: head}
 
@@ -265,6 +291,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp get(path, query), do: send_twin(:get, path, params: query)
   defp post(path, nil), do: send_twin(:post, path, [])
   defp post(path, json), do: send_twin(:post, path, json: json)
+  defp post_query(path, query), do: send_twin(:post, path, params: query)
   defp patch(path, json), do: send_twin(:patch, path, json: json)
 
   defp send_twin(method, path, options) do

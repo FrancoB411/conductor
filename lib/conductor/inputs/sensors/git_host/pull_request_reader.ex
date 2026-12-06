@@ -34,6 +34,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
       head: pull_request.head,
       ci: pull_request.ci,
       merged: pull_request.merged,
+      behind: Map.get(pull_request, :behind),
       files: files(card, pull_request.number)
     }
 

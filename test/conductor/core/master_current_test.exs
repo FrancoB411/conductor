@@ -1,0 +1,65 @@
+defmodule Conductor.Core.MasterCurrentTest do
+  @moduledoc """
+  The Check MasterCurrent fails on a branch behind master, and its fix, the update of the branch, is keyed by the newest
+  commit of the pull request (lib/conductor/core/lifecycle/checks/master_current.ex, conductor#49).
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.ValidSpec
+
+  # A Card in Build whose pull request at abc passed CI, and lacks the master commit m2.
+  @behind %{
+    column: "Build",
+    pull_request: %PullRequest{
+      card: "c#1",
+      number: 1,
+      head: "abc",
+      ci: "success",
+      behind: "m2"
+    }
+  }
+
+  test "fails on a branch behind master, and passes on a branch with the newest master" do
+    assert MasterCurrent.check(@behind) == :fail
+    assert MasterCurrent.check(put_in(@behind.pull_request.behind, nil)) == :pass
+    assert MasterCurrent.fix() == :update_branch
+    refute MasterCurrent.outside_work?()
+  end
+
+  test "the walk stops a green branch behind master at MasterCurrent, and keys the update by the newest commit" do
+    assert {%{stage: :build, fix: :update_branch, fingerprint: "abc"}, _results} =
+             ValidSpec.walk("c#1", @behind, %{})
+
+    # Master moves again before a push: the same commit gives the same fingerprint, so ObanUniqueJob drops the repeat.
+    assert {%{fingerprint: "abc"}, _results} =
+             ValidSpec.walk("c#1", put_in(@behind.pull_request.behind, "m3"), %{})
+  end
+
+  test "a red CI goes to the Engineer first: the walk stops at CIGreen, before MasterCurrent" do
+    red = put_in(@behind.pull_request.ci, "failure")
+    assert {%{fix: :tell_engineer}, _results} = ValidSpec.walk("c#1", red, %{})
+  end
+
+  test "the CommandPicker picks the update of the branch at the newest commit, and pick/2 does not" do
+    event = %CardChanged{
+      card: "c#1",
+      stage: :build,
+      fix: :update_branch,
+      fingerprint: "abc",
+      head: "abc",
+      column: "Build"
+    }
+
+    assert CommandPicker.update(event) == [
+             %{command: :update_branch, card: "c#1", fingerprint: "abc", head: "abc"}
+           ]
+
+    refute Enum.any?(CommandPicker.pick(event, merge?: true), &(&1.command == :update_branch))
+    assert CommandPicker.update(%{event | fix: :tell_engineer}) == []
+  end
+end

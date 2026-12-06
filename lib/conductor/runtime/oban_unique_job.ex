@@ -5,6 +5,10 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   the same fingerprint is dropped while its job stays (guides/architecture/loop-and-state.md, section 5). Each Command
   runs with the system Scope.
 
+  A Command that fails gives `{:error, reason}`, and Oban runs it again later. A Command that stops gives
+  `{:cancel, reason}`: Oban cancels its job and runs it no more, so a stop takes no 20 tries with the same error
+  (conductor#49; docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
+
   Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
   for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
   `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64). Each Command module turns the job's

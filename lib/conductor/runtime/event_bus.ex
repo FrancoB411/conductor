@@ -21,6 +21,9 @@ defmodule Conductor.Runtime.EventBus do
   Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
   and their proofs stay as they are.
 
+  From a `CardChanged` it also hands on the update of a branch behind master, which the CommandPicker picks outside
+  `pick/2` (`CommandPicker.update/1`, conductor#49).
+
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).
   """
@@ -52,7 +55,10 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
-    Enum.each(CommandPicker.pick(event, merge?: true), &ObanUniqueJob.enqueue/1)
+    Enum.each(
+      CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event),
+      &ObanUniqueJob.enqueue/1
+    )
   end
 
   # The CheckRanAgain Event, named by its field `commands`, which no other Event has (conductor#204): only its fix

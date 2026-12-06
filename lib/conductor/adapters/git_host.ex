@@ -11,7 +11,8 @@ defmodule Conductor.Adapters.GitHost do
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
-  Command that needs its own Card on the Board will add that one Card (conductor#49). The one-time repair of
+  Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
+  and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
   conductor#160 (`mix conductor.repair_links`) reads `merged_on_branch/1`, and closes a Card and moves or adds it to
   Done, through it.
 
@@ -26,14 +27,16 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   The pull request of a Card: its number, its newest commit, its CI result and whether it is merged. A pull request that
-  the Git host does not link to the Card has no number, and `unlinked` names it (conductor#160).
+  the Git host does not link to the Card has no number, and `unlinked` names it (conductor#160). `behind` is the newest
+  commit of master when the branch lacks it, and nil when the branch has the newest master (conductor#49).
   """
   @type pull_request :: %{
-          number: pos_integer() | nil,
-          head: String.t() | nil,
-          ci: String.t() | nil,
-          merged: boolean(),
-          unlinked: pos_integer() | nil
+          required(:number) => pos_integer() | nil,
+          required(:head) => String.t() | nil,
+          required(:ci) => String.t() | nil,
+          required(:merged) => boolean(),
+          required(:unlinked) => pos_integer() | nil,
+          optional(:behind) => String.t() | nil
         }
 
   @typedoc """
@@ -111,8 +114,19 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Closes the Card's issue (conductor#160)."
   @callback close(card()) :: :ok | {:error, term()}
 
-  @doc "Merges the Card's pull request when its newest commit is still `head`."
+  @doc """
+  Merges the Card's pull request when its newest commit is still `head`. A refused merge of a branch that lacks the
+  newest master gives `{:error, {:behind_master, head, why}}` (conductor#49); a Card in no column of the Board gives
+  `{:error, {:not_in_project, project}}`.
+  """
   @callback merge(card(), head :: String.t()) :: :ok | {:error, term()}
+
+  @doc """
+  Updates the branch of the Card's open pull request from master, with a merge commit (conductor#49). A branch that the
+  Git host cannot update, as master changed the same lines, gives `{:error, {:conflict, reason}}`, with the Git host's
+  reason.
+  """
+  @callback update_branch(card()) :: :ok | {:error, {:conflict, String.t()} | term()}
 
   @doc ~s(The Cards in one column of the Board, such as `"Build"`.)
   @callback cards_in(column :: String.t()) :: {:ok, [card()]} | {:error, term()}
@@ -240,6 +254,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Merges the Card's pull request at `head`."
   @spec merge(card(), String.t()) :: :ok | {:error, term()}
   def merge(card, head), do: host().merge(card, head)
+
+  @doc "Updates the branch of the Card's open pull request from master; `{:error, {:conflict, reason}}` on a conflict."
+  @spec update_branch(card()) :: :ok | {:error, {:conflict, String.t()} | term()}
+  def update_branch(card), do: host().update_branch(card)
 
   @doc "The Cards in `column`."
   @spec cards_in(String.t()) :: {:ok, [card()]} | {:error, term()}

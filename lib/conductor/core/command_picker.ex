@@ -28,7 +28,7 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
+  `update/1` picks the update of a branch behind master (conductor#49). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the
   `Building` label when a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of
   an Epic when the merge of a Card of the Epic meets it (conductor#201).
 
@@ -82,6 +82,7 @@ defmodule Conductor.Core.CommandPicker do
   @post_checks CommandNames.name!(:post_checks)
   @find_shortcuts CommandNames.name!(:find_shortcuts)
   @notify_engineer CommandNames.name!(:notify_engineer)
+  @update_branch CommandNames.name!(:update_branch)
   @close_epic CommandNames.name!(:close_epic)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
@@ -102,6 +103,20 @@ defmodule Conductor.Core.CommandPicker do
     do:
       start(event) ++
         fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+
+  @doc """
+  The Command for `event`, a `CardChanged` whose walk stops at MasterCurrent (conductor#49): `:update_branch`, which
+  updates the branch of the Card's pull request from master, or tells the Engineer of a conflict. It names the newest
+  commit of the pull request (`:head`), and its fingerprint is that commit, so ObanUniqueJob runs it once for each
+  commit. It comes in any Stage: a branch of a Card in Review that falls behind master shows the Card in Build until
+  the update. `pick/2` does not call it, so the laws of `pick/2` stay as they are; the EventBus calls both.
+  """
+  @spec update(CardChanged.t()) :: [command()]
+  def update(%CardChanged{card: card, fix: :update_branch, fingerprint: fingerprint, head: head})
+      when is_binary(fingerprint) and is_binary(head),
+      do: [%{command: @update_branch, card: card, fingerprint: fingerprint, head: head}]
+
+  def update(%CardChanged{}), do: []
 
   @doc """
   The Command for `event`, a change of an input the Owner approved (conductor#84): `:report_change`, which writes the

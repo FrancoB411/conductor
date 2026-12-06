@@ -2,18 +2,52 @@ defmodule Conductor.Commands.MergePullRequest do
   @moduledoc """
   Merges a Card's pull request through the GitHost Adapter: the fix Command of the Check `PullRequestMerged`.
   It asks the Authorizer first; only the system Scope and the Owner may merge.
+
+  When the GitHost refuses the merge, the Command tries to pass the Check (conductor#49;
+  docs/decisions/20261205235729-commands-try-to-pass-their-checks.md):
+
+  - A branch behind master (the GitHost's refusal `{:behind_master, head, why}`): it updates the branch from master
+    and gives no error. CI runs on the new commit, and the walk merges that commit.
+  - A branch that the GitHost cannot update, as master changed the same lines: the conflict is the Engineer's. The
+    Command stops, and the next walk stops at MasterCurrent, whose fix (UpdateBranch) types the GitHost's reason into
+    the Engineer's session once for the newest commit. The Engineer's push gives a new commit, and the merge runs again.
+  - A Card in no column of the Board: it puts the Card in Draft with one comment (`Conductor.Commands.Board.Draft`), and
+    stops. The Owner's move into Build approves it again. A Card of another project stays where it is, and the Command
+    merges nothing and gives the refusal that names the Board project (conductor#17).
+
+  A stop gives `{:cancel, reason}`, so Oban runs the Command no more. Any other refusal gives its error, and Oban tries
+  again.
   """
 
   use Conductor.Command, name: :merge_pull_request, params: [card: "card", head: "head"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Commands.Board.Draft
   alias Conductor.Scope
 
   @doc "Merges the pull request of `card` at its newest commit `head`, when `scope` may merge."
-  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) :: :ok | {:error, term()}
+  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) ::
+          :ok | {:cancel, term()} | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head}) do
-    with :ok <- Authorizer.authorize(scope, :merge_pull_request, card),
-         do: GitHost.merge(card, head)
+    with :ok <- Authorizer.authorize(scope, :merge_pull_request, card) do
+      case GitHost.merge(card, head) do
+        {:error, {:not_in_project, _project}} = refusal ->
+          Draft.put(card, :merge_pull_request, refusal)
+
+        {:error, {:behind_master, _head, _why}} ->
+          update(card)
+
+        merged_or_error ->
+          merged_or_error
+      end
+    end
+  end
+
+  defp update(card) do
+    case GitHost.update_branch(card) do
+      {:error, {:conflict, reason}} -> {:cancel, {:conflict, reason}}
+      updated_or_error -> updated_or_error
+    end
   end
 end

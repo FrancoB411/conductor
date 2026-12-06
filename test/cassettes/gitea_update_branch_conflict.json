@@ -1,0 +1,116 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-05T23:55:48.008312Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/15/timeline"
+      },
+      "response": {
+        "body_json": [
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 16,
+              "pull_request": {
+                "merged": true
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "closed"
+            },
+            "type": "pull_ref"
+          },
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 278,
+              "pull_request": {
+                "merged": false
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "open"
+            },
+            "type": "pull_ref"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:48.175877Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/278"
+      },
+      "response": {
+        "body_json": {
+          "base": {
+            "label": "cassette-49-base",
+            "ref": "cassette-49-base",
+            "sha": "e94881cc92a1409905a4b7d975dc9408cadf06b5"
+          },
+          "head": {
+            "label": "cassette-49-conflict",
+            "ref": "cassette-49-conflict",
+            "sha": "3420b726469a30b3d4193bab4c1287777c063c2c"
+          },
+          "merge_base": "08ff419e23664eae0b801582d2f4fb0cd88a93c4",
+          "mergeable": false,
+          "merged": false,
+          "number": 278,
+          "state": "open"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:48.356381Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "POST",
+        "query_string": "style=merge",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/278/update"
+      },
+      "response": {
+        "body_json": {
+          "message": "merge failed because of conflict",
+          "url": "http://127.0.0.1:3000/api/swagger"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 409
+      }
+    }
+  ],
+  "version": "2.0"
+}

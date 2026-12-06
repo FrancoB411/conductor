@@ -1,0 +1,329 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-06T00:34:45.569329Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1&state=open",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 5,
+            "title": "Conductor"
+          },
+          {
+            "id": 4,
+            "title": "Cards"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:45.622147Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 21,
+            "sorting": 1,
+            "title": "Draft"
+          },
+          {
+            "id": 22,
+            "sorting": 2,
+            "title": "Build"
+          },
+          {
+            "id": 23,
+            "sorting": 3,
+            "title": "Review"
+          },
+          {
+            "id": 24,
+            "sorting": 4,
+            "title": "Done"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.292621Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/21/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 2284,
+            "number": 13,
+            "repository": {
+              "full_name": "dendral/conductor"
+            },
+            "state": "open",
+            "title": "Each time an Engineer takes WIP off, Conductor reminds it to bring the card, the design doc and the decision log up to date",
+            "updated_at": "2026-12-04T15:35:56Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.378943Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/22/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 2706,
+            "number": 224,
+            "repository": {
+              "full_name": "dendral/conductor"
+            },
+            "state": "closed",
+            "title": "A red check on master gets one Card, and every Engineer in Build hears of it once, so no Engineer fixes master alone",
+            "updated_at": "2026-12-05T06:45:49Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.516051Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/23/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 2578,
+            "number": 35,
+            "repository": {
+              "full_name": "dendral/app-template"
+            },
+            "state": "open",
+            "title": "A new app lists its settings in .env.example, and a test proves the code reads exactly those names",
+            "updated_at": "2026-12-05T15:42:27Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.693911Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/projects/5/columns/24/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "id": 2548,
+            "number": 6,
+            "repository": {
+              "full_name": "dendral/alton-atland-site"
+            },
+            "state": "closed",
+            "title": "Readers of links.altonatland.com find a surprise last button, \"Lost all hope?\", that opens the Owner's coloring book",
+            "updated_at": "2026-12-04T19:47:33Z"
+          },
+          {
+            "id": 2290,
+            "number": 15,
+            "repository": {
+              "full_name": "dendral/conductor"
+            },
+            "state": "closed",
+            "title": "A Card moves from Draft to Done through every part of the Conductor loop",
+            "updated_at": "2026-12-05T23:55:16Z"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.846100Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/15/timeline"
+      },
+      "response": {
+        "body_json": [
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 16,
+              "pull_request": {
+                "merged": true
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "closed"
+            },
+            "type": "pull_ref"
+          },
+          {
+            "ref_action": "closes",
+            "ref_issue": {
+              "number": 278,
+              "pull_request": {
+                "merged": false
+              },
+              "repository": {
+                "full_name": "dendral/conductor"
+              },
+              "state": "open"
+            },
+            "type": "pull_ref"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:46.960997Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/278"
+      },
+      "response": {
+        "body_json": {
+          "base": {
+            "label": "cassette-49-base",
+            "ref": "cassette-49-base",
+            "sha": "e94881cc92a1409905a4b7d975dc9408cadf06b5"
+          },
+          "head": {
+            "label": "cassette-49-conflict",
+            "ref": "cassette-49-conflict",
+            "sha": "3420b726469a30b3d4193bab4c1287777c063c2c"
+          },
+          "merge_base": "08ff419e23664eae0b801582d2f4fb0cd88a93c4",
+          "mergeable": false,
+          "merged": false,
+          "number": 278,
+          "state": "open"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-06T00:34:47.094219Z",
+      "request": {
+        "body_json": {
+          "Do": "merge",
+          "head_commit_id": "3420b726469a30b3d4193bab4c1287777c063c2c"
+        },
+        "body_type": "json",
+        "headers": {},
+        "method": "POST",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/278/merge"
+      },
+      "response": {
+        "body_json": {
+          "message": "Please try again later",
+          "url": "http://127.0.0.1:3000/api/swagger"
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 405
+      }
+    }
+  ],
+  "version": "2.0"
+}

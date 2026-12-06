@@ -147,6 +147,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
     {[{"x-gitea-event", event}, {"x-gitea-signature", signature}], body}
   end
 
+  @doc "The Card is on another project of the organization, titled `title`, such as the harness's board (conductor#17)."
+  @spec put_on_other_project(String.t(), String.t()) :: :ok
+  def put_on_other_project(card, title),
+    do: update(&{:ok, Answers.put_other_project(&1, card, title)})
+
   @doc "The Owner takes the Card off the Board: the Card is in no column."
   @spec take_off_board(String.t()) :: :ok
   def take_off_board(card), do: update(&{:ok, Answers.put_column(&1, card, nil)})
@@ -230,6 +235,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec status_posts(String.t()) :: non_neg_integer()
   def status_posts(card), do: read(&Answers.status_posts(&1, card))
 
+  @doc "Another Card merges: master of the Card's repo gets a new commit, so its open pull requests are behind master."
+  @spec move_master(String.t()) :: :ok
+  def move_master(card), do: update(&{:ok, Answers.move_master(&1, card)})
+
+  @doc "Master changes the same lines as the Card's newest pull request, so Gitea cannot update its branch."
+  @spec conflict(String.t()) :: :ok
+  def conflict(card), do: update(&{:ok, Answers.put_conflict(&1, card)})
+
+  @doc "The Engineer merges the newest master into the Card's branch, fixes each conflict, and pushes `head`."
+  @spec merge_master(String.t(), String.t()) :: :ok
+  def merge_master(card, head), do: update(&{:ok, Answers.merge_master(&1, card, head)})
+
   @doc "The Owner merges the Card's pull request."
   @spec owner_merges(String.t()) :: :ok
   def owner_merges(card), do: update(&{:ok, Answers.merge_newest(&1, card)})
@@ -237,7 +254,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
   of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
-  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:contents` or
+  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents` or
   `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
