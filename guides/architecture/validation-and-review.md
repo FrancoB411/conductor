@@ -20,7 +20,7 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 Before an Engineer builds a Card, Conductor validates the **Card spec**: the text of the Card. The `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) runs plain code rules ([conductor#199](http://127.0.0.1:3000/dendral/conductor/issues/199)):
 
-1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Rules It Keeps`, `### Implementation Plan` and the section of what is out of scope.
+1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Implementation Plan` and the section of what is out of scope.
 2. **A well-formed Story.** The Story holds a `gherkin` code block. Gherkin, the parser of the feature tests, reads it. The Story has a `Feature:` line and a Scenario, and each Scenario has a Given, a When and a Then step.
 
 ### How Conductor Uses Validation Results
@@ -65,7 +65,7 @@ When the Engineer's pull request passes CI, Conductor reviews it against its Car
 7. **A failed review returns the Card to Build.** Conductor records Fail for the `ReviewNotFailed` Check, and the Engineer gets a [Fresh Start](card-lifecycle.md#the-fresh-start) with the Card, the guides and the review comment. The Engineer fixes each blocking row from the whole design, checks the whole Card again and pushes.
 8. **Conductor limits the tries.** `CodeReviewPassed` allows 2 fix tries, so at most 3 reviews. When the third review still blocks, Conductor does not merge: the Card waits in Review for the Owner, with a Stop of the cause `owner-decision`.
 
-**Each rule has its check, and no Card waits on a gate.** Each Card names the check that keeps each rule it adds, in its `### Rules It Keeps`. Conductor helps the Engineer build each check before it blocks ([conductor#260](http://127.0.0.1:3000/dendral/conductor/issues/260)):
+**Each rule has its check, and no Card waits on a gate.** Each Card names the check that keeps each rule it adds, in its `### Rules It Keeps`, and the `SpecValid` Check also requires that section. Conductor helps the Engineer build each check before it blocks ([conductor#260](http://127.0.0.1:3000/dendral/conductor/issues/260)):
 
 - **Conductor tells first.** The Engineer's first prompt lists each line of `### Rules It Keeps` as a task, so the Engineer builds each check with the code.
 - **The failure names the fix.** A `KEEPS` row that fails quotes the Card's line and names the missing check file, and the Engineer gets a Fresh Start with the review comment, as for any blocking row.

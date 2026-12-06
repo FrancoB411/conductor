@@ -139,11 +139,12 @@ defmodule Conductor.Features.Conductor260Test do
   defgiven ~r/^a Card line "kept by review:" with a reason\z/, _, _ do
     card = green_card(@kept)
 
-    # Even a Fail of the Reviewer on that line blocks nothing: the line names no check to add.
+    # The Reviewer reads the reason as the answer. A Fail on that line would block nothing either
+    # (test/conductor/core/code_review_test.exs): the line names no check file to add.
     FakeReviewer.answer(card, """
     | Row | Result | Quote | Where | Reason |
     | --- | --- | --- | --- | --- |
-    | KEEPS 1 | Fail | #{@kept} | #{@check} | No test. |
+    | KEEPS 1 | Pass | | | Kept by review, with a reason. |
     | SCORE | 9 | | | Fine. |
     """)
 
@@ -153,7 +154,7 @@ defmodule Conductor.Features.Conductor260Test do
   defthen ~r/^the row passes\z/, _, %{card: card} do
     assert [review] = reviews(card)
     assert review =~ "round=1 blocking= verdict=pass"
-    assert [["KEEPS 1", "Fail", _quote, _where, "advice" | _rest]] = keeps_rows(review)
+    assert [["KEEPS 1", "Pass" | _rest]] = keeps_rows(review)
     assert %{merged: true} = Twin.pull_request(card)
   end
 
