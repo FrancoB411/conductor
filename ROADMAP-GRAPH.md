@@ -42,6 +42,7 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_300["conductor#300: The code review reads every guide rule marked kept by review, so no rule the review must keep is hidden from it"]
+  guides_17["guides#17: The guides README is the one guide about the guides, and a bug found while building a Card goes into that Card's pull request"]
   conductor_121 --> conductor_13
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
@@ -50,8 +51,9 @@ flowchart LR
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
+  guides_17 --> conductor_300
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_300 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,guides_17 ready
 ```
 
 ## Layer 0
@@ -80,7 +82,7 @@ flowchart LR
 - conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
-- conductor#300: The code review reads every guide rule marked kept by review, so no rule the review must keep is hidden from it
+- guides#17: The guides README is the one guide about the guides, and a bug found while building a Card goes into that Card's pull request
 
 ## Layer 1
 
@@ -90,6 +92,7 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
+- conductor#300: The code review reads every guide rule marked kept by review, so no rule the review must keep is hidden from it
 
 ## Layer 2
 
