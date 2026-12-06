@@ -4,6 +4,7 @@ defmodule Conductor.StartTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Start
+  alias Conductor.Start.Boot
   alias Conductor.StartCommand
 
   @moduletag :tmp_dir
@@ -31,10 +32,13 @@ defmodule Conductor.StartTest do
       end,
       say: &send(test, {:said, &1}),
       boot:
-        &Conductor.Start.Boot.install(&1, fn args ->
-          send(test, {:systemctl, args})
-          {"", 0}
-        end)
+        &Boot.at_start(
+          &1,
+          StartCommand.boot_tools("yes", fn
+            {:systemctl, args} -> send(test, {:systemctl, args})
+            _ -> :ok
+          end)
+        )
     ]
 
     Start.run(Keyword.merge(defaults, opts))
@@ -419,7 +423,7 @@ defmodule Conductor.StartTest do
       assert :ok =
                start(tmp,
                  boot:
-                   &Conductor.Start.Boot.install(&1, fn _args -> {"no systemctl on PATH", 127} end)
+                   &Boot.at_start(&1, %{systemctl: fn _args -> {"no systemctl on PATH", 127} end})
                )
 
       lines = said()
@@ -436,6 +440,83 @@ defmodule Conductor.StartTest do
       refute_received {:systemctl, _}
       assert [warning] = Enum.filter(said(), &(&1 =~ "warning: Conductor does not start at boot"))
       assert warning =~ "/.config/systemd/user/conductor.service was not written"
+    end
+  end
+
+  describe "the root step and the opt-out of the boot start (conductor#293)" do
+    # The tools that each pass, with lingering on, and each call sent to the test.
+    defp tools(overrides \\ %{}) do
+      test = self()
+      Map.merge(StartCommand.boot_tools("yes", &send(test, &1)), overrides)
+    end
+
+    defp env(tmp), do: %{"HOME" => tmp, "USER" => "ada"}
+
+    test "lingering on: the start says nothing of the boot start", %{tmp_dir: tmp} do
+      assert Boot.at_start(env(tmp), tools()) == []
+      assert_received {:loginctl, ["show-user", "ada", "--property=Linger", "--value"]}
+    end
+
+    test "exceptions: a loginctl that fails is a warning, and the unit stays enabled", %{
+      tmp_dir: tmp
+    } do
+      assert [
+               "warning: loginctl show-user ada exited 1: Failed to get user: No such user. Lingering was not checked."
+             ] =
+               Boot.at_start(
+                 env(tmp),
+                 tools(%{loginctl: fn _ -> {"Failed to get user: No such user\n", 1} end})
+               )
+
+      assert_received {:systemctl, ["enable", "conductor.service"]}
+    end
+
+    test "off with no unit installed writes the marker and calls no systemctl", %{tmp_dir: tmp} do
+      assert [line] = Boot.off(env(tmp), tools())
+      assert line =~ "make boot-on"
+      assert File.exists?(tmp <> "/conductor/boot-off")
+      refute_received {:systemctl, _}
+    end
+
+    test "exceptions: a disable that fails is a warning, and the boot start stays off at the next start",
+         %{
+           tmp_dir: tmp
+         } do
+      assert [] = Boot.at_start(env(tmp), tools())
+
+      failing =
+        tools(%{
+          systemctl: fn args ->
+            {"Failed to disable", if(args == ["disable", "conductor.service"], do: 1, else: 0)}
+          end
+        })
+
+      assert [
+               "warning: systemctl --user disable conductor.service exited 1: Failed to disable",
+               _off
+             ] =
+               Boot.off(env(tmp), failing)
+
+      assert [line] = Boot.at_start(env(tmp), tools())
+      assert line =~ "the boot start is off"
+    end
+
+    test "exceptions: on with no systemd says why, and deletes the marker", %{tmp_dir: tmp} do
+      Boot.off(env(tmp), tools())
+      none = %{systemctl: fn _ -> {"no systemctl on PATH", 127} end}
+
+      assert [
+               "warning: Conductor does not start at boot: systemctl --user daemon-reload exited 127: no systemctl on PATH"
+             ] =
+               Boot.on(env(tmp), none)
+
+      refute File.exists?(tmp <> "/conductor/boot-off")
+    end
+
+    test "the Mix task: an argument other than off or on gives the usage line" do
+      assert_raise Mix.Error, "usage: mix conductor.boot off|on", fn ->
+        Mix.Tasks.Conductor.Boot.run(["sideways"])
+      end
     end
   end
 end
