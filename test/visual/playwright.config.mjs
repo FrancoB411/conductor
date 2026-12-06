@@ -1,0 +1,37 @@
+// The visual test of the Storybook (conductor#248, Step 5), as dendral-dashboard/e2e: stories.spec.mjs opens each
+// story page at 1440 px and 390 px and compares one picture of it with its baseline in baselines/.
+// Baselines come from the browser and the fonts of CI only (README.md of designs/, "The visual test").
+import { defineConfig } from "@playwright/test"
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: ["stories.spec.mjs"],
+  // One browser, one test at a time: the CI server is small and shared.
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  reporter: [["list"]],
+  outputDir: "out/results",
+  // BASELINES=<folder> compares with other baselines, such as pictures of a local browser that are not committed.
+  snapshotPathTemplate: `${process.env.BASELINES ?? "{testDir}/baselines"}/{arg}-{projectName}{ext}`,
+  // A missing baseline is written and its test fails; UPDATE_BASELINES=1 writes them all again.
+  updateSnapshots: process.env.UPDATE_BASELINES ? "all" : "missing",
+  // No pixel may change: the baselines come from the same browser and fonts as the run, and a story page is large, so
+  // a ratio such as the Dashboard's 0.2 % lets a changed word through. `threshold` still allows a small shift of color.
+  expect: {
+    toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixels: 0 },
+  },
+  projects: [
+    { name: "1440", use: { viewport: { width: 1440, height: 900 } } },
+    { name: "390", use: { viewport: { width: 390, height: 844 } } },
+  ],
+  use: {
+    // Motion off, so pictures are stable (the theme honours it).
+    reducedMotion: "reduce",
+    colorScheme: "dark",
+    locale: "en-US",
+    timezoneId: "UTC",
+    // CHROMIUM=<path> uses that browser, as on a host without the libraries of Playwright's own (NixOS).
+    launchOptions: { executablePath: process.env.CHROMIUM || undefined },
+  },
+})
