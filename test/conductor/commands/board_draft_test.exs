@@ -1,6 +1,6 @@
 defmodule Conductor.Commands.BoardDraftTest do
   @moduledoc """
-  MoveCard puts a Card in no column in Draft with one comment, and an update of a branch that Gitea answers with an
+  MoveCard puts a Card in no column in Draft with one comment, or gives the error of an add that Gitea refuses. An update of a branch that Gitea answers with an
   error other than a conflict gives that error (conductor#49). Both run the real Gitea Adapter through the Gitea twin.
   """
 
@@ -38,6 +38,18 @@ defmodule Conductor.Commands.BoardDraftTest do
 
     assert MoveCard.run(Scope.system(), %{card: card, column: "Review"}) ==
              {:error, {:not_in_project, "Conductor"}}
+
+    assert Twin.column(card) == nil
+    assert Twin.comments(card) == []
+  end
+
+  test "MoveCard gives the error of an add that Gitea refuses, so Oban tries again, and writes no comment" do
+    card = Twin.add_card()
+    Twin.take_off_board(card)
+    Twin.fail(card, :add, 500)
+
+    assert {:error, "Gitea answered 500: " <> _body} =
+             MoveCard.run(Scope.system(), %{card: card, column: "Review"})
 
     assert Twin.column(card) == nil
     assert Twin.comments(card) == []
