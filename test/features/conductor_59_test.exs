@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor59Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.Clock
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
@@ -70,7 +70,7 @@ defmodule Conductor.Features.Conductor59Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end
