@@ -285,9 +285,22 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def open_cards(_repo), do: {:ok, []}
 
-  # A commit of the test GitHost holds no file (conductor#198).
+  # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
+  # failed read of files (`fail_files/1`) fails the archive too.
   @impl true
-  def archive(_repo, _ref), do: {:ok, []}
+  def archive(repo, ref) do
+    Agent.get(__MODULE__, fn state ->
+      case Map.get(state, :file_error) do
+        nil -> {:ok, state |> Map.get(:archives, %{}) |> Map.get({repo, ref}, [])}
+        reason -> {:error, reason}
+      end
+    end)
+  end
+
+  @doc "The archive of `ref` of `repo` holds `files`, each `{path, text}` (conductor#300)."
+  @spec put_archive(String.t(), String.t(), [{String.t(), String.t()}]) :: :ok
+  def put_archive(repo, ref, files),
+    do: Agent.update(__MODULE__, &put_in(&1, [Access.key(:archives, %{}), {repo, ref}], files))
 
   @impl true
   def blockers(_card), do: {:ok, []}

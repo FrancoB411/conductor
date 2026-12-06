@@ -95,7 +95,10 @@ defmodule Conductor.Core.CodeReview do
   @spec reads_guides?([%{key: String.t(), text: String.t()}]) :: boolean()
   defdelegate reads_guides?(items), to: Keeps, as: :any_rule?
 
-  @doc "The Guides among `files`, each `{path, text}` of the Card's repo, for `judge/5`: each Markdown file under `guides/`."
+  @doc """
+  The Guides among `files`, each `{path, text}` of the Card's repo: each Markdown file under `guides/`. For `judge/5`
+  at the commit of the pull request, and for the RULE rows of the checklist at master (conductor#300).
+  """
   @spec guides([{String.t(), binary()}]) :: [Keeps.guide()]
   defdelegate guides(files), to: Keeps
 

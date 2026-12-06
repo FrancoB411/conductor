@@ -55,7 +55,8 @@ defmodule Conductor.Features.Conductor165Test do
    end
   """
 
-  # The guide sections that the checklist names, in the twin's dendral/guides repo.
+  # The guide section of the checklist, in the twin's dendral/guides repo: its kept by review line makes it a RULE row
+  # (conductor#300).
   @testing """
   # Testing
 
@@ -64,6 +65,8 @@ defmodule Conductor.Features.Conductor165Test do
   A Card's scenarios are its acceptance tests: the Card is done when they pass.
 
   A test must fail when the change is removed.
+
+  (kept by review: the review checks each pull request against its Card's scenarios)
   """
 
   @pass_all """
