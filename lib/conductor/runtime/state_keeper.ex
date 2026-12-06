@@ -75,6 +75,11 @@ defmodule Conductor.Runtime.StateKeeper do
   `StateKeeper.CardMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
   After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
 
+  From each `Engineers` Fact it also marks whether the TechLead's session runs, in memory only (conductor#291). When a
+  Fact first says that the session is missing, it publishes a `TechLeadMissing` Event, from which the CommandPicker
+  picks `StartTechLead`. After a restart the TechLead is not marked, so the first Fact that finds no session publishes
+  the Event; a Fact that finds it running publishes none, so a restart of Conductor never starts a second TechLead.
+
   It records the end of each Engineer session, a `SessionEnd` Fact of its Card, in the `session_ends` table, through
   its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event: the
   EngineerState Sensor of conductor#121 reads it later.
@@ -242,7 +247,7 @@ defmodule Conductor.Runtime.StateKeeper do
          }}
       end
 
-    {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil}}
+    {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil, tech_lead: nil}}
   end
 
   @impl true
@@ -324,9 +329,19 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
   # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_done_jobs/1`).
+  # It also marks the TechLead's session, and publishes the Event of a TechLead that went missing (conductor#291).
   def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
     cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
-    {:reply, :ok, %{state | cards: cards, stops: StopRecorder.keep_engineers(state.stops, fact)}}
+    {tech_lead, events} = CardMarks.mark_tech_lead(state.tech_lead, fact, clock(state.stops))
+    publish_all(events)
+
+    {:reply, :ok,
+     %{
+       state
+       | cards: cards,
+         stops: StopRecorder.keep_engineers(state.stops, fact),
+         tech_lead: tech_lead
+     }}
   end
 
   # The Stops of one Card, the oldest first, for stops_of/1.
@@ -379,6 +394,10 @@ defmodule Conductor.Runtime.StateKeeper do
         jobs?: entry.jobs? or events != []
     })
   end
+
+  # The time of the last Clock Fact in Unix seconds, or nil before the first.
+  defp clock(%{now: nil}), do: nil
+  defp clock(stops), do: StopRecorder.now(stops)
 
   # Publishes each Event of `events` on the EventBus, in order.
   defp publish_all(events) do

@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.StopChanged
+  alias Conductor.Core.Events.TechLeadMissing
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.ObanUniqueJob
@@ -185,6 +186,10 @@ defmodule Conductor.Features.Conductor64Test do
           detail: "Go."
         }) ++
         Enum.map(
+          CommandPicker.start_tech_lead(%TechLeadMissing{since: "1"}),
+          &%{&1 | card: card}
+        ) ++
+        Enum.map(
           CommandPicker.redraw(%DependenciesChanged{dependencies: %Dependencies{cards: %{}}}),
           &%{&1 | card: card}
         ) ++
@@ -194,6 +199,16 @@ defmodule Conductor.Features.Conductor64Test do
             card: card,
             fingerprint: "#{card}:grant-1-start",
             lifted: []
+          },
+          # The API keeps the restart of the TechLead from its hand-off (conductor#291). Its key is `tech-lead`;
+          # here it names the test's Card, so the step reads its job back with the others.
+          %{
+            command: :restart_tech_lead,
+            card: card,
+            fingerprint: "tech-lead:restart_tech_lead:1",
+            handoff: nil,
+            model: nil,
+            tool: nil
           },
           # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
           %{

@@ -100,6 +100,14 @@ config :conductor, :ai_session, Conductor.Adapters.AISession.ClaudeCode
 # The AI coding tools that a restart of one Card's Engineer may swap it to, each name with its module (conductor#212).
 config :conductor, :ai_session_tools, %{"claude_code" => Conductor.Adapters.AISession.ClaudeCode}
 
+# The TechLead (conductor#291): Conductor starts it when no session of it runs, through the AI Session Adapter.
+# :tech_lead false starts none (TECH_LEAD=off, config/runtime.exs). :tech_lead_tool names its tool in
+# :ai_session_tools; nil names the tool of :ai_session. :tech_lead_handoffs is the folder of its hand-offs: its first
+# prompt names the newest file there. config/runtime.exs moves the folder to ~/conductor/handoffs.
+config :conductor, :tech_lead, true
+config :conductor, :tech_lead_tool, nil
+config :conductor, :tech_lead_handoffs, "/var/lib/conductor/handoffs"
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.

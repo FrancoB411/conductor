@@ -11,6 +11,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
 
   The model file of a Card, `<folder>/<repo>-<n>.model`, stays in the Engineer folder for both: Conductor reads it,
   and the Engineer need not.
+
+  The TechLead's session (`:tech_lead`, conductor#291) runs as the Linux user of Conductor, in the folder
+  `<folder>/tech-lead`, with the same names beside it: `tech-lead.settings.json`, `tech-lead.state` and
+  `tech-lead.model`. Its `tmux` session is `tech-lead`.
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardHome
@@ -20,8 +24,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   alias Conductor.Adapters.AISession.ClaudeCode.PolicySettings
   alias Conductor.Adapters.AISession.ClaudeCode.SessionUser
 
-  @doc "The Linux user of the Engineer of `card`: `:conductor` in the Engineer folder, else `{:card, card}`."
-  @spec user(String.t()) :: SessionUser.t()
+  @typedoc "The session of a Card's Engineer, named by its Card, or the TechLead's session (conductor#291)."
+  @type session :: String.t() | :tech_lead
+
+  @doc """
+  The Linux user of the session: `:conductor` for the TechLead and in the Engineer folder, else `{:card, card}`.
+  """
+  @spec user(session()) :: SessionUser.t()
+  def user(:tech_lead), do: :conductor
+
   def user(card) do
     if SessionUser.dir?(:conductor, Path.join(dir(card, :conductor), ".git")) and
          not SessionUser.dir?(:conductor, CardUser.home(card)),
@@ -30,19 +41,31 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   end
 
   @doc "`command`, run as the Linux user of the Engineer of `card`."
-  @spec command(String.t(), {atom(), [String.t()]}) :: term()
+  @spec command(session(), {atom(), [String.t()]}) :: term()
   def command(card, command), do: SessionUser.command(user(card), command)
 
   @doc """
   The clone of `card` for `user`: `<folder>/<repo>-<n>` for the Linux user of Conductor, `<home>/<repo>-<n>` for the
   Card's. The hooks file, the state line and the log are this path with `.settings.json`, `.state` and `.log`.
   """
-  @spec dir(String.t(), SessionUser.t()) :: Path.t()
+  @spec dir(session(), SessionUser.t()) :: Path.t()
+  def dir(:tech_lead, :conductor), do: Path.join(Config.setting(:folder), "tech-lead")
   def dir(card, :conductor), do: Path.join(Config.setting(:folder), dash(card))
   def dir(card, {:card, card}), do: Path.join(CardUser.home(card), dash(card))
 
+  @doc "Makes the folder of the TechLead's session, `<folder>/tech-lead`, when it is not there, and gives it."
+  @spec tech_lead_dir() :: {:ok, Path.t()} | {:error, term()}
+  def tech_lead_dir do
+    dir = dir(:tech_lead, :conductor)
+
+    case SessionUser.make_dir(:conductor, dir) do
+      :ok -> {:ok, dir}
+      {:error, reason} -> {:error, {:tech_lead_folder, dir, reason}}
+    end
+  end
+
   @doc "The model file of `card`, in the Engineer folder."
-  @spec model_file(String.t()) :: Path.t()
+  @spec model_file(session()) :: Path.t()
   def model_file(card), do: dir(card, :conductor) <> ".model"
 
   @doc "The folder of the transcripts of Claude Code for `user`."
@@ -50,8 +73,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def projects(:conductor), do: Config.setting(:claude_projects)
   def projects({:card, card}), do: Path.join(CardUser.home(card), ".claude/projects")
 
-  @doc "The `tmux` session of `card`: `card-<repo>-<n>`."
-  @spec session(String.t()) :: String.t()
+  @doc "The `tmux` session of `card`: `card-<repo>-<n>`; `tech-lead` for the TechLead."
+  @spec session(session()) :: String.t()
+  def session(:tech_lead), do: "tech-lead"
   def session(card), do: "card-" <> dash(card)
 
   @doc "The repo that the clone of `card` comes from: `<repo_base>/<repo>.git`."
@@ -85,7 +109,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   @spec session_dir(String.t()) :: {Path.t(), SessionUser.t()}
   def session_dir(account) do
     case PolicySettings.card(account) do
-      nil -> {Path.join(Config.setting(:folder), "tech-lead"), :conductor}
+      nil -> {dir(:tech_lead, :conductor), :conductor}
       card -> card |> user() |> then(&{dir(card, &1), &1})
     end
   end

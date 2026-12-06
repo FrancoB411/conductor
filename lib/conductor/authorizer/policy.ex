@@ -71,6 +71,20 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The start of the TechLead when no session of it runs (conductor#291).
+    action :start_tech_lead do
+      allow role: :owner
+      allow role: :system
+    end
+
+    # The restart of the TechLead from its hand-off (conductor#291): the TechLead and the Owner send it through the
+    # API, and ObanUniqueJob runs it with the system Scope.
+    action :restart_tech_lead do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The prompt to a Card's Engineer that CI ended red: the fix Command of the Check CIGreen.
     action :tell_engineer do
       allow role: :owner

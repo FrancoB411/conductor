@@ -54,6 +54,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionUser do
 
   def write({:card, card}, path, data, mode), do: CardFiles.put(card, path, data, mode)
 
+  @doc "Makes the folder `path` of `user`, with its parents, when it is not there."
+  @spec make_dir(:conductor, Path.t()) :: :ok | {:error, File.posix()}
+  # sobelow_skip ["Traversal.FileModule"]
+  def make_dir(:conductor, path), do: File.mkdir_p(path)
+
   @doc "True when `path` is a folder that `user` sees."
   @spec dir?(t(), Path.t()) :: boolean()
   def dir?(:conductor, path), do: File.dir?(path)

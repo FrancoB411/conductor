@@ -9,12 +9,16 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   - a `WorkEnded` Event for a Card whose work ended and whose Engineer runs where none ran (conductor#58);
   - an `EngineerEnded` Event for a Card whose work goes on and whose Engineer ran and runs no more (conductor#202).
 
+  It also marks whether the TechLead's session runs, and gives a `TechLeadMissing` Event when a Fact first finds it
+  missing (conductor#291).
+
   It marks each Card that gives an Event, as its Events may have given it jobs, and deletes the jobs that ran of each
   marked Done Card (conductor#196).
   """
 
   alias Conductor.Core.Events
   alias Conductor.Core.Events.EngineerEnded
+  alias Conductor.Core.Events.TechLeadMissing
   alias Conductor.Runtime.StateKeeper.CardTable
 
   @doc "The Cards with their new Engineer marks from `fact`, and the Events of the marks."
@@ -35,6 +39,18 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
 
     {Map.new(marked), events}
   end
+
+  @doc """
+  The new mark of the TechLead's session from `fact`, where the last Fact gave `was`, at the Clock time `at` (Unix
+  seconds, or nil before the first Clock Fact), and the `TechLeadMissing` Event when the session went missing.
+  """
+  @spec mark_tech_lead(
+          TechLeadMissing.mark(),
+          %{tech_lead: TechLeadMissing.mark()},
+          integer() | nil
+        ) ::
+          {TechLeadMissing.mark(), [TechLeadMissing.t()]}
+  def mark_tech_lead(was, %{tech_lead: now}, at), do: TechLeadMissing.of(was, now, at)
 
   @doc "The Cards with each Card of `events` that the StateKeeper keeps marked: its Events may have given it jobs."
   @spec mark_jobs(%{String.t() => map()}, [%{card: String.t()}]) :: %{String.t() => map()}

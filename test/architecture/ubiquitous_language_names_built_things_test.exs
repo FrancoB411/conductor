@@ -54,7 +54,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Card state" => "card 57 adds it: its Story names it",
     "Input" => "card 57 adds it: NotifyEngineer tells the Engineer of each one",
     "Epic" => "card 201 adds it: Conductor closes an Epic when its Scenarios pass",
-    "Epic test" => "card 201 adds it: EpicTestMatchesFeature compares it with the Epic's Feature"
+    "Epic test" => "card 201 adds it: EpicTestMatchesFeature compares it with the Epic's Feature",
+    "Hand-off" =>
+      "card 291 adds it: the first prompt of the TechLead names it, and RestartTechLead takes it"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
