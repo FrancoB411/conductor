@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor49Test do
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.ObanUniqueJob
@@ -54,7 +54,7 @@ defmodule Conductor.Features.Conductor49Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end
@@ -301,7 +301,7 @@ defmodule Conductor.Features.Conductor49Test do
   end
 
   defp conflict_lines(card),
-    do: for({^card, text} <- FakeEngineer.notices(), text =~ "cannot update", do: text)
+    do: for({^card, text} <- FakeAISession.notices(), text =~ "cannot update", do: text)
 
   # The jobs of `command` for `card` that wait to run.
   defp waiting(card, command),

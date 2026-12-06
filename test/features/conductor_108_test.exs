@@ -14,7 +14,7 @@ defmodule Conductor.Features.Conductor108Test do
 
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor108Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     :ok
   end
 
@@ -59,7 +59,7 @@ defmodule Conductor.Features.Conductor108Test do
   defwhen ~r/^the GitHost Sensor reads the pull request\z/,
           _,
           %{card: card, cassette: cassette} do
-    FakeEngineer.start(card, "first prompt")
+    FakeAISession.start(card, "first prompt")
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
@@ -87,19 +87,19 @@ defmodule Conductor.Features.Conductor108Test do
           %{card: card} do
     assert StateKeeperReads.facts(card).pull_request.ci == "pending"
     assert StateKeeperReads.walk(card) == @waits
-    assert FakeEngineer.prompts() == []
+    assert FakeAISession.prompts() == []
     :ok
   end
 
   defthen ~r/^the Card's CI is red, and Conductor tells the Engineer once\z/, _, %{card: card} do
     pull_request = StateKeeperReads.facts(card).pull_request
     assert pull_request.ci == "failure"
-    assert FakeEngineer.prompts() == [{card, pull_request.head}]
+    assert FakeAISession.prompts() == [{card, pull_request.head}]
 
     # The prompt names the one job that failed, and the address of its log on Gitea (conductor#274); the jobs that
     # passed or still run are not in it.
     assert [{:tell, ^card, prompt}] =
-             for({:tell, _card, _text} = tell <- FakeEngineer.calls(), do: tell)
+             for({:tell, _card, _text} = tell <- FakeAISession.calls(), do: tell)
 
     assert prompt =~
              "The failed checks: `PR current / pr-current (pull_request)` (log: http://127.0.0.1:3000/dendral/conductor/actions/runs/17017/jobs/20722)."

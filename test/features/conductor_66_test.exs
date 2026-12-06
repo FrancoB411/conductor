@@ -2,8 +2,8 @@ defmodule Conductor.Features.Conductor66Test do
   # dendral/conductor#66: when CI ends red on a Card's pull request, Conductor tells the Card's Engineer once, by a
   # prompt that names the red commit. While CI runs, Conductor waits. A second red commit gets the Fresh Start.
   # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
-  # (test/support/fake_engineer.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
-  # unit tests (test/conductor/adapters/engineer/claude_code_test.exs).
+  # (test/support/fake_ai_session.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
+  # unit tests (test/conductor/adapters/ai_session/claude_code_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
   # the shared sandbox.
@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor66Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.StateKeeperReads
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
@@ -57,7 +57,7 @@ defmodule Conductor.Features.Conductor66Test do
           %{card: card, walks: walks} do
     assert walks == [@waits, @waits]
     assert picked(card) == []
-    assert FakeEngineer.prompts() == []
+    assert FakeAISession.prompts() == []
     :ok
   end
 
@@ -79,7 +79,7 @@ defmodule Conductor.Features.Conductor66Test do
           _,
           %{card: card} do
     assert picked(card) == [{"tell_engineer", "commit-1"}]
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
   end
 
@@ -88,7 +88,7 @@ defmodule Conductor.Features.Conductor66Test do
   defgiven ~r/^a Card in Build with two red commits\z/, _, %{card: card} do
     drag_into_build(card)
     # The Engineer is between turns, so the Fresh Start types at once (conductor#274).
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_failed(card)
     reconcile()
@@ -105,8 +105,8 @@ defmodule Conductor.Features.Conductor66Test do
              {"fresh_start", "#{card}:fresh-start:commit-2"}
            ]
 
-    assert FakeEngineer.fresh_starts() == [card]
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.fresh_starts() == [card]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
   end
 
@@ -117,7 +117,7 @@ defmodule Conductor.Features.Conductor66Test do
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_failed(card)
     reconcile()
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
   end
 
@@ -129,7 +129,7 @@ defmodule Conductor.Features.Conductor66Test do
   defthen ~r/^the walk stops at CIEnded again\z/, _, %{card: card} do
     assert StateKeeperReads.walk(card) == @waits
     assert picked(card) == [{"tell_engineer", "commit-1"}]
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
   end
 

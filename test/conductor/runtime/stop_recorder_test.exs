@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   import Phoenix.ConnTest, only: [get: 2, json_response: 2]
 
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
@@ -185,7 +185,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   defp hook_line(card, at, input),
     do:
-      FakeEngineer.write_line(
+      FakeAISession.write_line(
         card,
         Jason.encode!(%{"at" => DateTime.to_unix(at), "input" => input})
       )

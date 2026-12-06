@@ -9,8 +9,8 @@ defmodule Conductor.Features.Conductor44Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
 
-  alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir
@@ -25,7 +25,7 @@ defmodule Conductor.Features.Conductor44Test do
 
   defgiven ~r/^a Card with no clone and no session\z/, _, %{card: card, folder: folder} do
     refute File.exists?(folder)
-    refute Engineer.running?(card)
+    refute AISession.running?(card)
     :ok
   end
 
@@ -55,12 +55,12 @@ defmodule Conductor.Features.Conductor44Test do
     dir = Path.join(folder, String.replace(card, "#", "-"))
     {_out, 0} = System.cmd("git", ["clone", "--quiet", Path.join(origin, "conductor.git"), dir])
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
-    refute Engineer.running?(card)
+    refute AISession.running?(card)
     {:ok, %{dir: dir}}
   end
 
   defwhen ~r/^Conductor starts the Engineer of the Card again\z/, _, %{card: card} do
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
     :ok
   end
 

@@ -33,7 +33,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **GitHost** (Actor): Stores the repos, Cards, pull requests, CI results and the Board, and reports changes to them.
 - **Board** (Thing): The project board in the GitHost. The Conductor moves each Card to the column of its Stage.
 - **Clock** (Actor): Gives the time. The Clock Sensor reads it.
-- **AI Coding Tool** (Actor): Runs one AI session, for example Claude Code, and sends its webhooks to the API, which hands them to the EngineerState Sensor.
+- **AI Coding Tool** (Actor): Runs one AI session, for example Claude Code, and sends its webhooks to the API, which hands them to the EngineerState Sensor. The AI Session Adapter (`Conductor.Adapters.AISession`) starts, tells, restarts and lists the AI sessions.
 
 ### The Owner and the AI sessions
 
@@ -51,7 +51,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
 - **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
 - **Engineer folder** (Thing): The folder that holds the clone of each Card. Conductor trusts each clone in it, not the folder: Claude Code looks for trust only up to the git root of the clone.
-- **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)).
+- **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)). An Adapter is named for what it serves: the AI Session Adapter serves every AI session, not one kind of session.
 
 ### Messages
 

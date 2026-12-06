@@ -9,7 +9,7 @@ defmodule Conductor.Inputs.PollerPassTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorLoops
   alias Conductor.Inputs.SensorReads
@@ -31,14 +31,14 @@ defmodule Conductor.Inputs.PollerPassTest do
        } do
     # The Owner drags the Card into Build, and its Engineer runs: only the Board Sensor reads the move.
     Fake.move(card, "Build")
-    FakeEngineer.start(card, "The first prompt.")
+    FakeAISession.start(card, "The first prompt.")
 
     line = %{
       "at" => DateTime.to_unix(@at),
       "input" => %{"hook_event_name" => "Stop", "last_assistant_message" => "Done."}
     }
 
-    FakeEngineer.write_line(card, Jason.encode!(line))
+    FakeAISession.write_line(card, Jason.encode!(line))
 
     for sensor <- [:board, :engineers, :clock],
         do: assert(Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal})

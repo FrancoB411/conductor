@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.NoMergeTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
     :ok
   end
 

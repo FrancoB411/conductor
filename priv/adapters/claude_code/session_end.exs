@@ -1,6 +1,6 @@
 # The report of the end of an Engineer session (conductor#117, guides/architecture/tool-policy.md, section 5). The
 # session wrapper of the ClaudeCode Adapter runs it after `claude` ends, also after a crash, in the Engineer's tmux
-# session (`Conductor.Adapters.Engineer.ClaudeCode`). The Adapter copies it beside the token folder.
+# session (`Conductor.Adapters.AISession.ClaudeCode`). The Adapter copies it beside the token folder.
 #
 #   elixir --erl +Bi session_end.exs <card> <token file> <log file> <seconds per address> <API addresses> \
 #     <started at> <exit code>

@@ -6,7 +6,7 @@
 # after each tool call (PostToolUse), so the API scans the reply and the tool output (conductor#226). The hook input is
 # JSON on stdin. The ClaudeCode Adapter
 # of Conductor copies it beside the token folder and names it in the settings of each session
-# (Conductor.Adapters.Engineer.ClaudeCode.SessionSettings).
+# (Conductor.Adapters.AISession.ClaudeCode.SessionSettings).
 #
 #   api_hook.sh <hook> <token file> <seconds per address> <API address>...
 #

@@ -25,7 +25,7 @@ defmodule Conductor.Features.Conductor54Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
     :ok
   end
 

@@ -4,7 +4,7 @@ defmodule Conductor.Features.Conductor207Test do
   # `Delay` label and the comment of conductor#83.
   # The scenarios run as the tests of conductor#83 do: the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer
-  # (test/support/fake_engineer.ex), and one Poller pass at a fixed time, then each Command it picked. The flow is the
+  # (test/support/fake_ai_session.ex), and one Poller pass at a fixed time, then each Command it picked. The flow is the
   # recorded real answer of test/cassettes/activepieces_alert.json (Conductor.Adapters.Activepieces.Flow).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and the steps change the
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor207Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
@@ -132,9 +132,9 @@ defmodule Conductor.Features.Conductor207Test do
     Fake.set_ci(card, "pending")
     reconcile()
 
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card,
-      FakeEngineer.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
     )
 
     pass(later(@t0, 10))

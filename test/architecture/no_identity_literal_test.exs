@@ -37,7 +37,7 @@ defmodule Conductor.Architecture.NoIdentityLiteralTest do
       org: "an-org"
 
     if config_env() == :prod do
-      config :conductor, Conductor.Adapters.Engineer.ClaudeCode, repo_base: ~c"ssh://git@host/org"
+      config :conductor, Conductor.Adapters.AISession.ClaudeCode, repo_base: ~c"ssh://git@host/org"
       config :conductor, Conductor.Inputs.API.Authenticator, owner: System.fetch_env!("CONDUCTOR_OWNER")
       config :conductor, ConductorWeb.Endpoint, url: [host: "localhost"]
     end

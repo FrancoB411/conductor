@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor193Test do
   # dendral/conductor#193: ReviewToDone lists only the Checks that are new in Review. The Walk stops at the first
   # Fail, so a Card in Review passed every Check of BuildToReview already; a copy of one in ReviewToDone is a
   # second place for one rule. Scenario 1 reads the tables of the guide. Scenario 2 runs the Poller pass on the test
-  # GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_engineer.ex).
+  # GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer (test/support/fake_ai_session.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-193.feature"

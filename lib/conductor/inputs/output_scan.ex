@@ -3,11 +3,11 @@ defmodule Conductor.Inputs.OutputScan do
   The scan of a session's reply and tool output before the Owner sees them (conductor#226), with what the rules of
   `Conductor.Core.ReplyScan` need from outside Core: the session paths of the config (`session_paths`: the home folder
   of the Linux user that runs the sessions), and the command prefixes that the settings of the TechLead's session
-  allow, which the Engineer Adapter reads. The API boundary may not call the Adapters, so this module is its one way
+  allow, which the AI Session Adapter reads. The API boundary may not call the Adapters, so this module is its one way
   to them.
   """
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Core.ReplyScan
   alias Conductor.Scope
 
@@ -17,7 +17,12 @@ defmodule Conductor.Inputs.OutputScan do
   @spec stop(Scope.t(), String.t()) :: String.t() | nil
   def stop(%Scope{role: :tech_lead} = scope, reply),
     do:
-      ReplyScan.stop(reply, :tech_lead, session_paths(), Engineer.allowed_commands(scope.account))
+      ReplyScan.stop(
+        reply,
+        :tech_lead,
+        session_paths(),
+        AISession.allowed_commands(scope.account)
+      )
 
   def stop(%Scope{role: role}, reply), do: ReplyScan.stop(reply, role, session_paths(), [])
 

@@ -5,7 +5,7 @@ defmodule Conductor.Commands.UpdateBranch do
   new commit, so CI runs on the newest master, and a merge of another Card never stops this one.
 
   When the GitHost cannot update the branch, as master changed the same lines, the conflict is the Engineer's to fix:
-  the Engineer Adapter types the GitHost's reason into the Engineer's session, with the commit it names (`head`). The
+  the AI Session Adapter types the GitHost's reason into the Engineer's session, with the commit it names (`head`). The
   CommandPicker keys the Command by that commit, so the Engineer gets one line for each commit. With no Engineer
   running on the Card, it fails, and ObanUniqueJob tries it again, as TellEngineer does.
 
@@ -14,7 +14,7 @@ defmodule Conductor.Commands.UpdateBranch do
 
   use Conductor.Command, name: :update_branch, params: [card: "card", head: "head"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Scope
@@ -34,8 +34,8 @@ defmodule Conductor.Commands.UpdateBranch do
   end
 
   defp tell(card, head, reason) do
-    if Engineer.running?(card),
-      do: Engineer.tell_conflict(card, head, reason),
+    if AISession.running?(card),
+      do: AISession.tell_conflict(card, head, reason),
       else: {:error, :not_running}
   end
 end

@@ -1,7 +1,7 @@
 defmodule Conductor.Commands.FreshStart do
   @moduledoc """
   Gives the Engineer of a Card a Fresh Start (conductor#33; guides/architecture/card-lifecycle.md, "The Fresh Start"). The
-  CommandPicker picks it when CI fails on a second commit of the Card's pull request. The Engineer Adapter clears the
+  CommandPicker picks it when CI fails on a second commit of the Card's pull request. The AI Session Adapter clears the
   Engineer's session and gives it its first prompt again, so the Engineer reads AGENTS.md and the Card with a fresh
   mind, and goes on from its own branch. The prompt of red CI follows the first prompt (conductor#274): the Command
   reads the red commit from its fingerprint and each failed check of that commit from the GitHost, so the Engineer
@@ -29,7 +29,7 @@ defmodule Conductor.Commands.FreshStart do
     params: [card: "card", fingerprint: "fingerprint"],
     optional: [review: "review"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Commands.StartEngineer
@@ -54,8 +54,8 @@ defmodule Conductor.Commands.FreshStart do
         }) :: :ok | {:snooze, pos_integer()} | {:error, term()}
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :fresh_start, card),
-         true <- Engineer.running?(card) || {:error, :not_running} do
-      if Engineer.between_turns?(card),
+         true <- AISession.running?(card) || {:error, :not_running} do
+      if AISession.between_turns?(card),
         do: fresh_start(scope, card, params),
         else: {:snooze, @wait}
     end
@@ -65,7 +65,7 @@ defmodule Conductor.Commands.FreshStart do
     with {:ok, reason} <- reason(card, params),
          {:ok, %{body: body}} <- GitHost.card(card),
          do:
-           Engineer.fresh_start(
+           AISession.fresh_start(
              card,
              reason,
              CardSpec.keeps(body),

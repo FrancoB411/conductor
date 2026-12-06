@@ -3,12 +3,12 @@ defmodule Conductor.Commands.NotifyEngineer do
   Tells the Engineer of a Card in Build of one new Input (conductor#57;
   docs/decisions/20261205222218-inputs-reach-the-engineer.md): a change of the Card text, or a new Comment of the
   Owner or the TechLead on the Card or its pull request. The CommandPicker picks it once for each Input, with the kind
-  of the Input and its detail that `Conductor.Core.Notices` gives. The Engineer Adapter fills the prompt of that kind
+  of the Input and its detail that `Conductor.Core.Notices` gives. The AI Session Adapter fills the prompt of that kind
   (`priv/prompts/engineer/<kind>.md`) and types it into the Engineer's session.
 
   The CommandPicker also picks it when the Epic test of a Card of an Epic does not hold the Epic's newest Feature
   (`input: "epic_test"`, the fix of `EpicTestMatchesFeature`, conductor#201). Then it reads the Epic that the Card's
-  text names, and the Engineer Adapter types the prompt `priv/prompts/engineer/epic_test.md`, which names the Epic and
+  text names, and the AI Session Adapter types the prompt `priv/prompts/engineer/epic_test.md`, which names the Epic and
   the two files of its Epic test.
 
   It never types during a turn. While the Engineer works on a turn, or waits on a dialog, the Command waits
@@ -25,7 +25,7 @@ defmodule Conductor.Commands.NotifyEngineer do
     name: :notify_engineer,
     params: [card: "card", input: "input", text: "text"]
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Core.Epic
@@ -44,8 +44,8 @@ defmodule Conductor.Commands.NotifyEngineer do
   def run(%Scope{} = scope, %{card: card, input: input, text: text}) do
     with :ok <- Authorizer.authorize(scope, :notify_engineer, card) do
       cond do
-        not Engineer.running?(card) -> :ok
-        Engineer.between_turns?(card) -> tell(card, input, text)
+        not AISession.running?(card) -> :ok
+        AISession.between_turns?(card) -> tell(card, input, text)
         true -> {:snooze, @wait}
       end
     end
@@ -59,10 +59,10 @@ defmodule Conductor.Commands.NotifyEngineer do
           :ok
 
         epic ->
-          Engineer.tell_epic_test(card, epic, Epic.feature_path(epic), Epic.runner_path(epic))
+          AISession.tell_epic_test(card, epic, Epic.feature_path(epic), Epic.runner_path(epic))
       end
     end
   end
 
-  defp tell(card, input, text), do: Engineer.tell_input(card, input, text)
+  defp tell(card, input, text), do: AISession.tell_input(card, input, text)
 end

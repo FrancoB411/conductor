@@ -4,14 +4,14 @@ defmodule Conductor.Inputs.Sensors.EngineerFiles do
   section 1; conductor#126), for the API:
 
   - `file/2`: the file facts of one path that a tool call names: inside the Card's clone and ignored by git there,
-    which the Engineer Adapter reads on the machine, and a locked file that the Card does not name;
+    which the AI Session Adapter reads on the machine, and a locked file that the Card does not name;
   - `locked/1`: the locked files of the Card's repo that its Implementation Plan does not name
     (`Conductor.Core.Approval.unnamed_locked_files/2`), from the Card's last `Card` Fact.
 
   It reads and changes nothing else, and sends no Fact: the API judges one call with the answer.
   """
 
-  alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.AISession
   alias Conductor.Core.Approval
   alias Conductor.Runtime.StateKeeper
 
@@ -22,7 +22,7 @@ defmodule Conductor.Inputs.Sensors.EngineerFiles do
           locked: boolean()
         }
   def file(card, path) do
-    facts = Engineer.file_facts(card, path)
+    facts = AISession.file_facts(card, path)
     %{inside: facts.inside, ignored: facts.ignored, locked: facts.relative in locked(card)}
   end
 

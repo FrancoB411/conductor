@@ -256,7 +256,7 @@ When CI ends red on a commit of a Card's pull request, the Conductor tells the C
 1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
    A cancelled job is no result while a newer job goes on: the GitHost Adapter then reports CI as `pending`.
 2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
-3. The Engineer Adapter types a prompt into the Engineer's session. The prompt names the red commit and each failed check of it, with the address of its log, which the Command reads from the GitHost Adapter. It tells the Engineer to read each log, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
+3. The AI Session Adapter types a prompt into the Engineer's session. The prompt names the red commit and each failed check of it, with the address of its log, which the Command reads from the GitHost Adapter. It tells the Engineer to read each log, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
 4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.
 5. The CommandPicker picks TellEngineer only while CI failed on fewer than two commits. From the second red commit, the Fresh Start replaces it, so the Engineer never gets both for one Event.
 
@@ -267,7 +267,7 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 1. The StateKeeper records the `FailedCommits` of each Card from its pull request: each commit on which CI failed, once, however many times the GitHost Sensor reads the failure.
 2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the Walk does not change.
 3. When the Card is in Build and CI failed on two or more commits, the CommandPicker picks the **Fresh Start**. Its fingerprint names the newest failed commit, so the Engineer gets one Fresh Start for each failed commit after the first.
-4. The Fresh Start waits until the Engineer ends its turn, so it never stops a turn. Then the Engineer Adapter clears the Engineer's session and gives it its first prompt again. The first prompt tells the Engineer to read AGENTS.md first, then the Card in full: its story, its scenarios and its Definition of Done. Only then does the Engineer look at the code. Its branch and pull request may hold earlier work. The Engineer judges that work against the Card: it keeps what serves the Card and changes what does not.
+4. The Fresh Start waits until the Engineer ends its turn, so it never stops a turn. Then the AI Session Adapter clears the Engineer's session and gives it its first prompt again. The first prompt tells the Engineer to read AGENTS.md first, then the Card in full: its story, its scenarios and its Definition of Done. Only then does the Engineer look at the code. Its branch and pull request may hold earlier work. The Engineer judges that work against the Card: it keeps what serves the Card and changes what does not.
 5. Each Fresh Start names the reason for it. The prompt of red CI ([Red CI](#red-ci), step 3) follows the first prompt and names the newest failed commit and each failed check with its log. So the Engineer fixes the red checks, and never starts again from the Card alone while CI is red.
 
 A failed code review also gives the Engineer a Fresh Start, once for each failed review: the first prompt comes with a second prompt that names the review comment ([Validation and Review](validation-and-review.md#5-code-review)). That Fresh Start replaces the Fresh Start of red CI for the same Event.
@@ -281,7 +281,7 @@ When the work of a Card ends, the Conductor ends its Engineer, so the Owner's si
 1. The work of a Card ends when its Walk gives `Done`, or when the Owner takes the Card off the Board. The StateKeeper then publishes a `WorkEnded` Event. It publishes it again when the Engineers Sensor first finds the Card's Engineer running, as after a restart of the Conductor.
 2. When the Engineer runs, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once.
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
-4. The Engineer Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed.
+4. The AI Session Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. Then it removes the Card's clone, unless the clone holds work that is not pushed.
 
 ### Run a Check Again
 

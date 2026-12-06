@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor53Test do
   # dendral/conductor#53: Conductor records each Stop of a Card, with its Cause, its start, its end and who ended it.
   # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex), writes the
-  # Engineer's state line into the test Engineer (test/support/fake_engineer.ex), and runs one Poller pass: the real
+  # Engineer's state line into the test Engineer (test/support/fake_ai_session.ex), and runs one Poller pass: the real
   # Engineers Sensor, then a Clock Fact. The step is the Clock: it sends the time, as the Clock Sensor does.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor53Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -34,7 +34,7 @@ defmodule Conductor.Features.Conductor53Test do
            _,
            %{card: card} do
     drag_into_build(card)
-    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => @question}))
+    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => @question}))
     StopsPass.run(later(@t0, 10))
     :ok
   end
@@ -43,7 +43,7 @@ defmodule Conductor.Features.Conductor53Test do
           _,
           %{card: card} do
     answered = later(@t0, 9 * 3600)
-    FakeEngineer.write_line(card, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
+    FakeAISession.write_line(card, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
     StopsPass.run(later(answered, 10))
     {:ok, %{answered: answered}}
   end
@@ -52,7 +52,7 @@ defmodule Conductor.Features.Conductor53Test do
           _,
           %{card: card, answered: answered} do
     assert [stop] = stops(card)
-    assert stop.engineer == FakeEngineer.session(card)
+    assert stop.engineer == FakeAISession.session(card)
     assert {stop.began_at, stop.ended_at} == {@t0, answered}
     assert DateTime.diff(stop.ended_at, stop.began_at) == 9 * 3600
     {:ok, %{stop: stop}}
@@ -73,7 +73,7 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.ci_passed(card)
     reconcile()
     assert StateKeeperReads.stage(card) == :review
-    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
+    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
     # The first pass sees the green pull request: the Time budget starts.
     StopsPass.run(later(@t0, 60))
     assert stops(card) == []
@@ -111,8 +111,8 @@ defmodule Conductor.Features.Conductor53Test do
   defwhen ~r/^its Engineer's tmux session still runs on the next Poller pass\z/,
           _,
           %{card: card} do
-    assert FakeEngineer.running?(card)
-    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    assert FakeAISession.running?(card)
+    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
     StopsPass.run(later(@t0, 10))
   end
 
@@ -127,7 +127,7 @@ defmodule Conductor.Features.Conductor53Test do
 
   defgiven ~r/^a Card with an open Stop\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeEngineer.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
+    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
     StopsPass.run(later(@t0, 10))
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
@@ -137,14 +137,14 @@ defmodule Conductor.Features.Conductor53Test do
   defwhen ~r/^Conductor records, updates or ends the Stop\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
 
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card,
       line("Stop", later(@t0, 60), %{"last_assistant_message" => @question})
     )
 
     StopsPass.run(later(@t0, 70))
 
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card,
       line("UserPromptSubmit", later(@t0, 120), %{"prompt" => "Yes."})
     )
@@ -179,11 +179,11 @@ defmodule Conductor.Features.Conductor53Test do
     menu =
       "Two ways to clear the sobelow finding:\n\n1) One sobelow_skip on the line.\n2) No skip: a fixed path."
 
-    FakeEngineer.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => menu}))
+    FakeAISession.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => menu}))
     # conductor#33: it waits for the merge of conductor#34, and no Rule finds that.
     drag_into_build(card33)
     waits = "PR 50 holds the branch of conductor#34, so it waits for that merge."
-    FakeEngineer.write_line(card33, line("Stop", @t0, %{"last_assistant_message" => waits}))
+    FakeAISession.write_line(card33, line("Stop", @t0, %{"last_assistant_message" => waits}))
     # conductor#42: merged and closed, with its session still running.
     drag_into_build(card42)
     Fake.open_pull_request(card42, "commit-1")
@@ -191,16 +191,21 @@ defmodule Conductor.Features.Conductor53Test do
     reconcile()
     Fake.owner_merges(card42)
     reconcile()
-    FakeEngineer.write_line(card42, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    FakeAISession.write_line(card42, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
     StopsPass.run(later(@t0, 10))
 
     # 9:05 AM EST: the Owner answers. 9:08 AM: the Engineer pushes and ends its turn.
     answered = ~U[2026-12-01 14:05:00Z]
-    FakeEngineer.write_line(card34, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
+
+    FakeAISession.write_line(
+      card34,
+      line("UserPromptSubmit", answered, %{"prompt" => "No skip."})
+    )
+
     StopsPass.run(later(answered, 10))
     pushed = ~U[2026-12-01 14:08:00Z]
 
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card34,
       line("Stop", pushed, %{"last_assistant_message" => "Pushed."})
     )
@@ -218,7 +223,7 @@ defmodule Conductor.Features.Conductor53Test do
     assert causes(card42) == [{"session-not-ended", "session-ended"}]
   end
 
-  defp line(hook, at, input), do: FakeEngineer.state_line(hook, at, input)
+  defp line(hook, at, input), do: FakeAISession.state_line(hook, at, input)
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 
@@ -234,7 +239,7 @@ defmodule Conductor.Features.Conductor53Test do
   # Commands that ObanUniqueJob holds.
   defp outside_world(card) do
     jobs = Repo.all(from(job in Oban.Job, select: job.args)) |> Enum.filter(&(&1["card"] == card))
-    {Fake.moves(card), Fake.labels(card), Fake.merges(card), FakeEngineer.calls(), jobs}
+    {Fake.moves(card), Fake.labels(card), Fake.merges(card), FakeAISession.calls(), jobs}
   end
 
   # The Stops of `card`, from a read that must not fail.

@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor37Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -48,7 +48,7 @@ defmodule Conductor.Features.Conductor37Test do
     # A Card in Build with no pull request: its walk picks the start of an Engineer, which the reconcile runs.
     Fake.move(card, "Build")
     reconcile()
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
     :ok
   end
 
@@ -66,7 +66,7 @@ defmodule Conductor.Features.Conductor37Test do
     refute_received {:event, %{card: ^card}}
     # The CommandPicker picks only from an Event, so ObanUniqueJob holds no new Command.
     assert %{success: 0, failure: 0} = run_commands()
-    assert FakeEngineer.starts() == [card]
+    assert FakeAISession.starts() == [card]
   end
 
   # Scenario: A Card that changed while Conductor was down

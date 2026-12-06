@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor202Test do
   # dendral/conductor#202: the Owner sees the Building label only on a Card whose Engineer runs, because Conductor
   # removes it whenever the Engineer stops.
   # The scenarios run on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
-  # (test/support/fake_engineer.ex): the Owner drags the Card into Build, and each step runs one Poller pass, then each
+  # (test/support/fake_ai_session.ex): the Owner drags the Card into Build, and each step runs one Poller pass, then each
   # Command it picked. The test counts the Commands that ran through ObanUniqueJob's jobs.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor202Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
@@ -29,8 +29,8 @@ defmodule Conductor.Features.Conductor202Test do
 
   defgiven ~r/^a Card in Build with the Building label\z/, _, %{card: card} do
     drag_into_build(card)
-    assert FakeEngineer.starts() == [card]
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", @t0, %{}))
+    assert FakeAISession.starts() == [card]
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", @t0, %{}))
     pass(later(10))
     assert Fake.labels(card) == ["Building"]
     :ok
@@ -39,7 +39,7 @@ defmodule Conductor.Features.Conductor202Test do
   defwhen ~r/^its Engineer session ends and the Engineers Sensor reads no running Engineer\z/,
           _,
           %{card: card} do
-    :ok = FakeEngineer.stop(card)
+    :ok = FakeAISession.stop(card)
     pass(later(20))
     :ok
   end
@@ -56,9 +56,9 @@ defmodule Conductor.Features.Conductor202Test do
 
   defgiven ~r/^the same Card with no label\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeEngineer.write_line(card, FakeEngineer.state_line("Stop", @t0, %{}))
+    FakeAISession.write_line(card, FakeAISession.state_line("Stop", @t0, %{}))
     pass(later(10))
-    :ok = FakeEngineer.stop(card)
+    :ok = FakeAISession.stop(card)
     pass(later(20))
     assert Fake.labels(card) == []
     :ok
@@ -79,7 +79,7 @@ defmodule Conductor.Features.Conductor202Test do
   end
 
   defthen ~r/^the Card has the Building label\z/, _, %{card: card} do
-    assert FakeEngineer.running?(card)
+    assert FakeAISession.running?(card)
     assert Fake.labels(card) == ["Building"]
     assert unlabels(card) == 1
     :ok

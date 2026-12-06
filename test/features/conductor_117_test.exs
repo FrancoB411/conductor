@@ -10,8 +10,8 @@ defmodule Conductor.Features.Conductor117Test do
   # Not async: the steps change the app's config and the PATH, and the StateKeeper is a named process.
   use Cabbage.Feature, async: false, file: "conductor-117.feature"
 
-  alias Conductor.Adapters.Engineer.ClaudeCode
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper

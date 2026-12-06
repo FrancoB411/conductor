@@ -11,8 +11,8 @@ defmodule Conductor.Features.Conductor212Test do
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
 
-  alias Conductor.Adapters.Engineer
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
@@ -65,11 +65,11 @@ defmodule Conductor.Features.Conductor212Test do
 
     assert [start] = Enum.filter(calls, &String.starts_with?(&1, "new-session -d -s #{first} "))
     assert start =~ " --model sonnet You are the Engineer of Card #{card}."
-    assert Engineer.running?(card)
+    assert AISession.running?(card)
 
     # The second Engineer gets no key and no new session: it keeps its session.
     refute Enum.any?(calls, &(&1 =~ session(second) and not (&1 =~ "has-session")))
-    assert Engineer.running?(second)
+    assert AISession.running?(second)
   end
 
   # Scenario: A restart keeps unpushed work
@@ -97,12 +97,12 @@ defmodule Conductor.Features.Conductor212Test do
 
     assert File.read!(log) =~ "send-keys -t =#{session(card)}: -l /exit\n"
     assert File.read!(log) =~ "new-session -d -s #{session(card)} -c #{dir} "
-    assert Engineer.running?(card)
+    assert AISession.running?(card)
   end
 
   defp running_in_build(card) do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    assert Engineer.start(card, [], nil) == :ok
+    assert AISession.start(card, [], nil) == :ok
   end
 
   defp restart(conn, body) do

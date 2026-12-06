@@ -7,9 +7,9 @@ defmodule Conductor.Features.Conductor159Test do
 
   # Card: http://127.0.0.1:3000/dendral/conductor/issues/159
   # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 105): each AI Coding Tool is
-  # one module of the Engineer Adapter, and a new tool needs only a new module; guides/architecture/tool-policy.md
+  # one module of the AI Session Adapter, and a new tool needs only a new module; guides/architecture/tool-policy.md
   # (line 71): the new module turns the same policy into that tool's settings and hook.
-  # Build: lib/conductor/adapters/engineer/hermes_agent.ex (files in priv/adapters/hermes_agent/) starts, gives a Fresh
+  # Build: lib/conductor/adapters/ai_session/hermes_agent.ex (files in priv/adapters/hermes_agent/) starts, gives a Fresh
   # Start and tells a red CI to `hermes chat`; the config names it for a target repository (config/settings/);
   # dendral/bracewater is a target repository on the Conductor Board.
   # Prove: given the Hermes Agent module and a recorded run of one reversible Card of another repo (recorded GitHost

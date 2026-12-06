@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.RedCITest do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Lifecycle
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Poller
@@ -23,7 +23,7 @@ defmodule Conductor.Runtime.RedCITest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
 
@@ -86,15 +86,15 @@ defmodule Conductor.Runtime.RedCITest do
     tick()
     tick()
 
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
 
     Fake.push(card, "commit-2")
     tick()
     Fake.ci_passed(card)
     tick()
 
-    assert FakeEngineer.prompts() == [{card, "commit-1"}]
-    assert FakeEngineer.fresh_starts() == []
+    assert FakeAISession.prompts() == [{card, "commit-1"}]
+    assert FakeAISession.fresh_starts() == []
     assert Fake.column(card) == {:ok, "Review"}
   end
 

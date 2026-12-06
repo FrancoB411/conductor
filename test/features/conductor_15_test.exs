@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor15Test do
     start_supervised!(Fake)
 
     # A Card in Build with no pull request starts its Engineer (conductor#20), on the test Engineer.
-    start_supervised!(Conductor.FakeEngineer)
+    start_supervised!(Conductor.FakeAISession)
 
     # Each scenario has its own Card, because the StateKeeper keeps the Cards of the earlier scenarios.
     card = "conductor##{System.unique_integer([:positive])}"

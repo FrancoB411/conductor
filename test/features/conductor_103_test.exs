@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor103Test do
   # dendral/conductor#103: a Card in Build with no Engineer gets one, even when its pull request is open already. And a
   # commit status that no CI job wrote, such as the old harness's "hold", does not make CI red.
   # Scenario 1 runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test
-  # Engineer (test/support/fake_engineer.ex), then runs the Commands it picked.
+  # Engineer (test/support/fake_ai_session.ex), then runs the Commands it picked.
   # Scenario 2 replays the real Gitea answers of app-template#28 (test/cassettes/gitea_pull_request_hold.json). The
   # Engineer of conductor#103 recorded them with reads only. The old harness's PR app-template#29 is closed now; its
   # successor app-template#32 has the same branch, and its newest commit has the same statuses: four Gitea Actions
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor103Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CIGreen
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
@@ -59,7 +59,7 @@ defmodule Conductor.Features.Conductor103Test do
 
     # The started Engineer got one first prompt, and that prompt sends it to the pull request that holds the earlier
     # work.
-    assert [{^card, prompt}] = FakeEngineer.first_prompts()
+    assert [{^card, prompt}] = FakeAISession.first_prompts()
     [_repo, number] = String.split(card, "#")
 
     assert prompt =~

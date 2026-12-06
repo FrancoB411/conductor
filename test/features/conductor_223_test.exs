@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor223Test do
   # its input box after its turn, with a suggested prompt unless the session's local settings turn suggestions off, as
   # Claude Code 2.1.316 does.
   # The end-to-end check of the second scenario runs the real Claude Code, which CI lacks:
-  # test/conductor/adapters/engineer/claude_code_prompt_suggestions_test.exs (`mix test --only real_claude`) starts
+  # test/conductor/adapters/ai_session/claude_code_prompt_suggestions_test.exs (`mix test --only real_claude`) starts
   # Engineers with ClaudeCode.start/2 in tmux and reads the input box with `tmux capture-pane` after a turn. It also
   # proves that promptSuggestionEnabled is the real key.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor223Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
 
-  alias Conductor.Adapters.Engineer.ClaudeCode.TestSetup
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
 
   @moduletag :tmp_dir

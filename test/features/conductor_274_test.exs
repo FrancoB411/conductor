@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor274Test do
   # the newest red commit, each failed check and the address of its log. The Fresh Start waits for the end of the
   # Engineer's turn. The steps drive the real Gitea Adapter through the Gitea twin
   # (test/support/adapters/git_host/gitea/twin.ex), whose CI is one Gitea Actions job, and the test Engineer
-  # (test/support/fake_engineer.ex).
+  # (test/support/fake_ai_session.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
   # named process.
@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor274Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors
   alias Conductor.Test.CardText
 
@@ -33,7 +33,7 @@ defmodule Conductor.Features.Conductor274Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     :ok
   end
 
@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor274Test do
   end
 
   defthen ~r/^the Engineer's session gets the first prompt\z/, _, %{card: card} do
-    assert [{^card, prompt}] = FakeEngineer.fresh_start_prompts()
+    assert [{^card, prompt}] = FakeAISession.fresh_start_prompts()
     assert prompt =~ "read AGENTS.md"
     {:ok, %{prompt: prompt}}
   end
@@ -72,7 +72,7 @@ defmodule Conductor.Features.Conductor274Test do
   defgiven ~r/^a Card whose Engineer is in a turn\z/, _, _ do
     card = one_red_commit()
     turn(card, "UserPromptSubmit")
-    {:ok, %{card: card, before: FakeEngineer.calls()}}
+    {:ok, %{card: card, before: FakeAISession.calls()}}
   end
 
   defthen ~r/^Conductor types nothing into the session until the Engineer ends its turn\z/,
@@ -80,11 +80,11 @@ defmodule Conductor.Features.Conductor274Test do
           %{card: card, before: before} do
     # The Fresh Start waits: a later run in the turn types nothing either.
     run_waiting_commands()
-    assert FakeEngineer.calls() == before
+    assert FakeAISession.calls() == before
 
     turn(card, "Stop")
     run_waiting_commands()
-    assert [{^card, prompt}] = FakeEngineer.fresh_start_prompts()
+    assert [{^card, prompt}] = FakeAISession.fresh_start_prompts()
     assert prompt =~ "CI ended red on commit c0ffee2"
     :ok
   end
@@ -101,8 +101,8 @@ defmodule Conductor.Features.Conductor274Test do
     Twin.diff(card, @diff)
     Twin.ci(card, "failure")
     tick(card)
-    assert FakeEngineer.prompts() == [{card, "c0ffee1"}]
-    assert FakeEngineer.fresh_starts() == []
+    assert FakeAISession.prompts() == [{card, "c0ffee1"}]
+    assert FakeAISession.fresh_starts() == []
     card
   end
 
@@ -115,7 +115,7 @@ defmodule Conductor.Features.Conductor274Test do
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
   defp turn(card, hook),
-    do: FakeEngineer.write_line(card, FakeEngineer.state_line(hook, DateTime.utc_now(), %{}))
+    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do

@@ -35,7 +35,7 @@ setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: val
 
 # Each Engineer runs as its Card's Linux user through sudo, which resets the environment (conductor#107). So the user
 # gets the PATH and the locale of Conductor, and finds the same tools.
-config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   user_env: for(name <- ["PATH", "LANG", "LC_ALL"], value = setting.(name), do: {name, value})
 
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
@@ -54,13 +54,13 @@ if config_env() not in [:test, :laws] do
     org: setting.("GITEA_ORG"),
     project: setting.("GITEA_PROJECT")
 
-  config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  config :conductor, Conductor.Adapters.AISession.ClaudeCode,
     repo_base: setting.("ENGINEER_REPO_BASE")
 
   # The files of Conductor's home that each Card's Linux user gets (conductor#107): paths in that home, separated by
   # commas. With none, the list of config/config.exs stays.
   if home_files = setting.("ENGINEER_HOME_FILES") do
-    config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+    config :conductor, Conductor.Adapters.AISession.ClaudeCode,
       home_files: String.split(home_files, ",", trim: true)
   end
 
@@ -98,7 +98,7 @@ end
 # config/test.exs, whatever the shell sets: a local test run in an Engineer's session must not write into the token
 # folder of the running Conductor (conductor#118).
 if (engineer_folder = System.get_env("ENGINEER_FOLDER")) && config_env() not in [:test, :laws] do
-  config :conductor, Conductor.Adapters.Engineer.ClaudeCode, folder: engineer_folder
+  config :conductor, Conductor.Adapters.AISession.ClaudeCode, folder: engineer_folder
   config :conductor, Conductor.Tokens, folder: Path.join(engineer_folder, ".tokens")
 end
 
@@ -172,7 +172,7 @@ if config_env() == :prod do
     org: required.("GITEA_ORG", "the Gitea organization that owns the Board"),
     project: required.("GITEA_PROJECT", "the title of the Board, a project of that organization")
 
-  config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
+  config :conductor, Conductor.Adapters.AISession.ClaudeCode,
     repo_base: required.("ENGINEER_REPO_BASE", "ssh://git@gitea.example/my-org")
 
   config :conductor, Conductor.Runtime.Storage.Repo,
