@@ -113,8 +113,6 @@ defmodule Conductor.Adapters.Engineer do
   (conductor#165). The first prompt holds the Feature of `epic`, as at the start.
   """
   @spec fresh_start(card(), String.t() | nil, epic()) :: :ok | {:error, term()}
-  def fresh_start(card, review, epic \\ nil)
-
   def fresh_start(card, nil, epic), do: engineer(card).fresh_start(card, first_prompt(card, epic))
 
   def fresh_start(card, review, epic),

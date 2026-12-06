@@ -97,6 +97,9 @@ defmodule Conductor.Core.EpicTest do
       # The Card Fact after the Epic Fact keeps the Epic's problems.
       assert (facts |> Facts.put(card)).spec == problems
 
+      # An Epic Fact before any Card Fact puts no :spec: the Card Fact computes it.
+      refute Map.has_key?(Facts.put(%{}, epic), :spec)
+
       # A Card that names no Epic any more loses the key and the problem.
       facts = Facts.put(facts, %EpicFact{card: "conductor#7"})
       refute Map.has_key?(facts, :epic)
