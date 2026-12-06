@@ -86,6 +86,27 @@ defmodule Conductor.Inputs.API.OutputScanRouteTest do
     refute reason =~ "q9w8e7r6"
   end
 
+  test "a tool output with no text, such as a number or a list of them, passes", %{
+    engineer: engineer
+  } do
+    for output <- [42, [1, true, nil]] do
+      reply = hook(engineer, "post_tool_use", %{"tool_response" => output})
+      assert json_response(reply, 200) == %{"checked" => true}
+    end
+  end
+
+  # Only the Owner, the TechLead and an Engineer sign in to the API, and the Authorizer lets each one scan. So the
+  # refusal of a Role that may not scan is reached here with Conductor's own scope, which no request carries.
+  test "a Role that may not scan gets 403 and the reason" do
+    conn =
+      build_conn(:post, "/api/hooks/stop", %{"last_assistant_message" => "ok"})
+      |> Map.put(:path_params, %{"name" => "stop"})
+      |> assign(:scope, Conductor.Scope.system())
+      |> Conductor.Inputs.API.OutputScanRoute.call([])
+
+    assert json_response(conn, 403)["reason"] =~ "the Role system may not scan_output"
+  end
+
   test "a body that the route cannot read names why", %{tech_lead: tech_lead} do
     assert json_response(hook(tech_lead, "stop", %{}), 422)["reason"] =~ "last_assistant_message"
     assert json_response(hook(tech_lead, "post_tool_use", %{}), 422)["reason"] =~ "tool_response"
