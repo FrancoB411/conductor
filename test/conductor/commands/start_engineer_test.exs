@@ -26,6 +26,29 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
+  test "the first prompt lists each line of the Card's Rules It Keeps as a task (conductor#260)" do
+    line = "Each report names its Card: `test/report_test.exs`."
+
+    Fake.write_card(
+      "conductor#7",
+      Conductor.Test.CardText.valid(put: %{"Rules It Keeps" => "- " <> line})
+    )
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    assert prompt =~ "read AGENTS.md"
+    assert prompt =~ "### Rules It Keeps"
+    assert prompt =~ "- [ ] " <> line
+  end
+
+  test "a Card whose Rules It Keeps says None gets the first prompt alone" do
+    Fake.write_card("conductor#7", Conductor.Test.CardText.valid())
+
+    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert [{"conductor#7", prompt}] = FakeEngineer.first_prompts()
+    refute prompt =~ "Rules It Keeps"
+  end
+
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
     FakeEngineer.start("conductor#7", "The first prompt.")
 

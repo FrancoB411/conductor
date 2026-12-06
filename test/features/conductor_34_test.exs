@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor34Test do
   end
 
   defwhen ~r/^Conductor starts the Engineer of a Card\z/, _, %{card: card} do
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, []) == :ok
     :ok
   end
 
