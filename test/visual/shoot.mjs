@@ -34,7 +34,7 @@ for (const { file, states } of await screens()) {
 }
 
 // The story states, when stories.exs saved them.
-const index = await readFile(join(stories, "index.json"), "utf8").then(JSON.parse, () => [])
+const index = await readFile(join(stories, "index.json"), "utf8").then((text) => JSON.parse(text).states, () => [])
 const first = new Set()
 for (const { story, state, file } of index) {
   const themes = first.has(story) ? ["dark"] : ["dark", "light"]

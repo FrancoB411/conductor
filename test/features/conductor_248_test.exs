@@ -126,9 +126,15 @@ defmodule Conductor.Features.Conductor248Test do
       assert get(iframe_path(story, state)).status == 200, "#{story} draws the state #{state}"
     end
 
-    # The pictures take each story state at both widths, next to the screens (test/visual/stories.exs saves them).
-    shots = File.read!(design("../shoot.mjs"))
-    assert shots =~ "out/stories" and shots =~ "1440" and shots =~ "390"
+    # Each story page has its baseline picture at 1440 px and 390 px, no wider than the window. The visual test
+    # (test/conductor_web/storybook_visual_test.exs, tagged e2e) opens each page in a browser and compares it with them.
+    for %{story: story} <- components, width <- @widths do
+      name = story |> Path.basename(".story.exs") |> String.replace("_", "-")
+      baseline = design("../baselines/story-#{name}-#{width}.png")
+      assert File.exists?(baseline), "#{story} has its baseline at #{width} px"
+      {picture_width, _height} = DesignValues.png_size(File.read!(baseline))
+      assert picture_width in 1..width, "the baseline of #{story} at #{width} px fits the window"
+    end
   end
 
   defthen ~r/^each story state looks as the part looks on the approved screens\z/, _, _ do

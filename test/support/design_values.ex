@@ -230,6 +230,10 @@ defmodule Conductor.DesignValues do
   defp classes(nil), do: MapSet.new()
   defp classes(text), do: text |> String.split() |> MapSet.new()
 
+  @doc "The width and the height of a PNG picture, from its header."
+  def png_size(<<0x89, "PNG", _::binary-size(12), width::32, height::32, _::binary>>),
+    do: {width, height}
+
   @doc "The values of `data-state` in a screen's HTML, in their order."
   def states(html) do
     for [state] <- Regex.scan(~r/data-state="([\w-]+)"/, html, capture: :all_but_first),

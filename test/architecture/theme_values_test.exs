@@ -278,4 +278,15 @@ defmodule Conductor.Architecture.ThemeValuesTest do
       refute DesignValues.on_screens?(part, [~s(<div class="badge badge-sm text-idle">x</div>)])
     end
   end
+
+  describe "a baseline picture" do
+    test "png_size reads the width and the height of a PNG from its header" do
+      header = <<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, 13::32, "IHDR", 390::32, 1212::32>>
+      assert DesignValues.png_size(header <> <<8, 6, 0, 0, 0>>) == {390, 1212}
+    end
+
+    test "png_size fails on a file that is not a PNG" do
+      assert_raise FunctionClauseError, fn -> DesignValues.png_size("GIF89a") end
+    end
+  end
 end

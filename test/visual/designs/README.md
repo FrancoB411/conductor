@@ -58,10 +58,24 @@ The parts that repeat across the approved screens are the function components of
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
 
-`stories.exs` saves each story state as the Storybook draws it, and `../shoot.mjs` takes its pictures at 1440 px and
-390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen:
-`MIX_ENV=test mix run test/visual/stories.exs`, then the shots of Files below. The landing page's buttons and
-adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
+`Conductor.StoryPages` (`test/support/story_pages.ex`) saves each story page and each story state as the Storybook
+draws it: `MIX_ENV=test mix run test/visual/stories.exs`. `../shoot.mjs` takes the pictures of the states at 1440 px and
+390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen. The landing
+page's buttons and adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
+
+## The visual test
+
+A story page holds all the states of its part, so one picture of the page at a width covers the part (the Owner: "The
+good news is storybook means one image per page."). `../stories.spec.mjs` (Playwright, as `dendral-dashboard/e2e`)
+opens each story page at 1440 px and 390 px in a real browser and compares the picture of its states with
+`../baselines/story-<part>-<width>.png`. No pixel may change. `test/conductor_web/storybook_visual_test.exs` saves the
+pages and runs it: `mix test --only e2e`, which the test job of CI runs.
+
+The baselines come from the browser and the fonts of CI only, as the Dashboard's rule says; a picture made on another
+host does not match. To add or change a baseline, delete its picture (or add the story) and push. The visual test
+writes the missing picture and fails, and the next step of the job prints it as a line `BASELINE-B64 <file> <base64>`.
+Decode each line into its file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
+pictures of the local browser in that folder, which are never committed.
 
 ## Where the design comes from
 
@@ -87,7 +101,8 @@ adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds
 - `../open_designs.mjs`: the end-to-end check. A real browser opens each screen of the table in each state at 1440 px
   and 390 px, and reports the state it shows, its width and its errors. The first scenario of
   `test/features/conductor_248_test.exs` runs it: `mix test --only e2e` (CI runs it; `CHROMIUM` as above).
-  `../serve.mjs` holds what it shares with `../shoot.mjs`: the table, the small server and the browser page.
+  `../serve.mjs` holds what it shares with `../shoot.mjs` and `../stories.spec.mjs`: the table, the small server and
+  the browser page.
 
 `test/features/conductor_248_test.exs` checks this table, the states of each design and the theme;
 `Conductor.DesignValues` finds a literal color or length outside the theme file, and
