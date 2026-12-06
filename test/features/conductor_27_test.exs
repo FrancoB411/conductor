@@ -1,6 +1,8 @@
 defmodule Conductor.Features.Conductor27Test do
   # dendral/conductor#27 and dendral/conductor#42: a new Engineer starts its work with no Claude Code dialog on its
-  # screen, because Conductor trusts the Engineer's own clone. Each step runs the board reconcile on the test GitHost
+  # screen, because Conductor trusts the Engineer's own clone. Each Engineer runs as its Card's Linux user
+  # (conductor#107), so "the settings file" is the Claude Code settings file of that user, `~/.claude.json` in its home,
+  # and the Engineer folder is that home, which holds the clone. Each step runs the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex) with the real Claude Code Engineer and its stand-ins
   # (test/support/claude_code_test_setup.ex). The stand-in claude looks for trust up to the git root of its folder, as
   # Claude Code 2.1.302 does.
@@ -26,7 +28,7 @@ defmodule Conductor.Features.Conductor27Test do
   # Scenario: A new Engineer starts with no trust dialog
 
   defgiven ~r/^the Engineer folder that Claude Code does not trust yet\z/, _, %{
-    settings: settings
+    card_settings: settings
   } do
     refute File.exists?(settings)
     :ok
@@ -49,9 +51,9 @@ defmodule Conductor.Features.Conductor27Test do
 
   defgiven ~r/^a Claude Code settings file that trusts the Engineer folder, and not the clone of the Card\z/,
            _,
-           %{settings: settings, folder: folder} do
+           %{card_settings: settings, home: folder} do
     # The entry that conductor#27 wrote: the Engineer folder, which is above the git root of each clone.
-    File.write!(
+    TestSetup.write_home(
       settings,
       ~s({"hasSeenAutoModeOutsideReadPrompt": true, "projects": {"#{folder}": {"hasTrustDialogAccepted": true}}}\n)
     )
@@ -60,18 +62,18 @@ defmodule Conductor.Features.Conductor27Test do
   end
 
   defthen ~r/^the settings file trusts the clone of the Card\z/, _, %{
-    settings: settings,
-    card: card,
-    folder: folder
+    card_settings: settings,
+    home: home,
+    clone: clone
   } do
-    assert trusted(settings) == [folder, clone(folder, card)] |> Enum.sort()
+    assert trusted(settings) == Enum.sort([home, clone])
   end
 
   # Scenario: Each new Card adds one trust entry
 
-  defgiven ~r/^an Engineer that runs for one Card\z/, _, %{card: card, settings: settings} do
+  defgiven ~r/^an Engineer that runs for one Card\z/, _, %{card: card, homes: homes} do
     drag_into_build(card)
-    {:ok, %{before: trusted(settings)}}
+    {:ok, %{before: trusted_all(homes)}}
   end
 
   defwhen ~r/^the Owner drags a second Card into Build\z/, _, _ctx do
@@ -86,25 +88,25 @@ defmodule Conductor.Features.Conductor27Test do
   end
 
   defthen ~r/^the settings file has one more entry, the clone of the second Card\z/, _, %{
-    settings: settings,
+    homes: homes,
     before: before,
-    folder: folder,
     second: second
   } do
-    assert trusted(settings) -- before == [clone(folder, second)]
-    assert length(trusted(settings)) == length(before) + 1
+    home = Path.join(homes, "card-" <> String.replace(second, "#", "-"))
+    assert trusted_all(homes) -- before == [clone(home, second)]
+    assert length(trusted_all(homes)) == length(before) + 1
   end
 
   # Scenario: A restart of the same Card changes no Claude Code setting
 
   defgiven ~r/^an Engineer that ran for a Card, and its clone that Claude Code trusts\z/, _, %{
     card: card,
-    settings: settings,
-    folder: folder,
+    card_settings: settings,
+    clone: clone,
     sessions: sessions
   } do
     drag_into_build(card)
-    assert clone(folder, card) in trusted(settings)
+    assert clone in trusted(settings)
     # The Engineer's session ended: the stand-in tmux no longer knows it.
     File.write!(sessions, "")
     {:ok, %{before: File.read!(settings)}}
@@ -115,7 +117,7 @@ defmodule Conductor.Features.Conductor27Test do
     screen: screen
   } do
     File.rm!(screen)
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, [], nil) == :ok
     :ok
   end
 
@@ -124,7 +126,7 @@ defmodule Conductor.Features.Conductor27Test do
           %{
             card: card,
             screen: screen,
-            settings: settings,
+            card_settings: settings,
             before: before
           } do
     assert_at_work(screen, card)
@@ -134,7 +136,7 @@ defmodule Conductor.Features.Conductor27Test do
   # Scenario: Conductor keeps every other Claude Code setting
 
   defgiven ~r/^a Claude Code settings file with other projects, MCP servers and a login\z/, _, %{
-    settings: settings
+    card_settings: settings
   } do
     values = %{
       "projects" => %{
@@ -148,26 +150,25 @@ defmodule Conductor.Features.Conductor27Test do
       "hasCompletedOnboarding" => true
     }
 
-    File.write!(settings, Jason.encode!(values))
+    TestSetup.write_home(settings, Jason.encode!(values))
     {:ok, %{values: values}}
   end
 
   defwhen ~r/^Conductor starts an Engineer\z/, _, %{card: card} do
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, [], nil) == :ok
     :ok
   end
 
   defthen ~r/^the file holds the same values as before, plus the trust of the Engineer's clone\z/,
           _,
           %{
-            settings: settings,
+            card_settings: settings,
             values: values,
-            folder: folder,
-            card: card
+            clone: clone
           } do
     expected =
       values
-      |> put_in(["projects", clone(folder, card)], %{"hasTrustDialogAccepted" => true})
+      |> put_in(["projects", clone], %{"hasTrustDialogAccepted" => true})
       |> Map.put("hasSeenAutoModeOutsideReadPrompt", true)
       # The decline of the offer "Teach auto mode about your environment?" (conductor#96).
       |> Map.put("autoModeEnvSetup", %{"dismissed" => true})
@@ -182,6 +183,15 @@ defmodule Conductor.Features.Conductor27Test do
     assert shown =~ "Working on: You are the Engineer of Card #{card}."
     refute shown =~ "trust"
     refute shown =~ "Allow this read"
+  end
+
+  # The folders that the settings files of all the Card users trust, sorted.
+  defp trusted_all(homes) do
+    homes
+    |> Path.join("*/.claude.json")
+    |> Path.wildcard(match_dot: true)
+    |> Enum.flat_map(&trusted/1)
+    |> Enum.sort()
   end
 
   # The folders that the settings file trusts, sorted.

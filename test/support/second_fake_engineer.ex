@@ -23,6 +23,10 @@ defmodule Conductor.SecondFakeEngineer do
   @spec restarts() :: [{String.t(), String.t() | nil}]
   def restarts, do: Agent.get(__MODULE__, &Enum.reverse(&1.restarts))
 
+  # Each path is a file of the Card's clone that git tracks: the test Engineer has no clone.
+  @impl true
+  def file_facts(_card, path), do: %{inside: true, ignored: false, relative: path}
+
   @impl true
   def models, do: ["other-model"]
 
@@ -60,7 +64,10 @@ defmodule Conductor.SecondFakeEngineer do
   def between_turns?(_card), do: true
 
   @impl true
-  def write_settings(_account, _lifted), do: :ok
+  def write_settings(_account, _lifted, _locked), do: :ok
+
+  @impl true
+  def allowed_commands(_account), do: []
 
   @impl true
   def engineers, do: []

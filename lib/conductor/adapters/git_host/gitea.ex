@@ -106,18 +106,24 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The text of the Card's issue, the names of its labels, the time of its newest edit, and its state."
+  @doc """
+  The text of the Card's issue, the names of its labels, the ids of its labels by name, the time of its newest edit,
+  and its state.
+  """
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do
-    with {:ok, issue} <- issue(card),
-         do:
-           {:ok,
-            %{
-              body: issue["body"] || "",
-              labels: Enum.map(issue["labels"] || [], & &1["name"]),
-              updated_at: issue["updated_at"],
-              state: issue["state"]
-            }}
+    with {:ok, issue} <- issue(card) do
+      labels = issue["labels"] || []
+
+      {:ok,
+       %{
+         body: issue["body"] || "",
+         labels: Enum.map(labels, & &1["name"]),
+         label_ids: Enum.group_by(labels, & &1["name"], & &1["id"]),
+         updated_at: issue["updated_at"],
+         state: issue["state"]
+       }}
+    end
   end
 
   # The Card's issue, as Gitea's read of one issue gives it.
@@ -324,7 +330,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp unroot(name), do: name |> String.split("/", parts: 2) |> List.last()
 
   @impl true
-  @doc "The file at `path` on `branch` of `repo`: its text and the commit that last changed it; `\"\"` and nil for none."
+  @doc """
+  The file at `path` on `branch` of `repo`, a branch or a commit (conductor#201): its text and the commit that last
+  changed it; `\"\"` and nil for none.
+  """
   @spec file(String.t(), String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.file()} | {:error, term()}
   def file(repo, branch, path) do

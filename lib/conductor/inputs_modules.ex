@@ -24,11 +24,13 @@ defmodule Conductor.Inputs do
     ],
     exports: [
       EngineerChoice,
+      OutputScan,
       PollerPass,
       SensorReads,
       SessionStart,
       Sensors.Board,
       Sensors.Clock,
+      Sensors.EngineerFiles,
       Sensors.Refusals,
       Sensors.SessionEnd
     ]

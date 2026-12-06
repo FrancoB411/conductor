@@ -1,8 +1,7 @@
 defmodule Conductor.Test.TokenFiles do
   @moduledoc """
-  The tests' Engineer tokens: each one comes from the file that `Conductor.Tokens.write_engineer/1` writes, as the
-  Engineer's session reads it. No code of lib/ needs a token without its file, so the helper lives here, not in lib/
-  (docs/decisions/0016-no-test-helpers-in-lib.md).
+  The tests' Engineer tokens: a new token of a Card, as `Conductor.Tokens.engineer/1` signs it for the home of the
+  Card's Linux user at each start of its Engineer (conductor#107).
   """
 
   # Its own top-level boundary: only the tests call it.
@@ -11,15 +10,7 @@ defmodule Conductor.Test.TokenFiles do
     deps: [{Conductor, :compile}, Conductor.Tokens],
     exports: []
 
-  @doc "A new Engineer token of `card` (`<repo>#<n>`), read from the file that Conductor wrote for it."
+  @doc "A new Engineer token of `card` (`<repo>#<n>`)."
   @spec engineer(String.t()) :: String.t()
-  def engineer(card) do
-    :ok = Conductor.Tokens.write_engineer(card)
-
-    :conductor
-    |> Application.fetch_env!(Conductor.Tokens)
-    |> Keyword.fetch!(:folder)
-    |> Path.join(String.replace(card, "#", "-"))
-    |> File.read!()
-  end
+  def engineer(card), do: Conductor.Tokens.engineer(card)
 end

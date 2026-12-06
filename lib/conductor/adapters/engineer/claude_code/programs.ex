@@ -1,16 +1,38 @@
 defmodule Conductor.Adapters.Engineer.ClaudeCode.Programs do
   @moduledoc """
-  Runs the `git` and `tmux` commands of the Claude Code Engineer (`engineer/claude_code.ex`). Each command is a program
-  and its argument list, with no shell, so no part of a Card's name runs as a command.
+  Runs the commands of the Claude Code Engineer (`engineer/claude_code.ex`). Each command is a program and its argument
+  list, with no shell, so no part of a Card's name runs as a command.
+
+  A command of a Card's Linux user (`ClaudeCode.CardUser`, conductor#107) is `{:as, sudo_args, command}`: `sudo` runs
+  the program of `command`, by its full path on the PATH of Conductor, with `sudo_args` before it, from the folder `/`.
+  An error names the program of `command`, not `sudo`.
   """
 
-  @typedoc "One command: the program (`git` or `tmux`, found on the `PATH`) and its arguments."
-  @type command :: {:git | :tmux, [String.t()]}
+  @typedoc """
+  One command: the program (`git`, `tmux`, `sudo` or another, found on the `PATH`) and its arguments, or a command that
+  a Card's Linux user runs through `sudo`.
+  """
+  @type command :: {atom(), [String.t()]} | {:as, [String.t()], {atom(), [String.t()]}}
 
   @doc "The output of `command`, or an error that names its program, its exit code and its output."
   @spec run(command()) :: {:ok, String.t()} | {:error, {atom(), non_neg_integer(), String.t()}}
-  def run({:git, args}), do: result(:git, System.cmd("git", args, stderr_to_stdout: true))
-  def run({:tmux, args}), do: result(:tmux, System.cmd("tmux", args, stderr_to_stdout: true))
+  # Each program is an atom of this module's callers, never text of a Card or a user.
+  # sobelow_skip ["CI.System"]
+  def run({:as, sudo_args, {program, args}}),
+    do:
+      result(
+        program,
+        System.cmd("sudo", sudo_args ++ [path(program) | args], stderr_to_stdout: true, cd: "/")
+      )
+
+  # sobelow_skip ["CI.System"]
+  def run({program, args}),
+    do: result(program, System.cmd(Atom.to_string(program), args, stderr_to_stdout: true))
+
+  @doc "The full path of `program` on the PATH of Conductor; its name when the PATH has none."
+  @spec path(atom()) :: String.t()
+  def path(program),
+    do: System.find_executable(Atom.to_string(program)) || Atom.to_string(program)
 
   @doc """
   Runs `commands` in order, with a pause of `pause` milliseconds before each command after the first, and stops at the

@@ -21,4 +21,12 @@ defmodule Conductor.ScopeTest do
     assert Scope.for_engineer("conductor#97") ==
              %Scope{account: "card-conductor-97", role: :engineer, card: "conductor#97"}
   end
+
+  test "engineer_card/1 gives the Card of an Engineer Account, and nil for any other Account" do
+    assert Scope.engineer_card("card-conductor-97") == "conductor#97"
+    assert Scope.engineer_card("card-Dendral-Platform-12") == "Dendral-Platform#12"
+    assert Scope.engineer_card(Scope.for_engineer("app-template#3").account) == "app-template#3"
+    assert Scope.engineer_card("dendral-tech-lead") == nil
+    assert Scope.engineer_card("card-conductor") == nil
+  end
 end

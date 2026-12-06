@@ -9,9 +9,33 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
   @tech_lead Scope.for_account("dendral-tech-lead", :tech_lead)
   @engineer Scope.for_engineer("conductor#72")
 
-  defp bash(command), do: %{tool: "Bash", input: %{"command" => command}, card: nil, labels: []}
+  defp bash(command),
+    do: %{tool: "Bash", input: %{"command" => command}, card: nil, labels: [], label_ids: %{}}
 
-  defp file(tool, path), do: %{tool: tool, input: %{"file_path" => path}, card: nil, labels: []}
+  defp file(tool, path),
+    do: %{tool: tool, input: %{"file_path" => path}, card: nil, labels: [], label_ids: %{}}
+
+  # A file tool's call of an Engineer, with the file facts that the API adds (conductor#126).
+  defp file(tool, path, facts),
+    do:
+      Map.put(
+        file(tool, path),
+        :file,
+        Map.merge(%{inside: true, ignored: false, locked: false}, facts)
+      )
+
+  @irreversible_id 41
+
+  # A call of the Gitea tool that changes the labels of conductor#9, a Card with the label Irreversible (id 41) and the
+  # label type/feature (id 7).
+  defp labels_call(input),
+    do: %{
+      tool: "mcp__gitea__issue_write",
+      input: Map.merge(%{"repo" => "conductor", "issue_number" => 9}, input),
+      card: "conductor#9",
+      labels: ["change/irreversible", "type/feature"],
+      label_ids: %{"change/irreversible" => [@irreversible_id], "type/feature" => [7]}
+    }
 
   describe "authorize_command/3" do
     test "each deny rule refuses its commands, for the TechLead and an Engineer" do
@@ -88,7 +112,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         tool: "mcp__gitea__issue_write",
         input: %{"method" => "remove_label", "repo" => "conductor", "issue_number" => 9},
         card: "conductor#9",
-        labels: ["type/feature"]
+        labels: ["type/feature"],
+        label_ids: %{}
       }
 
       assert Authorizer.authorize_command(@tech_lead, call, []) == :ok
@@ -101,6 +126,39 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                )
     end
 
+    # conductor#126: the Gitea tool names a label by its id, and the Card Fact keeps the id of each label.
+    test "on a Card with the label Irreversible, only a call that takes off its id is refused" do
+      refused = [
+        labels_call(%{"method" => "remove_label", "label_id" => @irreversible_id}),
+        labels_call(%{"method" => "replace_labels", "labels" => [7]}),
+        labels_call(%{"method" => "replace_labels", "labels" => []}),
+        labels_call(%{"method" => "clear_labels"})
+      ]
+
+      for call <- refused do
+        assert {:refused, :remove_irreversible, _use} =
+                 Authorizer.authorize_command(@tech_lead, call, []),
+               inspect(call.input)
+      end
+
+      allowed = [
+        labels_call(%{"method" => "remove_label", "label_id" => 7}),
+        labels_call(%{"method" => "replace_labels", "labels" => [@irreversible_id, 9]}),
+        labels_call(%{"method" => "add_labels", "labels" => [9]})
+      ]
+
+      for call <- allowed do
+        assert Authorizer.authorize_command(@engineer, call, []) == :ok, inspect(call.input)
+      end
+    end
+
+    test "on a Card whose label ids are not known yet, each label removal is refused" do
+      call = %{labels_call(%{"method" => "remove_label", "label_id" => 7}) | label_ids: %{}}
+
+      assert {:refused, :remove_irreversible, _use} =
+               Authorizer.authorize_command(@tech_lead, call, [])
+    end
+
     test "a live grant lifts its rule, only for its Card when it names one" do
       call = bash("git push origin master")
       grant = %{rule: "push_master", card: nil}
@@ -110,7 +168,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         tool: "mcp__gitea__issue_write",
         input: %{"method" => "remove_label"},
         card: "conductor#9",
-        labels: ["change/irreversible"]
+        labels: ["change/irreversible"],
+        label_ids: %{}
       }
 
       for_other = %{rule: "remove_irreversible", card: "conductor#8"}
@@ -204,6 +263,115 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
     end
   end
 
+  # conductor#126: an Engineer's file rules follow git and its Card. No grant lifts them.
+  describe "authorize_command/3, an Engineer's files" do
+    test "a read or an edit of a secret file is refused, also when the Card names it" do
+      refused = [
+        file("Read", "/e/conductor-126/.envrc", %{ignored: true}),
+        file("Edit", "/e/conductor-126/.envrc", %{ignored: true}),
+        file("Read", "/e/conductor-126/config/.env", %{ignored: true}),
+        file("Read", "/home/u/.envrc", %{inside: false}),
+        bash("cat .envrc"),
+        bash("source ./.envrc && mix test"),
+        bash("grep KEY .env")
+      ]
+
+      for call <- refused do
+        assert {:refused, :secret_file, use} = Authorizer.authorize_command(@engineer, call, []),
+               inspect(call)
+
+        assert use =~ ".env.example"
+      end
+
+      grant = %{rule: "secret_file", card: nil}
+
+      assert {:refused, :secret_file, _use} =
+               Authorizer.authorize_command(@engineer, bash("cat .envrc"), [grant])
+    end
+
+    test "a read outside the clone, or of a git-ignored file that is no secret file, is allowed" do
+      allowed = [
+        file("Read", "/home/u/.cache/dendral-guides/testing.md", %{inside: false}),
+        file("Read", "/e/conductor-126/deps/x/mix.exs", %{ignored: true}),
+        file("Read", "/e/conductor-126/.env.example"),
+        bash("cat .env.example"),
+        bash("cat deps/x/mix.exs")
+      ]
+
+      for call <- allowed,
+          do: assert(Authorizer.authorize_command(@engineer, call, []) == :ok, inspect(call))
+    end
+
+    test "an edit outside the clone, or of a git-ignored file, is refused, and no grant lifts it" do
+      for tool <- ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+          facts <- [%{inside: false}, %{ignored: true}] do
+        call = file(tool, "/e/conductor-126/deps/x/mix.exs", facts)
+
+        assert {:refused, :file_outside_git, _use} =
+                 Authorizer.authorize_command(@engineer, call, [
+                   %{rule: "file_outside_git", card: nil}
+                 ]),
+               inspect(call)
+      end
+    end
+
+    test "an edit of a tracked file or of a new file that git does not ignore is allowed" do
+      for tool <- ["Edit", "Write"], path <- ["lib/x.ex", "/e/conductor-126/lib/new.ex"] do
+        assert Authorizer.authorize_command(@engineer, file(tool, path, %{}), []) == :ok
+      end
+    end
+
+    test "an edit of a locked file that the Card does not name is refused; one that it names is allowed" do
+      assert {:refused, :locked_file, use} =
+               Authorizer.authorize_command(
+                 @engineer,
+                 file("Edit", "AGENTS.md", %{locked: true}),
+                 []
+               )
+
+      assert use =~ "Implementation Plan"
+
+      assert Authorizer.authorize_command(
+               @engineer,
+               file("Edit", "AGENTS.md", %{locked: false}),
+               []
+             ) == :ok
+
+      # A read of a locked file is no change.
+      assert Authorizer.authorize_command(
+               @engineer,
+               file("Read", "AGENTS.md", %{locked: true}),
+               []
+             ) == :ok
+    end
+
+    test "a production command is refused, also among other commands" do
+      for command <- [
+            "terraform apply",
+            "cd infra && terraform apply -auto-approve",
+            "terraform destroy -target=x",
+            "tofu apply",
+            "tofu destroy"
+          ] do
+        assert {:refused, :production_command, _use} =
+                 Authorizer.authorize_command(@engineer, bash(command), []),
+               command
+      end
+
+      assert Authorizer.authorize_command(@engineer, bash("terraform plan"), []) == :ok
+    end
+
+    test "the TechLead meets none of the Engineer's file rules" do
+      for call <- [
+            bash("cat .envrc"),
+            bash("terraform apply"),
+            file("Edit", "/x", %{inside: false})
+          ] do
+        assert Authorizer.authorize_command(@tech_lead, call, []) == :ok, inspect(call)
+      end
+    end
+  end
+
   describe "deny_rules/1" do
     test "an Engineer gets the rules of every session, the TechLead also the long command rule; no other Role gets one" do
       ids = Enum.map(Authorizer.deny_rules(:engineer), & &1.id)
@@ -213,11 +381,15 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                :remove_irreversible,
                :forge_owner_line,
                :type_into_tech_lead,
-               :edit_policy_files
+               :edit_policy_files,
+               :secret_file,
+               :file_outside_git,
+               :locked_file,
+               :production_command
              ]
 
       assert Enum.map(Authorizer.deny_rules(:tech_lead), & &1.id) ==
-               ids ++ [:long_command_in_foreground]
+               Enum.take(ids, 5) ++ [:long_command_in_foreground]
 
       assert Authorizer.deny_rules(:owner) == []
     end

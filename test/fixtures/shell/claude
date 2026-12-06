@@ -1,6 +1,6 @@
 #!/usr/bin/env elixir
 # A stand-in for claude in the tests of the Claude Code Engineer (test/support/claude_code_test_setup.ex). It copies
-# Claude Code 2.1.302: it looks for trust in the settings file (FAKE_CLAUDE_SETTINGS, the stand-in for ~/.claude.json)
+# Claude Code 2.1.302: it looks for trust in the settings file of its home, ~/.claude.json,
 # from its folder up to the nearest folder that holds .git, that folder included, and stops there. A trusted folder
 # above the git root does not count. With no trust it shows the trust dialog, and it shows the read-outside dialog
 # until the file marks it seen. It copies the gate of the offer "Teach auto mode about your environment?" of Claude Code
@@ -15,7 +15,7 @@
 # file that Conductor writes and takes the flag as true. When Claude Code changes its version, check the key with
 # `mix test --only real_claude` (it passed on 2.1.316).
 settings =
-  case File.read(System.fetch_env!("FAKE_CLAUDE_SETTINGS")) do
+  case File.read(Path.join(System.fetch_env!("HOME"), ".claude.json")) do
     {:ok, text} -> JSON.decode!(text)
     {:error, :enoent} -> %{}
   end

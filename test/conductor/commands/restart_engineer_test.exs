@@ -4,16 +4,19 @@ defmodule Conductor.Commands.RestartEngineerTest do
   (lib/conductor/commands/restart_engineer.ex, conductor#212).
   """
 
-  # Not async: the test Engineer is a named process, and a test changes the app's config of the tools.
+  # Not async: the test GitHost and the test Engineer are named processes, and a test changes the config of the tools.
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Engineer
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.RestartEngineer
   alias Conductor.FakeEngineer
   alias Conductor.Scope
 
   setup do
+    start_supervised!(Fake)
     start_supervised!(FakeEngineer)
+    Fake.add_card("conductor#7")
     :ok
   end
 
@@ -95,7 +98,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
     test "ends the session on the old tool, then starts the Engineer on the new tool with the new tool's model" do
       FakeEngineer.start("conductor#7", "The first prompt.")
 
-      assert Engineer.restart("conductor#7", "other-model", "other") == :ok
+      assert Engineer.restart("conductor#7", "other-model", "other", [], nil) == :ok
       assert FakeEngineer.stops() == ["conductor#7"]
       assert [{"conductor#7", "other-model"}] = Conductor.SecondFakeEngineer.restarts()
       refute FakeEngineer.running?("conductor#7")
@@ -103,8 +106,8 @@ defmodule Conductor.Commands.RestartEngineerTest do
     end
 
     test "with no tool named, the Engineer restarts on the tool that runs it" do
-      :ok = Engineer.restart("conductor#7", nil, "other")
-      :ok = Engineer.restart("conductor#7", "other-model", nil)
+      :ok = Engineer.restart("conductor#7", nil, "other", [], nil)
+      :ok = Engineer.restart("conductor#7", "other-model", nil, [], nil)
 
       assert [{"conductor#7", nil}, {"conductor#7", "other-model"}] =
                Conductor.SecondFakeEngineer.restarts()
@@ -115,7 +118,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
     test "a model of the old tool that the new tool does not list restarts nothing" do
       FakeEngineer.start("conductor#7", "The first prompt.")
 
-      assert Engineer.restart("conductor#7", "opus", "other") ==
+      assert Engineer.restart("conductor#7", "opus", "other", [], nil) ==
                {:error, "no model named opus; the models are other-model"}
 
       assert FakeEngineer.stops() == []

@@ -13,11 +13,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   (docs/decisions/0025-decline-auto-mode-setup.md). Claude Code makes that offer once auto mode blocked 5 tool calls,
   and all the sessions of the Linux user add to one count.
 
-  The Engineers run as the Linux user of Conductor, so it adds the three values to that user's file and keeps every
-  other value. It writes the file only when a value is missing, through a temporary file and a rename, so a crash
-  never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude Code writes it.
+  Each Engineer runs as its Card's Linux user (conductor#107), so it adds the three values to the file of that user,
+  in its home, and keeps every other value. Each read and write takes the user that owns the file
+  (`ClaudeCode.SessionUser`): the Card's user, or the Linux user of Conductor for the TechLead and for an Engineer that
+  a copy before conductor#107 started. It writes the file only when a value is missing, through a temporary file and a
+  rename, so a crash never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude
+  Code writes it.
 
-  `write_hooks/2` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
+  `write_hooks/3` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
   Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
   `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. Each runs one `sh` command that replaces the
   state file with one line, `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input>}`, through a temporary
@@ -32,21 +35,25 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
   contents, command output, secrets).
 
-  `state_line/1` reads the line back for `ClaudeCode.engineers/0`, and `waits_for_prompt?/1` reads it for
+  `state_line/2` reads the line back for `ClaudeCode.engineers/0`, and `waits_for_prompt?/2` reads it for
   `ClaudeCode.between_turns?/1` (conductor#57). Claude Code also fires `Notification` with the type `idle_prompt` when
   its prompt waits 60 seconds after a turn. The matcher `permission_prompt` keeps that hook out of the line, so the line
   of an idle Engineer stays `Stop`; and a line of `idle_prompt`, from a hooks file that matches every `Notification`,
   still counts as a wait for a prompt, so an idle Engineer never hides from a notice.
 
-  **Bound:** one trust entry in `~/.claude.json` for each clone, and two files in the Engineer folder for each Card
-  whose Engineer started: its hooks file, `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file
-  holds at most 3 KB (Fri 2026-12-04: 19 of each). After 1,000 Card runs the folder holds 2,000 such files, under
-  6 MB (guides/architecture/capacity.md). A Card whose Engineer a restart gave a model has a third file,
-  `<repo>-<n>.model`, of one line (`ClaudeCode.restart/3`, conductor#212).
+  **Bound:** one trust entry in `~/.claude.json` of each Card's home, and two files in that home: its hooks file,
+  `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file holds at most 3 KB. The homes of the
+  running Engineers hold them, so 10 running Engineers hold 20 files, under 60 KB, after any number of Card runs
+  (guides/architecture/capacity.md). A Card whose Engineer a restart gave a model has a file in the Engineer folder,
+  `<repo>-<n>.model`, of one line (`ClaudeCode.restart/3`, conductor#212). The Engineer folder still holds the files of
+  the Engineers that a copy before conductor#107 started: 2 for each, under 6 MB after 1,000 Card runs.
 
-  **Remover:** `forget_clone/2` deletes the trust entry with the clone. `ClaudeCode.stop/1` deletes the model file. No
-  remover deletes the hooks file and the state line of a Card yet: each is a few KB.
+  **Remover:** the removal of the Card's Linux user deletes its home with these files. `forget_clone/2` deletes the
+  trust entry of an Engineer of the Engineer folder with its clone. `ClaudeCode.stop/1` deletes the model file.
+  conductor#273 removes the old files of the Engineer folder.
   """
+
+  alias Conductor.Adapters.Engineer.ClaudeCode.SessionUser
 
   # Each hook of the state line, with its matcher: nil for a hook with no matcher.
   @hooks [
@@ -60,15 +67,28 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   @doc """
   Trusts the clone `dir`, marks the read dialog seen and declines the offer of the environment scan in the settings file
-  at `path`, unless the file has all three.
+  at `path`, unless the file has all three. `values` go into the file first, over its own values, and an object of
+  both merges one level deep: the home of a Card's Linux user gets its login ids, its MCP servers and the onboarding
+  seen this way (`ClaudeCode.Claude`). The user of
+  `user` reads and writes the file.
   """
-  @spec accept_dialogs(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
-  def accept_dialogs(path, dir) do
-    with {:ok, settings, mode} <- read(path),
-         {:ok, accepted} <- accepted(settings, dir, path) do
-      if accepted == settings, do: :ok, else: write(path, accepted, mode)
+  @spec accept_dialogs(Path.t(), Path.t(), SessionUser.t(), map()) ::
+          :ok | {:error, {:claude_settings, Path.t(), term()}}
+  def accept_dialogs(path, dir, user, values) do
+    with {:ok, settings, mode} <- read(path, user),
+         {:ok, accepted} <- accepted(merge(settings, values), dir, path) do
+      if accepted == settings, do: :ok, else: write(path, accepted, mode, user)
     end
   end
+
+  # A value that is an object on both sides merges one level deep, so the file keeps its own MCP servers.
+  defp merge(%{} = settings, values),
+    do: Map.merge(settings, values, fn _key, old, new -> merge_value(old, new) end)
+
+  defp merge(settings, _values), do: settings
+
+  defp merge_value(%{} = old, %{} = new), do: Map.merge(old, new)
+  defp merge_value(_old, new), do: new
 
   @doc """
   Removes the trust entry of the clone `dir` from the settings file at `path`, when the file has one (conductor#58).
@@ -87,9 +107,10 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
-  @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`."
-  @spec write_hooks(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
-  def write_hooks(path, state) do
+  @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`, as `user` writes it."
+  @spec write_hooks(Path.t(), Path.t(), SessionUser.t()) ::
+          :ok | {:error, {:claude_settings, Path.t(), term()}}
+  def write_hooks(path, state, user) do
     file = shell_quote(Path.expand(state))
 
     hooks =
@@ -98,7 +119,7 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
         {event, [if(matcher, do: Map.put(hook, "matcher", matcher), else: hook)]}
       end)
 
-    with :ok <- mkdir(Path.dirname(path)), do: write(path, %{"hooks" => hooks}, 0o600)
+    write(path, %{"hooks" => hooks}, 0o600, user)
   end
 
   # shortcut: [sc-bb081796] two limits of a hook that checks the line and then writes it. Any tool that ends while a
@@ -170,11 +191,11 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   @doc """
   True when the state line in the state file at `path` shows that Claude Code waits for a prompt after a turn: the
   line of `Stop`, or of a `Notification` of the type `idle_prompt`. False before the first line, for a line it cannot
-  read, and for every other line (conductor#57).
+  read, and for every other line (conductor#57). `user` reads the file.
   """
-  @spec waits_for_prompt?(Path.t()) :: boolean()
-  def waits_for_prompt?(path) do
-    case Jason.decode(state_line(path) || "") do
+  @spec waits_for_prompt?(Path.t(), SessionUser.t()) :: boolean()
+  def waits_for_prompt?(path, user) do
+    case Jason.decode(state_line(path, user) || "") do
       {:ok, %{"hook" => "Stop"}} ->
         true
 
@@ -186,12 +207,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
-  @doc "The state line in the state file at `path`, with no line break at its end, or nil before the first line."
-  @spec state_line(Path.t()) :: String.t() | nil
-  # The path comes from the app's config and the Card's repo and number, never from a user.
-  # sobelow_skip ["Traversal.FileModule"]
-  def state_line(path) do
-    case File.read(path) do
+  @doc """
+  The state line in the state file at `path`, with no line break at its end, or nil before the first line. The user of
+  `user` reads the file.
+  """
+  @spec state_line(Path.t(), SessionUser.t()) :: String.t() | nil
+  def state_line(path, user) do
+    case SessionUser.read(user, path) do
       {:ok, text} -> String.trim(text)
       {:error, _reason} -> nil
     end
@@ -200,32 +222,54 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
   # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
   defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"
 
-  # sobelow_skip ["Traversal.FileModule"]
-  defp mkdir(dir) do
-    case File.mkdir_p(dir) do
-      :ok -> :ok
-      {:error, reason} -> settings_error(dir, reason)
-    end
-  end
-
   @doc """
   The JSON settings file at `path` and its mode; an empty object of mode 600 when the file does not exist. The
-  session settings of the tool policy read their file with it too (`ClaudeCode.SessionSettings`).
+  session settings of the tool policy read their file with it too (`ClaudeCode.SessionSettings`). `user`
+  reads the file; a file of a Card's Linux user has mode 600.
   """
-  @spec read(Path.t()) ::
+  @spec read(Path.t(), SessionUser.t()) ::
           {:ok, term(), non_neg_integer()} | {:error, {:claude_settings, Path.t(), term()}}
-  # The path comes from the app's config, never from a Card or a user, so Sobelow's traversal finding does not apply.
-  # sobelow_skip ["Traversal.FileModule"]
-  def read(path) do
-    with {:ok, text} <- File.read(path),
+  def read(path, user \\ :conductor) do
+    with {:ok, text} <- SessionUser.read(user, path),
          {:ok, settings} <- Jason.decode(text),
-         {:ok, %File.Stat{mode: mode}} <- File.stat(path) do
-      {:ok, settings, Bitwise.band(mode, 0o777)}
+         {:ok, mode} <- mode(path, user) do
+      {:ok, settings, mode}
     else
       {:error, :enoent} -> {:ok, %{}, 0o600}
       {:error, reason} -> settings_error(path, reason)
     end
   end
+
+  @doc """
+  The command prefixes that the settings of a session allow with no prompt, read as `user` from the session's folder
+  `dir`: each `Bash(<prefix>*)` or `Bash(<prefix>:*)` of `permissions.allow` in its `.claude/settings.json` and
+  `.claude/settings.local.json`. The Stop hook of the TechLead refuses a reply that hands the Owner such a command
+  (conductor#226). A file that is missing or not JSON allows nothing.
+  """
+  @spec allowed_commands(Path.t(), SessionUser.t()) :: [String.t()]
+  def allowed_commands(dir, user) do
+    for file <- ["settings.json", "settings.local.json"],
+        {:ok, %{"permissions" => %{"allow" => [_ | _] = allow}}, _mode} <- [
+          read(Path.join([dir, ".claude", file]), user)
+        ],
+        "Bash(" <> rule <- allow,
+        prefix =
+          rule
+          |> String.trim_trailing(")")
+          |> String.trim_trailing("*")
+          |> String.trim_trailing(":"),
+        prefix != "",
+        uniq: true,
+        do: prefix
+  end
+
+  # The path comes from the app's config, never from a Card or a user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp mode(path, :conductor) do
+    with {:ok, %File.Stat{mode: mode}} <- File.stat(path), do: {:ok, Bitwise.band(mode, 0o777)}
+  end
+
+  defp mode(_path, {:card, _card}), do: {:ok, 0o600}
 
   # A file, its `projects`, the clone's entry or its `autoModeEnvSetup` that is not a JSON object is not Claude Code's:
   # it stays as it is. The decline keeps the count of blocks in `autoModeEnvSetup`.
@@ -249,19 +293,13 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
 
   @doc """
   Writes `settings` as JSON to `path` with `mode`, through a temporary file and a rename, so a crash never leaves half
-  a file.
+  a file. `user` writes it, and makes its folder when it is not there.
   """
-  @spec write(Path.t(), map(), non_neg_integer()) ::
+  @spec write(Path.t(), map(), non_neg_integer(), SessionUser.t()) ::
           :ok | {:error, {:claude_settings, Path.t(), term()}}
-  # sobelow_skip ["Traversal.FileModule"]
-  def write(path, settings, mode) do
-    temporary = path <> ".conductor"
-
-    with :ok <- File.write(temporary, Jason.encode_to_iodata!(settings, pretty: true)),
-         :ok <- File.chmod(temporary, mode),
-         :ok <- File.rename(temporary, path) do
-      :ok
-    else
+  def write(path, settings, mode, user \\ :conductor) do
+    case SessionUser.write(user, path, Jason.encode_to_iodata!(settings, pretty: true), mode) do
+      :ok -> :ok
       {:error, reason} -> settings_error(path, reason)
     end
   end

@@ -44,8 +44,10 @@ Everything from the OutsideWorld enters Conductor through the API or through a p
 
 Conductor keeps each Engineer apart from the others:
 
-- **One Linux user for each Card.** Conductor creates a Linux user for each Card (`card-<repo>-<n>`). The Engineer runs its AI Coding Tool and its shell commands as that user.
-- **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor first pushes the Engineer's unpushed work, and then deletes the Linux user of the Card ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)).
+- **One Linux user for each Card.** Conductor creates a Linux user for each Card (`card-<repo>-<n>`). The Engineer runs its AI Coding Tool and its shell commands as that user. The user's home has mode `0700` and holds all of the Card's files: the clone, the Engineer token, the Claude login and the files of its hooks. So the kernel refuses each read of another Card's files.
+- **Only a small root helper needs root.** The root helper `session-user-root.sh` makes and removes a Card's user. A sudo rule pins the helper by its sha256, so sudo refuses a changed copy. Conductor runs every other step as its own Linux user, and acts as the Card's user with `sudo -u`. `scripts/setup-session-helper.sh` installs the helper and both sudo rules once.
+- **Conductor removes the Linux user when it stops the Engineer.** When the TechLead stops an Engineer, or the Owner withdraws its Card, Conductor deletes the Linux user of the Card with its home ([Card Lifecycle](card-lifecycle.md#5-append-only-marker-comments-and-board-sync)). When the clone holds work that is not pushed, the user and its home stay, and Conductor logs a warning.
+- **The TechLead runs as the Linux user of Conductor.** So the TechLead can read the TechLead token. The tool policy refuses each command that names the token folder or the hook script. [card 271](http://127.0.0.1:3000/dendral/conductor/issues/271) gives the TechLead its own Linux user.
 - **A secret in memory signs every token.** No file holds it. A start by hand makes a new secret and ends every token. A Deploy hands the secret to the new copy. Each kind of token has its own salt.
 - **The API refuses a browser.** So a web page cannot act as the Owner.
 - **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review.

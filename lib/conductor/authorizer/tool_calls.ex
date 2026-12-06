@@ -87,9 +87,12 @@ defmodule Conductor.Authorizer.ToolCalls do
         do: id
   end
 
+  # A rule with no grant words, such as an Engineer's file rules (conductor#126), is never lifted.
   defp lifted?(rule, call, grants) do
     name = Atom.to_string(rule)
-    Enum.any?(grants, &(&1.rule == name and &1.card in [nil, call.card]))
+
+    ToolPolicy.rule(rule).grant != nil and
+      Enum.any?(grants, &(&1.rule == name and &1.card in [nil, call.card]))
   end
 
   defp refused(rule), do: {:refused, rule, ToolPolicy.rule(rule).use}

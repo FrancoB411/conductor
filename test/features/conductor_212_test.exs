@@ -24,6 +24,8 @@ defmodule Conductor.Features.Conductor212Test do
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
+    # The API reads the time from the StateKeeper (conductor#126).
+    :ok = Conductor.Test.APIRequests.clock_fact()
     start_supervised!(Fake)
     setup = TestSetup.setup(tmp)
     # Claude Code quits after "/exit", as it does on the workstation (conductor#58).
@@ -72,9 +74,8 @@ defmodule Conductor.Features.Conductor212Test do
 
   # Scenario: A restart keeps unpushed work
 
-  defgiven ~r/^an Engineer with unpushed commits\z/, _, %{card: card, folder: folder} do
+  defgiven ~r/^an Engineer with unpushed commits\z/, _, %{card: card, clone: dir} do
     running_in_build(card)
-    dir = Path.join(folder, String.replace(card, "#", "-"))
     File.write!(Path.join(dir, "work.txt"), "unpushed work")
     git(dir, ["add", "work.txt"])
     git(dir, ["-c", "user.name=e", "-c", "user.email=e@x", "commit", "-q", "-m", "work"])
@@ -101,7 +102,7 @@ defmodule Conductor.Features.Conductor212Test do
 
   defp running_in_build(card) do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    assert Engineer.start(card) == :ok
+    assert Engineer.start(card, [], nil) == :ok
   end
 
   defp restart(conn, body) do

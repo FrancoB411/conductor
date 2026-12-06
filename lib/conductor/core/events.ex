@@ -12,7 +12,7 @@ defmodule Conductor.Core.Events do
   - one `InputArrived` for each new Input of a Card in Build: a change of its Card text, or a new Comment of the Owner
     or the TechLead (`Conductor.Core.Notices`, conductor#57);
   - one `WorkEnded` (`of_ending/4`) when the Card's work ends: it got to Done, or the Owner took it off the Board
-    (conductor#58).
+    (conductor#58); after it one `EpicMet`, when the Card's merge meets its open Epic (conductor#201).
 
   `of_dependencies/2` gives the Event of a new `Dependencies` Fact, the dependencies of the open Cards (conductor#73).
 
@@ -31,6 +31,7 @@ defmodule Conductor.Core.Events do
   alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
+  alias Conductor.Core.Events.EpicMet
   alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.InputChanged
   alias Conductor.Core.Events.WorkEnded
@@ -57,14 +58,19 @@ defmodule Conductor.Core.Events do
   defp ran_again(changed, walk), do: changed ++ CheckRanAgain.of(changed, walk)
 
   @doc """
-  The Event of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
-  its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work.
+  The Events of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
+  its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work, and after it one `EpicMet`
+  when the Card steps into Done and its merge meets its open Epic (conductor#201).
   """
   @spec of_ending(String.t(), {Facts.t(), map() | nil}, {Facts.t(), map()}, boolean()) :: [
-          WorkEnded.t()
+          WorkEnded.t() | EpicMet.t()
         ]
-  def of_ending(card, {saved, before}, {facts, walk}, engineer?),
-    do: of_work(card, {ended(saved, before), engineer?}, {ended(facts, walk), engineer?})
+  def of_ending(card, {saved, before}, {facts, walk}, engineer?) do
+    {was, now} = {ended(saved, before), ended(facts, walk)}
+
+    of_work(card, {was, engineer?}, {now, engineer?}) ++
+      EpicMet.of(card, {saved, was}, {facts, now})
+  end
 
   @doc """
   The Event of `card`, with `facts` and `walk`, when a new `Engineers` Fact says that its Engineer runs (`now`) where
@@ -117,9 +123,10 @@ defmodule Conductor.Core.Events do
 
   @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one
-  (nil before the first), none when it is the same.
+  (nil before the first), none when it is the same. The spec names the Fact by its field `cards`, which no other Fact
+  has, so the module stays within the limit of its dependencies.
   """
-  @spec of_dependencies(Facts.Dependencies.t() | nil, Facts.Dependencies.t()) :: [
+  @spec of_dependencies(%{cards: map()} | nil, %{cards: map()}) :: [
           DependenciesChanged.t()
         ]
   def of_dependencies(same, same), do: []

@@ -11,7 +11,11 @@ defmodule Conductor.Adapters.Engineer do
 
   The prompt of a start, of a Fresh Start and of a red CI belongs to no tool
   (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
-  tool's module types the text it gets (conductor#103). Only the delivery belongs to the tool: each tool's `tell/2`
+  tool's module types the text it gets (conductor#103). The first prompt lists the lines of the Card's
+  `### Rules It Keeps` as tasks, with `priv/prompts/engineer/keeps.md` (conductor#260): the Command that starts the
+  Engineer reads them from the Card, since no Adapter reads the Card for another. The first prompt of an Engineer of a
+  Card of an Epic holds the Epic's Feature too, with `priv/prompts/engineer/epic.md` (conductor#201): that Command
+  reads it the same way. Only the delivery belongs to the tool: each tool's `tell/2`
   types a text its own way, and its `between_turns?/1` reads its own state, so the notice of an Input waits for the end
   of a turn on any tool (conductor#57).
 
@@ -26,6 +30,12 @@ defmodule Conductor.Adapters.Engineer do
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
 
+  @typedoc "The lines of the Card's `### Rules It Keeps`, which the first prompt lists as tasks (conductor#260)."
+  @type keeps :: [String.t()]
+
+  @typedoc "The Epic of a Card and the text of its Feature, for the first prompt; nil for a Card of no Epic."
+  @type epic :: %{epic: String.t(), feature: String.t()} | nil
+
   @typedoc "The tokens of a session (conductor#117)."
   @type tokens :: %{
           input: non_neg_integer(),
@@ -33,6 +43,12 @@ defmodule Conductor.Adapters.Engineer do
           output: non_neg_integer(),
           cache_read: non_neg_integer()
         }
+
+  @typedoc """
+  The file facts of one path that an Engineer's tool call names (conductor#126): `inside` the Card's clone, `ignored`
+  by git there, and `relative`, the path relative to the clone, or nil outside it.
+  """
+  @type file_facts :: %{inside: boolean(), ignored: boolean(), relative: String.t() | nil}
 
   @doc "True when an Engineer runs on the Card. The answer outlives a Conductor restart."
   @callback running?(card()) :: boolean()
@@ -77,10 +93,24 @@ defmodule Conductor.Adapters.Engineer do
 
   @doc """
   Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's): the deny rules of the
-  tool policy but those of `lifted`, and the hook that asks the API before each tool call (conductor#72).
+  tool policy but those of `lifted`, a deny of each locked file of `locked` (conductor#126), and the hook that asks
+  the API before each tool call (conductor#72).
   """
-  @callback write_settings(account :: String.t(), lifted :: [String.t()]) ::
+  @callback write_settings(account :: String.t(), lifted :: [String.t()], locked :: [String.t()]) ::
               :ok | {:error, term()}
+
+  @doc """
+  The file facts of `path`, a file that a tool call of the Engineer of the Card names (conductor#126): whether the path,
+  resolved against the Card's clone with its links, is inside the clone, whether git ignores it there, and the path
+  relative to the clone (nil outside it).
+  """
+  @callback file_facts(card(), path :: String.t()) :: file_facts()
+
+  @doc """
+  The command prefixes that the settings of the session of `account` allow with no prompt: the Stop hook of the
+  TechLead refuses a reply that hands the Owner such a command (conductor#226).
+  """
+  @callback allowed_commands(account :: String.t()) :: [String.t()]
 
   @doc """
   Each running Engineer: its Card, its session and its state line as the tool wrote it, or nil before the first line
@@ -94,27 +124,40 @@ defmodule Conductor.Adapters.Engineer do
   """
   @callback token_use(card(), since :: integer()) :: {:ok, tokens()} | {:error, term()}
 
+  @doc """
+  Renews the login of the AI coding tool of each running Engineer, when the tool keeps a copy of it for each Engineer
+  (conductor#107). A Poller calls it every `login_every` milliseconds.
+  """
+  @callback renew_logins() :: :ok
+
+  @optional_callbacks renew_logins: 0
+
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
   def running?(card), do: Enum.any?(modules(), & &1.running?(card))
 
-  @doc "Starts the Engineer of `card` in its clone, with its first prompt."
-  @spec start(card()) :: :ok | {:error, term()}
-  def start(card), do: engineer(card).start(card, first_prompt(card))
+  @doc """
+  Starts the Engineer of `card` in its clone, with its first prompt, which lists `keeps` as tasks and holds the Feature
+  of `epic`.
+  """
+  @spec start(card(), keeps(), epic()) :: :ok | {:error, term()}
+  def start(card, keeps, epic), do: engineer(card).start(card, first_prompt(card, keeps, epic))
 
   @doc """
-  Clears the session of the Engineer of `card`, and gives it its first prompt again. When `review` names a commit whose
-  code review failed, the prompt of a failed review, `priv/prompts/engineer/review_failed.md`, follows the first prompt
-  (conductor#165).
+  Clears the session of the Engineer of `card`, and gives it its first prompt again, which lists `keeps` as tasks. When
+  `review` names a commit whose code review failed, the prompt of a failed review,
+  `priv/prompts/engineer/review_failed.md`, follows the first prompt (conductor#165). The first prompt holds the
+  Feature of `epic`, as at the start.
   """
-  @spec fresh_start(card(), String.t() | nil) :: :ok | {:error, term()}
-  def fresh_start(card, nil), do: engineer(card).fresh_start(card, first_prompt(card))
+  @spec fresh_start(card(), String.t() | nil, keeps(), epic()) :: :ok | {:error, term()}
+  def fresh_start(card, nil, keeps, epic),
+    do: engineer(card).fresh_start(card, first_prompt(card, keeps, epic))
 
-  def fresh_start(card, review),
+  def fresh_start(card, review, keeps, epic),
     do:
       engineer(card).fresh_start(
         card,
-        first_prompt(card) <>
+        first_prompt(card, keeps, epic) <>
           "\n\n" <> Prompts.fill("engineer/review_failed", card: card, commit: review)
       )
 
@@ -139,6 +182,24 @@ defmodule Conductor.Adapters.Engineer do
 
   def tell_input(_card, input, _detail), do: {:error, {:unknown_input, input}}
 
+  @doc """
+  Tells the Engineer of `card` that the Epic test does not hold the newest Feature of `epic` (conductor#201): the
+  prompt `priv/prompts/engineer/epic_test.md`, which names the feature file `feature` and the runner `runner` of the
+  Epic test.
+  """
+  @spec tell_epic_test(card(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
+  def tell_epic_test(card, epic, feature, runner),
+    do:
+      tell(
+        card,
+        Prompts.fill("engineer/epic_test",
+          card: card,
+          epic: epic,
+          feature: feature,
+          runner: runner
+        )
+      )
+
   defp tell(card, text), do: engineer(card).tell(card, text)
 
   @doc "True when the Engineer of `card` is between turns, so a prompt reaches it with no turn to stop (conductor#57)."
@@ -149,9 +210,32 @@ defmodule Conductor.Adapters.Engineer do
   @spec stop(card()) :: :ok | {:error, term()}
   def stop(card), do: engineer(card).stop(card)
 
-  @doc "Writes the settings of the session of `account`, with the deny rules `lifted` left out."
-  @spec write_settings(String.t(), [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted), do: default().write_settings(account, lifted)
+  @doc """
+  Writes the settings of the session of `account`, with the deny rules `lifted` left out and the locked files `locked`
+  denied.
+  """
+  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(account, lifted, locked),
+    do: default().write_settings(account, lifted, locked)
+
+  @doc "The file facts of `path` for the Engineer of `card`: inside its clone, ignored by git, and its relative path."
+  @spec file_facts(card(), String.t()) :: file_facts()
+  def file_facts(card, path), do: engineer(card).file_facts(card, path)
+
+  @doc "Renews the login of each running Engineer of each tool that keeps a copy of the login for each Engineer."
+  @spec renew_logins() :: :ok
+  def renew_logins do
+    for module <- modules(),
+        Code.ensure_loaded?(module),
+        function_exported?(module, :renew_logins, 0),
+        do: :ok = module.renew_logins()
+
+    :ok
+  end
+
+  @doc "The command prefixes that the settings of the session of `account` allow, by the default tool."
+  @spec allowed_commands(String.t()) :: [String.t()]
+  def allowed_commands(account), do: default().allowed_commands(account)
 
   @doc "Each running Engineer of each tool, with its session and its state line."
   @spec engineers() :: [{card(), String.t(), String.t() | nil}]
@@ -165,17 +249,18 @@ defmodule Conductor.Adapters.Engineer do
   def token_use(card, since), do: default().token_use(card, since)
 
   @doc """
-  Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt
-  (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
+  Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists
+  `keeps` as tasks (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
   model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
-  the tool ends the session on the old tool first.
+  the tool ends the session on the old tool first. The first prompt holds the Feature of `epic`, as at the start.
   """
-  @spec restart(card(), String.t() | nil, String.t() | nil) :: :ok | {:error, String.t() | term()}
-  def restart(card, model, tool) do
+  @spec restart(card(), String.t() | nil, String.t() | nil, keeps(), epic()) ::
+          :ok | {:error, String.t() | term()}
+  def restart(card, model, tool, keeps, epic) do
     with {:ok, module} <- tool_module(card, tool),
          :ok <- model_listed(module, model),
          :ok <- end_on_other_tool(card, module),
-         do: module.restart(card, first_prompt(card), model)
+         do: module.restart(card, first_prompt(card, keeps, epic), model)
   end
 
   @doc """
@@ -244,8 +329,27 @@ defmodule Conductor.Adapters.Engineer do
 
   defp default, do: Application.fetch_env!(:conductor, :engineer)
 
-  defp first_prompt(card) do
+  # The first prompt of `card`; with lines in `keeps`, the prompt of the checks follows it, one task for each line;
+  # for a Card of an Epic, the Feature of the Epic comes last (conductor#201).
+  defp first_prompt(card, keeps, epic), do: first_prompt(card, keeps) <> epic_prompt(card, epic)
+
+  defp first_prompt(card, keeps) do
     [_repo, number] = String.split(card, "#", parts: 2)
-    Prompts.fill("engineer/first", card: card, number: number)
+    first = Prompts.fill("engineer/first", card: card, number: number)
+
+    case keeps do
+      [] ->
+        first
+
+      lines ->
+        first <>
+          "\n\n" <>
+          Prompts.fill("engineer/keeps", keeps: Enum.map_join(lines, "\n", &("- [ ] " <> &1)))
+    end
   end
+
+  defp epic_prompt(_card, nil), do: ""
+
+  defp epic_prompt(card, %{epic: epic, feature: feature}),
+    do: "\n\n" <> Prompts.fill("engineer/epic", card: card, epic: epic, feature: feature)
 end

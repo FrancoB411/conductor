@@ -14,9 +14,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Transcript do
   The count reads each `.jsonl` file of the folder that changed since the start of the session, the subagents' too. A
   file of an older session of the same clone changed before the start, so it does not count.
 
+  The transcripts of an Engineer are in the home of its Card's Linux user, which Conductor cannot open (conductor#107):
+  that user finds the files and prints them, and the count reads what it prints.
+
   Gap: the calls that Claude Code makes for itself, such as the title of a session, write no assistant entry, so they
   do not count.
   """
+
+  alias Conductor.Adapters.Engineer.ClaudeCode.SessionUser
 
   @typedoc "The tokens of a session: fresh input, input written to the cache, output, and input read from the cache."
   @type tokens :: %{
@@ -28,15 +33,28 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Transcript do
 
   @zero %{input: 0, cache_write: 0, output: 0, cache_read: 0}
 
+  # The command of a Card's Linux user that prints each line of each transcript of the folder $1 that changed at or
+  # after the Unix second $2: `find -newermt` takes the files changed after its time. `awk 1` ends each line.
+  @print ~S[test -d "$1" || exit 0; find "$1" -name '*.jsonl' -type f -newermt "@$(($2 - 1))" -exec awk 1 {} +]
+
   # The longest folder name that Claude Code writes in full.
   @max_name 200
 
   @doc """
   The tokens of the session that Claude Code ran in folder `dir` since `since` (Unix seconds), from the transcripts in
-  `projects`. A folder with no transcript gives zero tokens; a file that cannot be read gives `{:error, reason}`.
+  `projects`, which `user` reads. A folder with no transcript gives zero tokens; a file that cannot be
+  read gives `{:error, reason}`.
   """
-  @spec token_use(Path.t(), Path.t(), integer()) :: {:ok, tokens()} | {:error, term()}
-  def token_use(projects, dir, since) do
+  @spec token_use(Path.t(), Path.t(), integer(), SessionUser.t()) ::
+          {:ok, tokens()} | {:error, term()}
+  def token_use(projects, dir, since, {:card, _card} = user) do
+    folder = Path.join(projects, folder_name(Path.expand(dir)))
+
+    with {:ok, text} <- SessionUser.run(user, {:sh, ["-c", @print, "sh", folder, "#{since}"]}),
+         do: {:ok, text |> replies_of() |> Map.values() |> Enum.reduce(@zero, &add/2)}
+  end
+
+  def token_use(projects, dir, since, :conductor) do
     projects
     |> Path.join(folder_name(Path.expand(dir)))
     |> Path.join("**/*.jsonl")
@@ -94,14 +112,16 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Transcript do
   # names this read only.
   # sobelow_skip ["Traversal.FileModule"]
   defp replies(file) do
-    with {:ok, text} <- File.read(file) do
-      {:ok,
-       text
-       |> :binary.split("\n", [:global])
-       |> Enum.filter(&String.contains?(&1, ~s("assistant")))
-       |> Enum.flat_map(&reply/1)
-       |> Map.new()}
-    end
+    with {:ok, text} <- File.read(file), do: {:ok, replies_of(text)}
+  end
+
+  # The usage of each reply in the lines of `text`, by its message id and request id.
+  defp replies_of(text) do
+    text
+    |> :binary.split("\n", [:global])
+    |> Enum.filter(&String.contains?(&1, ~s("assistant")))
+    |> Enum.flat_map(&reply/1)
+    |> Map.new()
   end
 
   # The usage of one assistant entry, by its message id and request id; none for any other line.

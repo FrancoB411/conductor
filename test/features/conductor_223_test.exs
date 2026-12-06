@@ -39,8 +39,8 @@ defmodule Conductor.Features.Conductor223Test do
     drag_into_build(card)
   end
 
-  defthen ~r/^the settings turn prompt suggestions off\z/, _, %{folder: folder, card: card} do
-    assert local_settings(folder, card)["promptSuggestionEnabled"] == false
+  defthen ~r/^the settings turn prompt suggestions off\z/, _, %{clone: clone} do
+    assert local_settings(clone)["promptSuggestionEnabled"] == false
   end
 
   # Scenario: The input box is empty after a turn
@@ -60,11 +60,9 @@ defmodule Conductor.Features.Conductor223Test do
     assert shown |> String.split("\n", trim: true) |> List.last() == "❯"
   end
 
-  defp local_settings(folder, card) do
-    [repo, number] = String.split(card, "#")
-
-    folder
-    |> Path.join("#{repo}-#{number}/.claude/settings.local.json")
+  defp local_settings(clone) do
+    clone
+    |> Path.join(".claude/settings.local.json")
     |> File.read!()
     |> Jason.decode!()
   end

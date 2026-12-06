@@ -24,9 +24,11 @@ defmodule Conductor.Core do
       Approval,
       Stops,
       Refusals,
+      ReplyScan,
       ToDo,
       RefactorList,
       Shortcuts,
+      Epic,
       {Events, :all},
       {Facts, :all}
     ]

@@ -29,7 +29,6 @@ defmodule Conductor.Inputs.API.CommandRoute do
   alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.EngineerChoice
-  alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
 
@@ -63,7 +62,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
     scope = conn.assigns.scope
 
     with :ok <- Authorizer.authorize(scope, :run_check_again, card),
-         :ok <- StateKeeper.run_again(card, name, Clock.now()) do
+         :ok <- StateKeeper.run_again(card, name, StateKeeper.now()) do
       Reply.json(conn, 202, %{ran_again: name, card: card})
     else
       {:error, :unauthorized} ->
@@ -134,7 +133,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
         card: card,
         model: model,
         tool: tool,
-        fingerprint: "#{card}:restart_engineer:#{Clock.now()}"
+        fingerprint: "#{card}:restart_engineer:#{StateKeeper.now()}"
       })
     else
       false -> :not_names

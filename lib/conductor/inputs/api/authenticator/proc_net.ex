@@ -10,7 +10,7 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNet do
   """
 
   # shortcut: [sc-d4b5b058] TCP and a /proc lookup, so any local process of a Linux user (a browser, a port forward,
-  # socat) passes as that user; the upgrade path is a Unix socket with SO_PEERCRED, conductor#107
+  # socat) passes as that user; the upgrade path is a Unix socket with SO_PEERCRED, conductor#272
 
   @behaviour Conductor.Inputs.API.Authenticator.LinuxUser
 

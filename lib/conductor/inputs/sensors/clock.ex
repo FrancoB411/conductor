@@ -6,11 +6,11 @@ defmodule Conductor.Inputs.Sensors.Clock do
   StateKeeper as a `Clock` Fact, with `StateKeeper.update_time/1`, to the second (conductor#53, conductor#205). No read
   of another Sensor holds it. It is the only module that sets the StateKeeper's time
   (`Conductor.Check.OnlyClockUpdatesTime`).
-  """
 
-  # shortcut: [sc-d15cb6e9] the API reads the Clock when a request needs the time, such as a grant's time limit
-  # (ADR 0034); the upgrade path is the API reads the time of the last `Clock` Fact from the StateKeeper
-  # (guides/architecture/loop-and-state.md), conductor#126
+  The API reads the time of the last `Clock` Fact from the StateKeeper (`StateKeeper.now/0`), never from the Clock
+  (`Conductor.Check.StateKeeperTimeInAPI`, conductor#126). So the start sends the first `Clock` Fact right after the
+  StateKeeper starts, before the work that asks for the time (`first_read/0`), also when the Pollers are off.
+  """
 
   alias Conductor.Core.Facts.Clock
   alias Conductor.Runtime.StateKeeper
@@ -22,4 +22,20 @@ defmodule Conductor.Inputs.Sensors.Clock do
   @doc "Sends the time now to the StateKeeper."
   @spec read() :: :ok
   def read, do: StateKeeper.update_time(%Clock{now: DateTime.from_unix!(now())})
+
+  @doc """
+  The child of the start that sends the first `Clock` Fact: it reads once while the start waits, and runs no process.
+  """
+  @spec child_spec(term()) :: Supervisor.child_spec()
+  def child_spec(_arg), do: %{id: __MODULE__, start: {__MODULE__, :first_read, []}}
+
+  @doc """
+  Sends the time now to the StateKeeper when the config turns it on (`first_read`), and starts no process. The tests
+  turn it off: each test sends its own `Clock` Fact inside its own sandbox.
+  """
+  @spec first_read() :: :ignore
+  def first_read do
+    if Application.fetch_env!(:conductor, __MODULE__)[:first_read], do: :ok = read()
+    :ignore
+  end
 end

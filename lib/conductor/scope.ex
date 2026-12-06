@@ -53,6 +53,20 @@ defmodule Conductor.Scope do
       card: card
     }
 
+  @doc """
+  The Card of the Engineer Account `account` (`card-<repo>-<n>` gives `<repo>#<n>`), or nil for an Account of no
+  Engineer. The number follows the last `-`, as a repo name may hold a `-`.
+  """
+  @spec engineer_card(String.t()) :: card()
+  def engineer_card("card-" <> name) do
+    case Regex.run(~r/\A(.+)-(\d+)\z/, name) do
+      [_name, repo, number] -> "#{repo}##{number}"
+      nil -> nil
+    end
+  end
+
+  def engineer_card(_account), do: nil
+
   @doc "The Account of the TechLead."
   @spec tech_lead_account() :: String.t()
   def tech_lead_account, do: @tech_lead_account

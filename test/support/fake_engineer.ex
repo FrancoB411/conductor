@@ -98,6 +98,9 @@ defmodule Conductor.FakeEngineer do
   def session(card), do: "card-" <> String.replace(card, "#", "-")
 
   @impl true
+  def allowed_commands(_account), do: []
+
+  @impl true
   def engineers do
     # Newest first, so the first line of a Card that it finds is its state line.
     events = Agent.get(__MODULE__, & &1)
@@ -153,11 +156,15 @@ defmodule Conductor.FakeEngineer do
 
   # The application writes the TechLead's settings at its start, before a test starts the test Engineer.
   @impl true
-  def write_settings(account, lifted) do
+  def write_settings(account, lifted, locked) do
     if Process.whereis(__MODULE__),
-      do: Agent.update(__MODULE__, &[{:write_settings, account, lifted} | &1]),
+      do: Agent.update(__MODULE__, &[{:write_settings, account, lifted, locked} | &1]),
       else: :ok
   end
+
+  # Each path is a file of the Card's clone that git tracks: the test Engineer has no clone.
+  @impl true
+  def file_facts(_card, path), do: %{inside: true, ignored: false, relative: path}
 
   @impl true
   def tell(card, text), do: Agent.update(__MODULE__, &[{:tell, card, text} | &1])

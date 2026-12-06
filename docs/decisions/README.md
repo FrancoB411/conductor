@@ -60,6 +60,7 @@ read a record for the why.
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
+| An Epic and its Epic test | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |  |
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
@@ -78,8 +79,9 @@ read a record for the why.
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
-| The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |
+| The build of the tool policy | [File rules follow git](20261206013328-file-rules-follow-git.md) | [0034](0034-tool-policy-build.md), [0020](0020-tool-policy.md) |
 | A refusal by the AI Coding Tool's own guard | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |  |
+| The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
 | Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |

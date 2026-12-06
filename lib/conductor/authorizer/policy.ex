@@ -33,6 +33,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The close of an Epic when the merge of a Card of the Epic meets it (conductor#201).
+    action :close_epic do
+      allow role: :owner
+      allow role: :system
+    end
+
     # The start of a Card's Engineer: the fix Command of the Check PullRequestOpen.
     action :start_engineer do
       allow role: :owner
@@ -139,10 +145,13 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
-    # The text that each TechLead session gets at its start: the Checks it can run again (conductor#204).
+    # The start of a session of the TechLead or an Engineer: the TechLead's gets the Checks it can run again
+    # (conductor#204), and each session gets its settings with the rules that the live grants of its Account lift
+    # (conductor#126).
     action :start_session do
       allow role: :owner
       allow role: :tech_lead
+      allow role: :engineer
     end
 
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
@@ -162,6 +171,13 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :forge_owner_line
       deny refused_by: :type_into_tech_lead
       deny refused_by: :edit_policy_files
+
+      # An Engineer's file rules follow git and its Card, and no Engineer changes production (conductor#126). The
+      # TechLead runs in no clone, so the rules refuse only an Engineer.
+      deny refused_by: :secret_file, role: :engineer
+      deny refused_by: :file_outside_git, role: :engineer
+      deny refused_by: :locked_file, role: :engineer
+      deny refused_by: :production_command, role: :engineer
       # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
       deny refused_by: :long_command_in_foreground, role: :tech_lead
     end
@@ -179,6 +195,14 @@ defmodule Conductor.Authorizer.Policy do
     action :report_refusal do
       allow role: :owner
       allow role: :engineer, own_card: true
+    end
+
+    # The scan of a reply or a tool output of a session before the Owner sees it, which the Stop and the PostToolUse
+    # hook of the session send (conductor#226): the TechLead and an Engineer, each for its own session.
+    action :scan_output do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
     end
 
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).

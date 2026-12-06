@@ -15,6 +15,10 @@ defmodule Conductor.Core.Facts do
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
   (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules.
 
+  An `Epic` Fact is the Epic that the Card names, its Feature, and the Epic test on the newest commit of the Card's
+  pull request (conductor#201). A Card of no Epic has no `:epic` key, so its Facts stay as before. A Feature that is
+  not well formed puts its problems in the Card's `:spec` Fact, so `SpecValid` fails each Card of that Epic.
+
   A `Comments` Fact is the Comments of the Owner and the TechLead on the Card and its pull request (conductor#57); a
   Card that the GitHost Sensor has not read yet has no `:comments` key.
 
@@ -44,6 +48,7 @@ defmodule Conductor.Core.Facts do
           optional(:failed_commits) => FailedCommits.t(),
           optional(:code_review) => CodeReview.t(),
           optional(:shortcuts) => Shortcuts.t(),
+          optional(:epic) => epic(),
           optional(:comments) => comments(),
           optional(:run_again) => %{module() => String.t()}
         }
@@ -55,6 +60,7 @@ defmodule Conductor.Core.Facts do
           | PullRequest.t()
           | CodeReview.t()
           | Shortcuts.t()
+          | epic()
           | comments()
           | run_again()
 
@@ -63,6 +69,18 @@ defmodule Conductor.Core.Facts do
   it stays within the limit of module dependencies.
   """
   @type run_again :: %{card: String.t(), check: module(), at: String.t()}
+
+  @typedoc """
+  A `Conductor.Core.Facts.Epic` Fact (conductor#201). This module names it by its field `scenarios`, which no other
+  Fact has, so it stays within the limit of module dependencies.
+  """
+  @type epic :: %{
+          required(:card) => String.t(),
+          required(:epic) => String.t() | nil,
+          required(:scenarios) => list() | nil,
+          required(:problems) => [String.t()],
+          optional(atom()) => term()
+        }
 
   @typedoc """
   A `Conductor.Core.Facts.Comments` Fact (conductor#57). This module names it by its field `comments`, which no other
@@ -77,8 +95,13 @@ defmodule Conductor.Core.Facts do
   @spec put(t(), fact()) :: t()
   def put(facts, fact), do: facts |> put_fact(fact) |> Approval.approve()
 
-  defp put_fact(facts, %Card{} = card),
-    do: facts |> Map.put(:card, card) |> Map.put(:spec, CardSpec.problems(card.body))
+  defp put_fact(facts, %Card{} = card), do: facts |> Map.put(:card, card) |> put_spec()
+
+  defp put_fact(facts, %{epic: nil, scenarios: _scenarios}),
+    do: facts |> Map.delete(:epic) |> put_spec()
+
+  defp put_fact(facts, %{epic: _epic, scenarios: _scenarios} = epic),
+    do: facts |> Map.put(:epic, epic) |> put_spec()
 
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
@@ -101,6 +124,14 @@ defmodule Conductor.Core.Facts do
       failed -> Map.put(facts, :failed_commits, failed)
     end
   end
+
+  # The rules that the Card's text breaks, and those that the Feature of its Epic breaks (conductor#201).
+  defp put_spec(%{card: %Card{body: body}} = facts) do
+    epic = if facts[:epic], do: facts.epic.problems, else: []
+    Map.put(facts, :spec, CardSpec.problems(body) ++ epic)
+  end
+
+  defp put_spec(facts), do: facts
 
   @doc "The commits of the Card's pull request on which CI failed, oldest first: an empty list for none."
   @spec failed_commits(t()) :: [String.t()]

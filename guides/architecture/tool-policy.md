@@ -42,10 +42,23 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   - write its own settings file or the hook script.
 
   The last three rules protect the Owner's grant: no session can write a line in the Owner's name, and no session can
-  turn the policy off. Every session runs as the Linux user of Conductor, so each one can read the TechLead's token
-  file. Until conductor#107 gives each Card its own Linux user, the rules refuse each command that names the token
-  folder, the hook script or the route of the chat. A refusal never
+  turn the policy off. Each Engineer runs as its Card's Linux user and cannot read the TechLead's token file
+  (conductor#107). The TechLead runs as the Linux user of Conductor and can read it, so the rules refuse each command
+  that names the token folder, the hook script or the route of the chat, until conductor#271. A refusal never
   stops the Card: the session reads the `use` line and goes on.
+- **An Engineer's file rules follow git and its Card.** An Engineer works in its Card's clone, so four more deny rules
+  refuse only an Engineer, and no grant lifts them:
+  - an edit of a file outside the clone, or of a file that git ignores there. An Engineer may edit each file that git
+    tracks, and may create a new file that git does not ignore. A read stays allowed, so the Engineer reads `deps/`,
+    `_build/` and the guides cache;
+  - a read or an edit of a secret file: `.envrc`, `.env`, or the token folder;
+  - an edit of a locked file, such as `AGENTS.md`, unless the Card's `### Implementation Plan` names it as a
+    deliverable. A name in any other section of the Card does not count. So an approved deliverable
+    never stops the Card;
+  - a production command, such as `terraform apply` or `tofu destroy`.
+
+  The API resolves the path of each file call against the clone, with each link followed, and asks `git
+  check-ignore` whether git ignores it. The Card's Linux user runs both, since only it can read its home.
 - **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's
@@ -55,7 +68,8 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 - **The Adapter writes the coding tool's settings from the policy.** The AI Coding Tool module of the Engineer
   Adapter (ClaudeCode today) reads the policy and writes the settings of each session, TechLead or Engineer, before
-  the session starts. The settings hold the deny rules and one hook that runs before each tool call.
+  the session starts. The settings hold the deny rules and one hook that runs before each tool call. They also hold
+  the hooks of the scan of section 3: one at the end of each turn, and one after each tool call.
 - **The settings file is the session's local settings.** ClaudeCode writes `.claude/settings.local.json` in the folder
   of the session. Claude Code reads this file again while the session runs, so a grant takes effect at once. Claude
   Code reads a file of `--settings` only at its start, so ClaudeCode does not use one. The folder of an Engineer is
@@ -65,7 +79,13 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   breaks, or Conductor does not answer, the deny rule of the settings still refuses the command. That refusal shows
   no `use` line. A rule whose command the patterns of Claude Code cannot name has no deny rule in the settings, so
   only the hook refuses it. The rule for the label Irreversible is such a rule: the Gitea tool names a label by its
-  number.
+  number, so the hook reads the number of each label of the Card from the StateKeeper. The rule for a file outside
+  the clone or ignored by git is such a rule too. The settings of an Engineer deny the secret files by name, and each
+  locked file that its Card does not name.
+- **Each session start writes the settings again.** The SessionStart hook of each session, also after a restart and a
+  `/clear`, has the API write the settings with the rules that the live grants of its account lift, and, for an
+  Engineer, with the locked files of its Card. Until that write lands, the settings of a new session lift no rule:
+  the safe side.
 - **The Adapter owns the hook file.** The hook script lives in `priv/adapters/claude_code/`, as every file of an
   Adapter does ([Modules](modules.md#7-conductoradapters-libconductoradapters)).
 - **Another coding tool gets another module.** A new AI Coding Tool needs a new module of the Engineer Adapter, which
@@ -84,6 +104,15 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
   tool shows the reason to the session, so the session calls the named tool next.
 - **The hook waits 2 seconds at most.** When the API does not answer in time, the hook gives no answer, and the coding
   tool's settings decide. The deny rules of the settings still refuse each refused command.
+
+- **The hook scans each reply and each tool output.** At the end of each turn, the Stop hook sends the session's
+  reply to `POST /api/hooks/stop`. A reply that holds a secret form of the secret redaction
+  ([Modules](modules.md#5-conductorcore-libconductorcore)) or a session path goes back to the session, with each form
+  named and no value shown. The session writes the reply again. A reply of the TechLead also keeps the Owner's reply
+  rules: each time in Eastern, no cleanup by hand asked of the Owner, no command handed to the Owner that the session
+  may run, and each Card named with its title. The hook refuses once per turn. After each tool call, the PostToolUse
+  hook sends the output to `POST /api/hooks/post_tool_use`; an output with a secret form or a session path gets a
+  note that the session must not show it to the Owner.
 
 ## 4. The Owner's Override
 

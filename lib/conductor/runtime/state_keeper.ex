@@ -37,7 +37,7 @@ defmodule Conductor.Runtime.StateKeeper do
   It also records the Facts of an Account: each grant of the Owner (the `grants` table) and each use of a grant (the
   `grant_uses` table), and ends a grant at the first of its four ends: its count, its time limit, the Owner's withdraw,
   or its Card's Done (guides/architecture/tool-policy.md, section 4; conductor#72). Each call that needs the time
-  takes it from the caller, which reads the Clock.
+  takes it from the caller, which reads it with `now/0`, the time of the last `Clock` Fact (conductor#126).
 
   It keeps the newest `Dependencies` Fact, the dependencies of the open Cards, in memory only, and publishes a
   `DependenciesChanged` Event when a new one differs from it (conductor#73). After a restart the first one publishes the
@@ -108,11 +108,20 @@ defmodule Conductor.Runtime.StateKeeper do
   def column(card), do: GenServer.call(__MODULE__, {:column, card})
 
   @doc """
-  The labels of `card` that the last `Card` Fact named, or `[]`. The tool policy reads them: only the Owner's word
-  removes the label `change/irreversible` (conductor#72, conductor#216).
+  The last `Card` Fact of `card`, or nil. The tool policy reads its labels, by name and by id: only the Owner's word
+  removes the label `change/irreversible` (conductor#72, conductor#216, conductor#126). The settings of the Card's
+  Engineer read its text: a locked file that its Implementation Plan names is no longer denied (conductor#126).
   """
-  @spec labels(binary()) :: [binary()]
-  def labels(card), do: GenServer.call(__MODULE__, {:labels, card})
+  @spec card(binary()) :: struct() | nil
+  def card(card), do: GenServer.call(__MODULE__, {:card, card})
+
+  @doc """
+  The time of the last `Clock` Fact, in Unix seconds (conductor#126). The API reads the time here, not from the Clock
+  (guides/architecture/loop-and-state.md). The start sends the first `Clock` Fact before the work that asks
+  (`Conductor.Inputs.Sensors.Clock.first_read/0`).
+  """
+  @spec now() :: integer()
+  def now, do: GenServer.call(__MODULE__, :now)
 
   @doc "Records a new grant with `fields` (`Conductor.Runtime.Storage.Grant`), granted at `at`."
   @spec grant(map(), integer()) :: {:ok, Grants.grant()}
@@ -240,15 +249,10 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:column, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :column]), state}
 
-  def handle_call({:labels, card}, _from, state) do
-    labels =
-      case get_in(state.cards, [card, :facts, :card]) do
-        %{labels: labels} -> labels
-        nil -> []
-      end
+  def handle_call({:card, card}, _from, state),
+    do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
 
-    {:reply, labels, state}
-  end
+  def handle_call(:now, _from, state), do: {:reply, StopRecorder.now(state.stops), state}
 
   def handle_call({:grant, fields, at}, _from, state),
     do: {:reply, Grants.grant(fields, at), state}

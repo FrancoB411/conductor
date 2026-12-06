@@ -36,6 +36,9 @@ defmodule Conductor.Core.ApprovalTest do
   ### Success Criteria
   - Given a guide, when the Owner opens it, then the Owner sees its rules.
 
+  ### Rules It Keeps
+  None.
+
   ### Implementation Plan
   Change `PHOENIX.md`.
 
@@ -244,6 +247,49 @@ defmodule Conductor.Core.ApprovalTest do
       # Each change gives one InputChanged Event: one comment each.
       events = Events.of_update("c#1", before, changed, walk, changed_walk)
       assert [:story, :locked_file] == for(%InputChanged{key: key} <- events, do: input(key))
+    end
+  end
+
+  # conductor#126: an Engineer may change a locked file only when the Card's Implementation Plan names it.
+  describe "unnamed_locked_files/2" do
+    test "a locked file that the Implementation Plan names is no longer listed" do
+      card = %Card{
+        card: "conductor#126",
+        body: """
+        ### Story
+        It names PHOENIX.md here.
+
+        ### Implementation Plan
+        - `AGENTS.md`: link the new guide.
+
+        ### Out of Scope
+        - `engineering-guidelines.md`: card 9.
+        """
+      }
+
+      assert Approval.unnamed_locked_files("conductor#126", card) == [
+               "PHOENIX.md",
+               "engineering-guidelines.md"
+             ]
+    end
+
+    test "with no Card Fact, or no Implementation Plan, each locked file of the repo is listed" do
+      all = ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]
+      assert Approval.unnamed_locked_files("conductor#1", nil) == all
+
+      assert Approval.unnamed_locked_files("conductor#1", %Card{
+               card: "conductor#1",
+               body: "AGENTS.md"
+             }) == all
+    end
+
+    test "a Plan that is the last section of the Card counts to its end" do
+      card = %Card{
+        card: "conductor#2",
+        body: "### Implementation Plan\n- PHOENIX.md and AGENTS.md"
+      }
+
+      assert Approval.unnamed_locked_files("conductor#2", card) == ["engineering-guidelines.md"]
     end
   end
 end

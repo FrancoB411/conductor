@@ -1,15 +1,19 @@
 defmodule Conductor.Inputs.API.SettingsJob do
   @moduledoc """
   Hands the Command `write_settings` of one Account to ObanUniqueJob, through the EventBus, when one of its grants
-  starts or ends, and at each start of the copy that does the work (guides/architecture/tool-policy.md, section 4;
-  conductor#72). The Command carries the deny rules that the Account's live grants lift, so the settings of its session
-  drop them while the grants live.
+  starts or ends, at each start of the copy that does the work, and at each start of a session of the Account
+  (guides/architecture/tool-policy.md, sections 2 and 4; conductor#72, conductor#126). The Command carries the deny
+  rules that the Account's live grants lift, so the settings of its session drop them while the grants live.
 
   Only a grant that names no Card lifts a rule of the settings. The settings refuse a Bash or a file call, which names
   no Card, so a grant for one Card lifts its rule in the hook only, for the calls that name that Card.
+
+  For an Engineer, the Command also carries the locked files that the settings deny: each locked file of the Card's
+  repo that its Implementation Plan does not name (`Conductor.Inputs.Sensors.EngineerFiles`, conductor#126).
+  The TechLead's settings deny none.
   """
 
-  alias Conductor.Inputs.Sensors.Clock
+  alias Conductor.Inputs.Sensors.EngineerFiles
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -27,24 +31,29 @@ defmodule Conductor.Inputs.API.SettingsJob do
 
   # Hands `write_settings` of the TechLead for this start: each start is its own job.
   defp at_start,
-    do: hand(Scope.tech_lead_account(), "start-#{Clock.now()}")
+    do: hand(Scope.tech_lead_account(), "start-#{StateKeeper.now()}")
 
   @doc """
   Hands `write_settings` of `account`. `event` names the start or end of a grant (`grant-<id>-start`,
-  `grant-<id>-end`), so each change is its own job.
+  `grant-<id>-end`) or of a session (`session-start-<time>`), so each change is its own job.
   """
   @spec hand(String.t(), String.t()) :: :ok
   def hand(account, event) do
-    {live, _late} = StateKeeper.live_grants(account, Clock.now())
+    {live, _late} = StateKeeper.live_grants(account, StateKeeper.now())
 
     _kept_or_dropped =
       EventBus.hand(%{
         command: :write_settings,
         card: account,
         fingerprint: "#{account}:#{event}",
-        lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule)
+        lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule),
+        locked: locked(Scope.engineer_card(account))
       })
 
     :ok
   end
+
+  # The locked files that the settings of the Engineer of `card` deny; none for the TechLead.
+  defp locked(nil), do: []
+  defp locked(card), do: EngineerFiles.locked(card)
 end

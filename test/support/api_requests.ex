@@ -17,6 +17,7 @@ defmodule Conductor.Test.APIRequests do
 
   import Plug.Conn, only: [put_req_header: 3]
 
+  alias Conductor.Core.Facts.Clock
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Test.LinuxUserHeader
@@ -30,6 +31,18 @@ defmodule Conductor.Test.APIRequests do
       |> LinuxUserHeader.put(user)
 
     if token, do: put_req_header(conn, "authorization", "Bearer " <> token), else: conn
+  end
+
+  @doc """
+  Sends a Clock Fact of the time now, as the Clock's first read does at a start (conductor#126): the API reads the
+  time from the StateKeeper. The tests turn that first read off, so each test that reads the time sends its own, inside
+  its sandbox. It waits for the writes of the Stops, so none runs after the sandbox ends.
+  """
+  @spec clock_fact() :: :ok
+  def clock_fact do
+    :ok = StateKeeper.update_time(%Clock{now: DateTime.truncate(DateTime.utc_now(), :second)})
+    _state = :sys.get_state(StateKeeper)
+    :ok
   end
 
   @doc "A new Card whose Column Fact the StateKeeper holds: `column`."

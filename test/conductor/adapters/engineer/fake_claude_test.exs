@@ -14,7 +14,7 @@ defmodule Conductor.Adapters.Engineer.FakeClaudeTest do
   } do
     clone = Path.join(tmp, "conductor-1")
     File.mkdir_p!(Path.join(clone, ".git"))
-    settings = Path.join(tmp, "claude.json")
+    settings = Path.join(tmp, ".claude.json")
 
     File.write!(settings, trust(tmp))
     assert run(clone, settings) =~ "Do you trust the files in this folder?"
@@ -36,7 +36,7 @@ defmodule Conductor.Adapters.Engineer.FakeClaudeTest do
     test "with #{name}, the stand-in offers the scan of the environment: #{offer?}", %{
       tmp_dir: tmp
     } do
-      settings = Path.join(tmp, "claude.json")
+      settings = Path.join(tmp, ".claude.json")
       File.write!(settings, trust(tmp, dismissed_at(unquote(Macro.escape(setup)))))
 
       assert run(tmp, settings) =~ "Teach auto mode about your environment?" == unquote(offer?)
@@ -62,7 +62,7 @@ defmodule Conductor.Adapters.Engineer.FakeClaudeTest do
     {out, 0} =
       System.cmd(Path.expand("test/fixtures/shell/claude"), ["the prompt"],
         cd: dir,
-        env: [{"FAKE_CLAUDE_SETTINGS", settings}]
+        env: [{"HOME", Path.dirname(settings)}]
       )
 
     out
