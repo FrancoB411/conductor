@@ -132,7 +132,7 @@ defmodule Conductor.Features.Conductor31Test do
 
     # The settings file of Claude Code is the file in the scenario's temporary home, never the real ~/.claude.json,
     # and the Card's Linux user is a home in it, which the stand-in sudo and the root helper's test mode make
-    # (conductor#107).
+    # (conductor#107). The root helper is Conductor's own copy, as the installed one exists on the workstation alone.
     Application.put_env(
       :conductor,
       ClaudeCode,
@@ -142,6 +142,7 @@ defmodule Conductor.Features.Conductor31Test do
       |> Keyword.put(:claude_login, Path.join(ctx.home, "no-login.json"))
       |> Keyword.put(:home_files, [])
       |> Keyword.put(:homes, homes)
+      |> Keyword.put(:user_helper, config[:user_helper])
       |> Keyword.put(:user_env, [{"PATH", stand_ins}])
     )
 
