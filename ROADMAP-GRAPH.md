@@ -49,6 +49,7 @@ flowchart LR
   conductor_284["conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log"]
   conductor_287["conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all"]
   conductor_291["conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs"]
+  conductor_292["conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too"]
   conductor_121 --> conductor_13
   conductor_248 --> conductor_46
   conductor_121 --> conductor_68
@@ -63,8 +64,10 @@ flowchart LR
   conductor_94 --> conductor_203
   conductor_291 --> conductor_275
   conductor_59 --> conductor_275
+  conductor_292 --> conductor_291
+  conductor_274 --> conductor_292
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_284,conductor_287,conductor_291 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_208,conductor_234,conductor_245,conductor_248,conductor_271,conductor_272,conductor_273,conductor_274,conductor_284,conductor_287 ready
 ```
 
 ## Layer 0
@@ -97,7 +100,6 @@ flowchart LR
 - conductor#274: The Fresh Start of red CI names the red commit and its failed checks, so the Engineer never restarts blind while CI is red
 - conductor#284: A Conductor error names its Command and its last error on the Card, so nobody needs the server log
 - conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all
-- conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs
 
 ## Layer 1
 
@@ -109,16 +111,21 @@ flowchart LR
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
-- conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
+- conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too
 
 ## Layer 2
 
 - conductor#78: Communication in Conductor follows the communication style guide
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
+- conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs
+
+## Layer 3
+
+- conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded
 
 ## The longest chain
 
-Dendral-Platform#738 --> conductor#81 --> conductor#78 (3 Cards)
+conductor#274 --> conductor#292 --> conductor#291 --> conductor#275 (4 Cards)
 
 ## Cycles
 
