@@ -7,7 +7,7 @@ defmodule Conductor.Core.ToDo do
     means that the Owner must act, or that Conductor has a bug. The oldest comes first.
   - **The TechLead's list holds the Waits under their budget:** the open Stops that are not Delays yet, so the TechLead
     can end them before they become Delays. The one with the least time left comes first; a Stop with no budget
-    (`session-not-ended`, `spec-invalid`) comes last. Each item holds the text of its Stop, such as the rules that the
+    (`session-not-ended`) comes last. Each item holds the text of its Stop, such as the rules that the
     text of a `spec-invalid` Card breaks (conductor#199).
 
   - **The TechLead's list also holds the last failed Deploy of Conductor** (conductor#213), first, while the

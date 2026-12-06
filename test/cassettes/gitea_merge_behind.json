@@ -286,6 +286,7 @@
           "mergeable": false,
           "merged": false,
           "number": 278,
+          "title": "Throwaway: a branch that conflicts with its base, for the cassettes of conductor#49 (never merge)",
           "state": "open"
         },
         "body_type": "json",

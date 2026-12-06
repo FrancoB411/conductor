@@ -199,6 +199,7 @@ defmodule Conductor.Features.Conductor115Test do
   # A value for each name of .env.example that a start can use.
   defp value("PORT", _ctx), do: "4999"
   defp value("POOL_SIZE", _ctx), do: "3"
+  defp value("NO_CI_STARTED_AFTER", _ctx), do: "600"
   defp value(name, _ctx) when name in ~w(PHX_SERVER BOARD_POLLER_ENABLED), do: "true"
   defp value("CONDUCTOR_REPO", ctx), do: ctx.origin
   defp value("DATABASE_PATH", ctx), do: Path.join(ctx.home, "conductor/conductor.db")

@@ -69,4 +69,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     assert Gitea.remove_label(card, "Delay") == :ok
     assert Twin.labels(card) == []
   end
+
+  # conductor#122: a blocker in no column of the Board has no column and no time in it.
+  test "column_since of a Card in no column gives nil for both", %{card: card} do
+    Twin.take_off_board(card)
+    assert Gitea.column_since(card) == {:ok, %{column: nil, since: nil}}
+  end
 end

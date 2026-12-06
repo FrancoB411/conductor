@@ -55,7 +55,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       labels: [],
       body: state.card_body,
       comments: [],
-      edits: 0
+      edits: 0,
+      # The moves of the issue between the Board's columns (conductor#122): its timeline holds one `project_board` item
+      # for its add to the Board and one for each move.
+      moves: 0
     }
 
     state =
@@ -109,7 +112,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec put_column(map(), String.t(), String.t() | nil) :: map()
   def put_column(state, card, column) do
     {repo, number} = parse(card)
-    put_in(state, [:repos, repo, :issues, number, :column], column)
+
+    update_in(state, [:repos, repo, :issues, number], fn issue ->
+      %{issue | column: column, moves: issue.moves + 1}
+    end)
   end
 
   @doc "The state with the Card's text `body`."
@@ -529,12 +535,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   # Gitea gives the text in base64, with a line end after each 60 signs, and the commit that last changed the file. A
   # ref may name a branch, or a commit whose files a test set (`put_tree/4`, conductor#201).
+  # A folder gives the list of its files, each with no content, as Gitea lists `.gitea/workflows` (conductor#122).
   defp repo_answer(state, :contents, _repo, r, %{"path" => path} = params) do
-    case ref_file(r, Map.get(params, "ref", "master"), path) do
-      nil ->
+    ref = Map.get(params, "ref", "master")
+
+    case {ref_file(r, ref, path), ref_folder(r, ref, path)} do
+      {nil, []} ->
         {{404, %{"message" => "object does not exist [id: , rel_path: #{path}]"}}, state}
 
-      file ->
+      {nil, files} ->
+        {{200, files}, state}
+
+      {file, _files} ->
         content = file.text |> Base.encode64() |> String.graphemes() |> Enum.chunk_every(60)
 
         {{200,
@@ -575,17 +587,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea's timeline of an issue: here only the `pull_ref` item of each pull request that names the Card, with the link
-  # that Gitea set (`ref_action`) and the pull request as `ref_issue`.
+  # Gitea's timeline of an issue: here the `project_board` item of its add to the Board and of each move
+  # (conductor#122), then the `pull_ref` item of each pull request that names the Card, with the link that Gitea set
+  # (`ref_action`) and the pull request as `ref_issue`.
   defp repo_answer(state, :timeline, repo, r, %{"number" => n} = params) do
     with_item(state, r.issues, n, fn issue ->
-      items =
+      pulls =
         for pull <- pulls(state, repo),
             pull.card == "#{repo}##{issue.number}",
             pull.link != nil,
             do: pull_ref_json(state, repo, pull)
 
-      {{200, page(items, params)}, state}
+      {{200, page(project_board_json(issue) ++ pulls, params)}, state}
     end)
   end
 
@@ -864,6 +877,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # The files right in the folder `path` of the branch or the commit `ref`, as Gitea's contents read of a folder lists
+  # them: each with its name, path, type and blob, and no content.
+  defp ref_folder(r, ref, path) do
+    files =
+      r.branches[ref] ||
+        Map.new(get_in(r, [:trees, ref]) || %{}, fn {p, text} ->
+          {p, %{text: text, commit: ref}}
+        end)
+
+    for {file_path, file} <- Enum.sort(files),
+        Path.dirname(file_path) == path,
+        do: %{
+          "name" => Path.basename(file_path),
+          "path" => file_path,
+          "type" => "file",
+          "sha" => blob_sha(file.text),
+          "last_commit_sha" => file.commit,
+          "content" => nil
+        }
+  end
+
   defp blob_sha(text), do: Base.encode16(:crypto.hash(:sha, text), case: :lower)
 
   defp issues_in(state, title) do
@@ -947,6 +981,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp pull_json(state, repo, pull),
     do: %{
       "number" => pull.number,
+      "title" => "The pull request of #{pull.card}",
       "state" => pull.state,
       "merged" => pull.merged,
       "mergeable" => not pull.conflict,
@@ -955,6 +990,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref},
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
     }
+
+  # Gitea writes a `project_board` item when it adds an issue to a column and at each move. The twin adds each new Card
+  # to Draft on Tue 2026-12-01, and makes each move one second later than the one before.
+  defp project_board_json(issue) do
+    for move <- 0..issue.moves,
+        do: %{
+          "type" => "project_board",
+          "created_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], move)),
+          "project_id" => @project_id
+        }
+  end
 
   defp pull_ref_json(state, repo, pull),
     do: %{

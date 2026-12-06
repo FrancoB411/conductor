@@ -292,6 +292,19 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def blockers(_card), do: {:ok, []}
 
+  # The test GitHost holds no blockers (conductor#122): the feature test of conductor#122 runs on the Gitea twin.
+  @impl true
+  def column_since(card) do
+    case column(card) do
+      {:ok, column} -> {:ok, %{column: column, since: nil}}
+      {:error, :not_in_project} -> {:ok, %{column: nil, since: nil}}
+    end
+  end
+
+  # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
+  @impl true
+  def required_checks(_repo, _ref), do: {:ok, []}
+
   @impl true
   def file(_repo, _branch, _path) do
     case Agent.get(__MODULE__, &Map.get(&1, :file_error)) do

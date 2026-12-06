@@ -4,12 +4,13 @@ defmodule Conductor.Core.Lifecycle.Transitions.DraftToBuild do
   @behaviour Conductor.Core.Lifecycle.Transition
 
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.SpecValid
 
   @impl true
   def from, do: :draft
 
-  # shortcut: [sc-0f9566ea] no NoBlockers Check yet; the upgrade path is conductor#122
+  # A Card that waits on an open blocker stays in Draft, so no Engineer starts (conductor#122).
   @impl true
-  def checks, do: [MovedIntoBuild, SpecValid]
+  def checks, do: [MovedIntoBuild, NoBlockers, SpecValid]
 end

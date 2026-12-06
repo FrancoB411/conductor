@@ -22,6 +22,11 @@ defmodule Conductor.Core.Facts do
   A `Comments` Fact is the Comments of the Owner and the TechLead on the Card and its pull request (conductor#57); a
   Card that the GitHost Sensor has not read yet has no `:comments` key.
 
+  A `Blockers` Fact puts the open Cards that the Card waits on as its `:blockers` Fact, [] for none (conductor#122). A
+  `RequiredChecks` Fact puts the checks that master requires and those that reported on the newest commit as its
+  `:required_checks` Fact (conductor#122). A Card that the GitHost Sensor has not read since conductor#122 has neither
+  key, and the Checks that read them pass it.
+
   A `RunAgain` Fact puts the time of the newest request to run a Check again under that Check, in the Card's
   `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key.
 
@@ -50,7 +55,9 @@ defmodule Conductor.Core.Facts do
           optional(:shortcuts) => Shortcuts.t(),
           optional(:epic) => epic(),
           optional(:comments) => comments(),
-          optional(:run_again) => %{module() => String.t()}
+          optional(:run_again) => %{module() => String.t()},
+          optional(:blockers) => [blocker()],
+          optional(:required_checks) => required_checks()
         }
 
   @typedoc "A Fact that a Sensor sends."
@@ -63,6 +70,33 @@ defmodule Conductor.Core.Facts do
           | epic()
           | comments()
           | run_again()
+          | blockers()
+          | required_checks()
+
+  @typedoc """
+  A `Conductor.Core.Facts.Blockers` Fact (conductor#122). This module names it by its field `open`, which no other Fact
+  has, so it stays within the limit of module dependencies.
+  """
+  @type blockers :: %{
+          required(:card) => String.t(),
+          required(:open) => [blocker()],
+          optional(atom()) => term()
+        }
+
+  @typedoc "One open Card that a Card waits on, named by its `card`; `Conductor.Core.Facts.Blockers` gives its fields."
+  @type blocker :: %{required(:card) => String.t(), optional(atom()) => term()}
+
+  @typedoc """
+  A `Conductor.Core.Facts.RequiredChecks` Fact (conductor#122). This module names it by its fields `required` and
+  `reported`, which no other Fact has, so it stays within the limit of module dependencies.
+  """
+  @type required_checks :: %{
+          required(:card) => String.t(),
+          required(:commit) => String.t() | nil,
+          required(:required) => [String.t()],
+          required(:reported) => [String.t()],
+          optional(atom()) => term()
+        }
 
   @typedoc """
   A `Conductor.Core.Facts.RunAgain` Fact. This module names it by its fields `check` and `at`, which no other Fact has, so
@@ -112,6 +146,11 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Shortcuts{listed: [], search: nil}), do: Map.delete(facts, :shortcuts)
 
   defp put_fact(facts, %Shortcuts{} = shortcuts), do: Map.put(facts, :shortcuts, shortcuts)
+
+  defp put_fact(facts, %{card: _card, open: open}), do: Map.put(facts, :blockers, open)
+
+  defp put_fact(facts, %{required: _required, reported: _reported} = checks),
+    do: Map.put(facts, :required_checks, checks)
 
   defp put_fact(facts, %{check: check, at: at}),
     do: Map.update(facts, :run_again, %{check => at}, &Map.put(&1, check, at))

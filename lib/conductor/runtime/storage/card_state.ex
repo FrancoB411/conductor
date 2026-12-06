@@ -24,6 +24,13 @@ defmodule Conductor.Runtime.Storage.CardState do
   It does not hold the `:run_again` Fact either (conductor#204): a request to run a Check again lives in memory only,
   as the saved results of the Checks do, and a restart runs each Check again.
 
+  It holds the `:blockers` Fact (conductor#122), so a restart keeps a blocked Card in Draft before the next read. The
+  blockers go inside the saved Card text, under `blockers`, as the ids of the Comments do, for the same RollBack. A row
+  saved before conductor#122 holds none, and `NoBlockers` passes it until that read; the GitHost Sensor sends the
+  blockers before the Card's text, so the read itself never starts an Engineer on a blocked Card. It does not hold the
+  `:required_checks` Fact, for the RollBack of `:epic`: the Sensor reads it on each pass, and the CI result that the
+  row keeps holds the Card until then.
+
   It holds the ids of the `:comments` Fact only (conductor#57), not their text: a notice needs only the text of a new
   Comment, which the Sensor reads. The ids go inside the saved Card text, under `comment_ids`, not under a key of
   their own: a RollBack starts the old code on this table, which reads each key of the Card text that it knows and
@@ -63,9 +70,19 @@ defmodule Conductor.Runtime.Storage.CardState do
       card: card,
       facts:
         facts
-        |> Map.drop([:code_review, :shortcuts, :epic, :spec, :run_again, :comments])
+        |> Map.drop([
+          :code_review,
+          :shortcuts,
+          :epic,
+          :spec,
+          :run_again,
+          :comments,
+          :required_checks,
+          :blockers
+        ])
         |> Map.new(&saved/1)
         |> put_comment_ids(facts[:comments])
+        |> put_blockers(facts[:blockers])
     }
 
   # The ids of the Card's Comments go in the saved Card text, under `comment_ids` (conductor#57).
@@ -74,10 +91,48 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   defp put_comment_ids(row, _comments), do: row
 
+  # The open blockers of the Card go in the saved Card text, under `blockers` (conductor#122).
+  defp put_blockers(%{"card" => saved} = row, blockers) when is_list(blockers),
+    do: %{
+      row
+      | "card" =>
+          Map.put(
+            saved,
+            "blockers",
+            for(blocker <- blockers, do: Map.take(blocker, [:card, :title, :column, :since]))
+          )
+    }
+
+  defp put_blockers(row, _blockers), do: row
+
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()
   def facts(%__MODULE__{card: card, facts: saved}),
-    do: saved |> Map.new(&read(card, &1)) |> put_spec() |> put_comments(card, saved)
+    do:
+      saved
+      |> Map.new(&read(card, &1))
+      |> put_spec()
+      |> put_comments(card, saved)
+      |> read_blockers(saved)
+
+  # A row saved before conductor#122 holds no `blockers`: its Card gets its `:blockers` Fact at the next read.
+  defp read_blockers(facts, %{"card" => %{"blockers" => blockers}}),
+    do:
+      Map.put(
+        facts,
+        :blockers,
+        for(
+          blocker <- blockers,
+          do: %{
+            card: blocker["card"],
+            title: blocker["title"],
+            column: blocker["column"],
+            since: blocker["since"]
+          }
+        )
+      )
+
+  defp read_blockers(facts, _saved), do: facts
 
   # A row saved before conductor#57 holds no `comment_ids`: its Card gets its `:comments` Fact at the next read.
   defp put_comments(facts, card, %{"card" => %{"comment_ids" => ids}}),
@@ -135,7 +190,11 @@ defmodule Conductor.Runtime.Storage.CardState do
        unlinked: saved["unlinked"],
        # A row saved before conductor#49 holds no `behind`. The old code reads only the keys it knows of the saved pull
        # request, so a RollBack reads this row too.
-       behind: saved["behind"]
+       behind: saved["behind"],
+       # A row saved before conductor#122 holds none of these three: each Check that reads them passes nil.
+       title: saved["title"],
+       mergeable: saved["mergeable"],
+       ci_commit: saved["ci_commit"]
      }}
   end
 
