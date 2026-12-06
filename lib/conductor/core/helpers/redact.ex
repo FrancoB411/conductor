@@ -11,22 +11,32 @@ defmodule Conductor.Core.Helpers.Redact do
   - the password of a URL (`scheme://user:password@host`).
 
   A secret of no such form, such as a bare random string, stays in the text.
+
+  `scan/2` finds the same forms, and each session path, and names each form that it finds, never the text found: the
+  hooks of a session refuse a reply or flag a tool output with it, before the Owner sees it (conductor#226).
   """
 
   @mask "[REDACTED]"
 
   # The rules in a function, not a module attribute: a compiled Regex may not be stored at compile time on OTP 28.
+  # Each rule has the name that `scan/2` gives for it.
   defp rules,
     do: [
-      # A Bearer or Basic credential, in a header or anywhere.
-      {~r/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]+/, "\\1 #{@mask}"},
+      # A Bearer or Basic credential, in a header or anywhere: a word with a digit or a sign inside it, so the prose
+      # "Basic tests pass." holds none.
+      {"a Bearer or Basic credential",
+       ~r/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]*[0-9._~+\/=-][A-Za-z0-9._~+\/=-]*[A-Za-z0-9=]/,
+       "\\1 #{@mask}"},
       # Any other Authorization header value.
-      {~r/\b(Authorization\s*:\s*)(?!Bearer\b|Basic\b)[^\s,;]+/i, "\\1#{@mask}"},
+      {"the value of an Authorization header",
+       ~r/\b(Authorization\s*:\s*)(?!Bearer\b|Basic\b)[^\s,;]+/i, "\\1#{@mask}"},
       # NAME=value, NAME: value, "name": "value": a secret by its name, a name that holds one of the secret words.
-      {~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b)[^\s"',;&]+/i,
+      {"the value of a secret name",
+       ~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b)[^\s"',;&]+/i,
        "\\1\\2#{@mask}"},
       # The password of a URL.
-      {~r/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:)[^\s@\/]+@/i, "\\1#{@mask}@"}
+      {"the password of a URL", ~r/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:)[^\s@\/]+@/i,
+       "\\1#{@mask}@"}
     ]
 
   @doc """
@@ -46,7 +56,30 @@ defmodule Conductor.Core.Helpers.Redact do
   @spec redact(String.t()) :: String.t()
   def redact(text),
     do:
-      Enum.reduce(rules(), text, fn {regex, replacement}, text ->
+      Enum.reduce(rules(), text, fn {_name, regex, replacement}, text ->
         Regex.replace(regex, text, replacement)
       end)
+
+  @doc """
+  The name of each secret form that `text` holds, and `"a session path"` when it holds one of `session_paths`, in the
+  order of the rules; `[]` for a text with none. A name never holds the text that it found, so a message that gives
+  the names shows no secret.
+
+      iex> Conductor.Core.Helpers.Redact.scan("GITEA_TOKEN=abc in /home/s/x", ["/home/s"])
+      ["the value of a secret name", "a session path"]
+      iex> Conductor.Core.Helpers.Redact.scan("mix compile failed at 3f2a9c1", ["/home/s"])
+      []
+  """
+  @spec scan(String.t(), [String.t()]) :: [String.t()]
+  def scan(text, session_paths) do
+    secrets =
+      for {name, regex, _replacement} <- rules(),
+          Regex.match?(regex, text),
+          do: name
+
+    path =
+      if Enum.any?(session_paths, &String.contains?(text, &1)), do: ["a session path"], else: []
+
+    secrets ++ path
+  end
 end

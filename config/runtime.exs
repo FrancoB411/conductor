@@ -68,6 +68,12 @@ if gitea_webhook_secret = setting.("GITEA_WEBHOOK_SECRET") do
     gitea_webhook_secret: gitea_webhook_secret
 end
 
+# The session path that the scan of a reply and a tool output finds (conductor#226): the home folder of the Linux user
+# that runs Conductor and its sessions. The tests and the laws keep the stand-in of config/test.exs.
+if config_env() not in [:test, :laws] do
+  config :conductor, Conductor.Inputs.OutputScan, session_paths: [System.fetch_env!("HOME")]
+end
+
 # The start command (mix conductor.start, lib/conductor/start.ex) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
 # the folder of config/config.exs stays. The tests and the laws (config/laws.exs imports test.exs) keep the folders of
 # config/test.exs, whatever the shell sets: a local test run in an Engineer's session must not write into the token

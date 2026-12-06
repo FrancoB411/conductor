@@ -63,6 +63,9 @@ defmodule Conductor.SecondFakeEngineer do
   def write_settings(_account, _lifted), do: :ok
 
   @impl true
+  def allowed_commands(_account), do: []
+
+  @impl true
   def engineers, do: []
 
   @impl true
