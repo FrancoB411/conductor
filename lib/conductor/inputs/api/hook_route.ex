@@ -19,13 +19,14 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
   (conductor#117), and so has its hook `permission_denied`, `Conductor.Inputs.API.PermissionDeniedRoute`
-  (conductor#222).
+  (conductor#222). This route hands the hooks `stop` and `post_tool_use` to `Conductor.Inputs.API.OutputScanRoute`
+  (conductor#226).
   """
 
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Grants
+  alias Conductor.Inputs.API.OutputScanRoute
   alias Conductor.Inputs.API.Reply
-  alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.SessionStart
   alias Conductor.Runtime.StateKeeper
@@ -52,6 +53,10 @@ defmodule Conductor.Inputs.API.HookRoute do
   def call(%{path_params: %{"name" => "session_start"}} = conn, _opts),
     do: session_start(conn, conn.assigns.scope)
 
+  # The scan of a reply and of a tool output before the Owner sees them (conductor#226).
+  def call(%{path_params: %{"name" => name}} = conn, opts) when name in ["stop", "post_tool_use"],
+    do: OutputScanRoute.call(conn, opts)
+
   def call(%{path_params: %{"name" => name}} = conn, _opts),
     do: Reply.refuse(conn, 404, "no hook named #{name}")
 
@@ -60,7 +65,7 @@ defmodule Conductor.Inputs.API.HookRoute do
     card = card(input)
     call = %{tool: tool, input: input, card: card, labels: labels(card)}
     at = Clock.now()
-    live = live_grants(scope.account, at)
+    live = Grants.live(scope.account, at)
     grants = Enum.map(live, &%{rule: &1.rule, card: &1.card})
 
     case Authorizer.authorize_command(scope, call, grants) do
@@ -68,10 +73,7 @@ defmodule Conductor.Inputs.API.HookRoute do
         Reply.json(conn, 200, %{decision: "allow"})
 
       {:granted, rule} ->
-        Reply.json(conn, 200, %{
-          decision: "allow",
-          granted: use(scope.account, live, rule, call, at)
-        })
+        Reply.json(conn, 200, %{decision: "allow", granted: use(live, rule, call, at)})
 
       {:refused, rule, use} ->
         Reply.json(conn, 200, deny(conn.query_params, rule, use))
@@ -93,21 +95,6 @@ defmodule Conductor.Inputs.API.HookRoute do
     }
 
   defp deny(_query, rule, use), do: %{decision: "deny", rule: rule, use: use}
-
-  # The live grants of `account`. A grant whose time ran out ends at this read, and the settings take its rule back.
-  defp live_grants(account, at) do
-    {live, late} = StateKeeper.live_grants(account, at)
-    Enum.each(late, &SettingsJob.hand(account, "grant-#{&1.id}-end"))
-    live
-  end
-
-  # Counts one use of the grant that lifts `rule` for the call; the settings take the rule back when the grant ends.
-  defp use(account, live, rule, call, at) do
-    grant = Enum.find(live, &(&1.rule == to_string(rule) and &1.card in [nil, call.card]))
-    used = StateKeeper.use_grant(grant.id, %{tool: call.tool, command: command(call)}, at)
-    if used.ended_why, do: SettingsJob.hand(account, "grant-#{used.id}-end")
-    used
-  end
 
   defp user_prompt_submit(conn, scope) do
     case {Authorizer.authorize(scope, :relay_owner_line), conn.params} do
@@ -158,6 +145,10 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   defp labels(nil), do: []
   defp labels(card), do: StateKeeper.labels(card)
+
+  # Counts one use of the grant that lifts `rule` for the call.
+  defp use(live, rule, call, at),
+    do: Grants.use(live, rule, %{card: call.card, tool: call.tool, command: command(call)}, at)
 
   # The command of a call, as the use of a grant records it.
   defp command(%{tool: "Bash", input: %{"command" => command}}), do: command

@@ -513,6 +513,44 @@ defmodule Conductor.Adapters.Engineer.ClaudeCodeTest do
       assert prompt["command"] =~ "'user_prompt_submit'"
       assert prompt["command"] =~ "tech-lead'"
     end
+
+    test "each session sends each reply and each tool output to the scan (conductor#226)", %{
+      tmp_dir: tmp
+    } do
+      for {account, name} <- [
+            {"dendral-tech-lead", "tech-lead"},
+            {"card-conductor-8", "conductor-8"}
+          ] do
+        assert ClaudeCode.write_settings(account, []) == :ok
+        path = Path.join(tmp, "engineers/#{name}/.claude/settings.local.json")
+        hooks = path |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
+        assert [%{"hooks" => [stop]}] = hooks["Stop"]
+        assert stop["command"] =~ "'stop'"
+        assert [%{"matcher" => "*", "hooks" => [post]}] = hooks["PostToolUse"]
+        assert post["command"] =~ "'post_tool_use'"
+      end
+    end
+
+    test "the allowed commands of a session are the Bash prefixes of its settings (conductor#226)",
+         %{tmp_dir: tmp} do
+      dir = Path.join(tmp, "engineers/tech-lead/.claude")
+      File.mkdir_p!(dir)
+
+      File.write!(
+        Path.join(dir, "settings.json"),
+        Jason.encode!(%{"permissions" => %{"allow" => ["Bash(make merge-card:*)", "Read(**)"]}})
+      )
+
+      File.write!(
+        Path.join(dir, "settings.local.json"),
+        Jason.encode!(%{
+          "permissions" => %{"allow" => ["Bash(git push*)", "Bash(make merge-card:*)", "Bash(*)"]}
+        })
+      )
+
+      assert ClaudeCode.allowed_commands("dendral-tech-lead") == ["make merge-card", "git push"]
+      assert ClaudeCode.allowed_commands("card-conductor-8") == []
+    end
   end
 
   describe "the state line (conductor#53)" do

@@ -187,6 +187,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer, own_card: true
     end
 
+    # The scan of a reply or a tool output of a session before the Owner sees it, which the Stop and the PostToolUse
+    # hook of the session send (conductor#226): the TechLead and an Engineer, each for its own session.
+    action :scan_output do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
+    end
+
     # The Owner's grant, which lifts one deny rule of :run_command for one Account (conductor#72).
     action :grant do
       allow role: :owner

@@ -80,6 +80,7 @@ read a record for the why.
 | The tool policy | [0020](0020-tool-policy.md) |  |
 | The build of the tool policy | [0034](0034-tool-policy-build.md) | [0020](0020-tool-policy.md) |
 | A refusal by the AI Coding Tool's own guard | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |  |
+| The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
 | Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |
