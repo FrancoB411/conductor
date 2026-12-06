@@ -212,6 +212,18 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def pull_request(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :pull_request]))}
 
+  # One CI check, `test`, failed on the newest commit of the Card's pull request when its CI is red (conductor#274).
+  @impl true
+  def failed_checks(card, commit) do
+    case Agent.get(__MODULE__, &get_in(&1, [card, :pull_request])) do
+      %{head: ^commit, ci: ci} when ci in ~w(failure error) ->
+        {:ok, [%{name: "test", log: "http://git.test/actions/runs/1/jobs/1"}]}
+
+      _other ->
+        {:ok, []}
+    end
+  end
+
   @impl true
   def merged_on_branch(_card), do: {:ok, nil}
 

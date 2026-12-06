@@ -10,7 +10,8 @@ defmodule Conductor.Adapters.GitHost do
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The GitHost Sensor reads the column of each open blocker of a Card, and the
-  checks that the repo's CI files require, through it (conductor#122). `add/2` adds one Card that
+  checks that the repo's CI files require, through it (conductor#122). The FreshStart and TellEngineer Commands read
+  the failed CI checks of a red commit through it (`failed_checks/2`, conductor#274). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
@@ -48,6 +49,9 @@ defmodule Conductor.Adapters.GitHost do
           optional(:base) => String.t() | nil,
           optional(:reported) => [String.t()]
         }
+
+  @typedoc "A CI check that failed on a commit: its name and the address of its log (conductor#274)."
+  @type failed_check :: %{name: String.t(), log: String.t()}
 
   @typedoc """
   The text of a Card (the body of its issue), the names of its labels, the ids of its labels by name, the time of the newest edit of its issue, and
@@ -117,6 +121,13 @@ defmodule Conductor.Adapters.GitHost do
   request on the Card's branch that it does not link (`unlinked`); or nil when the Card has neither (conductor#160).
   """
   @callback pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
+
+  @doc """
+  Each CI check that failed on the commit `commit` of the Card's repo, with the address of its log: the
+  checks that make the CI result of `pull_request/1` red (conductor#274). The prompt of red CI names them.
+  """
+  @callback failed_checks(card(), commit :: String.t()) ::
+              {:ok, [failed_check()]} | {:error, term()}
 
   @doc "The number of the newest merged pull request on the Card's branch, linked or not, or nil (conductor#160)."
   @callback merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
@@ -273,6 +284,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
+
+  @doc "Each CI check that failed on the commit `commit` of the Card's repo, with the address of its log (conductor#274)."
+  @spec failed_checks(card(), String.t()) :: {:ok, [failed_check()]} | {:error, term()}
+  def failed_checks(card, commit), do: host().failed_checks(card, commit)
 
   @doc "The number of the newest merged pull request on the Card's branch, or nil."
   @spec merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}

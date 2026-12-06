@@ -28,8 +28,8 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   its Card is in Build or Review. `renew_logins/0` writes the login again into the home of each running Engineer, as
   the Claude login of Conductor's user renews.
 
-  `fresh_start/2` types into the running session, with `tmux send-keys`: Escape, which stops the Engineer's turn, then
-  `/clear`, then the first prompt it gets, with a pause of `keys_pause` milliseconds before each key after the first
+  `fresh_start/2` types into the running session, with `tmux send-keys`: Escape, which empties the input line, then
+  `/clear`, then the first prompt it gets (the FreshStart Command calls it only between turns, conductor#274), with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
   `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
