@@ -73,8 +73,9 @@ pages and runs it: `mix test --only e2e`, which the test job of CI runs.
 
 The baselines come from the browser and the fonts of CI only, as the Dashboard's rule says; a picture made on another
 host does not match. To add or change a baseline, delete its picture (or add the story) and push. The visual test
-writes the missing picture and fails, and the next step of the job prints it as a line `BASELINE-B64 <file> <base64>`.
-Decode each line into its file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
+writes the missing picture and fails, and the next step of the job prints it as lines `BASELINE-B64 <file> <base64
+part>`. The runner cuts a log line at 64 KiB, so each line holds 60,000 characters at most. Join the parts of each file
+in order, decode them into the file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
 pictures of the local browser in that folder, which are never committed.
 
 ## Where the design comes from

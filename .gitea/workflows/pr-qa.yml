@@ -173,13 +173,14 @@ jobs:
           (cd test/visual && npm ci && npx playwright install --with-deps chromium)
           mix test --only e2e
       # A baseline that is missing is written by the visual test, which then fails. This step prints each new picture as
-      # one line `BASELINE-B64 <file> <base64>`: the Engineer decodes the lines and commits the pictures, so every
-      # baseline comes from this browser and its fonts (test/visual/designs/README.md, "The visual test").
+      # lines `BASELINE-B64 <file> <base64 part>` of 60,000 characters, because the runner cuts a log line at 64 KiB: the
+      # Engineer joins the parts of each file in order, decodes them and commits the pictures, so every baseline comes
+      # from this browser and its fonts (test/visual/designs/README.md, "The visual test").
       - if: failure() && steps.changes.outputs.code == 'true'
         name: Print the new baselines of the visual test
         run: |
           git ls-files --others --exclude-standard test/visual/baselines | while read -r file; do
-            echo "BASELINE-B64 $file $(base64 -w0 "$file")"
+            base64 -w 60000 "$file" | while read -r part; do echo "BASELINE-B64 $file $part"; done
           done
 
       # Runs the full test suite (fails the job on any test failure) and
