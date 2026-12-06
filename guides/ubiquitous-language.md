@@ -118,7 +118,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **CloseEpic** (Thing): The Command that closes an Epic with one comment that names the merge, when the merge of a Card of the Epic makes every Scenario of the Epic test pass ([Card Lifecycle](architecture/card-lifecycle.md#epic-done)).
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
-- **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed.
+- **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed. It also writes the Reason of a move back of the Card, as one comment.
 - **ShowState** (Thing): The Command that puts the Now label on a Card.
 - **ReportDelay** (Thing): The Command that adds the `Delay` label to a Card and writes its one comment.
 - **RedrawRoadmap** (Thing): The Command that writes the newly drawn roadmap graph to its file on its own branch.

@@ -174,9 +174,7 @@ defmodule Conductor.Features.Conductor59Test do
     end
 
     # No action but a move back posts a comment because of the log.
-    reasons = Enum.map(actions, & &1["reason"])
-    new_comments = Twin.comments(card) -- before
-    refute Enum.any?(new_comments, fn comment -> Enum.any?(reasons, &(comment =~ &1)) end)
+    assert length(Twin.comments(card)) == length(before)
   end
 
   # Scenario: The Owner and the TechLead read the log of one Card
@@ -256,7 +254,6 @@ defmodule Conductor.Features.Conductor59Test do
 
   defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
 
-  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp at(text) do
     {:ok, at, 0} = DateTime.from_iso8601(text)
     at
@@ -269,6 +266,7 @@ defmodule Conductor.Features.Conductor59Test do
     _state = :sys.get_state(StateKeeper)
   end
 
+  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
