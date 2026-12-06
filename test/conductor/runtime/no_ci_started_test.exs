@@ -12,7 +12,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
@@ -37,7 +37,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     :ok
   end
 
@@ -54,9 +54,9 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
     tick(card)
 
-    FakeEngineer.write_line(
+    FakeAISession.write_line(
       card,
-      FakeEngineer.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed."})
+      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed."})
     )
 
     # The first Clock Fact starts the time of the commit; the Stop waits on CI with the Engineer's words.

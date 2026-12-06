@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor122Test do
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
-  alias Conductor.FakeEngineer
+  alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
@@ -59,7 +59,7 @@ defmodule Conductor.Features.Conductor122Test do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
-    start_supervised!(FakeEngineer)
+    start_supervised!(FakeAISession)
     start_supervised!(FakeReviewer)
     :ok
   end
@@ -85,7 +85,7 @@ defmodule Conductor.Features.Conductor122Test do
           %{card: card, blocker: blocker} do
     assert StateKeeperReads.results(card)[NoBlockers].result == :fail
     assert StateKeeperReads.walk(card).stage == :draft
-    assert FakeEngineer.starts() == []
+    assert FakeAISession.starts() == []
     # Conductor moves a Card forward only, from its Stage: the Card stays where the Owner put it.
     assert Twin.column(card) == "Build"
 
@@ -109,7 +109,7 @@ defmodule Conductor.Features.Conductor122Test do
     tick(card)
     assert StateKeeperReads.results(card)[NoBlockers].result == :pass
     assert StateKeeperReads.walk(card).stage == :build
-    assert [_start] = FakeEngineer.starts()
+    assert [_start] = FakeAISession.starts()
     :ok
   end
 
