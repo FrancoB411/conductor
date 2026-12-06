@@ -2,7 +2,9 @@
 # The hook of the tool policy (conductor#72, guides/architecture/tool-policy.md, section 3). Claude Code runs it before
 # each tool call of a session (PreToolUse); for the TechLead, at each line of its chat (UserPromptSubmit) and at the
 # start of its session (SessionStart, conductor#204); and for an Engineer after its own guard, the auto mode
-# classifier, refused a call (PermissionDenied, conductor#222). The hook input is JSON on stdin. The ClaudeCode Adapter
+# classifier, refused a call (PermissionDenied, conductor#222); and for each session at the end of each turn (Stop) and
+# after each tool call (PostToolUse), so the API scans the reply and the tool output (conductor#226). The hook input is
+# JSON on stdin. The ClaudeCode Adapter
 # of Conductor copies it beside the token folder and names it in the settings of each session
 # (Conductor.Adapters.Engineer.ClaudeCode.SessionSettings).
 #
@@ -11,8 +13,9 @@
 # It sends the input to POST <address>/api/hooks/<hook>?answer=claude_code with the session's token, and tries each
 # address in turn until one answers. On a deny of pre_tool_use, the API answers in the form of Claude Code, with the
 # `use` line as its reason, and the script prints that answer as it is. For session_start, the API answers with the
-# text that the session gets as context, in the same form, and the script prints it as it is. It needs only curl: no
-# JSON tool.
+# text that the session gets as context, in the same form, and the script prints it as it is. For stop and
+# post_tool_use, the API answers a refusal in the form of Claude Code, and the script prints it as it is. It needs only
+# curl: no JSON tool.
 # In every other case it prints nothing and exits 0: Claude Code then decides by its settings, whose deny rules still
 # refuse each refused command. So a hook that breaks, or an API that does not answer in time, never lets a refused
 # command run.
@@ -36,9 +39,10 @@ for address in "$@"; do
   reply=""
 done
 
-case $hook in pre_tool_use | session_start) ;; *) exit 0 ;; esac
-# Only a deny, or the text of a session start, prints: any other reply leaves the decision to the settings.
-case $reply in
-  '{"hookSpecificOutput":'*) printf '%s' "$reply" ;;
+# Only a deny, the text of a session start, or the refusal of a reply or a tool output prints: any other reply leaves
+# the decision to the settings. A top-level decision prints only for Stop and PostToolUse, never for PreToolUse.
+case $hook:$reply in
+  pre_tool_use:'{"hookSpecificOutput":'* | session_start:'{"hookSpecificOutput":'*) printf '%s' "$reply" ;;
+  stop:'{"decision":"block"'* | post_tool_use:'{"decision":"block"'*) printf '%s' "$reply" ;;
 esac
 exit 0

@@ -44,8 +44,8 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
              "reason"
            ] =~ "prompt"
 
-    assert json_response(post_json(tech_lead, "/api/hooks/stop", %{}), 404)["reason"] =~
-             "no hook named stop"
+    assert json_response(post_json(tech_lead, "/api/hooks/no_such_hook", %{}), 404)["reason"] =~
+             "no hook named no_such_hook"
 
     assert json_response(get(tech_lead, "/api/hooks/pre_tool_use"), 405)["reason"] =~ "POST"
   end

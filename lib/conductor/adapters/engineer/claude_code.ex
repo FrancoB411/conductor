@@ -185,6 +185,12 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
     do: PolicySettings.write(account, lifted, Application.get_env(:conductor, __MODULE__, []))
 
   @impl true
+  @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."
+  @spec allowed_commands(String.t()) :: [String.t()]
+  def allowed_commands(account),
+    do: PolicySettings.allowed_commands(account, Application.get_env(:conductor, __MODULE__, []))
+
+  @impl true
   @doc "Types Escape, `/clear` and `prompt` into the session of `card`, and stops at the first key that fails."
   @spec fresh_start(String.t(), String.t()) :: :ok | {:error, term()}
   def fresh_start(card, prompt),
