@@ -44,7 +44,6 @@ flowchart LR
   conductor_272["conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_275["conductor#275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded"]
-  conductor_287["conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all"]
   conductor_291["conductor#291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs"]
   conductor_292["conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too"]
   conductor_293["conductor#293: Conductor starts when its machine boots, so a restart of the workstation needs no person"]
@@ -62,7 +61,7 @@ flowchart LR
   conductor_292 --> conductor_291
   conductor_291 --> conductor_293
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_287,conductor_292 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_59,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_122,conductor_123,conductor_124,conductor_127,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_292 ready
 ```
 
 ## Layer 0
@@ -93,7 +92,6 @@ flowchart LR
 - conductor#271: The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
-- conductor#287: Each Rule in a Guide names the Check that keeps it, so a reader sees which Rules have a Check and the gap check covers them all
 - conductor#292: The Engineer Adapter is renamed the AI Session Adapter, because it starts every AI session, the TechLead too
 
 ## Layer 1
