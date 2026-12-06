@@ -18,7 +18,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   It owns the size of the table (guides/architecture/capacity.md): one open Stop for each Card at most (a unique index),
   and once a day it deletes the Stops that ended more than 56 days ago (`Conductor.Runtime.Storage.Stop` states the
   size). The time since a green pull request waits in Review stays in the StateKeeper's memory only: a restart starts
-  its Time budget again.
+  its Time budget again. So does the time since a Card in Build waits on a required check with no status (conductor#122).
 
   It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
@@ -57,13 +57,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
-  request green, the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
+  request green, the time since each Card in Build waits on a required check with no status on its newest commit
+  (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, and the
   failed reads in a row of each pull Sensor.
   """
   @type t :: %{
           engineers: list(),
           green: map(),
+          unreported: map(),
           cleaned_on: term(),
           shown: MapSet.t(),
           now: DateTime.t() | nil,
@@ -81,6 +83,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       green: %{},
+      unreported: %{},
       cleaned_on: nil,
       shown: MapSet.new(),
       now: nil,
@@ -131,12 +134,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec update(t(), %{required(:now) => DateTime.t()}, map()) :: {t(), [StopChanged.t()]}
   def update(stops, %{now: now}, cards) do
     green = green_since(cards, stops.green, now)
-    events = record(cards, Map.new(stops.engineers, &{&1.card, &1}), green, now)
+    unreported = unreported_since(cards, stops.unreported, now)
+    times = %{green: green, unreported: unreported}
+    events = record(cards, Map.new(stops.engineers, &{&1.card, &1}), times, now)
     {events, shown} = once(events, stops.shown)
 
     {%{
        stops
        | green: green,
+         unreported: unreported,
          cleaned_on: clean(stops.cleaned_on, now),
          shown: shown,
          now: now,
@@ -153,8 +159,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def to_do(stops, role), do: StopView.to_do(stops.now, stops.deploy_failed, stops.sensors, role)
 
   # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
-  defp record(cards, engineers, green, now) do
-    case StopView.known(cards, engineers, green) do
+  defp record(cards, engineers, times, now) do
+    case StopView.known(cards, engineers, times) do
       {:ok, open, known} ->
         for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
             event <- record_card(card, open[card], StopView.of(card, known), now),
@@ -215,6 +221,21 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       cleaned_on == today -> today
       StopTable.delete_ended_before(DateTime.add(now, -@keep_days, :day)) == :ok -> today
       true -> cleaned_on
+    end
+  end
+
+  # The time since each Card in Build waits on a required check with no status on its newest commit (conductor#122):
+  # kept from the last Clock Fact for the same commit, else now. The key is the Card; the value its commit and time.
+  # It lives in memory, as the time of a green pull request does: a restart starts "No CI started after" again.
+  defp unreported_since(cards, unreported, now) do
+    for {card, %{facts: facts, walk: %{stage: :build}}} <- cards,
+        commit = StopView.unreported_commit(facts),
+        commit != nil,
+        into: %{} do
+      case unreported[card] do
+        {^commit, since} -> {card, {commit, since}}
+        _new -> {card, {commit, now}}
+      end
     end
   end
 

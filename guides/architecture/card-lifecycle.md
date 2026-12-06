@@ -100,12 +100,10 @@ flowchart LR
 
   subgraph RTD[ReviewToDone]
     direction TB
-    NH[NotHeld]
     NS[NoShortcuts]
     CR[CodeReviewPassed]
     RV[Reversible]
 
-    NH-->NS
     NS-->CR
     CR-->RV
   end
@@ -161,6 +159,8 @@ Moves a Card from `Draft` to `Build`.
 | 2 | `NoBlockers` | The GitHost lists no open Card that this Card waits on. |
 | 3 | `SpecValid` | The Conductor ran syntactic validation on the Card spec, and recorded Pass. |
 
+**A blocked Card waits in Draft.** When the walk of a Card that the Owner moved into Build stops at `NoBlockers`, the Card stays in `Draft` and no Engineer starts. Its Stop has the Cause `blocked`. When the Stop passes its time budget, it becomes a Delay. The Delay's comment names each open blocker, its column and its days there. It says "it waits on the Owner" for a blocker in `Draft`. The Card goes on by itself once each blocker closes.
+
 **File overlap is a warning.** When an Engineer of another Card in Build changed a file that this Card names, the Conductor posts a warning on the Card that names the other Card and the files. The warning never stops the Card.
 
 **Which Card gets an Engineer.** The Engineer limit on the Controls page sets how many Engineers run at one time. A Card in `Build` waits until fewer Engineers than the limit run. Then the Conductor spawns an Engineer for the top Card of the `Build` column that has none. A waiting Card never goes back to `Draft`.
@@ -179,10 +179,10 @@ Moves a Card from `Build` to `Review`.
 | 2 | `PullRequestOpen` | The Engineer opened a pull request for the Card. A merged pull request ends the walk before this Check. |
 | 3 | `NotDraft` | The Engineer removed `WIP:` from the pull request title. |
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. |
-| 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. |
+| 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. Its fix is UpdateBranch, as for `MasterCurrent`: the GitHost refuses the update, and the conflict goes to the Engineer as one line for each commit. |
 | 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit while fix tries are left. On a failed review, the Card shows in `Build`, and its fix is a [Fresh Start](#the-fresh-start) that names the review comment. |
 | 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
-| 8 | `RequiredChecksReported` | Every check that master requires reported on the newest commit, or the time "No CI started after" passed since the GitHost Sensor first read the commit. Until then the Card waits. |
+| 8 | `RequiredChecksReported` | Every check that master requires reported a status on the newest commit. The required checks are the jobs of the repo's CI files (`.gitea/workflows/`) on master that run on a pull request. Until each one reports, the Card waits. When the time "No CI started after" passes first, the Card's `ci-running` Stop names each check with no status. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
 | 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
 | 11 | `MasterCurrent` | The GitHost reports that the branch has the newest master. When the branch is behind, its fix UpdateBranch updates it from master, once for each newest commit, and CI runs on the new commit. A conflict goes to the Engineer as one line. It comes after `CIGreen`, so a red CI goes to the Engineer first. |
@@ -193,10 +193,9 @@ Moves a Card from `Review` to `Done`.
 
 | Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
-| 1 | `NotHeld` | The Card is not held: the Owner, or the TechLead on the Owner's word, set no block until a time that has not come yet. A held Card waits and gets no auto-merge. |
-| 2 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
-| 3 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 4 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
+| 1 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
+| 2 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
+| 3 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
 `Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
 

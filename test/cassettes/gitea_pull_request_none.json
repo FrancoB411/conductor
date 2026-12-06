@@ -1335,6 +1335,48 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-06T04:24:24.399845Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/70/dependencies"
+      },
+      "response": {
+        "body_json": [
+          {
+            "number": 216,
+            "title": "Conductor reads the Irreversible label only by its scoped name change/irreversible, so the org label and the repo label read as one",
+            "state": "closed",
+            "repository": {
+              "full_name": "dendral/conductor"
+            }
+          },
+          {
+            "number": 71,
+            "title": "Each Check runs again when any Fact it reads changes, because the Fingerprinter hashes every Fact it reads",
+            "state": "closed",
+            "repository": {
+              "full_name": "dendral/conductor"
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

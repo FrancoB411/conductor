@@ -47,7 +47,7 @@ defmodule Conductor.Core.StopsTest do
     end
 
     # conductor#199: a Card the Owner moved into Build whose text breaks a rule stays in Draft, and waits on the
-    # TechLead's fix of the text, with no budget.
+    # TechLead's fix of the text. Since conductor#122 it has a budget of 30 minutes, after which it is a Delay.
     test "a Card held in Draft by SpecValid is spec-invalid, and its text names each broken rule" do
       spec = ["no section ### Story", ~s(Scenario "One" has no Then step)]
 
@@ -57,11 +57,79 @@ defmodule Conductor.Core.StopsTest do
       assert text ==
                ~s(The Card's text breaks these rules: no section ### Story; Scenario "One" has no Then step.)
 
-      assert Stops.time_left(open("spec-invalid", @before), @now) == nil
+      assert Stops.time_left(open("spec-invalid", @before), @now) == 1800 - 3600
       assert Stops.label(:shown, open("spec-invalid", @before)) == "Now: Card spec invalid"
 
       # Zero: a Card in Draft whose text breaks no rule is not stopped.
       assert cause(view(stage: :draft, spec: []), @now) == nil
+    end
+
+    # conductor#122: a Card the Owner moved into Build that waits on an open blocker stays in Draft. Its Stop names each
+    # blocker, its column and its days there, and says when the blocker waits on the Owner.
+    test "a Card held in Draft by NoBlockers is blocked, and its text names each blocker" do
+      blockers = [
+        %{
+          card: "conductor#212",
+          title: "The report",
+          column: "Draft",
+          since: "2026-11-28T09:00:00Z"
+        },
+        %{card: "harness#7", title: "The runner", column: "Build", since: "2026-11-30T13:00:00Z"},
+        %{card: "dendral/guides#3", title: "The guide", column: nil, since: nil}
+      ]
+
+      assert [{:start, %{cause: "blocked", began_at: @now, text: text}}] =
+               Stops.changes(
+                 nil,
+                 view(stage: :draft, blockers: blockers, spec: ["no section ### Story"]),
+                 @now
+               )
+
+      assert text ==
+               ~s(Waits on conductor#212 "The report", in Draft for 3 days: it waits on the Owner. ) <>
+                 ~s(Waits on harness#7 "The runner", in Build for 1 day. ) <>
+                 ~s(Waits on dendral/guides#3 "The guide", in no column of the Board.)
+
+      assert Stops.time_left(open("blocked", @before), @now) == 1800 - 3600
+      assert Stops.label(:shown, open("blocked", @before)) == "Now: waiting on a blocker"
+
+      # The Delay's comment holds the text, so the Owner reads what the Card waits on.
+      alert = Stops.alert(%{cause: "blocked", began_at: @before, text: text})
+      assert alert =~ "`blocked`"
+
+      assert alert =~
+               ~s(Waits on conductor#212 "The report", in Draft for 3 days: it waits on the Owner.)
+
+      # Zero: a Card in Draft with no open blocker is not stopped by it.
+      assert cause(view(stage: :draft, blockers: []), @now) == nil
+    end
+
+    # conductor#122: a required check with no status on the newest commit is a wait on CI; once "No CI started after"
+    # passes, a new Stop starts at that time, and its text names each such check.
+    test "An idle Engineer whose required checks have no status is ci-running, and names them once the time passes" do
+      idle = engineer("Stop", text: "Pushed.")
+      over = DateTime.add(@now, 600)
+      unreported = %{commit: "c0ffee1", checks: ["PR QA / test (pull_request)"], over: over}
+      before_over = view(engineer: idle, unreported: unreported)
+
+      assert [{:start, %{cause: "ci-running", began_at: @before, text: "Pushed."}}] =
+               Stops.changes(nil, before_over, @now)
+
+      open = %{cause: "ci-running", began_at: @before}
+      assert Stops.changes(open, before_over, @now) == []
+
+      assert [{:end, ^over, _by}, {:start, %{cause: "ci-running", began_at: ^over, text: text}}] =
+               Stops.changes(open, before_over, DateTime.add(over, 5))
+
+      assert text ==
+               "No CI started on commit c0ffee1 in time: these required checks have no status: " <>
+                 "PR QA / test (pull_request)."
+
+      assert Stops.changes(
+               %{cause: "ci-running", began_at: over},
+               before_over,
+               DateTime.add(over, 60)
+             ) == []
     end
 
     test "One: a closed Card whose session runs is session-not-ended" do

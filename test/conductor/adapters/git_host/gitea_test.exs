@@ -77,8 +77,34 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   ci: "success",
                   merged: true,
                   unlinked: nil,
-                  behind: nil
+                  behind: nil,
+                  title:
+                    "A Card moves from Draft to Done through every part of the Conductor loop",
+                  mergeable: true,
+                  ci_commit: "5f2993ba3c06477a55c7603467fdb48cdcbd599f",
+                  base: "2df73c4ab945578269b8137bb547f24131878098",
+                  reported: [
+                    "PR current / pr-current (pull_request)",
+                    "PR QA / lint-workflows (pull_request)",
+                    "Secret Scan / secret-scan (pull_request)",
+                    "Code Scan / code-scan (pull_request)",
+                    "PR QA / test (pull_request)"
+                  ]
                 }}
+    end)
+  end
+
+  # dendral/conductor#122: recorded with read-only calls on Sat 2026-12-05: the CI files of conductor at the base commit
+  # of pull request 112 (test/cassettes/gitea_pull_request_failed.json).
+  test "reads the checks that the CI files of a commit require of a pull request" do
+    with_gitea_stub("gitea_pull_request_failed", fn ->
+      assert {:ok, required} =
+               Gitea.required_checks("conductor", "4bc6146c9746c15835465594843c9f209050e9c4")
+
+      assert "PR QA / test (pull_request)" in required
+      assert "Secret Scan / secret-scan (pull_request)" in required
+      assert "Code Scan / code-scan (pull_request)" in required
+      assert "PR current / pr-current (pull_request)" in required
     end)
   end
 

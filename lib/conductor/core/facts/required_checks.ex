@@ -1,0 +1,19 @@
+defmodule Conductor.Core.Facts.RequiredChecks do
+  @moduledoc """
+  A Fact the GitHost Sensor reads (conductor#122; guides/architecture/card-lifecycle.md, section 3): the checks that
+  master requires of the Card's pull request, and the checks that reported a status on its newest commit (`commit`).
+  The required checks are the jobs of the repo's CI files (`.gitea/workflows/`) on master that run on a pull request,
+  each named as the Git host names its status, such as `PR QA / test (pull_request)`. The StateKeeper keeps it as the
+  Card's `:required_checks` Fact; the Check RequiredChecksReported reads it.
+  """
+
+  @type t :: %__MODULE__{
+          card: String.t(),
+          commit: String.t() | nil,
+          required: [String.t()],
+          reported: [String.t()]
+        }
+
+  @enforce_keys [:card]
+  defstruct [:card, :commit, required: [], reported: []]
+end

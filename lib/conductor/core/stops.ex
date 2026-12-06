@@ -10,33 +10,40 @@ defmodule Conductor.Core.Stops do
   1. The Card is closed (Done, not open in the StateKeeper, or its issue closed in any column), and its session runs:
      `session-not-ended`. The Rule comes before the check of the hooks, so an Engineer with no hooks gets it too
      (conductor#171).
-  2. The Owner moved the Card into Build or Review, and its text breaks a syntactic rule, so it stays in Draft
-     (`SpecValid`, conductor#199): `spec-invalid`. Its text names each broken rule. It has no budget, so it stays on
-     the TechLead's to-do list until the TechLead fixes the Card's text.
-  3. A Card in Draft is not stopped: it waits for the Owner's move into Build.
-  4. The AI Coding Tool's own guard refused a call that the Card names, and no prompt of the TechLead or of the Owner
+  2. The Owner moved the Card into Build or Review, and it waits on an open blocker, so it stays in Draft
+     (`NoBlockers`, conductor#122): `blocked`. Its text names each blocker, its column and its days there, and says
+     "it waits on the Owner" for a blocker in Draft. It comes before `spec-invalid`, as `NoBlockers` comes before
+     `SpecValid` in the walk.
+  3. The Owner moved the Card into Build or Review, and its text breaks a syntactic rule, so it stays in Draft
+     (`SpecValid`, conductor#199): `spec-invalid`. Its text names each broken rule. It waits on the TechLead, and
+     becomes a Delay past its budget, so the Owner sees a Card that waits too long (conductor#122).
+  4. A Card in Draft is not stopped: it waits for the Owner's move into Build.
+  5. The AI Coding Tool's own guard refused a call that the Card names, and no prompt of the TechLead or of the Owner
      answered it yet: `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person
      decides, even while the Engineer works on. Its text quotes the refusal and the Card's line
      (`Conductor.Core.Refusals`).
-  5. A Command of the Card failed, and Oban runs it again: `conductor-error`.
-  6. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
+  6. A Command of the Card failed, and Oban runs it again: `conductor-error`.
+  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
-  7. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
-  8. The Engineer works: not stopped.
-  9. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  10. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+  8. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
+  9. The Engineer works: not stopped.
+  10. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
+  11. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  11. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  12. Nothing above matches: `no-reason`, a Delay.
+  12. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
+     `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
+     `ci-running` Stop starts at that time, and its text names each check with no status.
+  13. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  14. Nothing above matches: `no-reason`, a Delay.
 
-  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 8 on: Conductor cannot tell.
+  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 9 on: Conductor cannot tell.
 
   Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner
-  must act, or Conductor has a bug. A `session-not-ended` or a `spec-invalid` Stop has no budget, so it never becomes a
-  Delay: only the TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's
-  open Stop: it shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay
-  once; and its end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1`
+  must act, or Conductor has a bug. A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
+  TechLead's to-do list shows it. The Delay of a `blocked` Stop names its blockers (`alert/1`). At each Clock Fact,
+  `notices/3` tells what the Owner sees of a Card's open Stop: it shows on the Card once it has lasted 2 minutes, so a
+  short Stop shows nothing; it becomes a Delay once; and its end shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1`
   the comment of a Delay.
   """
 
@@ -44,7 +51,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Refusals
 
-  @causes ~w(owner-decision guard-refused spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
 
   # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
   @merge_budget 600
@@ -60,7 +67,8 @@ defmodule Conductor.Core.Stops do
     "conductor-error" => 1800,
     "merge-not-run" => 0,
     "session-not-ended" => nil,
-    "spec-invalid" => nil
+    "blocked" => 1800,
+    "spec-invalid" => 1800
   }
 
   # The words of each Cause on the Card, after "Now: ".
@@ -73,7 +81,8 @@ defmodule Conductor.Core.Stops do
     "conductor-error" => "Conductor error",
     "merge-not-run" => "waiting on the merge",
     "session-not-ended" => "session not ended",
-    "spec-invalid" => "Card spec invalid"
+    "spec-invalid" => "Card spec invalid",
+    "blocked" => "waiting on a blocker"
   }
 
   # The time after which a Stop shows on the Card, in seconds: a shorter Stop shows nothing.
@@ -92,8 +101,10 @@ defmodule Conductor.Core.Stops do
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, whether Oban runs a failed Command of the Card again, whether
   the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
-  Review breaks (`spec`, [] for none), and the newest refusal of its AI Coding Tool's guard that no prompt answered yet
-  (nil for none).
+  Review breaks (`spec`, [] for none), the newest refusal of its AI Coding Tool's guard that no prompt answered yet
+  (nil for none), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
+  with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
+  for it (`unreported`, nil for none).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -105,8 +116,24 @@ defmodule Conductor.Core.Stops do
           required(:conductor_error?) => boolean(),
           optional(:review_spent?) => boolean(),
           optional(:spec) => [String.t()],
-          optional(:refused) => Refusal.t() | nil
+          optional(:refused) => Refusal.t() | nil,
+          optional(:blockers) => [blocker()],
+          optional(:unreported) => unreported() | nil
         }
+
+  @typedoc """
+  One open Card that a Card waits on (`Conductor.Core.Facts.Blockers`): its name and title, its column (nil for none)
+  and the time it entered that column (nil for unknown).
+  """
+  @type blocker :: %{
+          required(:card) => String.t(),
+          required(:title) => String.t(),
+          required(:column) => String.t() | nil,
+          required(:since) => String.t() | nil
+        }
+
+  @typedoc "The required checks with no status on `commit`, and the time `over` that \"No CI started after\" passes."
+  @type unreported :: %{commit: String.t(), checks: [String.t()], over: DateTime.t()}
 
   @typedoc "The open Stop of a Card: its Cause and its start."
   @type open :: %{
@@ -193,8 +220,14 @@ defmodule Conductor.Core.Stops do
   def label(:ended, _open), do: "Now: working"
   def label(_notice, %{cause: cause}), do: "Now: " <> words(cause)
 
-  @doc "The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start."
+  @doc """
+  The comment that alerts the Owner of the Delay of `open`: its Cause, its words and its start. The Delay of a `blocked`
+  Stop adds the Stop's text, which names each blocker (conductor#122).
+  """
   @spec alert(open()) :: String.t()
+  def alert(%{cause: "blocked", text: text} = open) when is_binary(text),
+    do: alert(%{open | text: nil}) <> "\n\n" <> text
+
   def alert(%{cause: cause, began_at: began_at}),
     do:
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
@@ -210,6 +243,7 @@ defmodule Conductor.Core.Stops do
        when stage in [nil, :done] or closed?,
        do: {"session-not-ended", nil}
 
+  defp cause(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
   defp cause(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
   defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
 
@@ -234,8 +268,18 @@ defmodule Conductor.Core.Stops do
   defp cause(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @asking,
     do: {"owner-decision", at}
 
-  defp cause(%{engineer: engineer} = view, _now),
-    do: {idle(engineer, view), engineer && engineer.at}
+  defp cause(%{engineer: engineer} = view, now) do
+    cause = idle(engineer, view)
+    {cause, since(cause, view, now, engineer && engineer.at)}
+  end
+
+  # A `ci-running` Stop of a check with no status starts again when "No CI started after" passes, so its text names the
+  # checks (conductor#122).
+  defp since("ci-running", %{unreported: %{over: over}}, now, at) do
+    if DateTime.compare(now, over) == :lt, do: at, else: over
+  end
+
+  defp since(_cause, _view, _now, at), do: at
 
   # The Cause of an idle Engineer, or of a Card with no session.
   defp idle(%Engineer{hook: "Stop", text: text}, view) when is_binary(text) and text != "" do
@@ -243,6 +287,7 @@ defmodule Conductor.Core.Stops do
   end
 
   defp idle(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
+  defp idle(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
   defp idle(_engineer, %{ci: "pending"}), do: "ci-running"
   defp idle(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
   defp idle(_engineer, _view), do: "no-reason"
@@ -268,13 +313,51 @@ defmodule Conductor.Core.Stops do
          cause: cause,
          began_at: at,
          engineer: engineer && engineer.session,
-         text: text(cause, view),
+         text: text(cause, view, at),
          last_hook: engineer && engineer.hook
        }}
     ]
 
-  # The text of a Stop: each rule that the Card's text breaks, the refusal of the guard and the Card's line, the form
-  # that links an unlinked pull request, else the Engineer's last message.
+  # The text of a Stop that starts at `at`: each open blocker, each rule that the Card's text breaks, the refusal of the
+  # guard and the Card's line, the form that links an unlinked pull request, each required check with no status once
+  # "No CI started after" passed, else the Engineer's last message.
+  defp text("blocked", %{blockers: blockers}, at),
+    do: blockers |> Enum.map_join(" ", &blocker_line(&1, at)) |> String.slice(0, @text_length)
+
+  defp text("ci-running", %{unreported: %{over: over, commit: commit, checks: checks}} = view, at) do
+    if DateTime.compare(at, over) == :lt,
+      do: text("ci-running", view),
+      else:
+        String.slice(
+          "No CI started on commit #{commit} in time: these required checks have no status: " <>
+            Enum.join(checks, ", ") <> ".",
+          0,
+          @text_length
+        )
+  end
+
+  defp text(cause, view, _at), do: text(cause, view)
+
+  # One open blocker: its name and title, its column and its days there, and who it waits on.
+  defp blocker_line(%{card: card, title: title, column: column, since: since}, at) do
+    "Waits on #{card} \"#{title}\"" <> place(column, since, at) <> waits_on(column) <> "."
+  end
+
+  defp place(nil, _since, _at), do: ", in no column of the Board"
+
+  defp place(column, since, at) do
+    case since && DateTime.from_iso8601(since) do
+      {:ok, entered, _offset} -> ", in #{column} for #{days(DateTime.diff(at, entered, :day))}"
+      _unknown -> ", in #{column}"
+    end
+  end
+
+  defp days(1), do: "1 day"
+  defp days(n), do: "#{max(n, 0)} days"
+
+  defp waits_on("Draft"), do: ": it waits on the Owner"
+  defp waits_on(_column), do: ""
+
   defp text("spec-invalid", %{spec: spec}),
     do:
       String.slice(

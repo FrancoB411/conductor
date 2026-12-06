@@ -71,7 +71,7 @@ defmodule ProdSettings do
   end
 
   defp placeholder("SECRET_KEY_BASE"), do: String.duplicate("x", 64)
-  defp placeholder(name) when name in ~w(PORT POOL_SIZE), do: "1"
+  defp placeholder(name) when name in ~w(PORT POOL_SIZE NO_CI_STARTED_AFTER), do: "1"
 
   defp placeholder(name),
     do: if(String.ends_with?(name, "_URL"), do: "ecto://u:p@localhost/db", else: "x")

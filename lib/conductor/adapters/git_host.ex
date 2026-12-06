@@ -9,7 +9,8 @@ defmodule Conductor.Adapters.GitHost do
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
-  one commit through it (conductor#198). `add/2` adds one Card that
+  one commit through it (conductor#198). The GitHost Sensor reads the column of each open blocker of a Card, and the
+  checks that the repo's CI files require, through it (conductor#122). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
@@ -29,6 +30,10 @@ defmodule Conductor.Adapters.GitHost do
   The pull request of a Card: its number, its newest commit, its CI result and whether it is merged. A pull request that
   the Git host does not link to the Card has no number, and `unlinked` names it (conductor#160). `behind` is the newest
   commit of master when the branch lacks it, and nil when the branch has the newest master (conductor#49).
+
+  `title`, `mergeable` (false on a merge conflict with master), `ci_commit` (the commit whose statuses gave `ci`),
+  `base` (the newest commit of master) and `reported` (the names of the CI checks that reported a status on `head`)
+  serve the Checks of conductor#122. A Git host may leave them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -36,7 +41,12 @@ defmodule Conductor.Adapters.GitHost do
           required(:ci) => String.t() | nil,
           required(:merged) => boolean(),
           required(:unlinked) => pos_integer() | nil,
-          optional(:behind) => String.t() | nil
+          optional(:behind) => String.t() | nil,
+          optional(:title) => String.t() | nil,
+          optional(:mergeable) => boolean() | nil,
+          optional(:ci_commit) => String.t() | nil,
+          optional(:base) => String.t() | nil,
+          optional(:reported) => [String.t()]
         }
 
   @typedoc """
@@ -165,6 +175,23 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Cards that the Card waits on: the dependencies of its issue, open or closed, in any repo (conductor#73)."
   @callback blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
 
+  @typedoc "Where a Card is on the Board: its column (nil for none), and the time it entered that column (nil for unknown)."
+  @type place :: %{column: String.t() | nil, since: String.t() | nil}
+
+  @doc """
+  The Board column of the Card and the time it entered that column (conductor#122): the `blocked` Stop of a Card that
+  waits on it names both. A Card in no column of the Board gives the column nil.
+  """
+  @callback column_since(card()) :: {:ok, place()} | {:error, term()}
+
+  @doc """
+  The checks that the commit or branch `ref` of the repo `repo` requires of a pull request (conductor#122): the name of
+  each job of its CI files that runs on a pull request, as the Git host names its status. A repo with no CI files gives
+  none.
+  """
+  @callback required_checks(repo :: String.t(), ref :: String.t()) ::
+              {:ok, [String.t()]} | {:error, term()}
+
   @doc """
   The file at `path` on the branch `branch` of the repo `repo` (conductor#73): `""` and nil when the branch or the file
   is missing.
@@ -196,6 +223,14 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Cards that the Card waits on, open or closed."
   @spec blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
   def blockers(card), do: host().blockers(card)
+
+  @doc "The Board column of the Card, and the time it entered that column."
+  @spec column_since(card()) :: {:ok, place()} | {:error, term()}
+  def column_since(card), do: host().column_since(card)
+
+  @doc "The checks that `ref` of `repo` requires of a pull request."
+  @spec required_checks(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def required_checks(repo, ref), do: host().required_checks(repo, ref)
 
   @doc "The file at `path` on `branch` of `repo`."
   @spec file(String.t(), String.t(), String.t()) :: {:ok, file()} | {:error, term()}
