@@ -86,6 +86,10 @@ config :conductor, Conductor.Adapters.Engineer.ClaudeCode,
   claude_login: Path.expand("../_build/test/claude-login.json", __DIR__),
   home_files: []
 
+# The session path that the scan of a reply and a tool output finds (conductor#226): the stand-in of the home folder of
+# the Linux user that runs the sessions, whatever user runs the tests.
+config :conductor, Conductor.Inputs.OutputScan, session_paths: ["/home/dendral-session"]
+
 # The token folder of the tests: a folder in the build folder, never the real Engineer folder (conductor#97). Its name
 # is .tokens, as in the Engineer folder, so the tool policy sees a token file by the same name (conductor#72).
 config :conductor, Conductor.Tokens, folder: Path.expand("../_build/test/.tokens", __DIR__)

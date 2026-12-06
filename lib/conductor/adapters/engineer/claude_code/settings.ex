@@ -240,6 +240,29 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Settings do
     end
   end
 
+  @doc """
+  The command prefixes that the settings of a session allow with no prompt, read as `user` from the session's folder
+  `dir`: each `Bash(<prefix>*)` or `Bash(<prefix>:*)` of `permissions.allow` in its `.claude/settings.json` and
+  `.claude/settings.local.json`. The Stop hook of the TechLead refuses a reply that hands the Owner such a command
+  (conductor#226). A file that is missing or not JSON allows nothing.
+  """
+  @spec allowed_commands(Path.t(), SessionUser.t()) :: [String.t()]
+  def allowed_commands(dir, user) do
+    for file <- ["settings.json", "settings.local.json"],
+        {:ok, %{"permissions" => %{"allow" => [_ | _] = allow}}, _mode} <- [
+          read(Path.join([dir, ".claude", file]), user)
+        ],
+        "Bash(" <> rule <- allow,
+        prefix =
+          rule
+          |> String.trim_trailing(")")
+          |> String.trim_trailing("*")
+          |> String.trim_trailing(":"),
+        prefix != "",
+        uniq: true,
+        do: prefix
+  end
+
   # The path comes from the app's config, never from a Card or a user, so Sobelow's traversal finding does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   defp mode(path, :conductor) do

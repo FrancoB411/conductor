@@ -218,6 +218,14 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode do
   end
 
   @impl true
+  @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."
+  @spec allowed_commands(String.t()) :: [String.t()]
+  def allowed_commands(account) do
+    {dir, user} = Place.session_dir(account)
+    Settings.allowed_commands(dir, user)
+  end
+
+  @impl true
   @doc "Types Escape, `/clear` and `prompt` into the session of `card`, and stops at the first key that fails."
   @spec fresh_start(String.t(), String.t()) :: :ok | {:error, term()}
   def fresh_start(card, prompt),

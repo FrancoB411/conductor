@@ -1,31 +1,102 @@
 defmodule Conductor.Features.Conductor226Test do
-  # Pending stubs of card 226: a reply to the Owner never holds a session path or a secret pattern, because a hook
-  # refuses it before it is sent. The Card turns each stub into a Cabbage test first, then builds until it passes
-  # (conductor#138). The Owner approves the new design before Build. No new shell script: the hook is Elixir, or on
-  # the Owner's allowed list (card 227).
-  use Conductor.PendingFeature, file: "conductor-226.feature"
+  # dendral/conductor#226: a reply or a tool output that holds a secret pattern or a session path never reaches the
+  # Owner. The Stop hook refuses such a reply, and the PostToolUse hook tells the session not to show such an output.
+  #
+  # The steps run the real hooks: the ClaudeCode Adapter writes the settings of the TechLead's session, and each step
+  # runs the hook command of those settings, as Claude Code runs it, with the hook input on stdin. The hook calls a real
+  # server of the Endpoint on a free port (test/support/hook_server.ex). The end-to-end check with a real TechLead
+  # session is test/conductor/adapters/engineer/claude_code_reply_scan_test.exs (`mix test --only real_claude`).
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the steps change the app's config.
+  use Cabbage.Feature, async: false, file: "conductor-226.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/226
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56): the Adapter writes each session's settings and
-  # hooks; guides/architecture/modules.md#5-conductorcore-libconductorcore (line 83): the core helpers hold the secret
-  # redaction, so the Card writes no second pattern list.
-  # Build: one scan function in lib/conductor/core/helpers/, next to the secret redaction, that reads the patterns of
-  # card 124's scanner plus the session path; a Stop hook that the Adapter writes into the TechLead and Engineer
-  # settings (lib/conductor/adapters/engineer/claude_code/settings.ex) and that calls the scan through the API.
-  # Prove: given each secret pattern of card 124 with a sample value, when the scan runs, then it matches and its
-  # message holds the pattern name and never the value; a reply with no match is allowed. End-to-end on the
-  # workstation (`mix test --only real_claude`): a fake token in a reply is refused.
-  # Capacity: none. Laws: none.
-  @tag card: 226
-  pending "A reply with a secret pattern is refused"
+  alias Conductor.Adapters.Engineer.ClaudeCode
+  alias Conductor.Scope
+  alias Conductor.Test.HookServer
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/226
-  # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56); guides/architecture/security-and-policy.md#3-engineer-isolation-and-tokens
-  # (line 39) for what a session must not show.
-  # Build: a PostToolUse hook, written by the same Adapter, that runs the same scan on each tool output.
-  # Prove: given a tool output that holds /home/dendral-session, when the hook runs, then its answer tells the session
-  # not to show that path to the Owner, and names the pattern only.
-  # Capacity: none. Laws: none.
-  @tag card: 226
-  pending "A tool output with a session path is flagged"
+  # A fake token, in the form of a secret name and its value.
+  @secret "fa4e70k3n9d2"
+  @reply "Done. The bot uses GITEA_TOKEN=#{@secret} now."
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    tmp = Path.join(System.tmp_dir!(), "conductor-226-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    on_exit(fn ->
+      Application.put_env(:conductor, ClaudeCode, config)
+      File.rm_rf!(tmp)
+    end)
+
+    server = start_supervised!(HookServer)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.merge(config,
+        folder: Path.join(tmp, "engineers"),
+        api_urls: [HookServer.url(server)]
+      )
+    )
+
+    :ok = Conductor.Tokens.write_tech_lead()
+    :ok = ClaudeCode.write_settings(Scope.tech_lead_account(), [])
+    dir = Path.join([tmp, "engineers", "tech-lead"])
+    settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+    {:ok, %{tech_lead: %{settings: settings, dir: dir}}}
+  end
+
+  defgiven ~r/^a TechLead reply that holds a string that matches a secret pattern\z/, _, _state do
+    {:ok, %{reply: @reply}}
+  end
+
+  defwhen ~r/^the session ends its turn\z/, _, %{tech_lead: tech_lead, reply: reply} do
+    # The hook input of Claude Code's Stop hook at the end of a turn.
+    stop = %{
+      "last_assistant_message" => reply,
+      "stop_hook_active" => false,
+      "cwd" => tech_lead.dir
+    }
+
+    {:ok, %{hook: HookServer.run_hook(tech_lead, stop, "Stop")}}
+  end
+
+  defthen ~r/^the Stop hook refuses the reply and names the pattern, not the value\z/, _, %{
+    hook: {out, 0}
+  } do
+    assert %{"decision" => "block", "reason" => reason} = Jason.decode!(out)
+    assert reason =~ "the value of a secret name"
+    refute out =~ @secret
+  end
+
+  defgiven ~r/^a tool output that holds \/home\/dendral-session\z/, _, _state do
+    # The session path of the tests: config/test.exs gives /home/dendral-session.
+    [path] = Application.fetch_env!(:conductor, Conductor.Inputs.OutputScan)[:session_paths]
+    assert path == "/home/dendral-session"
+    {:ok, %{path: path, output: %{"stdout" => "#{path}/conductor/README.md\n", "stderr" => ""}}}
+  end
+
+  defwhen ~r/^the PostToolUse hook runs\z/, _, %{tech_lead: tech_lead, output: output} do
+    # The hook input of Claude Code's PostToolUse hook after a Bash call.
+    call = %{
+      "tool_name" => "Bash",
+      "tool_input" => %{"command" => "ls ~/conductor/README.md"},
+      "tool_response" => output,
+      "cwd" => tech_lead.dir
+    }
+
+    {:ok, %{hook: HookServer.run_hook(tech_lead, call, "PostToolUse")}}
+  end
+
+  defthen ~r/^the hook tells the session not to show that path to the Owner\z/, _, %{
+    hook: {out, 0},
+    path: path
+  } do
+    assert %{"decision" => "block", "reason" => reason} = Jason.decode!(out)
+    assert reason =~ "a session path"
+    assert reason =~ "Never show it to the Owner"
+    # The answer names the pattern only.
+    refute reason =~ path
+  end
 end

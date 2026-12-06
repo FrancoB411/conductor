@@ -69,6 +69,34 @@ defmodule Conductor.Inputs.API.Grants do
     {:granted, grant}
   end
 
+  @doc """
+  The live grants of `account` at `at`. A grant whose time ran out ends at this read, and the settings take its rule
+  back.
+  """
+  @spec live(String.t(), integer()) :: [map()]
+  def live(account, at) do
+    {live, late} = StateKeeper.live_grants(account, at)
+    Enum.each(late, &SettingsJob.hand(account, "grant-#{&1.id}-end"))
+    live
+  end
+
+  @doc """
+  Counts one use, at `at`, of the grant of `live` that lifts `rule` for the tool call `call` (its Card, tool and
+  command), and gives the grant. The settings take the rule back when the grant ends.
+  """
+  @spec use(
+          [map()],
+          atom(),
+          %{card: String.t() | nil, tool: String.t(), command: String.t()},
+          integer()
+        ) :: map()
+  def use(live, rule, call, at) do
+    grant = Enum.find(live, &(&1.rule == to_string(rule) and &1.card in [nil, call.card]))
+    used = StateKeeper.use_grant(grant.id, %{tool: call.tool, command: call.command}, at)
+    if used.ended_why, do: SettingsJob.hand(grant.account, "grant-#{used.id}-end")
+    used
+  end
+
   defp withdraw(account) do
     ended = StateKeeper.withdraw(account, Clock.now())
     Enum.each(ended, &SettingsJob.hand(account, "grant-#{&1.id}-end"))

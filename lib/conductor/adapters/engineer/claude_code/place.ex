@@ -78,6 +78,18 @@ defmodule Conductor.Adapters.Engineer.ClaudeCode.Place do
     end
   end
 
+  @doc """
+  The folder of the session of `account` and the Linux user who reads it: `<folder>/tech-lead` as the Linux user of
+  Conductor for the TechLead, the clone as the Engineer's user for a Card.
+  """
+  @spec session_dir(String.t()) :: {Path.t(), SessionUser.t()}
+  def session_dir(account) do
+    case PolicySettings.card(account) do
+      nil -> {Path.join(Config.setting(:folder), "tech-lead"), :conductor}
+      card -> card |> user() |> then(&{dir(card, &1), &1})
+    end
+  end
+
   defp engineer_session(card, :conductor, config) do
     with {:ok, script} <- Hook.install(config) do
       token_file = Conductor.Tokens.file(dash(card))

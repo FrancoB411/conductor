@@ -98,6 +98,9 @@ defmodule Conductor.FakeEngineer do
   def session(card), do: "card-" <> String.replace(card, "#", "-")
 
   @impl true
+  def allowed_commands(_account), do: []
+
+  @impl true
   def engineers do
     # Newest first, so the first line of a Card that it finds is its state line.
     events = Agent.get(__MODULE__, & &1)

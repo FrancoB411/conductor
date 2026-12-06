@@ -24,6 +24,7 @@ defmodule Conductor.Core do
       Approval,
       Stops,
       Refusals,
+      ReplyScan,
       ToDo,
       RefactorList,
       Shortcuts,
