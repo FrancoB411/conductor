@@ -24,7 +24,6 @@ flowchart LR
   conductor_121["conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)"]
   conductor_123["conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column"]
   conductor_124["conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT"]
-  conductor_132["conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)"]
   conductor_133["conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count"]
   conductor_135["conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check"]
   conductor_139["conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it"]
@@ -55,7 +54,7 @@ flowchart LR
   conductor_307 --> conductor_309
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307 ready
 ```
 
 ## Layer 0
@@ -71,7 +70,6 @@ flowchart LR
 - conductor#121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)
 - conductor#123: The Board Sensor reads the Board with few Gitea calls, and a Card taken off the Board leaves its column
 - conductor#124: The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT
-- conductor#132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)
 - conductor#133: A Card names a locked file only by its whole name, so a longer file name does not count
 - conductor#135: Every law of Conductor's Core holds for any input, because property tests check each one and the testing guide says when to use each check
 - conductor#141: The Deploy test "the Owner deletes the failed-commit file" passes on every run, so a red CI on it always means a real bug
