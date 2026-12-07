@@ -15,6 +15,14 @@ defmodule Conductor.Authorizer.Policy.Checks do
   def own_card(%Scope{}, _object, true), do: false
 
   @doc """
+  True when a live grant names the Card of `object` (`%{card: card, granted: cards}`, conductor#325). An ask with no
+  Card, such as the list of the tools of a Role, names no Card to move, so it passes; each call names its Card.
+  """
+  @spec granted_card(Scope.t(), map() | nil, true) :: boolean()
+  def granted_card(%Scope{}, %{card: card, granted: granted}, true), do: card in granted
+  def granted_card(%Scope{}, nil, true), do: true
+
+  @doc """
   True when the deny rule `rule` of the tool policy refuses the call of `object` (`%{call: call, lifted: rules}`): the
   rule matches the call, and no live grant lifts it. An ask with no call refuses nothing.
   """
