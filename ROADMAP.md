@@ -40,8 +40,6 @@ The guides and the decision log name these later Cards. Each gets a place on the
   swap of the model or the AI Coding Tool of one Engineer are built (`restart_engineer`, conductor#212).
 - An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
 - The Controls page for runtime Settings (ui-and-operations.md).
-- The front door: one fixed address on port 4010, and a status command that names the working copy
-  ([conductor#132](http://127.0.0.1:3000/dendral/conductor/issues/132), Draft).
 
 ## Feature parity
 
