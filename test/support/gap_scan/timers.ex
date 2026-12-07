@@ -36,7 +36,13 @@ defmodule Conductor.GapScan.Timers do
     # The one shared wait function, Poller.wait_until/2.
     {"Conductor.Runtime.Poller", "tries/3", "Process.sleep", nil} => :wait_in_action,
     # make start waits for the old Conductor to stop, with a time limit, on its own loop, not Poller.wait_until/2.
-    {"Conductor.Start", "wait/3", "Process.sleep", nil} => :wait_in_action
+    {"Conductor.Start", "wait/3", "Process.sleep", nil} => :wait_in_action,
+    # The time limit of the GitHost read of the style guide, inside the answer of the TechLead's SessionStart hook
+    # (conductor#310).
+    {"Conductor.Inputs.SessionStart", "guide/0", "Task.yield", nil} => :wait_in_action,
+    # The time limit of the GitHost reads of the files of a Checked line, inside the answer of the Stop hook
+    # (conductor#310).
+    {"Conductor.Inputs.OutputScan", "files/1", "Task.yield_many", nil} => :wait_in_action
   }
 
   @doc "The kind of each timer of lib/, by its timer key."
