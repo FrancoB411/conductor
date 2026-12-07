@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
 
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
@@ -22,6 +23,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           engineers: map(),
           green: map(),
           unreported: map(),
+          merge_budget: pos_integer(),
           errors: %{String.t() => FailedCommands.t()},
           refused: map()
         }
@@ -42,11 +44,12 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
-  time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122).
+  time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
+  merge budget from the merge history, `times.merge_budget` (conductor#94).
   """
-  @spec known(map(), map(), %{green: map(), unreported: map()}) ::
+  @spec known(map(), map(), %{green: map(), unreported: map(), merge_budget: pos_integer()}) ::
           {:ok, %{String.t() => StopTable.stop()}, known()} | :error
-  def known(cards, engineers, %{green: green, unreported: unreported}) do
+  def known(cards, engineers, %{green: green, unreported: unreported, merge_budget: budget}) do
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, refused} <- RefusalRecorder.unanswered(engineers) do
@@ -56,6 +59,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
          engineers: engineers,
          green: green,
          unreported: unreported,
+         merge_budget: budget,
          errors: errors,
          refused: refused
        }}
@@ -73,6 +77,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],
+      irreversible?: irreversible?(get_in(known.cards, [card, :facts, :card])),
+      merge_budget: known.merge_budget,
       conductor_error: failed_text(known.errors[card]),
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
@@ -81,6 +87,10 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card])
     }
   end
+
+  # True when the Card has the label that marks it irreversible: only the Owner merges it (conductor#94).
+  defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
+  defp irreversible?(_card), do: false
 
   # The text of the failed Command of a Card that Oban runs again or stopped, for its `conductor-error` Stop
   # (conductor#284, conductor#309).

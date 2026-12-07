@@ -30,6 +30,18 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
+  @doc "Every Stop that the table keeps, open or ended, for the Punch list (conductor#94)."
+  @spec all() :: {:ok, [Stop.t()]} | :error
+  def all, do: safely("read the Stops", fn -> Repo.all(Stop) end)
+
+  @doc "The Stops that ended from `from` (included) to `to` (excluded), for the Performance measures (conductor#94)."
+  @spec ended_between(DateTime.t(), DateTime.t()) :: {:ok, [Stop.t()]} | :error
+  def ended_between(from, to) do
+    safely("read the Stops", fn ->
+      Repo.all(from(stop in Stop, where: stop.ended_at >= ^from and stop.ended_at < ^to))
+    end)
+  end
+
   @doc "The Stops of `card`, the oldest start first, with the open Stop last."
   @spec of_card(String.t()) :: {:ok, [Stop.t()]} | :error
   def of_card(card) do

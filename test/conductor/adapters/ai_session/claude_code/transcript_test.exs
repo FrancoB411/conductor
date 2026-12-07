@@ -151,6 +151,115 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
              {:error, {unreadable, :eisdir}}
   end
 
+  describe "owner_lines/3 (conductor#94)" do
+    # Conductor reads only the lines that the Owner typed in the TechLead chat log, never tool output or file text.
+    test "it gives each line that a person typed, and no tool output, file text, harness prompt or subagent line",
+         %{projects: projects, folder: folder} do
+      entries = [
+        user("2026-12-05T17:00:00.000Z", "yes on 10 minutes"),
+        user("2026-12-05T17:01:00.000Z", [%{"type" => "text", "text" => "Ship it."}]),
+        # A tool result holds the output of a tool, and a file text that a Read gave.
+        user("2026-12-05T17:02:00.000Z", [
+          %{"type" => "tool_result", "tool_use_id" => "t1", "content" => "SECRET_KEY=abc"}
+        ]),
+        user("2026-12-05T17:02:30.000Z", [
+          %{"type" => "text", "text" => "see below"},
+          %{"type" => "tool_result", "tool_use_id" => "t2", "content" => "file text"}
+        ]),
+        Map.put(user("2026-12-05T17:03:00.000Z", "Caveat: the messages below"), "isMeta", true),
+        Map.put(user("2026-12-05T17:04:00.000Z", "a subagent's prompt"), "isSidechain", true),
+        Map.put(
+          user("2026-12-05T17:05:00.000Z", "This session continues"),
+          "isCompactSummary",
+          true
+        ),
+        user("2026-12-05T17:06:00.000Z", "<command-name>/clear</command-name>"),
+        user("2026-12-05T17:07:00.000Z", "<local-command-stdout>output</local-command-stdout>"),
+        user("2026-12-05T17:08:00.000Z", "This is your to-do list. <!-- from=conductor -->"),
+        user("2026-12-05T17:09:00.000Z", "<bash-stdout>printed</bash-stdout>"),
+        %{
+          "type" => "assistant",
+          "timestamp" => "2026-12-05T17:10:00.000Z",
+          "message" => %{"content" => "user"}
+        },
+        user("2026-12-05T17:11:00.000Z", [%{"type" => "text", "text" => "  "}]),
+        # A content that is neither text nor a list of blocks.
+        user("2026-12-05T17:11:30.000Z", %{"type" => "text", "text" => "not a list"})
+      ]
+
+      File.write!(
+        Path.join(folder, "tech-lead.jsonl"),
+        Enum.map_join(entries, "\n", &Jason.encode!/1) <> "\nnot json \"user\"\n"
+      )
+
+      # A subagent's own transcript is never read.
+      File.mkdir_p!(Path.join(folder, "s/subagents"))
+
+      File.write!(
+        Path.join(folder, "s/subagents/a.jsonl"),
+        Jason.encode!(user("2026-12-05T17:12:00.000Z", "x"))
+      )
+
+      assert Transcript.owner_lines(projects, @clone, 0) ==
+               {:ok,
+                [
+                  %{at: DateTime.to_unix(~U[2026-12-05 17:00:00Z]), text: "yes on 10 minutes"},
+                  %{at: DateTime.to_unix(~U[2026-12-05 17:01:00Z]), text: "Ship it."}
+                ]}
+    end
+
+    test "it gives the lines from `since` on, oldest first, over each session file",
+         %{projects: projects, folder: folder} do
+      File.write!(
+        Path.join(folder, "b.jsonl"),
+        Jason.encode!(user("2026-12-05T18:00:00Z", "later"))
+      )
+
+      File.write!(
+        Path.join(folder, "a.jsonl"),
+        Jason.encode!(user("2026-12-05T17:00:00Z", "earlier"))
+      )
+
+      File.write!(
+        Path.join(folder, "c.jsonl"),
+        Jason.encode!(user("2026-12-04T17:00:00Z", "old"))
+      )
+
+      since = DateTime.to_unix(~U[2026-12-05 00:00:00Z])
+
+      assert {:ok, [%{text: "earlier"}, %{text: "later"}]} =
+               Transcript.owner_lines(projects, @clone, since)
+    end
+
+    test "a file that changed before `since` is not read, and a folder with no transcript gives none",
+         %{projects: projects, folder: folder} do
+      file = Path.join(folder, "old.jsonl")
+      File.write!(file, Jason.encode!(user("2030-01-01T00:00:00Z", "future")))
+      File.touch!(file, {{2020, 1, 1}, {0, 0, 0}})
+
+      assert Transcript.owner_lines(projects, @clone, DateTime.to_unix(~U[2026-01-01 00:00:00Z])) ==
+               {:ok, []}
+
+      assert Transcript.owner_lines(projects, "/no/such/folder", 0) == {:ok, []}
+    end
+
+    test "a transcript that cannot be read gives the file and the reason", %{
+      projects: projects,
+      folder: folder
+    } do
+      unreadable = Path.join(folder, "session.jsonl")
+      File.mkdir_p!(unreadable)
+      assert Transcript.owner_lines(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
+    end
+  end
+
+  defp user(timestamp, content),
+    do: %{
+      "type" => "user",
+      "timestamp" => timestamp,
+      "message" => %{"role" => "user", "content" => content}
+    }
+
   # The tokens of the one reply `line`, alone in a folder of its own.
   defp one_reply(projects, folder, line) do
     alone = folder <> "-alone"

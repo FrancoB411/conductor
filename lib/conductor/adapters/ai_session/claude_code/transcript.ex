@@ -71,6 +71,101 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Transcript do
     end
   end
 
+  @doc """
+  The lines that the Owner typed in the session that Claude Code ran in folder `dir`, with their times in Unix seconds,
+  from `since` (Unix seconds) on, from the transcripts in `projects`, which Conductor's own user reads (conductor#94).
+  It reads the session files of the folder that changed since `since`, never a subagent's.
+
+  A line counts only when a person typed it: an entry of `"type": "user"` whose content is text, with no tool result,
+  that is no meta entry, no summary of a compact, no line of a subagent (`isSidechain`), no slash command or its
+  output, and no prompt that Conductor or the TechLead typed (a `<!-- from=... -->` marker). It keeps no other text: no
+  tool output and no file text, so it reads no secret that a tool printed. A file that cannot be read gives
+  `{:error, reason}`; a folder with no transcript gives none.
+  """
+  @spec owner_lines(Path.t(), Path.t(), integer()) ::
+          {:ok, [%{at: integer(), text: String.t()}]} | {:error, term()}
+  def owner_lines(projects, dir, since) do
+    projects
+    |> Path.expand()
+    |> Path.join(folder_name(Path.expand(dir)))
+    |> Path.join("*.jsonl")
+    |> Path.wildcard()
+    |> Enum.reduce_while({:ok, []}, fn file, {:ok, lines} ->
+      case typed(file, since) do
+        {:ok, found} -> {:cont, {:ok, lines ++ found}}
+        {:error, reason} -> {:halt, {:error, {file, reason}}}
+      end
+    end)
+    |> case do
+      {:ok, lines} -> {:ok, Enum.sort_by(lines, & &1.at)}
+      error -> error
+    end
+  end
+
+  # The lines a person typed in `file` from `since` on; none when the file changed before `since`.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp typed(file, since) do
+    with {:ok, %{mtime: mtime}} when mtime >= since <- File.stat(file, time: :posix),
+         {:ok, text} <- File.read(file) do
+      {:ok, typed_lines(text, since)}
+    else
+      {:ok, _changed_before} -> {:ok, []}
+      error -> error
+    end
+  end
+
+  defp typed_lines(text, since) do
+    for line <- :binary.split(text, "\n", [:global]),
+        String.contains?(line, ~s("user")),
+        typed = typed_line(line),
+        typed != nil,
+        typed.at >= since,
+        do: typed
+  end
+
+  # One line that a person typed, with its time, or nil.
+  defp typed_line(line) do
+    with {:ok,
+          %{"type" => "user", "timestamp" => stamp, "message" => %{"content" => content}} = entry} <-
+           Jason.decode(line),
+         false <- Enum.any?(~w(isMeta isSidechain isCompactSummary), &(entry[&1] == true)),
+         text when is_binary(text) <- text(content),
+         false <- harness?(text),
+         {:ok, at, _offset} <- DateTime.from_iso8601(stamp) do
+      %{at: DateTime.to_unix(at), text: text}
+    else
+      _not_typed -> nil
+    end
+  end
+
+  # The text of a typed line: a string, or text blocks with no tool result; nil for any other content.
+  defp text(content) when is_binary(content), do: content
+
+  defp text(blocks) when is_list(blocks) do
+    if Enum.all?(blocks, &match?(%{"type" => type} when type in ["text", "image"], &1)),
+      do: blocks |> Enum.map_join("\n", &Map.get(&1, "text", "")) |> blank()
+  end
+
+  defp text(_content), do: nil
+
+  defp blank(text), do: if(String.trim(text) == "", do: nil, else: text)
+
+  # A line that the harness or a program typed, not a person: a slash command, its output, a reminder, or a prompt with
+  # a marker of Conductor, the TechLead or an Engineer.
+  defp harness?(text) do
+    trimmed = String.trim_leading(text)
+
+    String.contains?(text, "<!-- from=") or
+      String.starts_with?(trimmed, [
+        "<command-",
+        "<local-command-",
+        "<system-reminder>",
+        "<bash-",
+        "<user-prompt-submit-hook>",
+        "Caveat:"
+      ])
+  end
+
   # The name of the transcript folder of the folder `path`, as Claude Code names it: each UTF-16 unit that is not an
   # ASCII letter or digit as `-`. A name of over 200 characters keeps its first 200, then `-` and a hash of `path`: the
   # 32-bit hash `h * 31 + unit` of JavaScript, its absolute value in base 36.

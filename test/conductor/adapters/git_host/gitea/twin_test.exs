@@ -76,6 +76,28 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     assert Gitea.column_since(card) == {:ok, %{column: nil, since: nil}}
   end
 
+  # conductor#94: who moved the Card on the Board, and who merged its pull request.
+  test "history names the login of each move and the login that merged the pull request", %{
+    card: card
+  } do
+    assert Gitea.history(card) == {:ok, %{moves: ["the-owner"], merged_by: nil}}
+
+    Twin.move(card, "Build")
+    Twin.owner_merges(card)
+
+    assert Gitea.history(card) ==
+             {:ok, %{moves: ["the-owner", "the-owner"], merged_by: "the-owner"}}
+  end
+
+  test "history of a Card of another org reads nothing, and a failed read is an error", %{
+    card: card
+  } do
+    assert Gitea.history("other-org/conductor#1") == {:ok, %{moves: [], merged_by: nil}}
+
+    Twin.fail(card, :timeline, 500)
+    assert {:error, "Gitea answered 500: " <> _message} = Gitea.history(card)
+  end
+
   # conductor#308: the race of a merge moves master after the read of the pull request and before its merge, once. The
   # read before the merge sees a current branch; the merge gets Gitea's 409, and the read after it sees the branch
   # behind master, so the Gitea Adapter gives :behind_master.

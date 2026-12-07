@@ -51,7 +51,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     keeper = Process.whereis(StateKeeper)
 
-    # The Engineer stops again on a question: the no-reason Stop ends, and an owner-decision Stop starts.
+    # The Engineer stops again: the no-reason Stop ends, and the next one starts. Its words do not count (conductor#94),
+    # so the next one is no-reason too.
     stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
 
     log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
@@ -64,8 +65,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     Repo.query!("DROP TRIGGER stops_busy")
     StopsPass.run(DateTime.add(@t0, 80))
 
-    assert [%Stop{cause: "no-reason", ended_by: "engineer"}, %Stop{cause: "owner-decision"}] =
-             stops(card)
+    assert [
+             %Stop{cause: "no-reason", ended_by: "engineer"},
+             %Stop{cause: "no-reason", text: "Which one do you want?"}
+           ] = stops(card)
   end
 
   test "a permission dialog is an owner-decision Stop, and the tool that runs after the approval ends it by the Owner",

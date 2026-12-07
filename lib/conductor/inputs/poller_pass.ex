@@ -8,6 +8,8 @@ defmodule Conductor.Inputs.PollerPass do
   - `:engineers`: the state line of each Engineer (`Sensors.Engineers.read_all/0`), every `every`.
   - `:git_host`: the dependencies of the open Cards (`Sensors.GitHost.read_dependencies/0`), every `every`, only when
     the config names a roadmap repo (conductor#73).
+  - `:measures`: the inputs of the Performance measures of each due day and week (`Sensors.Measures.read/0`,
+    conductor#94), every `measures_every` (10 minutes): a period is due once, after its end.
   - `:clock`: the time (`Sensors.Clock.read/0`), every `clock_every` (1 s), so the StateKeeper records the Stops each
     second, and no read of another Sensor holds it.
 
@@ -20,6 +22,7 @@ defmodule Conductor.Inputs.PollerPass do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.Sensors.GitHost
+  alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Runtime.Poller
 
   @doc """
@@ -37,12 +40,15 @@ defmodule Conductor.Inputs.PollerPass do
   # The Sensors of this config: the GitHost Sensor reads dependencies only when the config names a roadmap repo.
   defp sensors do
     if Application.get_env(:conductor, :roadmap),
-      do: [:board, :engineers, :git_host, :clock],
-      else: [:board, :engineers, :clock]
+      do: [:board, :engineers, :git_host, :measures, :clock],
+      else: [:board, :engineers, :measures, :clock]
   end
 
   defp loop(:clock, config),
     do: [every: Keyword.fetch!(config, :clock_every)] ++ Keyword.take(config, [:timeout])
+
+  defp loop(:measures, config),
+    do: [every: Keyword.get(config, :measures_every, 600_000)] ++ Keyword.take(config, [:timeout])
 
   defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout])
 
@@ -61,11 +67,13 @@ defmodule Conductor.Inputs.PollerPass do
   defp run(:board), do: &Board.read_all/0
   defp run(:engineers), do: &Engineers.read_all/0
   defp run(:git_host), do: &GitHost.read_dependencies/0
+  defp run(:measures), do: &Measures.read/0
   defp run(:clock), do: &Clock.read/0
 
   # The name and the telemetry id of the Poller of `sensor`; telemetry takes only atoms.
   defp telemetry_id(:board), do: :conductor_sensor_board
   defp telemetry_id(:engineers), do: :conductor_sensor_engineers
   defp telemetry_id(:git_host), do: :conductor_sensor_git_host
+  defp telemetry_id(:measures), do: :conductor_sensor_measures
   defp telemetry_id(:clock), do: :conductor_sensor_clock
 end

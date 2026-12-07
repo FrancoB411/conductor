@@ -28,7 +28,9 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     "to_do" => :read_to_do,
     "refactor_list" => :read_refactor_list,
     "card" => :read_card,
-    "action_log" => :read_action_log
+    "action_log" => :read_action_log,
+    "punch_list" => :read_punch_list,
+    "measures" => :read_measures
   }
 
   setup tags do
@@ -84,7 +86,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     end
 
     assert Enum.sort(names(tech_lead)) ==
-             ~w(action_log card put_in_draft refactor_list restart_engineer restart_tech_lead
+             ~w(action_log card measures punch_list put_in_draft refactor_list restart_engineer restart_tech_lead
                 run_check_again to_do who_am_i)
   end
 

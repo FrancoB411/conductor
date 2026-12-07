@@ -232,40 +232,69 @@ defmodule Conductor.Core.StopsTest do
                {"merge-not-run", @now}
     end
 
+    # conductor#94: the merge budget comes from the merge history, in the view.
+    test "a green pull request in Review is merge-not-run once the merge budget of the view passed" do
+      green = DateTime.add(@now, -839)
+
+      assert cause(
+               view(stage: :review, ci: "success", green_since: green, merge_budget: 840),
+               @now
+             ) == nil
+
+      green = DateTime.add(@now, -900)
+
+      assert cause(
+               view(stage: :review, ci: "success", green_since: green, merge_budget: 840),
+               @now
+             ) ==
+               {"merge-not-run", DateTime.add(green, 840)}
+    end
+
+    # conductor#94: only the Owner merges an irreversible Card.
+    test "an irreversible green pull request in Review is owner-decision from its green CI, never merge-not-run" do
+      green = DateTime.add(@now, -3600)
+      irreversible = view(stage: :review, ci: "success", green_since: green, irreversible?: true)
+      assert cause(irreversible, @now) == {"owner-decision", green}
+      assert cause(%{irreversible | green_since: @now}, @now) == {"owner-decision", @now}
+
+      assert cause(%{irreversible | irreversible?: false}, @now) ==
+               {"merge-not-run", DateTime.add(green, 600)}
+    end
+
+    test "the merge budget is the 90th percentile of the newest 100 merges, and 10 minutes before 20" do
+      assert Stops.merge_budget([]) == 600
+      assert Stops.merge_budget(List.duplicate(60, 19)) == 600
+      assert Stops.merge_budget(List.duplicate(600, 17) ++ [840, 1800, 1800]) == 840
+      # Only the newest 100 count: 100 merges of 1 minute, then older ones of an hour.
+      assert Stops.merge_budget(List.duplicate(60, 100) ++ List.duplicate(3600, 50)) == 60
+      # 100 merges, 90 of them within 5 minutes: the 90th is 5 minutes.
+      assert Stops.merge_budget(List.duplicate(300, 90) ++ List.duplicate(7200, 10)) == 300
+      # A budget is never 0, so a merge-not-run Stop never starts at the green CI.
+      assert Stops.merge_budget(List.duplicate(0, 20)) == 1
+    end
+
     test "A working Engineer is not stopped, from the time of its prompt" do
       assert cause(view(engineer: engineer("UserPromptSubmit")), @now) == nil
       assert cause(view(engineer: engineer("PostToolUse")), @now) == nil
     end
 
-    test "An Engineer on a dialog, or idle on a question, is owner-decision" do
+    test "An Engineer on a dialog is owner-decision" do
       assert cause(view(engineer: engineer("Notification")), @now) == {"owner-decision", @before}
       assert cause(view(engineer: engineer("PreToolUse")), @now) == {"owner-decision", @before}
-
-      asks = engineer("Stop", text: "Which one do you want?\n")
-      assert cause(view(engineer: asks, ci: "pending"), @now) == {"owner-decision", @before}
     end
 
-    test "An Engineer that ends its turn on a menu or a question line, with no last question mark, is owner-decision" do
+    # conductor#94: the text rule `asks?/1` went; the real dialog (conductor#121) tells when an Engineer asks.
+    test "An idle Engineer's words do not count: a question or a menu gets the Cause of what the Card waits on" do
       for text <- [
+            "Which one do you want?\n",
             "Two ways to fix it:\n\n1) One sobelow_skip.\n2) No skip.",
             "Pick one: 1) A 2) B",
-            "Which one do you want?\n- **A**: the skip.\n- **B**: no skip.",
-            "Do you approve the split?**\n\nA) Yes\nB) No"
-          ] do
-        assert cause(view(engineer: engineer("Stop", text: text)), @now) ==
-                 {"owner-decision", @before},
-               text
-      end
-    end
-
-    test "A report with a numbered list, or with a question in an earlier paragraph, is not owner-decision" do
-      for text <- [
             "Done:\n\n1. The Rules.\n2. The table.",
-            "Should I split it? No: it fits.\n\nI pushed the fix. CI runs.",
             "See http://gitea/pulls?state=open for the list."
           ] do
-        assert cause(view(engineer: engineer("Stop", text: text)), @now) == {"no-reason", @before},
-               text
+        idle = engineer("Stop", text: text)
+        assert cause(view(engineer: idle), @now) == {"no-reason", @before}, text
+        assert cause(view(engineer: idle, ci: "pending"), @now) == {"ci-running", @before}, text
       end
     end
 
@@ -293,8 +322,11 @@ defmodule Conductor.Core.StopsTest do
 
       assert cause(view(engineer: engineer("PostToolUse"), unlinked: unlinked), @now) == nil
 
-      assert cause(view(engineer: engineer("Stop", text: "Shall I?"), unlinked: unlinked), @now) ==
+      assert cause(view(engineer: engineer("Notification"), unlinked: unlinked), @now) ==
                {"owner-decision", @before}
+
+      assert cause(view(engineer: engineer("Stop", text: "Shall I?"), unlinked: unlinked), @now) ==
+               {"pull-request-unlinked", @before}
 
       assert cause(view(stage: :review, engineer: engineer("Stop"), unlinked: unlinked), @now) ==
                {"no-reason", @before}
@@ -405,10 +437,14 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "The Engineer that worked by itself and stopped again ends the Stop, and starts the next" do
-      again = engineer("Stop", at: @now, text: "Which one?")
+      again = engineer("Stop", at: @now, text: "Pushed.")
 
-      assert [{:end, @now, "engineer"}, {:start, %{cause: "owner-decision", began_at: @now}}] =
-               Stops.changes(open("no-reason", @before), view(engineer: again), @now)
+      assert [{:end, @now, "engineer"}, {:start, %{cause: "ci-running", began_at: @now}}] =
+               Stops.changes(
+                 open("no-reason", @before),
+                 view(engineer: again, ci: "pending"),
+                 @now
+               )
     end
 
     test "A Fact of the Card that changes the Cause ends the Stop now, by card-changed" do

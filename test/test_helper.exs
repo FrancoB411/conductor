@@ -16,6 +16,7 @@ ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap, :
 # The tests of the GitHost reads of the TechLead's start text and of its Checked line (conductor#310): a read that
 # raises or never answers.
 Mimic.copy(Conductor.Adapters.GitHost.Fake)
+Mimic.copy(Conductor.FakeAISession)
 # The tests of ObanUniqueJob make the write of the Action log fail (conductor#59).
 Mimic.copy(Conductor.Runtime.StateKeeper)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)

@@ -335,6 +335,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end
   end
 
+  # Who moved the Card and who merged it, as the test set it; nobody for a Card it did not set (conductor#94).
+  @impl true
+  def history(card),
+    do: {:ok, Agent.get(__MODULE__, &Map.get(&1, {:history, card}, %{moves: [], merged_by: nil}))}
+
+  @doc "Sets who moved `card` on the Board and who merged it, as a Git host's timeline tells (conductor#94)."
+  @spec set_history(String.t(), %{moves: [String.t()], merged_by: String.t() | nil}) :: :ok
+  def set_history(card, history),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:history, card}, history))
+
   # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
   @impl true
   def required_checks(_repo, _ref), do: {:ok, []}

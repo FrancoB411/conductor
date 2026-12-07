@@ -69,6 +69,23 @@ defmodule Conductor.Inputs.API.Tools do
       optional: []
     },
     %{
+      name: "punch_list",
+      kind: :query,
+      action: :read_punch_list,
+      args: [],
+      optional: []
+    },
+    %{
+      name: "measures",
+      kind: :query,
+      action: :read_measures,
+      args: [],
+      optional: [
+        period:
+          "the day, as 2026-12-06, or the ISO week, as 2026-W49; the newest week when left out"
+      ]
+    },
+    %{
       name: "who_am_i",
       kind: :query,
       action: :who_am_i,

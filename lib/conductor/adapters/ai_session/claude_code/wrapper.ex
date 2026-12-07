@@ -67,4 +67,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Wrapper do
           {:ok, Transcript.tokens()} | {:error, term()}
   def token_use(projects, dir, since, user),
     do: Transcript.token_use(Path.expand(projects), dir, since, user)
+
+  @doc """
+  The lines that the Owner typed in the session that Claude Code ran in folder `dir`, from `since` (Unix seconds) on
+  (`ClaudeCode.Transcript.owner_lines/3`, conductor#94). The TechLead runs as Conductor's own user, so Conductor reads
+  them itself.
+  """
+  defdelegate owner_lines(projects, dir, since), to: Transcript
 end

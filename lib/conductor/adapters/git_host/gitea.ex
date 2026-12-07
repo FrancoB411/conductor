@@ -357,14 +357,42 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   defp read_column_since(card) do
-    {repo, number} = parse(card)
-
     with {:ok, column} <- column_or_nil(card),
-         {:ok, items} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/timeline") do
+         {:ok, items} <- timeline(card) do
       moves = for %{"type" => "project_board", "created_at" => at} <- items, do: at
       {:ok, %{column: column, since: if(column, do: Enum.at(moves, -1))}}
     end
   end
+
+  @impl true
+  @doc """
+  Who moved the Card on the Board and who merged its pull request (conductor#94): the login of each `project_board`
+  item of its timeline, which Gitea writes when a person or a token adds the issue to a column or moves it, and the
+  `merged_by` of its merged pull request (`pull_request/1`'s link). A Card of another org gives none, with no call. Its
+  spec is the callback's.
+  """
+  def history(card) do
+    if String.contains?(card, "/"),
+      do: {:ok, %{moves: [], merged_by: nil}},
+      else: read_history(card)
+  end
+
+  defp read_history(card) do
+    with {:ok, items} <- timeline(card),
+         {:ok, pull} <- find_pull(card) do
+      moves = for %{"type" => "project_board", "user" => %{"login" => login}} <- items, do: login
+      {:ok, %{moves: moves, merged_by: merged_by(pull)}}
+    end
+  end
+
+  # Every item of the timeline of the Card's issue.
+  defp timeline(card) do
+    {repo, number} = parse(card)
+    all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/timeline")
+  end
+
+  defp merged_by(%{"merged" => true, "merged_by" => %{"login" => login}}), do: login
+  defp merged_by(_pull), do: nil
 
   defp column_or_nil(card) do
     case column(card) do

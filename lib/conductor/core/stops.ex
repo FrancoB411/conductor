@@ -28,26 +28,31 @@ defmodule Conductor.Core.Stops do
      text.
   7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
-  8. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
-  9. The Engineer works: not stopped.
-  10. The Engineer has a dialog open, or ended its turn on a question or a menu of choices: `owner-decision`.
-  11. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+  8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
+     green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
+  9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. The merge
+     budget is the 90th percentile of the time from green CI to merge over the last 100 merges of reversible pull
+     requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94).
+  10. The Engineer works: not stopped.
+  11. The Engineer has a dialog open: `owner-decision`. Its words do not count: an idle Engineer that asks in plain
+     text gets the Cause of the Rules below (conductor#94).
+  12. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  12. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
+  13. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
      `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
      `ci-running` Stop starts at that time, and its text names each check with no status.
-  13. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  14. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
+  14. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  15. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
      must change AGENTS.md".
-  15. Nothing above matches: `no-reason`, a Delay.
+  16. Nothing above matches: `no-reason`, a Delay.
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
   works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
-  session sent no hook that sets its state gives no Stop from Rule 9 on: Conductor cannot tell.
+  session sent no hook that sets its state gives no Stop from Rule 10 on: Conductor cannot tell.
 
-  Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
+  Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
   the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
   TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's open Stop: it
   shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end
@@ -61,23 +66,15 @@ defmodule Conductor.Core.Stops do
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
 
-  # shortcut: [sc-99b9e014] a fixed 10-minute Time budget of the merge; the upgrade path is conductor#94
-  @merge_budget 600
-  # The time budget of each Cause in seconds, or nil for none. merge-not-run starts 10 minutes after the green CI
-  # (@merge_budget), so it is a Delay at once.
-  # shortcut: [sc-575d0ad9] fixed time budgets for each Cause; the upgrade path is conductor#94
-  @budgets %{
-    "no-reason" => 600,
-    "owner-decision" => 1800,
-    "guard-refused" => 1800,
-    "ci-running" => 1800,
-    "ci-failed" => 900,
-    "conductor-error" => 1800,
-    "merge-not-run" => 0,
-    "session-not-ended" => nil,
-    "blocked" => 1800,
-    "spec-invalid" => 1800
-  }
+  # The time budget of each Cause in seconds, or nil for none (`config :conductor, Conductor.Core.Stops, budgets:`).
+  # merge-not-run starts once the merge budget after the green CI passed, so its own budget is 0: it is a Delay at once.
+  @budgets Application.compile_env!(:conductor, [__MODULE__, :budgets])
+
+  # The merge budget in seconds until 20 merges exist, and the newest merges of reversible pull requests it reads.
+  @default_merge_budget 600
+  @min_merges 20
+  @max_merges 100
+  @merge_percentile 90
 
   # The words of each Cause on the Card, after "Now: ".
   @words %{
@@ -121,7 +118,8 @@ defmodule Conductor.Core.Stops do
   Review breaks (`spec`, [] for none), the newest refusal of its AI Coding Tool's guard that no prompt answered yet
   (nil for none), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
   with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
-  for it (`unreported`, nil for none).
+  for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
+  merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -136,7 +134,9 @@ defmodule Conductor.Core.Stops do
           optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil,
           optional(:blockers) => [blocker()],
-          optional(:unreported) => unreported() | nil
+          optional(:unreported) => unreported() | nil,
+          optional(:irreversible?) => boolean(),
+          optional(:merge_budget) => pos_integer()
         }
 
   @typedoc """
@@ -235,6 +235,24 @@ defmodule Conductor.Core.Stops do
     end
   end
 
+  @doc """
+  The merge budget in seconds, from `waits`: the seconds from green CI to merge of the merges of reversible pull
+  requests, the newest first. It is the 90th percentile (nearest rank) of the newest 100, and 10 minutes until 20 exist.
+
+      iex> Conductor.Core.Stops.merge_budget(List.duplicate(60, 19))
+      600
+      iex> Conductor.Core.Stops.merge_budget(List.duplicate(600, 17) ++ [840, 1800, 1800])
+      840
+  """
+  @spec merge_budget([non_neg_integer()]) :: pos_integer()
+  def merge_budget(waits) when length(waits) < @min_merges, do: @default_merge_budget
+
+  def merge_budget(waits) do
+    newest = waits |> Enum.take(@max_merges) |> Enum.sort()
+    rank = ceil(length(newest) * @merge_percentile / 100)
+    max(Enum.at(newest, rank - 1), 1)
+  end
+
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`.)
   @spec words(String.t()) :: String.t()
   def words(cause), do: Map.fetch!(@words, cause)
@@ -293,10 +311,15 @@ defmodule Conductor.Core.Stops do
   defp cause(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
   defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
-  # shortcut: [sc-e7ba8d56] every pull request counts as reversible here, so an irreversible green pull request gets a
-  # Time budget and not `owner-decision`; the upgrade path is conductor#94
-  defp cause(%{stage: :review, ci: "success", green_since: %DateTime{} = green}, now) do
-    over = DateTime.add(green, @merge_budget)
+  # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
+  defp cause(
+         %{stage: :review, ci: "success", irreversible?: true, green_since: %DateTime{} = green},
+         _now
+       ),
+       do: {"owner-decision", green}
+
+  defp cause(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
+    over = DateTime.add(green, Map.get(view, :merge_budget, @default_merge_budget))
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
 
@@ -321,12 +344,7 @@ defmodule Conductor.Core.Stops do
 
   defp since(_cause, _view, _now, at), do: at
 
-  # The Cause of an idle Engineer, or of a Card with no session.
-  defp idle(%Engineer{hook: "Stop", text: text} = engineer, view)
-       when is_binary(text) and text != "" do
-    if asks?(text), do: "owner-decision", else: waits(engineer, view)
-  end
-
+  # The Cause of an idle Engineer, or of a Card with no session: what the Card waits on, whatever the Engineer's words.
   defp idle(engineer, view), do: waits(engineer, view)
 
   defp waits(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
@@ -337,18 +355,6 @@ defmodule Conductor.Core.Stops do
   # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
   defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
   defp waits(_engineer, _view), do: "no-reason"
-
-  # shortcut: [sc-ffc56b16] text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items
-  # counts as a menu; the upgrade path is conductor#94
-  #
-  # True when the last paragraph of `text` asks the Owner: a line of it ends with a question mark (markdown marks after
-  # it count), or it offers a menu of two or more choices, `1)` or `A)`, as the Engineer of conductor#34 did.
-  defp asks?(text) do
-    last = text |> String.trim() |> String.split(~r/\n\s*\n/) |> List.last()
-
-    Regex.match?(~r/\?[*_`)\s]*$/m, last) or
-      length(Regex.scan(~r/(?:^|\s)(?:\d{1,2}|[A-Z])\)\s/, last)) >= 2
-  end
 
   defp start(nil, _at, _view), do: []
 

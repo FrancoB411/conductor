@@ -158,4 +158,18 @@ defmodule Conductor.FakeAISession do
   # The test Engineer's sessions write no transcript: they used no token.
   @impl true
   def token_use(_card, _since), do: {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
+
+  # The lines that the Owner typed in the TechLead's session, as the test set them, from `since` on (conductor#94).
+  @impl true
+  def owner_lines(since) do
+    lines = Agent.get(__MODULE__, &Enum.find_value(&1, [], fn event -> match_lines(event) end))
+    {:ok, for(line <- lines, line.at >= since, do: line)}
+  end
+
+  defp match_lines({:owner_lines, lines}), do: lines
+  defp match_lines(_event), do: nil
+
+  @doc "Sets the lines that the Owner typed in the TechLead's session (conductor#94)."
+  @spec set_owner_lines([%{at: integer(), text: String.t()}]) :: :ok
+  def set_owner_lines(lines), do: Agent.update(__MODULE__, &[{:owner_lines, lines} | &1])
 end

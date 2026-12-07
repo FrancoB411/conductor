@@ -139,7 +139,8 @@ defmodule Conductor.Features.Conductor53Test do
     {:ok, %{before: outside_world(card)}}
   end
 
-  # Records a Stop, updates it (the Engineer worked by itself and stopped again, now on a question), and ends it.
+  # Records a Stop, updates it (the Engineer worked by itself and stopped again), and ends it. Its words do not count
+  # (conductor#94), so the second Stop is no-reason too, and the Owner's prompt ends it.
   defwhen ~r/^Conductor records, updates or ends the Stop\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
 
@@ -155,7 +156,7 @@ defmodule Conductor.Features.Conductor53Test do
   defthen ~r/^Conductor runs no Command, moves no Card and writes no comment because of the Stop\z/,
           _,
           %{card: card, before: before} do
-    assert [{"no-reason", "engineer"}, {"owner-decision", "owner"}] =
+    assert [{"no-reason", "engineer"}, {"no-reason", "owner"}] =
              for(stop <- stops(card), do: {stop.cause, stop.ended_by})
 
     # Only the Events of this Card: the StateKeeper is one process for all tests, and still holds the Cards of earlier

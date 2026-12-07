@@ -56,8 +56,12 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def model_file(:tech_lead), do: dir(:tech_lead) <> ".model"
   def model_file(card), do: Path.join(Config.setting(:folder), dash(card) <> ".model")
 
-  @doc "The folder of the transcripts of Claude Code of the Linux user of `card`."
-  @spec projects(String.t()) :: Path.t()
+  @doc """
+  The folder of the transcripts of Claude Code of the Linux user of the session: Claude Code's own folder in the home
+  of Conductor's user for the TechLead, who runs as that user (conductor#94), else in the home of `card`'s user.
+  """
+  @spec projects(session()) :: Path.t()
+  def projects(:tech_lead), do: Path.expand("~/.claude/projects")
   def projects(card), do: Path.join(CardUser.home(card), ".claude/projects")
 
   @doc "The `tmux` session of `card`: `card-<repo>-<n>`; `tech-lead` for the TechLead."
