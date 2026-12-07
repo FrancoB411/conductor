@@ -45,7 +45,11 @@ Conductor tracks token costs and lets the Owner adjust runtime limits:
 
 Conductor runs two copies on the host: **Blue** (port 4011) and **Green** (port 4012). One copy holds the lock and does the work ([Security and Policy](security-and-policy.md#4-the-lock)). The other copy stays idle until a **Deploy**.
 
-**The front door** is the one fixed address of Conductor: port 4010. Only the copy that holds the lock answers on port 4010, so the Owner, the hook of each session and every other caller ask one port, whichever copy works. The work of the copy holds the front door, so the front door moves with the lock in the hand-over and in RollBack. (kept by `test/features/conductor_132_test.exs`) `make status` names the working copy, its port and its commit. (kept by `test/features/conductor_132_test.exs`) The status command is a Mix task, not a shell script. (kept by review: the status command is a mix task, not a script)
+**The front door** is the one fixed address of Conductor: port 4010. The Owner, the hook of each session and every other caller ask one port, whichever copy works.
+
+- Only the copy that holds the lock answers on port 4010. The work of the copy holds the front door, so the front door moves with the lock in the hand-over and in RollBack. (kept by `test/features/conductor_132_test.exs`)
+- `make status` names the working copy, its port and its commit. (kept by `test/features/conductor_132_test.exs`)
+- The status command is a Mix task, not a shell script, so it needs no line in `config/shell-scripts.allowed`. (kept by review: the status command is a mix task, not a script)
 
 ```mermaid
 flowchart TB
