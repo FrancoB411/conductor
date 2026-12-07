@@ -1,4 +1,4 @@
-Feature parity: 52 of 60 closed, 8 open.
+Feature parity: 52 of 61 closed, 9 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -19,8 +19,9 @@ flowchart LR
   conductor_325["conductor#325: The Owner grants a move into Build in the TechLead chat, and the TechLead moves the Card with a Conductor tool, also from the phone"]
   conductor_327["conductor#327: Conductor starts the Engineer of a Card whose repo name has capitals, such as Dendral-Platform"]
   conductor_328["conductor#328: make start gives Conductor every setting of .env.example, so the Delay emails reach the Owner"]
+  conductor_329["conductor#329: The Owner reads the TechLead's to-do list at a glance: one numbered item per block, each on its own lines"]
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_159,conductor_182,conductor_203,conductor_325,conductor_327,conductor_328 ready
+  class conductor_46,conductor_81,conductor_159,conductor_182,conductor_203,conductor_325,conductor_327,conductor_328,conductor_329 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -39,6 +40,7 @@ flowchart LR
 - conductor#325: The Owner grants a move into Build in the TechLead chat, and the TechLead moves the Card with a Conductor tool, also from the phone
 - conductor#327: Conductor starts the Engineer of a Card whose repo name has capitals, such as Dendral-Platform
 - conductor#328: make start gives Conductor every setting of .env.example, so the Delay emails reach the Owner
+- conductor#329: The Owner reads the TechLead's to-do list at a glance: one numbered item per block, each on its own lines
 
 ## The longest chain
 
