@@ -51,7 +51,7 @@ defmodule Conductor.Inputs.API.ActionLogTest do
   test "an Engineer may not read the log, even of its own Card" do
     # An Engineer token holds only while its Card is in Build or Review.
     card = card_in("Build")
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
     assert %{"reason" => reason} = json_response(action_log(engineer, %{card: card}), 403)
     assert reason == "the Role engineer may not read_action_log on #{card}"
   end

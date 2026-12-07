@@ -112,7 +112,7 @@ defmodule Conductor.Features.Conductor204Test do
     card = card_in("Build")
 
     {:ok,
-     %{card: card, engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card))}}
+     %{card: card, engineer: as(conn, LinuxUserHeader.card_user(card), TokenFiles.engineer(card))}}
   end
 
   defwhen ~r/^it sends the same Command\z/, _, %{engineer: engineer, card: card} do

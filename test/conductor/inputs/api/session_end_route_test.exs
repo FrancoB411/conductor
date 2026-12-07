@@ -9,6 +9,7 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.LinuxUserHeader
@@ -42,33 +43,37 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
   test "a token count that fails still records the end, with no tokens, and logs why", %{
     owner: owner
   } do
-    # A short folder, so the transcript folder of the clone keeps its plain name (Claude Code hashes a name of over 200
-    # characters).
     tmp = Path.join(System.tmp_dir!(), "conductor-117-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(tmp) end)
     card = card_in("Build")
-    clone = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
-    projects = Path.join(tmp, "projects")
-    File.mkdir_p!(Path.join([projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"), "a.jsonl"]))
+    homes = TestSetup.card_users(tmp)
 
-    # A clone in the Engineer folder and no Card home: the Engineer runs as the Linux user of Conductor
-    # (`ClaudeCode.Place`), so the count reads the transcripts itself, with no sudo, and fails on the folder `a.jsonl`.
+    clone =
+      Path.join([
+        homes,
+        "card-" <> String.replace(card, "#", "-"),
+        String.replace(card, "#", "-")
+      ])
+
+    # The Card's Linux user reads the transcripts of its clone (`ClaudeCode.Place`) through sudo, and here sudo refuses,
+    # as a real `sudo -n` does with no rule for that user. A refusal of a file mode would not hold: CI runs as root.
+    refusing = Path.join(tmp, "refusing-sudo")
+    File.mkdir_p!(refusing)
+
+    File.write!(
+      Path.join(refusing, "sudo"),
+      "#!/bin/sh\necho 'sudo: a password is required' >&2\nexit 1\n"
+    )
+
+    File.chmod!(Path.join(refusing, "sudo"), 0o755)
+    path = System.get_env("PATH")
+    System.put_env("PATH", refusing <> ":" <> path)
+    on_exit(fn -> System.put_env("PATH", path) end)
     File.mkdir_p!(Path.join(clone, ".git"))
 
     engineer = Application.fetch_env!(:conductor, :ai_session)
-    config = Application.fetch_env!(:conductor, ClaudeCode)
     Application.put_env(:conductor, :ai_session, ClaudeCode)
-
-    Application.put_env(
-      :conductor,
-      ClaudeCode,
-      Keyword.merge(config, folder: Path.join(tmp, "engineers"), claude_projects: projects)
-    )
-
-    on_exit(fn ->
-      Application.put_env(:conductor, :ai_session, engineer)
-      Application.put_env(:conductor, ClaudeCode, config)
-    end)
+    on_exit(fn -> Application.put_env(:conductor, :ai_session, engineer) end)
 
     log =
       capture_log(fn ->

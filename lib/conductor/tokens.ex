@@ -19,11 +19,9 @@ defmodule Conductor.Tokens do
   the environment of Conductor's user. The tool policy refuses the key file to the TechLead (the rule `secret_file`).
   What the key keeps out is a session that goes rogue, not the people who own the computer (the Owner, conductor#311).
 
-  **Bound:** the token folder holds the `tech-lead` file, under 1 KB, and the files that a copy of Conductor before
-  conductor#107 wrote for its Engineers (guides/architecture/capacity.md).
+  **Bound:** the token folder holds the `tech-lead` file, under 1 KB (guides/architecture/capacity.md).
 
   **Remover:** each start writes the `tech-lead` file again. The token of a Card goes with the home of its Linux user.
-  An old file of a Card grants nothing: a token of a Card out of Build and Review fails its check.
   """
 
   # shortcut: [sc-7025b700] the TechLead runs as the Linux user of Conductor, so it can type
@@ -42,7 +40,7 @@ defmodule Conductor.Tokens do
 
   @doc "Writes a new TechLead token to the file `tech-lead` of the token folder, for the TechLead's session."
   @spec write_tech_lead() :: :ok | {:error, File.posix()}
-  def write_tech_lead, do: write("tech-lead", tech_lead())
+  def write_tech_lead, do: write(tech_lead())
 
   @doc "A new Engineer token of `card` (`<repo>#<n>`), for the start of its Engineer."
   @spec engineer(String.t()) :: String.t()
@@ -77,21 +75,18 @@ defmodule Conductor.Tokens do
   # The Endpoint's key, from the app's config: the token of a write before the Endpoint starts checks after it.
   defp secret, do: Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
 
-  @doc """
-  The token file `name` of the token folder: `tech-lead`, or `<repo>-<n>` for an Engineer that a copy of Conductor
-  before conductor#107 started. The hook of such a session reads its token there (conductor#72).
-  """
-  @spec file(String.t()) :: Path.t()
-  def file(name), do: Path.join(folder(), name)
+  @doc "The TechLead's token file, `tech-lead` in the token folder, which the hooks of its session read (conductor#72)."
+  @spec tech_lead_file() :: Path.t()
+  def tech_lead_file, do: Path.join(folder(), "tech-lead")
 
   defp folder, do: Application.fetch_env!(:conductor, __MODULE__)[:folder]
 
-  # The file `name` of the token folder holds `token`. The file is empty and mode 600 before the token goes in.
-  # The path is the token folder of config and a Card's repo and number, or `tech-lead`, never other text of a request.
+  # The TechLead's token file holds `token`. The file is empty and mode 600 before the token goes in.
+  # The path is the token folder of config, never text of a request.
   # sobelow_skip ["Traversal.FileModule"]
-  defp write(name, token) do
+  defp write(token) do
     folder = folder()
-    file = file(name)
+    file = tech_lead_file()
 
     with :ok <- File.mkdir_p(folder),
          :ok <- File.chmod(folder, 0o700),

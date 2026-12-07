@@ -29,7 +29,7 @@ defmodule Conductor.Inputs.API.PermissionDeniedRouteTest do
     card = card_in("Build")
     body = "- The Engineer installs the npm package `left-pad`.\n"
     :ok = StateKeeper.update(%Card{card: card, body: body, state: "open"})
-    {:ok, engineer: as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))}
+    {:ok, engineer: as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))}
   end
 
   defp report(conn, params) do

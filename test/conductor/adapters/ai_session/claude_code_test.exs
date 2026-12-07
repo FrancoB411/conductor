@@ -119,15 +119,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
   test "each start writes a new Engineer token of the Card that only the Card's Linux user reads (conductor#107)",
        %{home: home} do
-    # The shared token folder of the tests may hold a file that a copy before conductor#107 wrote.
-    _gone = File.rm(Tokens.file("conductor-7"))
+    # The cached build folder of CI may hold a file that the code before conductor#273 wrote to the token folder.
+    _gone = File.rm(Path.join(Path.dirname(Tokens.tech_lead_file()), "conductor-7"))
     assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     file = Path.join([home, ".tokens", "conductor-7"])
     assert Tokens.verify(File.read!(file)) == {:ok, {:engineer, "conductor#7"}}
     assert File.stat!(file).mode |> Bitwise.band(0o777) == 0o600
     assert File.stat!(home).mode |> Bitwise.band(0o777) == 0o700
-    refute File.exists?(Tokens.file("conductor-7"))
+    refute File.exists?(Path.join(Path.dirname(Tokens.tech_lead_file()), "conductor-7"))
   end
 
   # The repo base names a Git host, an identity: it comes from ENGINEER_REPO_BASE only (conductor#115).
@@ -624,7 +624,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
   describe "the running Engineers (conductor#53)" do
     test "engineers/0 lists each Card user whose home holds the scripts of this Adapter and whose session runs",
-         %{homes: homes, folder: folder, tmp_dir: tmp} do
+         %{homes: homes, tmp_dir: tmp} do
       sessions = [
         "card-conductor-7",
         "card-dendral-dashboard-12",
@@ -648,12 +648,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       File.mkdir_p!(Path.join(homes, "card-other-tool-3"))
 
-      # An Engineer that a copy before conductor#107 started runs as the Linux user of Conductor, in the folder.
-      File.mkdir_p!(Path.join(folder, "conductor-9/.git"))
-
       assert ClaudeCode.engineers() == [
                {"conductor#7", "card-conductor-7"},
-               {"conductor#9", "card-conductor-9"},
                {"dendral-dashboard#12", "card-dendral-dashboard-12"}
              ]
     end
@@ -848,82 +844,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     test "the models come from the config" do
       config = Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
       assert config[:models] == ["opus", "sonnet", "haiku"]
-    end
-  end
-
-  describe "an Engineer that a copy of Conductor before conductor#107 started" do
-    # Its clone is in the Engineer folder, it runs on the tmux server of Conductor's own user, and its Card's Linux
-    # user has no home.
-    setup %{folder: folder, origin: origin, settings: settings, tmp_dir: tmp} do
-      clone = Path.join(folder, "conductor-7")
-
-      {_out, 0} =
-        System.cmd("git", ["clone", "-q", "#{origin}/conductor.git", clone],
-          stderr_to_stdout: true
-        )
-
-      File.write!(Path.join(tmp, "sessions"), "card-conductor-7\n")
-
-      File.write!(
-        settings,
-        Jason.encode!(%{"projects" => %{clone => %{"hasTrustDialogAccepted" => true}}})
-      )
-
-      System.put_env("FAKE_TMUX_QUITS", "1")
-      on_exit(fn -> System.delete_env("FAKE_TMUX_QUITS") end)
-      {:ok, %{clone: clone}}
-    end
-
-    test "Conductor reaches it as its own Linux user, and its stop removes the clone and its trust entry",
-         %{
-           clone: clone,
-           settings: settings,
-           tmp_dir: tmp
-         } do
-      assert ClaudeCode.running?("conductor#7")
-      assert ClaudeCode.engineers() == [{"conductor#7", "card-conductor-7"}]
-
-      assert ClaudeCode.tell("conductor#7", "Go on.") == :ok
-
-      assert ClaudeCode.stop("conductor#7") == :ok
-
-      refute File.exists?(clone)
-      assert Jason.decode!(File.read!(settings))["projects"] == %{}
-      refute File.exists?(Path.join(tmp, "sudo.log"))
-
-      assert File.read!(Path.join(tmp, "tmux.log")) =~
-               "send-keys -t =card-conductor-7: -l Go on.\n"
-    end
-
-    test "its settings, its token use and its token file stay in the Engineer folder", %{
-      clone: clone,
-      tmp_dir: tmp
-    } do
-      config = Application.fetch_env!(:conductor, ClaudeCode)
-
-      Application.put_env(
-        :conductor,
-        ClaudeCode,
-        Keyword.put(config, :claude_projects, Path.join(tmp, "projects"))
-      )
-
-      assert ClaudeCode.write_settings("card-conductor-7", [], []) == :ok
-
-      settings =
-        clone |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
-
-      [%{"hooks" => [hook]}] = settings["hooks"]["PreToolUse"]
-      assert hook["command"] =~ "#{Tokens.file("conductor-7")}'"
-      assert {:ok, %{input: 0, output: 0}} = ClaudeCode.token_use("conductor#7", 0)
-    end
-
-    test "its next start runs as the Card's Linux user", %{home: home, tmp_dir: tmp} do
-      assert ClaudeCode.restart("conductor#7", prompt(), nil) == :ok
-
-      assert File.dir?(Path.join(home, "conductor-7/.git"))
-
-      assert File.read!(Path.join(tmp, "sudo.log")) =~
-               "-n -u card-conductor-7 -- env HOME=#{home} "
     end
   end
 
