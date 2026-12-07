@@ -5,7 +5,7 @@ defmodule Conductor.Scope do
   check `Conductor.Check.ScopeFirst` fails the build on a public function of a Command or Query that does not.
 
   The Authenticator builds the Scope of an Account (`for_account/2`, `for_engineer/1`); an Engineer's Scope holds its
-  Card too. The CommandPicker acts with the system Scope
+  Card too. The name of an Engineer, and its Card, come from `engineer_name/1` and `card_of/2` alone. The CommandPicker acts with the system Scope
   of `system/0`, which has no Account.
 
   The Scope is its own top-level boundary. It calls nothing in Conductor, and every group may depend on it.
@@ -42,30 +42,42 @@ defmodule Conductor.Scope do
     do: %__MODULE__{account: account, role: role}
 
   @doc """
-  The Scope of the Engineer of `card` (`<repo>#<n>`): one Account for each Engineer's session, `card-<repo>-<n>`, the
+  The Scope of the Engineer of `card` (`<repo>#<n>`): one Account for each Engineer's session, `engineer_name/1`, the
   name of its session. The Authorizer compares its Card with the Card of the object.
   """
   @spec for_engineer(String.t()) :: t()
   def for_engineer(card),
-    do: %__MODULE__{
-      account: "card-" <> String.replace(card, "#", "-"),
-      role: :engineer,
-      card: card
-    }
+    do: %__MODULE__{account: engineer_name(card), role: :engineer, card: card}
 
   @doc """
-  The Card of the Engineer Account `account` (`card-<repo>-<n>` gives `<repo>#<n>`), or nil for an Account of no
-  Engineer. The number follows the last `-`, as a repo name may hold a `-`.
+  The name of the Engineer of `card` (`<repo>#<n>`): `card-<repo>-<n>` in lowercase (conductor#327). It names the
+  Engineer's Linux user, its Account and its session, and a Linux user name has no capitals, so the root helper
+  (priv/adapters/shell/session-user-root.sh) refuses any other. `card_of/2` reads the Card back. No other code builds
+  the name.
   """
-  @spec engineer_card(String.t()) :: card()
-  def engineer_card("card-" <> name) do
-    case Regex.run(~r/\A(.+)-(\d+)\z/, name) do
-      [_name, repo, number] -> "#{repo}##{number}"
-      nil -> nil
+  @spec engineer_name(String.t()) :: String.t()
+  def engineer_name(card), do: "card-" <> String.downcase(String.replace(card, "#", "-"))
+
+  @doc """
+  The Card of the Engineer name `name` (`card-<repo>-<n>`, `engineer_name/1`), or nil for a name of no Engineer. The
+  name is lowercase, so the Card of `cards` (the Board's Cards) whose name it is comes back with the capitals of its
+  repo, such as `Dendral-Platform#716`. With no such Card, the Card is `<repo>#<n>` as the name writes it. The number
+  follows the last `-`, as a repo name may hold a `-`. No other code parses the name.
+  """
+  @spec card_of(String.t(), [String.t()]) :: card()
+  def card_of(name, cards \\ [])
+
+  def card_of("card-" <> rest = name, cards) do
+    case Regex.run(~r/\A(.+)-(\d+)\z/, rest) do
+      [_rest, repo, number] ->
+        Enum.find(cards, "#{repo}##{number}", &(engineer_name(&1) == String.downcase(name)))
+
+      nil ->
+        nil
     end
   end
 
-  def engineer_card(_account), do: nil
+  def card_of(_name, _cards), do: nil
 
   @doc "The Account of the TechLead."
   @spec tech_lead_account() :: String.t()

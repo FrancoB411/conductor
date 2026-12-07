@@ -46,11 +46,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
 
   @doc "The Card (`<repo>#<n>`) of an Engineer's Account `card-<repo>-<n>`; nil for the TechLead's Account."
   @spec card(String.t()) :: String.t() | nil
-  def card(account) do
-    if account == Scope.tech_lead_account(),
-      do: nil,
-      else: account |> String.replace_prefix("card-", "") |> String.replace(~r/-(\d+)\z/, "#\\1")
-  end
+  def card(account), do: Scope.card_of(account)
 
   @doc """
   The place of the TechLead's session, all of the Linux user of Conductor: the folder `<folder>/tech-lead`, the hook

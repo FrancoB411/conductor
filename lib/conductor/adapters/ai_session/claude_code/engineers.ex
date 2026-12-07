@@ -14,6 +14,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Claude
   alias Conductor.Adapters.AISession.ClaudeCode.Place
+  alias Conductor.Scope
 
   require Logger
 
@@ -51,9 +52,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   defp card_users(homes) do
     case File.ls(homes) do
       {:ok, names} ->
-        for "card-" <> name = user <- names,
-            name =~ ~r/\A.+-\d+\z/,
-            card = card_of(name),
+        for user <- names,
+            card = Scope.card_of(user),
             running?(card),
             do: {card, user}
 
@@ -67,7 +67,4 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
     args = ["-c", @running, "sh", CardHome.script(card, "session_end.exs"), Place.session(card)]
     match?({:ok, _out}, CardUser.run(card, {:sh, args}))
   end
-
-  # The Card of the name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
-  defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
 end

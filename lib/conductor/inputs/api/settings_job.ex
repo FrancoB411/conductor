@@ -49,7 +49,7 @@ defmodule Conductor.Inputs.API.SettingsJob do
           card: account,
           fingerprint: "#{account}:#{event}",
           lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule),
-          locked: locked(Scope.engineer_card(account))
+          locked: locked(Scope.card_of(account, StateKeeper.cards()))
         },
         %{event: event}
       )

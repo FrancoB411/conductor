@@ -19,6 +19,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   alias Conductor.Adapters.AISession.ClaudeCode.Config
   alias Conductor.Adapters.AISession.ClaudeCode.PolicySettings
   alias Conductor.Adapters.AISession.ClaudeCode.SessionUser
+  alias Conductor.Scope
 
   @typedoc "The session of a Card's Engineer, named by its Card, or the TechLead's session (conductor#291)."
   @type session :: String.t() | :tech_lead
@@ -64,10 +65,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def projects(:tech_lead), do: Path.expand("~/.claude/projects")
   def projects(card), do: Path.join(CardUser.home(card), ".claude/projects")
 
-  @doc "The `tmux` session of `card`: `card-<repo>-<n>`; `tech-lead` for the TechLead."
+  @doc "The `tmux` session of `card`: `card-<repo>-<n>` in lowercase (`Scope.engineer_name/1`); `tech-lead` for the TechLead."
   @spec session(session()) :: String.t()
   def session(:tech_lead), do: "tech-lead"
-  def session(card), do: "card-" <> dash(card)
+  def session(card), do: Scope.engineer_name(card)
 
   @doc "The repo that the clone of `card` comes from: `<repo_base>/<repo>.git`."
   @spec source(String.t()) :: String.t()
@@ -123,5 +124,5 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
     end
   end
 
-  defp dash(card), do: String.replace(card, "#", "-")
+  defp dash(card), do: CardUser.dash(card)
 end

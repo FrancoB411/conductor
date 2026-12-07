@@ -44,7 +44,7 @@ defmodule Conductor.Commands.WriteSettings do
   end
 
   defp all_locked(account) do
-    case Scope.engineer_card(account) do
+    case Scope.card_of(account) do
       nil -> []
       card -> Approval.unnamed_locked_files(card, nil)
     end
