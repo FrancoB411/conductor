@@ -1,4 +1,4 @@
-Feature parity: 41 of 59 closed, 18 open.
+Feature parity: 41 of 60 closed, 19 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -29,13 +29,14 @@ flowchart LR
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
   conductor_310["conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line"]
   conductor_311["conductor#311: The TechLead session sends its token with each API Command, so it can run Checks again, restart an Engineer and restart itself"]
+  conductor_312["conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name"]
   conductor_81 --> conductor_78
   conductor_94 --> conductor_203
   conductor_307 --> conductor_308
   conductor_307 --> conductor_309
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_208,conductor_271,conductor_272,conductor_273,conductor_307,conductor_310,conductor_311 ready
+  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_208,conductor_271,conductor_272,conductor_273,conductor_307,conductor_310,conductor_311,conductor_312 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -61,6 +62,7 @@ flowchart LR
 - conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days
 - conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
 - conductor#311: The TechLead session sends its token with each API Command, so it can run Checks again, restart an Engineer and restart itself
+- conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name
 
 ## Layer 1
 
