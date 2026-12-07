@@ -3,6 +3,14 @@
 Conductor runs a Board of Cards in Gitea. When the Owner moves a Card into Build, Conductor starts an Engineer, an AI
 coding agent, in its own clone and `tmux` session, and walks the Card to a merged pull request. Read `AGENTS.md` first.
 
+## Why Conductor exists
+
+Conductor is a tool for people who direct AI agents.
+
+AI agents do not reliably do what people tell them, in the way people tell them, to reach the goals that people set.
+
+Conductor helps AI agents finish their tasks as people directed them, and keeps the work of the people who use it as free of friction as it can.
+
 ## Start
 
 You need git, [Nix](https://nixos.org/download) with flakes, a Gitea server with a project that holds the Board, and
