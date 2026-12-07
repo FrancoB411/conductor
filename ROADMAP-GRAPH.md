@@ -1,4 +1,4 @@
-Feature parity: 41 of 58 closed, 17 open.
+Feature parity: 42 of 58 closed, 16 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -22,7 +22,6 @@ flowchart LR
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
-  conductor_307["conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days"]
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
   conductor_310["conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line"]
@@ -30,11 +29,9 @@ flowchart LR
   conductor_312["conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name"]
   conductor_81 --> conductor_78
   conductor_94 --> conductor_203
-  conductor_307 --> conductor_308
-  conductor_307 --> conductor_309
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_208,conductor_273,conductor_307,conductor_310,conductor_311,conductor_312 ready
+  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_208,conductor_273,conductor_308,conductor_310,conductor_311,conductor_312 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -55,7 +52,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
-- conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days
+- conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
 - conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
 - conductor#311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it, so it can run Checks again, restart an Engineer and restart itself
 - conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name
@@ -64,15 +61,11 @@ flowchart LR
 
 - conductor#78: Communication in Conductor follows the communication style guide
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
-- conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
-
-## Layer 2
-
 - conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries
 
 ## The longest chain
 
-conductor#307 --> conductor#308 --> conductor#309 (3 Cards)
+conductor#81 --> conductor#78 (2 Cards)
 
 ## Cycles
 
