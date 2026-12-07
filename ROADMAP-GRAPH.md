@@ -1,4 +1,4 @@
-Feature parity: 47 of 57 closed, 10 open.
+Feature parity: 47 of 56 closed, 9 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -12,7 +12,6 @@ A Card of a later layer waits on a Card of the layer before it.
 ```mermaid
 flowchart LR
   conductor_46["conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page"]
-  conductor_78["conductor#78: Communication in Conductor follows the communication style guide"]
   conductor_81["conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task"]
   conductor_94["conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history"]
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
@@ -21,7 +20,6 @@ flowchart LR
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
-  conductor_81 --> conductor_78
   conductor_94 --> conductor_203
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
@@ -46,13 +44,12 @@ flowchart LR
 
 ## Layer 1
 
-- conductor#78: Communication in Conductor follows the communication style guide
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries
 
 ## The longest chain
 
-conductor#81 --> conductor#78 (2 Cards)
+conductor#94 --> conductor#203 (2 Cards)
 
 ## Cycles
 
