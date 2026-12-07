@@ -1,4 +1,4 @@
-Feature parity: 47 of 56 closed, 9 open.
+Feature parity: 47 of 57 closed, 10 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -20,10 +20,11 @@ flowchart LR
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
+  conductor_322["conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner"]
   conductor_94 --> conductor_203
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_159,conductor_182,conductor_273,conductor_308 ready
+  class conductor_46,conductor_81,conductor_94,conductor_159,conductor_182,conductor_273,conductor_308,conductor_322 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -41,6 +42,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
+- conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner
 
 ## Layer 1
 
