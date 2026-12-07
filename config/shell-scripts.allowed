@@ -23,6 +23,8 @@ scripts/guides-start.sh  # the SessionStart hook of Claude Code (.claude/setting
 # CI steps of dendral/app-template, which run before `mix deps.get` or on repos with no Elixir.
 scripts/check-migrate-on-start.sh  # from dendral/app-template: CI fails an image that serves before it migrates
 scripts/test-check-migrate-on-start.sh  # from dendral/app-template: CI's check of check-migrate-on-start.sh
+scripts/install-gitleaks.sh  # the Secret Scan job has no Elixir: it installs gitleaks only when the download matches its pinned checksum (conductor#124; the Owner approved, 2026-12-07)
+scripts/test-install-gitleaks.sh  # CI's check of install-gitleaks.sh (conductor#124; the Owner approved, 2026-12-07)
 scripts/check-pr-current.sh  # from dendral/app-template: CI fails a PR whose head does not hold its base
 scripts/check-template-names.sh  # from dendral/app-template: CI checks the template names of .gitea/template
 scripts/fill-template-names.sh  # from dendral/app-template: CI fills the template names as Gitea does
