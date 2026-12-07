@@ -1,4 +1,4 @@
-Feature parity: 42 of 58 closed, 16 open.
+Feature parity: 42 of 57 closed, 15 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -20,7 +20,6 @@ flowchart LR
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
-  conductor_208["conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live"]
   conductor_273["conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user"]
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
@@ -31,7 +30,7 @@ flowchart LR
   conductor_94 --> conductor_203
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_208,conductor_273,conductor_308,conductor_310,conductor_311,conductor_312 ready
+  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_273,conductor_308,conductor_310,conductor_311,conductor_312 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -50,7 +49,6 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
-- conductor#208: Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
 - conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
