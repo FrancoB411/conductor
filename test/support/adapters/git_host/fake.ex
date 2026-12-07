@@ -283,6 +283,9 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
   # no dependencies and no files, and writes nothing.
   @impl true
+  def open_cards(_repo), do: {:ok, []}
+
+  @impl true
   def open_cards(_repo, _milestone), do: {:ok, []}
 
   @impl true

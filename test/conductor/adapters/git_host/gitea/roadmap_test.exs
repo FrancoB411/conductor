@@ -12,7 +12,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
 
   test "reads the open issues of a repo with their titles, and no pull request" do
     with_gitea_stub("gitea_open_cards", fn ->
-      assert {:ok, cards} = Gitea.open_cards("conductor", nil)
+      assert {:ok, cards} = Gitea.open_cards("conductor")
 
       assert %{card: "conductor#73", title: "When a Card merges" <> _} =
                Enum.find(cards, &(&1.card == "conductor#73"))

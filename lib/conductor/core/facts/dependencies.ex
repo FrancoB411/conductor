@@ -13,11 +13,11 @@ defmodule Conductor.Core.Facts.Dependencies do
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
           outside: %{String.t() => String.t()},
-          milestone: GitHost.milestone() | nil,
+          milestone: GitHost.milestone(),
           drawn: String.t(),
           commit: String.t() | nil
         }
 
-  @enforce_keys [:cards]
+  @enforce_keys [:cards, :milestone]
   defstruct [:cards, :commit, :milestone, outside: %{}, drawn: ""]
 end

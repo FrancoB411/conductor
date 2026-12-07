@@ -126,7 +126,7 @@ defmodule Conductor.Core.Roadmap do
     end
   end
 
-  # The text of `ROADMAP-GRAPH.md` for `graph`: the count of the milestone first, when the dependencies name one.
+  # The text of `ROADMAP-GRAPH.md` for `graph`: the count of the milestone first.
   @spec render(t(), Dependencies.t()) :: String.t()
   defp render(graph, dependencies) do
     count(dependencies.milestone) <>
@@ -159,8 +159,6 @@ defmodule Conductor.Core.Roadmap do
   end
 
   # The first line of the graph counts the milestone, so the graph is the burn-down (conductor#302).
-  defp count(nil), do: ""
-
   defp count(%{title: title, open: open, closed: closed}),
     do: "#{title}: #{closed} of #{open + closed} closed, #{open} open.\n\n"
 

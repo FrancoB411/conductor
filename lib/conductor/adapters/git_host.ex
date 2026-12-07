@@ -180,11 +180,14 @@ defmodule Conductor.Adapters.GitHost do
   @callback archive(repo :: String.t(), ref :: String.t()) ::
               {:ok, [{String.t(), binary()}]} | {:error, term()}
 
+  @doc "The open Cards of the repo `repo` of the org, each with its title (conductor#73)."
+  @callback open_cards(repo :: String.t()) :: {:ok, [titled()]} | {:error, term()}
+
   @doc """
-  The open Cards of the repo `repo` of the org, each with its title (conductor#73): only those of the milestone titled
-  `milestone`, or all of them for nil (conductor#302).
+  The open Cards of the milestone titled `milestone` of the repo `repo`, each with its title: the Cards of the roadmap
+  graph (conductor#302).
   """
-  @callback open_cards(repo :: String.t(), milestone :: String.t() | nil) ::
+  @callback open_cards(repo :: String.t(), milestone :: String.t()) ::
               {:ok, [titled()]} | {:error, term()}
 
   @typedoc "A milestone of a repo: its title, and how many of its Cards are open and closed (conductor#302)."
@@ -238,9 +241,13 @@ defmodule Conductor.Adapters.GitHost do
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
 
-  @doc "The open Cards of `repo`, each with its title: only those of the milestone titled `milestone`, unless nil."
-  @spec open_cards(String.t(), String.t() | nil) :: {:ok, [titled()]} | {:error, term()}
-  def open_cards(repo, milestone \\ nil), do: host().open_cards(repo, milestone)
+  @doc "The open Cards of `repo`, each with its title."
+  @spec open_cards(String.t()) :: {:ok, [titled()]} | {:error, term()}
+  def open_cards(repo), do: host().open_cards(repo)
+
+  @doc "The open Cards of the milestone titled `milestone` of `repo`, each with its title."
+  @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
+  def open_cards(repo, milestone), do: host().open_cards(repo, milestone)
 
   @doc "The milestone titled `title` of `repo`, with its count of open and closed Cards."
   @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}

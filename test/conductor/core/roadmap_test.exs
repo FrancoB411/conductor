@@ -22,6 +22,9 @@ defmodule Conductor.Core.RoadmapTest do
     "conductor#121" => %{title: "EngineerState Sensor", blockers: []}
   }
 
+  # The milestone of the graph: the Sensor reads its count with the Cards (conductor#302).
+  @milestone %{title: "Feature parity", open: 3, closed: 4}
+
   test "Zero: no open Card gives no layer, no chain and no cycle" do
     text = draw(%{})
     refute text =~ "## Layer"
@@ -126,19 +129,26 @@ defmodule Conductor.Core.RoadmapTest do
                "- guides#4: A guide, which conductor#2 waits on.\n"
   end
 
-  test "no milestone gives no count line, and no Card outside it gives None." do
+  test "no Card outside the milestone gives None." do
     text = draw(@chain)
-    assert text =~ ~r/\A<!-- Conductor draws/
+    assert text =~ ~r/\AFeature parity: 4 of 7 closed, 3 open\.\n\n<!-- Conductor draws/
     assert text =~ "## Waits on Cards outside the milestone\n\nNone.\n"
   end
 
   defp draw(cards) do
-    {text, _fingerprint} = Roadmap.redraw(%Dependencies{cards: cards, drawn: "", commit: nil})
+    {text, _fingerprint} =
+      Roadmap.redraw(%Dependencies{cards: cards, milestone: @milestone, drawn: "", commit: nil})
+
     text
   end
 
   defp changed(cards, drawn, commit),
     do: %DependenciesChanged{
-      dependencies: %Dependencies{cards: cards, drawn: drawn, commit: commit}
+      dependencies: %Dependencies{
+        cards: cards,
+        milestone: @milestone,
+        drawn: drawn,
+        commit: commit
+      }
     }
 end
