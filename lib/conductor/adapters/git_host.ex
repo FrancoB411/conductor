@@ -138,14 +138,16 @@ defmodule Conductor.Adapters.GitHost do
   @doc """
   Merges the Card's pull request when its newest commit is still `head`. A refused merge of a branch that lacks the
   newest master gives `{:error, {:behind_master, head, why}}` (conductor#49); a Card in no column of the Board gives
-  `{:error, {:not_in_project, project}}`.
+  `{:error, {:not_in_project, project}}`. A pull request that is merged already gives `:ok`, at any head: the merge is
+  done (conductor#307). A Card with no open or merged pull request gives `{:error, {:no_pull_request, card}}`.
   """
   @callback merge(card(), head :: String.t()) :: :ok | {:error, term()}
 
   @doc """
   Updates the branch of the Card's open pull request from master, with a merge commit (conductor#49). A branch that the
   Git host cannot update, as master changed the same lines, gives `{:error, {:conflict, reason}}`, with the Git host's
-  reason.
+  reason. A merged pull request gives `:ok`: its branch needs no update (conductor#307). A Card with no open or merged
+  pull request gives `{:error, {:no_pull_request, card}}`.
   """
   @callback update_branch(card()) :: :ok | {:error, {:conflict, String.t()} | term()}
 

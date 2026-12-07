@@ -43,6 +43,8 @@ A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-app
 
 For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer.
 
+A Command whose goal is done succeeds. A merge job or an update job that runs after the pull request merged ends as a success at that try, so Oban does not run it again ([conductor#307](http://127.0.0.1:3000/dendral/conductor/issues/307)). A newer job of a newer commit may have merged it, or Gitea may have merged it and answered an error. A merge job of a Card with no pull request stops: the walk stops at `PullRequestOpen` first, and the Engineer opens one (kept by `test/features/conductor_307_test.exs`).
+
 ```mermaid
 flowchart LR
   subgraph DRF[Draft]
