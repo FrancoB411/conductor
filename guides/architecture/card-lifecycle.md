@@ -303,7 +303,9 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
    in the list of the Checks, and refuses a name of no Check with that list.
 3. The walk drops the saved result of that Check and runs the Check again.
 4. When that Check stops the Card, the EventBus keys its fix with the time of the request, so ObanUniqueJob runs the
-   fix once more, such as the code review.
+   fix once more, such as the code review. The code review then reviews the same commit again, even when a review of
+   that commit exists ([conductor#322](http://127.0.0.1:3000/dendral/conductor/issues/322)) (kept by
+   `test/features/conductor_322_test.exs`).
 
 The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
 the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and

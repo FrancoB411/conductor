@@ -150,7 +150,7 @@ defmodule Conductor.Core.Lifecycle do
     stop = %{
       stage: transition.from(),
       fix: fix,
-      fingerprint: fingerprint(fix, facts, fingerprint),
+      fingerprint: fix_fingerprint(fix, facts, fingerprint, again(check, facts)),
       check: check
     }
 
@@ -159,6 +159,15 @@ defmodule Conductor.Core.Lifecycle do
       at -> Map.put(stop, :again, at)
     end
   end
+
+  # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again keeps the newest commit
+  # as the fingerprint of the review, even when a review of that commit exists (conductor#322): CheckRanAgain keys the
+  # review with the time of the request, so ObanUniqueJob runs it once more, and drops the plain one.
+  defp fix_fingerprint(:review_code, %{pull_request: %{head: head}}, _fingerprint, at)
+       when is_binary(at),
+       do: head
+
+  defp fix_fingerprint(fix, facts, fingerprint, _at), do: fingerprint(fix, facts, fingerprint)
 
   # The time of the newest request to run `check` again, or nil.
   defp again(check, facts), do: get_in(facts, [:run_again, check])
@@ -181,8 +190,9 @@ defmodule Conductor.Core.Lifecycle do
     do: get_in(facts, [:pull_request, Access.key(:head)])
 
   # The code review runs once for each commit (conductor#165): its fingerprint is the newest commit while no review of
-  # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. The Fresh Start
-  # of a failed review names the reviewed commit, so the Engineer gets one for each failed review.
+  # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. A request to run
+  # CodeReviewPassed again keeps the newest commit (`fix_fingerprint/4`). The Fresh Start of a failed review names the
+  # reviewed commit, so the Engineer gets one for each failed review.
   defp fingerprint(
          :review_code,
          %{code_review: %{commit: head}, pull_request: %{head: head}},
