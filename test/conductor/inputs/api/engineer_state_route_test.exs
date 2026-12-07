@@ -103,4 +103,30 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
     assert json_response(hook(engineer, "no_such_hook", prompt("Go on.")), 404)
     assert StateKeeperReads.session(card) == nil
   end
+
+  test "Exceptions: a tool call of the Owner, who runs no session, is recorded for no session", %{
+    owner: owner
+  } do
+    call = %{"hook_event_name" => "PreToolUse", "tool_name" => "Read", "tool_input" => %{}}
+    assert json_response(hook(owner, "pre_tool_use", call), 200)["decision"] == "allow"
+    assert StateKeeperReads.session(nil) == nil
+  end
+
+  test "Exceptions: before the first Clock Fact a hook is not recorded, and the reply says to send it again",
+       %{
+         card: card,
+         engineer: engineer
+       } do
+    # A start of the StateKeeper has no Clock Fact until the Clock's first read.
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
+
+    {:ok, _pid} =
+      Supervisor.restart_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
+
+    assert json_response(hook(engineer, "user_prompt_submit", prompt("Go on.")), 503)["reason"] =~
+             "send the hook again"
+
+    assert StateKeeperReads.session(card) == nil
+    :ok = clock_fact()
+  end
 end

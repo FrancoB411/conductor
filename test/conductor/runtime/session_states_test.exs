@@ -4,11 +4,14 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   # Not async: the StateKeeper is a named process, and a test restarts it.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Turns
 
@@ -92,6 +95,29 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
     assert StateKeeperReads.session(card) == nil
     assert StateKeeperReads.session(:tech_lead) == nil
     assert %Engineer{hook: "Stop"} = StateKeeperReads.session(running)
+  end
+
+  test "Exceptions: a table that cannot be read starts with no state, logs it, and the StateKeeper goes on",
+       %{
+         card: card
+       } do
+    :ok = FakeAISession.hook(card, "Stop", @t0, %{})
+    Repo.query!("ALTER TABLE session_states RENAME TO session_states_away")
+
+    log = capture_log(fn -> restart() end)
+
+    assert log =~ "could not read the states of the AI sessions"
+    assert StateKeeperReads.session(card) == nil
+    refute Turns.between?(card)
+    Repo.query!("ALTER TABLE session_states_away RENAME TO session_states")
+  end
+
+  test "Exceptions: with no StateKeeper, no session is between turns", %{card: card} do
+    :ok = FakeAISession.hook(card, "Stop", @t0, %{})
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    refute Turns.between?(card)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    assert Turns.between?(card)
   end
 
   test "Many: a hook that changes only the sequence number keeps the saved state", %{card: card} do
