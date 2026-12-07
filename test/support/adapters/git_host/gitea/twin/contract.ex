@@ -50,6 +50,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"], ["projects"]],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
+    milestone: [["title"], ["open_issues"], ["closed_issues"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
     contents: [["name"], ["path"], ["type"], ["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
@@ -236,8 +237,22 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     get(repo_path(seed.repo, "/pulls"), recorded.query)
   end
 
-  defp send_call(:repo_issues, recorded, seed),
-    do: get(repo_path(seed.repo, "/issues"), recorded.query)
+  # The issues of a milestone (conductor#302): the seeded Card is in the milestone that the call names.
+  defp send_call(:repo_issues, recorded, seed) do
+    if milestone = recorded.query["milestones"], do: Twin.put_milestone(seed.card, milestone)
+    get(repo_path(seed.repo, "/issues"), recorded.query)
+  end
+
+  # The milestone that the call names by its title (conductor#302), which holds the seeded Card.
+  defp send_call(:milestone, %{call: "GET " <> path} = recorded, seed) do
+    title = path |> Path.basename() |> URI.decode()
+    Twin.put_milestone(seed.card, title)
+
+    get(
+      repo_path(seed.repo, "/milestones/#{URI.encode(title, &URI.char_unreserved?/1)}"),
+      recorded.query
+    )
+  end
 
   # The seeded Card waits on a second Card, which is closed, as the recorded blockers are.
   defp send_call(:dependencies, _recorded, seed) do

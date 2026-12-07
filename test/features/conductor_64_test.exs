@@ -200,7 +200,12 @@ defmodule Conductor.Features.Conductor64Test do
           &%{&1 | card: card}
         ) ++
         Enum.map(
-          CommandPicker.redraw(%DependenciesChanged{dependencies: %Dependencies{cards: %{}}}),
+          CommandPicker.redraw(%DependenciesChanged{
+            dependencies: %Dependencies{
+              cards: %{},
+              milestone: %{title: "Feature parity", open: 0, closed: 0}
+            }
+          }),
           &%{&1 | card: card}
         ) ++
         [
