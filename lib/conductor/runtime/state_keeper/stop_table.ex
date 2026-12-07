@@ -15,6 +15,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   alias Conductor.Runtime.StateKeeper.Safely
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Ecto.Changeset
 
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
@@ -78,7 +79,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   def delay(open, at) do
     result =
       safely("save the Delay of #{open.card}", fn ->
-        Repo.update!(Ecto.Changeset.change(open, delayed_at: at))
+        Repo.update!(Changeset.change(open, delayed_at: at))
       end)
 
     if result == :error, do: :error, else: :ok
@@ -96,10 +97,10 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   defp write_one({:end, at, by}, _card, open),
-    do: Repo.update!(Ecto.Changeset.change(open, ended_at: at, ended_by: by))
+    do: Repo.update!(Changeset.change(open, ended_at: at, ended_by: by))
 
   defp write_one({:text, text}, _card, open),
-    do: Repo.update!(Ecto.Changeset.change(open, text: text))
+    do: Repo.update!(Changeset.change(open, text: text))
 
   defp write_one({:start, fields}, card, _open),
     do: Repo.insert!(struct!(Stop, Map.put(fields, :card, card)))

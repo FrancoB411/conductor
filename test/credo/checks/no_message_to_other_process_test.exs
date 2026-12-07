@@ -4,6 +4,7 @@ defmodule Conductor.Check.NoMessageToOtherProcessTest do
   use Credo.Test.Case
 
   alias Conductor.Check.NoMessageToOtherProcess
+  alias Conductor.CodeSimple
 
   test "a Commands module that calls send/2 on another process fails, with the module, the call and the line" do
     """
@@ -53,5 +54,30 @@ defmodule Conductor.Check.NoMessageToOtherProcessTest do
     |> to_source_file("test/t_test.exs")
     |> run_check(NoMessageToOtherProcess)
     |> refute_issues()
+  end
+
+  test "a call to a named process passes only when the allowed list of .credo.exs holds its module" do
+    named = """
+    defmodule Conductor.Commands.Ask do
+      alias Conductor.Runtime.Named, as: Keeper
+      def a, do: GenServer.call(Conductor.Named, :get)
+      def b, do: send(Keeper, :go)
+    end
+    """
+
+    named
+    |> to_source_file("lib/conductor/commands/ask.ex")
+    |> run_check(NoMessageToOtherProcess, allowed: [Conductor.Named, Conductor.Runtime.Named])
+    |> refute_issues()
+
+    named
+    |> to_source_file("lib/conductor/commands/ask.ex")
+    |> run_check(NoMessageToOtherProcess, allowed: [])
+    |> assert_issues(fn issues ->
+      assert Enum.map(issues, & &1.line_no) |> Enum.sort() == [3, 4]
+    end)
+
+    # The check runs with the list of .credo.exs, which holds no module yet.
+    assert CodeSimple.credo_params(NoMessageToOtherProcess) == [allowed: []]
   end
 end

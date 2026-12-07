@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor205Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
+  alias Periodic.Test
 
   @endpoint ConductorWeb.Endpoint
 
@@ -44,7 +45,7 @@ defmodule Conductor.Features.Conductor205Test do
 
   # Ticks the loop `name`, and waits until its scheduler has sent the `SensorRead` Fact of the read.
   defp sync_tick(name) do
-    result = Periodic.Test.sync_tick(name)
+    result = Test.sync_tick(name)
     _state = :sys.get_state(name)
     _state = :sys.get_state(StateKeeper)
     result
@@ -53,7 +54,7 @@ defmodule Conductor.Features.Conductor205Test do
   # Scenario: A slow Gitea read does not hold the Clock
 
   defgiven ~r/^a GitHost read that takes longer than its time limit\z/, _, _context do
-    Periodic.Test.observe(@board_id)
+    Test.observe(@board_id)
     Fake.slow_cards_in(@slow)
 
     {:ok,
@@ -66,8 +67,8 @@ defmodule Conductor.Features.Conductor205Test do
 
   defwhen ~r/^the Poller runs\z/, _, %{board: board, engineers: engineers, clock: clock} do
     # The Board Sensor's read starts, and waits on the slow GitHost; the Clock and the Engineers tick meanwhile.
-    :ok = Periodic.Test.tick(board)
-    Periodic.Test.assert_periodic_event(@board_id, :started, %{job: job})
+    :ok = Test.tick(board)
+    Test.assert_periodic_event(@board_id, :started, %{job: job})
 
     started = System.monotonic_time(:millisecond)
     before = DateTime.from_unix!(System.os_time(:second))

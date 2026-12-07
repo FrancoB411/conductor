@@ -18,6 +18,7 @@ defmodule Conductor.Features.Conductor291Test do
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.StateKeeper
   alias Conductor.SecondFakeAISession
+  alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -99,7 +100,7 @@ defmodule Conductor.Features.Conductor291Test do
   defwhen ~r/^the TechLead sends restart_tech_lead with the path of a new hand-off\z/,
           _,
           %{conn: conn, handoffs: handoffs, tmux_log: log} do
-    :ok = Conductor.Test.APIRequests.clock_fact()
+    :ok = APIRequests.clock_fact()
     path = handoff(handoffs, "2026-12-06-handoff.md", {{2026, 12, 6}, {10, 0, 0}})
     File.write!(log, "")
     tech_lead = as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())
@@ -216,7 +217,7 @@ defmodule Conductor.Features.Conductor291Test do
   defp restart_state_keeper do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    :ok = Conductor.Test.APIRequests.clock_fact()
+    :ok = APIRequests.clock_fact()
   end
 
   defp tech_lead_starts(log),

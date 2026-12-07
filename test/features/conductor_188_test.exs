@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor188Test do
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Tester
+  alias Config.Reader
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -116,8 +117,8 @@ defmodule Conductor.Features.Conductor188Test do
   end
 
   defwhen ~r/^the Owner reads its environment\z/, _, %{world: world} do
-    deploy = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
-    prod = Config.Reader.read!("config/config.exs", env: :prod)
+    deploy = Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
+    prod = Reader.read!("config/config.exs", env: :prod)
     {:ok, %{env: read(world, "green.env"), deploy: deploy, prod: prod}}
   end
 

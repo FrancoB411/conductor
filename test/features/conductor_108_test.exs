@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor108Test do
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors
+  alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -60,9 +61,9 @@ defmodule Conductor.Features.Conductor108Test do
           _,
           %{card: card, cassette: cassette} do
     FakeAISession.start(card, "first prompt")
-    :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
+    :ok = with_gitea(cassette, fn -> GitHost.read(card) end)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    :ok = with_gitea(cassette, fn -> Sensors.GitHost.read(card) end)
+    :ok = with_gitea(cassette, fn -> GitHost.read(card) end)
 
     # The recorded text of conductor#108 predates the required sections of SpecValid (conductor#199): the TechLead's
     # fix of the text comes before the walk goes on.

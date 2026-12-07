@@ -19,6 +19,7 @@ defmodule Conductor.Features.Conductor107Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
   @moduletag :tmp_dir
@@ -55,7 +56,7 @@ defmodule Conductor.Features.Conductor107Test do
     refute CardUser.home(a) == CardUser.home(b)
 
     # The shared token folder of Conductor holds no Engineer token: only the TechLead's.
-    for card <- [a, b], do: refute(File.exists?(Conductor.Tokens.file(dash(card))))
+    for card <- [a, b], do: refute(File.exists?(Tokens.file(dash(card))))
   end
 
   # Scenario: The kernel proof names the Card
@@ -120,7 +121,7 @@ defmodule Conductor.Features.Conductor107Test do
     # A key of the committed config signs no token that Conductor takes.
     for key <- committed_keys() do
       forged = Phoenix.Token.sign(key, "conductor engineer token", card)
-      assert Conductor.Tokens.verify(forged) == {:error, :invalid}
+      assert Tokens.verify(forged) == {:error, :invalid}
     end
   end
 

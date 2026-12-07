@@ -6,13 +6,14 @@ defmodule Conductor.Runtime.PollerTest do
   require Periodic.Test
 
   alias Conductor.Runtime.Poller
+  alias Periodic.Test
 
   @telemetry_id :poller_overlap_test
 
   test "a tick that comes while the last run still goes is skipped, not stacked" do
     test = self()
     name = {:global, {__MODULE__, make_ref()}}
-    Periodic.Test.observe(@telemetry_id)
+    Test.observe(@telemetry_id)
 
     run = fn ->
       send(test, {:running, self()})
@@ -29,16 +30,16 @@ defmodule Conductor.Runtime.PollerTest do
       )
     )
 
-    Periodic.Test.tick(name)
+    Test.tick(name)
     assert_receive {:running, job}
 
     # The run takes longer than the interval: the next tick starts no second run.
-    Periodic.Test.tick(name)
-    Periodic.Test.assert_periodic_event(@telemetry_id, :skipped, %{still_running: ^job})
+    Test.tick(name)
+    Test.assert_periodic_event(@telemetry_id, :skipped, %{still_running: ^job})
     refute_received {:running, _job}
 
     send(job, :finish)
-    Periodic.Test.assert_periodic_event(@telemetry_id, :finished, %{reason: :normal, job: ^job})
+    Test.assert_periodic_event(@telemetry_id, :finished, %{reason: :normal, job: ^job})
   end
 
   test "the first run starts at once, and the app's Pollers of the pull Sensors run every 10,000 ms" do
@@ -66,7 +67,7 @@ defmodule Conductor.Runtime.PollerTest do
       )
     )
 
-    assert Periodic.Test.sync_tick(name) == {:ok, :timeout}
+    assert Test.sync_tick(name) == {:ok, :timeout}
   end
 
   describe "the shared wait" do
