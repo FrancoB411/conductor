@@ -59,6 +59,6 @@ Automated checks and system settings enforce each rule:
 - **The scope first (rule 2).** Credo fails the build at each Command or query whose first argument is not a scope. The check fails the build from its first day, because no Command or query existed to change.
 - **One implementation (rule 12).** The `boundary` compiler fails the build when a module calls a function that an Actor does not export. The audit finds a second implementation inside one Actor.
 - **One writer of the storage (rule 11).** The `boundary` compiler fails the build when any module other than the StateKeeper and Oban calls `Repo`. Displays update stored data only by sending a Command through the API.
-- **Outside code (rule 10).** Conductor runs with no Erlang distribution, so external tools cannot connect over a remote shell or RPC. The operating system restricts Conductor state files and database to the Conductor Linux user (see `ARCHITECTURE.md`, section 4.4).
+- **Outside code (rule 10).** The operating system restricts Conductor state files and database to the Conductor Linux user (see `ARCHITECTURE.md`, section 4.4). Conductor runs with no Erlang distribution, so external tools cannot connect over a remote shell or RPC: `rel/env.sh.eex` turns distribution off in the release that each copy runs. (kept by `test/release/no_distribution_test.exs`)
 
 Engineers add each new rule check in two steps: a warning for each crossing first, and a build failure later ([Changing Code](changing-code.md#choosing-the-check-tool-at-the-boundary)).
