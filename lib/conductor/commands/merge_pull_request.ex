@@ -14,6 +14,10 @@ defmodule Conductor.Commands.MergePullRequest do
   - A Card in no column of the Board: it puts the Card in Draft with one comment (`Conductor.Commands.Board.Draft`), and
     stops. The Owner's move into Build approves it again. A Card of another project stays where it is, and the Command
     merges nothing and gives the refusal that names the Board project (conductor#17).
+  - A pull request that is merged already: the GitHost gives `:ok`, and the Command succeeds, as its goal is done
+    (conductor#307). A newer job may have merged it, or Gitea may have merged it and answered an error.
+  - A Card with no pull request (`{:no_pull_request, card}`): the Command stops. The walk stops at PullRequestOpen
+    first, and the Engineer opens one.
 
   A stop gives `{:cancel, reason}`, so Oban runs the Command no more. Any other refusal gives its error, and Oban tries
   again.
@@ -36,18 +40,16 @@ defmodule Conductor.Commands.MergePullRequest do
           Draft.put(card, :merge_pull_request, refusal)
 
         {:error, {:behind_master, _head, _why}} ->
-          update(card)
+          card |> GitHost.update_branch() |> stop()
 
         merged_or_error ->
-          merged_or_error
+          stop(merged_or_error)
       end
     end
   end
 
-  defp update(card) do
-    case GitHost.update_branch(card) do
-      {:error, {:conflict, reason}} -> {:cancel, {:conflict, reason}}
-      updated_or_error -> updated_or_error
-    end
-  end
+  # A refusal that only a person or the Engineer can fix stops the Command; any other result stays as it is.
+  defp stop({:error, {:conflict, _reason} = reason}), do: {:cancel, reason}
+  defp stop({:error, {:no_pull_request, _card} = reason}), do: {:cancel, reason}
+  defp stop(result), do: result
 end

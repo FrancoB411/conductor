@@ -273,10 +273,11 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
-  test "the merge merges nothing for a Card of the project with no open pull request" do
+  # The recorded pull request of conductor#15 is merged: the merge is done, so it succeeds and posts nothing
+  # (conductor#307).
+  test "the merge of a Card whose pull request is merged succeeds and merges nothing" do
     with_gitea_stub("gitea_merge_no_open_pull", fn ->
-      assert Gitea.merge("conductor#15", "c0ffee1") ==
-               {:error, {:not_merged, "c0ffee1", "conductor#15 has no open pull request"}}
+      assert Gitea.merge("conductor#15", "c0ffee1") == :ok
     end)
 
     assert Enum.all?(requests("gitea_merge_no_open_pull"), &(elem(&1, 0) == "GET"))

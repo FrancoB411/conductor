@@ -797,13 +797,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   A refused merge of a pull request whose branch lacks the newest master gives
   `{:error, {:behind_master, head, why}}` (conductor#49): the read of the pull request before the merge tells it, with
   no other call. Any other refusal gives `{:error, {:not_merged, head, why}}`.
+
+  A pull request that is merged already gives `:ok`, at any head: the merge is done (conductor#307). A Card with no open
+  or merged pull request gives `{:error, {:no_pull_request, card}}`.
   """
   @spec merge(String.t(), String.t()) :: :ok | {:error, term()}
   def merge(card, head) do
     {repo, _number} = parse(card)
 
     with {:ok, _column, _issue} <- in_project(card),
-         {:ok, pull} <- open_pull(card, head) do
+         {:ok, pull} <- open_pull(card) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{pull["number"]}/merge"
       json = %{Do: "merge", head_commit_id: head}
       response = Req.post!(req(:merge_token), url: path, json: json)
@@ -820,13 +823,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc """
   Updates the branch of the Card's open pull request from master, with a merge commit (Gitea's
   `POST /repos/{owner}/{repo}/pulls/{index}/update`, conductor#49). Gitea answers 409 when master changed the same
-  lines: `{:error, {:conflict, reason}}`, with Gitea's message.
+  lines: `{:error, {:conflict, reason}}`, with Gitea's message. A merged pull request gives `:ok`: its branch needs no
+  update (conductor#307). A Card with no open or merged pull request gives `{:error, {:no_pull_request, card}}`.
   """
   @spec update_branch(String.t()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card) do
     {repo, _number} = parse(card)
 
-    with {:ok, pull} <- open_pull(card, nil) do
+    with {:ok, pull} <- open_pull(card) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{pull["number"]}/update"
       response = Req.post!(req(:read_token), url: path, params: [style: "merge"])
 
@@ -842,12 +846,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     with {:ok, board} <- board(), do: in_board(board, card)
   end
 
-  # The Card's open pull request, as Gitea's read of one pull request gives it.
-  defp open_pull(card, head) do
+  # The Card's open pull request, as Gitea's read of one pull request gives it; `:ok` for a merged one, whose merge is
+  # done and whose branch needs no update (conductor#307); or `{:no_pull_request, card}` for none. The `with` of each
+  # caller gives the `:ok` on as its own result.
+  defp open_pull(card) do
     with {:ok, pull} <- find_pull(card) do
       case pull do
         %{"state" => "open"} -> {:ok, pull}
-        _merged_or_none -> {:error, {:not_merged, head, "#{card} has no open pull request"}}
+        %{"merged" => true} -> :ok
+        _none -> {:error, {:no_pull_request, card}}
       end
     end
   end
