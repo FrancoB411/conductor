@@ -131,6 +131,16 @@ defmodule Conductor.Adapters.Shell do
     end
   end
 
+  @doc """
+  True when another process holds the lock file `file` with `flock`. It holds the file for an instant when no process
+  does, as `scripts/start.sh` checks it; a missing file is free.
+  """
+  @spec held?(Path.t()) :: boolean()
+  def held?(file) do
+    File.exists?(file) and
+      match?({_out, @held}, System.cmd("flock", ["-n", "-E", "#{@held}", file, "true"]))
+  end
+
   @doc "Lets go of the lock file that `lock/1` holds: the kernel frees it when its `flock` process ends."
   @spec unlock(port()) :: :ok
   def unlock(holder) do

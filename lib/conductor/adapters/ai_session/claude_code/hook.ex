@@ -12,8 +12,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   The TechLead's hook goes to `<folder>/.hooks/`, beside the clones, so a Deploy that moves the copy of Conductor
   leaves the path in each settings file whole (`install/1`). Each Engineer gets its own copy of both scripts in the
   home of its Card's Linux user, `~/.hooks/` (`ClaudeCode.CardHome`, conductor#107), as that user cannot open the
-  Engineer folder. Each script gets each address of the API (`api_urls`) and the share of the whole wait (`hook_secs`)
-  that each address gets.
+  Engineer folder. Each script gets the address of the API (`api_urls`): the front door, port 4010, which leads to the
+  copy that holds the lock (conductor#132). The list form stays, as the tests give their own server; each address gets
+  its share of the whole wait (`hook_secs`).
 
   **Bound:** two scripts in `<folder>/.hooks`, and two in each Card's home, of a few KB each
   (guides/architecture/capacity.md).

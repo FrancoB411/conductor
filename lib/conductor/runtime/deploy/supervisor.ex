@@ -9,6 +9,12 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
     every `take_every` (1 s). The work also holds the check of Deploy, its Poller every `every` (60 s), and the
     `Task.Supervisor` of its jobs. In a copy that a Deploy started, the first check comes after the watch time of
     RollBack (conductor#211). One fails, all stop: a Lock that stops stops its work.
+
+  **The front door (conductor#132, docs/decisions/20261207030405-the-front-door-follows-the-lock.md):** the work of a
+  copy also holds a second listener of the web plug `:front_door_plug` (the Endpoint), on the port `front_door` (4010).
+  The work starts only after the copy takes the lock, and the hand-over stops the work before it lets go of the lock.
+  So only the copy that holds the lock answers on the front door, and a caller asks one port whichever copy works. A
+  Conductor with no copy, and a config with no `front_door` (the tests), opens no front door.
   """
 
   alias Conductor.Runtime.Deploy.Check
@@ -21,8 +27,8 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
   @jobs :conductor_deploy_jobs
 
   @doc """
-  The child spec of the lock and the work. `opts`: `:work`, the child specs of the work, and `:stop`, the function
-  that ends this copy with an exit code.
+  The child spec of the lock and the work. `opts`: `:work`, the child specs of the work; `:stop`, the function that
+  ends this copy with an exit code; and `:front_door_plug`, the plug that answers on the front door.
   """
   @spec child_spec(keyword()) :: Supervisor.child_spec()
   def child_spec(opts) do
@@ -39,7 +45,7 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
         }
 
       _copy ->
-        lock(work ++ deploy(), Keyword.fetch!(opts, :stop))
+        lock(work ++ front_door(opts) ++ deploy(), Keyword.fetch!(opts, :stop))
     end
   end
 
@@ -59,6 +65,18 @@ defmodule Conductor.Runtime.Deploy.Supervisor do
       type: :supervisor,
       start: {Supervisor, :start_link, [children, [strategy: :one_for_all, name: __MODULE__]]}
     }
+  end
+
+  # The listener of the front door, on the loopback address only, as the port of each copy.
+  defp front_door(opts) do
+    case Copy.config(:front_door) do
+      nil ->
+        []
+
+      port ->
+        plug = Keyword.fetch!(opts, :front_door_plug)
+        [{Bandit, plug: plug, scheme: :http, ip: {127, 0, 0, 1}, port: port}]
+    end
   end
 
   defp deploy do
