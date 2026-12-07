@@ -51,8 +51,11 @@ flowchart LR
   conductor_150 --> conductor_153
   Dendral_Platform_720 --> conductor_159
   conductor_94 --> conductor_203
+  conductor_307 --> conductor_308
+  conductor_307 --> conductor_309
+  conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307,conductor_308,conductor_309 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_132,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307 ready
 ```
 
 ## Layer 0
@@ -81,8 +84,6 @@ flowchart LR
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days
-- conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
-- conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries
 
 ## Layer 1
 
@@ -92,11 +93,13 @@ flowchart LR
 - conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
+- conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours
 
 ## Layer 2
 
 - conductor#78: Communication in Conductor follows the communication style guide
 - conductor#139: Four Fable passes give the Owner a reviewed design, where agents fail to follow it, and where the code deviates from it
+- conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries
 
 ## The longest chain
 
