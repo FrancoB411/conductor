@@ -154,7 +154,11 @@ defmodule Conductor.Features.Conductor311Test do
 
   defthen ~r/^a command that names the token folder is still refused\z/, _, _ do
     tech_lead = as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())
-    read = %{"tool_name" => "Bash", "tool_input" => %{"command" => "cat " <> Tokens.file("tech-lead")}}
+
+    read = %{
+      "tool_name" => "Bash",
+      "tool_input" => %{"command" => "cat " <> Tokens.file("tech-lead")}
+    }
 
     assert %{"decision" => "deny", "rule" => "forge_owner_line"} =
              json_response(pre_tool_use(tech_lead, read), 200)

@@ -32,6 +32,7 @@ defmodule Conductor.Core.ReasonsTest do
     start_tech_lead:
       {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
        %{since: "100"}},
+    put_in_draft: {%{command: :put_in_draft, card: @card}, %{role: :tech_lead}},
     restart_tech_lead:
       {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
     tell_tech_lead:

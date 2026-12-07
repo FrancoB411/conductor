@@ -118,6 +118,10 @@ defmodule Conductor.MixProject do
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.CommandRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.MCPRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.HookDispatch, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.HookRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.SessionEndRoute, :_, :_},

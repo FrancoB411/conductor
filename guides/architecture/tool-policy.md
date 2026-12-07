@@ -47,7 +47,8 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   that names the token folder, the hook script or the route of the chat, until conductor#271. A refusal never
   stops the Card: the session reads the `use` line and goes on.
 - **An Engineer's file rules follow git and its Card.** An Engineer works in its Card's clone, so four more deny rules
-  refuse only an Engineer, and no grant lifts them:
+  refuse it, and no grant lifts them. The first and the third refuse only an Engineer; the second and the fourth refuse
+  the TechLead too, so it keeps AGENTS.md rules 2 and 6 (conductor#311):
   - an edit of a file outside the clone, or of a file that git ignores there. An Engineer may edit each file that git
     tracks, and may create a new file that git does not ignore. A read stays allowed, so the Engineer reads `deps/`,
     `_build/` and the guides cache;
@@ -75,6 +76,10 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Code reads a file of `--settings` only at its start, so ClaudeCode does not use one. The folder of an Engineer is
   its clone, and git ignores the file there. The folder of the TechLead is `<Engineer folder>/tech-lead`, because the
   Owner's own session runs in the TechLead's old folder, and must not get the TechLead's rules.
+- **The TechLead's Commands are tools, not commands.** The TechLead's session gets the `conductor` MCP server, the
+  API's `/api/mcp` (conductor#311). Claude Code allows its tools with no permission dialog, as the API's Authorizer
+  decides each call. So the TechLead types no command that sends a token, and the rule that refuses the token folder
+  stays whole.
 - **The deny rules stay in the settings.** The hook asks Conductor first and prints the `use` line. When the hook
   breaks, or Conductor does not answer, the deny rule of the settings still refuses the command. That refusal shows
   no `use` line. A rule whose command the patterns of Claude Code cannot name has no deny rule in the settings, so

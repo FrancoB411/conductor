@@ -80,7 +80,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   Control under that name. Its start makes the folder and trusts it in the Claude Code settings of Conductor's user; it
   clones nothing, writes no token (Conductor writes the TechLead token at each of its starts) and no tool
   policy (the settings job writes it at each start of Conductor and at each grant, so a start keeps the live grants).
-  It runs `claude` with no session wrapper: the wrapper counts the tokens of a Card's sessions (conductor#117).
+  It runs `claude` with no session wrapper: the wrapper counts the tokens of a Card's sessions (conductor#117). Its
+  `claude` gets the `conductor` MCP server, so it sends Conductor's Commands and Queries as tools
+  (`ClaudeCode.Hook`, conductor#311).
 
   Config (`config :conductor, Conductor.Adapters.AISession.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
   `claude_projects`, `claude_login`, `homes`, `user_helper`, `home_files`, `keys_pause`, `stop_wait`, `api_urls`,
@@ -131,9 +133,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   def start(:tech_lead, prompt) do
     with {:ok, dir} <- Place.tech_lead_dir(),
          :ok <- Settings.accept_dialogs(Place.claude_settings(), dir, :conductor, %{}),
+         {:ok, conductor} <- PolicySettings.conductor_server(config()),
          do:
            Programs.run_all([
-             {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, prompt)}
+             {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, conductor, prompt)}
            ])
   end
 
@@ -319,12 +322,12 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
     do: ["new-session", "-d", "-s", Place.session(session), "-c", dir]
 
   # The `claude` command of `session`: its session and its Remote Control both have the name of the `tmux` session,
-  # and it runs on the model of its model file, with `prompt` as its first prompt.
-  defp claude(session, prompt) do
+  # and it runs on the model of its model file, with the flags `flags` and `prompt` as its first prompt.
+  defp claude(session, flags \\ [], prompt) do
     name = Place.session(session)
 
     ["claude", "--name", name, "--remote-control", name] ++
-      Settings.model_flags(Place.model_file(session)) ++ [prompt]
+      Settings.model_flags(Place.model_file(session)) ++ flags ++ [prompt]
   end
 
   defp setting(key), do: Config.setting(key)

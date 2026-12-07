@@ -6,6 +6,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
 
   alias Conductor.Inputs.API.Queries
   alias Conductor.Inputs.API.Reply
+  alias Conductor.Scope
 
   @doc false
   @spec init(term()) :: term()
@@ -13,45 +14,42 @@ defmodule Conductor.Inputs.API.QueryRoute do
 
   @doc "Runs the Query that the path names with the proved Scope, and answers its result, 403, 404, 422 or 503."
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
-  def call(%{path_params: %{"name" => "who_am_i"}} = conn, _opts),
-    do: answer(conn, Queries.WhoAmI.run(conn.assigns.scope), "who_am_i")
+  def call(conn, _opts), do: Reply.run(conn, &run/3)
 
-  def call(%{path_params: %{"name" => "tech_lead_token"}} = conn, _opts),
-    do: answer(conn, Queries.TechLeadToken.run(conn.assigns.scope), "read_tech_lead_token")
+  @doc """
+  The answer of the Query `name` with `params` for `scope`: the REST route sends it, and the MCP route sends it as the
+  result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
+  """
+  @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
+  def run(scope, "who_am_i", _params), do: answer(scope, Queries.WhoAmI.run(scope), "who_am_i")
 
-  def call(%{path_params: %{"name" => "to_do"}} = conn, _opts),
-    do: answer(conn, Queries.ToDo.run(conn.assigns.scope), "read_to_do")
+  def run(scope, "tech_lead_token", _params),
+    do: answer(scope, Queries.TechLeadToken.run(scope), "read_tech_lead_token")
 
-  def call(%{path_params: %{"name" => "refactor_list"}} = conn, _opts),
-    do: answer(conn, Queries.RefactorList.run(conn.assigns.scope), "read_refactor_list")
+  def run(scope, "to_do", _params), do: answer(scope, Queries.ToDo.run(scope), "read_to_do")
 
-  def call(%{path_params: %{"name" => "card"}, params: %{"card" => card}} = conn, _opts)
-      when is_binary(card),
-      do: answer(conn, Queries.Card.run(conn.assigns.scope, card), "read_card on #{card}")
+  def run(scope, "refactor_list", _params),
+    do: answer(scope, Queries.RefactorList.run(scope), "read_refactor_list")
 
-  def call(%{path_params: %{"name" => "card"}} = conn, _opts),
-    do: Reply.refuse(conn, 422, "the Query card needs the parameter card, as <repo>#<n>")
+  def run(scope, "card", %{"card" => card}) when is_binary(card),
+    do: answer(scope, Queries.Card.run(scope, card), "read_card on #{card}")
 
-  def call(%{path_params: %{"name" => "action_log"}, params: %{"card" => card}} = conn, _opts)
-      when is_binary(card),
-      do:
-        answer(
-          conn,
-          Queries.ActionLog.run(conn.assigns.scope, card),
-          "read_action_log on #{card}"
-        )
+  def run(_scope, "card", _params),
+    do: Reply.refusal(422, "the Query card needs the parameter card, as <repo>#<n>")
 
-  def call(%{path_params: %{"name" => "action_log"}} = conn, _opts),
-    do: Reply.refuse(conn, 422, "the query action_log needs the parameter card, as <repo>#<n>")
+  def run(scope, "action_log", %{"card" => card}) when is_binary(card),
+    do: answer(scope, Queries.ActionLog.run(scope, card), "read_action_log on #{card}")
 
-  def call(%{path_params: %{"name" => name}} = conn, _opts),
-    do: Reply.refuse(conn, 404, "no Query named #{name}")
+  def run(_scope, "action_log", _params),
+    do: Reply.refusal(422, "the query action_log needs the parameter card, as <repo>#<n>")
 
-  defp answer(conn, {:ok, result}, _action), do: Reply.json(conn, 200, result)
+  def run(_scope, name, _params), do: Reply.refusal(404, "no Query named #{name}")
 
-  defp answer(conn, {:error, :unauthorized}, action),
-    do: Reply.refuse(conn, 403, "the Role #{conn.assigns.scope.role} may not #{action}")
+  defp answer(_scope, {:ok, result}, _action), do: {200, result}
 
-  defp answer(conn, {:error, reason}, action),
-    do: Reply.refuse(conn, 503, "Conductor could not #{action}: #{inspect(reason)}")
+  defp answer(scope, {:error, :unauthorized}, action),
+    do: Reply.refusal(403, "the Role #{scope.role} may not #{action}")
+
+  defp answer(_scope, {:error, reason}, action),
+    do: Reply.refusal(503, "Conductor could not #{action}: #{inspect(reason)}")
 end

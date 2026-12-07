@@ -13,7 +13,11 @@ defmodule Conductor.Commands.StartEngineer do
   since each gives the first prompt again.
   """
 
-  use Conductor.Command, name: :start_engineer
+  use Conductor.Command,
+    name: :start_engineer,
+    tool: [
+      args: [card: "the Card, as <repo>#<n>"]
+    ]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

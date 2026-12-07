@@ -14,6 +14,8 @@ defmodule Conductor.CommandFiles do
   - `:exports`: the last part of each module name, as the Boundary `exports` of `Conductor.Commands`.
   - `:run_off_board`: the name of each Command that declares `run_off_board: true`, which a removal of its Card from the
     Board does not cancel.
+  - `:tools`: the name and the `tool` option of each Command that declares one, as `{name, tool}`: the MCP tools of the
+    API (`Conductor.Inputs.API.Tools`, conductor#311).
 
   It fails the compile when a file holds no Command module with a name, or when two modules declare one Command name
   (`Conductor.CommandFiles.Source`). The caller compiles again when a file of the folder changes, comes or goes.
@@ -52,6 +54,7 @@ defmodule Conductor.CommandFiles do
   defp attribute_name(:modules), do: :command_modules
   defp attribute_name(:exports), do: :command_exports
   defp attribute_name(:run_off_board), do: :command_run_off_board
+  defp attribute_name(:tools), do: :command_tools
 
   defp part(:names, commands), do: Enum.map(commands, & &1.name)
 
@@ -59,6 +62,9 @@ defmodule Conductor.CommandFiles do
     do: Enum.map(commands, &{&1.name, {:__aliases__, [alias: false], &1.module}})
 
   defp part(:exports, commands), do: Enum.map(commands, &List.last(&1.module))
+
+  defp part(:tools, commands),
+    do: for(command <- commands, tool = command.opts[:tool], do: {command.name, tool})
 
   defp part(:run_off_board, commands),
     do:

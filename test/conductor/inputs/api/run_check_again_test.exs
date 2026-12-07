@@ -105,7 +105,9 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
                }
              } = json_response(post_json(tech_lead, "/api/hooks/session_start", %{}), 200)
 
-      assert text =~ "POST /api/commands/run_check_again"
+      # conductor#311: the TechLead calls the Command as a tool, and its prompt names no route of the API.
+      assert text =~ "the tool `run_check_again`"
+      refute text =~ "/api/"
 
       for name <- ["CodeReviewPassed", "CIGreen", "PullRequestMerged"],
           do: assert(text =~ "- `#{name}`")

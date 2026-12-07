@@ -77,6 +77,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The add of a Card that is on no Board column to Draft (conductor#311): the TechLead files a Card, and Conductor
+    # adds it with its own Git host token, so the Owner sees it.
+    action :put_in_draft do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The typing of the TechLead's to-do list into its session, when the list changed (conductor#275).
     action :tell_tech_lead do
       allow role: :owner
@@ -204,12 +212,17 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :type_into_tech_lead
       deny refused_by: :edit_policy_files
 
-      # An Engineer's file rules follow git and its Card, and no Engineer changes production (conductor#126). The
-      # TechLead runs in no clone, so the rules refuse only an Engineer.
-      deny refused_by: :secret_file, role: :engineer
+      # No session opens a secret file or changes production (conductor#126): the TechLead keeps AGENTS.md rules 2 and
+      # 6 too (conductor#311). An Engineer's file rules follow git and its Card (conductor#126); the TechLead runs in
+      # no clone, so those two rules refuse only an Engineer.
+      deny refused_by: :secret_file
+
+      # shortcut: [sc-5e2b9d14] the TechLead reads the state of the Engineers and of the Deploy with ps, tmux and the
+      # logs ~/conductor/*.log, and no rule refuses those reads, against guides/architecture/boundary.md rule 10; the
+      # upgrade path is the TechLead's own Linux user and the Queries engineers and deploy_status, conductor#271
       deny refused_by: :file_outside_git, role: :engineer
       deny refused_by: :locked_file, role: :engineer
-      deny refused_by: :production_command, role: :engineer
+      deny refused_by: :production_command
       # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
       deny refused_by: :long_command_in_foreground, role: :tech_lead
     end

@@ -26,6 +26,13 @@ defmodule Conductor.Inputs.API.CommandRoute do
   model or a tool that the config does not list (422), as for `restart_engineer`. The fingerprint holds the time of
   the Clock, so each request restarts once, and a second request in the same second gets 409.
 
+  The Command `put_in_draft` (`{"card": ...}`, conductor#311) adds a Card that is on no column of the Board to Draft,
+  as `start_engineer` does its start: the fingerprint is the Card and the name, so a second request while one is kept
+  gets 409.
+
+  `run/3` gives the answer of each Command as its status and body, and `call/2` sends it; the MCP route sends the same
+  answer as the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
+
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
   (201), the grants that a withdraw ended (200), or why the line names neither (422).
@@ -37,6 +44,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   alias Conductor.Inputs.EngineerChoice
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Scope
 
   @doc false
   @spec init(term()) :: term()
@@ -44,91 +52,84 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   @doc "Authorizes the Command that the path names, and hands it to ObanUniqueJob; or refuses it."
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
-  def call(%{path_params: %{"name" => "start_engineer"}} = conn, _opts),
-    do: command(conn, :start_engineer)
+  def call(conn, _opts), do: Reply.run(conn, &run/3)
 
-  def call(%{path_params: %{"name" => "restart_engineer"}} = conn, _opts),
-    do: restart_engineer(conn, conn.params)
+  @doc """
+  The answer of the Command `name` with `params` for `scope`: the REST route sends it, and the MCP route sends it as
+  the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
+  """
+  @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
+  def run(scope, "start_engineer", params), do: command(scope, :start_engineer, params)
+  def run(scope, "put_in_draft", params), do: command(scope, :put_in_draft, params)
+  def run(scope, "restart_engineer", params), do: restart_engineer(scope, params)
+  def run(scope, "restart_tech_lead", params), do: restart_tech_lead(scope, params)
+  def run(scope, "run_check_again", params), do: run_check_again(scope, params)
 
-  def call(%{path_params: %{"name" => "restart_tech_lead"}} = conn, _opts),
-    do: restart_tech_lead(conn, conn.params)
+  def run(scope, "grant", %{"line" => line}) when is_binary(line),
+    do: granted(scope, Grants.record(scope, line, "terminal"))
 
-  def call(%{path_params: %{"name" => "run_check_again"}} = conn, _opts),
-    do: run_check_again(conn, conn.params)
+  def run(_scope, "grant", _params),
+    do: Reply.refusal(422, "the Command grant needs the parameter line, the Owner's words")
 
-  def call(%{path_params: %{"name" => "grant"}, params: %{"line" => line}} = conn, _opts)
-      when is_binary(line),
-      do: granted(conn, Grants.record(conn.assigns.scope, line, "terminal"))
+  def run(_scope, name, _params), do: Reply.refusal(404, "no Command named #{name}")
 
-  def call(%{path_params: %{"name" => "grant"}} = conn, _opts),
-    do: Reply.refuse(conn, 422, "the Command grant needs the parameter line, the Owner's words")
-
-  def call(%{path_params: %{"name" => name}} = conn, _opts),
-    do: Reply.refuse(conn, 404, "no Command named #{name}")
-
-  defp run_check_again(conn, %{"card" => card, "check" => name})
+  defp run_check_again(scope, %{"card" => card, "check" => name})
        when is_binary(card) and is_binary(name) do
-    scope = conn.assigns.scope
-
     with :ok <- Authorizer.authorize(scope, :run_check_again, card),
          :ok <- StateKeeper.run_again(card, name, StateKeeper.now()) do
-      Reply.json(conn, 202, %{ran_again: name, card: card})
+      {202, %{ran_again: name, card: card}}
     else
       {:error, :unauthorized} ->
-        Reply.refuse(conn, 403, "the Role #{scope.role} may not run_check_again on #{card}")
+        Reply.refusal(403, "the Role #{scope.role} may not run_check_again on #{card}")
 
       {:error, {:unknown_check, names}} ->
-        Reply.refuse(
-          conn,
+        Reply.refusal(
           422,
           "no Check named #{name}; the Checks are " <> Enum.join(names, ", ")
         )
 
       {:error, :unknown_card} ->
-        Reply.refuse(conn, 404, "Conductor holds no Facts of #{card}")
+        Reply.refusal(404, "Conductor holds no Facts of #{card}")
     end
   end
 
-  defp run_check_again(conn, _params),
+  defp run_check_again(_scope, _params),
     do:
-      Reply.refuse(
-        conn,
+      Reply.refusal(
         422,
         "the Command run_check_again needs the parameters card, as <repo>#<n>, and check, the name of a Check"
       )
 
-  defp restart_engineer(conn, %{"card" => card} = params) when is_binary(card) do
-    case keep_restart(conn.assigns.scope, card, params["model"], params["tool"]) do
-      :ok -> Reply.json(conn, 202, %{kept: :restart_engineer, card: card})
-      :not_names -> restart_engineer(conn, nil)
-      refused -> refuse_restart(conn, card, refused)
+  defp restart_engineer(scope, %{"card" => card} = params) when is_binary(card) do
+    case keep_restart(scope, card, params["model"], params["tool"]) do
+      :ok -> {202, %{kept: :restart_engineer, card: card}}
+      :not_names -> restart_engineer(scope, nil)
+      refused -> refuse_restart(scope, card, refused)
     end
   end
 
-  defp restart_engineer(conn, _params),
+  defp restart_engineer(_scope, _params),
     do:
-      Reply.refuse(
-        conn,
+      Reply.refusal(
         422,
         "the Command restart_engineer needs the parameter card, as <repo>#<n>, " <>
           "and takes model and tool, as names"
       )
 
-  defp refuse_restart(conn, card, {:error, :unauthorized}),
+  defp refuse_restart(scope, card, {:error, :unauthorized}),
     do:
-      Reply.refuse(
-        conn,
+      Reply.refusal(
         403,
-        "the Role #{conn.assigns.scope.role} may not restart_engineer on #{card}"
+        "the Role #{scope.role} may not restart_engineer on #{card}"
       )
 
-  defp refuse_restart(conn, card, {:error, :no_engineer}),
-    do: Reply.refuse(conn, 409, "#{card} is in neither Build nor Review, so it has no Engineer")
+  defp refuse_restart(_scope, card, {:error, :no_engineer}),
+    do: Reply.refusal(409, "#{card} is in neither Build nor Review, so it has no Engineer")
 
-  defp refuse_restart(conn, card, :dropped),
-    do: Reply.refuse(conn, 409, "a restart_engineer of #{card} is kept already in this second")
+  defp refuse_restart(_scope, card, :dropped),
+    do: Reply.refusal(409, "a restart_engineer of #{card} is kept already in this second")
 
-  defp refuse_restart(conn, _card, {:error, reason}), do: Reply.refuse(conn, 422, reason)
+  defp refuse_restart(_scope, _card, {:error, reason}), do: Reply.refusal(422, reason)
 
   # Checks the request in order, then hands the Command to ObanUniqueJob, with the time of the request in its
   # fingerprint.
@@ -155,28 +156,25 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   defp name?(value), do: is_nil(value) or is_binary(value)
 
-  defp restart_tech_lead(conn, params) do
-    scope = conn.assigns.scope
-
+  defp restart_tech_lead(scope, params) do
     case keep_tech_lead_restart(scope, params["handoff"], params["model"], params["tool"]) do
       {:ok, handoff} ->
-        Reply.json(conn, 202, %{kept: :restart_tech_lead, handoff: handoff})
+        {202, %{kept: :restart_tech_lead, handoff: handoff}}
 
       :not_names ->
-        Reply.refuse(
-          conn,
+        Reply.refusal(
           422,
           "the Command restart_tech_lead takes handoff, the path of a hand-off, and model and tool, as names"
         )
 
       {:error, :unauthorized} ->
-        Reply.refuse(conn, 403, "the Role #{scope.role} may not restart_tech_lead")
+        Reply.refusal(403, "the Role #{scope.role} may not restart_tech_lead")
 
       :dropped ->
-        Reply.refuse(conn, 409, "a restart_tech_lead is kept already in this second")
+        Reply.refusal(409, "a restart_tech_lead is kept already in this second")
 
       {:error, reason} ->
-        Reply.refuse(conn, 422, reason)
+        Reply.refusal(422, reason)
     end
   end
 
@@ -208,37 +206,34 @@ defmodule Conductor.Inputs.API.CommandRoute do
   defp has_engineer(card),
     do: if(StateKeeper.column(card) in ["Build", "Review"], do: :ok, else: {:error, :no_engineer})
 
-  defp granted(conn, {:granted, grant}), do: Reply.json(conn, 201, %{granted: grant})
-  defp granted(conn, {:withdrawn, ended}), do: Reply.json(conn, 200, %{withdrawn: ended})
+  defp granted(_scope, {:granted, grant}), do: {201, %{granted: grant}}
+  defp granted(_scope, {:withdrawn, ended}), do: {200, %{withdrawn: ended}}
 
-  defp granted(conn, {:error, :unauthorized}),
-    do: Reply.refuse(conn, 403, "the Role #{conn.assigns.scope.role} may not grant")
+  defp granted(scope, {:error, :unauthorized}),
+    do: Reply.refusal(403, "the Role #{scope.role} may not grant")
 
-  defp granted(conn, {:error, reason}), do: Reply.refuse(conn, 422, reason)
+  defp granted(_scope, {:error, reason}), do: Reply.refusal(422, reason)
 
   # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
-  defp command(%{params: %{"card" => card}} = conn, name) when is_binary(card) do
-    scope = conn.assigns.scope
-
+  defp command(scope, name, %{"card" => card}) when is_binary(card) do
     with :ok <- Authorizer.authorize(scope, name, card),
          :ok <-
            EventBus.hand(%{command: name, card: card, fingerprint: "#{card}:#{name}"}, %{
              role: scope.role
            }) do
-      Reply.json(conn, 202, %{kept: name, card: card})
+      {202, %{kept: name, card: card}}
     else
       {:error, :unauthorized} ->
-        Reply.refuse(conn, 403, "the Role #{scope.role} may not #{name} on #{card}")
+        Reply.refusal(403, "the Role #{scope.role} may not #{name} on #{card}")
 
       :dropped ->
-        Reply.refuse(
-          conn,
+        Reply.refusal(
           409,
           "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
         )
     end
   end
 
-  defp command(conn, name),
-    do: Reply.refuse(conn, 422, "the Command #{name} needs the parameter card, as <repo>#<n>")
+  defp command(_scope, name, _params),
+    do: Reply.refusal(422, "the Command #{name} needs the parameter card, as <repo>#<n>")
 end

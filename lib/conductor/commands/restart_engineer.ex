@@ -15,7 +15,16 @@ defmodule Conductor.Commands.RestartEngineer do
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may restart an Engineer.
   """
 
-  use Conductor.Command, name: :restart_engineer, optional: [model: "model", tool: "tool"]
+  use Conductor.Command,
+    name: :restart_engineer,
+    optional: [model: "model", tool: "tool"],
+    tool: [
+      args: [card: "the Card, as <repo>#<n>"],
+      optional: [
+        model: "the new model; leave it out to keep the Engineer's model",
+        tool: "the new AI Coding Tool; leave it out to keep the Engineer's tool"
+      ]
+    ]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

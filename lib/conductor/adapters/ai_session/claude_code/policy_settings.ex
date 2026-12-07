@@ -13,6 +13,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
     and at each notice, such as a permission dialog. The API hands each hook of both Roles to the EngineerState Sensor,
     which keeps the state of the session: working, idle or asking (conductor#121). The hook reads the session's token
     file and sends to the API;
+  - for the TechLead, the `conductor` MCP server, so it sends Conductor's Commands and Queries as tools with its token,
+    as its hooks send theirs (`conductor_server/1`, conductor#311);
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
@@ -66,6 +68,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
        }}
     end
   end
+
+  @doc """
+  Writes the MCP config of the TechLead's `conductor` server by `config`, and gives the `claude` flags that load it
+  (`ClaudeCode.Hook`, conductor#311): the server reaches the API with the TechLead token, as its hooks do.
+  """
+  @spec conductor_server(keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  defdelegate conductor_server(config), to: Hook
 
   @doc """
   Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out and an
