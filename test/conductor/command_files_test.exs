@@ -8,22 +8,26 @@ defmodule Conductor.CommandFilesTest do
   alias Conductor.Runtime.CommandModules
 
   describe "use Conductor.CommandFiles" do
-    test "gives the caller the names, modules, exports and off-Board Commands of lib/conductor/commands/" do
+    test "gives the caller the names, modules, exports, off-Board Commands and tools of lib/conductor/commands/" do
       [{module, _bytecode}] =
         Code.compile_string("""
         defmodule Conductor.CommandFilesTest.Caller do
-          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board]
-          def parts, do: {@command_names, @command_modules, @command_exports, @command_run_off_board}
+          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board, :tools]
+
+          def parts,
+            do: {@command_names, @command_modules, @command_exports, @command_run_off_board, @command_tools}
         end
         """)
 
-      {names, modules, exports, run_off_board} = module.parts()
+      {names, modules, exports, run_off_board, tools} = module.parts()
 
       assert names == CommandNames.all()
       assert Keyword.keys(modules) == names
       assert {:move_card, Conductor.Commands.MoveCard} in modules
       assert :MoveCard in exports
       assert run_off_board == [:stop_engineer]
+      assert [card: _about] = tools[:put_in_draft][:args]
+      refute Keyword.has_key?(tools, :move_card)
       refute module.__mix_recompile__?()
     end
   end

@@ -154,8 +154,23 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     assert %{"error" => %{"code" => -32_602}} =
              request(tech_lead, "tools/call", %{name: "grant", arguments: %{line: "grant all"}})
 
+    assert %{"error" => %{"code" => -32_602, "message" => message}} =
+             request(tech_lead, "tools/call", %{arguments: %{}})
+
+    assert message =~ "needs the parameter name"
     assert %{"error" => %{"code" => -32_601}} = request(tech_lead, "resources/list")
     assert %{"error" => %{"code" => -32_600}} = json_response(mcp(tech_lead, %{id: 1}), 200)
+  end
+
+  test "a call with no arguments runs the tool with none", %{tech_lead: tech_lead} do
+    assert %{"isError" => false, "content" => [%{"text" => text}]} =
+             request(tech_lead, "tools/call", %{name: "who_am_i"})["result"]
+
+    assert Jason.decode!(text)["role"] == "tech_lead"
+  end
+
+  test "a GET of the route names the method POST", %{tech_lead: tech_lead} do
+    assert json_response(get(tech_lead, "/api/mcp"), 405)["reason"] =~ "POST"
   end
 
   test "a caller with no token gets 401 before any tool" do
