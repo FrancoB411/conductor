@@ -14,7 +14,8 @@
 # It sends the input to POST <address>/api/hooks/<hook>?answer=claude_code with the session's token, and tries each
 # address in turn until one answers. On a deny of pre_tool_use, the API answers in the form of Claude Code, with the
 # `use` line as its reason, and the script prints that answer as it is. For session_start, the API answers with the
-# text that the session gets as context, in the same form, and the script prints it as it is. For stop and
+# text that the session gets as context, in the same form, and the script prints it as it is; so for a line of the
+# TechLead's chat (user_prompt_submit), with the reminder of the detail levels (conductor#310). For stop and
 # post_tool_use, the API answers a refusal in the form of Claude Code, and the script prints it as it is. It needs only
 # curl: no JSON tool.
 # In every other case it prints nothing and exits 0: Claude Code then decides by its settings, whose deny rules still
@@ -40,10 +41,11 @@ for address in "$@"; do
   reply=""
 done
 
-# Only a deny, the text of a session start, or the refusal of a reply or a tool output prints: any other reply leaves
+# Only a deny, the text of a session start or the reminder of a chat line, or the refusal of a reply or a tool output prints: any other reply leaves
 # the decision to the settings. A top-level decision prints only for Stop and PostToolUse, never for PreToolUse.
 case $hook:$reply in
   pre_tool_use:'{"hookSpecificOutput":'* | session_start:'{"hookSpecificOutput":'*) printf '%s' "$reply" ;;
+  user_prompt_submit:'{"hookSpecificOutput":'*) printf '%s' "$reply" ;;
   stop:'{"decision":"block"'* | post_tool_use:'{"decision":"block"'*) printf '%s' "$reply" ;;
 esac
 exit 0

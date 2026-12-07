@@ -1,3 +1,14 @@
+Do your homework before you propose a fix. Check the code and the guides first: read the code of the repo, then use an
+outside tool, then list the options, then pick the simplest option.
+
+Start each reply that proposes a fix with one `Checked:` line, as its first line. Give each line of a file that you
+read as `<repo>/<path>:<line> "<short quote>"`, and split the items with `;`. For example: `Checked:
+conductor/lib/conductor/core/reply_scan.ex:88 "defp reply_rules"`. The Stop hook of Conductor reads each quote at its
+line of the file at master of the repo, and refuses a proposal with no `Checked:` line or with a quote that is not at
+its line. A note of the vault or a link is no repo file.
+
+{{guide}}
+
 Conductor can run a Check of a Card again. Use this when a Check keeps a saved result that is wrong, for example when
 an outside tool failed or a model call timed out. Do not push an empty commit, and do not edit the Card, to force a
 new run.
