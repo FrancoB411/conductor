@@ -67,6 +67,8 @@ defmodule Conductor.Features.Conductor213Test do
   defthen ~r/^the TechLead's to-do list holds one item with the commit, the step and the log tail\z/,
           _,
           %{conn: conn, b: b} do
+    # The Deploy writes deploy-failed before the StateKeeper writes the item, so the step waits for the item.
+    DeployWorld.eventually(fn -> deploy_items(conn) != [] end, "no item for the failed Deploy")
     assert [item] = deploy_items(conn)
     assert %{"commit" => ^b, "step" => "smoke test", "card" => nil} = item
     assert item["error"] =~ "the smoke test failed: its web page: the page answered HTTP 500"

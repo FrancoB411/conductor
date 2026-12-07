@@ -5,7 +5,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   use ExUnit.Case, async: true
 
   import Conductor.Adapters.GitHost.Gitea.Cassette,
-    only: [with_gitea_stub: 2, requests: 1, read: 1]
+    only: [with_gitea_stub: 2, requests: 1, read: 1, check!: 2]
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
@@ -517,7 +517,6 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   test "no cassette holds a token, an Authorization header or an email address other than the filter's" do
     for path <- Path.wildcard("test/cassettes/*.json") do
       name = Path.basename(path, ".json")
-      text = File.read!(path)
 
       for %{"request" => request} <- read(name)["interactions"],
           do:
@@ -526,21 +525,11 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
               "#{path} holds an Authorization header"
             )
 
-      refute text =~ ~r/token=(?!<REDACTED>)\w/, "#{path} holds a token"
-
-      # The decoded strings, not the file's text: in the text, an escape such as `\n@PHOENIX.md` looks like an address.
-      strings = name |> read() |> strings() |> Enum.join(" ")
-
-      assert Enum.uniq(Regex.scan(~r/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/, strings)) --
-               [["user@example.com"]] == [],
-             path
+      # The check of a recording (conductor#127) on each recorded request and answer: no address other than the
+      # filter's, and no match of a text rule, such as a `token=` that the filter did not redact.
+      for interaction <- read(name)["interactions"], do: check!(interaction, name)
     end
   end
-
-  defp strings(value) when is_binary(value), do: [value]
-  defp strings(value) when is_map(value), do: value |> Map.values() |> Enum.flat_map(&strings/1)
-  defp strings(value) when is_list(value), do: Enum.flat_map(value, &strings/1)
-  defp strings(_value), do: []
 
   # The `ref_action` of each `pull_ref` item of the timeline that cassette `name` recorded.
   defp ref_actions(name) do
