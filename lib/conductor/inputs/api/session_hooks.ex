@@ -11,13 +11,15 @@ defmodule Conductor.Inputs.API.SessionHooks do
 
   @doc """
   Hands a hook that the route answered with success to the Sensor, once: a hook whose reply names its record has it
-  already. A `stop` whose reply the scan refused ends no turn: the session goes on, so it records nothing.
+  already. A `stop` whose reply the scan refused (the mark `refused` of `Conductor.Inputs.API.OutputScanRoute`) ends
+  no turn: the session goes on, so it records nothing. It never reads the body of the reply, which a server that sent
+  it no longer holds.
   """
   @spec recorded(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def recorded(%{assigns: %{recorded: _hook}} = conn, _name), do: conn
 
   def recorded(%{status: status} = conn, name) when status in 200..201 do
-    unless name == "stop" and refused?(conn), do: record(conn)
+    unless name == "stop" and conn.assigns[:refused], do: record(conn)
     conn
   end
 
@@ -67,9 +69,6 @@ defmodule Conductor.Inputs.API.SessionHooks do
       seq: hook.seq,
       at: DateTime.to_unix(hook.at)
     }
-
-  defp refused?(conn),
-    do: String.starts_with?(IO.iodata_to_binary(conn.resp_body), ~s({"decision":"block"))
 
   # The session of `scope`: the Card of an Engineer, `:tech_lead`, or nil for a Role with no session.
   defp session(%{role: :engineer, card: card}) when is_binary(card), do: card
