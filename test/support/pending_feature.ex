@@ -10,6 +10,8 @@ defmodule Conductor.PendingFeature do
   stub with a Cabbage test.
   """
 
+  alias Conductor.Features
+
   defmacro __using__(opts) do
     file = Keyword.fetch!(opts, :file)
 
@@ -22,8 +24,8 @@ defmodule Conductor.PendingFeature do
 
   @doc "The scenarios of a feature file of `Conductor.Features.dir/0`, as a map of name to line."
   def scenarios(file) do
-    path = Path.join(Conductor.Features.dir(), file)
-    Map.new(Conductor.Features.file_scenarios(path))
+    path = Path.join(Features.dir(), file)
+    Map.new(Features.file_scenarios(path))
   end
 
   @doc ~S(Registers one pending scenario test with no body: `pending "<scenario name>"`.)

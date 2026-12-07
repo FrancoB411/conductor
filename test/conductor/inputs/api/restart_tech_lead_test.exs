@@ -9,6 +9,7 @@ defmodule Conductor.Inputs.API.RestartTechLeadTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.FakeAISession
+  alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -19,7 +20,7 @@ defmodule Conductor.Inputs.API.RestartTechLeadTest do
     Conductor.DataCase.setup_sandbox(tags)
 
     # The API reads the time from the StateKeeper (conductor#126); the fingerprint holds that time.
-    :ok = Conductor.Test.APIRequests.clock_fact()
+    :ok = APIRequests.clock_fact()
     start_supervised!(Fake)
     start_supervised!(FakeAISession)
     folder = Application.get_env(:conductor, :tech_lead_handoffs)
@@ -81,7 +82,7 @@ defmodule Conductor.Inputs.API.RestartTechLeadTest do
 
   test "an Engineer may not restart the TechLead" do
     # An Engineer token holds while its Card is in Build or Review.
-    card = Conductor.Test.APIRequests.card_in("Build")
+    card = APIRequests.card_in("Build")
     engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
 
     assert json_response(restart(engineer, %{}), 403)["reason"] ==

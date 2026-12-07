@@ -52,6 +52,10 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: The app migrates before it serves
         run: scripts/check-migrate-on-start.sh
+      # The Secret Scan installs gitleaks only when the download matches its pinned checksum (conductor#124).
+      - if: steps.changes.outputs.code == 'true'
+        name: Gitleaks install check script
+        run: scripts/test-install-gitleaks.sh
       # The start command of conductor#31 restarts the tmux session conductor only, and refuses with no read token.
       - if: steps.changes.outputs.code == 'true'
         name: Start command check script

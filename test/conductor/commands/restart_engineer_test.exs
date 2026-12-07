@@ -12,6 +12,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
   alias Conductor.Commands.RestartEngineer
   alias Conductor.FakeAISession
   alias Conductor.Scope
+  alias Conductor.SecondFakeAISession
 
   setup do
     start_supervised!(Fake)
@@ -100,7 +101,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
 
       assert AISession.restart("conductor#7", "other-model", "other", [], nil) == :ok
       assert FakeAISession.stops() == ["conductor#7"]
-      assert [{"conductor#7", "other-model"}] = Conductor.SecondFakeAISession.restarts()
+      assert [{"conductor#7", "other-model"}] = SecondFakeAISession.restarts()
       refute FakeAISession.running?("conductor#7")
       assert AISession.running?("conductor#7")
     end
@@ -110,7 +111,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
       :ok = AISession.restart("conductor#7", "other-model", nil, [], nil)
 
       assert [{"conductor#7", nil}, {"conductor#7", "other-model"}] =
-               Conductor.SecondFakeAISession.restarts()
+               SecondFakeAISession.restarts()
 
       assert FakeAISession.calls() == []
     end

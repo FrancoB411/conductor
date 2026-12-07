@@ -18,6 +18,7 @@ defmodule Conductor.Test.HookServer do
   @behaviour Plug
 
   alias Conductor.Test.LinuxUserHeader
+  alias ConductorWeb.Endpoint
 
   @doc "The child spec of the server on a free port; `url/1` names its URL once it runs."
   @spec child_spec(term()) :: Supervisor.child_spec()
@@ -79,6 +80,6 @@ defmodule Conductor.Test.HookServer do
   def call(conn, _opts) do
     conn
     |> LinuxUserHeader.put(LinuxUserHeader.conductor())
-    |> ConductorWeb.Endpoint.call(ConductorWeb.Endpoint.init([]))
+    |> Endpoint.call(Endpoint.init([]))
   end
 end

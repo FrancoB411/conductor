@@ -9,6 +9,8 @@ defmodule Conductor.Check.Calls do
   - `call` is `"Module.function"` for a remote call, with its alias resolved (`alias Foo.Bar` makes `Bar.x` into
     `"Foo.Bar.x"`), or `"function"` for a local call; an Erlang module keeps its colon (`":erlang.apply"`);
   - `args` is the list of argument nodes; a capture (`&Mod.fun/2`) gives `:capture`;
+  - `target` is the module name of the first argument when it names a module, with its alias resolved
+    (`GenServer.call(Bar, :get)` after `alias Foo.Bar` gives `"Foo.Bar"`), or nil;
   - a struct (`%Mod{...}`) counts as the call `"%Mod"`, with its alias resolved, and its fields as its one argument;
   - `line` is the line of the call.
 
@@ -83,7 +85,7 @@ defmodule Conductor.Check.Calls do
        when is_integer(arity) do
     case capture_name(target, aliases) do
       nil -> {node, {stack, aliases, found}}
-      name -> {{:&, meta, []}, {stack, aliases, [entry(stack, function, name, :capture, meta) | found]}}
+      name -> {{:&, meta, []}, {stack, aliases, [entry(stack, function, name, :capture, meta, aliases) | found]}}
     end
   end
 
@@ -91,7 +93,7 @@ defmodule Conductor.Check.Calls do
   defp pre_call({:%, meta, [{:__aliases__, _, _} = mod, fields]} = node, {stack, aliases, found}, function) do
     case module_name(mod, aliases) do
       nil -> {node, {stack, aliases, found}}
-      name -> {node, {stack, aliases, [entry(stack, function, "%" <> name, [fields], meta) | found]}}
+      name -> {node, {stack, aliases, [entry(stack, function, "%" <> name, [fields], meta, aliases) | found]}}
     end
   end
 
@@ -99,19 +101,30 @@ defmodule Conductor.Check.Calls do
        when is_atom(fun) and is_list(args) do
     case module_name(mod, aliases) do
       nil -> {node, {stack, aliases, found}}
-      name -> {node, {stack, aliases, [entry(stack, function, "#{name}.#{fun}", args, meta) | found]}}
+      name -> {node, {stack, aliases, [entry(stack, function, "#{name}.#{fun}", args, meta, aliases) | found]}}
     end
   end
 
   defp pre_call({fun, meta, args} = node, {stack, aliases, found}, function)
        when is_atom(fun) and is_list(args) and fun not in [:__aliases__, :__block__, :., :&] do
-    {node, {stack, aliases, [entry(stack, function, Atom.to_string(fun), args, meta) | found]}}
+    {node, {stack, aliases, [entry(stack, function, Atom.to_string(fun), args, meta, aliases) | found]}}
   end
 
   defp pre_call(node, acc, _function), do: {node, acc}
 
-  defp entry(stack, function, call, args, meta),
-    do: %{module: List.first(stack), function: function, call: call, args: args, line: meta[:line]}
+  defp entry(stack, function, call, args, meta, aliases) do
+    %{
+      module: List.first(stack),
+      function: function,
+      call: call,
+      args: args,
+      target: target(args, aliases),
+      line: meta[:line]
+    }
+  end
+
+  defp target([{:__aliases__, _, _} = mod | _], aliases), do: module_name(mod, aliases)
+  defp target(_args, _aliases), do: nil
 
   defp capture_name({{:., _, [mod, fun]}, _, _}, aliases) when is_atom(fun) do
     case module_name(mod, aliases) do
