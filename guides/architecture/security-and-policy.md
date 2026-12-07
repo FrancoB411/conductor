@@ -53,7 +53,7 @@ Conductor keeps each Engineer apart from the others:
 - **The Endpoint's key signs every token.** Each copy loads it from `~/conductor/secret-key-base`, mode 600, of the Linux user of Conductor, so a token holds after a start by hand and after a Deploy. Each kind of token has its own salt. No Engineer can read the file, and the tool policy refuses it to the TechLead until card 271.
 - **The API refuses a browser.** So a web page cannot act as the Owner.
 - **An Engineer token ends with its Card.** The Authenticator accepts it only while its Card is in Build or Review.
-- **The Linux user and the token must agree.** A Card's Linux user sends the token of its own Card.
+- **The Linux user and the token must agree.** A Card's Linux user sends the token of its own Card. The Linux user of Conductor sends only the TechLead token, because no Engineer runs as that user: the Authenticator refuses an Engineer token from it (kept by `test/features/conductor_273_test.exs`).
 - **An Engineer token names one Card.** The Authorizer allows an Engineer to send hooks or ask questions only for the Card in its token. The Authorizer refuses a call for any other Card.
 
 ---

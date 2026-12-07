@@ -45,6 +45,8 @@ For example, the Owner merges the pull request of a Card in `Build` before CI re
 
 A Command whose goal is done succeeds. A merge job or an update job that runs after the pull request merged ends as a success at that try, so Oban does not run it again ([conductor#307](http://127.0.0.1:3000/dendral/conductor/issues/307)). A newer job of a newer commit may have merged it, or Gitea may have merged it and answered an error. A merge job of a Card with no pull request stops: the walk stops at `PullRequestOpen` first, and the Engineer opens one (kept by `test/features/conductor_307_test.exs`).
 
+A merge that Gitea refuses for a branch behind master updates the branch from master, and goes on: CI runs on the new commit, and the walk merges it. The merge reads the pull request again after each refusal, so a branch that another merge in the same second left behind master gets its update at that try, not at an Oban retry hours later ([conductor#308](http://127.0.0.1:3000/dendral/conductor/issues/308)) (kept by `test/features/conductor_308_test.exs`).
+
 ```mermaid
 flowchart LR
   subgraph DRF[Draft]

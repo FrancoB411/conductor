@@ -46,9 +46,8 @@ defmodule Conductor.Features.Conductor97Test do
     callers = %{
       owner: owner,
       tech_lead: as(conn, LinuxUserHeader.conductor(), tech_lead_token),
-      engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card_a)),
-      # The target design: the Engineer runs as its own Card's Linux user, and its token names the same Card.
-      engineer_own_user: as(conn, card_user(card_a), TokenFiles.engineer(card_a))
+      # The Engineer runs as its own Card's Linux user, and its token names the same Card (conductor#107).
+      engineer: as(conn, LinuxUserHeader.card_user(card_a), TokenFiles.engineer(card_a))
     }
 
     {:ok, %{callers: callers, card_a: card_a}}
@@ -74,9 +73,13 @@ defmodule Conductor.Features.Conductor97Test do
              "card" => nil
            }
 
-    engineer = %{"account" => card_user(card_a), "role" => "engineer", "card" => card_a}
+    engineer = %{
+      "account" => LinuxUserHeader.card_user(card_a),
+      "role" => "engineer",
+      "card" => card_a
+    }
+
     assert json_response(replies.engineer, 200) == engineer
-    assert json_response(replies.engineer_own_user, 200) == engineer
   end
 
   # Scenario: The Authenticator refuses a caller it cannot prove
@@ -87,12 +90,12 @@ defmodule Conductor.Features.Conductor97Test do
     card = card_in("Build")
     done = card_in("Done")
     other = card_in("Build")
-    card_user = card_user(card)
+    card_user = LinuxUserHeader.card_user(card)
 
     requests = [
       no_token: as(conn, LinuxUserHeader.conductor(), nil),
       # The token of an Engineer whose Card is Done: it ended with its Card.
-      expired: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(done)),
+      expired: as(conn, LinuxUserHeader.card_user(done), TokenFiles.engineer(done)),
       # The Linux user of an Engineer's Card with the TechLead's token.
       other_kind: as(conn, card_user, Tokens.tech_lead()),
       # The Linux user of one Card with the Engineer token of another Card.
@@ -182,7 +185,7 @@ defmodule Conductor.Features.Conductor97Test do
 
     {:ok,
      %{
-       engineer: as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card_a)),
+       engineer: as(conn, LinuxUserHeader.card_user(card_a), TokenFiles.engineer(card_a)),
        card_a: card_a,
        card_b: card_b,
        jobs_before: jobs()
@@ -363,7 +366,6 @@ defmodule Conductor.Features.Conductor97Test do
   defp jobs_of(card), do: Enum.filter(jobs(), &(&1["card"] == card))
 
   # The Linux user of a Card's own Engineer: `card-<repo>-<n>`.
-  defp card_user(card), do: "card-" <> String.replace(card, "#", "-")
 
   # Posts the Command `name` with a JSON body, as a Role sends it.
   defp command(conn, name, params) do

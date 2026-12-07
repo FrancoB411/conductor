@@ -22,7 +22,7 @@ defmodule Conductor.Features.Conductor225Test do
     tmp = Path.join(System.tmp_dir!(), "conductor-225-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
     config = Application.fetch_env!(:conductor, ClaudeCode)
-    token_file = Tokens.file("tech-lead")
+    token_file = Tokens.tech_lead_file()
     token = File.read(token_file)
 
     on_exit(fn ->

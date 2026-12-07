@@ -70,10 +70,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   ends with the exit code of `claude`. A report that the API did not take goes to the log of the session,
   `~/<repo>-<n>.log`. The API then counts the tokens of the session with `token_use/2`.
 
-  An Engineer that a copy of Conductor before conductor#107 started runs as the Linux user of Conductor, with its
-  files in the Engineer folder `folder`. This module still reaches it there, until it stops: the Card has a clone in
-  the Engineer folder, and its Linux user has no home. Its next start runs as the Card's user.
-
   The TechLead's session (`:tech_lead`, conductor#291) uses the same steps where they fit: `start/2`, `restart/3`,
   `end_session/1`, `tell/2` and `running?/1` take it as they take a Card. It runs as the Linux user
   of Conductor, in the folder `<folder>/tech-lead` (`ClaudeCode.Place`), in the `tmux` session `tech-lead`, with Remote
@@ -85,13 +81,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   (`ClaudeCode.Hook`, conductor#311).
 
   Config (`config :conductor, Conductor.Adapters.AISession.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
-  `claude_projects`, `claude_login`, `homes`, `user_helper`, `home_files`, `keys_pause`, `stop_wait`, `api_urls`,
+  `claude_login`, `homes`, `user_helper`, `home_files`, `keys_pause`, `stop_wait`, `api_urls`,
   `hook_secs` and `models`, with fixed defaults in config/config.exs.
   """
 
-  # shortcut: [sc-3c07e1d5] an Engineer that a copy of Conductor before conductor#107 started runs as the Linux user
-  # of Conductor, in the Engineer folder, so this module keeps a second place for it; the upgrade path is the removal
-  # of that place once no such Engineer runs, conductor#273
   @behaviour Conductor.Adapters.AISession
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardHome
@@ -141,8 +134,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   end
 
   def start(card, prompt) do
-    user = {:card, card}
-    dir = Place.dir(card, user)
+    user = Place.user(card)
+    dir = Place.dir(card)
 
     with :ok <- CardHome.write(card, dir, config()),
          :ok <- Programs.run_all(clone(card, dir, user)),
@@ -160,10 +153,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   """
   @spec token_use(String.t(), integer()) ::
           {:ok, Conductor.Adapters.AISession.tokens()} | {:error, term()}
-  def token_use(card, since) do
-    user = Place.user(card)
-    Wrapper.token_use(Place.projects(user), Place.dir(card, user), since, user)
-  end
+  def token_use(card, since),
+    do: Wrapper.token_use(Place.projects(card), Place.dir(card), since, Place.user(card))
 
   @impl true
   @doc """
@@ -173,7 +164,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   """
   @spec owner_lines(integer()) :: {:ok, [map()]} | {:error, term()}
   def owner_lines(since),
-    do: Wrapper.owner_lines(Place.projects(:conductor), Place.dir(:tech_lead, :conductor), since)
+    do: Wrapper.owner_lines(Place.projects(:tech_lead), Place.dir(:tech_lead), since)
 
   @impl true
   @doc """
@@ -183,10 +174,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   """
   @spec stop(String.t()) :: :ok | {:error, term()}
   def stop(card) do
-    user = Place.user(card)
-
     with :ok <- end_session(card),
-         :ok <- Clone.remove(Place.dir(card, user), user, Place.claude_settings()),
+         :ok <- Clone.remove(Place.dir(card), card),
          do: Settings.forget_model(Place.model_file(card))
   end
 
@@ -256,10 +245,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   sees its home (`ClaudeCode.FileFacts`, conductor#126).
   """
   @spec file_facts(String.t(), String.t()) :: Conductor.Adapters.AISession.file_facts()
-  def file_facts(card, path) do
-    user = Place.user(card)
-    Clone.file_facts(Place.dir(card, user), path, user)
-  end
+  def file_facts(card, path), do: Clone.file_facts(Place.dir(card), path, Place.user(card))
 
   @impl true
   @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."

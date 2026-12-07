@@ -133,7 +133,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
 
   test "an Engineer may not restart an Engineer, not even its own" do
     card = card_in("Build")
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
     assert json_response(restart(engineer, %{card: card}), 403)["reason"] ==
              "the Role engineer may not restart_engineer on #{card}"

@@ -56,7 +56,8 @@ defmodule Conductor.Features.Conductor107Test do
     refute CardUser.home(a) == CardUser.home(b)
 
     # The shared token folder of Conductor holds no Engineer token: only the TechLead's.
-    for card <- [a, b], do: refute(File.exists?(Tokens.file(dash(card))))
+    tokens = Path.dirname(Tokens.tech_lead_file())
+    for card <- [a, b], do: refute(File.exists?(Path.join(tokens, dash(card))))
   end
 
   # Scenario: The kernel proof names the Card

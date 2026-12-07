@@ -113,7 +113,7 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
           do: assert(text =~ "- `#{name}`")
 
       card = card_in("Build")
-      engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+      engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
       # An Engineer's session start writes its settings, and gives it no text (conductor#126).
       assert json_response(post_json(engineer, "/api/hooks/session_start", %{}), 200) == %{

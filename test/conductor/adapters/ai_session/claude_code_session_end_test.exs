@@ -66,7 +66,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeSessionEndTest do
         folder: Path.join(tmp, "engineers"),
         repo_base: origin,
         claude_settings: Path.join(home, ".claude.json"),
-        claude_projects: Path.join(home, ".claude/projects"),
         keys_pause: 500,
         api_urls: [HookServer.url(server)]
       )

@@ -4,7 +4,8 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   (docs/decisions/0029-api-and-authenticator.md). Both proofs must agree:
 
   - The Owner's Linux user is the Owner. He needs no token.
-  - The Linux user that runs Conductor needs a token: the TechLead token, or the Engineer token of one Card.
+  - The Linux user that runs Conductor needs the TechLead token. No Engineer runs as that user (conductor#273), so an
+    Engineer token from it fails.
   - A Card's Linux user (`card-<repo>-<n>`) needs the Engineer token of that same Card. Each Engineer runs as its
     Card's Linux user (conductor#107), so the kernel names its Card, and a token of another Card fails.
   - Any other Linux user has no Account.
@@ -12,10 +13,6 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   An Engineer token holds only while its Card is in Build or Review, as the StateKeeper's `Column` Fact says. So a token
   ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped).
   """
-
-  # shortcut: [sc-f1c0041b] the Linux user of Conductor may still send an Engineer token, for each Engineer that a copy
-  # of Conductor before conductor#107 started as that user; the upgrade path is that user sends only the TechLead
-  # token, once no such Engineer runs, conductor#273
 
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -31,7 +28,7 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   def scope(user, token, names) do
     cond do
       user == names[:owner] -> {:ok, Scope.for_account(user, :owner)}
-      user == names[:conductor] -> by_token(token, nil)
+      user == names[:conductor] -> by_token(token, {:conductor, user})
       card = card_of_user(user) -> by_token(token, {user, card})
       true -> {:error, "the Linux user #{user} has no Account of Conductor"}
     end
@@ -49,13 +46,17 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
     end
   end
 
-  defp tech_lead(account, nil), do: {:ok, Scope.for_account(account, :tech_lead)}
+  defp tech_lead(account, {:conductor, _name}), do: {:ok, Scope.for_account(account, :tech_lead)}
 
   defp tech_lead(_account, {name, card}),
     do:
       {:error, "a TechLead token, but the Linux user #{name} needs the Engineer token of #{card}"}
 
-  defp engineer(card, nil), do: live(card)
+  defp engineer(_card, {:conductor, name}),
+    do:
+      {:error,
+       "an Engineer token, but the Linux user #{name} runs Conductor and needs the TechLead token"}
+
   defp engineer(card, {_name, card}), do: live(card)
 
   defp engineer(card, {name, _card}),

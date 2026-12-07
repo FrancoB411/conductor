@@ -83,7 +83,7 @@ defmodule Conductor.Inputs.API.RestartTechLeadTest do
   test "an Engineer may not restart the TechLead" do
     # An Engineer token holds while its Card is in Build or Review.
     card = APIRequests.card_in("Build")
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
     assert json_response(restart(engineer, %{}), 403)["reason"] ==
              "the Role engineer may not restart_tech_lead"

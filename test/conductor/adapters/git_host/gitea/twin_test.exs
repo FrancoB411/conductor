@@ -97,4 +97,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
     Twin.fail(card, :timeline, 500)
     assert {:error, "Gitea answered 500: " <> _message} = Gitea.history(card)
   end
+
+  # conductor#308: the race of a merge moves master after the read of the pull request and before its merge, once. The
+  # read before the merge sees a current branch; the merge gets Gitea's 409, and the read after it sees the branch
+  # behind master, so the Gitea Adapter gives :behind_master.
+  test "a merge that another merge passes in between moves master, and Gitea refuses it", %{
+    card: card
+  } do
+    %{merge_base: base} = Twin.pull_request(card)
+    Twin.race_merge(card)
+
+    assert {:error, {:behind_master, "c0ffee1", "Gitea answered 409: " <> why}} =
+             Gitea.merge(card, "c0ffee1")
+
+    assert why =~ "The head branch is behind the base branch"
+    assert %{merged: false, merge_base: ^base} = Twin.pull_request(card)
+    assert Gitea.update_branch(card) == :ok
+    assert Gitea.merge(card, Twin.pull_request(card).head) == :ok
+  end
+
+  test "a refusal with master in place is not :behind_master", %{card: card} do
+    assert {:error, {:not_merged, "0ld", "Gitea answered 409: " <> _why}} =
+             Gitea.merge(card, "0ld")
+  end
 end

@@ -15,8 +15,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
 
   Each Engineer runs as its Card's Linux user (conductor#107), so it adds the three values to the file of that user,
   in its home, and keeps every other value. Each read and write takes the user that owns the file
-  (`ClaudeCode.SessionUser`): the Card's user, or the Linux user of Conductor for the TechLead and for an Engineer that
-  a copy before conductor#107 started. It writes the file only when a value is missing, through a temporary file and a
+  (`ClaudeCode.SessionUser`): the Card's user, or the Linux user of Conductor for the TechLead. It writes the file only when a value is missing, through a temporary file and a
   rename, so a crash never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude
   Code writes it.
 
@@ -25,13 +24,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
 
   **Bound:** one trust entry in `~/.claude.json` of each Card's home (guides/architecture/capacity.md). A Card whose
   Engineer a restart gave a model has a file in the Engineer folder, `<repo>-<n>.model`, of one line
-  (`ClaudeCode.restart/3`, conductor#212). The Engineer folder still holds the files of
-  the Engineers that a copy before conductor#107 started, and the hooks files and state lines that a copy before
-  conductor#121 wrote: 2 for each Card, under 6 MB after 1,000 Card runs.
+  (`ClaudeCode.restart/3`, conductor#212).
 
-  **Remover:** the removal of the Card's Linux user deletes its home with these files. `forget_clone/2` deletes the
-  trust entry of an Engineer of the Engineer folder with its clone. `ClaudeCode.stop/1` deletes the model file.
-  conductor#273 removes the old files of the Engineer folder.
+  **Remover:** the removal of the Card's Linux user deletes its home with these files. `ClaudeCode.stop/1` deletes the
+  model file.
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.SessionUser
@@ -60,23 +56,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
 
   defp merge_value(%{} = old, %{} = new), do: Map.merge(old, new)
   defp merge_value(_old, new), do: new
-
-  @doc """
-  Removes the trust entry of the clone `dir` from the settings file at `path`, when the file has one (conductor#58).
-  Every other value stays.
-  """
-  @spec forget_clone(Path.t(), Path.t()) :: :ok | {:error, {:claude_settings, Path.t(), term()}}
-  def forget_clone(path, dir) do
-    with {:ok, settings, mode} <- read(path) do
-      case settings do
-        %{"projects" => %{^dir => _entry} = projects} ->
-          write(path, %{settings | "projects" => Map.delete(projects, dir)}, mode)
-
-        _no_entry ->
-          :ok
-      end
-    end
-  end
 
   @doc """
   Writes `model` to the model file `path` of a Card, for each later start of its Engineer (conductor#212). nil keeps

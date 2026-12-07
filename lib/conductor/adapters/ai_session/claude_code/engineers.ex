@@ -7,14 +7,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   An Engineer runs as its Card's Linux user (`ClaudeCode.Place`): each home `<homes>/card-<repo>-<n>` that holds the
   report of the session end of this Adapter (`ClaudeCode.CardHome`), and whose user's `tmux` server has the session.
   One call of `sudo` for each home reads both. A user that another tool made has no such script, so it is not listed.
-  An Engineer that a copy of Conductor before conductor#107 started runs on the `tmux` server of Conductor's own user.
+  No Engineer runs on the `tmux` server of Conductor's own user (conductor#273).
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardHome
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Claude
   alias Conductor.Adapters.AISession.ClaudeCode.Place
-  alias Conductor.Adapters.AISession.ClaudeCode.Programs
 
   require Logger
 
@@ -27,7 +26,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   a repo name is not a Card's, so it is not listed.
   """
   @spec list(Path.t()) :: [{String.t(), String.t()}]
-  def list(homes), do: Enum.sort(card_users(homes) ++ conductor())
+  def list(homes), do: Enum.sort(card_users(homes))
 
   @doc """
   Writes the Claude login of Conductor's user again into the home of each running Engineer's Linux user
@@ -71,19 +70,4 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
 
   # The Card of the name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
   defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
-
-  # The Engineers that run as the Linux user of Conductor, on its own `tmux` server.
-  defp conductor do
-    case Programs.run({:tmux, ["list-sessions", "-F", "\#{session_name}"]}) do
-      {:ok, out} ->
-        for "card-" <> name = session <- String.split(out, "\n", trim: true),
-            name =~ ~r/\A.+-\d+\z/,
-            card = card_of(name),
-            Place.user(card) == :conductor,
-            do: {card, session}
-
-      {:error, _reason} ->
-        []
-    end
-  end
 end

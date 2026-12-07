@@ -19,7 +19,7 @@ defmodule Conductor.Inputs.API.EngineerStateServerTest do
     {:ok, card: card, url: HookServer.url(server), token: TokenFiles.engineer(card)}
   end
 
-  defp stop(%{url: url, token: token}, reply) do
+  defp stop(%{url: url, token: token, card: card}, reply) do
     Req.post!(url <> "/api/hooks/stop?answer=claude_code",
       json: %{
         "hook_event_name" => "Stop",
@@ -28,7 +28,7 @@ defmodule Conductor.Inputs.API.EngineerStateServerTest do
       },
       headers: [
         {"authorization", "Bearer " <> token},
-        {"x-test-linux-user", LinuxUserHeader.conductor()}
+        {"x-test-linux-user", LinuxUserHeader.card_user(card)}
       ],
       retry: false
     )

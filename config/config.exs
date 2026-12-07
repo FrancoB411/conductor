@@ -148,9 +148,6 @@ config :conductor, :ack_within, 600
 config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   claude_settings: "~/.claude.json",
-  # The transcripts of Claude Code for the Linux user of Conductor, which runs each Engineer: the API counts the tokens
-  # of a session that ended from them (conductor#117).
-  claude_projects: "~/.claude/projects",
   keys_pause: 500,
   # The models that a restart of one Card's Engineer may name, as `claude --model` takes them (conductor#212).
   models: ["opus", "sonnet", "haiku"],
