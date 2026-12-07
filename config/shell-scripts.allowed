@@ -14,6 +14,7 @@ priv/adapters/claude_code/api_hook.sh  # the PreToolUse and UserPromptSubmit hoo
 # The release start files that `mix phx.gen.release` writes; Dockerfile and Deploy call them.
 rel/overlays/bin/migrate  # made by mix phx.gen.release: runs the migrations of the release
 rel/overlays/bin/server  # made by mix phx.gen.release: starts the release with its server on
+rel/env.sh.eex  # made by mix release.init: bin/conductor sources it, so each copy runs with no Erlang distribution (conductor#312)
 
 # The bootstrap: it runs before Elixir and Mix are on the machine (docs/decisions/0018-start-logic-in-a-mix-task.md).
 scripts/start.sh  # the bootstrap of make start; the start logic is the Mix task conductor.start
