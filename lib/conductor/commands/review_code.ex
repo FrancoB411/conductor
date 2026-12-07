@@ -4,8 +4,10 @@ defmodule Conductor.Commands.ReviewCode do
   (conductor#165; guides/architecture/validation-and-review.md, section 5). It is the fix Command of the Check
   `CodeReviewPassed`. The CommandPicker picks it once for each commit, and ObanUniqueJob drops a repeat.
 
-  It reads the Card's comments first, and runs no review when one of that commit exists already: a saved result is
-  never sampled again. It runs none either when the pull request has a newer commit; the review of that commit comes
+  It reads the Card's comments first, and runs no review when one of that commit exists already: without a request, a
+  saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
+  conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, and the judge reads the history
+  as it is. It runs none either when the pull request has a newer commit; the review of that commit comes
   with its own Event. Otherwise it reads the Card spec, the diff and the guides of dendral/guides and of the Card's repo
   at master (each section with a `(kept by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
   the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when a `KEEPS` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
@@ -15,7 +17,10 @@ defmodule Conductor.Commands.ReviewCode do
   It asks the Authorizer first; only the system Scope and the Owner may run the code review.
   """
 
-  use Conductor.Command, name: :review_code, params: [card: "card", head: "head"]
+  use Conductor.Command,
+    name: :review_code,
+    params: [card: "card", head: "head"],
+    optional: [again: "again"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.Reviewer
@@ -28,22 +33,33 @@ defmodule Conductor.Commands.ReviewCode do
   # The repo of the universal guides, dendral/guides.
   @guides_repo "guides"
 
-  @doc "Reviews the pull request of `card` at `head` once, and writes the review on the Card, when `scope` may."
-  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) :: :ok | {:error, term()}
-  def run(%Scope{} = scope, %{card: card, head: head}) do
+  @doc """
+  Reviews the pull request of `card` at `head` once, and writes the review on the Card, when `scope` may. With
+  `again`, it reviews `head` even when a review of it exists.
+  """
+  @spec run(Scope.t(), %{
+          required(:card) => String.t(),
+          required(:head) => String.t(),
+          optional(:again) => String.t()
+        }) :: :ok | {:error, term()}
+  def run(%Scope{} = scope, %{card: card, head: head} = params) do
     with :ok <- Authorizer.authorize(scope, :review_code, card),
          {:ok, comments} <- GitHost.comments(card),
          history = Comment.reviews(card, comments),
-         false <- Enum.any?(history, &(&1.commit == head)),
+         false <- reviewed?(history, params),
          {:ok, %{number: number, head: ^head}} <- GitHost.pull_request(card) do
       review(card, head, number, history)
     else
-      # A review of this commit exists, or the pull request moved on: nothing to review.
+      # A review of this commit exists and no request asks for another, or the pull request moved on: nothing to review.
       true -> :ok
       {:ok, _newer_or_none} -> :ok
       error -> error
     end
   end
+
+  # Whether a review of the commit exists and no request asks to review it again (conductor#322).
+  defp reviewed?(_history, %{again: _at}), do: false
+  defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
   defp review(card, head, number, history) do
     with {:ok, %{body: spec}} <- GitHost.card(card),

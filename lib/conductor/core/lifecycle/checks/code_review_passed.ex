@@ -2,8 +2,9 @@ defmodule Conductor.Core.Lifecycle.Checks.CodeReviewPassed do
   @moduledoc """
   Passes when Conductor's code review passed the newest commit of the Card's pull request against the Card and the
   guides (conductor#165; guides/architecture/validation-and-review.md, section 5). It waits on outside work: while no review of that
-  commit exists, its fix Command runs the review (`:review_code`), once for each commit. `Conductor.Core.CodeReview`
-  holds the closed checklist, the citation check, the shrinking blocking set and the budget of 2 fix tries.
+  commit exists, its fix Command runs the review (`:review_code`), once for each commit, and once more for each request
+  to run it again (conductor#322). `Conductor.Core.CodeReview` holds the closed checklist, the citation check, the
+  shrinking blocking set and the budget of 2 fix tries.
 
   A merged pull request passes too: the Owner merged it, as for `Reversible`, so the Card reaches Done.
 
