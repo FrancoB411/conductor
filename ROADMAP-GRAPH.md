@@ -1,4 +1,4 @@
-Feature parity: 51 of 57 closed, 6 open.
+Feature parity: 51 of 58 closed, 7 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,8 +17,9 @@ flowchart LR
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_322["conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner"]
+  conductor_325["conductor#325: The Owner grants a move into Build in the TechLead chat, and the TechLead moves the Card with a Conductor tool, also from the phone"]
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_159,conductor_182,conductor_203,conductor_322 ready
+  class conductor_46,conductor_81,conductor_159,conductor_182,conductor_203,conductor_322,conductor_325 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -35,6 +36,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner
+- conductor#325: The Owner grants a move into Build in the TechLead chat, and the TechLead moves the Card with a Conductor tool, also from the phone
 
 ## The longest chain
 
