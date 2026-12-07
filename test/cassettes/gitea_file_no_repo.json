@@ -1,0 +1,48 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-07T17:30:32.000000Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "ref=master",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/nosuchrepo/contents/README.md"
+      },
+      "response": {
+        "body_json": {
+          "message": "not found",
+          "url": "http://127.0.0.1:3000/api/swagger"
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "65"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Mon, 07 Dec 2026 17:30:32 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 404
+      }
+    }
+  ],
+  "version": "2.0"
+}

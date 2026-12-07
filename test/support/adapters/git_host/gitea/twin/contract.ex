@@ -262,7 +262,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     get(repo_path(seed.repo, "/issues/1/dependencies"), %{})
   end
 
-  # The recorded 404 is a file that master lacks.
+  # A recorded 404 of the repository `nosuchrepo` is a file of a repository that does not exist (conductor#310).
+  defp send_call(
+         :contents,
+         %{status: 404, call: "GET /api/v1/repos/dendral/nosuchrepo/" <> file} = recorded,
+         _seed
+       ),
+       do: get(repo_path("nosuchrepo", "/#{file}"), recorded.query)
+
+  # The other recorded 404 is a file that master lacks.
   defp send_call(:contents, %{status: 404} = recorded, seed),
     do: get(repo_path(seed.repo, "/contents/NO-SUCH-FILE.md"), recorded.query)
 

@@ -115,19 +115,9 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   the reply: the refusal makes the session write a reply that keeps the rules, and teaches it the rule it broke. After
   each tool call, the PostToolUse hook sends the output to `POST /api/hooks/post_tool_use`; an output with a secret
   form or a session path gets a note that the session must not show it to the Owner.
-- **A TechLead proposal starts with a Checked line, and each quote is at its line of a repo file.** A reply that
-  proposes a fix starts with `Checked: <repo>/<path>:<line> "<short quote>"`, one item per line of a file that the
-  TechLead read. The Stop hook reads each file at master through the GitHost, and refuses a proposal with no leading
-  Checked line, an item that is no file of a repo, or a quote that is not at its line. It proves that the TechLead
-  read the line, not that it understood it. (kept by `test/features/conductor_310_test.exs`)
-- **The TechLead's start text holds the homework rule, then the style guide, under 9,500 characters.** The
-  SessionStart hook gets the text of `priv/prompts/tech_lead/session_start.md`: first the homework rule, then the
-  communication style guide of dendral/guides at master, then the Commands. Claude Code keeps 10,000 characters of a
-  hook's output, so a guide that does not fit, or that the GitHost does not give, leaves one line that names it.
-  (kept by `test/features/conductor_310_test.exs`)
-- **Each line of the Owner gets the reminder.** The UserPromptSubmit hook of the TechLead answers each line of the
-  Owner with `priv/prompts/tech_lead/reminder.md`, the detail levels of the style guide, as context. The line still
-  grants as section 4 says. (kept by `test/features/conductor_310_test.exs`)
+- **A TechLead proposal starts with a Checked line, and each quote is at its line of a repo file.** A reply that proposes a fix starts with `Checked: <repo>/<path>:<line> "<short quote>"`, one item per line of a file that the TechLead read. The Stop hook reads each file at master through the GitHost, and refuses a proposal with no leading Checked line, an item that is no file of a repo, or a quote that is not at its line. It proves that the TechLead read the line, not that it understood it. (kept by `test/features/conductor_310_test.exs`)
+- **The TechLead's start text holds the homework rule, then the style guide, under 9,500 characters.** The SessionStart hook gets the text of `priv/prompts/tech_lead/session_start.md`: first the homework rule, then the communication style guide of dendral/guides at master, then the Commands. Claude Code keeps 10,000 characters of a hook's output, so a guide that does not fit, or that the GitHost does not give, leaves one line that names it. (kept by `test/features/conductor_310_test.exs`)
+- **Each line of the Owner gets the reminder.** The UserPromptSubmit hook of the TechLead answers each line of the Owner with `priv/prompts/tech_lead/reminder.md`, the detail levels of the style guide, as context. The line still grants as section 4 says. (kept by `test/features/conductor_310_test.exs`)
 
 ## 4. The Owner's Override
 
