@@ -7,6 +7,8 @@ defmodule Conductor.Authorizer.GrantLine do
     words of `<what>` name one deny rule (`Conductor.Authorizer.ToolPolicy`, the `grant` words of each rule), and a
     Card when they hold `<repo>#<n>`. The count is 1 when the line names none.
   - `remove Irreversible from <repo>#<n>`: the TechLead may remove the label Irreversible from that Card once.
+  - `move <repo>#<n>[, <repo>#<n> ...][ and <repo>#<n>] into Build`: the TechLead may move each Card into Build once,
+    with the Command `move_into_build` (conductor#325). The line makes one grant for each Card.
   - `withdraw the grants of <who>`: every live grant of that Account ends.
 
   `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
@@ -23,34 +25,68 @@ defmodule Conductor.Authorizer.GrantLine do
           count: pos_integer()
         }
 
-  @type result :: {:grant, grant()} | {:withdraw, String.t()} | {:error, String.t()}
+  @type result ::
+          {:grant, grant()}
+          | {:grants, [grant(), ...]}
+          | {:withdraw, String.t()}
+          | {:error, String.t()}
 
   @card ~r/\b([\w.-]+#\d+)\b/
+  @cards ~r/\A[\w.-]+#\d+(?:\s*,\s*[\w.-]+#\d+)*(?:,?\s+and\s+[\w.-]+#\d+)?\z/i
   @counts %{"once" => 1, "twice" => 2}
+
+  # Each fixed form of the line, in the order that `read/1` tries them, with the function that reads its parts.
+  @forms [
+    irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)\z/i,
+    moves: ~r/\Amove\s+(.+?)\s+into\s+Build\z/i,
+    withdraw: ~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i,
+    grant: ~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i
+  ]
 
   @doc "The grant or the withdraw that `line` names, or why it names neither."
   @spec read(String.t()) :: result()
   def read(line) do
     words = line |> String.trim() |> String.trim_trailing(".")
 
-    cond do
-      parts = Regex.run(~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)\z/i, words) ->
-        [_words, card] = parts
+    case Enum.find_value(@forms, fn {form, regex} -> parts(form, Regex.run(regex, words)) end) do
+      {form, parts} ->
+        form(form, parts)
 
-        {:grant,
-         %{account: Scope.tech_lead_account(), rule: "remove_irreversible", card: card, count: 1}}
-
-      parts = Regex.run(~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i, words) ->
-        [_words, who] = parts
-        with {:ok, account} <- account(who), do: {:withdraw, account}
-
-      parts = Regex.run(~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i, words) ->
-        grant(parts)
-
-      true ->
+      nil ->
         {:error,
-         ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>" ) <>
-           ~s(or "withdraw the grants of <who>")}
+         ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>", ) <>
+           ~s("move <repo>#<n> into Build" or "withdraw the grants of <who>")}
+    end
+  end
+
+  defp parts(_form, nil), do: nil
+  defp parts(form, parts), do: {form, parts}
+
+  defp form(:irreversible, [_words, card]),
+    do:
+      {:grant,
+       %{account: Scope.tech_lead_account(), rule: "remove_irreversible", card: card, count: 1}}
+
+  defp form(:moves, [_words, cards]), do: moves(cards)
+
+  defp form(:withdraw, [_words, who]) do
+    with {:ok, account} <- account(who), do: {:withdraw, account}
+  end
+
+  defp form(:grant, parts), do: grant(parts)
+
+  # One grant of the TechLead for each Card of `cards`, which the line names once each.
+  defp moves(cards) do
+    if Regex.match?(@cards, cards) do
+      grants =
+        for [_card, card] <- Regex.scan(@card, cards), uniq: true do
+          %{account: Scope.tech_lead_account(), rule: "move_into_build", card: card, count: 1}
+        end
+
+      {:grants, grants}
+    else
+      {:error,
+       "\"#{cards}\" names no Cards: write \"move <repo>#<n>[, <repo>#<n>][ and <repo>#<n>] into Build\""}
     end
   end
 
