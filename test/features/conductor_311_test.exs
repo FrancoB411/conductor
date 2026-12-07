@@ -138,7 +138,7 @@ defmodule Conductor.Features.Conductor311Test do
 
     read = %{
       "tool_name" => "Bash",
-      "tool_input" => %{"command" => "cat " <> Tokens.file("tech-lead")}
+      "tool_input" => %{"command" => "cat " <> Tokens.tech_lead_file()}
     }
 
     assert %{"decision" => "deny", "rule" => "forge_owner_line"} =
@@ -170,7 +170,7 @@ defmodule Conductor.Features.Conductor311Test do
   end
 
   defthen ~r/^the Engineer's next hook passes the Authenticator\z/, _, %{card: card, token: token} do
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), token)
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), token)
     hook = %{"tool_name" => "Bash", "tool_input" => %{"command" => "mix test"}}
     assert json_response(pre_tool_use(engineer, hook), 200) == %{"decision" => "allow"}
     assert Tokens.verify(token) == {:ok, {:engineer, card}}

@@ -3,7 +3,9 @@ defmodule Conductor.Test.HookServer do
   A real HTTP server of Conductor's Endpoint on a free port of 127.0.0.1, for the tests of the hook of the tool policy
   (conductor#72). The hook script calls it with curl, as it calls the running Conductor. The test config reads the
   Linux user of a request from a test header (`Conductor.Test.LinuxUserHeader`); curl sends none, so this server puts
-  the header of the Linux user that runs Conductor on each request before the Endpoint gets it.
+  it on each request before the Endpoint gets it. On the workstation, the hook of an Engineer runs as its Card's Linux
+  user (conductor#107), and only the TechLead's runs as the Linux user of Conductor (conductor#273). So a request with
+  an Engineer token gets the header of its Card's user, and each other request that of the Linux user of Conductor.
 
   `silent/0` opens a port that takes each connection and never answers: an API that does not answer in time.
   `run_hook/2` runs the hook of a session as Claude Code runs it.
@@ -12,7 +14,7 @@ defmodule Conductor.Test.HookServer do
   # Its own top-level boundary: only the tests call it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Test.LinuxUserHeader],
+    deps: [{Conductor, :compile}, ConductorWeb, Conductor.Test.LinuxUserHeader, Conductor.Tokens],
     exports: []
 
   @behaviour Plug
@@ -79,7 +81,17 @@ defmodule Conductor.Test.HookServer do
   @impl true
   def call(conn, _opts) do
     conn
-    |> LinuxUserHeader.put(LinuxUserHeader.conductor())
+    |> LinuxUserHeader.put(user(conn))
     |> Endpoint.call(Endpoint.init([]))
+  end
+
+  # The Linux user whose process sends the request on the workstation: the Card's user for an Engineer token.
+  defp user(conn) do
+    with ["Bearer " <> token] <- Plug.Conn.get_req_header(conn, "authorization"),
+         {:ok, {:engineer, card}} <- Conductor.Tokens.verify(token) do
+      LinuxUserHeader.card_user(card)
+    else
+      _other -> LinuxUserHeader.conductor()
+    end
   end
 end

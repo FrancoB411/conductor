@@ -30,6 +30,10 @@ defmodule Conductor.Test.LinuxUserHeader do
   @spec conductor() :: String.t()
   def conductor, do: @conductor
 
+  @doc "The Linux user of the Engineer of `card` (`<repo>#<n>`): `card-<repo>-<n>` (conductor#107)."
+  @spec card_user(String.t()) :: String.t()
+  def card_user(card), do: "card-" <> String.replace(card, "#", "-")
+
   @impl true
   def peer_user(conn) do
     case Conn.get_req_header(conn, @header) do

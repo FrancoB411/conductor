@@ -16,11 +16,11 @@ defmodule Conductor.Inputs.API.OutputScanRouteTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
+    card = card_in("Build")
 
     {:ok,
      tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead()),
-     engineer:
-       as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card_in("Build")))}
+     engineer: as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))}
   end
 
   defp hook(conn, name, params) do

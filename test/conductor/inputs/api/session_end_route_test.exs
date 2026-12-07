@@ -9,6 +9,7 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.StateKeeper.SessionEnds
   alias Conductor.Test.LinuxUserHeader
@@ -47,28 +48,22 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
     tmp = Path.join(System.tmp_dir!(), "conductor-117-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(tmp) end)
     card = card_in("Build")
-    clone = Path.join([tmp, "engineers", String.replace(card, "#", "-")])
-    projects = Path.join(tmp, "projects")
-    File.mkdir_p!(Path.join([projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"), "a.jsonl"]))
+    homes = TestSetup.card_users(tmp)
+    home = Path.join(homes, "card-" <> String.replace(card, "#", "-"))
+    clone = Path.join(home, String.replace(card, "#", "-"))
+    projects = Path.join(home, ".claude/projects")
 
-    # A clone in the Engineer folder and no Card home: the Engineer runs as the Linux user of Conductor
-    # (`ClaudeCode.Place`), so the count reads the transcripts itself, with no sudo, and fails on the folder `a.jsonl`.
+    # The Card's Linux user reads the transcripts of its clone (`ClaudeCode.Place`), and the count fails on a transcript
+    # that the user cannot read.
+    transcripts = Path.join(projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"))
+    File.mkdir_p!(transcripts)
+    File.write!(Path.join(transcripts, "a.jsonl"), "")
+    File.chmod!(Path.join(transcripts, "a.jsonl"), 0o000)
     File.mkdir_p!(Path.join(clone, ".git"))
 
     engineer = Application.fetch_env!(:conductor, :ai_session)
-    config = Application.fetch_env!(:conductor, ClaudeCode)
     Application.put_env(:conductor, :ai_session, ClaudeCode)
-
-    Application.put_env(
-      :conductor,
-      ClaudeCode,
-      Keyword.merge(config, folder: Path.join(tmp, "engineers"), claude_projects: projects)
-    )
-
-    on_exit(fn ->
-      Application.put_env(:conductor, :ai_session, engineer)
-      Application.put_env(:conductor, ClaudeCode, config)
-    end)
+    on_exit(fn -> Application.put_env(:conductor, :ai_session, engineer) end)
 
     log =
       capture_log(fn ->

@@ -159,7 +159,7 @@ defmodule Conductor.Features.Conductor126Test do
 
   # The Engineer's clone is in the home of its Card's Linux user (conductor#107).
   defp session(card) do
-    dir = Place.dir(card, {:card, card})
+    dir = Place.dir(card)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     %{card: card, dir: dir, settings: settings}
   end
