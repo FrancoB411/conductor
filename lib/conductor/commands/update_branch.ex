@@ -9,6 +9,10 @@ defmodule Conductor.Commands.UpdateBranch do
   CommandPicker keys the Command by that commit, so the Engineer gets one line for each commit. With no Engineer
   running on the Card, it fails, and ObanUniqueJob tries it again, as TellEngineer does.
 
+  A merged pull request gives `:ok` from the GitHost, so the Command succeeds: a merged branch needs no update
+  (conductor#307). A Card with no pull request stops the Command (`{:cancel, {:no_pull_request, card}}`): the walk stops
+  at PullRequestOpen first, and the Engineer opens one.
+
   It asks the Authorizer first; only the system Scope and the Owner may update a branch.
   """
 
@@ -23,15 +27,17 @@ defmodule Conductor.Commands.UpdateBranch do
   Updates the branch of `card` from master, when `scope` may do it; on a conflict, tells the Engineer the reason, and
   names `head`.
   """
-  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) :: :ok | {:error, term()}
+  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) ::
+          :ok | {:cancel, {:no_pull_request, String.t()}} | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head}) do
-    with :ok <- Authorizer.authorize(scope, :update_branch, card) do
-      case GitHost.update_branch(card) do
-        {:error, {:conflict, reason}} -> tell(card, head, reason)
-        updated_or_error -> updated_or_error
-      end
-    end
+    with :ok <- Authorizer.authorize(scope, :update_branch, card),
+         {:error, refusal} <- GitHost.update_branch(card),
+         do: refused(card, head, refusal)
   end
+
+  defp refused(card, head, {:conflict, reason}), do: tell(card, head, reason)
+  defp refused(_card, _head, {:no_pull_request, _no_pull} = reason), do: {:cancel, reason}
+  defp refused(_card, _head, reason), do: {:error, reason}
 
   defp tell(card, head, reason) do
     if AISession.running?(card),
