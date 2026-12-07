@@ -4,6 +4,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.CassetteTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Adapters.GitHost.Gitea.Cassette
+  alias ReqCassette.Filter
 
   defp answer(body_json), do: %{"status" => 200, "headers" => %{}, "body_json" => body_json}
 
@@ -68,13 +69,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.CassetteTest do
       options = Cassette.options("gitea_broken_rule", [{~r/secret/, "\\u"}])
 
       assert_raise RuntimeError, ~r/cassette gitea_broken_rule/, fn ->
-        ReqCassette.Filter.apply_filters(interaction(["a secret"]), options)
+        Filter.apply_filters(interaction(["a secret"]), options)
       end
     end
 
     test "whose answer holds only the filter's address and redacted tokens passes" do
       recorded =
-        ReqCassette.Filter.apply_filters(
+        Filter.apply_filters(
           interaction(["token=abc123 alice@example.org"]),
           Cassette.options("gitea_clean")
         )
