@@ -70,7 +70,7 @@ read a record for the why.
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
-| When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
+| When the CommandPicker starts an Engineer, and what CI is | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md) | [0033](0033-engineer-from-the-build-stage.md), [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
 | An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |

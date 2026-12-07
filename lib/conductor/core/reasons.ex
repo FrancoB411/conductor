@@ -57,8 +57,10 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :start_engineer}, %{role: role}),
     do: "Started the Engineer: the #{role(role)} asked through the API."
 
-  defp sentence(%{command: :start_engineer}, _changed),
-    do: "Started the Engineer: the Card is in Build."
+  defp sentence(%{command: :start_engineer}, %{running: running, limit: limit}),
+    do:
+      "Started the Engineer: the Card was the top Card in Build that waited, and #{running} of the limit of " <>
+        "#{limit} Engineers ran."
 
   defp sentence(%{command: :restart_engineer} = command, %{role: role}),
     do:

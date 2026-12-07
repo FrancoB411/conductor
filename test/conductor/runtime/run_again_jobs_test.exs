@@ -56,8 +56,9 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
     assert [%{"again" => "100"}] =
              Enum.filter(jobs(card, "tell_engineer"), &(&1["fingerprint"] == "abc:again-100"))
 
-    # The start of the Engineer and the move are no fix: only the CardChanged hands them, once.
-    assert length(jobs(card, "start_engineer")) == 1
+    # The move is no fix: only the CardChanged hands it, once. The CardChanged starts no Engineer: the Build queue does
+    # (conductor#203).
+    assert jobs(card, "start_engineer") == []
   end
 
   test "TellEngineer tells the red commit, with or without the time of a request", %{card: card} do
