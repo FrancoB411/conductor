@@ -27,12 +27,14 @@ defmodule Conductor.TokensTest do
     end
   end
 
-  test "a token signed with the committed secret_key_base is invalid: only the secret in memory signs" do
-    committed = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
+  test "the Endpoint's key signs each token, with the salt of its kind (conductor#311)" do
+    assert Tokens.verify(Token.sign(secret(), "conductor engineer token", "conductor#97")) ==
+             {:ok, {:engineer, "conductor#97"}}
+
+    other = Base.encode64(:crypto.strong_rand_bytes(48))
 
     for salt <- ["conductor engineer token", "conductor tech lead token"] do
-      assert Tokens.verify(Token.sign(committed, salt, "conductor#97")) ==
-               {:error, :invalid}
+      assert Tokens.verify(Token.sign(other, salt, "conductor#97")) == {:error, :invalid}
     end
   end
 
@@ -46,6 +48,6 @@ defmodule Conductor.TokensTest do
     assert Tokens.verify(old) == {:ok, {:engineer, "conductor#1"}}
   end
 
-  # The secret that the application made at its start, in memory only.
-  defp secret, do: :persistent_term.get(Tokens)
+  # The Endpoint's key, which each start loads from ~/conductor/secret-key-base (conductor#311).
+  defp secret, do: Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
 end

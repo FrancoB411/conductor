@@ -147,7 +147,9 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     assert %{"hookSpecificOutput" => %{"additionalContext" => text}} =
              json_response(post_json(tech_lead, path, %{}), 200)
 
-    assert text =~ "POST /api/commands/restart_engineer"
+    # conductor#311: the TechLead calls the Command as a tool, and its prompt names no route of the API.
+    assert text =~ "the tool\n`restart_engineer`"
+    refute text =~ "/api/"
     assert text =~ "The models: `opus`, `sonnet`. The tools: `fake`."
   end
 end

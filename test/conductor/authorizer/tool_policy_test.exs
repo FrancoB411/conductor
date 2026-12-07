@@ -361,14 +361,16 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert Authorizer.authorize_command(@engineer, bash("terraform plan"), []) == :ok
     end
 
-    test "the TechLead meets none of the Engineer's file rules" do
-      for call <- [
-            bash("cat .envrc"),
-            bash("terraform apply"),
-            file("Edit", "/x", %{inside: false})
-          ] do
-        assert Authorizer.authorize_command(@tech_lead, call, []) == :ok, inspect(call)
-      end
+    test "the TechLead meets none of the Engineer's file rules, but keeps the secret files and production" do
+      assert Authorizer.authorize_command(@tech_lead, file("Edit", "/x", %{inside: false}), []) ==
+               :ok
+
+      # conductor#311: the TechLead keeps AGENTS.md rules 2 and 6 too.
+      assert {:refused, :secret_file, _use} =
+               Authorizer.authorize_command(@tech_lead, bash("cat .envrc"), [])
+
+      assert {:refused, :production_command, _use} =
+               Authorizer.authorize_command(@tech_lead, bash("terraform apply"), [])
     end
   end
 
@@ -389,7 +391,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
              ]
 
       assert Enum.map(Authorizer.deny_rules(:tech_lead), & &1.id) ==
-               Enum.take(ids, 5) ++ [:long_command_in_foreground]
+               Enum.take(ids, 6) ++ [:production_command, :long_command_in_foreground]
 
       assert Authorizer.deny_rules(:owner) == []
     end

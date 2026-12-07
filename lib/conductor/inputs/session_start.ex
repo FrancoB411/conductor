@@ -6,7 +6,8 @@ defmodule Conductor.Inputs.SessionStart do
   (`Conductor.Core.Facts.RunAgain.names/0`). So a new Check shows in the list with no edit of the prompt.
 
   The text also names the Command `restart_engineer` (conductor#212), with the models and the tools of the config
-  (`Conductor.Inputs.EngineerChoice`).
+  (`Conductor.Inputs.EngineerChoice`). It names each Command as an MCP tool of the session, and no route of the API
+  (conductor#311); `tool/1` gives the text of each tool.
 
   The prompt starts with the homework rule, then the slot `{{guide}}` (conductor#310): the communication style guide,
   `communication-style-guide.md` at master of dendral/guides, which this module reads through the GitHost at each
@@ -26,6 +27,13 @@ defmodule Conductor.Inputs.SessionStart do
   @guide "communication-style-guide.md"
   @limit 9_500
   @wait 1_000
+
+  @doc """
+  The text of the MCP tool `name` that a session reads (conductor#311): the prompt `priv/prompts/tools/<name>.md`. Its
+  name is the name of a tool of `Conductor.Inputs.API.Tools`, never text of a request.
+  """
+  @spec tool(String.t()) :: String.t()
+  def tool(name), do: Prompts.fill("tools/" <> name, [])
 
   @doc "The text of the start of a TechLead session."
   @spec text() :: String.t()

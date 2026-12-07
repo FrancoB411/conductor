@@ -38,6 +38,7 @@ read a record for the why.
 | AGENTS.md | [The locked-files rule is the one rule](20261204200451-agents-md-locked-files-only.md) |  |
 | Scopes and the Authorizer policy | [0002](0002-scopes-and-authorizer.md) |  |
 | The API and the Authenticator | [0029](0029-api-and-authenticator.md) |  |
+| The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
 | The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |
@@ -80,6 +81,7 @@ read a record for the why.
 | The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
 | The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
 | The start and the restart of the TechLead | [Conductor starts the TechLead](20261206060450-conductor-starts-the-tech-lead.md) |  |
+| The TechLead's Commands and Queries as MCP tools | [The API serves MCP itself](20261207163204-the-api-serves-mcp-itself.md) |  |
 | The TechLead's to-do list in its session, and its read | [Typed into its session](20261206070000-tech-lead-to-do-list-in-its-session.md) |  |
 | The end of an Engineer session, its exit and its tokens | [The session wrapper](20261205174840-session-wrapper.md) |  |
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |

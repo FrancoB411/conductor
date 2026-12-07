@@ -91,9 +91,10 @@ defmodule Conductor.Features.Conductor107Test do
   end
 
   defwhen ~r/^it looks for the secret that signs tokens\z/, _, %{card: card} do
-    # Every file the Engineer's user can read in the test: its home, the config and the release of Conductor.
+    # Every file the Engineer's user can read in the test that the workstation has too: its home and the release of
+    # Conductor. The repo's config/test.exs holds the key of the tests only.
     files =
-      [CardUser.home(card), "config", Application.app_dir(:conductor)]
+      [CardUser.home(card), Application.app_dir(:conductor)]
       |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**"), match_dot: true))
       |> Enum.filter(&File.regular?/1)
 
@@ -101,31 +102,29 @@ defmodule Conductor.Features.Conductor107Test do
   end
 
   defthen ~r/^it finds none it can read\z/, _, %{files: files, card: card} do
-    # The secret lives only in the memory of the working copy (Conductor.Tokens.start_secret/0).
-    secret = :persistent_term.get(Conductor.Tokens)
-
-    forms = [
-      secret,
-      Base.encode64(secret),
-      Base.url_encode64(secret),
-      Base.encode16(secret, case: :lower)
-    ]
-
+    # The Endpoint's key signs each token (conductor#311). On the workstation it is in ~/conductor/secret-key-base, mode
+    # 600, of Conductor's Linux user, which no Card's user can read.
+    secret = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
     assert files != []
 
     for file <- files,
-        text = File.read!(file),
-        form <- forms,
-        do: refute(String.contains?(text, form), "#{file} holds the secret that signs tokens")
+        do:
+          refute(
+            String.contains?(File.read!(file), secret),
+            "#{file} holds the key that signs tokens"
+          )
 
-    # A key of the committed config signs no token that Conductor takes.
-    for key <- committed_keys() do
+    # No committed config of the workstation holds a key: it comes from SECRET_KEY_BASE or the key file.
+    for file <- ["config/prod.exs", "config/runtime.exs"],
+        do: refute(File.read!(file) =~ ~r/secret_key_base: "/, "#{file} holds a key")
+
+    # A key of the committed config of another environment signs no token that Conductor takes.
+    for key <- committed_keys(), key != secret do
       forged = Phoenix.Token.sign(key, "conductor engineer token", card)
       assert Tokens.verify(forged) == {:error, :invalid}
     end
   end
 
-  # The secret_key_base of each committed config file.
   defp committed_keys do
     for file <- Path.wildcard("config/*.exs"),
         [_line, key] <- Regex.scan(~r/secret_key_base: "([^"]+)"/, File.read!(file)),

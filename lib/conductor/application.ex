@@ -28,10 +28,8 @@ defmodule Conductor.Application do
 
   @impl true
   def start(_type, _args) do
-    # The secret of the tokens lives only in memory. A start by hand makes a new one, which ends every token; a standby
-    # takes the secret of the copy that started it. Conductor writes a TechLead token for the TechLead's session
-    # (conductor#97).
-    :ok = Tokens.start_secret()
+    # Conductor writes a TechLead token for the TechLead's session (conductor#97). The Endpoint's key signs it, so it
+    # holds after a start by hand (conductor#311).
     :ok = Tokens.write_tech_lead()
     # The end of each read of a pull Sensor becomes a SensorRead Fact (conductor#205).
     :ok = SensorReads.attach()

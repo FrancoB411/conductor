@@ -90,6 +90,8 @@ defmodule Conductor.MixProject do
         {ConductorWeb.Telemetry, :start_link, 1},
         # scripts/check-shortcut-tags.sh calls it with plain elixir, before Mix fetches any dependency (conductor#119).
         {Conductor.ShortcutTags, :check, 1},
+        # scripts/check-shortcut-tags.sh --card calls it with plain elixir, as check/1 above (conductor#311).
+        {Conductor.ShortcutTags, :card, 2},
         # scripts/check-retired-words.exs calls it with plain elixir, before Mix fetches any dependency (conductor#54).
         {Conductor.RetiredWords, :check, 1},
         # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#115).
@@ -117,6 +119,10 @@ defmodule Conductor.MixProject do
         {Conductor.Inputs.API.QueryRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.CommandRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.MCPRoute, :_, :_},
+        # The API router calls init/1 and call/2 of each of its plugs by name.
+        {Conductor.Inputs.API.HookDispatch, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.
         {Conductor.Inputs.API.HookRoute, :_, :_},
         # The API router calls init/1 and call/2 of each of its plugs by name.

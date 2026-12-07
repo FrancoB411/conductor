@@ -226,6 +226,8 @@ defmodule Conductor.Features.Conductor64Test do
             model: nil,
             tool: nil
           },
+          # The API keeps the add of a filed Card to Draft (conductor#311).
+          %{command: :put_in_draft, card: card, fingerprint: "#{card}:put_in_draft"},
           # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
           %{
             command: :restart_engineer,

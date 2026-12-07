@@ -28,8 +28,7 @@ defmodule Conductor.Runtime.Deploy do
       {Conductor, :compile},
       Conductor.Core,
       Conductor.Runtime,
-      Conductor.Adapters,
-      Conductor.Tokens
+      Conductor.Adapters
     ],
     exports: [Supervisor]
 end

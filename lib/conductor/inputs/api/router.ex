@@ -6,6 +6,7 @@ defmodule Conductor.Inputs.API.Router do
   Each route needs a proven caller: the Authenticator runs first (401), then the route asks the Authorizer (403). The
   four kinds have their own method and path: `GET /api/queries/<name>`, `POST /api/commands/<name>`,
   `POST /api/hooks/<name>` (the hooks of a session's AI coding tool, conductor#72) and `POST /api/webhooks/gitea`.
+  `POST /api/mcp` serves the same Commands and Queries as MCP tools of a session (conductor#311).
 
   `Conductor.Inputs.API.Pipeline` runs before each route: it takes only JSON and runs the Authenticator.
   """
@@ -29,11 +30,10 @@ defmodule Conductor.Inputs.API.Router do
 
     get "/queries/:name", QueryRoute, []
     post "/commands/:name", CommandRoute, []
-    # The end of an Engineer session (conductor#117), before the other hooks.
-    post "/hooks/session_end", SessionEndRoute, []
-    # A refusal by the AI Coding Tool's own guard (conductor#222), before the other hooks.
-    post "/hooks/permission_denied", PermissionDeniedRoute, []
-    post "/hooks/:name", HookRoute, []
+    # The Commands and Queries as MCP tools, for the AI Coding Tool of a session (conductor#311).
+    post "/mcp", MCPRoute, []
+    # Each hook goes to the route of its name (conductor#117, conductor#222).
+    post "/hooks/:name", HookDispatch, []
   end
 
   scope "/webhooks", Conductor.Inputs.API do

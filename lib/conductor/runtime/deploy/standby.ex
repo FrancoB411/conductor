@@ -14,9 +14,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
     writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config (the
     release's `bin/conductor start`) in the free copy, in a session of its own. Each step and the server get
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit), the copy's `PORT`, `MIX_ENV=prod` and `PHX_SERVER=true` on top
-    of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. The server alone
-    also gets the secret of the tokens (`Conductor.Tokens.hand_over_env/0`), so a token signed before the Deploy works
-    after it. Logger of the server writes to the server log of the copy, which rotates at `log_bytes` (10 MB); the
+    of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. Both copies load one
+    key, `~/conductor/secret-key-base`, which signs the tokens, so a token signed before the Deploy works after it
+    (conductor#311). Logger of the server writes to the server log of the copy, which rotates at `log_bytes` (10 MB); the
     server's other output, before Logger starts and as it ends, goes to the build log (conductor#215).
   - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
@@ -37,7 +37,6 @@ defmodule Conductor.Runtime.Deploy.Standby do
   alias Conductor.Runtime.Deploy.Decision
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.Poller
-  alias Conductor.Tokens
 
   @typedoc "Tells if master moved past the commit of the Deploy (conductor#214)."
   @type moved? :: (-> boolean())
@@ -57,11 +56,10 @@ defmodule Conductor.Runtime.Deploy.Standby do
     File.rm(Copy.smoke_file(copy))
     env = env(copy, commit)
 
-    # Only the server gets the secret of the tokens, so a token signed before the Deploy works after it (conductor#97).
     # Logger of the server writes to the server log; its other output goes to the build log (conductor#215).
     with :ok <- build(copy, commit, env, log, moved?),
          :ok <- go_on(moved?, log) do
-      Shell.start(Copy.config(:server), Copy.dir(copy), env ++ Tokens.hand_over_env(), log)
+      Shell.start(Copy.config(:server), Copy.dir(copy), env, log)
     end
   end
 

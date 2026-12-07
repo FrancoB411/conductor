@@ -14,7 +14,16 @@ defmodule Conductor.Commands.RestartTechLead do
 
   use Conductor.Command,
     name: :restart_tech_lead,
-    optional: [handoff: "handoff", model: "model", tool: "tool"]
+    optional: [handoff: "handoff", model: "model", tool: "tool"],
+    tool: [
+      args: [],
+      optional: [
+        handoff:
+          "the path of your hand-off; leave it out to name the newest file of the hand-off folder",
+        model: "the new model; leave it out to keep yours",
+        tool: "the new AI Coding Tool; leave it out to keep yours"
+      ]
+    ]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Authorizer
