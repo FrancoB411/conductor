@@ -243,6 +243,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec conflict(String.t()) :: :ok
   def conflict(card), do: update(&{:ok, Answers.put_conflict(&1, card)})
 
+  @doc """
+  Another Card merges in the same second as the next merge of the Card (conductor#308): master gets a new commit after
+  the caller read the pull request and before its merge, and Gitea refuses the merge with a 409. The pull request is
+  behind master after it.
+  """
+  @spec race_merge(String.t()) :: :ok
+  def race_merge(card), do: update(&{:ok, Answers.put_fault(&1, card, :merge, :master_moves)})
+
   @doc "The Engineer merges the newest master into the Card's branch, fixes each conflict, and pushes `head`."
   @spec merge_master(String.t(), String.t()) :: :ok
   def merge_master(card, head), do: update(&{:ok, Answers.merge_master(&1, card, head)})
