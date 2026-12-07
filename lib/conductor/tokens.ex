@@ -3,11 +3,11 @@ defmodule Conductor.Tokens do
   Signs and checks the Engineer token and the TechLead token (guides/architecture/security-and-policy.md, section 3;
   docs/decisions/0029-api-and-authenticator.md).
 
-  Conductor signs each token with `Phoenix.Token`, with a secret that it keeps only in memory (`start_secret/0`). No
-  file holds it. A start by hand makes a new secret, so a token signed before it fails after it. A Deploy keeps the
-  secret: the copy that works hands its secret to the standby in the standby's environment (`hand_over_env/0`), so a
-  token signed before a Deploy works after it. The two kinds have their own salt, so a token checks only as its own kind. An Engineer token names one
-  Card. No token ends on a clock: the Authenticator refuses an Engineer token when its Card is not in Build or Review.
+  Conductor signs each token with `Phoenix.Token` and the Endpoint's `secret_key_base` (conductor#311). Each copy loads
+  that key from `~/conductor/secret-key-base` at its start (`Conductor.Start.Release`), so a token holds after a start
+  by hand and after a Deploy: both copies load the same key. The two kinds have their own salt, so a token checks only
+  as its own kind. An Engineer token names one Card. No token ends on a clock: the Authenticator refuses an Engineer
+  token when its Card is not in Build or Review.
 
   `write_tech_lead/0` writes the TechLead token at each start of Conductor to the file `tech-lead` of its token folder
   (config `folder`), mode 600 in a folder of mode 700, which the TechLead's session reads. The Owner's Query
@@ -15,8 +15,9 @@ defmodule Conductor.Tokens do
   ClaudeCode Adapter has the Card's Linux user write it to its own home (conductor#107), so no other Engineer can read
   it. The Authenticator checks each token. The Tokens are their own top-level boundary, so each of them may call it.
 
-  The secret is safe from the processes of every other Linux user: each Engineer runs as its Card's Linux user, which
-  cannot read the memory, the environment or the files of Conductor's user.
+  The key is safe from each Engineer: each one runs as its Card's Linux user, which cannot read the files, the memory or
+  the environment of Conductor's user. The tool policy refuses the key file to the TechLead (the rule `secret_file`).
+  What the key keeps out is a session that goes rogue, not the people who own the computer (the Owner, conductor#311).
 
   **Bound:** the token folder holds the `tech-lead` file, under 1 KB, and the files that a copy of Conductor before
   conductor#107 wrote for its Engineers (guides/architecture/capacity.md).
@@ -36,37 +37,6 @@ defmodule Conductor.Tokens do
 
   @engineer "conductor engineer token"
   @tech_lead "conductor tech lead token"
-
-  @handed "CONDUCTOR_TOKEN_SECRET"
-
-  @doc """
-  Sets the secret of the tokens, in memory only. The application calls it once at each start, before any process signs
-  or checks a token. A standby takes the secret that the copy before it handed over in `CONDUCTOR_TOKEN_SECRET`, and
-  deletes that variable, so no process that it starts gets it. Any other start makes a new random secret.
-  """
-  @spec start_secret() :: :ok
-  def start_secret do
-    secret = handed() || :crypto.strong_rand_bytes(64)
-    System.delete_env(@handed)
-    :persistent_term.put(__MODULE__, secret)
-  end
-
-  # The secret that the copy before handed over, or nil when there is none or it is not a secret of 64 bytes.
-  defp handed do
-    with text when is_binary(text) <- System.get_env(@handed),
-         {:ok, <<_bytes::binary-size(64)>> = secret} <- Base.decode64(text) do
-      secret
-    else
-      _none -> nil
-    end
-  end
-
-  @doc """
-  The environment that hands this copy's secret to the standby of a Deploy. Only the start of the standby's server
-  gets it.
-  """
-  @spec hand_over_env() :: [{String.t(), String.t()}]
-  def hand_over_env, do: [{@handed, Base.encode64(secret())}]
 
   @doc "Writes a new TechLead token to the file `tech-lead` of the token folder, for the TechLead's session."
   @spec write_tech_lead() :: :ok | {:error, File.posix()}
@@ -102,7 +72,8 @@ defmodule Conductor.Tokens do
     end
   end
 
-  defp secret, do: :persistent_term.get(__MODULE__)
+  # The Endpoint's key, from the app's config: the token of a write before the Endpoint starts checks after it.
+  defp secret, do: Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
 
   @doc """
   The token file `name` of the token folder: `tech-lead`, or `<repo>-<n>` for an Engineer that a copy of Conductor

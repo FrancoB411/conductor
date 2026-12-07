@@ -164,6 +164,37 @@ defmodule Conductor.Features.Conductor311Test do
              json_response(pre_tool_use(tech_lead, read), 200)
   end
 
+  # Scenario: A token holds after a start by hand
+  # A start by hand loads the key that signs the tokens from `~/conductor/secret-key-base`, as each start of the release
+  # does (`Conductor.Start.Release.secret_key_base/1`), and the config of the Endpoint takes it (config/runtime.exs).
+
+  defgiven ~r/^an Engineer that runs with a token that Conductor signed\z/, _, %{tmp: tmp} do
+    old = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)
+    on_exit(fn -> Application.put_env(:conductor, ConductorWeb.Endpoint, old) end)
+    home = Path.join(tmp, "home")
+    start_by_hand(home)
+
+    card = card_in("Build")
+    {:ok, %{card: card, home: home, token: Tokens.engineer(card)}}
+  end
+
+  defwhen ~r/^Conductor is stopped and started by hand\z/, _, %{home: home} do
+    key = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
+
+    # Another key stands in the memory of the stopped copy until the start loads the key file again.
+    put_key(Base.encode64(:crypto.strong_rand_bytes(48)))
+    start_by_hand(home)
+    assert Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base] == key
+    :ok
+  end
+
+  defthen ~r/^the Engineer's next hook passes the Authenticator\z/, _, %{card: card, token: token} do
+    engineer = as(build_conn(), LinuxUserHeader.conductor(), token)
+    hook = %{"tool_name" => "Bash", "tool_input" => %{"command" => "mix test"}}
+    assert json_response(pre_tool_use(engineer, hook), 200) == %{"decision" => "allow"}
+    assert Tokens.verify(token) == {:ok, {:engineer, card}}
+  end
+
   # Scenario: The TechLead keeps the production rules
 
   defwhen ~r/^it runs terraform apply or reads an .envrc file\z/, _, _ do
@@ -172,7 +203,13 @@ defmodule Conductor.Features.Conductor311Test do
     calls = [
       %{"tool_name" => "Bash", "tool_input" => %{"command" => "terraform apply -auto-approve"}},
       %{"tool_name" => "Read", "tool_input" => %{"file_path" => "/srv/app/.envrc"}},
-      %{"tool_name" => "Bash", "tool_input" => %{"command" => "cat .envrc"}}
+      %{"tool_name" => "Bash", "tool_input" => %{"command" => "cat .envrc"}},
+      # The key that signs every token (Design item 6): a shortcut until the TechLead has its own Linux user.
+      %{
+        "tool_name" => "Read",
+        "tool_input" => %{"file_path" => "/home/u/conductor/secret-key-base"}
+      },
+      %{"tool_name" => "Bash", "tool_input" => %{"command" => "cat ~/conductor/secret-key-base"}}
     ]
 
     {:ok, %{answers: Enum.map(calls, &json_response(pre_tool_use(tech_lead, &1), 200))}}
@@ -181,6 +218,8 @@ defmodule Conductor.Features.Conductor311Test do
   defthen ~r/^the tool policy refuses it\z/, _, %{answers: answers} do
     assert [
              %{"decision" => "deny", "rule" => "production_command"},
+             %{"decision" => "deny", "rule" => "secret_file"},
+             %{"decision" => "deny", "rule" => "secret_file"},
              %{"decision" => "deny", "rule" => "secret_file"},
              %{"decision" => "deny", "rule" => "secret_file"}
            ] = answers
@@ -216,6 +255,25 @@ defmodule Conductor.Features.Conductor311Test do
     do: mcp(session, "tools/call", %{name: name, arguments: arguments})
 
   defp result(reply), do: json_response(reply, 200)["result"]
+
+  # One start of the release in `home`: it reads the key file, or makes it at the first start, and the Endpoint's
+  # config takes the key.
+  defp start_by_hand(home) do
+    {:ok, %{"SECRET_KEY_BASE" => key}} =
+      Conductor.Start.Release.secret_key_base(%{"HOME" => home})
+
+    put_key(key)
+  end
+
+  defp put_key(key) do
+    config = Application.fetch_env!(:conductor, ConductorWeb.Endpoint)
+
+    Application.put_env(
+      :conductor,
+      ConductorWeb.Endpoint,
+      Keyword.put(config, :secret_key_base, key)
+    )
+  end
 
   defp pre_tool_use(conn, call) do
     conn

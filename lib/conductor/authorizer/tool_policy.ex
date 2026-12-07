@@ -47,8 +47,10 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @irreversible "change/irreversible"
   @file_tools ["Edit", "Write", "MultiEdit", "NotebookEdit"]
   @read_tools ["Read" | @file_tools]
-  # The secret files (conductor#126): `.envrc` and `.env` in any folder, and the token folder.
-  @secret_path ~r{(^|/)(\.envrc|\.env)\z|(^|/)\.tokens/}
+  # The secret files (conductor#126): `.envrc` and `.env` in any folder, and the token folder; and the key file
+  # `secret-key-base`, which signs the tokens (conductor#311).
+  @secret_path ~r{(^|/)(\.envrc|\.env|secret-key-base)\z|(^|/)\.tokens/}
+  @key_file ~r/secret-key-base/
   @secret_word ~r{(^|[\s/"'=<])\.env(rc)?($|[\s"';|&)>])}
   @settings_file ~r{(^|/)\.claude/settings\.local\.json\z}
 
@@ -116,10 +118,13 @@ defmodule Conductor.Authorizer.ToolPolicy do
     %{
       id: :secret_file,
       use:
-        "no session opens .envrc, .env or the token folder: they hold secrets. Read the setting's name in " <>
-          ".env.example, and ask the Owner when the Card needs a new secret.",
-      # The settings deny only a shell command that names .envrc. With a broken hook, the Card's own Linux user is the
-      # backstop: it cannot read the files of Conductor's Linux user (conductor#107).
+        "no session opens .envrc, .env, the token folder or the key that signs the tokens: they hold secrets. Read " <>
+          "the setting's name in .env.example, and ask the Owner when the Card needs a new secret.",
+      # The settings deny only a shell command that names .envrc or the key file. With a broken hook, the Card's own
+      # Linux user is the backstop: it cannot read the files of Conductor's Linux user (conductor#107).
+      # shortcut: [sc-9d41a6c2] the TechLead runs as the Linux user of Conductor, so only this rule keeps it from the
+      # key file secret-key-base, which signs every token (conductor#311); the upgrade path is the TechLead's own Linux
+      # user, which cannot read the files of Conductor, conductor#271
       settings: [
         "Read(**/.envrc)",
         "Edit(**/.envrc)",
@@ -127,7 +132,11 @@ defmodule Conductor.Authorizer.ToolPolicy do
         "Read(**/.env)",
         "Edit(**/.env)",
         "Write(**/.env)",
-        "Bash(*.envrc*)"
+        "Bash(*.envrc*)",
+        "Read(**/secret-key-base)",
+        "Edit(**/secret-key-base)",
+        "Write(**/secret-key-base)",
+        "Bash(*secret-key-base*)"
       ],
       grant: nil
     },
@@ -234,7 +243,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
   def refuses?(:secret_file, %{tool: tool, input: input}) when tool in @read_tools,
     do: path(input) =~ @secret_path
 
-  def refuses?(:secret_file, call), do: bash(call) =~ @secret_word
+  def refuses?(:secret_file, call), do: bash(call) =~ @secret_word or bash(call) =~ @key_file
 
   # An edit of a file outside the Card's clone, or of a file that git ignores there: the file facts of the call
   # (conductor#126). A call with no file facts, such as one of the TechLead, names no clone.

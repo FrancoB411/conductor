@@ -25,6 +25,11 @@ Feature: The TechLead sends Conductor's Commands as tools of its session
     Then no command, tool output or log holds the token
     And a command that names the token folder is still refused
 
+  Scenario: A token holds after a start by hand
+    Given an Engineer that runs with a token that Conductor signed
+    When Conductor is stopped and started by hand
+    Then the Engineer's next hook passes the Authenticator
+
   Scenario: The TechLead keeps the production rules
     Given a TechLead session that Conductor started
     When it runs terraform apply or reads an .envrc file

@@ -38,6 +38,7 @@ read a record for the why.
 | AGENTS.md | [The locked-files rule is the one rule](20261204200451-agents-md-locked-files-only.md) |  |
 | Scopes and the Authorizer policy | [0002](0002-scopes-and-authorizer.md) |  |
 | The API and the Authenticator | [0029](0029-api-and-authenticator.md) |  |
+| The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
 | The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |

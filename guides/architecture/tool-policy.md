@@ -52,7 +52,8 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   - an edit of a file outside the clone, or of a file that git ignores there. An Engineer may edit each file that git
     tracks, and may create a new file that git does not ignore. A read stays allowed, so the Engineer reads `deps/`,
     `_build/` and the guides cache;
-  - a read or an edit of a secret file: `.envrc`, `.env`, or the token folder;
+  - a read or an edit of a secret file: `.envrc`, `.env`, the token folder, or `secret-key-base`, the key that signs
+    the tokens;
   - an edit of a locked file, such as `AGENTS.md`, unless the Card's `### Implementation Plan` names it as a
     deliverable. A name in any other section of the Card does not count. So an approved deliverable
     never stops the Card;
