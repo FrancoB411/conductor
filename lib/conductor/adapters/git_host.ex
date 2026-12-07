@@ -241,7 +241,10 @@ defmodule Conductor.Adapters.GitHost do
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
 
-  @doc "The open Cards of `repo`, each with its title."
+  @doc """
+  The open Cards of `repo`, each with its title. The repair of conductor#160 (`mix conductor.repair_links`) calls it:
+  it reads every open Card of a repo, in any milestone or none.
+  """
   @spec open_cards(String.t()) :: {:ok, [titled()]} | {:error, term()}
   def open_cards(repo), do: host().open_cards(repo)
 

@@ -275,7 +275,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page."
+  @doc """
+  The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page, for the
+  repair of conductor#160 (`mix conductor.repair_links`).
+  """
   @spec open_cards(String.t()) :: {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
   def open_cards(repo), do: read_open_cards(repo, [])
 

@@ -106,7 +106,6 @@ defmodule Conductor.Core.RoadmapTest do
     end
   end
 
-  # The text that Roadmap draws for `cards`, when the roadmap branch has no graph file yet.
   # conductor#302: the graph is the burn-down of the milestone.
   test "the first line counts the milestone, and a Card outside it is listed with each Card that waits on it" do
     {text, _fingerprint} =
@@ -135,6 +134,7 @@ defmodule Conductor.Core.RoadmapTest do
     assert text =~ "## Waits on Cards outside the milestone\n\nNone.\n"
   end
 
+  # The text that Roadmap draws for `cards`, when the roadmap branch has no graph file yet.
   defp draw(cards) do
     {text, _fingerprint} =
       Roadmap.redraw(%Dependencies{cards: cards, milestone: @milestone, drawn: "", commit: nil})

@@ -969,7 +969,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
 
-  # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
+  # Whether the issue is in one of the milestones that `names` gives by title or by id, split by commas; every issue is
+  # when the call names none (conductor#302).
   defp in_milestones?(_r, _issue, nil), do: true
 
   defp in_milestones?(r, issue, names) do
@@ -980,6 +981,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       )
   end
 
+  # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
   defp page(items, params) do
     limit = params |> Map.get("limit", "50") |> String.to_integer()
     page = params |> Map.get("page", "1") |> String.to_integer()
