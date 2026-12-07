@@ -18,7 +18,7 @@ Conductor starts by itself at each boot: `make start` installs a systemd user un
 | Level | Link |
 |---|---|
 | Universal | [The four goals](http://127.0.0.1:3000/dendral/guides/src/branch/master/goals.md). |
-| Repo | The "Purpose and Goals" of each guide in [guides/architecture/](guides/architecture/). |
+| Repo | [Why Conductor exists](README.md#why-conductor-exists), then the "Purpose and Goals" of each guide in [guides/architecture/](guides/architecture/). |
 | Task | The Card's Story. |
 
 ## How you do it
