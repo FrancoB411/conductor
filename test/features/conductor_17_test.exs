@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor17Test do
   alias Conductor.Commands.MergePullRequest
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Inputs.Sensors
+  alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
@@ -50,7 +51,7 @@ defmodule Conductor.Features.Conductor17Test do
     {:ok,
      %{
        card: "conductor#15",
-       sensor: &Sensors.GitHost.read/1,
+       sensor: &GitHost.read/1,
        cassette: "gitea_pull_request_merged"
      }}
   end
@@ -71,8 +72,7 @@ defmodule Conductor.Features.Conductor17Test do
   # Scenario: A Card with no pull request
 
   defgiven ~r/^a Card of the Conductor project with no pull request\z/, _, _ do
-    {:ok,
-     %{card: "conductor#70", sensor: &Sensors.GitHost.read/1, cassette: "gitea_pull_request_none"}}
+    {:ok, %{card: "conductor#70", sensor: &GitHost.read/1, cassette: "gitea_pull_request_none"}}
   end
 
   defthen ~r/^Conductor shows that the Card has no pull request\z/, _, %{card: card} do

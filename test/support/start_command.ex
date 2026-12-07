@@ -13,6 +13,8 @@ defmodule Conductor.StartCommand do
 
   import ExUnit.Assertions, only: [assert: 1, assert: 2]
 
+  alias Config.Reader
+
   # The settings with no default, besides the read token, that each start of a test gets from its .env.
   @settings ~w(CONDUCTOR_OWNER=the-owner GITEA_URL=http://git.test:3000 GITEA_ORG=acme GITEA_PROJECT=Board
                ENGINEER_REPO_BASE=ssh://git@git.test/acme)
@@ -275,9 +277,9 @@ defmodule Conductor.StartCommand do
       System.put_env("HOME", "/nonexistent/conductor-test-home")
       System.put_env(env)
 
-      Config.Reader.merge(
-        Config.Reader.read!("config/config.exs", env: mix_env),
-        Config.Reader.read!("config/runtime.exs", env: mix_env)
+      Reader.merge(
+        Reader.read!("config/config.exs", env: mix_env),
+        Reader.read!("config/runtime.exs", env: mix_env)
       )
     after
       Enum.each(saved, fn

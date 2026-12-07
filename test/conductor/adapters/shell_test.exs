@@ -7,6 +7,7 @@ defmodule Conductor.Adapters.ShellTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Adapters.Shell
+  alias Conductor.Runtime.Poller
 
   @moduletag :tmp_dir
 
@@ -76,7 +77,7 @@ defmodule Conductor.Adapters.ShellTest do
                Shell.start(["sh", "-c", "echo started; exec sleep 30"], tmp, [], log)
 
       check = fn -> if File.read(log) == {:ok, "started\n"}, do: :ok, else: {:error, "no log"} end
-      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert :ok = Poller.wait_until(check, every: 10, limit: 5_000)
       assert Shell.alive?(pid)
       # The copy leads its own session, so it outlives the copy that started it.
       assert File.read!("/proc/#{pid}/stat") |> String.split() |> Enum.at(5) ==
@@ -95,7 +96,7 @@ defmodule Conductor.Adapters.ShellTest do
         if File.read(log) == {:ok, "ready\n"}, do: :ok, else: {:error, "not ready"}
       end
 
-      assert :ok = Conductor.Runtime.Poller.wait_until(ready, every: 10, limit: 5_000)
+      assert :ok = Poller.wait_until(ready, every: 10, limit: 5_000)
 
       assert Shell.stop(pid) == :ok
       refute Shell.alive?(pid)
@@ -106,7 +107,7 @@ defmodule Conductor.Adapters.ShellTest do
       assert {:ok, pid} = Shell.start(["sh", "-c", "echo done"], tmp, [], log)
 
       gone = fn -> if Shell.alive?(pid), do: {:error, "still runs"}, else: :ok end
-      assert :ok = Conductor.Runtime.Poller.wait_until(gone, every: 10, limit: 5_000)
+      assert :ok = Poller.wait_until(gone, every: 10, limit: 5_000)
       assert File.read!(log) == "done\n"
     end
 
@@ -123,7 +124,7 @@ defmodule Conductor.Adapters.ShellTest do
         if File.read(log) == {:ok, "built\nout\nerr\n"}, do: :ok, else: {:error, "no output"}
       end
 
-      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert :ok = Poller.wait_until(check, every: 10, limit: 5_000)
       assert Shell.stop(pid) == :ok
     end
 
@@ -151,7 +152,7 @@ defmodule Conductor.Adapters.ShellTest do
           else: {:error, :held}
       end
 
-      assert :ok = Conductor.Runtime.Poller.wait_until(check, every: 10, limit: 5_000)
+      assert :ok = Poller.wait_until(check, every: 10, limit: 5_000)
     end
 
     test "a lock folder that other users may open is refused", %{tmp_dir: tmp} do

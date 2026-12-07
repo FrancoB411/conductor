@@ -14,6 +14,7 @@ defmodule Conductor.Runtime.StateKeeper.Grants do
   alias Conductor.Runtime.Storage.Grant
   alias Conductor.Runtime.Storage.GrantUse
   alias Conductor.Runtime.Storage.Repo
+  alias Ecto.Changeset
 
   @typedoc "One grant, as the `grants` table holds it."
   @type grant :: Grant.t()
@@ -34,7 +35,7 @@ defmodule Conductor.Runtime.StateKeeper.Grants do
   def use(id, call, at) do
     grant = Repo.get!(Grant, id)
     Repo.insert!(%GrantUse{grant_id: id, tool: call.tool, command: call.command, used_at: at})
-    used = Repo.update!(Ecto.Changeset.change(grant, count: grant.count - 1))
+    used = Repo.update!(Changeset.change(grant, count: grant.count - 1))
     if used.count > 0, do: used, else: finish(used, at, "count")
   end
 
@@ -68,5 +69,5 @@ defmodule Conductor.Runtime.StateKeeper.Grants do
       )
 
   defp finish(grant, at, why),
-    do: Repo.update!(Ecto.Changeset.change(grant, ended_at: at, ended_why: why))
+    do: Repo.update!(Changeset.change(grant, ended_at: at, ended_why: why))
 end

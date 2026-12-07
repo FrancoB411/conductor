@@ -11,6 +11,8 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Plug.Conn
+  alias Req.Test
 
   # A CI file that the folder lists (conductor#122).
   @gone %{"type" => "file", "name" => "qa.yml", "path" => ".gitea/workflows/qa.yml"}
@@ -443,7 +445,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   # dendral/conductor#198: an answer that is no gzipped tar is an error that names the archive, not a crash.
   test "an archive that is no gzipped tar is an error" do
-    Req.Test.stub(Gitea, &Plug.Conn.send_resp(&1, 200, "not a tar"))
+    Test.stub(Gitea, &Conn.send_resp(&1, 200, "not a tar"))
 
     assert {:error, {:archive, _reason}} =
              Route.cassette(fn -> Gitea.archive("conductor", "c0ffee1") end)
@@ -564,7 +566,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   defp with_statuses(statuses, fun) do
     interactions = read("gitea_pull_request_cancelled")["interactions"]
 
-    Req.Test.stub(Gitea, fn conn ->
+    Test.stub(Gitea, fn conn ->
       recorded =
         Enum.find(interactions, fn %{"request" => request} ->
           URI.parse(request["uri"]).path == conn.request_path and
@@ -578,7 +580,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
           do: %{body | "state" => "failure", "statuses" => statuses},
           else: body
 
-      Req.Test.json(conn, body)
+      Test.json(conn, body)
     end)
 
     Route.cassette(fun)
@@ -586,10 +588,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   # Answers each contents read of the Gitea module by `answer`, from the path of the read.
   defp stub_workflows(answer) do
-    Req.Test.stub(Gitea, fn conn ->
+    Test.stub(Gitea, fn conn ->
       [_, path] = String.split(conn.request_path, "/contents/", parts: 2)
       {status, body} = answer.(path)
-      conn |> Plug.Conn.put_status(status) |> Req.Test.json(body)
+      conn |> Conn.put_status(status) |> Test.json(body)
     end)
   end
 end
