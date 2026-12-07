@@ -6,6 +6,8 @@
 
 This document explains how Conductor checks access and protects sensitive changes.
 
+Each guard keeps an Engineer or a TechLead on its task as the Owner directed it. No guard adds friction for the people who use Conductor ([Why Conductor exists](../../README.md#why-conductor-exists)).
+
 This design moves three goals forward:
 
 - **Reliability.** One copy of Conductor holds the lock, and only that copy does the work.
