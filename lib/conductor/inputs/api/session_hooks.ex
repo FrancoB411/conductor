@@ -56,7 +56,7 @@ defmodule Conductor.Inputs.API.SessionHooks do
         nil
 
       session ->
-        with {:ok, hook} <- EngineerState.record(session, conn.params, nil), do: hook
+        with {:ok, hook} <- EngineerState.record(session, conn.params), do: hook
     end
   end
 

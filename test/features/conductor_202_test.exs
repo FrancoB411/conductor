@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor202Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
@@ -30,7 +31,7 @@ defmodule Conductor.Features.Conductor202Test do
   defgiven ~r/^a Card in Build with the Building label\z/, _, %{card: card} do
     drag_into_build(card)
     assert FakeAISession.starts() == [card]
-    FakeAISession.hook(card, "Stop", @t0, %{})
+    HookPass.send(card, "Stop", @t0, %{})
     pass(later(10))
     assert Fake.labels(card) == ["Building"]
     :ok
@@ -56,7 +57,7 @@ defmodule Conductor.Features.Conductor202Test do
 
   defgiven ~r/^the same Card with no label\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeAISession.hook(card, "Stop", @t0, %{})
+    HookPass.send(card, "Stop", @t0, %{})
     pass(later(10))
     :ok = FakeAISession.stop(card)
     pass(later(20))

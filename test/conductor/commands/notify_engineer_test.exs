@@ -10,6 +10,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   alias Conductor.Commands.NotifyEngineer
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Prompts
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -27,7 +28,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   end
 
   defp hook(name),
-    do: FakeAISession.hook(@card, name, DateTime.utc_now(), %{})
+    do: HookPass.send(@card, name, DateTime.utc_now(), %{})
 
   test "types the prompt of the Input into an Engineer that is between turns" do
     FakeAISession.start(@card, "The first prompt.")

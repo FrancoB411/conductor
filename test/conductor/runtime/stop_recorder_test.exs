@@ -15,7 +15,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
@@ -112,7 +112,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     # The StateKeeper runs for all the tests and deletes the old Stops once a day: a day of no other test makes it try.
     day = ~U[2030-06-15 12:00:00Z]
     drag_into_build(card)
-    stop_line(card, day, "Done.")
+    # The pass of the hook runs the day before, so the pass of the day tries the daily delete.
+    stop_line(card, DateTime.add(day, -1, :day), "Done.")
     Repo.query!("ALTER TABLE stops RENAME TO stops_away")
 
     log = capture_log(fn -> StopsPass.run(DateTime.add(day, 10)) end)
@@ -190,7 +191,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})
 
   defp hook_line(card, at, input),
-    do: FakeAISession.hook(card, input["hook_event_name"], at, input)
+    do: HookPass.send(card, input["hook_event_name"], at, input)
 
   # The Stops of `card`, from a read that must not fail.
   defp stops(card) do

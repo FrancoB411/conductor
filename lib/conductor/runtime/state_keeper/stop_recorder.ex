@@ -168,15 +168,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @type hook :: struct()
 
   @doc """
-  Records `hook` in the state of its session (`StateKeeper.SessionStates.record/2`), and gives it with its number. A
-  hook with no time gets the time of the last Clock Fact; before the first one, nothing is recorded (`:no_time`).
+  Records `hook` in the state of its session (`StateKeeper.SessionStates.record/2`) at the time of the last Clock
+  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`).
   """
   @spec record_hook(t(), hook()) :: {t(), hook() | :no_time}
-  def record_hook(%{now: nil} = stops, %{at: nil}), do: {stops, :no_time}
+  def record_hook(%{now: nil} = stops, _hook), do: {stops, :no_time}
 
   def record_hook(stops, hook) do
-    hook = if hook.at, do: hook, else: %{hook | at: stops.now}
-    {sessions, hook} = SessionStates.record(stops.sessions, hook)
+    {sessions, hook} = SessionStates.record(stops.sessions, %{hook | at: stops.now})
     {%{stops | sessions: sessions}, hook}
   end
 

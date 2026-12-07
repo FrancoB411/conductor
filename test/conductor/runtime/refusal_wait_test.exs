@@ -15,7 +15,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Refusal
-  alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.CardTable
@@ -86,7 +86,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
     assert ended.ended_at == DateTime.add(@t0, 30)
 
     # The answer holds when the Engineer's line moves on: no second Wait starts.
-    FakeAISession.hook(card, "Stop", DateTime.add(@t0, 50), %{"last_assistant_message" => "Done."})
+    HookPass.send(card, "Stop", DateTime.add(@t0, 50), %{"last_assistant_message" => "Done."})
 
     StopsPass.run(DateTime.add(@t0, 60))
     refute Enum.any?(stops(card), &(&1.cause == "guard-refused" and &1.ended_at == nil))
@@ -143,7 +143,7 @@ defmodule Conductor.Runtime.RefusalWaitTest do
     }
 
   defp prompt_line(card, at, prompt),
-    do: FakeAISession.hook(card, "UserPromptSubmit", at, %{"prompt" => prompt})
+    do: HookPass.send(card, "UserPromptSubmit", at, %{"prompt" => prompt})
 
   defp stops(card) do
     {:ok, stops} = Stops.of_card(card)

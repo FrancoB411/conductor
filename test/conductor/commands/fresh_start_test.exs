@@ -7,6 +7,7 @@ defmodule Conductor.Commands.FreshStartTest do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.FreshStart
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Scope
 
   setup tags do
@@ -72,7 +73,7 @@ defmodule Conductor.Commands.FreshStartTest do
     assert FakeAISession.fresh_starts() == []
   end
 
-  # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
+  # The Engineer's hook `hook` reaches the API, as Claude Code's hooks do (conductor#121).
   defp turn(card, hook),
-    do: FakeAISession.hook(card, hook, DateTime.utc_now(), %{})
+    do: HookPass.send(card, hook, DateTime.utc_now(), %{})
 end

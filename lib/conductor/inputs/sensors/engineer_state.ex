@@ -25,26 +25,24 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   alias Conductor.Runtime.StateKeeper
 
   @doc """
-  Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`. `at` nil takes the
-  time of the last Clock Fact, as the API sends it; a test names its own time in Unix seconds. Gives the Fact with its
-  time and its sequence number; `:ignored` for an input with no hook name, and `:no_time` before the first Clock Fact.
+  Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`, at the time of the
+  last Clock Fact. Gives the Fact with its time and its sequence number; `:ignored` for an input with no hook name, and
+  `:no_time` before the first Clock Fact.
   """
-  @spec record(EngineerHook.session(), map(), integer() | nil) ::
-          {:ok, EngineerHook.t()} | :ignored | :no_time
-  def record(session, input, at) do
-    case fact(session, input, at && DateTime.from_unix!(at)) do
+  @spec record(EngineerHook.session(), map()) :: {:ok, EngineerHook.t()} | :ignored | :no_time
+  def record(session, input) do
+    case fact(session, input) do
       nil -> :ignored
       fact -> StateKeeper.record_hook(fact)
     end
   end
 
-  # The `EngineerHook` Fact of the hook input `input` of Claude Code for `session` at `at`; nil for an input with no
-  # hook name.
-  defp fact(session, %{"hook_event_name" => hook} = input, at) when is_binary(hook),
+  # The `EngineerHook` Fact of the hook input `input` of Claude Code for `session`, with no time yet: the StateKeeper
+  # stamps it. Nil for an input with no hook name.
+  defp fact(session, %{"hook_event_name" => hook} = input) when is_binary(hook),
     do: %EngineerHook{
       session: session,
       hook: hook,
-      at: at,
       agent_id: string(input["agent_id"]),
       tool: string(input["tool_name"]),
       notification: string(input["notification_type"]),
@@ -53,7 +51,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
       list: list(hook, input)
     }
 
-  defp fact(_session, _input, _at), do: nil
+  defp fact(_session, _input), do: nil
 
   defp text("Stop", input), do: string(input["last_assistant_message"])
   defp text("Notification", input), do: string(input["message"])

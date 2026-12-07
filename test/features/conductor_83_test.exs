@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor83Test do
   alias Conductor.BoardActions
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -241,10 +242,10 @@ defmodule Conductor.Features.Conductor83Test do
   end
 
   defp ends_turn(card, at, message),
-    do: FakeAISession.hook(card, "Stop", at, %{"last_assistant_message" => message})
+    do: HookPass.send(card, "Stop", at, %{"last_assistant_message" => message})
 
   defp prompt(card, at),
-    do: FakeAISession.hook(card, "UserPromptSubmit", at, %{"prompt" => "Go on."})
+    do: HookPass.send(card, "UserPromptSubmit", at, %{"prompt" => "Go on."})
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 

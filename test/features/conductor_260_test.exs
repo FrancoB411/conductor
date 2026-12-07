@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor260Test do
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.GuideChecks
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -168,7 +169,7 @@ defmodule Conductor.Features.Conductor260Test do
     Twin.move(card, "Build")
     tick(card)
     # The Engineer ends its turn, so a Fresh Start types at once (conductor#274).
-    FakeAISession.hook(card, "Stop", DateTime.utc_now(), %{})
+    HookPass.send(card, "Stop", DateTime.utc_now(), %{})
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")

@@ -10,6 +10,7 @@ defmodule Conductor.Inputs.PollerPassTest do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorLoops
   alias Conductor.Inputs.SensorReads
@@ -33,10 +34,14 @@ defmodule Conductor.Inputs.PollerPassTest do
     Fake.move(card, "Build")
     FakeAISession.start(card, "The first prompt.")
 
-    FakeAISession.hook(card, "Stop", @at, %{"last_assistant_message" => "Done."})
+    tick = fn sensor ->
+      assert Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal}
+    end
 
-    for sensor <- [:board, :engineers, :clock],
-        do: assert(Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal})
+    tick.(:board)
+    # The Engineer ends its turn: its Stop hook reaches the API (conductor#121).
+    HookPass.send(card, "Stop", @at, %{"last_assistant_message" => "Done."})
+    for sensor <- [:engineers, :clock], do: tick.(sensor)
 
     _state = :sys.get_state(Conductor.Runtime.StateKeeper)
 

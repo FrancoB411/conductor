@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor160Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
@@ -51,7 +52,7 @@ defmodule Conductor.Features.Conductor160Test do
     open_unlinked(card)
 
     # The Engineer, which Conductor started at the move into Build, ended its turn: it waits.
-    FakeAISession.hook(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     {:ok, %{pull: Twin.pull_request(card).number}}
   end
 

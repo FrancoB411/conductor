@@ -9,12 +9,16 @@ defmodule Conductor.FakeAISession do
   # Its own top-level boundary: a test Engineer implements the AI Session Adapter, and nothing else calls it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Inputs],
+    deps: [
+      {Conductor, :compile},
+      Conductor.Adapters,
+      Conductor.Core,
+      Conductor.Inputs,
+      Conductor.Runtime
+    ],
     exports: []
 
   use Agent
-
-  alias Conductor.Inputs.Sensors.EngineerState
 
   @behaviour Conductor.Adapters.AISession
 
@@ -80,18 +84,6 @@ defmodule Conductor.FakeAISession do
   @doc "Each call of Conductor on the test Engineer, in order: each start, Fresh Start and prompt."
   @spec calls() :: [term()]
   def calls, do: Agent.get(__MODULE__, &Enum.reverse/1)
-
-  @doc """
-  Sends the hook `hook` of the session of `card`, or of the TechLead's session (`:tech_lead`), with `input` in the hook
-  input of Claude Code, as the hook script of a session sends it to the API (conductor#121): the EngineerState Sensor
-  records it at the time `at` that the test names, in place of the last Clock Fact.
-  """
-  @spec hook(String.t() | :tech_lead, String.t(), DateTime.t(), map()) :: :ok
-  def hook(card, hook, at, input) do
-    input = Map.put(input, "hook_event_name", hook)
-    {:ok, _fact} = EngineerState.record(card, input, DateTime.to_unix(at))
-    :ok
-  end
 
   @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
   @spec session(String.t()) :: String.t()

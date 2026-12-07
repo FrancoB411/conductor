@@ -10,6 +10,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
@@ -19,7 +20,14 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    {:ok, card: "conductor##{System.unique_integer([:positive])}"}
+
+    # Each hook comes with a Poller pass, whose Engineers Fact removes the state of each session that does not run: the
+    # Card's Engineer and the TechLead run.
+    start_supervised!(FakeAISession)
+    card = "conductor##{System.unique_integer([:positive])}"
+    FakeAISession.start(card, "The first prompt.")
+    FakeAISession.start(:tech_lead, "The first prompt.")
+    {:ok, card: card}
   end
 
   defp restart do
@@ -35,10 +43,10 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   end
 
   test "an idle Engineer stays idle and between turns after a restart of Conductor", %{card: card} do
-    :ok = FakeAISession.hook(card, "UserPromptSubmit", @t0, %{"prompt" => "Go."})
+    :ok = HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go."})
 
     :ok =
-      FakeAISession.hook(card, "Stop", DateTime.add(@t0, 60), %{
+      HookPass.send(card, "Stop", DateTime.add(@t0, 60), %{
         "last_assistant_message" => "Done."
       })
 
@@ -53,14 +61,14 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   end
 
   test "the TechLead's state survives a restart under its own key" do
-    :ok = FakeAISession.hook(:tech_lead, "Stop", @t0, %{})
+    :ok = HookPass.send(:tech_lead, "Stop", @t0, %{})
     restart()
     assert %Engineer{card: "tech-lead", hook: "Stop"} = StateKeeperReads.session(:tech_lead)
     assert Turns.between?(:tech_lead)
   end
 
   test "the end of a session removes its state, also after a restart", %{card: card} do
-    :ok = FakeAISession.hook(card, "Stop", @t0, %{})
+    :ok = HookPass.send(card, "Stop", @t0, %{})
 
     :ok =
       StateKeeper.update(%SessionEnd{
@@ -78,9 +86,10 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
 
   test "an Engineers Fact removes the state of each session that no longer runs", %{card: card} do
     running = "conductor##{System.unique_integer([:positive])}"
+    FakeAISession.start(running, "The first prompt.")
 
     for session <- [card, running, :tech_lead],
-        do: :ok = FakeAISession.hook(session, "Stop", @t0, %{})
+        do: :ok = HookPass.send(session, "Stop", @t0, %{})
 
     :ok =
       StateKeeper.update(%Engineers{
@@ -101,7 +110,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
        %{
          card: card
        } do
-    :ok = FakeAISession.hook(card, "Stop", @t0, %{})
+    :ok = HookPass.send(card, "Stop", @t0, %{})
     Repo.query!("ALTER TABLE session_states RENAME TO session_states_away")
 
     log = capture_log(fn -> restart() end)
@@ -113,7 +122,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   end
 
   test "Exceptions: with no StateKeeper, no session is between turns", %{card: card} do
-    :ok = FakeAISession.hook(card, "Stop", @t0, %{})
+    :ok = HookPass.send(card, "Stop", @t0, %{})
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     refute Turns.between?(card)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
@@ -121,12 +130,12 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
   end
 
   test "Many: a hook that changes only the sequence number keeps the saved state", %{card: card} do
-    :ok = FakeAISession.hook(card, "UserPromptSubmit", @t0, %{"prompt" => "Go."})
+    :ok = HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go."})
 
     for n <- 1..3,
         do:
           :ok =
-            FakeAISession.hook(card, "PreToolUse", DateTime.add(@t0, n), %{"tool_name" => "Bash"})
+            HookPass.send(card, "PreToolUse", DateTime.add(@t0, n), %{"tool_name" => "Bash"})
 
     assert %Engineer{hook: "UserPromptSubmit", seq: 4} = StateKeeperReads.session(card)
     restart()

@@ -8,8 +8,10 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
   # Not async: the StateKeeper is a named process.
   use ExUnit.Case, async: false
 
+  alias Conductor.Core.Facts.Clock
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Inputs.Sensors.EngineerState
+  alias Conductor.Runtime.StateKeeper
 
   @at ~U[2026-12-07 03:00:00Z]
   @card "conductor#7"
@@ -24,7 +26,9 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
   defp fact(input) do
     card = "conductor##{System.unique_integer([:positive])}"
 
-    case EngineerState.record(card, input, DateTime.to_unix(@at)) do
+    :ok = StateKeeper.update_time(%Clock{now: @at})
+
+    case EngineerState.record(card, input) do
       {:ok, %EngineerHook{session: ^card, seq: 1} = hook} -> %{hook | session: @card, seq: nil}
       :ignored -> nil
     end

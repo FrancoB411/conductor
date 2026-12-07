@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor33Test do
 
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
 
   @moduletag :tmp_dir
 
@@ -127,7 +127,7 @@ defmodule Conductor.Features.Conductor33Test do
   end
 
   # The Engineer ends its turn: its Stop hook reaches the API, so the Fresh Start types (conductor#274, conductor#121).
-  defp between_turns(card), do: FakeAISession.hook(card, "Stop", DateTime.utc_now(), %{})
+  defp between_turns(card), do: HookPass.send(card, "Stop", DateTime.utc_now(), %{})
 
   # The keys that Conductor typed into a session: each send-keys call of the stand-in tmux log.
   defp keys(log) do

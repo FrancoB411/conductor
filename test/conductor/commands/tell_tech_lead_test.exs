@@ -10,6 +10,7 @@ defmodule Conductor.Commands.TellTechLeadTest do
 
   alias Conductor.Commands.TellTechLead
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Scope
 
   @list %{
@@ -28,7 +29,7 @@ defmodule Conductor.Commands.TellTechLeadTest do
   end
 
   defp hook(name),
-    do: FakeAISession.hook(:tech_lead, name, DateTime.utc_now(), %{})
+    do: HookPass.send(:tech_lead, name, DateTime.utc_now(), %{})
 
   test "Exceptions: with no TechLead session, it types nothing and fails, so Oban tries again" do
     assert TellTechLead.run(Scope.system(), @list) == {:error, :no_tech_lead_session}
