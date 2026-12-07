@@ -10,14 +10,14 @@ defmodule ProdSettings do
   or after `# ` and before `=`: an optional setting that .env.example lists commented out. Any other comment is no name.
   """
   def names(path) do
+    # The parse of Conductor.Start.EnvExample, the one that make start uses (conductor#328).
     for line <- File.read!(path) |> String.split("\n"),
-        [_, name] <- [Regex.run(~r/^(?:#\s*)?([A-Z][A-Z0-9_]*)=/, line) || plain(line)] do
+        name = Conductor.Start.EnvExample.name(line),
+        name != nil do
       marks = for mark <- ~w(compose coolify), line =~ ~r/#\s*#{mark}\b/, do: String.to_atom(mark)
       {name, marks}
     end
   end
-
-  defp plain(line), do: Regex.run(~r/^([A-Z][A-Z0-9_]*)(?:\s|\z)/, line)
 
   @doc """
   Loads `runtime_path` for `:prod` with a placeholder for each listed name.

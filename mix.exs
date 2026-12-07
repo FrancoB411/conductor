@@ -92,6 +92,10 @@ defmodule Conductor.MixProject do
         {Conductor.ShortcutTags, :card, 2},
         # scripts/check-retired-words.exs calls it with plain elixir, before Mix fetches any dependency (conductor#54).
         {Conductor.RetiredWords, :check, 1},
+        # Conductor.Start calls it when it compiles, and mix_unused sees no call at compile time (conductor#328).
+        {Conductor.Start.EnvExample, :names, 0},
+        # test/prod_settings_test.exs calls it, so the check of .env.example and make start parse one way (conductor#328).
+        {Conductor.Start.EnvExample, :name, 1},
         # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#115).
         {Conductor.Runtime.Deploy.Settings, :load, 1},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
