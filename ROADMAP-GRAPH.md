@@ -1,4 +1,4 @@
-Feature parity: 42 of 58 closed, 16 open.
+Feature parity: 43 of 58 closed, 15 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -26,12 +26,11 @@ flowchart LR
   conductor_310["conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line"]
   conductor_311["conductor#311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it, so it can run Checks again, restart an Engineer and restart itself"]
   conductor_312["conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name"]
-  conductor_315["conductor#315: The README says why Conductor exists, and AGENTS.md and the security guide start from it"]
   conductor_81 --> conductor_78
   conductor_94 --> conductor_203
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_273,conductor_308,conductor_310,conductor_311,conductor_312,conductor_315 ready
+  class conductor_46,conductor_81,conductor_94,conductor_124,conductor_153,conductor_159,conductor_182,conductor_273,conductor_308,conductor_310,conductor_311,conductor_312 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -55,7 +54,6 @@ flowchart LR
 - conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
 - conductor#311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it, so it can run Checks again, restart an Engineer and restart itself
 - conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name
-- conductor#315: The README says why Conductor exists, and AGENTS.md and the security guide start from it
 
 ## Layer 1
 
