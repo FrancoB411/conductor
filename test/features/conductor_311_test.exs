@@ -37,33 +37,12 @@ defmodule Conductor.Features.Conductor311Test do
   # Each scenario
 
   defgiven ~r/^a TechLead session that Conductor started\z/, _, %{tmp: tmp} do
-    setup = TestSetup.setup(tmp)
-    # Conductor writes the TechLead token at each of its starts.
-    :ok = Tokens.write_tech_lead()
-    :ok = ClaudeCode.start(:tech_lead, "The first prompt.")
-
-    assert [start] =
-             setup.tmux_log
-             |> File.read!()
-             |> String.split("\n", trim: true)
-             |> Enum.filter(&String.starts_with?(&1, "new-session -d -s tech-lead "))
-
-    assert [_all, config] = Regex.run(~r/ --mcp-config=(\S+) /, start)
-    assert start =~ " --allowedTools=mcp__conductor "
-    assert %{"mcpServers" => %{"conductor" => server}} = Jason.decode!(File.read!(config))
-    assert %{"type" => "http", "url" => url, "headersHelper" => helper} = server
-
-    # The Engineers of the Cards are the test Engineer: the Engineer of this test is the TechLead alone.
-    Application.put_env(:conductor, :ai_session, FakeAISession)
-    Application.put_env(:conductor, :ai_session_tools, %{"fake" => FakeAISession})
-    start_supervised!(FakeAISession)
-
-    {:ok, %{start: start, config: config, url: url, session: session(url, helper)}}
+    {:ok, start_tech_lead(tmp)}
   end
 
-  # Scenario: The TechLead runs a Check again
+  # Scenario: The TechLead runs a Check again. The step maps the Card of the scenario to a test Card in Review.
 
-  defwhen ~r/^it calls the tool run_check_again for a Card in Review and CodeReviewPassed\z/,
+  defwhen ~r/^it calls the tool run_check_again for app-template#35 and CodeReviewPassed\z/,
           _,
           %{session: session} do
     card = card_in("Review")
@@ -83,9 +62,9 @@ defmodule Conductor.Features.Conductor311Test do
              StateKeeperReads.facts(card).run_again
   end
 
-  # Scenario: The TechLead restarts an Engineer
+  # Scenario: The TechLead restarts an Engineer. The step maps the Card of the scenario to a test Card in Build.
 
-  defwhen ~r/^it calls the tool restart_engineer for a Card in Build\z/,
+  defwhen ~r/^it calls the tool restart_engineer for conductor#124\z/,
           _,
           %{session: session} do
     card = card_in("Build")
@@ -113,7 +92,8 @@ defmodule Conductor.Features.Conductor311Test do
 
   defwhen ~r/^the TechLead calls the tool put_in_draft for it\z/,
           _,
-          %{session: session, card: card} do
+          %{tmp: tmp, card: card} do
+    %{session: session} = start_tech_lead(tmp)
     reply = call_tool(session, "put_in_draft", %{card: card})
     Oban.drain_queue(queue: :default)
     {:ok, %{reply: reply}}
@@ -250,6 +230,38 @@ defmodule Conductor.Features.Conductor311Test do
     |> put_req_header("content-type", "application/json")
     |> put_req_header("accept", "application/json, text/event-stream")
     |> post(path, Jason.encode!(%{jsonrpc: "2.0", id: 1, method: method, params: params}))
+  end
+
+  # Conductor starts the TechLead with the real Claude Code module, and the steps read its `conductor` MCP server.
+  defp start_tech_lead(tmp) do
+    setup = TestSetup.setup(tmp)
+    # Conductor writes the TechLead token at each of its starts.
+    :ok = Tokens.write_tech_lead()
+    :ok = ClaudeCode.start(:tech_lead, "The first prompt.")
+    start = tech_lead_start(setup.tmux_log)
+
+    assert [_all, config] = Regex.run(~r/ --mcp-config=(\S+) /, start)
+    assert start =~ " --allowedTools=mcp__conductor "
+    assert %{"mcpServers" => %{"conductor" => server}} = Jason.decode!(File.read!(config))
+    assert %{"type" => "http", "url" => url, "headersHelper" => helper} = server
+
+    # The Engineers of the Cards are the test Engineer: the Engineer of this test is the TechLead alone.
+    Application.put_env(:conductor, :ai_session, FakeAISession)
+    Application.put_env(:conductor, :ai_session_tools, %{"fake" => FakeAISession})
+    start_supervised!(FakeAISession)
+
+    %{start: start, config: config, url: url, session: session(url, helper)}
+  end
+
+  # The one `tmux` call that started the TechLead, from the log of the stand-in `tmux`.
+  defp tech_lead_start(tmux_log) do
+    assert [start] =
+             tmux_log
+             |> File.read!()
+             |> String.split("\n", trim: true)
+             |> Enum.filter(&String.starts_with?(&1, "new-session -d -s tech-lead "))
+
+    start
   end
 
   defp call_tool(session, name, arguments),

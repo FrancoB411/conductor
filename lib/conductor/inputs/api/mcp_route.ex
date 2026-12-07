@@ -3,7 +3,8 @@ defmodule Conductor.Inputs.API.MCPRoute do
   The MCP route of the API: `POST /api/mcp` (conductor#311). It serves each Command and Query that the caller's Role
   may send as an MCP tool (`Conductor.Inputs.API.Tools`), so the TechLead calls them as tools of its AI Coding Tool,
   and its prompt names no route, no token and no command line. The AI Session Adapter gives the TechLead's session
-  this server (`Conductor.Adapters.AISession.ClaudeCode.Hook`).
+  this server (`Conductor.Adapters.AISession.ClaudeCode.Hook`). The Command `grant` and the Query `tech_lead_token` are
+  no tools, even for the Owner, who may send both; `Conductor.Inputs.API.Tools` says why.
 
   It is a route like the others (guides/architecture/boundary.md, rules 1 and 2): `Conductor.Inputs.API.Pipeline`
   runs the Authenticator before it, and each tool call runs the route of its Command or Query

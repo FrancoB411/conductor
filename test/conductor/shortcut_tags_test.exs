@@ -113,6 +113,24 @@ defmodule Conductor.ShortcutTagsTest do
     assert ShortcutTags.tags_in([]) == []
   end
 
+  # conductor#311: each tag of that Card names its upgrade Card, conductor#271, on a later line of the tag, and
+  # scripts/check-shortcut-tags.sh reads it there.
+  test "each tag of conductor#311 names conductor#271 as its upgrade Card" do
+    ids = ~w(sc-0b7c4e91 sc-5e2b9d14 sc-9d41a6c2)
+
+    files =
+      for path <-
+            ~w(lib/conductor/adapters/ai_session/claude_code/hook.ex lib/conductor/authorizer/policy.ex
+                     lib/conductor/authorizer/tool_policy.ex),
+          do: {path, File.read!(path)}
+
+    tags = for tag <- ShortcutTags.tags_in(files), tag.id in ids, do: {tag.id, tag.upgrade_card}
+    assert Enum.sort(tags) == Enum.sort(for id <- ids, do: {id, "conductor#271"})
+
+    {out, 0} = System.cmd(Path.expand("scripts/check-shortcut-tags.sh"), [])
+    assert out =~ "conductor#271"
+  end
+
   defp count(n),
     do:
       "shortcut tags that fail the form of guides/architecture/validation-and-review.md, section 6: #{n}, in 1 file(s)"
