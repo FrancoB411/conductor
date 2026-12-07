@@ -123,7 +123,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
       branch: "feature/2-work"
     )
 
-    assert {:error, {:not_merged, "c0ffee1", _no_open_pull}} = Gitea.merge(card, "c0ffee1")
+    assert Gitea.merge(card, "c0ffee1") == {:error, {:no_pull_request, card}}
 
     Twin.open_pull_request(card, "c0ffee2")
     assert Gitea.merge(card, "c0ffee2") == :ok

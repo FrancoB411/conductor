@@ -54,7 +54,8 @@ The refusals that the audit of card 49 found, each marked by who fixes it:
 | `MergePullRequest`: a branch behind master | Known fix: Conductor updates the branch. Built by card 49. |
 | `MergePullRequest`: a merge conflict | Known fix: the Engineer merges master and pushes. Built by card 49. |
 | `MergePullRequest` and `MoveCard`: a Card in no column | A person decides: the Card goes to Draft for the Owner's move. Built by card 49. |
-| `MergePullRequest`: no open pull request | Known fix: the Engineer opens one. The walk stops at PullRequestOpen first. |
+| `MergePullRequest`: no open pull request | Known fix: the Engineer opens one. The walk stops at PullRequestOpen first. The Command stops: built by card 307. |
+| `MergePullRequest` and `UpdateBranch`: the pull request is merged | No fix: the goal is done, so the Command succeeds. Built by card 307. |
 | `StartEngineer`: the Authorizer refuses | A person decides: the Owner grants the Role. A later Card. |
 | `StartEngineer`: the settings file of the AI Coding Tool, `git clone`, `tmux new-session` | Known fix: Conductor tries again or repairs its folder. A later Card. |
 | `MoveCard`: the Board has no column of that name | A person decides: the Owner names the column. A later Card. |
