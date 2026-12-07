@@ -1,31 +1,32 @@
 defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   @moduledoc """
-  The running Engineers of Claude Code, each with its Card, its `tmux` session and its state line (conductor#53,
-  conductor#107), and the renewal of the Claude login of each one's Linux user.
+  The running Engineers of Claude Code, each with its Card and its `tmux` session (conductor#53, conductor#107), and
+  the renewal of the Claude login of each one's Linux user. The state of each one comes from its hooks, through the
+  API (conductor#121), not from here.
 
   An Engineer runs as its Card's Linux user (`ClaudeCode.Place`): each home `<homes>/card-<repo>-<n>` that holds the
-  hooks file of this Adapter, and whose user's `tmux` server has the session. One call of `sudo` for each home reads
-  both and the state line. A user that another tool made has no such hooks file, so it is not listed. An Engineer that
-  a copy of Conductor before conductor#107 started runs on the `tmux` server of Conductor's own user.
+  report of the session end of this Adapter (`ClaudeCode.CardHome`), and whose user's `tmux` server has the session.
+  One call of `sudo` for each home reads both. A user that another tool made has no such script, so it is not listed.
+  An Engineer that a copy of Conductor before conductor#107 started runs on the `tmux` server of Conductor's own user.
   """
 
+  alias Conductor.Adapters.AISession.ClaudeCode.CardHome
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Claude
   alias Conductor.Adapters.AISession.ClaudeCode.Place
   alias Conductor.Adapters.AISession.ClaudeCode.Programs
-  alias Conductor.Adapters.AISession.ClaudeCode.Settings
 
   require Logger
 
-  # The command of a Card's user that prints its state line when the user's home holds the hooks file $1 and its tmux
-  # server has the session $2; it exits 66 when not. $3 is the state file.
-  @line ~S(test -f "$1" && tmux has-session -t "=$2" 2>/dev/null || exit 66; cat "$3" 2>/dev/null; exit 0)
+  # The command of a Card's user that exits 0 when the user's home holds the script $1 and its tmux server has the
+  # session $2; it exits 66 when not.
+  @running ~S(test -f "$1" && tmux has-session -t "=$2" 2>/dev/null || exit 66; exit 0)
 
   @doc """
-  Each running Engineer, with its Card, its session `card-<repo>-<n>` and its state line, or nil before the first line.
-  A name that does not end in `-<digits>` after a repo name is not a Card's, so it is not listed.
+  Each running Engineer, with its Card and its session `card-<repo>-<n>`. A name that does not end in `-<digits>` after
+  a repo name is not a Card's, so it is not listed.
   """
-  @spec list(Path.t()) :: [{String.t(), String.t(), String.t() | nil}]
+  @spec list(Path.t()) :: [{String.t(), String.t()}]
   def list(homes), do: Enum.sort(card_users(homes) ++ conductor())
 
   @doc """
@@ -35,7 +36,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   """
   @spec renew_logins(Path.t()) :: :ok
   def renew_logins(homes) do
-    for {card, _session, _line} <- card_users(homes) do
+    for {card, _session} <- card_users(homes) do
       with {:error, reason} <- Claude.write_login(card),
            do:
              Logger.warning(
@@ -54,24 +55,18 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
         for "card-" <> name = user <- names,
             name =~ ~r/\A.+-\d+\z/,
             card = card_of(name),
-            line <- line(card),
-            do: {card, user, line}
+            running?(card),
+            do: {card, user}
 
       {:error, _reason} ->
         []
     end
   end
 
-  # The state line of the Engineer of `card` in a list, [nil] before the first line, or [] when it does not run.
-  defp line(card) do
-    dir = Place.dir(card, {:card, card})
-    args = ["-c", @line, "sh", dir <> ".settings.json", Place.session(card), dir <> ".state"]
-
-    case CardUser.run(card, {:sh, args}) do
-      {:ok, ""} -> [nil]
-      {:ok, text} -> [String.trim(text)]
-      {:error, _reason} -> []
-    end
+  # True when the Engineer of `card` runs.
+  defp running?(card) do
+    args = ["-c", @running, "sh", CardHome.script(card, "session_end.exs"), Place.session(card)]
+    match?({:ok, _out}, CardUser.run(card, {:sh, args}))
   end
 
   # The Card of the name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
@@ -85,9 +80,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
             name =~ ~r/\A.+-\d+\z/,
             card = card_of(name),
             Place.user(card) == :conductor,
-            do:
-              {card, session,
-               Settings.state_line(Place.dir(card, :conductor) <> ".state", :conductor)}
+            do: {card, session}
 
       {:error, _reason} ->
         []

@@ -69,11 +69,8 @@ defmodule Conductor.Features.Conductor34Test do
 
     session = "card-" <> String.replace(card, "#", "-")
 
-    # The stand-in tmux logs its arguments joined by spaces, and the prompt is the last argument of claude, after the
-    # hooks file of conductor#53.
-    flags = Regex.escape("claude --name #{session} --remote-control #{session} --settings ")
-    after_hooks = Regex.escape(".settings.json #{prompt}\n")
-    assert File.read!(log) =~ Regex.compile!(flags <> "\\S+" <> after_hooks)
+    # The stand-in tmux logs its arguments joined by spaces, and the prompt is the last argument of claude.
+    assert File.read!(log) =~ "claude --name #{session} --remote-control #{session} #{prompt}\n"
     :ok
   end
 

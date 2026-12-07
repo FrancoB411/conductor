@@ -25,7 +25,7 @@ defmodule Conductor.Inputs.PollerPassTest do
     BoardActions.start_board()
   end
 
-  test "each loop reads its Sensor: the Board, each state line and the time, and the StateKeeper records the Stop",
+  test "each loop reads its Sensor: the Board, the running Engineers and the time, and the StateKeeper records the Stop",
        %{
          card: card
        } do
@@ -33,12 +33,7 @@ defmodule Conductor.Inputs.PollerPassTest do
     Fake.move(card, "Build")
     FakeAISession.start(card, "The first prompt.")
 
-    line = %{
-      "at" => DateTime.to_unix(@at),
-      "input" => %{"hook_event_name" => "Stop", "last_assistant_message" => "Done."}
-    }
-
-    FakeAISession.write_line(card, Jason.encode!(line))
+    FakeAISession.hook(card, "Stop", @at, %{"last_assistant_message" => "Done."})
 
     for sensor <- [:board, :engineers, :clock],
         do: assert(Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal})
@@ -47,7 +42,8 @@ defmodule Conductor.Inputs.PollerPassTest do
 
     assert StateKeeperReads.stage(card) == :build
 
-    assert [%Stop{cause: "no-reason", began_at: @at, ended_at: nil}] =
+    # An idle Engineer of a Card in Build with no pull request waits for a person (conductor#121).
+    assert [%Stop{cause: "owner-decision", began_at: @at, ended_at: nil}] =
              stops(card)
   end
 

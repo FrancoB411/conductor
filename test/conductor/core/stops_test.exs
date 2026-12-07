@@ -300,6 +300,40 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(ci: "success"), @now) == {"no-reason", @now}
     end
 
+    # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
+    test "An idle Engineer of a Card in Build with no pull request and no CI is owner-decision" do
+      blocked = "I'm blocked on this Card. A person must change AGENTS.md."
+
+      for text <- [blocked, "Done.", nil] do
+        idle = engineer("Stop", text: text)
+
+        assert [{:start, %{cause: "owner-decision", began_at: @before, text: ^text}}] =
+                 Stops.changes(nil, view(engineer: idle, pull: nil), @now)
+      end
+    end
+
+    test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do
+      idle = engineer("Stop", text: "Done.")
+
+      assert cause(view(engineer: idle, pull: 12), @now) == {"no-reason", @before}
+
+      assert cause(view(engineer: idle, pull: nil, ci: "pending"), @now) ==
+               {"ci-running", @before}
+
+      assert cause(view(engineer: idle, pull: nil, ci: "failure"), @now) == {"ci-failed", @before}
+
+      assert cause(view(engineer: idle, pull: nil, ci: "success"), @now) ==
+               {"no-reason", @before}
+
+      assert cause(view(stage: :review, engineer: idle, pull: nil), @now) ==
+               {"no-reason", @before}
+
+      # A Card with no session has no idle Engineer: Conductor must start one.
+      assert cause(view(pull: nil), @now) == {"no-reason", @now}
+      # A working Engineer is no Stop.
+      assert cause(view(engineer: engineer("UserPromptSubmit"), pull: nil), @now) == nil
+    end
+
     test "Interfaces: an Engineer with no state line yet (no hooks) is not stopped" do
       assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
     end

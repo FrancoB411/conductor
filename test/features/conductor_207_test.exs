@@ -132,10 +132,7 @@ defmodule Conductor.Features.Conductor207Test do
     Fake.set_ci(card, "pending")
     reconcile()
 
-    FakeAISession.write_line(
-      card,
-      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
-    )
+    FakeAISession.hook(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
 
     pass(later(@t0, 10))
     assert [%Stop{cause: "ci-running", began_at: @t0, delayed_at: nil}] = stops(card)

@@ -8,11 +8,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
-  import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest, only: [get: 2, json_response: 2]
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
@@ -34,7 +35,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   test "a refused start keeps the open Stop open, logs the error, and the StateKeeper goes on", %{
     card: card
   } do
+    # A pull request with no CI yet: no Rule finds a Cause (conductor#121).
     drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, nil)
+    reconcile()
     stop_line(card, @t0, "Done.")
     StopsPass.run(DateTime.add(@t0, 10))
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
@@ -90,7 +95,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert [%Stop{cause: "owner-decision", ended_at: ^approved, ended_by: "owner"}] =
              stops(card)
 
-    # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended.
+    # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended. With no pull
+    # request, the idle Engineer waits for a person (conductor#121).
     hook_line(card, DateTime.add(@t0, 600), %{
       "hook_event_name" => "Stop",
       "last_assistant_message" => "Done."
@@ -98,7 +104,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     StopsPass.run(DateTime.add(@t0, 610))
 
-    assert [%Stop{ended_by: "owner"}, %Stop{cause: "no-reason", ended_at: nil}] =
+    assert [%Stop{ended_by: "owner"}, %Stop{cause: "owner-decision", ended_at: nil}] =
              stops(card)
   end
 
@@ -184,11 +190,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})
 
   defp hook_line(card, at, input),
-    do:
-      FakeAISession.write_line(
-        card,
-        Jason.encode!(%{"at" => DateTime.to_unix(at), "input" => input})
-      )
+    do: FakeAISession.hook(card, input["hook_event_name"], at, input)
 
   # The Stops of `card`, from a read that must not fail.
   defp stops(card) do

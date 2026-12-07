@@ -279,8 +279,12 @@ defmodule Conductor.Features.Conductor72Test do
     card = card_in("Build")
     engineer = as(conn, LinuxUserHeader.conductor(), TokenFiles.engineer(card))
 
-    # An Engineer's session has no chat of the Owner: the API refuses its line.
-    assert json_response(prompt(engineer, line), 403)["reason"] =~ "relay_owner_line"
+    # An Engineer's session has no chat of the Owner: the API records its prompt as the start of a turn
+    # (conductor#121), and never reads it as a grant.
+    assert %{"recorded" => %{"hook" => "UserPromptSubmit"}} =
+             body = json_response(prompt(engineer, line), 200)
+
+    refute Map.has_key?(body, "granted")
 
     # A subagent sends no UserPromptSubmit hook; a hook input that names one grants nothing.
     assert %{"granted" => nil, "reason" => reason} =

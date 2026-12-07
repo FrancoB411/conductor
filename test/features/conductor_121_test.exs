@@ -40,7 +40,10 @@ defmodule Conductor.Features.Conductor121Test do
     {:ok, %{card: card}} = BoardActions.start_board()
     drag_into_build(card)
     StopsPass.run(@t0)
-    engineer = APIRequests.as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+
+    engineer =
+      APIRequests.as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+
     {:ok, %{card: card, engineer: engineer}}
   end
 
@@ -54,7 +57,9 @@ defmodule Conductor.Features.Conductor121Test do
   end
 
   defwhen ~r/^a subagent tool of the same session ends\z/, _, %{engineer: engineer} do
-    subagent_tool = Enum.find(@session, &match?(%{"hook_event_name" => "PostToolUse", "agent_id" => _}, &1))
+    subagent_tool =
+      Enum.find(@session, &match?(%{"hook_event_name" => "PostToolUse", "agent_id" => _}, &1))
+
     assert %{"checked" => true} = hook(engineer, "post_tool_use", subagent_tool)
     StopsPass.run(later(10))
   end
@@ -100,6 +105,7 @@ defmodule Conductor.Features.Conductor121Test do
 
   defgiven ~r/^an Engineer of a Card in Build with no pull request\z/, _, %{card: card} do
     assert StateKeeperReads.stage(card) == :build
+
     # The GitHost Sensor gives a `PullRequest` Fact with no number for a Card with no pull request.
     assert %{number: nil, ci: nil} = StateKeeperReads.facts(card)[:pull_request]
     :ok

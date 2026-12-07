@@ -88,7 +88,7 @@ defmodule Conductor.Features.Conductor66Test do
   defgiven ~r/^a Card in Build with two red commits\z/, _, %{card: card} do
     drag_into_build(card)
     # The Engineer is between turns, so the Fresh Start types at once (conductor#274).
-    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.hook(card, "Stop", DateTime.utc_now(), %{})
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_failed(card)
     reconcile()

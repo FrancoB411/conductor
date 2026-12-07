@@ -128,7 +128,7 @@ defmodule Conductor.Features.Conductor201Test do
   defwhen ~r/^a Card of the Epic reaches BuildToReview\z/, _, %{epic: epic, repo: repo} do
     card = new_card(repo, epic)
     # The Engineer ended its turn: a notice reaches it only between its turns (conductor#57).
-    FakeAISession.write_line(card, FakeAISession.state_line("Stop", DateTime.utc_now(), %{}))
+    FakeAISession.hook(card, "Stop", DateTime.utc_now(), %{})
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
 
     Twin.commit_tree(repo, "c0ffee1", %{

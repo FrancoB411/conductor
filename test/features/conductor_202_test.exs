@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor202Test do
   defgiven ~r/^a Card in Build with the Building label\z/, _, %{card: card} do
     drag_into_build(card)
     assert FakeAISession.starts() == [card]
-    FakeAISession.write_line(card, FakeAISession.state_line("Stop", @t0, %{}))
+    FakeAISession.hook(card, "Stop", @t0, %{})
     pass(later(10))
     assert Fake.labels(card) == ["Building"]
     :ok
@@ -56,7 +56,7 @@ defmodule Conductor.Features.Conductor202Test do
 
   defgiven ~r/^the same Card with no label\z/, _, %{card: card} do
     drag_into_build(card)
-    FakeAISession.write_line(card, FakeAISession.state_line("Stop", @t0, %{}))
+    FakeAISession.hook(card, "Stop", @t0, %{})
     pass(later(10))
     :ok = FakeAISession.stop(card)
     pass(later(20))

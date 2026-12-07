@@ -7,8 +7,8 @@ defmodule Conductor.Core.Facts.EngineerHook do
 
   - `session`: the Card of the Engineer, or `:tech_lead` for the TechLead's session.
   - `hook`: the name of the hook in the AI Coding Tool, such as `Stop` or `PostToolUse`.
-  - `at`: the time that the API got the hook, from the Clock: the time of the last `Clock` Fact. Never the Engineer's
-    own time.
+  - `at`: the time that the API got the hook, from the Clock: the StateKeeper stamps the time of its last `Clock` Fact
+    when it records the hook. Never the Engineer's own time.
   - `agent_id`: the subagent that ran the hook, or nil for the main agent of the session.
   - `tool`: the tool of a `PreToolUse` or `PostToolUse` hook, else nil.
   - `notification`: the type of a `Notification` hook, such as `permission_prompt`, else nil.
@@ -25,7 +25,7 @@ defmodule Conductor.Core.Facts.EngineerHook do
   @type t :: %__MODULE__{
           session: session(),
           hook: String.t(),
-          at: DateTime.t(),
+          at: DateTime.t() | nil,
           agent_id: String.t() | nil,
           tool: String.t() | nil,
           notification: String.t() | nil,
@@ -35,6 +35,6 @@ defmodule Conductor.Core.Facts.EngineerHook do
           seq: pos_integer() | nil
         }
 
-  @enforce_keys [:session, :hook, :at]
+  @enforce_keys [:session, :hook]
   defstruct [:session, :hook, :at, :agent_id, :tool, :notification, :text, :from, :list, :seq]
 end

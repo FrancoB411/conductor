@@ -29,7 +29,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   (conductor#226).
 
   It hands each hook of a session of the TechLead or of an Engineer that it answers with success to the EngineerState
-  Sensor (`Conductor.Inputs.Sensors.EngineerState`, conductor#121), for the session of the token: the Card of an
+  Sensor (`Conductor.Inputs.API.SessionHooks`, conductor#121), for the session of the token: the Card of an
   Engineer token, or `:tech_lead`. A `stop` whose reply the scan refuses does not end the turn, so it records no `Stop`.
   The hook script prints no reply of `user_prompt_submit` and `notification`: Claude Code reads only the replies of the
   hooks above.
@@ -39,10 +39,10 @@ defmodule Conductor.Inputs.API.HookRoute do
   alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.OutputScanRoute
   alias Conductor.Inputs.API.Reply
+  alias Conductor.Inputs.API.SessionHooks
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.API.ToolCall
   alias Conductor.Inputs.SessionStart
-  alias Conductor.Inputs.Sensors.EngineerState
   alias Conductor.Runtime.StateKeeper
 
   @doc false
@@ -52,7 +52,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   @doc "Answers the hook that the path names, and hands it to the EngineerState Sensor; or refuses it."
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def call(%{path_params: %{"name" => name}} = conn, opts),
-    do: conn |> route(name, opts) |> recorded(name)
+    do: conn |> route(name, opts) |> SessionHooks.recorded(name)
 
   defp route(%{params: %{"tool_name" => tool}} = conn, "pre_tool_use", _opts)
        when is_binary(tool),
@@ -62,7 +62,8 @@ defmodule Conductor.Inputs.API.HookRoute do
     do: Reply.refuse(conn, 422, "the hook pre_tool_use needs the field tool_name")
 
   defp route(conn, "user_prompt_submit", _opts), do: user_prompt_submit(conn, conn.assigns.scope)
-  defp route(conn, "notification", _opts), do: notification(conn, conn.assigns.scope)
+  # A notice of a session, the TechLead's or an Engineer's (conductor#121).
+  defp route(conn, "notification", _opts), do: SessionHooks.reply(conn)
   defp route(conn, "session_start", _opts), do: session_start(conn, conn.assigns.scope)
 
   # The scan of a reply and of a tool output before the Owner sees them (conductor#226).
@@ -71,65 +72,12 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   defp route(conn, name, _opts), do: Reply.refuse(conn, 404, "no hook named #{name}")
 
-  # Hands a hook that the route answered with success to the EngineerState Sensor, once: a hook whose reply names its
-  # record has it already. A refused reply ends no turn: the session goes on.
-  defp recorded(%{assigns: %{recorded: _hook}} = conn, _name), do: conn
-
-  defp recorded(%{status: status} = conn, name) when status in 200..201 do
-    unless name == "stop" and refused?(conn), do: record(conn)
-    conn
-  end
-
-  defp recorded(conn, _name), do: conn
-
-  defp refused?(conn),
-    do: String.starts_with?(IO.iodata_to_binary(conn.resp_body), ~s({"decision":"block"))
-
-  # The hook of the session of the token, for the Sensor: nil for a Role with no session, such as the Owner.
-  defp record(conn) do
-    case session(conn.assigns.scope) do
-      nil -> nil
-      session -> with({:ok, hook} <- EngineerState.record(session, conn.params), do: hook)
-    end
-  end
-
-  defp session(%{role: :engineer, card: card}) when is_binary(card), do: card
-  defp session(%{role: :tech_lead}), do: :tech_lead
-  defp session(_scope), do: nil
-
-  # A hook whose reply names what the Sensor recorded.
-  defp reply_recorded(conn) do
-    case record(conn) do
-      %{} = hook ->
-        conn
-        |> Plug.Conn.assign(:recorded, hook)
-        |> Reply.json(200, %{
-          recorded: %{
-            session: if(hook.session == :tech_lead, do: "tech-lead", else: hook.session),
-            hook: hook.hook,
-            seq: hook.seq,
-            at: DateTime.to_unix(hook.at)
-          }
-        })
-
-      _none ->
-        Reply.refuse(conn, 422, "the hook needs the field hook_event_name")
-    end
-  end
-
-  # A notice of a session: the TechLead's or an Engineer's (conductor#121).
-  defp notification(conn, scope) do
-    if session(scope),
-      do: reply_recorded(conn),
-      else: Reply.refuse(conn, 403, "the Role #{scope.role} has no session to send a notification")
-  end
-
   defp pre_tool_use(conn, tool, input) do
     scope = conn.assigns.scope
     call = ToolCall.of(scope, tool, input)
     at = StateKeeper.now()
     live = Grants.live(scope.account, at)
-    grants = Enum.map(live, &%{rule: &1.rule, card: &1.card})
+    grants = for grant <- live, do: %{rule: grant.rule, card: grant.card}
 
     case Authorizer.authorize_command(scope, call, grants) do
       :ok ->
@@ -160,11 +108,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   defp deny(_query, rule, use), do: %{decision: "deny", rule: rule, use: use}
 
   # An Engineer's prompt starts its turn (conductor#121); a line of the TechLead's chat may also grant.
-  defp user_prompt_submit(conn, %{role: :engineer} = scope) do
-    if session(scope),
-      do: reply_recorded(conn),
-      else: Reply.refuse(conn, 403, "the Engineer token names no Card")
-  end
+  defp user_prompt_submit(conn, %{role: :engineer}), do: SessionHooks.reply(conn)
 
   defp user_prompt_submit(conn, scope) do
     case {Authorizer.authorize(scope, :relay_owner_line), conn.params} do

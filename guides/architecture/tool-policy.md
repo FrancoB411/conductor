@@ -16,7 +16,7 @@ The design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
-conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor.
+conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121) built section 5.
 
 ---
 
@@ -146,11 +146,12 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 
 ## 5. The Events
 
-- **The hook call is also a session event.** This rule is not built yet. The EngineerState Sensor builds it:
-  [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121).
-  The same API call tells Conductor that the session started a tool call. The API hands it to the EngineerState
-  Sensor, which records it as a Fact ([Loop and State](loop-and-state.md)). The hook makes one call for the decision
-  and the event.
+- **The hook call is also a session event.** The same API call tells Conductor what the session does. The API hands
+  each hook that it answers with success to the EngineerState Sensor, which records it as a Fact
+  ([Loop and State](loop-and-state.md#3-sensors)). The hook makes one call for the decision and the event. Each
+  session also sends each prompt and each notice, such as a permission dialog, to `POST /api/hooks/user_prompt_submit`
+  and `POST /api/hooks/notification`, so Conductor sees the dialogs of the session. A reply that the scan refuses does
+  not end the turn, so its `Stop` is no event.
 - **The session's wrapper sends the exit.** A process that crashes sends no hook. So the ClaudeCode Adapter runs the
   AI Coding Tool of each Engineer in a wrapper, the program of its tmux session. When the tool ends, also after a crash
   or a signal, the wrapper sends the Card, the exit code and the start of the session to

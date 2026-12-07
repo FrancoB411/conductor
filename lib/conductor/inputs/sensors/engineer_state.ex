@@ -6,8 +6,9 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   here, and the Sensor sends one `EngineerHook` Fact to the StateKeeper. It reads the real dialog of the session from
   the hooks, with no state file.
 
-  It takes the time from the Clock: the time of the last `Clock` Fact (`StateKeeper.now/0`), as the API reads the time.
-  Never the time of the Engineer's machine or of its hook. From the hook input of Claude Code it keeps the hook's name,
+  It takes the time from the Clock: the StateKeeper stamps each Fact with the time of its last `Clock` Fact as it
+  records it. Never the time of the Engineer's machine or of its hook. Before the first `Clock` Fact it records
+  nothing. From the hook input of Claude Code it keeps the hook's name,
   the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said (its last
   message at `Stop`, the message of a `Notification`, the first question of an `AskUserQuestion` dialog), and the
   sender of a prompt: `tech-lead` for a prompt that holds `from=tech-lead`, `conductor` for one that holds
@@ -24,23 +25,22 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   alias Conductor.Runtime.StateKeeper
 
   @doc """
-  Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`, at the time of the last
-  Clock Fact. Gives the Fact with its sequence number; `:ignored` for an input with no hook name.
+  Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`. `at` nil takes the
+  time of the last Clock Fact, as the API sends it; a test names its own time in Unix seconds. Gives the Fact with its
+  time and its sequence number; `:ignored` for an input with no hook name, and `:no_time` before the first Clock Fact.
   """
-  @spec record(EngineerHook.session(), map()) :: {:ok, EngineerHook.t()} | :ignored
-  def record(session, input) do
-    case fact(session, input, DateTime.from_unix!(StateKeeper.now())) do
+  @spec record(EngineerHook.session(), map(), integer() | nil) ::
+          {:ok, EngineerHook.t()} | :ignored | :no_time
+  def record(session, input, at) do
+    case fact(session, input, at && DateTime.from_unix!(at)) do
       nil -> :ignored
       fact -> StateKeeper.record_hook(fact)
     end
   end
 
-  @doc """
-  The `EngineerHook` Fact of the hook input `input` of Claude Code for `session` at `at`; nil for an input with no hook
-  name.
-  """
-  @spec fact(EngineerHook.session(), map(), DateTime.t()) :: EngineerHook.t() | nil
-  def fact(session, %{"hook_event_name" => hook} = input, at) when is_binary(hook),
+  # The `EngineerHook` Fact of the hook input `input` of Claude Code for `session` at `at`; nil for an input with no
+  # hook name.
+  defp fact(session, %{"hook_event_name" => hook} = input, at) when is_binary(hook),
     do: %EngineerHook{
       session: session,
       hook: hook,
@@ -53,7 +53,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
       list: list(hook, input)
     }
 
-  def fact(_session, _input, _at), do: nil
+  defp fact(_session, _input, _at), do: nil
 
   defp text("Stop", input), do: string(input["last_assistant_message"])
   defp text("Notification", input), do: string(input["message"])

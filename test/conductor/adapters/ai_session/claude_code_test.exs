@@ -13,7 +13,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
-  alias Conductor.HookRunner
   alias Conductor.Prompts
 
   @moduletag :tmp_dir
@@ -151,7 +150,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
     assert log =~
              " claude --name card-conductor-7 " <>
-               "--remote-control card-conductor-7 --settings #{dir}.settings.json " <>
+               "--remote-control card-conductor-7 " <>
                "You are the Engineer of Card conductor#7."
 
     assert log =~ "has-session -t =card-conductor-77"
@@ -436,69 +435,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     end
   end
 
-  describe "between turns (conductor#57)" do
-    test "the Engineer is between turns when the last hook that wrote its state line is Stop", %{
-      dir: dir,
-      home: home
-    } do
-      state = dir <> ".state"
-      File.mkdir_p!(home)
-
-      refute ClaudeCode.between_turns?("conductor#7")
-
-      for {hook, between?} <- [
-            {"UserPromptSubmit", false},
-            {"PostToolUse", false},
-            {"Notification", false},
-            {"Stop", true},
-            {"SessionEnd", false}
-          ] do
-        File.write!(state, ~s({"at":1764950000,"hook":"#{hook}","input":{}}\n))
-        assert ClaudeCode.between_turns?("conductor#7") == between?, hook
-      end
-
-      idle =
-        ~s({"at":1764950060,"hook":"Notification","input":{"notification_type":"idle_prompt"}}\n)
-
-      File.write!(state, idle)
-      assert ClaudeCode.between_turns?("conductor#7")
-
-      File.write!(state, "not a line")
-      refute ClaudeCode.between_turns?("conductor#7")
-    end
-
-    test "an Engineer that sits idle after Stop stays between turns until its next prompt", %{
-      dir: dir
-    } do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
-
-      HookRunner.run(hooks, "Stop", %{"hook_event_name" => "Stop"})
-      assert ClaudeCode.between_turns?("conductor#7")
-
-      # Claude Code fires this hook when its prompt has waited 60 seconds after the turn.
-      HookRunner.run(hooks, "Notification", %{
-        "hook_event_name" => "Notification",
-        "notification_type" => "idle_prompt",
-        "message" => "Claude is waiting for your input"
-      })
-
-      assert %{"hook" => "Stop"} = Jason.decode!(File.read!(dir <> ".state"))
-      assert ClaudeCode.between_turns?("conductor#7")
-
-      HookRunner.run(hooks, "UserPromptSubmit", %{"hook_event_name" => "UserPromptSubmit"})
-      refute ClaudeCode.between_turns?("conductor#7")
-
-      HookRunner.run(hooks, "Notification", %{
-        "hook_event_name" => "Notification",
-        "notification_type" => "permission_prompt",
-        "message" => "Claude needs your permission to use Bash"
-      })
-
-      refute ClaudeCode.between_turns?("conductor#7")
-    end
-  end
-
   describe "the settings of the tool policy (conductor#72)" do
     test "the start writes the Engineer's deny rules and hook into its clone, and git ignores the file",
          %{
@@ -514,7 +450,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert [%{"matcher" => "*", "hooks" => [hook]}] = settings["hooks"]["PreToolUse"]
       assert hook["command"] =~ "api_hook.sh' 'pre_tool_use'"
       assert hook["command"] =~ "conductor-7'"
-      refute Map.has_key?(settings["hooks"], "UserPromptSubmit")
+      # Each prompt and each notice reach the API, for the state of the session (conductor#121).
+      assert [%{"matcher" => "*", "hooks" => [prompt]}] = settings["hooks"]["UserPromptSubmit"]
+      assert prompt["command"] =~ "api_hook.sh' 'user_prompt_submit'"
+      assert [%{"matcher" => "*", "hooks" => [notice]}] = settings["hooks"]["Notification"]
+      assert notice["command"] =~ "api_hook.sh' 'notification'"
 
       # Each refusal of Claude Code's auto mode classifier goes to the API too (conductor#222).
       assert [%{"matcher" => "*", "hooks" => [denied]}] = settings["hooks"]["PermissionDenied"]
@@ -680,140 +620,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     end
   end
 
-  describe "the state line (conductor#53)" do
-    @hooks ~w(Notification PostToolUse PreToolUse SessionEnd Stop UserPromptSubmit)
-
-    test "the start writes the six hooks to a file beside the clone, and claude reads it", %{
-      dir: dir,
-      tmp_dir: tmp
-    } do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-
-      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
-      assert Enum.sort(Map.keys(hooks)) == @hooks
-      assert [%{"matcher" => "permission_prompt"}] = hooks["Notification"]
-      assert [%{"matcher" => "AskUserQuestion"}] = hooks["PreToolUse"]
-
-      # After every tool, so the approval of a permission dialog ends its Stop when the tool has run.
-      assert [post] = hooks["PostToolUse"]
-      refute Map.has_key?(post, "matcher")
-      assert [hook] = hooks["Stop"]
-      refute Map.has_key?(hook, "matcher")
-      assert File.stat!(dir <> ".settings.json").mode |> Bitwise.band(0o777) == 0o600
-      assert File.read!(Path.join(tmp, "tmux.log")) =~ "--settings #{dir}.settings.json"
-
-      # The hooks stay out of the clone, so the Engineer cannot commit them. The clone holds only the settings of the
-      # tool policy (conductor#72), which git ignores: none of them writes the state line.
-      local = Path.join(dir, ".claude/settings.local.json")
-      refute File.read!(local) =~ ".state"
-      assert File.read!(Path.join(dir, ".git/info/exclude")) =~ ".claude/settings.local.json"
-    end
-
-    test "each hook replaces the state line with one line: the time and the hook input", %{
-      dir: dir
-    } do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-
-      [%{"hooks" => [%{"command" => command}]}] =
-        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
-
-      for input <- [~S({"hook_event_name":"UserPromptSubmit"}), ~S({"hook_event_name":"Stop"})] do
-        {_out, 0} = System.cmd("sh", ["-c", "printf '%s' '#{input}' | sh -c \"$0\"", command])
-      end
-
-      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
-      assert %{"at" => at, "input" => %{"hook_event_name" => "Stop"}} = Jason.decode!(line)
-      assert is_integer(at)
-      assert Path.wildcard(dir <> ".state*.tmp") == []
-    end
-
-    test "hooks that run at once each write a whole line, and leave no temporary file", %{
-      dir: dir
-    } do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-
-      [%{"hooks" => [%{"command" => command}]}] =
-        Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]["Stop"]
-
-      # A long message keeps each hook writing for a while, so the hooks overlap; a shared temporary file then makes a
-      # hook's `mv` fail, or moves another hook's half line.
-      message = String.duplicate("a", 200_000)
-
-      File.write!(
-        dir <> ".input",
-        Jason.encode!(%{"hook_event_name" => "Stop", "last_assistant_message" => message})
-      )
-
-      run =
-        ~s|for i in $(seq 20); do (sh -c "$0" < "$1" \|\| echo failed) & done; wait|
-
-      assert {"", 0} =
-               System.cmd("sh", ["-c", run, command, dir <> ".input"], stderr_to_stdout: true)
-
-      assert [line] = String.split(File.read!(dir <> ".state"), "\n", trim: true)
-      assert %{"input" => %{"last_assistant_message" => ^message}} = Jason.decode!(line)
-      assert Path.wildcard(dir <> ".state*.tmp") == []
-    end
-
-    test "a tool call replaces an asking line with the hook name and the time only, in a file of mode 600",
-         %{
-           dir: dir
-         } do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
-
-      HookRunner.run(hooks, "Notification", %{
-        "hook_event_name" => "Notification",
-        "notification_type" => "permission_prompt",
-        "message" => "Claude needs your permission to use Bash"
-      })
-
-      HookRunner.run(hooks, "PostToolUse", %{
-        "hook_event_name" => "PostToolUse",
-        "tool_name" => "Bash",
-        "tool_input" => %{"command" => "cat .env"},
-        "tool_response" => %{"stdout" => "TOKEN=secret"}
-      })
-
-      line = File.read!(dir <> ".state")
-      assert %{"at" => at, "hook" => "PostToolUse", "input" => input} = Jason.decode!(line)
-      assert is_integer(at)
-      assert input == %{"hook_event_name" => "PostToolUse"}
-      refute line =~ "secret"
-      assert File.stat!(dir <> ".state").mode |> Bitwise.band(0o777) == 0o600
-      assert Path.wildcard(dir <> ".state*.tmp") == []
-    end
-
-    test "a tool call writes nothing over a line that is not an asking line", %{dir: dir} do
-      assert ClaudeCode.start("conductor#7", prompt()) == :ok
-      hooks = Jason.decode!(File.read!(dir <> ".settings.json"))["hooks"]
-
-      prompt = %{"hook_event_name" => "UserPromptSubmit", "prompt" => "Go on. from=tech-lead"}
-      HookRunner.run(hooks, "UserPromptSubmit", prompt)
-      before = File.read!(dir <> ".state")
-
-      HookRunner.run(hooks, "PostToolUse", %{
-        "hook_event_name" => "PostToolUse",
-        "tool_name" => "Read"
-      })
-
-      assert File.read!(dir <> ".state") == before
-      assert %{"hook" => "UserPromptSubmit", "input" => ^prompt} = Jason.decode!(before)
-    end
-
-    test "a state file with a single quote in its path still gets its line", %{tmp_dir: tmp} do
-      state = Path.join(tmp, "it's.state")
-      settings = Path.join(tmp, "hooks.json")
-      assert ClaudeCode.Settings.write_hooks(settings, state, :conductor) == :ok
-
-      [%{"hooks" => [%{"command" => command}]}] =
-        Jason.decode!(File.read!(settings))["hooks"]["Stop"]
-
-      {_out, 0} = System.cmd("sh", ["-c", "echo '{}' | sh -c \"$0\"", command])
-      assert %{"input" => %{}} = Jason.decode!(File.read!(state))
-    end
-
-    test "engineers/0 lists each Card user whose home holds the hooks file and whose session runs, with its state line",
+  describe "the running Engineers (conductor#53)" do
+    test "engineers/0 lists each Card user whose home holds the scripts of this Adapter and whose session runs",
          %{homes: homes, folder: folder, tmp_dir: tmp} do
       sessions = [
         "card-conductor-7",
@@ -829,32 +637,22 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       File.write!(Path.join(tmp, "sessions"), Enum.join(sessions, "\n") <> "\n")
 
-      # Each home of this Adapter holds its hooks file; the home of another tool's user holds none.
-      for {user, file} <- [
-            {"card-conductor-7", "conductor-7"},
-            {"card-dendral-dashboard-12", "dendral-dashboard-12"},
-            {"card-conductor-8", "conductor-8"},
-            {"card-x", "x"}
-          ] do
-        File.mkdir_p!(Path.join(homes, user))
-        File.write!(Path.join([homes, user, file <> ".settings.json"]), "{}")
+      # Each home of this Adapter holds its report of the session end; the home of another tool's user holds none.
+      for user <- ["card-conductor-7", "card-dendral-dashboard-12", "card-conductor-8", "card-x"] do
+        scripts = Path.join([homes, user, ".hooks"])
+        File.mkdir_p!(scripts)
+        File.write!(Path.join(scripts, "session_end.exs"), "")
       end
 
       File.mkdir_p!(Path.join(homes, "card-other-tool-3"))
 
-      File.write!(
-        Path.join(homes, "card-conductor-7/conductor-7.state"),
-        ~S({"at":1,"input":{}}) <> "\n"
-      )
-
       # An Engineer that a copy before conductor#107 started runs as the Linux user of Conductor, in the folder.
       File.mkdir_p!(Path.join(folder, "conductor-9/.git"))
-      File.write!(Path.join(folder, "conductor-9.state"), ~S({"at":2,"input":{}}) <> "\n")
 
       assert ClaudeCode.engineers() == [
-               {"conductor#7", "card-conductor-7", ~S({"at":1,"input":{}})},
-               {"conductor#9", "card-conductor-9", ~S({"at":2,"input":{}})},
-               {"dendral-dashboard#12", "card-dendral-dashboard-12", nil}
+               {"conductor#7", "card-conductor-7"},
+               {"conductor#9", "card-conductor-9"},
+               {"dendral-dashboard#12", "card-dendral-dashboard-12"}
              ]
     end
 
@@ -1014,7 +812,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert log =~ "send-keys -t =card-conductor-7: -l /exit\n"
 
       assert log =~
-               "--settings #{dir}.settings.json --model sonnet You are the Engineer of Card conductor#7."
+               "--remote-control card-conductor-7 --model sonnet You are the Engineer of Card conductor#7."
 
       assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
       assert ClaudeCode.running?("conductor#7")
@@ -1062,7 +860,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
           stderr_to_stdout: true
         )
 
-      File.write!(clone <> ".state", ~s({"at":1,"hook":"Stop","input":{}}\n))
       File.write!(Path.join(tmp, "sessions"), "card-conductor-7\n")
 
       File.write!(
@@ -1082,11 +879,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
            tmp_dir: tmp
          } do
       assert ClaudeCode.running?("conductor#7")
-      assert ClaudeCode.between_turns?("conductor#7")
-
-      assert ClaudeCode.engineers() == [
-               {"conductor#7", "card-conductor-7", ~s({"at":1,"hook":"Stop","input":{}})}
-             ]
+      assert ClaudeCode.engineers() == [{"conductor#7", "card-conductor-7"}]
 
       assert ClaudeCode.tell("conductor#7", "Go on.") == :ok
 
@@ -1138,8 +931,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       tmp_dir: tmp
     } do
       :ok = ClaudeCode.start("conductor#7", prompt())
-      File.mkdir_p!(Path.join(homes, "card-conductor-8"))
-      File.write!(Path.join(homes, "card-conductor-8/conductor-8.settings.json"), "{}")
+      # A home of this Adapter whose session does not run.
+      File.mkdir_p!(Path.join([homes, "card-conductor-8", ".hooks"]))
+      File.write!(Path.join([homes, "card-conductor-8", ".hooks", "session_end.exs"]), "")
 
       oauth = %{"accessToken" => "new access", "refreshToken" => "refresh"}
       File.write!(Path.join(tmp, "credentials.json"), Jason.encode!(%{"claudeAiOauth" => oauth}))

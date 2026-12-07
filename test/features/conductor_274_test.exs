@@ -115,7 +115,7 @@ defmodule Conductor.Features.Conductor274Test do
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
   defp turn(card, hook),
-    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
+    do: FakeAISession.hook(card, hook, DateTime.utc_now(), %{})
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do

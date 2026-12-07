@@ -20,17 +20,15 @@ defmodule Conductor.Commands.TellTechLeadTest do
     at: "2026-12-05 20:00 UTC"
   }
 
-  setup do
+  setup tags do
+    # The StateKeeper saves the state of each session that a hook changes (conductor#121).
+    Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeAISession)
     :ok
   end
 
   defp hook(name),
-    do:
-      FakeAISession.write_line(
-        :tech_lead,
-        FakeAISession.state_line(name, DateTime.utc_now(), %{})
-      )
+    do: FakeAISession.hook(:tech_lead, name, DateTime.utc_now(), %{})
 
   test "Exceptions: with no TechLead session, it types nothing and fails, so Oban tries again" do
     assert TellTechLead.run(Scope.system(), @list) == {:error, :no_tech_lead_session}

@@ -9,10 +9,12 @@ defmodule Conductor.FakeAISession do
   # Its own top-level boundary: a test Engineer implements the AI Session Adapter, and nothing else calls it.
   use Conductor.Boundaries.Declare,
     top_level?: true,
-    deps: [{Conductor, :compile}, Conductor.Adapters],
+    deps: [{Conductor, :compile}, Conductor.Adapters, Conductor.Inputs],
     exports: []
 
   use Agent
+
+  alias Conductor.Inputs.Sensors.EngineerState
 
   @behaviour Conductor.Adapters.AISession
 
@@ -77,27 +79,19 @@ defmodule Conductor.FakeAISession do
 
   @doc "Each call of Conductor on the test Engineer, in order: each start, Fresh Start and prompt."
   @spec calls() :: [term()]
-  def calls,
-    do:
-      Agent.get(__MODULE__, fn events ->
-        for event <- Enum.reverse(events), not line?(event), do: event
-      end)
+  def calls, do: Agent.get(__MODULE__, &Enum.reverse/1)
 
   @doc """
-  Writes `line` as the state line of the Engineer of `card`, or of the TechLead's session (`:tech_lead`,
-  conductor#275), as its hooks do (conductor#53).
+  Sends the hook `hook` of the session of `card`, or of the TechLead's session (`:tech_lead`), with `input` in the hook
+  input of Claude Code, as the hook script of a session sends it to the API (conductor#121): the EngineerState Sensor
+  records it at the time `at` that the test names, in place of the last Clock Fact.
   """
-  @spec write_line(String.t() | :tech_lead, String.t()) :: :ok
-  def write_line(card, line), do: Agent.update(__MODULE__, &[{:line, card, line} | &1])
-
-  @doc "The state line that the hook `hook` writes at `at`, with `input` in the hook input of Claude Code (conductor#53)."
-  @spec state_line(String.t(), DateTime.t(), map()) :: String.t()
-  def state_line(hook, at, input),
-    do:
-      Jason.encode!(%{
-        "at" => DateTime.to_unix(at),
-        "input" => Map.put(input, "hook_event_name", hook)
-      })
+  @spec hook(String.t() | :tech_lead, String.t(), DateTime.t(), map()) :: :ok
+  def hook(card, hook, at, input) do
+    input = Map.put(input, "hook_event_name", hook)
+    {:ok, _fact} = EngineerState.record(card, input, DateTime.to_unix(at))
+    :ok
+  end
 
   @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
   @spec session(String.t()) :: String.t()
@@ -108,20 +102,12 @@ defmodule Conductor.FakeAISession do
 
   @impl true
   def engineers do
-    # Newest first, so the first line of a Card that it finds is its state line.
     events = Agent.get(__MODULE__, & &1)
     started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
 
     # The TechLead's session (`:tech_lead`, conductor#291) is no Engineer.
-    for card <- started,
-        is_binary(card),
-        running?(card),
-        do: {card, session(card), Enum.find_value(events, &line_of(&1, card))}
+    for card <- started, is_binary(card), running?(card), do: {card, session(card)}
   end
-
-  defp line?(event), do: match?({:line, _card, _line}, event)
-  defp line_of({:line, card, line}, card), do: line
-  defp line_of(_event, _card), do: nil
 
   # The newest start or stop of the Card tells whether its Engineer runs.
   @impl true
@@ -176,20 +162,6 @@ defmodule Conductor.FakeAISession do
 
   @impl true
   def tell(card, text), do: Agent.update(__MODULE__, &[{:tell, card, text} | &1])
-
-  # Between turns when the newest state line of the Card is that of the hook `Stop` (conductor#57).
-  @impl true
-  def between_turns?(card),
-    do:
-      match?(
-        {:ok, %{"input" => %{"hook_event_name" => "Stop"}}},
-        Jason.decode(state_line(card) || "")
-      )
-
-  # The newest state line of the session, a Card's or the TechLead's (conductor#275).
-  @impl true
-  def state_line(session),
-    do: Agent.get(__MODULE__, fn events -> Enum.find_value(events, &line_of(&1, session)) end)
 
   # The test Engineer's sessions write no transcript: they used no token.
   @impl true

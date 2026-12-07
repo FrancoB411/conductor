@@ -54,10 +54,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
     tick(card)
 
-    FakeAISession.write_line(
-      card,
-      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed."})
-    )
+    FakeAISession.hook(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
 
     # The first Clock Fact starts the time of the commit; the Stop waits on CI with the Engineer's words.
     StopsPass.run(DateTime.add(@t0, 10))

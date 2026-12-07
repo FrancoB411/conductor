@@ -5,7 +5,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   Each Engineer runs as the Linux user of its Card, `card-<repo>-<n>` (`ClaudeCode.CardUser`, conductor#107;
   guides/architecture/security-and-policy.md, section 3). The kernel keeps every other Engineer out of that user's home
   (mode 0700), which holds all of the Card's files: the clone `~/<repo>-<n>`, cloned from `<repo_base>/<repo>.git`, the
-  Engineer token, the Claude login, the hooks file and the state line. `start/2` makes the user with the root helper,
+  Engineer token, the Claude login and the scripts of the session. `start/2` makes the user with the root helper,
   and `stop/1` removes it with its home. Every other step runs as the Card's user through `sudo -u`, so Conductor's
   own files stay closed to the Engineer: the TechLead token, the memory that holds the secret of the tokens, and the
   database.
@@ -34,10 +34,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
   notice of a new Input (conductor#57). It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
-  Engineer reads the prompt after its turn. `between_turns?/1` reads the state line of the Card: the Engineer is
-  between turns when the line is that of `Stop`, so the notice of an Input waits for it. An Engineer that sits idle
-  after `Stop` stays between turns: Claude Code's idle `Notification` never replaces that line
-  (`ClaudeCode.Settings.waits_for_prompt?/1`).
+  Engineer reads the prompt after its turn. The Commands that type wait for the end of a turn: they read it in
+  `Conductor.Turns`, which the StateKeeper writes from the hooks of the session (conductor#121).
 
   `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
   Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
@@ -62,11 +60,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   (conductor#126). `file_facts/2` gives the API the facts of a file that an Engineer's tool call names: inside its
   clone, and ignored by git there (`ClaudeCode.FileFacts`).
 
-  `start/2` also writes the hooks of the Engineer to `~/<repo>-<n>.settings.json`, and starts `claude` with
-  `--settings` on it, so the hooks stay out of the clone and only the Engineer runs them (conductor#53). Each hook
-  replaces the state line of the Card, `~/<repo>-<n>.state`, with the time, the hook's name and its input
-  (`ClaudeCode.Settings`). `engineers/0` lists the running Engineers with the state line of each: those of the Card
-  users whose home holds the hooks file of this module, so a user that another tool made is not listed.
+  The hooks of each session are in its tool policy settings: each one sends its input to the API, whose EngineerState
+  Sensor keeps the state of the session (conductor#121). No hook writes a state file. `engineers/0` lists the running
+  Engineers: those of the Card users whose home holds the scripts of this module, so a user that another tool made is
+  not listed.
 
   The session runs `claude` in the session wrapper (`ClaudeCode.Wrapper`, conductor#117). When `claude` ends, also
   after a crash, the wrapper sends the exit code and the start of the session to the API with the Card's token, then
@@ -78,11 +75,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   the Engineer folder, and its Linux user has no home. Its next start runs as the Card's user.
 
   The TechLead's session (`:tech_lead`, conductor#291) uses the same steps where they fit: `start/2`, `restart/3`,
-  `end_session/1`, `tell/2`, `between_turns?/1` and `running?/1` take it as they take a Card. It runs as the Linux user
+  `end_session/1`, `tell/2` and `running?/1` take it as they take a Card. It runs as the Linux user
   of Conductor, in the folder `<folder>/tech-lead` (`ClaudeCode.Place`), in the `tmux` session `tech-lead`, with Remote
-  Control under that name, its hooks file `tech-lead.settings.json` and its state line `tech-lead.state` beside the
-  folder. Its start makes the folder, trusts it in the Claude Code settings of Conductor's user, and writes its hooks
-  file; it clones nothing, writes no token (Conductor writes the TechLead token at each of its starts) and no tool
+  Control under that name. Its start makes the folder and trusts it in the Claude Code settings of Conductor's user; it
+  clones nothing, writes no token (Conductor writes the TechLead token at each of its starts) and no tool
   policy (the settings job writes it at each start of Conductor and at each grant, so a start keeps the live grants).
   It runs `claude` with no session wrapper: the wrapper counts the tokens of a Card's sessions (conductor#117).
 
@@ -91,7 +87,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   `hook_secs` and `models`, with fixed defaults in config/config.exs.
   """
 
-  # shortcut: [sc-290e5447] the state line is a file that the Poller reads; the upgrade path is conductor#121
   # shortcut: [sc-3c07e1d5] an Engineer that a copy of Conductor before conductor#107 started runs as the Linux user
   # of Conductor, in the Engineer folder, so this module keeps a second place for it; the upgrade path is the removal
   # of that place once no such Engineer runs, conductor#273
@@ -136,10 +131,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   def start(:tech_lead, prompt) do
     with {:ok, dir} <- Place.tech_lead_dir(),
          :ok <- Settings.accept_dialogs(Place.claude_settings(), dir, :conductor, %{}),
-         :ok <- Settings.write_hooks(dir <> ".settings.json", dir <> ".state", :conductor),
          do:
            Programs.run_all([
-             {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, dir, prompt)}
+             {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, prompt)}
            ])
   end
 
@@ -148,7 +142,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
     dir = Place.dir(card, user)
 
     with :ok <- CardHome.write(card, dir, config()),
-         :ok <- Settings.write_hooks(dir <> ".settings.json", dir <> ".state", user),
          :ok <- Programs.run_all(clone(card, dir, user)),
          # The settings lift no rule and deny no locked file yet: the SessionStart hook of the session hands the write
          # with the live grants and the Card's locked files (conductor#126).
@@ -276,30 +269,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
     do: Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
 
   @impl true
-  @doc """
-  True when the state line of `card` shows that Claude Code ended its turn and waits for a prompt: the line of `Stop`,
-  also after the Engineer sat idle for a while. False with no line, or a line it cannot read.
-  """
-  @spec between_turns?(Place.session()) :: boolean()
-  def between_turns?(card) do
-    user = Place.user(card)
-    Settings.waits_for_prompt?(Place.dir(card, user) <> ".state", user)
-  end
-
-  @impl true
-  @doc "The state line of `session`, or nil before the first line (conductor#275)."
-  @spec state_line(Place.session()) :: String.t() | nil
-  def state_line(session) do
-    user = Place.user(session)
-    Settings.state_line(Place.dir(session, user) <> ".state", user)
-  end
-
-  @impl true
-  @doc """
-  Each running Engineer, with its Card, its session `card-<repo>-<n>` and its state line, or nil before the first line
-  (`ClaudeCode.Engineers`).
-  """
-  @spec engineers() :: [{String.t(), String.t(), String.t() | nil}]
+  @doc "Each running Engineer, with its Card and its session `card-<repo>-<n>` (`ClaudeCode.Engineers`)."
+  @spec engineers() :: [{String.t(), String.t()}]
   def engineers, do: Engineers.list(setting(:homes))
 
   @impl true
@@ -339,7 +310,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
       card,
       {:tmux,
        new_session(card, dir) ++
-         Wrapper.wrap(wrapper, card, files, claude(card, dir, prompt), config())}
+         Wrapper.wrap(wrapper, card, files, claude(card, prompt), config())}
     )
   end
 
@@ -347,12 +318,12 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   defp new_session(session, dir),
     do: ["new-session", "-d", "-s", Place.session(session), "-c", dir]
 
-  # The `claude` command of `session` in `dir`: its session and its Remote Control both have the name of the `tmux`
-  # session, it reads its hooks file, and it runs on the model of its model file, with `prompt` as its first prompt.
-  defp claude(session, dir, prompt) do
+  # The `claude` command of `session`: its session and its Remote Control both have the name of the `tmux` session,
+  # and it runs on the model of its model file, with `prompt` as its first prompt.
+  defp claude(session, prompt) do
     name = Place.session(session)
 
-    ["claude", "--name", name, "--remote-control", name, "--settings", dir <> ".settings.json"] ++
+    ["claude", "--name", name, "--remote-control", name] ++
       Settings.model_flags(Place.model_file(session)) ++ [prompt]
   end
 

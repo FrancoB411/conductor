@@ -113,7 +113,6 @@ defmodule Conductor.Runtime.StateKeeper do
 
   alias Conductor.Core.Events
   alias Conductor.Core.Facts
-  alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
@@ -121,7 +120,6 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
-  alias Conductor.Turns
 
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -231,10 +229,12 @@ defmodule Conductor.Runtime.StateKeeper do
   @doc """
   Records `hook`, one hook of an AI session that the EngineerState Sensor sends (conductor#121), in the state of its
   session, and gives the Fact with the sequence number that it got: the next one of its session. The StateKeeper is
-  one process, so two hooks that arrive at once get two numbers, one after the other, and both count.
+  one process, so two hooks that arrive at once get two numbers, one after the other, and both count. A hook with no
+  time gets the time of the last `Clock` Fact; before the first one, it records nothing and gives `:no_time`.
   """
-  @spec record_hook(EngineerHook.t()) :: {:ok, EngineerHook.t()}
-  def record_hook(%EngineerHook{} = hook), do: GenServer.call(__MODULE__, {:record_hook, hook})
+  @spec record_hook(StopRecorder.hook()) :: {:ok, StopRecorder.hook()} | :no_time
+  def record_hook(%{session: _session, hook: _name} = hook),
+    do: GenServer.call(__MODULE__, {:record_hook, hook})
 
   @doc """
   Records `refusal`, a refusal by the AI Coding Tool's own guard of a call of the Card's Engineer, when a line of the
@@ -273,8 +273,6 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @impl true
   def init(nil) do
-    :ok = Turns.new()
-
     cards =
       for {card, facts} <- CardTable.all(), into: %{} do
         {walk, results} = Lifecycle.walk(card, facts, %{})
@@ -339,8 +337,10 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # One hook of an AI session: no Fact of a walk (conductor#121).
   def handle_call({:record_hook, hook}, _from, state) do
-    {stops, hook} = StopRecorder.record_hook(state.stops, hook)
-    {:reply, {:ok, hook}, %{state | stops: stops}}
+    case StopRecorder.record_hook(state.stops, hook) do
+      {stops, :no_time} -> {:reply, :no_time, %{state | stops: stops}}
+      {stops, hook} -> {:reply, {:ok, hook}, %{state | stops: stops}}
+    end
   end
 
   # A refusal of the AI Coding Tool's guard: a Fact of its Card, in a table of its own, so it changes no walk

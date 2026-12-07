@@ -1,0 +1,113 @@
+defmodule Conductor.Inputs.Sensors.EngineerStateTest do
+  @moduledoc """
+  The EngineerState Sensor makes an `EngineerHook` Fact of each hook input of Claude Code, and the StateKeeper records
+  it (conductor#121). The inputs of test/fixtures/state_lines/ and test/fixtures/hooks/ are real inputs of Claude Code
+  2.1.316, with the paths replaced.
+  """
+
+  # Not async: the StateKeeper is a named process.
+  use ExUnit.Case, async: false
+
+  alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Inputs.Sensors.EngineerState
+
+  @at ~U[2026-12-07 03:00:00Z]
+  @card "conductor#7"
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    :ok
+  end
+
+  # The Fact that the Sensor records for `input`, with the sample Card in place of a new Card of each call, and no
+  # sequence number; nil when it records nothing.
+  defp fact(input) do
+    card = "conductor##{System.unique_integer([:positive])}"
+
+    case EngineerState.record(card, input, DateTime.to_unix(@at)) do
+      {:ok, %EngineerHook{session: ^card, seq: 1} = hook} -> %{hook | session: @card, seq: nil}
+      :ignored -> nil
+    end
+  end
+
+  defp fixture(path), do: path |> File.read!() |> Jason.decode!()
+
+  test "Interfaces: a real Stop gives the hook, the time of the Clock and the last message" do
+    input = fixture("test/fixtures/state_lines/stop.json")["input"]
+
+    assert fact(input) == %EngineerHook{
+             session: @card,
+             hook: "Stop",
+             at: @at,
+             text: "pong"
+           }
+  end
+
+  test "Interfaces: a real prompt is the Owner's" do
+    input = fixture("test/fixtures/state_lines/user_prompt_submit.json")["input"]
+    assert %EngineerHook{hook: "UserPromptSubmit", from: "owner", text: nil} = fact(input)
+  end
+
+  test "Interfaces: a real tool of a subagent names the subagent and the tool" do
+    [input] =
+      for line <- File.stream!("test/fixtures/hooks/subagent_session.jsonl"),
+          %{"hook_event_name" => "PostToolUse", "agent_id" => _agent} = input <- [
+            Jason.decode!(line)
+          ],
+          do: input
+
+    assert %EngineerHook{hook: "PostToolUse", agent_id: "ab290bf59aba92981", tool: "Bash"} =
+             fact(input)
+  end
+
+  test "a prompt names its sender: the TechLead, Conductor, or else the Owner" do
+    for {prompt, from} <- [
+          {"Fix it. <!-- from=tech-lead -->", "tech-lead"},
+          {"CI ended red. <!-- from=conductor -->", "conductor"},
+          {"Option 2.", "owner"}
+        ] do
+      assert fact(%{"hook_event_name" => "UserPromptSubmit", "prompt" => prompt}).from == from
+    end
+
+    # A prompt with no text comes from the Owner.
+    assert fact(%{"hook_event_name" => "UserPromptSubmit"}).from == "owner"
+  end
+
+  test "a dialog gives its question or its message as the text, and the type of its notice" do
+    ask = %{
+      "hook_event_name" => "PreToolUse",
+      "tool_name" => "AskUserQuestion",
+      "tool_input" => %{"questions" => [%{"question" => "Which option?"}]}
+    }
+
+    assert %EngineerHook{tool: "AskUserQuestion", text: "Which option?"} = fact(ask)
+
+    notice = fixture("test/fixtures/hooks/permission_prompt.json")
+
+    assert %EngineerHook{
+             notification: "permission_prompt",
+             text: "Claude needs your permission to use Bash"
+           } = fact(notice)
+  end
+
+  test "it keeps no tool input and no tool output" do
+    hook =
+      fact(%{
+        "hook_event_name" => "PostToolUse",
+        "tool_name" => "Bash",
+        "tool_input" => %{"command" => "cat secrets"},
+        "tool_response" => %{"stdout" => "s3cret"}
+      })
+
+    refute inspect(hook) =~ "secrets"
+    refute inspect(hook) =~ "s3cret"
+  end
+
+  test "Exceptions: an input with no hook name gives no Fact; a field of the wrong kind gives nil" do
+    assert fact(%{}) == nil
+    assert fact(%{"hook_event_name" => 7}) == nil
+
+    assert %EngineerHook{text: nil, agent_id: nil} =
+             fact(%{"hook_event_name" => "Stop", "last_assistant_message" => 1, "agent_id" => 2})
+  end
+end

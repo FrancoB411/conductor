@@ -8,8 +8,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionSettings do
   - `hooks.PreToolUse`: the hook that asks the API before each tool call, for every tool.
   - `hooks.PermissionDenied`, for an Engineer only: the hook that reports each refusal of Claude Code's auto mode
     classifier to the API, so the TechLead gets a Wait (conductor#222).
-  - `hooks.UserPromptSubmit`, for the TechLead only: the hook that sends each line of its chat to the API, so the
-    Owner grants in plain words.
+  - `hooks.UserPromptSubmit`: the hook that sends each prompt to the API, which starts a turn of the session
+    (conductor#121). The TechLead's sends each line of its chat, so the Owner grants in plain words.
+  - `hooks.Stop`, `hooks.PostToolUse` and `hooks.Notification`: the hooks that send the end of each turn, each tool
+    output and each notice to the API, for the scan of secrets (conductor#226) and for the state of the session
+    (conductor#121).
   - `promptSuggestionEnabled: false`, for an Engineer only: Claude Code puts no suggested prompt in the Engineer's
     input box, so a stray Enter sends no text that the Engineer did not get (conductor#223).
 

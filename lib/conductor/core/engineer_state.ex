@@ -45,10 +45,14 @@ defmodule Conductor.Core.EngineerState do
   defp state(engineer, %EngineerHook{hook: "UserPromptSubmit"} = hook),
     do: put(engineer, hook, text: nil, from: hook.from, list: hook.list)
 
-  defp state(engineer, %EngineerHook{hook: "Stop"} = hook), do: put(engineer, hook, text: hook.text)
-
-  defp state(engineer, %EngineerHook{hook: "Notification", notification: "permission_prompt"} = hook),
+  defp state(engineer, %EngineerHook{hook: "Stop"} = hook),
     do: put(engineer, hook, text: hook.text)
+
+  defp state(
+         engineer,
+         %EngineerHook{hook: "Notification", notification: "permission_prompt"} = hook
+       ),
+       do: put(engineer, hook, text: hook.text)
 
   defp state(engineer, %EngineerHook{hook: "PreToolUse", tool: "AskUserQuestion"} = hook),
     do: put(engineer, hook, text: hook.text)
