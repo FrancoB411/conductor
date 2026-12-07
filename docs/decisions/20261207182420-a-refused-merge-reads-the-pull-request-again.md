@@ -19,7 +19,8 @@ tried again with its backoff.
 
 After Gitea refuses a merge, `Gitea.merge/2` reads the pull request again and decides "behind master" from that read.
 A branch that lacks the newest master then gets the update of card 49, its CI and its merge. Any other refusal stays
-an error. It costs one more read, only on a refusal. When the second read fails, the first read decides.
+an error. It costs one more read, only on a refusal. When the second read fails, the refusal stays an error, and
+Oban tries the merge again.
 
 The alternatives:
 
