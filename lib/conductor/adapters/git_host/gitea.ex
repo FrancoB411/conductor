@@ -795,8 +795,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   when the pull request has a newer commit.
 
   A refused merge of a pull request whose branch lacks the newest master gives
-  `{:error, {:behind_master, head, why}}` (conductor#49): the read of the pull request before the merge tells it, with
-  no other call. Any other refusal gives `{:error, {:not_merged, head, why}}`.
+  `{:error, {:behind_master, head, why}}` (conductor#49). After a refusal, the merge reads the pull request again and
+  decides it from that read (conductor#308): master may move between the first read and the merge, as another merge in
+  the same second moves it. When that read fails, the read before the merge decides it. Any other refusal gives
+  `{:error, {:not_merged, head, why}}`.
 
   A pull request that is merged already gives `:ok`, at any head: the merge is done (conductor#307). A Card with no open
   or merged pull request gives `{:error, {:no_pull_request, card}}`.
@@ -813,9 +815,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
       cond do
         response.status == 200 -> :ok
-        behind(pull) -> {:error, {:behind_master, head, why(response)}}
+        card |> read_again(pull) |> behind() -> {:error, {:behind_master, head, why(response)}}
         true -> {:error, {:not_merged, head, why(response)}}
       end
+    end
+  end
+
+  # The pull request as Gitea reads it now, after a refused merge (conductor#308), or `pull` when the read fails.
+  defp read_again(card, pull) do
+    case find_pull(card) do
+      {:ok, %{} = now} -> now
+      _none_or_error -> pull
     end
   end
 
