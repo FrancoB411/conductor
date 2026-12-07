@@ -69,6 +69,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       stage: get_in(known.cards, [card, :walk, :stage]),
       closed?: get_in(known.cards, [card, :facts, :card, Access.key(:state)]) == "closed",
       ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
+      pull: get_in(known.cards, [card, :facts, :pull_request, Access.key(:number)]),
       unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
       engineer: known.engineers[card],
       green_since: known.green[card],

@@ -24,7 +24,8 @@ defmodule Conductor.Commands do
       Conductor.Adapters,
       Conductor.Authorizer,
       Conductor.Core,
-      Conductor.Scope
+      Conductor.Scope,
+      Conductor.Turns
     ],
     # The last part of the module name of each Command, read from lib/conductor/commands/ (conductor#249).
     exports: @command_exports

@@ -42,6 +42,13 @@ defmodule Conductor.StateKeeperReads do
   @spec sensor_reads() :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
   def sensor_reads, do: :sys.get_state(@state_keeper).stops.sensors
 
+  @doc """
+  The state of the AI session `session` (a Card, or `:tech_lead`) from its hooks, as the StateKeeper keeps it: an
+  `Engineer`, or nil before its first hook (conductor#121).
+  """
+  @spec session(String.t() | :tech_lead) :: struct() | nil
+  def session(session), do: :sys.get_state(@state_keeper).stops.sessions[session]
+
   @doc "The Engineers of the newest `Engineers` Fact (conductor#53)."
   @spec engineers() :: [struct()]
   def engineers, do: :sys.get_state(@state_keeper).stops.engineers

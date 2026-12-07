@@ -29,6 +29,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
   restart each Sensor is reachable until two of its reads fail again.
 
+  It keeps the state of each running AI session from its hooks, an `Engineer` by session (conductor#121): each
+  `EngineerHook` Fact gets the next sequence number of its session, and `Conductor.Core.EngineerState` gives the new
+  state. It writes into `Conductor.Turns` whether the session is between turns, for the Commands. At each Clock Fact
+  the state of each running Engineer of the newest `Engineers` Fact goes into the view of its Card. It keeps one state
+  for each running session: the `SessionEnd` Fact of a Card removes its state, and an `Engineers` Fact removes the
+  state of each session that no longer runs, the TechLead's too.
+
   It keeps the Facts of no one Card that wait for the next Clock Fact. So it also keeps the newest `ReviewScores` Fact
   of each Card, and at each Clock Fact hands them to its helper `StateKeeper.ScoreRecorder`, which records their Score
   rows and runs the weekly pass of the TechLead's refactor list (conductor#210). The pass gives no Event.
@@ -43,6 +50,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   `tell_tech_lead` typed. The Owner's list holds each Wait that the TechLead did not see.
   """
 
+  alias Conductor.Core.EngineerState
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
@@ -50,6 +60,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   alias Conductor.Runtime.StateKeeper.StopView
   alias Conductor.Runtime.StateKeeper.StopWrites
   alias Conductor.Runtime.StateKeeper.ToDoRecorder
+  alias Conductor.Turns
 
   # The days that the table keeps a Stop after its end.
   @keep_days 56
@@ -71,7 +82,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time since each Card in Review has its pull
   request green, the time since each Card in Build waits on a required check with no status on its newest commit
   (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
@@ -79,6 +90,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   """
   @type t :: %{
           engineers: list(),
+          sessions: %{EngineerHook.session() => Engineer.t()},
           green: map(),
           unreported: map(),
           cleaned_on: term(),
@@ -98,6 +110,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def new,
     do: %{
       engineers: [],
+      sessions: %{},
       green: %{},
       unreported: %{},
       cleaned_on: nil,
@@ -157,13 +170,60 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defdelegate actions_of(card), to: ActionTable, as: :of_card
 
   @doc """
-  Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and reads the TechLead's state line of the Fact
-  (conductor#275).
+  Records `hook`, an `EngineerHook` Fact, in the state of its session (conductor#121): gives it the next sequence
+  number of the session, and writes into `Conductor.Turns` whether the session is between turns. Gives the Fact with
+  its number.
   """
-  @spec keep_engineers(t(), %{required(:engineers) => list(), required(:tech_lead_line) => term()}) ::
+  @spec record_hook(t(), EngineerHook.t()) :: {t(), EngineerHook.t()}
+  def record_hook(stops, %EngineerHook{session: session} = hook) do
+    before = stops.sessions[session]
+    hook = %{hook | seq: if(before, do: before.seq, else: 0) + 1}
+    engineer = EngineerState.next(before, hook)
+    :ok = Turns.put(session, EngineerState.between_turns?(engineer))
+    {%{stops | sessions: Map.put(stops.sessions, session, engineer)}, hook}
+  end
+
+  @doc "Removes the state of the session of `card`, whose session ended (a `SessionEnd` Fact, conductor#121)."
+  @spec forget_session(t(), String.t()) :: t()
+  def forget_session(stops, card) do
+    :ok = Turns.delete(card)
+    %{stops | sessions: Map.delete(stops.sessions, card)}
+  end
+
+  @doc """
+  The running Engineers `engineers` of an `Engineers` Fact, each with the state of its session from its hooks
+  (conductor#121). An Engineer whose session sent no hook yet stays as the Fact gives it.
+  """
+  @spec with_states(t(), [Engineer.t()]) :: [Engineer.t()]
+  def with_states(stops, engineers) do
+    for engineer <- engineers do
+      case stops.sessions[engineer.card] do
+        nil -> engineer
+        state -> %{state | card: engineer.card, session: engineer.session}
+      end
+    end
+  end
+
+  @doc """
+  Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and removes the state of each session that no
+  longer runs. It hands the state of the TechLead's running session to `StateKeeper.ToDoRecorder` (conductor#275).
+  """
+  @spec keep_engineers(t(), %{required(:engineers) => list(), optional(:tech_lead) => term()}) ::
           t()
-  def keep_engineers(stops, %{engineers: engineers, tech_lead_line: line}),
-    do: %{stops | engineers: engineers, to_do: ToDoRecorder.line(stops.to_do, line)}
+  def keep_engineers(stops, %{engineers: engineers} = fact) do
+    tech_lead? = Map.get(fact, :tech_lead) == :running
+    running = MapSet.new(engineers, & &1.card)
+    running = if tech_lead?, do: MapSet.put(running, :tech_lead), else: running
+    {kept, ended} = Map.split_with(stops.sessions, fn {session, _state} -> session in running end)
+    for {session, _state} <- ended, do: :ok = Turns.delete(session)
+    line = if tech_lead?, do: tech_lead_line(kept[:tech_lead])
+
+    %{stops | engineers: engineers, sessions: kept, to_do: ToDoRecorder.line(stops.to_do, line)}
+  end
+
+  # The TechLead's state, as `Conductor.Core.ToDoReads` reads it: an `Engineer` of the key `tech-lead`.
+  defp tech_lead_line(nil), do: nil
+  defp tech_lead_line(state), do: %{state | card: "tech-lead", session: "tech-lead"}
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
@@ -178,7 +238,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     green = green_since(cards, stops.green, now)
     unreported = unreported_since(cards, stops.unreported, now)
     times = %{green: green, unreported: unreported}
-    events = StopWrites.record(cards, by_card(stops.engineers), times, now)
+    events = StopWrites.record(cards, by_card(with_states(stops, stops.engineers)), times, now)
     {events, shown} = once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
 

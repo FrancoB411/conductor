@@ -1,0 +1,68 @@
+defmodule Conductor.Core.EngineerState do
+  @moduledoc """
+  The rules that give the state of an AI session from its hooks (conductor#121; guides/architecture/loop-and-state.md,
+  section 3): working, idle, or asking the Owner in a dialog. The functions are pure: the StateKeeper keeps the state
+  of each session, an `Engineer`, and gives each new `EngineerHook` Fact to `next/2` in the order of their sequence
+  numbers.
+
+  - `UserPromptSubmit` starts a turn: the session works, and the state names the sender of the prompt.
+  - `Stop` ends a turn: the session is idle, between turns, and the state holds its last message.
+  - A dialog opens at a `Notification` of a permission dialog (`permission_prompt`), and at the `PreToolUse` of an
+    `AskUserQuestion` dialog: the session asks.
+  - A dialog closes only at `UserPromptSubmit`, or at the `PostToolUse` of the main agent: the Owner answered, and the
+    tool ran.
+  - A hook of a subagent (its input has an `agent_id`) changes no state. So the end of a subagent's tool never closes a
+    dialog of the main agent.
+  - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
+    `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
+
+  Each hook counts in `seq`, also one that changes no state.
+  """
+
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.EngineerHook
+
+  @asking ~w(Notification PreToolUse)
+
+  @doc """
+  The state of the session after `hook`, where `engineer` is its state before the hook, or nil before its first hook.
+  """
+  @spec next(Engineer.t() | nil, EngineerHook.t()) :: Engineer.t()
+  def next(nil, %EngineerHook{session: session} = hook),
+    do: next(%Engineer{card: card(session), session: nil}, hook)
+
+  def next(%Engineer{} = engineer, %EngineerHook{seq: seq} = hook),
+    do: %{state(engineer, hook) | seq: seq || engineer.seq + 1}
+
+  @doc "True when the session of `engineer` ended its turn and waits for a prompt: the state of `Stop`."
+  @spec between_turns?(Engineer.t() | nil) :: boolean()
+  def between_turns?(%Engineer{hook: "Stop"}), do: true
+  def between_turns?(_engineer), do: false
+
+  # A subagent's hook changes no state.
+  defp state(engineer, %EngineerHook{agent_id: agent}) when is_binary(agent), do: engineer
+
+  defp state(engineer, %EngineerHook{hook: "UserPromptSubmit"} = hook),
+    do: put(engineer, hook, text: nil, from: hook.from, list: hook.list)
+
+  defp state(engineer, %EngineerHook{hook: "Stop"} = hook), do: put(engineer, hook, text: hook.text)
+
+  defp state(engineer, %EngineerHook{hook: "Notification", notification: "permission_prompt"} = hook),
+    do: put(engineer, hook, text: hook.text)
+
+  defp state(engineer, %EngineerHook{hook: "PreToolUse", tool: "AskUserQuestion"} = hook),
+    do: put(engineer, hook, text: hook.text)
+
+  defp state(%Engineer{hook: open} = engineer, %EngineerHook{hook: "PostToolUse"} = hook)
+       when open in @asking,
+       do: put(engineer, hook, text: nil, from: nil, list: nil)
+
+  defp state(engineer, _hook), do: engineer
+
+  defp put(engineer, hook, fields),
+    do: struct!(engineer, [hook: hook.hook, at: hook.at] ++ fields)
+
+  # The TechLead's state has the key `tech-lead`, as its entries of the Action log (conductor#275).
+  defp card(:tech_lead), do: "tech-lead"
+  defp card(card), do: card
+end

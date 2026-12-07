@@ -1,0 +1,85 @@
+defmodule Conductor.Inputs.Sensors.EngineerState do
+  @moduledoc """
+  The EngineerState Sensor (conductor#121; guides/architecture/loop-and-state.md, section 3): a push Sensor that only
+  the API calls. The hook script of each AI session sends each hook of the session to the API, with the session's
+  token: the Engineer's for a Card, the TechLead's for `:tech_lead`. `Conductor.Inputs.API.HookRoute` hands each one
+  here, and the Sensor sends one `EngineerHook` Fact to the StateKeeper. It reads the real dialog of the session from
+  the hooks, with no state file.
+
+  It takes the time from the Clock: the time of the last `Clock` Fact (`StateKeeper.now/0`), as the API reads the time.
+  Never the time of the Engineer's machine or of its hook. From the hook input of Claude Code it keeps the hook's name,
+  the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said (its last
+  message at `Stop`, the message of a `Notification`, the first question of an `AskUserQuestion` dialog), and the
+  sender of a prompt: `tech-lead` for a prompt that holds `from=tech-lead`, `conductor` for one that holds
+  `from=conductor` (the prompt files), and `owner` for any other. It keeps no tool input and no tool output (file
+  contents, command output, secrets).
+
+  **Bound:** the Sensor keeps nothing. The StateKeeper keeps one state for each running session, the newest
+  (`StateKeeper.StopRecorder`); the `SessionEnd` Fact of a Card removes it, and an `Engineers` Fact removes the state of
+  each session that no longer runs.
+  """
+
+  alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Core.ToDo
+  alias Conductor.Runtime.StateKeeper
+
+  @doc """
+  Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`, at the time of the last
+  Clock Fact. Gives the Fact with its sequence number; `:ignored` for an input with no hook name.
+  """
+  @spec record(EngineerHook.session(), map()) :: {:ok, EngineerHook.t()} | :ignored
+  def record(session, input) do
+    case fact(session, input, DateTime.from_unix!(StateKeeper.now())) do
+      nil -> :ignored
+      fact -> StateKeeper.record_hook(fact)
+    end
+  end
+
+  @doc """
+  The `EngineerHook` Fact of the hook input `input` of Claude Code for `session` at `at`; nil for an input with no hook
+  name.
+  """
+  @spec fact(EngineerHook.session(), map(), DateTime.t()) :: EngineerHook.t() | nil
+  def fact(session, %{"hook_event_name" => hook} = input, at) when is_binary(hook),
+    do: %EngineerHook{
+      session: session,
+      hook: hook,
+      at: at,
+      agent_id: string(input["agent_id"]),
+      tool: string(input["tool_name"]),
+      notification: string(input["notification_type"]),
+      text: text(hook, input),
+      from: from(hook, input),
+      list: list(hook, input)
+    }
+
+  def fact(_session, _input, _at), do: nil
+
+  defp text("Stop", input), do: string(input["last_assistant_message"])
+  defp text("Notification", input), do: string(input["message"])
+
+  defp text("PreToolUse", %{"tool_input" => %{"questions" => [%{"question" => question} | _more]}}),
+       do: string(question)
+
+  defp text(_hook, _input), do: nil
+
+  defp from("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt) do
+    cond do
+      prompt =~ "from=tech-lead" -> "tech-lead"
+      prompt =~ "from=conductor" -> "conductor"
+      true -> "owner"
+    end
+  end
+
+  # A prompt with no text comes from the Owner.
+  defp from("UserPromptSubmit", _input), do: "owner"
+  defp from(_hook, _input), do: nil
+
+  defp list("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt),
+    do: ToDo.fingerprint_in(prompt)
+
+  defp list(_hook, _input), do: nil
+
+  defp string(text) when is_binary(text), do: text
+  defp string(_other), do: nil
+end

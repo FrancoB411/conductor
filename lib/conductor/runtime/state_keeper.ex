@@ -70,7 +70,7 @@ defmodule Conductor.Runtime.StateKeeper do
   `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
   Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
 
-  It also keeps the time of the last state line of each running Engineer. When a new `Engineers` Fact no longer names
+  It also keeps the time of the last hook of each running Engineer that changed its state. When a new `Engineers` Fact no longer names
   the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper
   `StateKeeper.CardMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
   After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
@@ -81,8 +81,15 @@ defmodule Conductor.Runtime.StateKeeper do
   the Event; a Fact that finds it running publishes none, so a restart of Conductor never starts a second TechLead.
 
   It records the end of each Engineer session, a `SessionEnd` Fact of its Card, in the `session_ends` table, through
-  its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event: the
-  EngineerState Sensor of conductor#121 reads it later.
+  its helper `StateKeeper.CardTable` (conductor#117). The Fact changes no walk and publishes no Event; it removes the
+  state of the session from its hooks.
+
+  It records each hook of an AI session that the EngineerState Sensor sends, an `EngineerHook` Fact (`record_hook/1`,
+  conductor#121), through its helper `StateKeeper.StopRecorder`: the hook gets the next sequence number of its session,
+  and the helper keeps the state of the session (`Conductor.Core.EngineerState`). The Fact changes no walk and
+  publishes no Event: at the next Clock Fact the state goes into the view of the Card's Stops. The StateKeeper makes
+  the table of `Conductor.Turns` at its start, and its helper writes there whether each session is between turns, so
+  the Commands read it.
 
   It keeps the Action log of each Card in the `actions` table (conductor#59). ObanUniqueJob writes one entry after each
   run of a Command (`log_action/1`), and the Owner and the TechLead read the log of one Card (`actions_of/1`). Its
@@ -106,6 +113,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   alias Conductor.Core.Events
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Runtime.EventBus
@@ -113,6 +121,7 @@ defmodule Conductor.Runtime.StateKeeper do
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.Grants
   alias Conductor.Runtime.StateKeeper.StopRecorder
+  alias Conductor.Turns
 
   @spec start_link(term()) :: GenServer.on_start()
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -220,6 +229,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def update(fact), do: GenServer.call(__MODULE__, {:update, fact})
 
   @doc """
+  Records `hook`, one hook of an AI session that the EngineerState Sensor sends (conductor#121), in the state of its
+  session, and gives the Fact with the sequence number that it got: the next one of its session. The StateKeeper is
+  one process, so two hooks that arrive at once get two numbers, one after the other, and both count.
+  """
+  @spec record_hook(EngineerHook.t()) :: {:ok, EngineerHook.t()}
+  def record_hook(%EngineerHook{} = hook), do: GenServer.call(__MODULE__, {:record_hook, hook})
+
+  @doc """
   Records `refusal`, a refusal by the AI Coding Tool's own guard of a call of the Card's Engineer, when a line of the
   Card names the call (conductor#222): `:recorded`, `:repeat` for the same call on the same commit again, or
   `:not_named`. `:error` when the write fails.
@@ -256,6 +273,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @impl true
   def init(nil) do
+    :ok = Turns.new()
+
     cards =
       for {card, facts} <- CardTable.all(), into: %{} do
         {walk, results} = Lifecycle.walk(card, facts, %{})
@@ -312,8 +331,17 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # The end of an Engineer session: a Fact of its Card, in a table of its own, so it changes no walk (conductor#117).
   # It names the Fact by its field `exit_code`, which no other Fact has.
+  # The session ended, so its state from its hooks goes (conductor#121).
   def handle_call({:update, %{exit_code: _code} = fact}, _from, state),
-    do: {:reply, CardTable.record_session_end(fact), state}
+    do:
+      {:reply, CardTable.record_session_end(fact),
+       %{state | stops: StopRecorder.forget_session(state.stops, fact.card)}}
+
+  # One hook of an AI session: no Fact of a walk (conductor#121).
+  def handle_call({:record_hook, hook}, _from, state) do
+    {stops, hook} = StopRecorder.record_hook(state.stops, hook)
+    {:reply, {:ok, hook}, %{state | stops: stops}}
+  end
 
   # A refusal of the AI Coding Tool's guard: a Fact of its Card, in a table of its own, so it changes no walk
   # (conductor#222).
@@ -355,8 +383,10 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
   # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_done_jobs/1`).
   # It also marks the TechLead's session, and publishes the Event of a TechLead that went missing (conductor#291).
-  def handle_call({:update, %{engineers: _engineers} = fact}, _from, state) do
-    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
+  def handle_call({:update, %{engineers: engineers} = fact}, _from, state) do
+    # Each running Engineer with the state of its session, so a mark names the time of its last hook.
+    marked = %{fact | engineers: StopRecorder.with_states(state.stops, engineers)}
+    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(marked)
     {tech_lead, events} = CardMarks.mark_tech_lead(state.tech_lead, fact, clock(state.stops))
     publish_all(events)
 

@@ -15,7 +15,8 @@ defmodule Conductor.Runtime do
       Conductor.Config,
       Conductor.Commands,
       Conductor.Authorizer,
-      Conductor.Scope
+      Conductor.Scope,
+      Conductor.Turns
     ],
     exports: [StateKeeper, EventBus, Poller]
 end
