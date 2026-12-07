@@ -26,7 +26,7 @@ flowchart LR
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
   conductor_310["conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line"]
-  conductor_311["conductor#311: The TechLead session sends its token with each API Command, so it can run Checks again, restart an Engineer and restart itself"]
+  conductor_311["conductor#311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it, so it can run Checks again, restart an Engineer and restart itself"]
   conductor_312["conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name"]
   conductor_81 --> conductor_78
   conductor_94 --> conductor_203
@@ -57,7 +57,7 @@ flowchart LR
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days
 - conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
-- conductor#311: The TechLead session sends its token with each API Command, so it can run Checks again, restart an Engineer and restart itself
+- conductor#311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it, so it can run Checks again, restart an Engineer and restart itself
 - conductor#312: A Deploy goes live again: each copy of Conductor runs with no Erlang distribution, so the standby no longer clashes with the working copy's node name
 
 ## Layer 1
