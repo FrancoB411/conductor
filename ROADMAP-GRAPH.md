@@ -42,6 +42,7 @@ flowchart LR
   conductor_307["conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days"]
   conductor_308["conductor#308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours"]
   conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
+  conductor_310["conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line"]
   conductor_121 --> conductor_13
   conductor_121 --> conductor_68
   conductor_81 --> conductor_78
@@ -54,7 +55,7 @@ flowchart LR
   conductor_307 --> conductor_309
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307 ready
+  class Dendral_Platform_720,Dendral_Platform_738,conductor_46,conductor_51,conductor_70,conductor_75,conductor_94,conductor_114,conductor_121,conductor_123,conductor_124,conductor_133,conductor_135,conductor_141,conductor_150,conductor_182,conductor_208,conductor_234,conductor_245,conductor_271,conductor_272,conductor_273,conductor_307,conductor_310 ready
 ```
 
 ## Layer 0
@@ -82,6 +83,7 @@ flowchart LR
 - conductor#272: The Owner proves itself on a Unix socket, so no local relay acts as the Owner
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
 - conductor#307: A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days
+- conductor#310: The TechLead starts with the homework rule and the communication style guide, and the Stop scan refuses a proposal with no true Checked line
 
 ## Layer 1
 
