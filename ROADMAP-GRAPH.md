@@ -1,4 +1,4 @@
-Feature parity: 47 of 58 closed, 11 open.
+Feature parity: 47 of 57 closed, 10 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -15,7 +15,6 @@ flowchart LR
   conductor_78["conductor#78: Communication in Conductor follows the communication style guide"]
   conductor_81["conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task"]
   conductor_94["conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history"]
-  conductor_153["conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step"]
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
@@ -26,14 +25,13 @@ flowchart LR
   conductor_94 --> conductor_203
   conductor_308 --> conductor_309
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_153,conductor_159,conductor_182,conductor_273,conductor_308 ready
+  class conductor_46,conductor_81,conductor_94,conductor_159,conductor_182,conductor_273,conductor_308 ready
 ```
 
 ## Waits on Cards outside the milestone
 
 - Dendral-Platform#720: The Owner runs Hermes on the workstation with its OpenRouter setup, rebuilt from the server's nightly backup, which conductor#159 waits on.
 - Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired, which conductor#81 waits on.
-- conductor#150: The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds, which conductor#153 waits on.
 
 
 ## Layer 0
@@ -41,7 +39,6 @@ flowchart LR
 - conductor#46: The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page
 - conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
-- conductor#153: Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#273: The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user
