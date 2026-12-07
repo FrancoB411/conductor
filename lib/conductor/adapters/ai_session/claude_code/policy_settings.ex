@@ -63,7 +63,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
        %{
          dir: Path.join(Keyword.fetch!(config, :folder), "tech-lead"),
          script: script,
-         token_file: Conductor.Tokens.file("tech-lead"),
+         token_file: Conductor.Tokens.tech_lead_file(),
          user: :conductor
        }}
     end

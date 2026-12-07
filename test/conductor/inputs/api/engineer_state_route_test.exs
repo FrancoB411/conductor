@@ -22,7 +22,7 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
 
     {:ok,
      card: card,
-     engineer: as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card)),
+     engineer: as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card)),
      tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead()),
      owner: as(build_conn(), LinuxUserHeader.owner(), nil)}
   end

@@ -93,7 +93,7 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
          tech_lead: tech_lead
        } do
     card = card_in("Build")
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
     edit = %{"tool_name" => "Edit", "tool_input" => %{"file_path" => "AGENTS.md"}}
 
     assert %{"decision" => "deny", "rule" => "locked_file"} =
@@ -118,8 +118,8 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
   # conductor#126: a file tool's call with no path names no file, so the API adds no file facts and no file rule meets
   # it. Claude Code itself rejects such a call.
   test "an Engineer's file call with no path meets no file rule" do
-    engineer =
-      as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card_in("Build")))
+    card = card_in("Build")
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
     edit = %{"tool_name" => "Edit", "tool_input" => %{"old_string" => "a"}}
 
@@ -137,7 +137,7 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     account = Scope.for_engineer(card).account
     :ok = StateKeeper.update(%Card{card: card, body: "### Implementation Plan\n- `PHOENIX.md`\n"})
     json_response(grant(owner, "the engineer of #{card} may push the branch to master once"), 201)
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
     start = %{"session_id" => "s1", "source" => "clear"}
 
     reply = post_json(engineer, "/api/hooks/session_start", start)

@@ -42,7 +42,7 @@ defmodule Conductor.Features.Conductor121Test do
     StopsPass.run(@t0)
 
     engineer =
-      APIRequests.as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+      APIRequests.as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
     {:ok, %{card: card, engineer: engineer}}
   end

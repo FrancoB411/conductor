@@ -5,8 +5,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionUser do
 
   - `{:card, card}`: the Linux user of the Card, `card-<repo>-<n>` (`ClaudeCode.CardUser`). Each Engineer that
     Conductor starts runs as it.
-  - `:conductor`: the Linux user of Conductor. The TechLead's session runs as it, and so does each Engineer that a copy
-    of Conductor before conductor#107 started.
+  - `:conductor`: the Linux user of Conductor. Only the TechLead's session runs as it (conductor#273).
 
   A write goes through a temporary file and a rename, so a reader never sees half a file.
 

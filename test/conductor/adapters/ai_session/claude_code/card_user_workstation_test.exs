@@ -77,7 +77,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUserWorkstationTest do
     # key are files of that user's home.
     beam = System.pid()
     home = System.user_home!()
-    files = [Path.join(home, "conductor/secret-key-base"), Tokens.file("tech-lead")]
+    files = [Path.join(home, "conductor/secret-key-base"), Tokens.tech_lead_file()]
 
     for path <- files ++ ["/proc/#{beam}/environ", "/proc/#{beam}/mem"] do
       assert {:error, {:head, _code, out}} = CardUser.run(a, {:head, ["-c", "1", path]})

@@ -92,7 +92,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
     server = %{
       "type" => "http",
       "url" => hd(Keyword.fetch!(config, :api_urls)) <> "/api/mcp",
-      "headersHelper" => headers_helper(Conductor.Tokens.file("tech-lead"))
+      "headersHelper" => headers_helper(Conductor.Tokens.tech_lead_file())
     }
 
     json = Jason.encode!(%{"mcpServers" => %{@server => server}}, pretty: true)

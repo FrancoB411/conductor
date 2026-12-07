@@ -72,7 +72,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     tech_lead: tech_lead
   } do
     card = card_in("Build")
-    engineer = as(build_conn(), LinuxUserHeader.conductor(), TokenFiles.engineer(card))
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
     for {conn, scope} <- [
           {owner, Scope.for_account(LinuxUserHeader.owner(), :owner)},
