@@ -285,7 +285,7 @@ defmodule ConductorWeb.ScreenComponents do
   dash; `measured={false}` says the measure is not counted yet.
   """
   attr :label, :string, required: true
-  attr :group, :string, required: true, doc: "Speed or Reliability"
+  attr :group, :string, required: true, doc: "the goal of the measure: Speed or Reliability"
   attr :value, :string, default: nil
   attr :measured, :boolean, default: true
   attr :detail, :string, required: true, doc: "the goal and the period, or why there is no value"
