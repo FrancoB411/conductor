@@ -43,6 +43,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Cassette do
       filter_response_headers: ["set-cookie"],
       filter_sensitive_data: rules,
       filter_request: &filter_request/1,
+      # req_cassette runs this callback after the `filter_sensitive_data` rules (ReqCassette.Filter.apply_filters/2),
+      # so `check!/3` sees a body that a rule kept as it was, and fails the recording.
       filter_response: &(&1 |> filter_response() |> check!(name, rules))
     ]
   end
