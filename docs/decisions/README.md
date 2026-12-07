@@ -65,6 +65,7 @@ read a record for the why.
 | An Epic and its Epic test | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |  |
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
+| The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
@@ -105,5 +106,6 @@ read a record for the why.
 | The server log of a copy | [Logger bounds the server log](20261205203756-logger-bounds-the-server-log.md) | [The server log rotates](20261204153048-server-log-rotates.md), [0028](0028-blue-green-deploy.md) |
 | A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
 | A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
+| The front door on port 4010, and the status command | [The front door follows the lock](20261207030405-the-front-door-follows-the-lock.md) | [0034](0034-tool-policy-build.md), [0028](0028-blue-green-deploy.md) |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |

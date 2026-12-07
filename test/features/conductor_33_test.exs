@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor33Test do
 
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Inputs.HookPass
 
   @moduletag :tmp_dir
 
@@ -117,21 +118,16 @@ defmodule Conductor.Features.Conductor33Test do
   end
 
   # The Engineer pushes a newer commit; the reconcile reads it while CI runs, then reads its failure.
-  defp fail_on_newer_commit(card, clone) do
+  defp fail_on_newer_commit(card, _clone) do
     Fake.push(card, "commit-2")
     reconcile()
     Fake.ci_failed(card)
-    between_turns(clone)
+    between_turns(card)
     reconcile()
   end
 
-  # The Engineer ends its turn: its Stop hook writes the state line, so the Fresh Start types (conductor#274).
-  defp between_turns(clone),
-    do:
-      File.write!(
-        clone <> ".state",
-        ~s({"at":#{System.os_time(:second)},"hook":"Stop","input":{}}\n)
-      )
+  # The Engineer ends its turn: its Stop hook reaches the API, so the Fresh Start types (conductor#274, conductor#121).
+  defp between_turns(card), do: HookPass.send(card, "Stop", DateTime.utc_now(), %{})
 
   # The keys that Conductor typed into a session: each send-keys call of the stand-in tmux log.
   defp keys(log) do

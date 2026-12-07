@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor160Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
@@ -51,7 +52,7 @@ defmodule Conductor.Features.Conductor160Test do
     open_unlinked(card)
 
     # The Engineer, which Conductor started at the move into Build, ended its turn: it waits.
-    FakeAISession.write_line(card, stop_line(@t0, "PR open."))
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     {:ok, %{pull: Twin.pull_request(card).number}}
   end
 
@@ -154,12 +155,4 @@ defmodule Conductor.Features.Conductor160Test do
   end
 
   defp number(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
-
-  # The state line that the Stop hook writes at `at`, with the Engineer's last message.
-  defp stop_line(at, message),
-    do:
-      Jason.encode!(%{
-        "at" => DateTime.to_unix(at),
-        "input" => %{"hook_event_name" => "Stop", "last_assistant_message" => message}
-      })
 end

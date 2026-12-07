@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor83Test do
   alias Conductor.BoardActions
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -220,9 +221,13 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  # The Card is in Build, and its Engineer ends its turn at t0 with a message that asks nothing: no Rule finds a Cause.
+  # The Card is in Build with a pull request and no CI yet, and its Engineer ends its turn at t0 with a message that
+  # asks nothing: no Rule finds a Cause. With no pull request, the Engineer would wait for a person (conductor#121).
   defp open_no_reason(card) do
     drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, nil)
+    reconcile()
     ends_turn(card, @t0, "Done for now.")
     pass(later(@t0, 10))
     assert [%Stop{cause: "no-reason", delayed_at: nil}] = stops(card)
@@ -237,12 +242,10 @@ defmodule Conductor.Features.Conductor83Test do
   end
 
   defp ends_turn(card, at, message),
-    do: FakeAISession.write_line(card, line("Stop", at, %{"last_assistant_message" => message}))
+    do: HookPass.send(card, "Stop", at, %{"last_assistant_message" => message})
 
   defp prompt(card, at),
-    do: FakeAISession.write_line(card, line("UserPromptSubmit", at, %{"prompt" => "Go on."}))
-
-  defp line(hook, at, input), do: FakeAISession.state_line(hook, at, input)
+    do: HookPass.send(card, "UserPromptSubmit", at, %{"prompt" => "Go on."})
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 

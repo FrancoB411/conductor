@@ -112,6 +112,8 @@ config :conductor, Conductor.Runtime.Deploy,
   take_every: 50,
   wait_every: 50,
   smoke_secs: 30,
+  # No front door: no test takes the real port 4010. The tests of conductor#132 set a free port.
+  front_door: nil,
   # No watch after a hand-over: the old copy exits at once. The tests of RollBack (conductor#211) set their own.
   watch_secs: 0,
   build: [[Path.expand("../test/fixtures/shell/deploy/build", __DIR__)]],

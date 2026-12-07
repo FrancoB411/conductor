@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor207Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
@@ -132,10 +132,7 @@ defmodule Conductor.Features.Conductor207Test do
     Fake.set_ci(card, "pending")
     reconcile()
 
-    FakeAISession.write_line(
-      card,
-      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
-    )
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
 
     pass(later(@t0, 10))
     assert [%Stop{cause: "ci-running", began_at: @t0, delayed_at: nil}] = stops(card)

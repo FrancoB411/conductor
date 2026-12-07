@@ -235,6 +235,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
           merged = %{cards[card] | merges: cards[card].merges + 1, state: "closed"}
           {:ok, Map.put(cards, card, put_in(merged, [:pull_request, :merged], true))}
 
+        # The merge is done, as Gitea's Adapter answers (conductor#307).
+        %{merged: true} ->
+          {:ok, cards}
+
+        nil ->
+          {{:error, {:no_pull_request, card}}, cards}
+
         _other ->
           {{:error, :not_mergeable}, cards}
       end
@@ -242,8 +249,16 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   # The test GitHost holds no master, so no pull request of it is behind master (conductor#49), and it updates nothing.
+  # A merged pull request needs no update, and a Card with none has nothing to update, as Gitea's Adapter answers
+  # (conductor#307).
   @impl true
-  def update_branch(_card), do: {:error, :no_master}
+  def update_branch(card) do
+    case Agent.get(__MODULE__, &get_in(&1, [card, :pull_request])) do
+      %{merged: true} -> :ok
+      nil -> {:error, {:no_pull_request, card}}
+      _open -> {:error, :no_master}
+    end
+  end
 
   # A read of the columns waits first when the test made the GitHost slow, and answers an error when the test made it
   # fail (conductor#205). The wait runs in the caller, so a Poller that stops the read stops the wait.
@@ -284,6 +299,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # no dependencies and no files, and writes nothing.
   @impl true
   def open_cards(_repo), do: {:ok, []}
+
+  @impl true
+  def open_cards(_repo, _milestone), do: {:ok, []}
+
+  @impl true
+  def milestone(_repo, title), do: {:ok, %{title: title, open: 0, closed: 0}}
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.

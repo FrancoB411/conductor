@@ -3,8 +3,9 @@
 # each tool call of a session (PreToolUse); for the TechLead, at each line of its chat (UserPromptSubmit) and at the
 # start of its session (SessionStart, conductor#204); and for an Engineer after its own guard, the auto mode
 # classifier, refused a call (PermissionDenied, conductor#222); and for each session at the end of each turn (Stop) and
-# after each tool call (PostToolUse), so the API scans the reply and the tool output (conductor#226). The hook input is
-# JSON on stdin. The ClaudeCode Adapter
+# after each tool call (PostToolUse), so the API scans the reply and the tool output (conductor#226); and for each
+# session at each notice (Notification), and for an Engineer at each prompt (UserPromptSubmit), so the API keeps the
+# state of the session (conductor#121). The hook input is JSON on stdin. The ClaudeCode Adapter
 # of Conductor copies it beside the token folder and names it in the settings of each session
 # (Conductor.Adapters.AISession.ClaudeCode.SessionSettings).
 #

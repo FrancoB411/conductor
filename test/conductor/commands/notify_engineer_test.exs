@@ -9,20 +9,27 @@ defmodule Conductor.Commands.NotifyEngineerTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.NotifyEngineer
+  alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Prompts
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
 
   @card "conductor#7"
   @notice %{card: @card, input: "new_comment", text: "Go."}
 
-  setup do
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(FakeAISession)
-    :ok
+
+    # The StateKeeper keeps the state of each session for all the tests: the end of the Card's last session clears it.
+    end_of_last = %SessionEnd{card: @card, exit_code: 0, started_at: 1, ended_at: 2, tokens: nil}
+    :ok = StateKeeper.update(end_of_last)
   end
 
   defp hook(name),
-    do: FakeAISession.write_line(@card, FakeAISession.state_line(name, DateTime.utc_now(), %{}))
+    do: HookPass.send(@card, name, DateTime.utc_now(), %{})
 
   test "types the prompt of the Input into an Engineer that is between turns" do
     FakeAISession.start(@card, "The first prompt.")

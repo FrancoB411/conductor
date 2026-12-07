@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
@@ -54,10 +55,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
     tick(card)
 
-    FakeAISession.write_line(
-      card,
-      FakeAISession.state_line("Stop", @t0, %{"last_assistant_message" => "Pushed."})
-    )
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
 
     # The first Clock Fact starts the time of the commit; the Stop waits on CI with the Engineer's words.
     StopsPass.run(DateTime.add(@t0, 10))

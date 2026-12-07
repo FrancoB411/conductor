@@ -40,7 +40,7 @@ defmodule Conductor.Runtime.Deploy.RollBack do
   @doc "One look at the new copy: `:ended`, `:try` or `:wait`, with the watch to keep."
   @spec look(t()) :: {:ended | :try | :wait, t()}
   def look(%{new: new} = watch) do
-    watch = %{watch | seen: watch.seen or lock_line() == "#{new.copy} #{new.commit}"}
+    watch = %{watch | seen: watch.seen or Copy.lock_line() == "#{new.copy} #{new.commit}"}
 
     cond do
       now() >= watch.until -> {:ended, watch}
@@ -64,16 +64,6 @@ defmodule Conductor.Runtime.Deploy.RollBack do
 
     Failed.record(new.copy, new.commit, "after the hand-over", why)
     why
-  end
-
-  # The line of the lock file: the copy that took the lock last, and its commit; "" when there is none.
-  # The path comes from the app's config, never from a Card or a user.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp lock_line do
-    case File.read(Copy.lock_file()) do
-      {:ok, text} -> String.trim(text)
-      {:error, _} -> ""
-    end
   end
 
   defp now, do: System.monotonic_time(:millisecond)

@@ -158,9 +158,11 @@ defmodule Conductor.Features.Conductor122Test do
   defp name(module), do: module |> Module.split() |> List.last()
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  # The Git host's Facts first: each scenario's Twin names its Card `conductor#1`, and the StateKeeper keeps the Facts
+  # of an earlier scenario's `conductor#1`. A move read before the new blockers would walk on old Facts.
   defp tick(card) do
-    :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
+    :ok = BoardActions.read_column(card)
     Oban.drain_queue(queue: :default)
   end
 

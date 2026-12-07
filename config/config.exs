@@ -45,7 +45,8 @@ config :conductor, Conductor.Runtime.Poller,
   login_every: 300_000
 
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
-# of `home`, and their web ports. 4010 stays free for the fixed address of the front door. `copy` and `standby` come
+# of `home`, and their web ports. `front_door` is the fixed address of Conductor (conductor#132): the copy that holds the
+# lock also answers on it, so a caller asks one port whichever copy works. `copy` and `standby` come
 # from CONDUCTOR_COPY and CONDUCTOR_STANDBY (config/runtime.exs); a Conductor with no copy takes no lock and deploys
 # nothing. Times in milliseconds, except the build and smoke times in seconds. The worst case of a Deploy is one check,
 # the build with its migration, and the smoke test: 60 s + 240 s + 300 s = 10 minutes (conductor#40).
@@ -58,6 +59,7 @@ config :conductor, Conductor.Runtime.Deploy,
   copy: nil,
   standby: nil,
   ports: %{"blue" => 4011, "green" => 4012},
+  front_door: 4010,
   every: 60_000,
   take_every: 1_000,
   wait_every: 2_000,
@@ -117,8 +119,8 @@ config :conductor, :ack_within, 600
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
 # keys_pause is the wait in milliseconds between two keys that the Fresh Start types into a session. stop_wait is the
 # longest wait in milliseconds for Claude Code to quit after "/exit", before the Stop ends its tmux session (conductor#58).
-# api_urls are the addresses of the API that the hook of each session asks before each tool call (conductor#72), in
-# order: the ports of Blue and Green, since either copy may run. hook_secs is the hook's whole wait for them.
+# api_urls are the addresses of the API that the hook of each session asks before each tool call (conductor#72): the
+# front door only, which leads to the copy that holds the lock (conductor#132). hook_secs is the hook's whole wait for them.
 config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   folder: "/var/lib/conductor/engineers",
   claude_settings: "~/.claude.json",
@@ -129,9 +131,7 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   # The models that a restart of one Card's Engineer may name, as `claude --model` takes them (conductor#212).
   models: ["opus", "sonnet", "haiku"],
   stop_wait: 20_000,
-  # shortcut: [sc-708cc616] the hook tries both ports; the upgrade path is one fixed address on port 4010 (the front
-  # door), conductor#132
-  api_urls: ["http://127.0.0.1:4011", "http://127.0.0.1:4012"],
+  api_urls: ["http://127.0.0.1:4010"],
   hook_secs: 2,
   # Each Engineer runs as the Linux user of its Card, card-<repo>-<n>, with its home in `homes` (conductor#107). The
   # root helper `user_helper` makes and removes that user; scripts/setup-session-helper.sh installs it once, with its
@@ -245,10 +245,15 @@ config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.toke
 # The tool policy (conductor#72): a grant of the Owner lasts write_grant_max_min minutes at most.
 config :conductor, Conductor.Inputs.API, write_grant_max_min: 30
 
-# The roadmap graph (conductor#73): the GitHost Sensor reads the dependencies of the open Cards of `repo` on each run of
-# the Poller, and the RedrawRoadmap Command writes the graph to the file `path` on the branch `branch` of that repo, not
-# on master (conductor#161). config/test.exs sets it to nil, so no Poller pass of a test reads it.
-config :conductor, :roadmap, repo: "conductor", branch: "roadmap-graph", path: "ROADMAP-GRAPH.md"
+# The roadmap graph (conductor#73): the GitHost Sensor reads the dependencies of the open Cards of the milestone
+# `milestone` of `repo`, and the milestone's count, on each run of the Poller (conductor#302), and the RedrawRoadmap
+# Command writes the graph to the file `path` on the branch `branch` of that repo, not on master (conductor#161).
+# config/test.exs sets it to nil, so no Poller pass of a test reads it.
+config :conductor, :roadmap,
+  repo: "conductor",
+  milestone: "Feature parity",
+  branch: "roadmap-graph",
+  path: "ROADMAP-GRAPH.md"
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

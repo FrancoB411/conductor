@@ -74,13 +74,9 @@ defmodule Conductor.Features.Conductor44Test do
   end
 
   # The stand-in tmux logs its arguments joined by spaces.
-  # The command of claude, with the hooks file of conductor#53 between the flags and the first prompt.
+  # The command of claude: its flags, then the first prompt.
   defp claude_command(card) do
     session = "card-" <> String.replace(card, "#", "-")
-    flags = Regex.escape("claude --name #{session} --remote-control #{session} --settings ")
-
-    Regex.compile!(
-      flags <> "\\S+\\.settings\\.json " <> Regex.escape("You are the Engineer of Card #{card}.")
-    )
+    "claude --name #{session} --remote-control #{session} You are the Engineer of Card #{card}."
   end
 end

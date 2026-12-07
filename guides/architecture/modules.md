@@ -24,7 +24,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Authenticator (`inputs/api/authenticator/`):** Proves who a caller is before Conductor takes any Command, query or webhook.
    - **Router (`inputs/api/router.ex`):** Holds every route. The Endpoint forwards `/api` to it.
 2. **Sensors (`inputs/sensors/`):** Sensors bring every Fact from the OutsideWorld into Conductor. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an Adapter. A push Sensor sits behind the API, and the API hands it each webhook that it lets in:
-   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards with the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule.
+   - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards of the roadmap milestone with the milestone's count and the roadmap graph file on its own branch, `roadmap-graph`. Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
@@ -80,7 +80,11 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 4. **Events (`core/events/`):** One module per kind of Event that the StateKeeper publishes ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a Check evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made.
 6. **CodeReview (`core/code_review.ex`, `core/code_review/`):** Judges each code review of a pull request: the closed checklist, the citation check of each Fail row, the blocking set that can only shrink, the budget of fix tries, and the comment with its marker ([Validation and Review](validation-and-review.md#5-code-review)).
-7. **Roadmap (`core/roadmap.ex`):** Calculates the roadmap graph of the open Cards from their dependencies: its layers, its cycles and its longest chain, and the text of `ROADMAP-GRAPH.md`. It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file on the `roadmap-graph` branch stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
+7. **Roadmap (`core/roadmap.ex`):** Calculates the roadmap graph of the open Cards from their dependencies: its layers, its cycles and its longest chain, and the text of `ROADMAP-GRAPH.md`. The graph is the burn-down to the release:
+   - The roadmap graph draws only the open Cards of the Feature parity milestone; a Card outside it that one of them waits on gets no node, and the list under the graph names it (kept by `test/features/conductor_302_test.exs`).
+   - The first line of the roadmap graph counts the milestone: its total, closed and open Cards (kept by `test/features/conductor_302_test.exs`).
+
+   It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file on the `roadmap-graph` branch stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
 8. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
 
 ---

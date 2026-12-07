@@ -7,13 +7,25 @@ defmodule Conductor.Commands.FreshStartTest do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.FreshStart
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Scope
 
-  setup do
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
     start_supervised!(FakeAISession)
     Fake.add_card("conductor#7")
-    :ok
+
+    # The StateKeeper keeps the state of each session for all the tests (conductor#121): the end of the Card's last
+    # session clears it.
+    :ok =
+      Conductor.Runtime.StateKeeper.update(%Conductor.Core.Facts.SessionEnd{
+        card: "conductor#7",
+        exit_code: 0,
+        started_at: 1,
+        ended_at: 2,
+        tokens: nil
+      })
   end
 
   test "gives the running Engineer of the Card a Fresh Start" do
@@ -61,7 +73,7 @@ defmodule Conductor.Commands.FreshStartTest do
     assert FakeAISession.fresh_starts() == []
   end
 
-  # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
+  # The Engineer's hook `hook` reaches the API, as Claude Code's hooks do (conductor#121).
   defp turn(card, hook),
-    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
+    do: HookPass.send(card, hook, DateTime.utc_now(), %{})
 end

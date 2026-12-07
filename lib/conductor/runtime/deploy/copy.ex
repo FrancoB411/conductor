@@ -20,6 +20,8 @@ defmodule Conductor.Runtime.Deploy.Copy do
   Coolify) is no copy, takes no lock and deploys nothing.
   """
 
+  alias Conductor.Adapters.Shell
+
   @typedoc "The name of a copy."
   @type t :: String.t()
 
@@ -50,6 +52,34 @@ defmodule Conductor.Runtime.Deploy.Copy do
   @doc "The lock file: the copy that holds it with `flock` does the work."
   @spec lock_file() :: Path.t()
   def lock_file, do: file("lock/conductor.lock")
+
+  @doc """
+  The line of the lock file: the copy that took the lock last, and its commit; `""` when there is none. The copy that
+  takes the lock writes it (`Conductor.Runtime.Deploy.Lock`), and the line stays after that copy lets go of the lock.
+  """
+  @spec lock_line() :: String.t()
+  # The path comes from the app's config, never from a Card or a user.
+  # sobelow_skip ["Traversal.FileModule"]
+  def lock_line do
+    case File.read(lock_file()) do
+      {:ok, text} -> String.trim(text)
+      {:error, _} -> ""
+    end
+  end
+
+  @doc """
+  The copy that holds the lock now, and its commit: `{:ok, %{copy: copy, commit: commit}}`, or `:none` when no process
+  holds the lock file.
+  """
+  @spec holder() :: {:ok, %{copy: t(), commit: String.t()}} | :none
+  def holder do
+    with true <- Shell.held?(lock_file()),
+         [copy, commit] when copy in ["blue", "green"] <- String.split(lock_line()) do
+      {:ok, %{copy: copy, commit: commit}}
+    else
+      _ -> :none
+    end
+  end
 
   @doc """
   The build log of `copy`. A Deploy writes it new and keeps its last `log_bytes`; the copy that the Deploy starts adds

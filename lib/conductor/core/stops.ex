@@ -37,9 +37,14 @@ defmodule Conductor.Core.Stops do
      `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
      `ci-running` Stop starts at that time, and its text names each check with no status.
   13. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  14. Nothing above matches: `no-reason`, a Delay.
+  14. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
+     (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
+     must change AGENTS.md".
+  15. Nothing above matches: `no-reason`, a Delay.
 
-  An Engineer with no state line (it started with no hooks) gives no Stop from Rule 9 on: Conductor cannot tell.
+  The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
+  works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
+  session sent no hook that sets its state gives no Stop from Rule 9 on: Conductor cannot tell.
 
   Each Cause has a time budget (`@budgets`, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
   the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
@@ -107,7 +112,7 @@ defmodule Conductor.Core.Stops do
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), whether its issue is closed, its CI result, the open pull request on its branch that the Git host does not link
+  of), whether its issue is closed, its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   (nil for none), whether
@@ -122,6 +127,7 @@ defmodule Conductor.Core.Stops do
           required(:closed?) => boolean(),
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
+          optional(:pull) => pos_integer() | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error) => String.t() | nil,
@@ -315,15 +321,21 @@ defmodule Conductor.Core.Stops do
   defp since(_cause, _view, _now, at), do: at
 
   # The Cause of an idle Engineer, or of a Card with no session.
-  defp idle(%Engineer{hook: "Stop", text: text}, view) when is_binary(text) and text != "" do
-    if asks?(text), do: "owner-decision", else: idle(nil, view)
+  defp idle(%Engineer{hook: "Stop", text: text} = engineer, view)
+       when is_binary(text) and text != "" do
+    if asks?(text), do: "owner-decision", else: waits(engineer, view)
   end
 
-  defp idle(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
-  defp idle(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
-  defp idle(_engineer, %{ci: "pending"}), do: "ci-running"
-  defp idle(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
-  defp idle(_engineer, _view), do: "no-reason"
+  defp idle(engineer, view), do: waits(engineer, view)
+
+  defp waits(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
+  defp waits(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
+  defp waits(_engineer, %{ci: "pending"}), do: "ci-running"
+  defp waits(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
+
+  # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
+  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
+  defp waits(_engineer, _view), do: "no-reason"
 
   # shortcut: [sc-ffc56b16] text heuristic for an Owner's decision, a report whose last paragraph lists `1)` items
   # counts as a menu; the upgrade path is conductor#94

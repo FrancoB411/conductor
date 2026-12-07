@@ -61,13 +61,6 @@ defmodule Conductor.SecondFakeAISession do
   def tell(_card, _text), do: :ok
 
   @impl true
-  def between_turns?(_card), do: true
-
-  # The second tool writes no state line.
-  @impl true
-  def state_line(_session), do: nil
-
-  @impl true
   def write_settings(_account, _lifted, _locked), do: :ok
 
   @impl true
