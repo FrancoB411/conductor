@@ -253,6 +253,24 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec move_master(map(), String.t()) :: map()
   def move_master(state, card) do
     {repo, _number} = parse(card)
+    move_repo_master(state, repo)
+  end
+
+  @doc """
+  The answer to a merge that another merge passes in between (conductor#308), and the state after it: master of `repo`
+  gets a new commit after the caller read the pull request and before its merge, so Gitea refuses the merge, and the
+  pull request is behind master now. The words are those of Gitea's 409 to the merge jobs 1629, 1641 and 1709 of
+  Mon 2026-12-07, as card 308 quotes them; no cassette holds that race.
+  """
+  @spec race(map(), String.t()) :: {{409, map()}, map()}
+  def race(state, repo) do
+    message =
+      "PushRejected: The head branch is behind the base branch: cannot lock ref 'refs/heads/master'"
+
+    {{409, %{"message" => message, "url" => "/api/swagger"}}, move_repo_master(state, repo)}
+  end
+
+  defp move_repo_master(state, repo) do
     n = state.repos[repo].masters + 1
 
     state
