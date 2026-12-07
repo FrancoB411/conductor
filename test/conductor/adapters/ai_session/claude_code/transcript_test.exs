@@ -182,7 +182,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
           "timestamp" => "2026-12-05T17:10:00.000Z",
           "message" => %{"content" => "user"}
         },
-        user("2026-12-05T17:11:00.000Z", [%{"type" => "text", "text" => "  "}])
+        user("2026-12-05T17:11:00.000Z", [%{"type" => "text", "text" => "  "}]),
+        # A content that is neither text nor a list of blocks.
+        user("2026-12-05T17:11:30.000Z", %{"type" => "text", "text" => "not a list"})
       ]
 
       File.write!(

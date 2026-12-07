@@ -167,6 +167,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeTable do
   # The `PullRequest` Fact of a Card, or no field for a Card with none.
   defp pull(facts), do: Map.get(facts, :pull_request) || %{}
 
-  defp irreversible?(%{card: %Card{labels: labels}}), do: Card.irreversible?(labels)
-  defp irreversible?(_facts), do: false
+  # A Card with no Card Fact yet counts as reversible.
+  defp irreversible?(facts),
+    do: match?(%{card: %Card{}}, facts) and Card.irreversible?(facts.card.labels)
 end

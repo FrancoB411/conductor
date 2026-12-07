@@ -924,6 +924,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert ClaudeCode.start(:tech_lead, "Hi.") == {:error, {:tech_lead_folder, dir, :enotdir}}
       refute ClaudeCode.running?(:tech_lead)
     end
+
+    # conductor#94: Conductor reads the TechLead chat log from the transcripts of Conductor's own user, for the folder
+    # `tech-lead` of the Engineer folder. The Engineer folder of this test is new, so Claude Code holds no transcript
+    # of it. The transcript test reads the lines of a real transcript.
+    test "the Owner's lines come from the TechLead's folder, and a folder with no transcript gives none" do
+      assert ClaudeCode.owner_lines(0) == {:ok, []}
+    end
   end
 
   # The first prompt of conductor#7, which the AI Session Adapter fills and passes to the module (conductor#103).

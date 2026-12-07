@@ -16,6 +16,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.MergeTime
@@ -102,7 +103,9 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
     reconcile()
     StopsPass.run(later(60))
 
-    assert Repo.aggregate(MergeTime, :count) == 100
+    # Only merges count: the StateKeeper can still hold a Card of an earlier test in Build, with an open row.
+    merges = from(row in MergeTime, where: not is_nil(row.merged_at))
+    assert Repo.aggregate(merges, :count) == 100
     assert rows("c#100") == []
     assert [%MergeTime{}] = rows(card)
   end
@@ -141,6 +144,17 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
 
     assert {:ok, %{measures: day}} = StateKeeper.measures("2026-12-02")
     assert %{value: "not measured"} = Enum.find(day, &(&1.name == "owner_messages_per_card"))
+  end
+
+  test "a measures table that cannot be read or written saves nothing, and the Measures Sensor logs one line" do
+    StopsPass.run(~U[2026-12-03 00:00:30Z])
+    # The sandbox rolls the drop back at the end of the test.
+    Repo.query!("DROP TABLE measures")
+
+    log = capture_log(fn -> :ok = Measures.read() end)
+    assert log =~ "The Measures Sensor could not read the due periods"
+    assert PerformanceRecorder.measures_due(~U[2026-12-03 00:00:30Z]) == :error
+    assert MeasureTable.save("2026-12-02", @t0, [], @t0) == :error
   end
 
   test "no measure is due before the first Clock Fact, and none is saved without a Clock Fact" do

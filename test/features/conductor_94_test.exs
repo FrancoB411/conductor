@@ -247,8 +247,14 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^the Cause of its Stop is owner-decision, not merge-not-run\z/, _, %{card: card} do
+  defthen ~r/^the Cause of its Stop is owner-decision, not merge-not-run\z/,
+          _,
+          %{card: card, conn: conn} do
     assert [%Stop{cause: "owner-decision", ended_at: nil, began_at: @t0}] = stops(card)
+
+    # The TechLead reads the same Stop through the Card Query of the API.
+    reply = json_response(get(tech_lead(conn), "/api/queries/card", %{"card" => card}), 200)
+    assert [%{"cause" => "owner-decision", "ended_at" => nil}] = reply["stops"]
     :ok
   end
 
