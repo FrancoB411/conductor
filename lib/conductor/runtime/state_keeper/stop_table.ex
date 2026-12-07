@@ -17,6 +17,8 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   alias Conductor.Runtime.Storage.Stop
   alias Ecto.Changeset
 
+  @worker "Conductor.Runtime.ObanUniqueJob"
+
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
 
@@ -49,28 +51,52 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   @doc """
-  The Commands that failed and that Oban runs again, by Card: for each Card, the Command of its job that Oban tried
-  last, the number of its tries, and the error of its last try, as Oban saved it (conductor#284). The StateKeeper reads
-  Oban's jobs table as the store's only reader (guides/architecture/boundary.md, rule 11).
+  The Commands that failed, by Card: for each Card, the Command of its job that Oban tried last, the number of its
+  tries, and the error of its last try, as Oban saved it (conductor#284). A job that Oban runs again counts, and a job
+  that Oban discarded after its 3 tries counts too, marked `stopped?`, until a newer job of the same Card and Command
+  completes (conductor#309). The StateKeeper reads Oban's jobs table as the store's only reader
+  (guides/architecture/boundary.md, rule 11).
   """
   @spec failed_cards() :: {:ok, %{String.t() => FailedCommands.t()}} | :error
   def failed_cards do
     safely("read the failed Commands", fn ->
       from(job in "oban_jobs",
-        where: job.worker == "Conductor.Runtime.ObanUniqueJob" and job.state == "retryable",
+        as: :job,
+        where: job.worker == @worker,
+        where:
+          job.state == "retryable" or
+            (job.state == "discarded" and not exists(completed_since())),
         order_by: [asc: job.attempted_at, asc: job.id],
         select: %{
           card: fragment("json_extract(?, '$.card')", job.args),
           command: fragment("json_extract(?, '$.command')", job.args),
           tries: job.attempt,
           # Oban's Lite engine saves each entry of `errors` as a JSON text, so the read parses the last one again.
-          error: fragment("json_extract(json_extract(?, '$[#-1]'), '$.error')", job.errors)
+          error: fragment("json_extract(json_extract(?, '$[#-1]'), '$.error')", job.errors),
+          stopped?: job.state == "discarded"
         }
       )
       |> Repo.all()
+      # SQLite gives a comparison as 0 or 1.
+      |> Enum.map(&%{&1 | stopped?: &1.stopped? in [true, 1]})
       # The job tried last wins: Map.new keeps the last value of each key.
       |> Map.new(&{&1.card, Map.delete(&1, :card)})
     end)
+  end
+
+  # The completed jobs of the Card and the Command of the parent job `:job` that Oban inserted after it (conductor#309).
+  defp completed_since do
+    from(done in "oban_jobs",
+      where:
+        done.worker == @worker and done.state == "completed" and done.id > parent_as(:job).id,
+      where:
+        fragment("json_extract(?, '$.card')", done.args) ==
+          fragment("json_extract(?, '$.card')", parent_as(:job).args),
+      where:
+        fragment("json_extract(?, '$.command')", done.args) ==
+          fragment("json_extract(?, '$.command')", parent_as(:job).args),
+      select: 1
+    )
   end
 
   @doc "Writes the changes of `Conductor.Core.Stops` to the Stops of `card`, with `open` its open Stop or nil."

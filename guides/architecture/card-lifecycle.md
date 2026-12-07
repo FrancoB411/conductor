@@ -244,14 +244,15 @@ One rule bounds every fix:
 > A fix Command runs once for each new input (its fingerprint). When a Card does not move past its Time budget, it is a Delay, and the Owner acts.
 
 - **Once for each new input:** ObanUniqueJob keys each Command by Card, Command and fingerprint, so it drops a repeat of the same input. A fix runs again only when its input changes, for example on a new commit.
-- **A Delay, not a count:** the Conductor counts no tries. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
+- **A Delay, not a count:** the Conductor counts no tries of a fix. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
+- **A Command runs at most 3 times, then stops with a Delay:** a Command that fails gets 3 tries, 5 and then 25 minutes apart, so all 3 end within 30 minutes of the first. After the 3rd failed try Oban discards its job and runs it no more. Its `conductor-error` Stop stays open, and becomes a Delay at the end of its Time budget. A new input that picks the Command again gives it 3 new tries ([conductor#309](http://127.0.0.1:3000/dendral/conductor/issues/309)) (kept by `test/features/conductor_309_test.exs`).
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
 
 ### Stop Causes
 
 Each Stop has one [Cause](../ubiquitous-language.md#stops). Some Causes also give the Stop a text, so the Owner and the TechLead see why the Card stops with no server log:
 
-- **`conductor-error`:** a Command of the Card failed, and Oban runs it again. The text names the Command, its tries and its last error, with each secret removed ([conductor#284](http://127.0.0.1:3000/dendral/conductor/issues/284)). The Delay comment and the to-do lists quote the text. The text changes when the tries or the error change.
+- **`conductor-error`:** a Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries. The Stop ends when a newer job of the same Command of the Card completes ([conductor#309](http://127.0.0.1:3000/dendral/conductor/issues/309)). The text names the Command, its tries and its last error, with each secret removed ([conductor#284](http://127.0.0.1:3000/dendral/conductor/issues/284)). The Delay comment and the to-do lists quote the text. The text says whether Oban runs the Command again, and changes when the tries or the error change.
 - **`not-acknowledged`:** no Stop of its own, but an item of the Owner's to-do list. Conductor types the TechLead's to-do list into the TechLead's session at each change, between turns, and the TechLead's next turn reads it. A Wait that no read list holds 10 minutes after it joined the TechLead's to-do list gets this Cause on the Owner's list, and one Delay comment on its Card: "The TechLead did not see this". The wait starts when the Wait joins the list, not when Conductor types it, so a gone TechLead session, a turn that never ends, or a list that Conductor never typed alerts the Owner too ([conductor#275](http://127.0.0.1:3000/dendral/conductor/issues/275)).
 
 Each Delay comment names who must act. The Owner acts on `guard-refused`, `blocked`, `not-acknowledged` and an `owner-decision` of a Card in Review. The TechLead acts on each other Cause, or Conductor has a bug ([conductor#275](http://127.0.0.1:3000/dendral/conductor/issues/275)).

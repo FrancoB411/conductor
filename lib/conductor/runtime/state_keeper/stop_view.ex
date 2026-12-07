@@ -3,7 +3,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   The helper of `StateKeeper.StopRecorder` that reads what the Stops need, and gives no write of the `stops` table
   (conductor#53, conductor#222). Only the StopRecorder calls it.
 
-  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again, and the newest refusal
+  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again or stopped, and the newest refusal
     of the AI Coding Tool's guard of each Card that no prompt answered (`StateKeeper.RefusalRecorder`).
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows.
   - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
@@ -92,7 +92,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
   defp irreversible?(_card), do: false
 
-  # The text of the failed Command of a Card that Oban runs again, for its `conductor-error` Stop (conductor#284).
+  # The text of the failed Command of a Card that Oban runs again or stopped, for its `conductor-error` Stop
+  # (conductor#284, conductor#309).
   defp failed_text(nil), do: nil
   defp failed_text(failed), do: FailedCommands.text(failed)
 
