@@ -271,6 +271,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec depend(String.t(), String.t()) :: :ok
   def depend(card, blocker), do: update(&{:ok, Answers.put_blocker(&1, card, blocker)})
 
+  @doc ~s(The Owner or the TechLead puts the Card in the milestone titled `title` of its repo, such as "Feature parity".)
+  @spec put_milestone(String.t(), String.t()) :: :ok
+  def put_milestone(card, title), do: update(&{:ok, Answers.put_milestone(&1, card, title)})
+
   @doc "The Card's issue closes, as a merge of its pull request closes it."
   @spec close(String.t()) :: :ok
   def close(card), do: update(&{:ok, Answers.close(&1, card)})

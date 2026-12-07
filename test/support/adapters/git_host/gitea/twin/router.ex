@@ -48,6 +48,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues"], "GET"),
     do: {:repo_issues, %{"org" => org, "repo" => repo}}
 
+  # Gitea finds a milestone by its id or by its title, which the path holds encoded (conductor#302).
+  defp match(["api", "v1", "repos", org, repo, "milestones", id], "GET"),
+    do: {:milestone, %{"org" => org, "repo" => repo, "id" => URI.decode(id)}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "GET"),
     do: {:dependencies, %{"org" => org, "repo" => repo, "number" => number}}
 
