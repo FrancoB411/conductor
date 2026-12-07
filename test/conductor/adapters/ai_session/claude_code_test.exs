@@ -119,6 +119,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
   test "each start writes a new Engineer token of the Card that only the Card's Linux user reads (conductor#107)",
        %{home: home} do
+    # The cached build folder of CI may hold a file that the code before conductor#273 wrote to the token folder.
+    _gone = File.rm(Path.join(Path.dirname(Tokens.tech_lead_file()), "conductor-7"))
     assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     file = Path.join([home, ".tokens", "conductor-7"])

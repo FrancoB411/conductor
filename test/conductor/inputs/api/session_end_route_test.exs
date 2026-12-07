@@ -43,22 +43,32 @@ defmodule Conductor.Inputs.API.SessionEndRouteTest do
   test "a token count that fails still records the end, with no tokens, and logs why", %{
     owner: owner
   } do
-    # A short folder, so the transcript folder of the clone keeps its plain name (Claude Code hashes a name of over 200
-    # characters).
     tmp = Path.join(System.tmp_dir!(), "conductor-117-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(tmp) end)
     card = card_in("Build")
     homes = TestSetup.card_users(tmp)
-    home = Path.join(homes, "card-" <> String.replace(card, "#", "-"))
-    clone = Path.join(home, String.replace(card, "#", "-"))
-    projects = Path.join(home, ".claude/projects")
 
-    # The Card's Linux user reads the transcripts of its clone (`ClaudeCode.Place`), and the count fails on a transcript
-    # that the user cannot read.
-    transcripts = Path.join(projects, String.replace(clone, ~r/[^a-zA-Z0-9]/, "-"))
-    File.mkdir_p!(transcripts)
-    File.write!(Path.join(transcripts, "a.jsonl"), "")
-    File.chmod!(Path.join(transcripts, "a.jsonl"), 0o000)
+    clone =
+      Path.join([
+        homes,
+        "card-" <> String.replace(card, "#", "-"),
+        String.replace(card, "#", "-")
+      ])
+
+    # The Card's Linux user reads the transcripts of its clone (`ClaudeCode.Place`) through sudo, and here sudo refuses,
+    # as a real `sudo -n` does with no rule for that user. A refusal of a file mode would not hold: CI runs as root.
+    refusing = Path.join(tmp, "refusing-sudo")
+    File.mkdir_p!(refusing)
+
+    File.write!(
+      Path.join(refusing, "sudo"),
+      "#!/bin/sh\necho 'sudo: a password is required' >&2\nexit 1\n"
+    )
+
+    File.chmod!(Path.join(refusing, "sudo"), 0o755)
+    path = System.get_env("PATH")
+    System.put_env("PATH", refusing <> ":" <> path)
+    on_exit(fn -> System.put_env("PATH", path) end)
     File.mkdir_p!(Path.join(clone, ".git"))
 
     engineer = Application.fetch_env!(:conductor, :ai_session)
