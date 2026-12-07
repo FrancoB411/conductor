@@ -96,8 +96,9 @@ conductor#72 built sections 1 to 4. Section 5 waits for the EngineerState Sensor
 - **The hook sends each command to the API.** Before each command, the hook sends the command to Conductor's API with
   the session's token: the Engineer token or the TechLead token
   ([Security and Policy](security-and-policy.md#3-engineer-isolation-and-tokens)). The route is
-  `POST /api/hooks/pre_tool_use`. The hook tries the port of Blue, then the port of Green, because either copy can
-  run.
+  `POST /api/hooks/pre_tool_use`. The hook sends the command to the front door, port 4010, which leads to the copy
+  that holds the lock ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). (kept by
+  `test/features/conductor_132_test.exs`)
 - **The Authenticator and the Authorizer answer.** The Authenticator checks the token and builds the scope. The
   Authorizer answers allow, or deny with the `use` line of the rule.
 - **The hook prints the `use` line.** On a deny, the hook prints the `use` line as the reason of the refusal. The coding

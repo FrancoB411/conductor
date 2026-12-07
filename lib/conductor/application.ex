@@ -46,7 +46,8 @@ defmodule Conductor.Application do
       {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Conductor.PubSub},
       ConductorWeb.Endpoint,
-      {Deploy.Supervisor, work: work(), stop: &System.stop/1}
+      {Deploy.Supervisor,
+       work: work(), front_door_plug: ConductorWeb.Endpoint, stop: &System.stop/1}
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
