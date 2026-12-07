@@ -91,8 +91,9 @@ defmodule Conductor.Adapters.AISession do
   @callback fresh_start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
   @doc """
-  Types `text`, one line, into the session of the Card's running Engineer as its next prompt, and keeps its session:
-  the prompt of a red CI, or the notice of a new Input (conductor#57).
+  Types `text` into the session of the Card's running Engineer, or of the TechLead, as its next prompt, and keeps its
+  session: the prompt of a red CI, the notice of a new Input (conductor#57), or the TechLead's to-do list. A text of
+  several lines is one prompt (conductor#329).
   """
   @callback tell(session(), text :: String.t()) :: :ok | {:error, term()}
 
@@ -340,7 +341,8 @@ defmodule Conductor.Adapters.AISession do
 
   @doc """
   Types the TechLead's to-do list into its session (conductor#275): the prompt `priv/prompts/tech_lead/to_do.md`, with
-  the list's fingerprint, the time of the list, the count of its items and the items as one line.
+  the list's fingerprint, the time of the list, the count of its items, and its items, one numbered block for each
+  (`Conductor.Core.ToDo.text/1`, conductor#329).
   """
   @spec tell_to_do(%{
           fingerprint: String.t(),
@@ -356,10 +358,13 @@ defmodule Conductor.Adapters.AISession do
         Prompts.fill("tech_lead/to_do",
           fingerprint: fingerprint,
           time: at,
-          count: Integer.to_string(count),
+          count: count_text(count),
           items: text
         )
       )
+
+  defp count_text(1), do: "1 item."
+  defp count_text(count), do: "#{count} items."
 
   @doc """
   Starts the TechLead on the tool of `config :conductor, :tech_lead_tool`, with its first prompt: the newest hand-off of

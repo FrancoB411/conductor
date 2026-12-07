@@ -54,7 +54,9 @@ defmodule Conductor.Features.Conductor329Test do
     :ok
   end
 
-  defgiven ~r/^one new Stop of Dendral-Platform#716 on conductor-error with 30 min left\z/, _, _ do
+  defgiven ~r/^one new Stop of Dendral-Platform#716 on conductor-error with 30 min left\z/,
+           _,
+           _ do
     conductor_error()
     :ok
   end
@@ -85,7 +87,12 @@ defmodule Conductor.Features.Conductor329Test do
 
   defthen ~r/^item "2." starts with "NEW Dendral-Platform#716"\z/, _, %{list: list} do
     assert [heading | text] = item(list, 2)
-    assert String.starts_with?(heading, "2. NEW Dendral-Platform#716 Conductor error (conductor-error), 30 min left:")
+
+    assert String.starts_with?(
+             heading,
+             "2. NEW Dendral-Platform#716 Conductor error (conductor-error), 30 min left:"
+           )
+
     assert Enum.join(text, "\n") =~ "failed after 1 try"
   end
 
@@ -99,7 +106,11 @@ defmodule Conductor.Features.Conductor329Test do
           _,
           %{list: list} do
     closing = list |> String.split("\n\n") |> List.last()
-    assert String.starts_with?(closing, "Each item waits on you, and NEW marks an item that you did not read yet.")
+
+    assert String.starts_with?(
+             closing,
+             "Each item waits on you, and NEW marks an item that you did not read yet."
+           )
   end
 
   # Scenario: Conductor still reads the fingerprint of a list
