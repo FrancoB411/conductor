@@ -127,11 +127,16 @@ defmodule Conductor.DeployWorld do
     code != 0
   end
 
-  @doc "The process id of the stand-in copy `copy` that a Deploy started, or nil."
+  @doc """
+  The process id of the stand-in copy `copy` that a Deploy started, or nil. The shell creates the pid file before it
+  writes the number, so a file with no full line yet gives nil too.
+  """
   def copy_pid(home, copy) do
-    case File.read(Path.join(home, "#{copy}.pid")) do
-      {:ok, text} -> String.to_integer(String.trim(text))
-      {:error, :enoent} -> nil
+    with {:ok, text} <- File.read(Path.join(home, "#{copy}.pid")),
+         {pid, "\n"} <- Integer.parse(text) do
+      pid
+    else
+      _ -> nil
     end
   end
 

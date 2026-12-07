@@ -65,6 +65,7 @@ read a record for the why.
 | An Epic and its Epic test | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |  |
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
+| The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [0033](0033-engineer-from-the-build-stage.md) | [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
 | Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |

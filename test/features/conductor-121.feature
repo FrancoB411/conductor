@@ -12,3 +12,8 @@ Feature: The EngineerState Sensor
     Given two hooks of one session that fire at the same time
     When each one reports its state
     Then the StateKeeper records both states in order
+
+  Scenario: An Engineer that waits for a person in plain text is asking
+    Given an Engineer of a Card in Build with no pull request
+    When its turn ends with the text "I'm blocked on this Card. A person must change AGENTS.md."
+    Then the StateKeeper records an owner-decision Stop for the Card

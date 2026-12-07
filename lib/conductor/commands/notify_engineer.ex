@@ -30,6 +30,7 @@ defmodule Conductor.Commands.NotifyEngineer do
   alias Conductor.Authorizer
   alias Conductor.Core.Epic
   alias Conductor.Scope
+  alias Conductor.Turns
 
   # The seconds between two asks while the Engineer works on a turn.
   @wait 30
@@ -45,7 +46,7 @@ defmodule Conductor.Commands.NotifyEngineer do
     with :ok <- Authorizer.authorize(scope, :notify_engineer, card) do
       cond do
         not AISession.running?(card) -> :ok
-        AISession.between_turns?(card) -> tell(card, input, text)
+        Turns.between?(card) -> tell(card, input, text)
         true -> {:snooze, @wait}
       end
     end

@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor53Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -34,7 +35,7 @@ defmodule Conductor.Features.Conductor53Test do
            _,
            %{card: card} do
     drag_into_build(card)
-    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => @question}))
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => @question})
     StopsPass.run(later(@t0, 10))
     :ok
   end
@@ -43,7 +44,7 @@ defmodule Conductor.Features.Conductor53Test do
           _,
           %{card: card} do
     answered = later(@t0, 9 * 3600)
-    FakeAISession.write_line(card, line("UserPromptSubmit", answered, %{"prompt" => "No skip."}))
+    HookPass.send(card, "UserPromptSubmit", answered, %{"prompt" => "No skip."})
     StopsPass.run(later(answered, 10))
     {:ok, %{answered: answered}}
   end
@@ -69,11 +70,12 @@ defmodule Conductor.Features.Conductor53Test do
 
   defgiven ~r/^a Card in Review whose pull request has green CI\z/, _, %{card: card} do
     drag_into_build(card)
+    # The Engineer opens the pull request and ends its turn; then CI passes.
     Fake.open_pull_request(card, "commit-1")
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
     reconcile()
     assert StateKeeperReads.stage(card) == :review
-    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "PR open."}))
     # The first pass sees the green pull request: the Time budget starts.
     StopsPass.run(later(@t0, 60))
     assert stops(card) == []
@@ -112,7 +114,7 @@ defmodule Conductor.Features.Conductor53Test do
           _,
           %{card: card} do
     assert FakeAISession.running?(card)
-    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Merged."})
     StopsPass.run(later(@t0, 10))
   end
 
@@ -126,8 +128,12 @@ defmodule Conductor.Features.Conductor53Test do
   # Scenario: A Stop changes nothing on the Card
 
   defgiven ~r/^a Card with an open Stop\z/, _, %{card: card} do
+    # A pull request with no CI yet: no Rule finds a Cause (conductor#121).
     drag_into_build(card)
-    FakeAISession.write_line(card, line("Stop", @t0, %{"last_assistant_message" => "Done."}))
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, nil)
+    reconcile()
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Done."})
     StopsPass.run(later(@t0, 10))
     assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
@@ -137,17 +143,11 @@ defmodule Conductor.Features.Conductor53Test do
   defwhen ~r/^Conductor records, updates or ends the Stop\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
 
-    FakeAISession.write_line(
-      card,
-      line("Stop", later(@t0, 60), %{"last_assistant_message" => @question})
-    )
+    HookPass.send(card, "Stop", later(@t0, 60), %{"last_assistant_message" => @question})
 
     StopsPass.run(later(@t0, 70))
 
-    FakeAISession.write_line(
-      card,
-      line("UserPromptSubmit", later(@t0, 120), %{"prompt" => "Yes."})
-    )
+    HookPass.send(card, "UserPromptSubmit", later(@t0, 120), %{"prompt" => "Yes."})
 
     StopsPass.run(later(@t0, 130))
   end
@@ -179,11 +179,13 @@ defmodule Conductor.Features.Conductor53Test do
     menu =
       "Two ways to clear the sobelow finding:\n\n1) One sobelow_skip on the line.\n2) No skip: a fixed path."
 
-    FakeAISession.write_line(card34, line("Stop", @t0, %{"last_assistant_message" => menu}))
-    # conductor#33: it waits for the merge of conductor#34, and no Rule finds that.
+    HookPass.send(card34, "Stop", @t0, %{"last_assistant_message" => menu})
+
+    # conductor#33: it waits for the merge of conductor#34, with no pull request of its own: since conductor#121 an idle
+    # Engineer of a Card in Build with no pull request waits for a person.
     drag_into_build(card33)
     waits = "PR 50 holds the branch of conductor#34, so it waits for that merge."
-    FakeAISession.write_line(card33, line("Stop", @t0, %{"last_assistant_message" => waits}))
+    HookPass.send(card33, "Stop", @t0, %{"last_assistant_message" => waits})
     # conductor#42: merged and closed, with its session still running.
     drag_into_build(card42)
     Fake.open_pull_request(card42, "commit-1")
@@ -191,24 +193,18 @@ defmodule Conductor.Features.Conductor53Test do
     reconcile()
     Fake.owner_merges(card42)
     reconcile()
-    FakeAISession.write_line(card42, line("Stop", @t0, %{"last_assistant_message" => "Merged."}))
+    HookPass.send(card42, "Stop", @t0, %{"last_assistant_message" => "Merged."})
     StopsPass.run(later(@t0, 10))
 
     # 9:05 AM EST: the Owner answers. 9:08 AM: the Engineer pushes and ends its turn.
     answered = ~U[2026-12-01 14:05:00Z]
 
-    FakeAISession.write_line(
-      card34,
-      line("UserPromptSubmit", answered, %{"prompt" => "No skip."})
-    )
+    HookPass.send(card34, "UserPromptSubmit", answered, %{"prompt" => "No skip."})
 
     StopsPass.run(later(answered, 10))
     pushed = ~U[2026-12-01 14:08:00Z]
 
-    FakeAISession.write_line(
-      card34,
-      line("Stop", pushed, %{"last_assistant_message" => "Pushed."})
-    )
+    HookPass.send(card34, "Stop", pushed, %{"last_assistant_message" => "Pushed."})
 
     Fake.open_pull_request(card34, "commit-1")
     Fake.ci_passed(card34)
@@ -217,13 +213,11 @@ defmodule Conductor.Features.Conductor53Test do
     StopsPass.run(~U[2026-12-01 14:35:00Z])
 
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
-    assert causes(card33) == [{"no-reason", nil}]
+    assert causes(card33) == [{"owner-decision", nil}]
     assert [%Stop{text: ^waits}] = stops(card33)
     # Since conductor#58 Conductor ends the session of a Card in Done, and that ends its Stop.
     assert causes(card42) == [{"session-not-ended", "session-ended"}]
   end
-
-  defp line(hook, at, input), do: FakeAISession.state_line(hook, at, input)
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 

@@ -35,6 +35,7 @@ defmodule Conductor.Commands.FreshStart do
   alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CardSpec
   alias Conductor.Scope
+  alias Conductor.Turns
 
   # The seconds between two asks while the Engineer works on a turn, as NotifyEngineer waits (conductor#57).
   @wait 30
@@ -55,7 +56,7 @@ defmodule Conductor.Commands.FreshStart do
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :fresh_start, card),
          true <- AISession.running?(card) || {:error, :not_running} do
-      if AISession.between_turns?(card),
+      if Turns.between?(card),
         do: fresh_start(scope, card, params),
         else: {:snooze, @wait}
     end

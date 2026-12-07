@@ -24,6 +24,7 @@ defmodule Conductor.Core do
       Lifecycle,
       Approval,
       Stops,
+      EngineerState,
       Refusals,
       FailedCommands,
       ReplyScan,

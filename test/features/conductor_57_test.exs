@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor57Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Test.CardText
 
   setup tags do
@@ -130,7 +131,7 @@ defmodule Conductor.Features.Conductor57Test do
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
   defp turn(card, hook),
-    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
+    do: HookPass.send(card, hook, DateTime.utc_now(), %{})
 
   # Runs each Command that waits for a later time, such as a notice that waited for the end of a turn.
   defp run_waiting_commands, do: Oban.drain_queue(queue: :default, with_scheduled: true)

@@ -58,7 +58,13 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Action log" => "card 59 adds it: ObanUniqueJob writes one entry for each run of a Command",
     "Reason" => "card 59 adds it: each entry of the Action log holds one",
     "Hand-off" =>
-      "card 291 adds it: the first prompt of the TechLead names it, and RestartTechLead takes it"
+      "card 291 adds it: the first prompt of the TechLead names it, and RestartTechLead takes it",
+    "EngineerState Sensor" => "card 121 adds it: the API hands it each hook of a session",
+    "Working" => "card 121 adds it: the state of a session after a prompt",
+    "Idle" => "card 121 adds it: the state of a session between turns",
+    "Asking" => "card 121 adds it: the state of a session while a dialog is open",
+    "Waiting" => "card 121 adds it back: an idle or asking Engineer whose Card has a Wait",
+    "Delayed" => "card 121 adds it back: an idle or asking Engineer whose Card has a Delay"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
@@ -77,8 +83,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Helpers", ~r/\bHelpers\b/},
     {"Wake Command", ~r/Wake Command/i},
     {"Delivered", ~r/\bDelivered\b/},
-    {"Waiting", ~r/\bWaiting\b|`waiting`/},
-    {"Delayed", ~r/\bDelayed\b|`delayed`/},
     {"Warning", ~r/\bWarnings?\b/},
     {"Update", ~r/\bUpdates?\b/},
     {"Pull Sensor", ~r/Pull Sensor/},
@@ -87,7 +91,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Next Step", ~r/Next Step/},
     {"state line", ~r/state line/i},
     {"Sidebar", ~r/Sidebar/},
-    {"EngineerState", ~r/EngineerState/},
     {"Displays", ~r/\bDisplays?\b/},
     {"Settings", ~r/\bSettings\b/},
     {"Card spec", ~r/Card spec/},

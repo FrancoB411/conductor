@@ -20,33 +20,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
   rename, so a crash never leaves half a file. A new file gets mode 600: it holds the login of Claude Code once Claude
   Code writes it.
 
-  `write_hooks/3` writes the hooks of one Engineer to their own file, which `claude --settings` reads (conductor#53).
-  Six hooks write the state line: `UserPromptSubmit`, `Stop`, `Notification` of a permission dialog, `PreToolUse` of an
-  `AskUserQuestion` dialog, `PostToolUse` of every tool, and `SessionEnd`. Each runs one `sh` command that replaces the
-  state file with one line, `{"at":<Unix seconds>,"hook":<the hook name>,"input":<the hook input>}`, through a temporary
-  file and a rename, so a reader never sees half a line. The temporary file holds the process number of its hook, so two
-  hooks that run at once never write the same temporary file. Each hook sets the file mode creation mask to 077, so the
-  state file has mode 600: it holds the Engineer's messages. The hook writes the time, as the tool's own record:
-  Conductor reads no clock there (guides/architecture/boundary.md, rule 8).
+  The hooks of each session are in its tool policy settings (`ClaudeCode.PolicySettings`): they send each hook to the
+  API, whose EngineerState Sensor keeps the state of the session (conductor#121). No hook writes a state file.
 
-  `PostToolUse` fires after the Owner approves a permission dialog or answers an `AskUserQuestion` dialog, so it ends
-  the asking Stop when the Engineer works again. It replaces the line only when the line is an asking line
-  (`Notification` or `PreToolUse`), and every other tool call writes nothing: so a tool call never hides the sender of
-  the prompt before it. Its line holds the hook name and the time only, never the tool's input or output (file
-  contents, command output, secrets).
-
-  `state_line/2` reads the line back for `ClaudeCode.engineers/0`, and `waits_for_prompt?/2` reads it for
-  `ClaudeCode.between_turns?/1` (conductor#57). Claude Code also fires `Notification` with the type `idle_prompt` when
-  its prompt waits 60 seconds after a turn. The matcher `permission_prompt` keeps that hook out of the line, so the line
-  of an idle Engineer stays `Stop`; and a line of `idle_prompt`, from a hooks file that matches every `Notification`,
-  still counts as a wait for a prompt, so an idle Engineer never hides from a notice.
-
-  **Bound:** one trust entry in `~/.claude.json` of each Card's home, and two files in that home: its hooks file,
-  `<repo>-<n>.settings.json`, and its state line, `<repo>-<n>.state`. Each file holds at most 3 KB. The homes of the
-  running Engineers hold them, so 10 running Engineers hold 20 files, under 60 KB, after any number of Card runs
-  (guides/architecture/capacity.md). A Card whose Engineer a restart gave a model has a file in the Engineer folder,
-  `<repo>-<n>.model`, of one line (`ClaudeCode.restart/3`, conductor#212). The Engineer folder still holds the files of
-  the Engineers that a copy before conductor#107 started: 2 for each, under 6 MB after 1,000 Card runs.
+  **Bound:** one trust entry in `~/.claude.json` of each Card's home (guides/architecture/capacity.md). A Card whose
+  Engineer a restart gave a model has a file in the Engineer folder, `<repo>-<n>.model`, of one line
+  (`ClaudeCode.restart/3`, conductor#212). The Engineer folder still holds the files of
+  the Engineers that a copy before conductor#107 started, and the hooks files and state lines that a copy before
+  conductor#121 wrote: 2 for each Card, under 6 MB after 1,000 Card runs.
 
   **Remover:** the removal of the Card's Linux user deletes its home with these files. `forget_clone/2` deletes the
   trust entry of an Engineer of the Engineer folder with its clone. `ClaudeCode.stop/1` deletes the model file.
@@ -54,16 +35,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.SessionUser
-
-  # Each hook of the state line, with its matcher: nil for a hook with no matcher.
-  @hooks [
-    {"UserPromptSubmit", nil},
-    {"Stop", nil},
-    {"Notification", "permission_prompt"},
-    {"PreToolUse", "AskUserQuestion"},
-    {"PostToolUse", nil},
-    {"SessionEnd", nil}
-  ]
 
   @doc """
   Trusts the clone `dir`, marks the read dialog seen and declines the offer of the environment scan in the settings file
@@ -107,48 +78,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
     end
   end
 
-  @doc "Writes the hooks that replace the state line at `state` to the settings file at `path`, as `user` writes it."
-  @spec write_hooks(Path.t(), Path.t(), SessionUser.t()) ::
-          :ok | {:error, {:claude_settings, Path.t(), term()}}
-  def write_hooks(path, state, user) do
-    file = shell_quote(Path.expand(state))
-
-    hooks =
-      Map.new(@hooks, fn {event, matcher} ->
-        hook = %{"hooks" => [%{"type" => "command", "command" => command(event, file)}]}
-        {event, [if(matcher, do: Map.put(hook, "matcher", matcher), else: hook)]}
-      end)
-
-    write(path, %{"hooks" => hooks}, 0o600, user)
-  end
-
-  # shortcut: [sc-bb081796] two limits of a hook that checks the line and then writes it. Any tool that ends while a
-  # dialog is open ends the asking Stop (a subagent's tool, for one), so the Stop ends before the Owner answers. And a
-  # new asking line that a hook writes between the check and the rename of this hook is lost: the rename writes over
-  # it; the upgrade path is the real dialog, and a lock (flock) around the check and the write, conductor#121
-  #
-  # The command of `PostToolUse`: it reads its input and drops it, and replaces an asking line only.
-  defp command("PostToolUse", file),
-    do:
-      "f=#{file}\n" <>
-        ~S"""
-        cat > /dev/null
-        umask 077
-        grep -qE '^\{"at":[0-9]+,"hook":"(Notification|PreToolUse)"' "$f" 2>/dev/null || exit 0
-        t="$f.$$.tmp"
-        printf '{"at":%s,"hook":"PostToolUse","input":{"hook_event_name":"PostToolUse"}}\n' "$(date +%s)" > "$t" && mv "$t" "$f"
-        """
-
-  # The command of every other hook: it replaces the line with the time, its name and its input.
-  defp command(event, file),
-    do:
-      "f=#{file}\nevent=#{event}\n" <>
-        ~S"""
-        umask 077
-        t="$f.$$.tmp"
-        printf '{"at":%s,"hook":"%s","input":%s}\n' "$(date +%s)" "$event" "$(cat)" > "$t" && mv "$t" "$f"
-        """
-
   @doc """
   Writes `model` to the model file `path` of a Card, for each later start of its Engineer (conductor#212). nil keeps
   the file as it is.
@@ -187,40 +116,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Settings do
       {:error, reason} -> {:error, {path, reason}}
     end
   end
-
-  @doc """
-  True when the state line in the state file at `path` shows that Claude Code waits for a prompt after a turn: the
-  line of `Stop`, or of a `Notification` of the type `idle_prompt`. False before the first line, for a line it cannot
-  read, and for every other line (conductor#57). `user` reads the file.
-  """
-  @spec waits_for_prompt?(Path.t(), SessionUser.t()) :: boolean()
-  def waits_for_prompt?(path, user) do
-    case Jason.decode(state_line(path, user) || "") do
-      {:ok, %{"hook" => "Stop"}} ->
-        true
-
-      {:ok, %{"hook" => "Notification", "input" => %{"notification_type" => "idle_prompt"}}} ->
-        true
-
-      _other ->
-        false
-    end
-  end
-
-  @doc """
-  The state line in the state file at `path`, with no line break at its end, or nil before the first line. The user of
-  `user` reads the file.
-  """
-  @spec state_line(Path.t(), SessionUser.t()) :: String.t() | nil
-  def state_line(path, user) do
-    case SessionUser.read(user, path) do
-      {:ok, text} -> String.trim(text)
-      {:error, _reason} -> nil
-    end
-  end
-
-  # One argument of `sh`, in single quotes: each single quote in it closes the quotes, is escaped, and opens them again.
-  defp shell_quote(text), do: "'" <> String.replace(text, "'", ~S|'\''|) <> "'"
 
   @doc """
   The JSON settings file at `path` and its mode; an empty object of mode 600 when the file does not exist. The

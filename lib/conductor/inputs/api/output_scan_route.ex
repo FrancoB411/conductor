@@ -54,9 +54,14 @@ defmodule Conductor.Inputs.API.OutputScanRoute do
 
   defp decide(conn, nil), do: Reply.json(conn, 200, %{checked: true})
 
-  # `decision` first: the hook script prints a reply that starts with it, so the order of the keys is fixed.
+  # `decision` first: the hook script prints a reply that starts with it, so the order of the keys is fixed. The conn
+  # keeps the mark `refused`, so the hook route records no end of a turn that goes on (conductor#121): a server that
+  # sent the reply no longer holds its body.
   defp decide(conn, reason),
-    do: Reply.json(conn, 200, Jason.OrderedObject.new(decision: "block", reason: reason))
+    do:
+      conn
+      |> Plug.Conn.assign(:refused, true)
+      |> Reply.json(200, Jason.OrderedObject.new(decision: "block", reason: reason))
 
   defp passed(conn, why), do: Reply.json(conn, 200, %{checked: false, why: why})
 

@@ -42,6 +42,10 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **TechLead** (Actor): An AI session that writes Cards, answers Engineers and fixes failed data. Conductor starts it through the AI Session Adapter, as it starts an Engineer, and restarts it from its hand-off.
 - **Hand-off** (Thing): The file that the TechLead writes before its context runs out: its work in progress, its decisions and its next steps. The first prompt of its next session names it.
 - **Engineer** (Actor): An AI session that builds one Card in its own workspace.
+- **EngineerState Sensor** (Actor): The push Sensor that turns each hook of an AI session, which reaches the API, into a Fact. The StateKeeper keeps from those Facts whether each session is working, idle or asking ([Loop and State](architecture/loop-and-state.md#3-sensors)).
+- **Working**, **Idle** and **Asking** (Thing): The state of an AI session from its hooks. Working: a prompt started a turn. Idle: the turn ended, and the session waits for a prompt, between turns. Asking: a dialog of the session waits on the Owner.
+- **Waiting** (Thing): An idle or asking Engineer whose Card has an open Stop under its Time budget, a Wait.
+- **Delayed** (Thing): An idle or asking Engineer whose Card has a Stop past its Time budget, a Delay.
 
 ### Boundary
 
@@ -155,7 +159,6 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 
 A guide uses each word below, but no built part has it yet. The open Card that builds the part adds the term back.
 
-- MISSING: EngineerState (card 121 builds the Sensor of the AI Coding Tool's webhooks).
 - MISSING: Displays (card 182 builds the Progress page).
 - MISSING: Settings (card 203 builds the Controls page).
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).

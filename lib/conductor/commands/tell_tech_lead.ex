@@ -21,6 +21,7 @@ defmodule Conductor.Commands.TellTechLead do
   alias Conductor.Adapters.AISession
   alias Conductor.Authorizer
   alias Conductor.Scope
+  alias Conductor.Turns
 
   # The seconds between two asks while the TechLead works on a turn.
   @wait 30
@@ -42,7 +43,7 @@ defmodule Conductor.Commands.TellTechLead do
         not AISession.tech_lead_running?() ->
           {:error, :no_tech_lead_session}
 
-        AISession.between_turns?(:tech_lead) ->
+        Turns.between?(:tech_lead) ->
           AISession.tell_to_do(%{fingerprint: fingerprint, count: count, text: text, at: at})
 
         true ->

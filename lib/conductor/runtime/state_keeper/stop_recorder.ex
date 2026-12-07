@@ -29,6 +29,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
   restart each Sensor is reachable until two of its reads fail again.
 
+  It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
+  (conductor#121). At each Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
+  view of its Card, and at each `Engineers` Fact the state of the TechLead's running session goes to
+  `StateKeeper.ToDoRecorder`.
+
   It keeps the Facts of no one Card that wait for the next Clock Fact. So it also keeps the newest `ReviewScores` Fact
   of each Card, and at each Clock Fact hands them to its helper `StateKeeper.ScoreRecorder`, which records their Score
   rows and runs the weekly pass of the TechLead's refactor list (conductor#210). The pass gives no Event.
@@ -46,6 +51,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
+  alias Conductor.Runtime.StateKeeper.SessionStates
   alias Conductor.Runtime.StateKeeper.StopTable
   alias Conductor.Runtime.StateKeeper.StopView
   alias Conductor.Runtime.StateKeeper.StopWrites
@@ -71,7 +77,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the time since each Card in Review has its pull
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time since each Card in Review has its pull
   request green, the time since each Card in Build waits on a required check with no status on its newest commit
   (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
@@ -79,6 +85,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   """
   @type t :: %{
           engineers: list(),
+          sessions: SessionStates.t(),
           green: map(),
           unreported: map(),
           cleaned_on: term(),
@@ -93,11 +100,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @typedoc "One row of the `stops` table."
   @type stop :: StopTable.stop()
 
-  @doc "What the helper keeps before its first Fact."
+  @doc "What the helper keeps before its first Fact. It makes the table of `Conductor.Turns`, which the caller owns."
   @spec new() :: t()
   def new,
     do: %{
       engineers: [],
+      sessions: SessionStates.new(),
       green: %{},
       unreported: %{},
       cleaned_on: nil,
@@ -156,14 +164,46 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The Action log of `card`, oldest first, read through `StateKeeper.ActionTable`; `:error` when the read fails."
   defdelegate actions_of(card), to: ActionTable, as: :of_card
 
+  @typedoc "One hook of an AI session, an `EngineerHook` Fact (conductor#121)."
+  @type hook :: struct()
+
   @doc """
-  Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and reads the TechLead's state line of the Fact
-  (conductor#275).
+  Records `hook` in the state of its session (`StateKeeper.SessionStates.record/2`) at the time of the last Clock
+  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`).
   """
-  @spec keep_engineers(t(), %{required(:engineers) => list(), required(:tech_lead_line) => term()}) ::
+  @spec record_hook(t(), hook()) :: {t(), hook() | :no_time}
+  def record_hook(%{now: nil} = stops, _hook), do: {stops, :no_time}
+
+  def record_hook(stops, hook) do
+    {sessions, hook} = SessionStates.record(stops.sessions, %{hook | at: stops.now})
+    {%{stops | sessions: sessions}, hook}
+  end
+
+  @doc "Removes the state of the session of `card`, whose session ended (a `SessionEnd` Fact, conductor#121)."
+  @spec forget_session(t(), binary()) :: t()
+  def forget_session(stops, card),
+    do: %{stops | sessions: SessionStates.forget(stops.sessions, card)}
+
+  @doc "The running Engineers `engineers`, each with the state of its session (`StateKeeper.SessionStates`)."
+  @spec with_states(t(), list()) :: list()
+  def with_states(stops, engineers), do: SessionStates.with_states(stops.sessions, engineers)
+
+  @doc """
+  Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and removes the state of each session that no
+  longer runs. It hands the state of the TechLead's running session to `StateKeeper.ToDoRecorder` (conductor#275).
+  """
+  @spec keep_engineers(t(), %{required(:engineers) => list(), optional(:tech_lead) => term()}) ::
           t()
-  def keep_engineers(stops, %{engineers: engineers, tech_lead_line: line}),
-    do: %{stops | engineers: engineers, to_do: ToDoRecorder.line(stops.to_do, line)}
+  def keep_engineers(stops, %{engineers: engineers} = fact) do
+    {sessions, tech_lead} = SessionStates.keep_running(stops.sessions, fact)
+
+    %{
+      stops
+      | engineers: engineers,
+        sessions: sessions,
+        to_do: ToDoRecorder.line(stops.to_do, tech_lead)
+    }
+  end
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
@@ -178,7 +218,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     green = green_since(cards, stops.green, now)
     unreported = unreported_since(cards, stops.unreported, now)
     times = %{green: green, unreported: unreported}
-    events = StopWrites.record(cards, by_card(stops.engineers), times, now)
+    events = StopWrites.record(cards, by_card(with_states(stops, stops.engineers)), times, now)
     {events, shown} = once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
 
@@ -215,19 +255,23 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends. A Stop is known by its Card and
   # its id: SQLite can give the id of a deleted row to a new one.
   defp once(events, shown) do
-    events = Enum.reject(events, &(&1.change == :shown and {&1.card, &1.stop} in shown))
+    events = for event <- events, not shown_before?(event, shown), do: event
 
-    Enum.reduce(events, {events, shown}, fn
-      %{change: :shown} = event, {events, shown} ->
-        {events, MapSet.put(shown, {event.card, event.stop})}
-
-      %{change: :ended} = event, {events, shown} ->
-        {events, MapSet.delete(shown, {event.card, event.stop})}
-
-      _event, acc ->
-        acc
-    end)
+    for event <- events, reduce: {events, shown} do
+      {events, shown} -> {events, mark_shown(event, shown)}
+    end
   end
+
+  defp shown_before?(%{change: :shown} = event, shown), do: {event.card, event.stop} in shown
+  defp shown_before?(_event, _shown), do: false
+
+  defp mark_shown(%{change: :shown} = event, shown),
+    do: MapSet.put(shown, {event.card, event.stop})
+
+  defp mark_shown(%{change: :ended} = event, shown),
+    do: MapSet.delete(shown, {event.card, event.stop})
+
+  defp mark_shown(_event, shown), do: shown
 
   # Deletes the Stops that ended more than 56 days before `now`, and the old Action log (conductor#59), once a day: it
   # returns the day of the last delete that worked, so a failed delete runs again at the next Clock Fact.

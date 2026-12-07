@@ -31,6 +31,7 @@ defmodule Conductor.Inputs do
       Sensors.Board,
       Sensors.Clock,
       Sensors.EngineerFiles,
+      Sensors.EngineerState,
       Sensors.Refusals,
       Sensors.SessionEnd
     ]

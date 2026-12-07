@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor275Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
@@ -301,10 +302,7 @@ defmodule Conductor.Features.Conductor275Test do
     Fake.ci_failed(card)
     reconcile()
 
-    FakeAISession.write_line(
-      card,
-      line("Stop", @t0, %{"last_assistant_message" => "I read the red CI log."})
-    )
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "I read the red CI log."})
   end
 
   # The Engineer of `card` asks a question in a dialog at `at`: the Wait `owner-decision`.
@@ -314,25 +312,15 @@ defmodule Conductor.Features.Conductor275Test do
       "tool_input" => %{"questions" => [%{"question" => "Which lines must I change?"}]}
     }
 
-    FakeAISession.write_line(card, line("PreToolUse", at, input))
+    HookPass.send(card, "PreToolUse", at, input)
   end
 
   # The state line of the TechLead's session: `prompt` is the text that started a turn.
   defp tech_lead_line("UserPromptSubmit", at, prompt),
-    do:
-      FakeAISession.write_line(
-        :tech_lead,
-        line("UserPromptSubmit", at, %{"prompt" => prompt})
-      )
+    do: HookPass.send(:tech_lead, "UserPromptSubmit", at, %{"prompt" => prompt})
 
   defp tech_lead_line("Stop", at),
-    do:
-      FakeAISession.write_line(
-        :tech_lead,
-        line("Stop", at, %{"last_assistant_message" => "Done."})
-      )
-
-  defp line(hook, at, input), do: FakeAISession.state_line(hook, at, input)
+    do: HookPass.send(:tech_lead, "Stop", at, %{"last_assistant_message" => "Done."})
 
   # Each text that Conductor typed into the TechLead's session, in order.
   defp typed, do: for({:tech_lead, text} <- FakeAISession.notices(), do: text)

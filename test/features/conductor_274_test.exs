@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor274Test do
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Test.CardText
 
@@ -115,7 +116,7 @@ defmodule Conductor.Features.Conductor274Test do
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).
   defp turn(card, hook),
-    do: FakeAISession.write_line(card, FakeAISession.state_line(hook, DateTime.utc_now(), %{}))
+    do: HookPass.send(card, hook, DateTime.utc_now(), %{})
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do
