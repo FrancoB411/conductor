@@ -58,8 +58,8 @@ defmodule Conductor.Core.Roadmap do
   the file on its branch, so each write of the file gives the next redraw a new key.
   """
   @spec redraw(Dependencies.t()) :: {String.t(), String.t()} | :drawn
-  def redraw(%Dependencies{cards: cards, drawn: drawn, commit: commit}) do
-    case cards |> graph() |> render() do
+  def redraw(%Dependencies{cards: cards, drawn: drawn, commit: commit} = dependencies) do
+    case cards |> graph() |> render(dependencies) do
       ^drawn -> :drawn
       text -> {text, Fingerprinter.hash([text, commit])}
     end
@@ -126,31 +126,54 @@ defmodule Conductor.Core.Roadmap do
     end
   end
 
-  # The text of `ROADMAP-GRAPH.md` for `graph`.
-  @spec render(t()) :: String.t()
-  defp render(graph) do
-    """
-    <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
+  # The text of `ROADMAP-GRAPH.md` for `graph`: the count of the milestone first, when the dependencies name one.
+  @spec render(t(), Dependencies.t()) :: String.t()
+  defp render(graph, dependencies) do
+    count(dependencies.milestone) <>
+      """
+      <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
-    # Roadmap Graph
+      # Roadmap Graph
 
-    Conductor draws this graph from the dependencies of the open Cards in the GitHost.
-    An arrow `A --> B` means that B waits on A. A closed Card has no node.
-    Layer 0 holds the Cards that wait on no open Card: they can go into Build now. A thick border marks them.
-    A Card of a later layer waits on a Card of the layer before it.
+      Conductor draws this graph from the dependencies of the open Cards of the milestone in the GitHost.
+      An arrow `A --> B` means that B waits on A. A closed Card has no node, and a Card outside the milestone has none.
+      Layer 0 holds the Cards that wait on no open Card: they can go into Build now. A thick border marks them.
+      A Card of a later layer waits on a Card of the layer before it.
 
-    ```mermaid
-    flowchart LR
-    #{mermaid(graph)}```
-    #{Enum.map_join(Enum.with_index(graph.layers), &layer(graph, &1))}
-    ## The longest chain
+      ```mermaid
+      flowchart LR
+      #{mermaid(graph)}```
 
-    #{chain_text(graph.chain)}
+      ## Waits on Cards outside the milestone
 
-    ## Cycles
+      #{outside_text(dependencies)}
+      #{Enum.map_join(Enum.with_index(graph.layers), &layer(graph, &1))}
+      ## The longest chain
 
-    #{cycles_text(graph)}
-    """
+      #{chain_text(graph.chain)}
+
+      ## Cycles
+
+      #{cycles_text(graph)}
+      """
+  end
+
+  # The first line of the graph counts the milestone, so the graph is the burn-down (conductor#302).
+  defp count(nil), do: ""
+
+  defp count(%{title: title, open: open, closed: closed}),
+    do: "#{title}: #{closed} of #{open + closed} closed, #{open} open.\n\n"
+
+  # Each open Card outside the milestone that a Card of the graph waits on, with the Cards that wait on it.
+  defp outside_text(%Dependencies{outside: outside}) when outside == %{}, do: "None.\n"
+
+  defp outside_text(%Dependencies{outside: outside, cards: cards}) do
+    for {card, title} <- Enum.sort_by(outside, fn {card, _title} -> key(card) end), into: "" do
+      case cards |> Map.keys() |> Enum.filter(&(card in cards[&1].blockers)) |> sort() do
+        [one] -> "- #{card}: #{title}, which #{one} waits on.\n"
+        many -> "- #{card}: #{title}, which #{Enum.join(many, ", ")} wait on.\n"
+      end
+    end
   end
 
   defp mermaid(graph) do

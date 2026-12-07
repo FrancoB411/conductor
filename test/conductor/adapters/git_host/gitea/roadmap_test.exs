@@ -12,12 +12,31 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
 
   test "reads the open issues of a repo with their titles, and no pull request" do
     with_gitea_stub("gitea_open_cards", fn ->
-      assert {:ok, cards} = Gitea.open_cards("conductor")
+      assert {:ok, cards} = Gitea.open_cards("conductor", nil)
 
       assert %{card: "conductor#73", title: "When a Card merges" <> _} =
                Enum.find(cards, &(&1.card == "conductor#73"))
 
       assert Enum.all?(cards, &(&1.card =~ ~r/\Aconductor#\d+\z/))
+    end)
+  end
+
+  # dendral/conductor#302: built on Sun 2026-12-06 from two read-only reads of the real Gitea through the Gitea MCP
+  # server (the open issues of the milestone "Feature parity", and the milestone), since the Engineer's session held no
+  # Gitea token for RECORD_CASSETTES=1. They keep the answer fields that the Adapter and the twin Contract read.
+  test "reads only the open issues of the milestone, by its title" do
+    with_gitea_stub("gitea_open_cards_milestone", fn ->
+      assert {:ok, cards} = Gitea.open_cards("conductor", "Feature parity")
+      assert length(cards) == 17
+      assert %{card: "conductor#302", title: "The roadmap graph shows only" <> _} = hd(cards)
+      refute Enum.any?(cards, &(&1.card == "conductor#73"))
+    end)
+  end
+
+  test "reads the count of open and closed issues of a milestone, by its title" do
+    with_gitea_stub("gitea_milestone", fn ->
+      assert Gitea.milestone("conductor", "Feature parity") ==
+               {:ok, %{title: "Feature parity", open: 17, closed: 37}}
     end)
   end
 

@@ -283,7 +283,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
   # no dependencies and no files, and writes nothing.
   @impl true
-  def open_cards(_repo), do: {:ok, []}
+  def open_cards(_repo, _milestone), do: {:ok, []}
+
+  @impl true
+  def milestone(_repo, title), do: {:ok, %{title: title, open: 0, closed: 0}}
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.

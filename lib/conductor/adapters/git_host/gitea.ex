@@ -9,7 +9,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
   adds an issue in no column to a column by its global id too.
 
-  For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `blockers/1` reads the
+  For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of a repo, or of one of its milestones,
+  `milestone/2` counts the open and closed issues of a milestone (conductor#302), `blockers/1` reads the
   dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
@@ -273,12 +274,41 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page."
-  @spec open_cards(String.t()) :: {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
-  def open_cards(repo) do
+  @doc """
+  The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page. A
+  `milestone` keeps only the issues of the milestone of that title: Gitea's `milestones` filter (conductor#302).
+  """
+  @spec open_cards(String.t(), String.t() | nil) ::
+          {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
+  def open_cards(repo, milestone) do
+    filter = if milestone, do: [milestones: milestone], else: []
+
     with {:ok, issues} <-
-           all("/api/v1/repos/#{setting(:org)}/#{repo}/issues", state: "open", type: "issues"),
+           all(
+             "/api/v1/repos/#{setting(:org)}/#{repo}/issues",
+             [state: "open", type: "issues"] ++ filter
+           ),
          do: {:ok, Enum.map(issues, &%{card: "#{repo}##{&1["number"]}", title: &1["title"]})}
+  end
+
+  @impl true
+  @doc """
+  The milestone titled `title` of `repo`, with the count of its open and its closed issues (conductor#302). Gitea
+  finds a milestone by its id, and else by its title.
+  """
+  @spec milestone(String.t(), String.t()) ::
+          {:ok, Conductor.Adapters.GitHost.milestone()} | {:error, term()}
+  def milestone(repo, title) do
+    name = URI.encode(title, &URI.char_unreserved?/1)
+
+    with {:ok, found} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/milestones/#{name}", []),
+         do:
+           {:ok,
+            %{
+              title: found["title"],
+              open: found["open_issues"],
+              closed: found["closed_issues"]
+            }}
   end
 
   @impl true

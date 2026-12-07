@@ -7,7 +7,7 @@ defmodule Conductor.Adapters.GitHost do
   (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
-  dependencies of the open Cards and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
+  dependencies of the open Cards of the roadmap milestone, the milestone's count (conductor#302) and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The GitHost Sensor reads the column of each open blocker of a Card, and the
   checks that the repo's CI files require, through it (conductor#122). The FreshStart and TellEngineer Commands read
@@ -180,8 +180,19 @@ defmodule Conductor.Adapters.GitHost do
   @callback archive(repo :: String.t(), ref :: String.t()) ::
               {:ok, [{String.t(), binary()}]} | {:error, term()}
 
-  @doc "The open Cards of the repo `repo` of the org, each with its title (conductor#73)."
-  @callback open_cards(repo :: String.t()) :: {:ok, [titled()]} | {:error, term()}
+  @doc """
+  The open Cards of the repo `repo` of the org, each with its title (conductor#73): only those of the milestone titled
+  `milestone`, or all of them for nil (conductor#302).
+  """
+  @callback open_cards(repo :: String.t(), milestone :: String.t() | nil) ::
+              {:ok, [titled()]} | {:error, term()}
+
+  @typedoc "A milestone of a repo: its title, and how many of its Cards are open and closed (conductor#302)."
+  @type milestone :: %{title: String.t(), open: non_neg_integer(), closed: non_neg_integer()}
+
+  @doc "The milestone titled `title` of the repo `repo`, with its count of open and closed Cards (conductor#302)."
+  @callback milestone(repo :: String.t(), title :: String.t()) ::
+              {:ok, milestone()} | {:error, term()}
 
   @doc "The Cards that the Card waits on: the dependencies of its issue, open or closed, in any repo (conductor#73)."
   @callback blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
@@ -227,9 +238,13 @@ defmodule Conductor.Adapters.GitHost do
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
 
-  @doc "The open Cards of `repo`, each with its title."
-  @spec open_cards(String.t()) :: {:ok, [titled()]} | {:error, term()}
-  def open_cards(repo), do: host().open_cards(repo)
+  @doc "The open Cards of `repo`, each with its title: only those of the milestone titled `milestone`, unless nil."
+  @spec open_cards(String.t(), String.t() | nil) :: {:ok, [titled()]} | {:error, term()}
+  def open_cards(repo, milestone \\ nil), do: host().open_cards(repo, milestone)
+
+  @doc "The milestone titled `title` of `repo`, with its count of open and closed Cards."
+  @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}
+  def milestone(repo, title), do: host().milestone(repo, title)
 
   @doc "The Cards that the Card waits on, open or closed."
   @spec blockers(card()) :: {:ok, [blocker()]} | {:error, term()}

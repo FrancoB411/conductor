@@ -12,8 +12,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   request, which it sends as a `Comments` Fact (conductor#57). The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
-  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap repo and the roadmap graph file on its
-  branch, and sends them as one `Dependencies` Fact (conductor#73, conductor#161).
+  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap milestone, the milestone's count and the
+  roadmap graph file on its branch, and sends them as one `Dependencies` Fact (conductor#73, conductor#161,
+  conductor#302).
   """
 
   alias Conductor.Adapters.GitHost
@@ -80,22 +81,27 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   end
 
   @doc """
-  Reads each open Card of the roadmap repo with the Cards it waits on, and the roadmap graph file on the roadmap
-  branch, and sends them to the StateKeeper as one `Dependencies` Fact. The config names the repo, the branch and the
-  file (`config :conductor, :roadmap`). A closed blocker goes. An open blocker of another repo is a Card of the graph too,
-  with no blockers of its own: the Sensor reads one dependency list for each open Card of the roadmap repo only, on
+  Reads each open Card of the roadmap milestone with the Cards it waits on, the milestone's count, and the roadmap graph
+  file on the roadmap branch, and sends them to the StateKeeper as one `Dependencies` Fact. The config names the repo,
+  the milestone, the branch and the file (`config :conductor, :roadmap`). A closed blocker goes. An open blocker
+  outside the milestone, of this repo or another, is no Card of the graph: the Fact names it with its title, so the
+  graph lists it (conductor#302). The Sensor reads one dependency list for each open Card of the milestone only, on
   each run (the Open Question of conductor#73 sets the bound).
   """
   @spec read_dependencies() :: :ok
   def read_dependencies do
-    %{repo: repo, branch: branch, path: path} =
+    %{repo: repo, milestone: title, branch: branch, path: path} =
       Map.new(Application.fetch_env!(:conductor, :roadmap))
 
-    {:ok, open} = GitHost.open_cards(repo)
+    {:ok, open} = GitHost.open_cards(repo, title)
+    {:ok, milestone} = GitHost.milestone(repo, title)
     {:ok, file} = GitHost.file(repo, branch, path)
+    cards = Map.new(open, &with_blockers/1)
 
     StateKeeper.update(%Dependencies{
-      cards: add_other_repos(Map.new(open, &with_blockers/1)),
+      cards: blocker_names(cards),
+      outside: outside(cards),
+      milestone: milestone,
       drawn: file.text,
       commit: file.commit
     })
@@ -106,20 +112,21 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     {card, %{title: title, blockers: for(%{open: true} = blocker <- blockers, do: blocker)}}
   end
 
-  # Each open blocker that is no open Card of the roadmap repo becomes a Card of the graph, and each Card keeps the
-  # names of its blockers only.
-  defp add_other_repos(cards) do
-    others =
-      for {_card, %{blockers: blockers}} <- cards,
-          %{card: card, title: title} <- blockers,
-          not Map.has_key?(cards, card),
-          into: %{},
-          do: {card, %{title: title, blockers: []}}
+  # Each Card keeps the names of its blockers only.
+  defp blocker_names(cards),
+    do:
+      Map.new(cards, fn {card, %{title: title, blockers: blockers}} ->
+        {card, %{title: title, blockers: for(blocker <- blockers, do: blocker.card)}}
+      end)
 
-    cards
-    |> Map.new(fn {card, %{title: title, blockers: blockers}} ->
-      {card, %{title: title, blockers: for(blocker <- blockers, do: blocker.card)}}
-    end)
-    |> Map.merge(others)
-  end
+  # The title of each open blocker that is no open Card of the milestone.
+  defp outside(cards),
+    do:
+      for(
+        {_card, %{blockers: blockers}} <- cards,
+        %{card: card, title: title} <- blockers,
+        not Map.has_key?(cards, card),
+        into: %{},
+        do: {card, title}
+      )
 end

@@ -56,6 +56,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       state: "open",
       title: "Card #{number} of #{repo}",
       blockers: [],
+      # The title of the repo's milestone that holds the Card, or nil for none (conductor#302).
+      milestone: nil,
       labels: [],
       body: state.card_body,
       comments: [],
@@ -82,6 +84,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         &Map.put_new(&1, repo, %{
           next: 0,
           issues: %{},
+          # The id of each milestone of the repo, by its title (conductor#302).
+          milestones: %{},
           pulls: %{},
           statuses: %{},
           posted: %{},
@@ -290,6 +294,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def put_blocker(state, card, blocker) do
     {repo, number} = parse(card)
     update_in(state, [:repos, repo, :issues, number, :blockers], &Enum.uniq(&1 ++ [blocker]))
+  end
+
+  @doc """
+  The state with the Card in the milestone titled `title` of its repo. The first Card of a milestone makes it, with the
+  next id of the repo's milestones (conductor#302).
+  """
+  @spec put_milestone(map(), String.t(), String.t()) :: map()
+  def put_milestone(state, card, title) do
+    {repo, number} = parse(card)
+
+    state
+    |> update_in([:repos, repo, :milestones], &Map.put_new(&1, title, map_size(&1) + 1))
+    |> put_in([:repos, repo, :issues, number, :milestone], title)
   end
 
   @doc "The state with the Card's issue closed."
@@ -509,16 +526,45 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea lists the newest issue first.
+  # Gitea lists the newest issue first. `milestones` keeps the issues of the milestones that it names by title or by
+  # id, split by commas (conductor#302).
   defp repo_answer(state, :repo_issues, repo, r, params) do
     issues =
       r.issues
       |> Map.values()
-      |> Enum.filter(&(&1.state == Map.get(params, "state", "open")))
+      |> Enum.filter(
+        &(&1.state == Map.get(params, "state", "open") and
+            in_milestones?(r, &1, params["milestones"]))
+      )
       |> Enum.sort_by(& &1.number, :desc)
       |> Enum.map(&Map.put(issue_json(state, repo, &1), "body", &1.body))
 
     {{200, page(issues, params)}, state}
+  end
+
+  # Gitea finds the milestone by its id, and else by its title, and counts its open and its closed issues
+  # (conductor#302).
+  defp repo_answer(state, :milestone, _repo, r, %{"id" => id}) do
+    title = Enum.find_value(r.milestones, fn {title, n} -> "#{n}" == id && title end) || id
+
+    case r.milestones[title] do
+      nil ->
+        {@not_found, state}
+
+      number ->
+        held = for issue <- Map.values(r.issues), issue.milestone == title, do: issue.state
+
+        {{200,
+          %{
+            "id" => number,
+            "title" => title,
+            "description" => "",
+            "state" => "open",
+            "open_issues" => Enum.count(held, &(&1 == "open")),
+            "closed_issues" => Enum.count(held, &(&1 == "closed")),
+            "due_on" => nil
+          }}, state}
+    end
   end
 
   defp repo_answer(state, :dependencies, _repo, r, %{"number" => n} = params) do
@@ -924,6 +970,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
 
   # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
+  defp in_milestones?(_r, _issue, nil), do: true
+
+  defp in_milestones?(r, issue, names) do
+    issue.milestone != nil and
+      Enum.any?(
+        String.split(names, ","),
+        &(&1 in [issue.milestone, "#{r.milestones[issue.milestone]}"])
+      )
+  end
+
   defp page(items, params) do
     limit = params |> Map.get("limit", "50") |> String.to_integer()
     page = params |> Map.get("page", "1") |> String.to_integer()

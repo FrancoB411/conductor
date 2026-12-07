@@ -1,0 +1,235 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-07T02:50:00Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&milestones=Feature+parity&page=1&state=open&type=issues",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues"
+      },
+      "response": {
+        "body_json": [
+          {
+            "number": 302,
+            "title": "The roadmap graph shows only the open Cards of the Feature parity milestone, with its count, so the graph is the burn-down",
+            "state": "open",
+            "created_at": "2026-12-07T02:37:01Z",
+            "updated_at": "2026-12-07T02:40:30Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/302",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 273,
+            "title": "The ClaudeCode Adapter reaches Engineers in the Engineer folder no more, once every Engineer runs as its Card's Linux user",
+            "state": "open",
+            "created_at": "2026-12-05T23:15:16Z",
+            "updated_at": "2026-12-07T02:39:55Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/273",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 272,
+            "title": "The Owner proves itself on a Unix socket, so no local relay acts as the Owner",
+            "state": "open",
+            "created_at": "2026-12-05T23:15:16Z",
+            "updated_at": "2026-12-07T02:39:54Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/272",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 271,
+            "title": "The TechLead runs as its own Linux user, so it cannot sign a token or forge a line of the Owner",
+            "state": "open",
+            "created_at": "2026-12-05T23:14:56Z",
+            "updated_at": "2026-12-07T02:39:54Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/271",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 208,
+            "title": "Conductor reads and starts the Deploy of a Card's app through a Coolify Adapter, so a merged Card shows whether its app went live",
+            "state": "open",
+            "created_at": "2026-12-05T02:01:25Z",
+            "updated_at": "2026-12-07T02:36:14Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/208",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 203,
+            "title": "The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order",
+            "state": "open",
+            "created_at": "2026-12-05T02:00:13Z",
+            "updated_at": "2026-12-07T02:36:13Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/203",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 182,
+            "title": "The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels",
+            "state": "open",
+            "created_at": "2026-12-04T20:27:34Z",
+            "updated_at": "2026-12-07T02:36:19Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/182",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 159,
+            "title": "A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead",
+            "state": "open",
+            "created_at": "2026-12-04T16:41:13Z",
+            "updated_at": "2026-12-07T02:39:53Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/159",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 153,
+            "title": "Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step",
+            "state": "open",
+            "created_at": "2026-12-04T16:33:57Z",
+            "updated_at": "2026-12-07T02:36:21Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/153",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 132,
+            "title": "Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)",
+            "state": "open",
+            "created_at": "2026-12-04T05:55:02Z",
+            "updated_at": "2026-12-07T02:39:52Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/132",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 127,
+            "title": "Every recorded cassette passes the secret filter, so no token or address reaches the repo",
+            "state": "open",
+            "created_at": "2026-12-04T05:38:47Z",
+            "updated_at": "2026-12-07T02:39:54Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/127",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 124,
+            "title": "The Secret Scan verifies the gitleaks download, Credo checks alias use and named processes, and the migrate check reads an ENTRYPOINT",
+            "state": "open",
+            "created_at": "2026-12-04T05:25:49Z",
+            "updated_at": "2026-12-07T02:39:53Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/124",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 121,
+            "title": "Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)",
+            "state": "open",
+            "created_at": "2026-12-04T05:25:48Z",
+            "updated_at": "2026-12-07T02:36:18Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/121",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 94,
+            "title": "The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history",
+            "state": "open",
+            "created_at": "2026-12-03T00:24:55Z",
+            "updated_at": "2026-12-07T02:36:18Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/94",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 81,
+            "title": "Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task",
+            "state": "open",
+            "created_at": "2026-12-02T20:45:25Z",
+            "updated_at": "2026-12-07T02:36:21Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/81",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 78,
+            "title": "Communication in Conductor follows the communication style guide",
+            "state": "open",
+            "created_at": "2026-12-02T19:10:19Z",
+            "updated_at": "2026-12-07T02:36:20Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/78",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          },
+          {
+            "number": 46,
+            "title": "The Owner opens Conductor on port 4010 and sees the Code Conductor landing page, not the Phoenix default page",
+            "state": "open",
+            "created_at": "2026-12-01T02:19:44Z",
+            "updated_at": "2026-12-07T02:39:52Z",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/issues/46",
+            "milestone": {
+              "id": 1,
+              "title": "Feature parity"
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
