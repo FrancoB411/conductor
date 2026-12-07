@@ -11,6 +11,9 @@ defmodule Conductor.Inputs.API.Grants do
   StateKeeper records the grant with the Owner's line as written. It lasts `write_grant_max_min` minutes at most
   (`config :conductor, Conductor.Inputs.API`).
 
+  A line that names several Cards, such as "move <repo>#<n> and <repo>#<n> into Build" (conductor#325), records one
+  grant for each Card, and the reply names the list.
+
   Each start or end of a grant changes the deny rules that the settings of the Account's session hold, so it hands the
   Command `write_settings` (`Conductor.Inputs.API.SettingsJob`).
   """
@@ -22,7 +25,7 @@ defmodule Conductor.Inputs.API.Grants do
 
   @typedoc "What a grant line did."
   @type result ::
-          {:granted, map()}
+          {:granted, map() | [map()]}
           | {:withdrawn, [map()]}
           | {:error, :unauthorized}
           | {:error, String.t()}
@@ -32,9 +35,17 @@ defmodule Conductor.Inputs.API.Grants do
   def record(%Scope{} = scope, line, via) do
     with :ok <- Authorizer.authorize(scope, :grant) do
       case Authorizer.read_grant(line) do
-        {:grant, fields} -> grant(scope, fields, line, via)
-        {:withdraw, account} -> withdraw(account)
-        {:error, reason} -> {:error, reason}
+        {:grant, fields} ->
+          grant(scope, fields, line, via)
+
+        {:grants, many} ->
+          {:granted, for(fields <- many, do: elem(grant(scope, fields, line, via), 1))}
+
+        {:withdraw, account} ->
+          withdraw(account)
+
+        {:error, reason} ->
+          {:error, reason}
       end
     end
   end
