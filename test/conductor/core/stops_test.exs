@@ -171,13 +171,19 @@ defmodule Conductor.Core.StopsTest do
 
       failed =
         view(
-          conductor_error: FailedCommands.text(%{command: "review_code", tries: 3, error: error})
+          conductor_error:
+            FailedCommands.text(%{
+              command: "review_code",
+              tries: 2,
+              error: error,
+              stopped?: false
+            })
         )
 
       assert [{:start, %{cause: "conductor-error", text: text}}] =
                Stops.changes(nil, failed, @now)
 
-      assert text =~ "The Command `review_code` failed after 3 tries"
+      assert text =~ "The Command `review_code` failed after 2 tries, and Oban runs it again"
       assert text =~ "{:error, :timeout} GITEA_TOKEN=[REDACTED]"
       refute text =~ "s3cr3t"
       refute text =~ "Oban.PerformError"
@@ -187,11 +193,13 @@ defmodule Conductor.Core.StopsTest do
 
       again =
         view(
-          conductor_error: FailedCommands.text(%{command: "review_code", tries: 4, error: nil})
+          conductor_error:
+            FailedCommands.text(%{command: "review_code", tries: 3, error: nil, stopped?: true})
         )
 
       assert [{:text, new}] = Stops.changes(open, again, @now)
-      assert new =~ "after 4 tries"
+      # conductor#309: the third failed try stops the Command, and the open Stop says so.
+      assert new =~ "after 3 tries, and Oban runs it no more"
       assert new =~ "Oban saved no error."
       assert Stops.notices(open, [{:text, new}], @now) == Stops.notices(open, [], @now)
 

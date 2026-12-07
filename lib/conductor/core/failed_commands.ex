@@ -1,7 +1,7 @@
 defmodule Conductor.Core.FailedCommands do
   @moduledoc """
-  The text of a Command that failed and that Oban runs again, for its `conductor-error` Stop (conductor#284), as a pure
-  function. The text names the Command, its tries and the error of its last try, so the Delay comment and the to-do
+  The text of a Command that failed, for its `conductor-error` Stop (conductor#284), as a pure function: a Command that
+  Oban runs again, or one that Oban stopped after its 3 tries (conductor#309). The text names the Command, its tries and the error of its last try, so the Delay comment and the to-do
   lists explain the Stop with no server log. `Conductor.Core.Helpers.Redact` removes each secret from the error before
   the error is cut. `StateKeeper.StopView` gives the text to `Conductor.Core.Stops` in the view of the Card.
   """
@@ -9,10 +9,15 @@ defmodule Conductor.Core.FailedCommands do
   alias Conductor.Core.Helpers.Redact
 
   @typedoc """
-  A Command of a Card that failed and that Oban runs again: its name, the number of its tries, and the error of its
-  last try as Oban saved it (nil when Oban saved none).
+  A Command of a Card that failed: its name, the number of its tries, the error of its last try as Oban saved it (nil
+  when Oban saved none), and `stopped?`, true when Oban discarded its job and runs it no more.
   """
-  @type t :: %{command: String.t(), tries: pos_integer(), error: String.t() | nil}
+  @type t :: %{
+          command: String.t(),
+          tries: pos_integer(),
+          error: String.t() | nil,
+          stopped?: boolean()
+        }
 
   # The most characters of the last error that the text keeps: the text then fits in the 4000 characters of a Stop's
   # text, with its code block closed.
@@ -22,18 +27,21 @@ defmodule Conductor.Core.FailedCommands do
   @oban_banner ~r/\A\*\* \(Oban\.PerformError\) \S+ failed with /
 
   @doc ~S'''
-  The text of `failed`: the Command, its tries, and its last error in a code block, at most 3000 characters of it,
-  with no secret.
+  The text of `failed`: the Command, its tries, whether Oban runs it again, and its last error in a code block, at most
+  3000 characters of it, with no secret.
 
-      iex> Conductor.Core.FailedCommands.text(%{command: "review_code", tries: 2, error: "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} TOKEN=abc"})
+      iex> Conductor.Core.FailedCommands.text(%{command: "review_code", tries: 2, error: "** (Oban.PerformError) Conductor.Runtime.ObanUniqueJob failed with {:error, :timeout} TOKEN=abc", stopped?: false})
       "The Command `review_code` failed after 2 tries, and Oban runs it again. Its last error:\n\n```\n{:error, :timeout} TOKEN=[REDACTED]\n```"
+
+      iex> Conductor.Core.FailedCommands.text(%{command: "merge_pull_request", tries: 3, error: "{:error, :timeout}", stopped?: true})
+      "The Command `merge_pull_request` failed after 3 tries, and Oban runs it no more. Its last error:\n\n```\n{:error, :timeout}\n```"
   '''
   @spec text(t()) :: String.t()
-  def text(%{command: command, tries: tries, error: error}) do
+  def text(%{command: command, tries: tries, error: error, stopped?: stopped?}) do
     tried = if tries == 1, do: "1 try", else: "#{tries} tries"
+    next = if stopped?, do: "Oban runs it no more", else: "Oban runs it again"
 
-    head =
-      "The Command `#{command}` failed after #{tried}, and Oban runs it again. Its last error:"
+    head = "The Command `#{command}` failed after #{tried}, and #{next}. Its last error:"
 
     # The cut comes after the redaction, so no cut leaves a part of a secret that the redaction cannot see.
     error =
