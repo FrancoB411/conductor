@@ -14,6 +14,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Prompts
+  alias Conductor.Tokens
+  alias Config.Reader
 
   @moduletag :tmp_dir
 
@@ -118,19 +120,19 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
   test "each start writes a new Engineer token of the Card that only the Card's Linux user reads (conductor#107)",
        %{home: home} do
     # The shared token folder of the tests may hold a file that a copy before conductor#107 wrote.
-    _gone = File.rm(Conductor.Tokens.file("conductor-7"))
+    _gone = File.rm(Tokens.file("conductor-7"))
     assert ClaudeCode.start("conductor#7", prompt()) == :ok
 
     file = Path.join([home, ".tokens", "conductor-7"])
-    assert Conductor.Tokens.verify(File.read!(file)) == {:ok, {:engineer, "conductor#7"}}
+    assert Tokens.verify(File.read!(file)) == {:ok, {:engineer, "conductor#7"}}
     assert File.stat!(file).mode |> Bitwise.band(0o777) == 0o600
     assert File.stat!(home).mode |> Bitwise.band(0o777) == 0o700
-    refute File.exists?(Conductor.Tokens.file("conductor-7"))
+    refute File.exists?(Tokens.file("conductor-7"))
   end
 
   # The repo base names a Git host, an identity: it comes from ENGINEER_REPO_BASE only (conductor#115).
   test "the default clone folder comes from config/config.exs, and the repo base has no default" do
-    config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+    config = Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
     assert config[:folder] == "/var/lib/conductor/engineers"
     assert config[:repo_base] == nil
     assert config[:claude_settings] == "~/.claude.json"
@@ -393,7 +395,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     end
 
     test "the default pause between two keys is half a second" do
-      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      config = Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
       assert config[:keys_pause] == 500
     end
   end
@@ -844,7 +846,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     end
 
     test "the models come from the config" do
-      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      config = Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
       assert config[:models] == ["opus", "sonnet", "haiku"]
     end
   end
@@ -911,7 +913,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
         clone |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
 
       [%{"hooks" => [hook]}] = settings["hooks"]["PreToolUse"]
-      assert hook["command"] =~ "#{Conductor.Tokens.file("conductor-7")}'"
+      assert hook["command"] =~ "#{Tokens.file("conductor-7")}'"
       assert {:ok, %{input: 0, output: 0}} = ClaudeCode.token_use("conductor#7", 0)
     end
 
@@ -981,7 +983,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert Conductor.Adapters.AISession.renew_logins() == :ok
 
       config =
-        Config.Reader.read!("config/config.exs", env: :prod)[:conductor][Conductor.Runtime.Poller]
+        Reader.read!("config/config.exs", env: :prod)[:conductor][Conductor.Runtime.Poller]
 
       assert config[:login_every] == 300_000
     end

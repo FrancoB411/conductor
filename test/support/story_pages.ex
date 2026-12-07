@@ -9,6 +9,7 @@ defmodule Conductor.StoryPages do
   """
 
   alias Conductor.DesignValues
+  alias Phoenix.ConnTest
 
   @doc "The folder of the saved pages."
   def out, do: Path.expand("../visual/out/stories", __DIR__)
@@ -59,7 +60,7 @@ defmodule Conductor.StoryPages do
 
   defp get(path) do
     conn =
-      Phoenix.ConnTest.dispatch(Phoenix.ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
+      ConnTest.dispatch(ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
 
     200 = conn.status
     conn.resp_body

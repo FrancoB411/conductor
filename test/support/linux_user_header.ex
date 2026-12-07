@@ -11,14 +11,16 @@ defmodule Conductor.Test.LinuxUserHeader do
     deps: [{Conductor, :compile}, Conductor.Inputs.API],
     exports: []
 
+  alias Plug.Conn
+
   @behaviour Conductor.Inputs.API.Authenticator.LinuxUser
 
   @header "x-test-linux-user"
   @conductor "conductor-test"
 
   @doc "The request `conn` as one of Linux user `user`."
-  @spec put(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
-  def put(conn, user), do: Plug.Conn.put_req_header(conn, @header, user)
+  @spec put(Conn.t(), String.t()) :: Conn.t()
+  def put(conn, user), do: Conn.put_req_header(conn, @header, user)
 
   @doc "The Owner's Linux user of the test config."
   @spec owner() :: String.t()
@@ -30,7 +32,7 @@ defmodule Conductor.Test.LinuxUserHeader do
 
   @impl true
   def peer_user(conn) do
-    case Plug.Conn.get_req_header(conn, @header) do
+    case Conn.get_req_header(conn, @header) do
       [user] -> {:ok, user}
       [] -> {:error, "no local socket: the test request names no Linux user"}
     end

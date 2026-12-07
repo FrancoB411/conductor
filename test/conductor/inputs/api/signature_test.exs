@@ -7,9 +7,10 @@ defmodule Conductor.Inputs.API.Authenticator.SignatureTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Inputs.API.Authenticator.Signature
+  alias Plug.Test
 
   test "with no webhook secret, Conductor takes no webhook" do
-    conn = Plug.Test.conn(:post, "/api/webhooks/gitea", "{}")
+    conn = Test.conn(:post, "/api/webhooks/gitea", "{}")
 
     for secret <- [nil, ""] do
       assert {:error, reason} = Signature.check(conn, secret)
@@ -18,7 +19,7 @@ defmodule Conductor.Inputs.API.Authenticator.SignatureTest do
   end
 
   test "a webhook with no signature header is refused" do
-    conn = Plug.Test.conn(:post, "/api/webhooks/gitea", "{}")
+    conn = Test.conn(:post, "/api/webhooks/gitea", "{}")
     assert {:error, reason} = Signature.check(conn, "a secret")
     assert reason =~ "X-Gitea-Signature"
   end

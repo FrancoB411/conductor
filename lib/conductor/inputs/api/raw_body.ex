@@ -5,20 +5,22 @@ defmodule Conductor.Inputs.API.RawBody do
   the parsers' length limit bounds it.
   """
 
+  alias Plug.Conn
+
   @doc "Reads the body as `Plug.Conn.read_body/2` does, and keeps each part of a webhook's body."
-  @spec read_body(Plug.Conn.t(), keyword()) ::
-          {:ok | :more, binary(), Plug.Conn.t()} | {:error, term()}
-  def read_body(%Plug.Conn{path_info: ["api", "webhooks" | _rest]} = conn, opts) do
+  @spec read_body(Conn.t(), keyword()) ::
+          {:ok | :more, binary(), Conn.t()} | {:error, term()}
+  def read_body(%Conn{path_info: ["api", "webhooks" | _rest]} = conn, opts) do
     # A read error goes back to `Plug.Parsers` as it is.
-    with {status, part, conn} when status in [:ok, :more] <- Plug.Conn.read_body(conn, opts),
+    with {status, part, conn} when status in [:ok, :more] <- Conn.read_body(conn, opts),
          do:
            {status, part,
-            Plug.Conn.put_private(conn, __MODULE__, [Map.get(conn.private, __MODULE__, []), part])}
+            Conn.put_private(conn, __MODULE__, [Map.get(conn.private, __MODULE__, []), part])}
   end
 
-  def read_body(conn, opts), do: Plug.Conn.read_body(conn, opts)
+  def read_body(conn, opts), do: Conn.read_body(conn, opts)
 
   @doc "The raw body that `read_body/2` kept: an empty binary for a request with none."
-  @spec of(Plug.Conn.t()) :: binary()
+  @spec of(Conn.t()) :: binary()
   def of(conn), do: conn.private |> Map.get(__MODULE__, []) |> IO.iodata_to_binary()
 end

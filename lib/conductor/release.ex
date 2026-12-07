@@ -3,6 +3,9 @@ defmodule Conductor.Release do
   Used for executing DB release tasks when run in production without Mix
   installed.
   """
+
+  alias Ecto.Migrator
+
   @app :conductor
 
   @spec migrate() :: [{:ok, term(), term()}]
@@ -10,14 +13,14 @@ defmodule Conductor.Release do
     load_app()
 
     for repo <- repos() do
-      {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :up, all: true))
+      {:ok, _, _} = Migrator.with_repo(repo, &Migrator.run(&1, :up, all: true))
     end
   end
 
   @spec rollback(module(), integer()) :: {:ok, term(), term()}
   def rollback(repo, version) do
     load_app()
-    {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
+    {:ok, _, _} = Migrator.with_repo(repo, &Migrator.run(&1, :down, to: version))
   end
 
   defp repos do

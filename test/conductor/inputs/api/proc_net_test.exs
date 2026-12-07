@@ -8,6 +8,7 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNetTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Inputs.API.Authenticator.ProcNet
+  alias Plug.Test
 
   test "the Linux user of a local IPv4 connection is the user who opened it" do
     assert ProcNet.peer_user(conn_from(:inet, {127, 0, 0, 1})) == {:ok, ProcNet.own_user()}
@@ -18,7 +19,7 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNetTest do
     mapped = {0, 0, 0, 0, 0, 0xFFFF, a * 256 + b, c * 256 + d}
 
     conn =
-      Plug.Test.put_peer_data(Plug.Test.conn(:get, "/"), %{
+      Test.put_peer_data(Test.conn(:get, "/"), %{
         address: mapped,
         port: port,
         ssl_cert: nil
@@ -34,7 +35,7 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNetTest do
 
   test "a caller from another machine has no local socket" do
     conn =
-      Plug.Test.put_peer_data(Plug.Test.conn(:get, "/"), %{
+      Test.put_peer_data(Test.conn(:get, "/"), %{
         address: {192, 0, 2, 7},
         port: 40_000,
         ssl_cert: nil
@@ -63,7 +64,7 @@ defmodule Conductor.Inputs.API.Authenticator.ProcNetTest do
 
   defp conn_from(family, ip) do
     {_client, ip, port} = connect(family, ip)
-    Plug.Test.put_peer_data(Plug.Test.conn(:get, "/"), %{address: ip, port: port, ssl_cert: nil})
+    Test.put_peer_data(Test.conn(:get, "/"), %{address: ip, port: port, ssl_cert: nil})
   end
 
   # A real local connection: the client's end, with its address and port as the server sees them.

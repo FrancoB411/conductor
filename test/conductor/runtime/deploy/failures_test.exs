@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Shell
+  alias Conductor.DataCase
   alias Conductor.DeployWorld
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Check
@@ -16,6 +17,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   alias Conductor.Runtime.Deploy.Failed
   alias Conductor.Runtime.Deploy.Standby
   alias Conductor.Runtime.StateKeeper
+  alias ExUnit.CaptureLog
 
   @moduletag :tmp_dir
 
@@ -185,7 +187,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       check = Process.whereis(Check)
 
       log =
-        ExUnit.CaptureLog.capture_log(fn ->
+        CaptureLog.capture_log(fn ->
           send(check, {:EXIT, :erlang.list_to_port(~c"#Port<0.1>"), :killed})
           :sys.get_state(Check)
         end)
@@ -210,7 +212,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
     test "a Deploy that passes after a failed one deletes the file, and the TechLead's list holds no item for it",
          %{tmp_dir: tmp} = tags do
       # The StateKeeper reads the database for the to-do list, so the test shares its sandbox with it.
-      Conductor.DataCase.setup_sandbox(tags)
+      DataCase.setup_sandbox(tags)
       world = blue(tmp)
       start_copy()
       holding()
@@ -228,7 +230,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
     test "a failed-commit file that cannot be read is logged, and the StateKeeper keeps the last failed Deploy",
          %{tmp_dir: tmp} = tags do
-      Conductor.DataCase.setup_sandbox(tags)
+      DataCase.setup_sandbox(tags)
       world = blue(tmp)
       File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
       assert Failed.report() == "abc"
@@ -237,7 +239,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       File.rm!(failed(world))
       File.mkdir!(failed(world))
 
-      log = ExUnit.CaptureLog.capture_log(fn -> assert Failed.report() == nil end)
+      log = CaptureLog.capture_log(fn -> assert Failed.report() == nil end)
       assert log =~ "the failed-commit file was not read: :eisdir"
       assert [%{commit: "abc"}] = deploy_items()
     end
@@ -245,7 +247,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
     test "a StateKeeper that does not answer gets no failed Deploy, and the check logs it",
          %{tmp_dir: tmp} = tags do
       # The StateKeeper reads the database when it starts, so the test shares its sandbox with it.
-      Conductor.DataCase.setup_sandbox(tags)
+      DataCase.setup_sandbox(tags)
       world = blue(tmp)
       File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
 
@@ -253,7 +255,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
       try do
-        log = ExUnit.CaptureLog.capture_log(fn -> assert Failed.report() == "abc" end)
+        log = CaptureLog.capture_log(fn -> assert Failed.report() == "abc" end)
         assert log =~ "the StateKeeper did not take the failed Deploy"
       after
         {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
