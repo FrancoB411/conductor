@@ -7,6 +7,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   # Not async: the test Engineer is a named process.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.NotifyEngineer
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
@@ -56,9 +57,9 @@ defmodule Conductor.Commands.NotifyEngineerTest do
 
   test "the notice of a stale Epic test names the Epic and the two files of its Epic test (conductor#201)" do
     start_supervised!(Conductor.Adapters.GitHost.Fake)
-    Conductor.Adapters.GitHost.Fake.add_card(@card)
+    Fake.add_card(@card)
 
-    Conductor.Adapters.GitHost.Fake.write_card(
+    Fake.write_card(
       @card,
       "### Now We Can\nAll.\n\nEpic: conductor#300\n"
     )
@@ -75,7 +76,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
     refute notice =~ "\n"
 
     # A Card that names no Epic any more gets no notice.
-    Conductor.Adapters.GitHost.Fake.write_card(@card, "### Now We Can\nAll.\n")
+    Fake.write_card(@card, "### Now We Can\nAll.\n")
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
     assert length(FakeAISession.notices()) == 1
   end

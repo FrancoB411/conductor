@@ -8,6 +8,7 @@ defmodule Conductor.Features.Conductor248Test do
   use Cabbage.Feature, async: true, file: "conductor-248.feature"
 
   alias Conductor.DesignValues
+  alias Phoenix.ConnTest
 
   @screens ~w(landing.html progress.html board.html controls.html)
   @data_states ~w(empty one short long error)
@@ -270,6 +271,6 @@ defmodule Conductor.Features.Conductor248Test do
   end
 
   defp get(path) do
-    Phoenix.ConnTest.dispatch(Phoenix.ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
+    ConnTest.dispatch(ConnTest.build_conn(), ConductorWeb.Endpoint, :get, path)
   end
 end

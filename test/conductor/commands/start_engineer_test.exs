@@ -12,6 +12,7 @@ defmodule Conductor.Commands.StartEngineerTest do
   alias Conductor.Core.Lifecycle
   alias Conductor.FakeAISession
   alias Conductor.Scope
+  alias Conductor.Test.CardText
 
   setup do
     start_supervised!(Fake)
@@ -31,7 +32,7 @@ defmodule Conductor.Commands.StartEngineerTest do
 
     Fake.write_card(
       "conductor#7",
-      Conductor.Test.CardText.valid(put: %{"Rules It Keeps" => "- " <> line})
+      CardText.valid(put: %{"Rules It Keeps" => "- " <> line})
     )
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
@@ -63,7 +64,7 @@ defmodule Conductor.Commands.StartEngineerTest do
   end
 
   test "a Card whose Rules It Keeps says None gets the first prompt alone" do
-    Fake.write_card("conductor#7", Conductor.Test.CardText.valid())
+    Fake.write_card("conductor#7", CardText.valid())
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()

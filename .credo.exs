@@ -81,9 +81,9 @@
           # You can customize the priority of any check
           # Priority values are: `low, normal, high, higher`
           #
-          # shortcut: [sc-ea63efd1] AliasUsage is off, the generated code and the tests call nested modules in full;
-          # the upgrade path is conductor#124
-          {Credo.Check.Design.AliasUsage, false},
+          # A nested module that the code calls in full more than once gets an alias (conductor#124).
+          {Credo.Check.Design.AliasUsage,
+           [if_nested_deeper_than: 1, if_called_more_often_than: 1]},
           # Copied code fails the build (conductor#23; guides/architecture/changing-code.md).
           # Mass 20 catches a copied 3-line function; 15 flags the usual check-test pipeline (conductor#25, ADR 0006).
           {Credo.Check.Design.DuplicatedCode, [mass_threshold: 20]},
@@ -192,7 +192,8 @@
           ## Conductor's own checks (credo/checks/; guides/architecture/boundary.md, "How Conductor Keeps the Rules")
           #
           {Conductor.Check.NoDynamicCall, []},
-          {Conductor.Check.NoMessageToOtherProcess, []},
+          # The modules whose named process any module may message (conductor#124). A Card that needs one adds it here.
+          {Conductor.Check.NoMessageToOtherProcess, [allowed: []]},
           {Conductor.Check.OnlyClockReadsTime, []},
           {Conductor.Check.OnlyClockUpdatesTime, []},
           {Conductor.Check.StateKeeperTimeInAPI, []},

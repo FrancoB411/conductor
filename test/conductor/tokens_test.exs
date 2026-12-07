@@ -5,6 +5,7 @@ defmodule Conductor.TokensTest do
 
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
+  alias Phoenix.Token
 
   test "an Engineer token proves its Card, and a TechLead token proves the TechLead" do
     assert Tokens.verify(TokenFiles.engineer("conductor#97")) ==
@@ -27,23 +28,23 @@ defmodule Conductor.TokensTest do
   end
 
   test "the Endpoint's key signs each token, with the salt of its kind (conductor#311)" do
-    assert Tokens.verify(Phoenix.Token.sign(secret(), "conductor engineer token", "conductor#97")) ==
+    assert Tokens.verify(Token.sign(secret(), "conductor engineer token", "conductor#97")) ==
              {:ok, {:engineer, "conductor#97"}}
 
     other = Base.encode64(:crypto.strong_rand_bytes(48))
 
     for salt <- ["conductor engineer token", "conductor tech lead token"] do
-      assert Tokens.verify(Phoenix.Token.sign(other, salt, "conductor#97")) == {:error, :invalid}
+      assert Tokens.verify(Token.sign(other, salt, "conductor#97")) == {:error, :invalid}
     end
   end
 
   test "a token of the same secret with another salt is invalid" do
-    assert Tokens.verify(Phoenix.Token.sign(secret(), "user socket", "conductor#97")) ==
+    assert Tokens.verify(Token.sign(secret(), "user socket", "conductor#97")) ==
              {:error, :invalid}
   end
 
   test "no token ends on a clock: a token signed long ago still proves its Card" do
-    old = Phoenix.Token.sign(secret(), "conductor engineer token", "conductor#1", signed_at: 0)
+    old = Token.sign(secret(), "conductor engineer token", "conductor#1", signed_at: 0)
     assert Tokens.verify(old) == {:ok, {:engineer, "conductor#1"}}
   end
 

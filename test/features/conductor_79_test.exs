@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor79Test do
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.CardText
+  alias Ecto.Migrator
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -147,9 +148,9 @@ defmodule Conductor.Features.Conductor79Test do
   # Runs the migration whose file name ends in `name` with a version of its own, inside the test's sandbox: the test
   # database already holds the migration at its own version.
   defp migrate(name) do
-    [file] = Path.wildcard(Path.join(Ecto.Migrator.migrations_path(Repo), "*_#{name}.exs"))
+    [file] = Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*_#{name}.exs"))
     [{module, _bytecode}] = Code.require_file(file)
-    :ok = Ecto.Migrator.up(Repo, System.unique_integer([:positive]), module, log: false)
+    :ok = Migrator.up(Repo, System.unique_integer([:positive]), module, log: false)
   end
 
   # Every file git tracks, but the decision log: its old records stay as written, and one quotes the tag.

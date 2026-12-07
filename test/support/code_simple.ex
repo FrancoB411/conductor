@@ -9,7 +9,9 @@ defmodule Conductor.CodeSimple do
   import Credo.Test.Case, only: [to_source_file: 2, run_check: 3]
   import ExUnit.Assertions, only: [assert: 1, assert_received: 1]
 
+  alias Conductor.MixProject
   alias Credo.CLI.Output.Shell
+  alias Mix.Project
   alias MixUnused.Meta
 
   @doc "The settings of `check` in the `enabled:` list of `.credo.exs`."
@@ -118,7 +120,7 @@ defmodule Conductor.CodeSimple do
 
   @doc "The mix_unused settings of `mix.exs`, as `mix compile --warnings-as-errors` gives them to the compiler."
   def unused_config do
-    MixUnused.Config.build(["--warnings-as-errors"], Mix.Project.config()[:unused])
+    MixUnused.Config.build(["--warnings-as-errors"], Project.config()[:unused])
   end
 
   @doc "The public function `fun/0` of `module` in `file` at `line`, as mix_unused reads it from the compiled app."
@@ -143,7 +145,7 @@ defmodule Conductor.CodeSimple do
 
   @doc "The shell commands of the `precommit` alias of mix.exs, each `cmd` step with no `cmd`."
   def precommit_steps do
-    for "cmd " <> command <- Mix.Project.config()[:aliases][:precommit], do: command
+    for "cmd " <> command <- Project.config()[:aliases][:precommit], do: command
   end
 
   @doc "The commands of the `run:` steps of the CI workflow."
@@ -160,7 +162,7 @@ defmodule Conductor.CodeSimple do
   """
   def unused_result(exports, calls) do
     hints =
-      if :unused in Conductor.MixProject.compilers(:dev),
+      if :unused in MixProject.compilers(:dev),
         do: unused_hints(exports, dev_calls(calls)),
         else: []
 
@@ -169,7 +171,7 @@ defmodule Conductor.CodeSimple do
 
   # The calls that the dev compile sees, by caller module, as the mix_unused tracer records them.
   defp dev_calls(calls) do
-    paths = Conductor.MixProject.elixirc_paths(:dev)
+    paths = MixProject.elixirc_paths(:dev)
 
     calls
     |> Enum.filter(fn {_caller, file, _mfa} ->

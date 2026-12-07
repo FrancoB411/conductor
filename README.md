@@ -64,4 +64,4 @@ README, `AGENTS.md` and `guides/` into `priv/static/docs`.
 Gitea fills the repo name in the files listed in `.gitea/template`, and in the paths of those files (`lib/conductor/`).
 `scripts/check-template-names.sh` checks that list.
 
-The `Dockerfile` start command must migrate, then serve: `CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]`. Coolify's pre-deployment command runs in the old container, so it never makes the new code's tables. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations lacks this.
+The `Dockerfile` start command must migrate, then serve: `CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]`. Coolify's pre-deployment command runs in the old container, so it never makes the new code's tables. An ENTRYPOINT script may migrate instead: `set -e`, then `/app/bin/migrate`, then `exec /app/bin/server` or `exec "$@"` with a `CMD` that starts the server. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations does neither.

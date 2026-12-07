@@ -6,10 +6,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 n=0
 
-want() { # <expected exit> <text the output must hold> <app dir: priv/repo/migrations or app/priv/repo/migrations> <Dockerfile content or - for none>
+want() { # <expected exit> <text the output must hold> <app dir: priv/repo/migrations or app/priv/repo/migrations> <Dockerfile content or - for none> [ENTRYPOINT script text, written at rel/entrypoint.sh of the app]
   n=$((n + 1)); local repo=$tmp/$n
   mkdir -p "$repo/$3" && touch "$repo/$3/20261028000000_create_report_clicks.exs"
   [ "$4" = - ] || printf '%b' "$4" > "$repo/${3%priv/repo/migrations}Dockerfile"
+  [ -z "${5-}" ] || { mkdir -p "$repo/${3%priv/repo/migrations}rel"; printf '%b' "$5" > "$repo/${3%priv/repo/migrations}rel/entrypoint.sh"; }
   out=$("$C" "$repo"); got=$?
   [ "$got" = "$1" ] || { echo "FAIL: exit $got, expected $1 for: $4"; echo "$out"; exit 1; }
   grep -qF -- "$2" <<< "$out" || { echo "FAIL: output lacks \"$2\" for: $4"; echo "$out"; exit 1; }
@@ -35,6 +36,22 @@ want 1 'starts the server' priv/repo/migrations 'CMD ["sh", "-c", "/app/bin/migr
 # A migrating HEALTHCHECK CMD is not the start command.
 want 1 'has no CMD' priv/repo/migrations 'HEALTHCHECK \\\n  CMD /app/bin/migrate && /app/bin/server\n'
 want 1 'no Dockerfile' priv/repo/migrations -
+
+# An ENTRYPOINT script (conductor#124): the check reads it through the COPY line whose target is its path.
+copy='FROM x\nCOPY rel/entrypoint.sh /app/entrypoint.sh\nENTRYPOINT ["/app/entrypoint.sh"]\n'
+want 0 'migrates before it serves' priv/repo/migrations "$copy" '#!/bin/sh\nset -e\n/app/bin/migrate\nexec /app/bin/server\n'
+want 0 'migrates before it serves' app/priv/repo/migrations "${copy}CMD [\"/app/bin/server\"]\n" '#!/bin/sh\n/app/bin/migrate && exec "$@"\n'
+# A copy into a folder, and a script that hands a migrating CMD the start: pass.
+want 0 'through the ENTRYPOINT script' priv/repo/migrations 'FROM x\nCOPY --chmod=755 rel/entrypoint.sh /app/\nENTRYPOINT ["/app/entrypoint.sh"]\nCMD ["sh", "-c", "/app/bin/migrate && exec /app/bin/server"]\n' '#!/bin/sh\nexport HOME=/app\nexec "$@"\n'
+# The server only: fails. A script that never runs exec "$@" makes Docker skip the CMD, so a migrating CMD does not count.
+want 1 'starts the server without running its migrations' priv/repo/migrations "$copy" '#!/bin/sh\nexec /app/bin/server\n'
+want 1 'Docker skips the CMD' priv/repo/migrations "${copy}CMD [\"sh\", \"-c\", \"/app/bin/migrate && exec /app/bin/server\"]\n" '#!/bin/sh\necho ready\n'
+# A failed migration that still serves, a server start before the migration, and a CMD that exec "$@" does not serve: fail.
+want 1 'serves even when its migration fails' priv/repo/migrations "$copy" '#!/bin/sh\n/app/bin/migrate\nexec /app/bin/server\n'
+want 1 'before it runs its migrations' priv/repo/migrations "$copy" '#!/bin/sh\nset -e\n/app/bin/server &\n/app/bin/migrate; wait\n'
+want 1 'does not start the server' priv/repo/migrations "${copy}CMD [\"/bin/true\"]\n" '#!/bin/sh\nset -e\n/app/bin/migrate\nexec "$@"\n'
+# A script that no COPY line brings from the repo cannot be read: fails and says so.
+want 1 'the check cannot read it' priv/repo/migrations 'FROM x\nENTRYPOINT ["/app/entrypoint.sh"]\n'
 
 # PR QA runs this test and the check on the repo itself, and keeps its concurrency block.
 wf=../.gitea/workflows/pr-qa.yml

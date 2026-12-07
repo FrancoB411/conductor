@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor77Test do
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Adapters.GitHost.Gitea
 
   @card "conductor#91"
   @card_in_build "conductor#77"
@@ -39,7 +40,7 @@ defmodule Conductor.Features.Conductor77Test do
     # Draft is column 21 of the Board, project 5; 2545 is the global id of conductor#91, not its number.
     assert uri =~ ~r{/orgs/dendral/projects/5/columns/21/issues/2545\z}
 
-    assert with_gitea("gitea_add_same_column", fn -> GitHost.Gitea.column(@card) end) ==
+    assert with_gitea("gitea_add_same_column", fn -> Gitea.column(@card) end) ==
              {:ok, column}
   end
 
@@ -55,7 +56,7 @@ defmodule Conductor.Features.Conductor77Test do
     assert added == :ok
     assert posts("gitea_add_same_column") == []
 
-    assert with_gitea("gitea_add_same_column", fn -> GitHost.Gitea.column(@card) end) ==
+    assert with_gitea("gitea_add_same_column", fn -> Gitea.column(@card) end) ==
              {:ok, column}
   end
 

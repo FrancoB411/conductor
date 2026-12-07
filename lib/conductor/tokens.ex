@@ -35,6 +35,8 @@ defmodule Conductor.Tokens do
     deps: [{Conductor, :compile}, Conductor.Scope],
     exports: []
 
+  alias Phoenix.Token
+
   @engineer "conductor engineer token"
   @tech_lead "conductor tech lead token"
 
@@ -44,11 +46,11 @@ defmodule Conductor.Tokens do
 
   @doc "A new Engineer token of `card` (`<repo>#<n>`), for the start of its Engineer."
   @spec engineer(String.t()) :: String.t()
-  def engineer(card), do: Phoenix.Token.sign(secret(), @engineer, card)
+  def engineer(card), do: Token.sign(secret(), @engineer, card)
 
   @doc "A new TechLead token."
   @spec tech_lead() :: String.t()
-  def tech_lead, do: Phoenix.Token.sign(secret(), @tech_lead, Conductor.Scope.tech_lead_account())
+  def tech_lead, do: Token.sign(secret(), @tech_lead, Conductor.Scope.tech_lead_account())
 
   @doc """
   What `token` proves: `{:engineer, card}`, `{:tech_lead, account}`, or `{:error, :invalid}` for a token that no key
@@ -66,7 +68,7 @@ defmodule Conductor.Tokens do
 
   # The data of `token` when this copy signed it with `salt`; nil when not.
   defp signed(salt, token) do
-    case Phoenix.Token.verify(secret(), salt, token, max_age: :infinity) do
+    case Token.verify(secret(), salt, token, max_age: :infinity) do
       {:ok, data} -> data
       {:error, _why} -> nil
     end

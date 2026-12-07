@@ -9,6 +9,8 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.Sensors.Clock
+  alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -18,7 +20,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     # The API reads the time from the StateKeeper (conductor#126).
-    :ok = Conductor.Test.APIRequests.clock_fact()
+    :ok = APIRequests.clock_fact()
     start_supervised!(Fake)
     start_supervised!(FakeAISession)
 
@@ -29,7 +31,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
 
   # A Card in `column`, which the test GitHost holds too: the restart reads the Card's text (conductor#260).
   defp card_in(column) do
-    card = Conductor.Test.APIRequests.card_in(column)
+    card = APIRequests.card_in(column)
     Fake.add_card(card)
     card
   end
@@ -117,11 +119,11 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   # Two requests whose fingerprints hold the same second of the Clock. A pair that crosses into the next second
   # gets two kept Commands, so the helper drops that pair's jobs and sends a new pair.
   defp two_requests_in_one_second(conn, params) do
-    second = Conductor.Inputs.Sensors.Clock.now()
+    second = Clock.now()
     first = post_json(conn, "/api/commands/restart_engineer", params)
     other = post_json(conn, "/api/commands/restart_engineer", params)
 
-    if Conductor.Inputs.Sensors.Clock.now() == second do
+    if Clock.now() == second do
       {first, other}
     else
       Conductor.Runtime.Storage.Repo.delete_all(Oban.Job)

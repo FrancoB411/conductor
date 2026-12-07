@@ -24,12 +24,13 @@ defmodule Conductor.Application do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Poller
+  alias Conductor.Tokens
 
   @impl true
   def start(_type, _args) do
     # Conductor writes a TechLead token for the TechLead's session (conductor#97). The Endpoint's key signs it, so it
     # holds after a start by hand (conductor#311).
-    :ok = Conductor.Tokens.write_tech_lead()
+    :ok = Tokens.write_tech_lead()
     # The end of each read of a pull Sensor becomes a SensorRead Fact (conductor#205).
     :ok = SensorReads.attach()
 

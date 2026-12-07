@@ -24,6 +24,7 @@ defmodule Conductor.Features.Conductor64Test do
   alias Conductor.Core.Events.ToDoChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.Dependencies
+  alias Conductor.Laws
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
@@ -37,7 +38,7 @@ defmodule Conductor.Features.Conductor64Test do
 
   defgiven ~r/^any CardChanged Event\z/, _vars, state do
     # The law holds for this Event too: before conductor#64 its text said "at most two", and this Event gives three.
-    assert Conductor.Laws.holds?(:at_most_one_command_of_each_kind, [
+    assert Laws.holds?(:at_most_one_command_of_each_kind, [
              state.card,
              :build,
              :start_engineer,
@@ -61,12 +62,12 @@ defmodule Conductor.Features.Conductor64Test do
 
   defthen ~r/^no picked Command is merge_pull_request\z/, _vars, state do
     assert state.law == :no_merge_without_permission
-    assert Conductor.Laws.verify() == :ok
+    assert Laws.verify() == :ok
   end
 
   defthen ~r/^it picks at most three Commands, and no two of the same kind\z/, _vars, state do
     assert state.law == :at_most_one_command_of_each_kind
-    assert Conductor.Laws.verify() == :ok
+    assert Laws.verify() == :ok
   end
 
   defgiven ~r/^any Card and any Stage of the four\z/, _vars, state do
@@ -81,7 +82,7 @@ defmodule Conductor.Features.Conductor64Test do
   defthen ~r/^the Command carries the column of that Stage as its own value, and no module reads the column out of the fingerprint\z/,
           _vars,
           state do
-    assert Conductor.Laws.verify() == :ok
+    assert Laws.verify() == :ok
     assert state.move.column == "Review"
     refute function_exported?(CommandPicker, :move_column, 1)
 
@@ -293,13 +294,13 @@ defmodule Conductor.Features.Conductor64Test do
 
   defwhen ~r/^CI runs\z/, _vars, state do
     {old, new} = state.change
-    {:ok, Map.put(state, :result, Conductor.Laws.verify_broken(old, new))}
+    {:ok, Map.put(state, :result, Laws.verify_broken(old, new))}
   end
 
   defthen ~r/^the laws job fails and names the law\z/, _vars, state do
     assert {:error, failed} = state.result
     assert Map.keys(failed) == [:no_merge_without_permission]
-    assert Conductor.Laws.message(failed) =~ "law no_merge_without_permission failed"
+    assert Laws.message(failed) =~ "law no_merge_without_permission failed"
   end
 
   # A change of the open Stop of `card` that the Owner sees (conductor#83).
