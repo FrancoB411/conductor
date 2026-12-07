@@ -5,6 +5,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
   """
 
   alias Conductor.Inputs.API.Queries
+  alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.API.Reply
   alias Conductor.Scope
 
@@ -29,7 +30,15 @@ defmodule Conductor.Inputs.API.QueryRoute do
   def run(scope, "to_do", _params), do: answer(scope, Queries.ToDo.run(scope), "read_to_do")
 
   def run(scope, "refactor_list", _params),
-    do: answer(scope, Queries.RefactorList.run(scope), "read_refactor_list")
+    do: answer(scope, Performance.refactor_list(scope), "read_refactor_list")
+
+  def run(scope, "punch_list", _params),
+    do: answer(scope, Performance.punch_list(scope), "read_punch_list")
+
+  def run(scope, "measures", params) do
+    period = if is_binary(params["period"]), do: params["period"]
+    answer(scope, Performance.measures(scope, period), "read_measures")
+  end
 
   def run(scope, "card", %{"card" => card}) when is_binary(card),
     do: answer(scope, Queries.Card.run(scope, card), "read_card on #{card}")

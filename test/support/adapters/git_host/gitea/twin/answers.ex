@@ -16,6 +16,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @project_id 5
   @columns [{21, "Draft"}, {22, "Build"}, {23, "Review"}, {24, "Done"}]
   @not_found {404, %{"message" => "not found"}}
+  # The Owner's Gitea login, as config/config.exs names it for the Measures Sensor (conductor#94).
+  @owner "the-owner"
   # The account of the Gitea Adapter's tokens: the twin checks no token, so each call is this account's
   # (conductor#165). A test writes a comment of another account with `Twin.comment/3`.
   @login "conductor"
@@ -166,6 +168,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       link: link(body, state.org, card),
       state: "open",
       merged: false,
+      # Who merged it (conductor#94): the Owner on the twin, or the account of the Adapter's tokens through the API.
+      merged_by: nil,
       files: files,
       diff: "",
       # The branch starts from the newest master, with no conflict (conductor#49).
@@ -279,7 +283,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec merge_newest(map(), String.t()) :: map()
   def merge_newest(state, card) do
     {repo, _number} = parse(card)
-    merge_pull(state, repo, newest_pull(state, card))
+    merge_pull(state, repo, newest_pull(state, card), @owner)
   end
 
   @doc "The state with the Card's newest pull request closed with no merge."
@@ -814,7 +818,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       %{state: "open"} = pull ->
         # Gitea refuses a merge at a commit that is no longer the newest (the head check).
         if pull.head == params["head_commit_id"],
-          do: {{200, ""}, merge_pull(state, repo, pull)},
+          do: {{200, ""}, merge_pull(state, repo, pull, @login)},
           else: {{409, %{"message" => "head out of date"}}, state}
 
       _closed ->
@@ -846,9 +850,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
-  defp merge_pull(state, repo, pull) do
+  defp merge_pull(state, repo, pull, by) do
     state =
-      put_in(state, [:repos, repo, :pulls, pull.number], %{pull | state: "closed", merged: true})
+      put_in(state, [:repos, repo, :pulls, pull.number], %{
+        pull
+        | state: "closed",
+          merged: true,
+          merged_by: by
+      })
 
     case pull do
       %{link: "closes", card: card} -> close(state, card)
@@ -1046,6 +1055,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "title" => "The pull request of #{pull.card}",
       "state" => pull.state,
       "merged" => pull.merged,
+      "merged_by" => if(pull.merged_by, do: %{"login" => pull.merged_by}),
       "mergeable" => not pull.conflict,
       "merge_base" => pull.merge_base,
       "body" => pull.body,
@@ -1059,6 +1069,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     for move <- 0..issue.moves,
         do: %{
           "type" => "project_board",
+          # The Owner adds each Card to the Board and drags it (`Twin.move/2`), so each item names the Owner.
+          "user" => %{"login" => @owner},
           "created_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], move)),
           "project_id" => @project_id
         }

@@ -175,7 +175,6 @@ defmodule Conductor.Runtime.StateKeeper do
   (guides/architecture/boundary.md, rule 11). A failed read gives `{:error, reason}` and never raises or exits: a busy
   SQLite gives `{:error, :read_failed}`, and a StateKeeper that does not answer gives `{:error, {:exit, reason}}`.
   """
-  # shortcut: [sc-dfc9f740] only the tests read the Stops; the upgrade path is conductor#94
   @spec stops_of(binary()) :: {:ok, [StopRecorder.stop()]} | {:error, term()}
   def stops_of(card), do: read_stops({:stops_of, card})
 
@@ -194,6 +193,28 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec refactor_list() :: {:ok, %{week: binary() | nil, items: [map()]}} | {:error, term()}
   def refactor_list, do: read_stops(:refactor_list)
+
+  @doc """
+  The Punch list of the Stops (`Conductor.Core.PunchList`, conductor#94): each Cause once, with the total time of its
+  Stops, its count of Stops and its 3 longest Cards, the most total time first; an open Stop counts to the time of the
+  last Clock Fact. A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec punch_list() :: {:ok, map()} | {:error, term()}
+  def punch_list, do: read_stops(:punch_list)
+
+  @doc """
+  The saved Performance measures of `period`, such as `2026-W49` or `2026-12-06`, or of the newest week for nil
+  (`Conductor.Core.Measures`, conductor#94). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec measures(binary() | nil) :: {:ok, map()} | {:error, term()}
+  def measures(period), do: read_stops({:measures, period})
+
+  @doc """
+  The periods whose Performance measures are due and not saved yet, each with the Cards merged in it, for the Measures
+  Sensor (conductor#94). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec measures_due() :: {:ok, [map()]} | {:error, term()}
+  def measures_due, do: read_stops(:measures_due)
 
   @doc """
   Writes `entry`, one run of a Command, into the Action log of its Card, at the time of the last `Clock` Fact
@@ -356,6 +377,12 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{card: _card, scores: _scores} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_scores(state.stops, fact)}}
 
+  # What the Measures Sensor read of one period: a Fact of no one Card (conductor#94). The StateKeeper computes the
+  # Performance measures of the period and saves them. It names the Fact by its field `owner_messages`, which no other
+  # Fact has.
+  def handle_call({:update, %{owner_messages: _count} = fact}, _from, state),
+    do: {:reply, StopRecorder.save_measures(state.stops, fact), state}
+
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
 
@@ -417,6 +444,15 @@ defmodule Conductor.Runtime.StateKeeper do
   # The to-do list of one Role, for to_do/1.
   def handle_call({:to_do, role}, _from, state),
     do: {:reply, StopRecorder.to_do(state.stops, role), state}
+
+  def handle_call(:punch_list, _from, state),
+    do: {:reply, StopRecorder.punch_list(state.stops), state}
+
+  def handle_call({:measures, period}, _from, state),
+    do: {:reply, StopRecorder.measures(period), state}
+
+  def handle_call(:measures_due, _from, state),
+    do: {:reply, StopRecorder.measures_due(state.stops), state}
 
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}

@@ -39,6 +39,8 @@ config :conductor, Conductor.Runtime.Poller,
   enabled: false,
   every: 10_000,
   clock_every: 1_000,
+  # The Measures Sensor reads every 10 minutes: a day's measures are due once, after the day ends (conductor#94).
+  measures_every: 600_000,
   timeout: 60_000,
   # The Claude login of each Engineer's Linux user is a copy with no refresh token, so a Poller writes it again every 5
   # minutes: a Claude Code that a call refused reads the file again (conductor#107).
@@ -94,6 +96,28 @@ config :conductor, Conductor.Runtime.Deploy,
 config :conductor, Conductor.Core.Approval,
   app_template_files: ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"],
   locked_files: %{}
+
+# The time budget of each Cause of a Stop, in seconds, or nil for none (conductor#83, conductor#94). A Stop past its
+# budget is a Delay. `merge-not-run` starts once the merge budget passed, which Conductor sets from its own merge
+# history (`Conductor.Core.Stops.merge_budget/1`), so its own budget is 0. `session-not-ended` never becomes a Delay.
+# Conductor reads the budgets at compile time.
+config :conductor, Conductor.Core.Stops,
+  budgets: %{
+    "no-reason" => 600,
+    "owner-decision" => 1800,
+    "guard-refused" => 1800,
+    "ci-running" => 1800,
+    "ci-failed" => 900,
+    "conductor-error" => 1800,
+    "merge-not-run" => 0,
+    "session-not-ended" => nil,
+    "blocked" => 1800,
+    "spec-invalid" => 1800
+  }
+
+# The Measures Sensor (conductor#94): the Owner's Gitea login, which tells the Owner's moves and merges from those of
+# the TechLead and Conductor. config/runtime.exs reads it from GITEA_OWNER in a release.
+config :conductor, Conductor.Inputs.Sensors.Measures, owner_login: "the-owner"
 
 # The AI Session Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.

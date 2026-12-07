@@ -217,7 +217,7 @@ defmodule Conductor.Features.Conductor97Test do
     assert reason =~ "start_engineer" and reason =~ "engineer"
 
     # Its own Card is open to it.
-    assert json_response(own, 200) == %{"card" => card_a, "column" => "Build"}
+    assert json_response(own, 200) == %{"card" => card_a, "column" => "Build", "stops" => []}
 
     # The refused Command kept no job: the jobs are those that the CommandPicker kept before the requests.
     assert jobs() == jobs_before

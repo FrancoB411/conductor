@@ -31,6 +31,8 @@ defmodule Conductor.Core do
       ToDo,
       ToDoReads,
       RefactorList,
+      PunchList,
+      Measures,
       Shortcuts,
       Epic,
       {Events, :all},

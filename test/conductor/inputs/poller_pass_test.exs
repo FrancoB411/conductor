@@ -53,7 +53,13 @@ defmodule Conductor.Inputs.PollerPassTest do
   end
 
   test "the app starts one loop for each Sensor, with its interval and its time limit, only when config enables it" do
-    config = [enabled: true, every: 10_000, clock_every: 1_000, timeout: 60_000]
+    config = [
+      enabled: true,
+      every: 10_000,
+      clock_every: 1_000,
+      measures_every: 600_000,
+      timeout: 60_000
+    ]
 
     assert PollerPass.children(Keyword.put(config, :enabled, false)) == []
 
@@ -74,6 +80,13 @@ defmodule Conductor.Inputs.PollerPassTest do
                timeout: 60_000,
                on_overlap: :ignore,
                telemetry_id: :conductor_sensor_engineers
+             },
+             # The Measures Sensor reads every 10 minutes (conductor#94).
+             conductor_sensor_measures: %{
+               every: 600_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_measures
              },
              conductor_sensor_clock: %{
                every: 1_000,

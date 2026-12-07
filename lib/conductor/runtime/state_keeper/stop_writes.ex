@@ -12,22 +12,56 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Stops
+  alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
   alias Conductor.Runtime.StateKeeper.StopView
 
   @typedoc "An Event of the Stops of a Clock Fact."
   @type event :: StopChanged.t()
 
+  @typedoc "The Card and the id of each open Stop that showed on its Card."
+  @type shown :: MapSet.t({String.t(), integer()})
+
+  @doc "No Stop shown yet."
+  @spec none_shown() :: shown()
+  def none_shown, do: MapSet.new()
+
+  @doc """
+  Keeps the first `:shown` Event of each Stop of `events` only, and forgets a Stop when it ends: a shown Stop gives its
+  Event once. Gives the Events to publish and the Stops shown after them. A Stop is known by its Card and its id:
+  SQLite can give the id of a deleted row to a new one.
+  """
+  @spec once([event()], shown()) :: {[event()], shown()}
+  def once(events, shown) do
+    events = for event <- events, not shown_before?(event, shown), do: event
+
+    for event <- events, reduce: {events, shown} do
+      {events, shown} -> {events, mark_shown(event, shown)}
+    end
+  end
+
+  defp shown_before?(%{change: :shown} = event, shown), do: {event.card, event.stop} in shown
+  defp shown_before?(_event, _shown), do: false
+
+  defp mark_shown(%{change: :shown} = event, shown),
+    do: MapSet.put(shown, {event.card, event.stop})
+
+  defp mark_shown(%{change: :ended} = event, shown),
+    do: MapSet.delete(shown, {event.card, event.stop})
+
+  defp mark_shown(_event, shown), do: shown
+
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
-  `engineers` (by Card) runs on, or that has an open Stop, with `times`: `green`, the time since each Card in Review has
-  its pull request green, and `unreported`, the time since each Card in Build waits on a required check with no status
-  (conductor#122). Gives the `StopChanged` Event of each notice.
+  `engineers` (by Card) runs on, or that has an open Stop, with `times`: `unreported`, the time since each Card in Build
+  waits on a required check with no status (conductor#122). First it writes the merge history of the Cards
+  (`StateKeeper.PerformanceRecorder.merge_times/2`, conductor#94), which gives the time since each Card in Review has
+  its pull request green, and the merge budget. Gives the `StopChanged` Event of each notice.
   """
   @spec record(map(), map(), map(), DateTime.t()) :: [event()]
   def record(cards, engineers, times, now) do
     # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
-    case StopView.known(cards, engineers, times) do
+    case known(cards, engineers, times, now) do
       {:ok, open, known} ->
         for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
             event <- record_card(card, open[card], StopView.of(card, known), now),
@@ -36,6 +70,12 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
       :error ->
         []
     end
+  end
+
+  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94).
+  defp known(cards, engineers, times, now) do
+    with {:ok, merge} <- PerformanceRecorder.merge_times(cards, now),
+         do: StopView.known(cards, engineers, Map.merge(times, merge))
   end
 
   # Writes the changes of one Card, and the Delay of its open Stop, and gives the Events of its notices. A failed write

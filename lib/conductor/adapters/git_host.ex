@@ -211,6 +211,15 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback column_since(card()) :: {:ok, place()} | {:error, term()}
 
+  @typedoc "Who acted on a Card: the login of each move on the Board, oldest first, and the login that merged it (nil for none)."
+  @type history :: %{moves: [String.t()], merged_by: String.t() | nil}
+
+  @doc """
+  Who moved the Card on the Board, one login for each move, and who merged its pull request (conductor#94): the
+  Performance measures count the Owner's moves and merges. A Card with no merged pull request gives `merged_by` nil.
+  """
+  @callback history(card()) :: {:ok, history()} | {:error, term()}
+
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request (conductor#122): the name of
   each job of its CI files that runs on a pull request, as the Git host names its status. A repo with no CI files gives
@@ -265,6 +274,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Board column of the Card, and the time it entered that column."
   @spec column_since(card()) :: {:ok, place()} | {:error, term()}
   def column_since(card), do: host().column_since(card)
+
+  @doc "Who moved the Card on the Board, and who merged its pull request."
+  @spec history(card()) :: {:ok, history()} | {:error, term()}
+  def history(card), do: host().history(card)
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
   @spec required_checks(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, term()}

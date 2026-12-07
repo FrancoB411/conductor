@@ -21,9 +21,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   and once a day it deletes the Stops that ended more than 56 days ago (`Conductor.Runtime.Storage.Stop` states the
   size). In the same daily delete it has `StateKeeper.ActionTable` delete the old Action log (conductor#59;
   `Conductor.Runtime.Storage.Action` states the size). It writes each entry of the Action log at the time of the last
-  Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). The time since a green pull request waits
-  in Review stays in the StateKeeper's memory only: a restart starts its Time budget again. So does the time since a
-  Card in Build waits on a required check with no status (conductor#122).
+  Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). At each Clock Fact `StateKeeper.StopWrites`
+  has the helper `StateKeeper.PerformanceRecorder` write the merge history of each Card (conductor#94): the move into
+  Build, the green CI and the merge. The time since a green pull request waits in Review comes from that history, so a
+  restart keeps it, and the merge budget comes from the newest merges. The time since a Card in Build waits on a
+  required check with no status stays in memory only: a restart starts it again (conductor#122). A `DeployFailed` Fact
+  of a new commit marks the newest merge as one whose Deploy failed. Through the same helper it serves the Punch list of
+  the Stops and the Performance measures, and saves the measures of each due period.
 
   It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
@@ -49,6 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   """
 
   alias Conductor.Runtime.StateKeeper.ActionTable
+  alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
   alias Conductor.Runtime.StateKeeper.SessionStates
@@ -77,8 +82,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time since each Card in Review has its pull
-  request green, the time since each Card in Build waits on a required check with no status on its newest commit
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time
+  since each Card in Build waits on a required check with no status on its newest commit
   (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, and what it knows of the TechLead's list in the TechLead's session.
@@ -86,10 +91,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @type t :: %{
           engineers: list(),
           sessions: SessionStates.t(),
-          green: map(),
           unreported: map(),
           cleaned_on: term(),
-          shown: MapSet.t(),
+          shown: StopWrites.shown(),
           now: DateTime.t() | nil,
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
@@ -106,10 +110,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       sessions: SessionStates.new(),
-      green: %{},
       unreported: %{},
       cleaned_on: nil,
-      shown: MapSet.new(),
+      shown: StopWrites.none_shown(),
       now: nil,
       deploy_failed: nil,
       scores: ScoreRecorder.new(),
@@ -120,13 +123,34 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable
 
+  @doc "The Punch list of the Stops at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder`)."
+  @spec punch_list(t()) :: {:ok, map()} | :error
+  def punch_list(stops), do: PerformanceRecorder.punch_list(stops.now)
+
+  @doc "The periods whose measures are due at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder`)."
+  @spec measures_due(t()) :: {:ok, [map()]} | :error
+  def measures_due(stops), do: PerformanceRecorder.measures_due(stops.now)
+
+  @doc "Saves the measures of a `MeasureInputs` Fact at the time of the last Clock Fact; `:error` before the first."
+  @spec save_measures(t(), struct()) :: :ok | :error
+  def save_measures(stops, fact), do: PerformanceRecorder.save_measures(stops.now, fact)
+
+  @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.PerformanceRecorder`)."
+  defdelegate measures(period), to: PerformanceRecorder
+
   @doc "The time of the last Clock Fact, in Unix seconds, for `StateKeeper.now/0` (conductor#126)."
   @spec now(t()) :: integer()
   def now(%{now: now}), do: DateTime.to_unix(now)
 
-  @doc "Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213)."
+  @doc """
+  Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213). A failed Deploy
+  of a new commit marks the newest merge of the merge history (conductor#94), for the change failure rate.
+  """
   @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
-  def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}
+  def keep_deploy_failed(stops, fact) do
+    _marked = PerformanceRecorder.deploy_failed(stops.deploy_failed, fact)
+    %{stops | deploy_failed: fact}
+  end
 
   @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
@@ -215,17 +239,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec update(t(), %{required(:now) => DateTime.t()}, map()) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards) do
-    green = green_since(cards, stops.green, now)
     unreported = unreported_since(cards, stops.unreported, now)
-    times = %{green: green, unreported: unreported}
+    times = %{unreported: unreported}
     events = StopWrites.record(cards, by_card(with_states(stops, stops.engineers)), times, now)
-    {events, shown} = once(events, stops.shown)
+    {events, shown} = StopWrites.once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
 
     {%{
        stops
-       | green: green,
-         unreported: unreported,
+       | unreported: unreported,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,
@@ -252,27 +274,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})
 
-  # Keeps the first `:shown` Event of each Stop only, and forgets a Stop when it ends. A Stop is known by its Card and
-  # its id: SQLite can give the id of a deleted row to a new one.
-  defp once(events, shown) do
-    events = for event <- events, not shown_before?(event, shown), do: event
-
-    for event <- events, reduce: {events, shown} do
-      {events, shown} -> {events, mark_shown(event, shown)}
-    end
-  end
-
-  defp shown_before?(%{change: :shown} = event, shown), do: {event.card, event.stop} in shown
-  defp shown_before?(_event, _shown), do: false
-
-  defp mark_shown(%{change: :shown} = event, shown),
-    do: MapSet.put(shown, {event.card, event.stop})
-
-  defp mark_shown(%{change: :ended} = event, shown),
-    do: MapSet.delete(shown, {event.card, event.stop})
-
-  defp mark_shown(_event, shown), do: shown
-
   # Deletes the Stops that ended more than 56 days before `now`, and the old Action log (conductor#59), once a day: it
   # returns the day of the last delete that worked, so a failed delete runs again at the next Clock Fact.
   defp clean(cleaned_on, now, open) do
@@ -297,7 +298,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   # The time since each Card in Build waits on a required check with no status on its newest commit (conductor#122):
   # kept from the last Clock Fact for the same commit, else now. The key is the Card; the value its commit and time.
-  # It lives in memory, as the time of a green pull request does: a restart starts "No CI started after" again.
+  # It lives in memory: a restart starts "No CI started after" again.
   defp unreported_since(cards, unreported, now) do
     for {card, %{facts: facts, walk: %{stage: :build}}} <- cards,
         commit = StopView.unreported_commit(facts),
@@ -308,16 +309,5 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         _new -> {card, {commit, now}}
       end
     end
-  end
-
-  # The time since each Card in Review has its pull request green: kept from the last Clock Fact, else now.
-  # shortcut: [sc-7918e822] the time lives in memory, so a restart ends an open merge-not-run Stop by card-changed and
-  # starts its Time budget again; the upgrade path is conductor#94
-  defp green_since(cards, green, now) do
-    for {card,
-         %{facts: %{pull_request: %{ci: "success", merged: false}}, walk: %{stage: :review}}} <-
-          cards,
-        into: %{},
-        do: {card, green[card] || now}
   end
 end

@@ -698,11 +698,11 @@ start gives `engineer`; a closed Card gives `card-closed`, or `session-ended` fo
   Input: an open `no-reason` Stop, and a view whose Engineer has `hook: "UserPromptSubmit"` and `from: nil`;
   `changes/3` gives `[{:end, at, nil}]`. The hook writes `from` on each prompt today.
 
-**Law 7.1.8. `asks?/1` reads the last paragraph only.** For any text: it is true if and only if the last paragraph has
-a line that ends in `?` (with markdown marks after it), or holds two or more items `1)` or `A)`.
-- Where: `stops.ex:234-238`.
-- Check: property test. Why: a heuristic over any Engineer text (shortcut `sc-ffc56b16`); generated texts with the
-  question in an earlier paragraph, and lists of one and of two items, keep it honest.
+**Law 7.1.8. `merge_budget/1` is the 90th percentile of the newest 100 waits.** For any list of waits: fewer than 20
+give 600; else the result is the value of rank `ceil(0.9 * n)` of the newest `n = min(100, length)` waits in order,
+at least 1. (`asks?/1` of the earlier law went with conductor#94.)
+- Where: `stops.ex`, `merge_budget/1`.
+- Check: property test. Why: a rank over any list; generated lists of 19, 20, 100 and 150 waits keep the bounds honest.
 
 ### 7.2 `Conductor.Core.ToDo` (`lib/conductor/core/to_do.ex`)
 

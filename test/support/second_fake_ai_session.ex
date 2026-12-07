@@ -71,4 +71,8 @@ defmodule Conductor.SecondFakeAISession do
 
   @impl true
   def token_use(_card, _since), do: {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
+
+  # The second tool runs no TechLead: no line of the Owner.
+  @impl true
+  def owner_lines(_since), do: {:ok, []}
 end

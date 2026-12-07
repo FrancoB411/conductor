@@ -64,7 +64,11 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Idle" => "card 121 adds it: the state of a session between turns",
     "Asking" => "card 121 adds it: the state of a session while a dialog is open",
     "Waiting" => "card 121 adds it back: an idle or asking Engineer whose Card has a Wait",
-    "Delayed" => "card 121 adds it back: an idle or asking Engineer whose Card has a Delay"
+    "Delayed" => "card 121 adds it back: an idle or asking Engineer whose Card has a Delay",
+    "Merge budget" => "card 94 adds it: Conductor sets it from its own merge history",
+    "Punch list" => "card 94 adds it: the TechLead reads it through the API",
+    "Performance measure" => "card 94 adds it: the Owner approved the measures on 2026-12-04",
+    "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

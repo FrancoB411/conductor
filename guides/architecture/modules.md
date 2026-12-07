@@ -85,7 +85,8 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
    - The first line of the roadmap graph counts the milestone: its total, closed and open Cards (kept by `test/features/conductor_302_test.exs`).
 
    It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file on the `roadmap-graph` branch stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
-8. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
+8. **PunchList and Measures (`core/punch_list.ex`, `core/measures.ex`):** The [Punch list](../ubiquitous-language.md#stops) of the Stops, and the [Performance measures](../ubiquitous-language.md#performance-measures) of a day or a week, as pure functions. `Conductor.Core.Stops.merge_budget/1` gives the merge budget from the merge history.
+9. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
 
 ---
 
@@ -94,6 +95,8 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 Processes that run `Conductor.Core` and manage system state:
 
 1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
+   - **The TimeBudgetSetter and the Performance measures (`runtime/state_keeper/performance_recorder.ex`):** The StateKeeper's helper that records the merge history of each Card at each Clock Fact (the `merge_times` table), from which the merge budget comes, serves the Punch list, and saves the Performance measures of each due day and week (the `measures` table). The Measures Sensor (`inputs/sensors/measures.ex`) reads what only the outside world knows: who moved and merged each Card, from the Git host, and the Owner's lines of the TechLead chat log, from the AI Session Adapter.
+   - Each query of the API takes the scope of its caller first (kept by review: the Credo check `ScopeFirst` fails a query that does not).
 2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the Displays that subscribe, and to the CommandPicker. It sends each Command that the CommandPicker picks to ObanUniqueJob.
 3. **The storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.

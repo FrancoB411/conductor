@@ -172,6 +172,18 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the Punch list of the Stops: each Cause with its total time (conductor#94).
+    action :read_punch_list do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The Query of the Performance measures of a day or a week (conductor#94).
+    action :read_measures do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The query of the Action log of one Card: each Command that Conductor ran on it, with its Reason (conductor#59).
     action :read_action_log do
       allow role: :owner

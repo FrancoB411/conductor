@@ -65,6 +65,12 @@ if config_env() not in [:test, :laws] do
   end
 
   config :conductor, Conductor.Inputs.API.Authenticator, owner: setting.("CONDUCTOR_OWNER")
+
+  # The Owner's Gitea login, for the Owner's moves and merges of the Performance measures (conductor#94). With none, the
+  # Owner's Linux user stands for it.
+  if owner_login = setting.("GITEA_OWNER") || setting.("CONDUCTOR_OWNER") do
+    config :conductor, Conductor.Inputs.Sensors.Measures, owner_login: owner_login
+  end
 end
 
 # The webhook of the Activepieces flow that emails the Owner each Delay (conductor#207). Its address is its secret. With
