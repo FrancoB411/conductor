@@ -11,8 +11,10 @@ defmodule Conductor.Inputs.API.HookRoute do
     is the output of a Claude Code PreToolUse hook, which the hook script prints as it is.
   - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat: a line that names a
     grant or a withdraw is the Owner's (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent,
-    grants nothing, and the reply says why. For an Engineer the reply names the hook that the EngineerState Sensor
-    recorded (conductor#121).
+    grants nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
+    line of the Owner is the reminder of the detail levels (`Conductor.Inputs.SessionStart.reminder/0`, conductor#310)
+    in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is; the line still grants. For an
+    Engineer the reply names the hook that the EngineerState Sensor recorded (conductor#121).
   - `notification`: each notice of a session, such as a permission dialog (conductor#121). The reply names the hook
     that the EngineerState Sensor recorded.
 
@@ -31,8 +33,8 @@ defmodule Conductor.Inputs.API.HookRoute do
   It hands each hook of a session of the TechLead or of an Engineer that it answers with success to the EngineerState
   Sensor (`Conductor.Inputs.API.SessionHooks`, conductor#121), for the session of the token: the Card of an
   Engineer token, or `:tech_lead`. A `stop` whose reply the scan refuses does not end the turn, so it records no `Stop`.
-  The hook script prints no reply of `user_prompt_submit` and `notification`: Claude Code reads only the replies of the
-  hooks above.
+  The hook script prints no reply of `notification`, and of `user_prompt_submit` only the reminder: Claude Code reads
+  only the replies of the hooks above.
   """
 
   alias Conductor.Authorizer
@@ -66,7 +68,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   defp route(conn, "notification", _opts), do: SessionHooks.reply(conn)
   defp route(conn, "session_start", _opts), do: session_start(conn, conn.assigns.scope)
 
-  # The scan of a reply and of a tool output before the Owner sees them (conductor#226).
+  # The scan of a reply and of a tool output (conductor#226).
   defp route(conn, name, opts) when name in ["stop", "post_tool_use"],
     do: OutputScanRoute.call(conn, opts)
 
@@ -119,12 +121,26 @@ defmodule Conductor.Inputs.API.HookRoute do
         nothing(conn, "a subagent's line is not the Owner's: it grants nothing")
 
       {:ok, %{"prompt" => line}} when is_binary(line) ->
-        relay(conn, Grants.record(Grants.owner(), line, "tech lead chat"))
+        owner_line(conn, Grants.record(Grants.owner(), line, "tech lead chat"))
 
       {:ok, _params} ->
         Reply.refuse(conn, 422, "the hook user_prompt_submit needs the field prompt")
     end
   end
+
+  # The hook script asks with `answer=claude_code`: each line of the Owner then gets the reminder of the detail levels
+  # as context, in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is (conductor#310).
+  # The grant of the line is recorded already. Any other caller gets the reply of the grant.
+  defp owner_line(%{query_params: %{"answer" => "claude_code"}} = conn, _granted),
+    do:
+      Reply.json(conn, 200, %{
+        hookSpecificOutput: %{
+          hookEventName: "UserPromptSubmit",
+          additionalContext: SessionStart.reminder()
+        }
+      })
+
+  defp owner_line(conn, granted), do: relay(conn, granted)
 
   # Each session start hands the write of the session's settings, with the live grants of its Account and, for an
   # Engineer, the locked files of its Card (conductor#126). The TechLead's session also gets its context.

@@ -13,7 +13,7 @@ defmodule Conductor.Core.Helpers.Redact do
   A secret of no such form, such as a bare random string, stays in the text.
 
   `scan/2` finds the same forms, and each session path, and names each form that it finds, never the text found: the
-  hooks of a session refuse a reply or flag a tool output with it, before the Owner sees it (conductor#226).
+  hooks of a session refuse a reply or flag a tool output with it (conductor#226).
   """
 
   @mask "[REDACTED]"

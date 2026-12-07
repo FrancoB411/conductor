@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.OutputScanRoute do
   @moduledoc """
-  The routes of the scan of a session's reply and tool output before the Owner sees them (conductor#226;
-  guides/architecture/tool-policy.md, section 3): `POST /api/hooks/stop` and `POST /api/hooks/post_tool_use`. The hook
+  The routes of the scan of a session's reply and tool output (conductor#226; guides/architecture/tool-policy.md,
+  section 3). The Stop hook runs after the Owner sees the reply: its refusal makes the session write it again. The routes: `POST /api/hooks/stop` and `POST /api/hooks/post_tool_use`. The hook
   script of the ClaudeCode Adapter sends the hook input of Claude Code with the session's token, so the Authenticator
   proves the TechLead or the Engineer first (`:scan_output`). `Conductor.Inputs.API.HookRoute` hands both hooks to
   it.
@@ -9,7 +9,8 @@ defmodule Conductor.Inputs.API.OutputScanRoute do
   - `stop`: at the end of each turn, with the reply in `last_assistant_message`. A reply that holds a secret form or a
     session path, or a reply of the TechLead that breaks a reply rule, gets `{"decision": "block", "reason": ...}`, the
     output of a Claude Code Stop hook, which the hook script prints as it is: Claude Code then goes on with the turn,
-    and the session writes the reply again. The reason names each rule, never a secret. With `stop_hook_active`, the
+    and the session writes the reply again. The reason names each rule, never a secret. A TechLead reply that proposes
+    a fix also needs a true `Checked:` line (conductor#310), whose files `Conductor.Inputs.OutputScan` reads. With `stop_hook_active`, the
     turn goes on after a refusal already, and the reply passes: the hook refuses once per turn.
   - `post_tool_use`: after each tool call, with the output in `tool_response`. An output that holds a secret form or a
     session path gets `{"decision": "block", "reason": ...}`, the output of a Claude Code PostToolUse hook, whose

@@ -1,3 +1,14 @@
+Do your homework before you propose a fix. Check the code and the guides first: read the code of the repo, then use an
+outside tool, then list the options, then pick the simplest option.
+
+Start each reply that proposes a fix with one `Checked:` line, as its first line. Give each line of a file that you
+read as `<repo>/<path>:<line> "<short quote>"`, and split the items with `;`. For example: `Checked:
+conductor/lib/conductor/core/reply_scan.ex:88 "defp reply_rules"`. The Stop hook of Conductor reads each quote at its
+line of the file at master of the repo, and refuses a proposal with no `Checked:` line or with a quote that is not at
+its line. A note of the vault or a link is no repo file.
+
+{{guide}}
+
 Conductor gives you its Commands and Queries as the tools of its MCP server `conductor`. Conductor proves who you
 are and refuses each call that your Role may not make, with the reason. Call these tools; do not send a request to
 the API of Conductor yourself.

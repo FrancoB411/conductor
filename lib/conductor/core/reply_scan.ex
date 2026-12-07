@@ -1,8 +1,9 @@
 defmodule Conductor.Core.ReplyScan do
   @moduledoc """
-  The scan of a session's reply and of its tool output before the Owner sees them (conductor#226), as pure functions.
-  The Stop and the PostToolUse hook of each session send their input to the API (`Conductor.Inputs.API.OutputScanRoute`),
-  which asks this module.
+  The scan of a session's reply and of its tool output (conductor#226), as pure functions. The Stop and the
+  PostToolUse hook of each session send their input to the API (`Conductor.Inputs.API.OutputScanRoute`), which asks
+  this module. The Stop hook runs after the Owner sees the reply: a refusal makes the session write the reply again, so
+  the Owner reads a reply that keeps the rules next, and the session learns the rule it broke.
 
   **The secret scan.** A reply or a tool output that holds a secret form of `Conductor.Core.Helpers.Redact`, or a
   session path, gets a message that names each form found, never its value.
@@ -18,6 +19,12 @@ defmodule Conductor.Core.ReplyScan do
   - `allowlist`: a line of a code block that starts with a command that the session's own settings allow: the session
     runs it itself.
   - `card-title`: a Card named by its number with no title: `card <n>` not followed by `:` and the title.
+  - `checked` (conductor#310): a reply that proposes a fix, as its prose holds a word of `@proposes`, starts with a line
+    `Checked: <item>; <item>`. Each item is `<repo>/<path>:<line> "<short quote>"`, read from the raw reply, since
+    the prose drops inline code. `cited/2` names the file of each item; the caller reads each at master and hands the
+    lines to `stop/5`, so this module stays pure. The rule refuses a proposal with no leading `Checked:` line, an item
+    that is not a file of a repo (a vault note, a link), and an item whose quote is not in its line, with spaces
+    folded. It proves that the cited line exists and holds the quote, not that the session understood it.
 
   Style (length, lists, headings) never counts. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
@@ -34,6 +41,20 @@ defmodule Conductor.Core.ReplyScan do
 
   @card ~r/\bcard\s+(?:[\w.-]+\/)?(?:[\w.-]+#)?\d+\b(?!\s*:)/i
 
+  # The words of a reply that proposes a fix (conductor#310). "fixed" and "fixes" are left out: a status reply says what
+  # an Engineer fixed.
+  @proposes ~r/\b(fix|propose|proposal|recommend|recommendation|suggest|suggestion)\b/i
+
+  # The leading Checked line, maybe in bold; and one item of it.
+  @checked ~r/\A[*_ ]*Checked:[*_]*[ \t]*(.*)\z/
+  @item ~r/\A([\w.-]+)\/([^\s:"]+):(\d+)\s+"([^"]+)"\z/
+
+  @typedoc """
+  The text of each file that a `Checked:` line cites, read at master, by its repo and path: nil for no file of a repo.
+  A file that the caller could not read has no key, and its items pass.
+  """
+  @type files :: %{{String.t(), String.t()} => String.t() | nil}
+
   @doc ~S"""
   The reason that the Stop hook gives to refuse `reply`, a reply of a session of `role`; nil when it keeps every rule.
   `session_paths` are the paths that no reply shows; `allowed` are the command prefixes that the session's settings
@@ -44,23 +65,44 @@ defmodule Conductor.Core.ReplyScan do
       iex> Conductor.Core.ReplyScan.stop("Set API_TOKEN=x9y8z7.", :engineer, ["/home/s"], []) =~ "the value of a secret name"
       true
   """
-  @spec stop(String.t(), atom(), [String.t()], [String.t()]) :: String.t() | nil
-  def stop(reply, role, session_paths, allowed) do
+  @spec stop(String.t(), atom(), [String.t()], [String.t()], files()) :: String.t() | nil
+  def stop(reply, role, session_paths, allowed, files \\ %{}) do
     found =
       Enum.map(Redact.scan(reply, session_paths), &"- secret scan: the reply holds #{&1}.") ++
-        rule_lines(role, reply, allowed)
+        rule_lines(role, reply, allowed, files)
 
     if found != [] do
       Enum.join(
         [
-          "The Stop hook of Conductor refused this reply before the Owner saw it (conductor#226). Write it " <>
-            "again without these, then end the turn:"
+          "The Stop hook of Conductor refused this reply (conductor#226). The Owner may have read it already. " <>
+            "Write it again without these, then end the turn:"
           | found
         ],
         "\n"
       )
     end
   end
+
+  @doc ~S"""
+  The files that the `checked` rule needs read for `reply`, a reply of a session of `role`, each `{repo, path}`: the
+  file of each item of the leading `Checked:` line of a TechLead reply that proposes a fix. None for any other reply.
+
+      iex> Conductor.Core.ReplyScan.cited(~s(Checked: conductor/lib/x.ex:3 "def x"\nI propose a fix.), :tech_lead)
+      [{"conductor", "lib/x.ex"}]
+      iex> Conductor.Core.ReplyScan.cited("All done.", :tech_lead)
+      []
+  """
+  @spec cited(String.t(), atom()) :: [{String.t(), String.t()}]
+  def cited(reply, :tech_lead) do
+    with true <- proposes(reply) != nil,
+         {:ok, items} <- checked_items(reply) do
+      items |> Enum.flat_map(&item_file/1) |> Enum.uniq()
+    else
+      _none -> []
+    end
+  end
+
+  def cited(_reply, _role), do: []
 
   @doc ~S"""
   The reason that the PostToolUse hook gives to the session for the tool output `text`: it holds a secret form or a
@@ -108,13 +150,99 @@ defmodule Conductor.Core.ReplyScan do
       "the reply names a Card by its number alone. Write \"card <number>: <Title>\"."
   }
 
-  defp rule_lines(:tech_lead, reply, allowed) do
-    for {rule, found} <- reply_rules(reply, allowed),
-        do:
-          ~s(- #{rule}: #{@messages[rule]} Found: "#{found |> Redact.redact() |> String.slice(0, 80)}".)
+  defp rule_lines(:tech_lead, reply, allowed, files) do
+    for(
+      {rule, found} <- reply_rules(reply, allowed),
+      do: ~s(- #{rule}: #{@messages[rule]} Found: "#{shown(found)}".)
+    ) ++ checked_lines(reply, files)
   end
 
-  defp rule_lines(_role, _reply, _allowed), do: []
+  defp rule_lines(_role, _reply, _allowed, _files), do: []
+
+  defp shown(found), do: found |> Redact.redact() |> String.slice(0, 80)
+
+  # The lines of the `checked` rule (conductor#310): none for a reply that proposes no fix.
+  defp checked_lines(reply, files) do
+    case {proposes(reply), checked_items(reply)} do
+      {nil, _items} ->
+        []
+
+      {word, :none} ->
+        [
+          ~s(- checked: the reply proposes a fix and does not start with a Checked line. Make its first line ) <>
+            ~s(`Checked: <repo>/<path>:<line> "<short quote>"`, with one item for each line of a file that you ) <>
+            ~s(read, split by `;`. Found: "#{shown(word)}".)
+        ]
+
+      {_word, {:ok, []}} ->
+        ["- checked: the Checked line names no item. Name each line of a file that you read."]
+
+      {_word, {:ok, items}} ->
+        Enum.flat_map(items, &item_line(&1, files))
+    end
+  end
+
+  # The word of `@proposes` in the prose of `reply`, or nil.
+  defp proposes(reply) do
+    {prose, _code} = split(reply)
+    first(@proposes, prose)
+  end
+
+  # The items of the first line of `reply`, when it is a Checked line: each as written, with no backticks.
+  defp checked_items(reply) do
+    [line | _rest] = reply |> String.trim_leading() |> String.split("\n", parts: 2)
+
+    case Regex.run(@checked, String.trim_trailing(line)) do
+      [_line, items] ->
+        {:ok,
+         items
+         |> String.replace("`", "")
+         |> String.split(";")
+         |> Enum.map(&String.trim/1)
+         |> Enum.reject(&(&1 == ""))}
+
+      nil ->
+        :none
+    end
+  end
+
+  defp item_file(item) do
+    case Regex.run(@item, item) do
+      [_item, repo, path, _line, _quote] -> [{repo, path}]
+      nil -> []
+    end
+  end
+
+  # The message of one item, or none when its quote is in its line, or when its file was not read.
+  defp item_line(item, files) do
+    with [_item, repo, path, number, quote] <- Regex.run(@item, item),
+         {:ok, text} when is_binary(text) <- Map.fetch(files, {repo, path}) do
+      if at_line?(text, String.to_integer(number), quote),
+        do: [],
+        else: [not_at_line(item, repo, path, number, quote)]
+    else
+      :error -> []
+      _no_file -> [no_repo_file(item)]
+    end
+  end
+
+  # Whether line `number` of `text` holds `quote`, with spaces folded.
+  defp at_line?(text, number, quote) do
+    line = text |> String.split("\n") |> Enum.at(number - 1, "")
+    String.contains?(fold(line), fold(quote))
+  end
+
+  defp not_at_line(item, repo, path, number, quote),
+    do:
+      ~s(- checked: #{shown(item)}: line #{number} of #{repo}/#{path} at master does not hold ) <>
+        ~s("#{shown(quote)}". Read the line again, and quote it as it is.)
+
+  defp no_repo_file(item),
+    do:
+      ~s(- checked: #{shown(item)} is not a line of a file of a repo: each item names a file of a repo, as ) <>
+        ~s(`<repo>/<path>:<line> "<short quote>"`, read at master. A vault note or a link is no repo file.)
+
+  defp fold(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
 
   # The prose of a reply, without its fenced code blocks and inline code; and the lines inside the fences.
   defp split(reply) do
