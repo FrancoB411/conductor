@@ -43,20 +43,18 @@ The guides and the decision log name these later Cards. Each gets a place on the
 
 ## Feature parity
 
-Feature parity is the 35 Cards of the "Known breaks" list of
-[card 138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time](http://127.0.0.1:3000/dendral/conductor/issues/138).
-When all 35 are closed, the code does what the guides say.
+Feature parity is the Gitea milestone
+[Feature parity](http://127.0.0.1:3000/dendral/conductor/milestone/1). It began as the "Known breaks" list of
+[card 138: Every design rule that is not built has a pending feature test that names its card, so the Owner burns the list down one card at a time](http://127.0.0.1:3000/dendral/conductor/issues/138),
+which stays the history. The milestone is the live set: a Card joins the release when it gets the milestone. When all
+its Cards are closed, the code does what the guides say.
 
-- **The graph:** [the roadmap graph](http://127.0.0.1:3000/dendral/conductor/src/branch/roadmap-graph/ROADMAP-GRAPH.md) shows these Cards.
-  Their arrows are Gitea dependencies, as for every Card. A closed Card leaves the graph (the Owner, Fri 2026-12-04:
-  "Once something is merged, it should disappear from the graph").
+- **The graph:** [the roadmap graph](http://127.0.0.1:3000/dendral/conductor/src/branch/roadmap-graph/ROADMAP-GRAPH.md) shows only
+  the open Cards of the milestone (conductor#302). Their arrows are Gitea dependencies, as for every Card. A closed Card
+  leaves the graph (the Owner, Fri 2026-12-04: "Once something is merged, it should disappear from the graph"). A
+  Card outside the milestone that one of them waits on gets no node: the list under the graph names it.
 - **The order:** a Card that removes text or code goes first (the Owner, Fri 2026-12-04: "prioritize any cards that
   remove things"). Each removal Card blocks each Card that edits the same guide or module. The removal Cards are
   193, 194, 195, 196, 217, 218 and 219.
-- **The burn-down:** the table counts the 35 Cards. The graph shows only the open ones.
-
-| Date (EST) | Total | Closed | Open |
-| --- | --- | --- | --- |
-| Fri 2026-12-04 | 35 | 0 | 35 |
-
-To add a row: count the closed Cards of the list on card 138, and add one row with the date. A Card added to the list adds one to Total.
+- **The burn-down:** the first line of the roadmap graph counts the milestone: its total, closed and open Cards.
+  Conductor redraws it when a Card of the milestone closes.

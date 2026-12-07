@@ -1,0 +1,38 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-07T02:50:00Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/milestones/Feature%20parity"
+      },
+      "response": {
+        "body_json": {
+          "id": 1,
+          "title": "Feature parity",
+          "description": "The Cards on the Known breaks list of conductor#138: when all are closed, the code does what the guides say. The roadmap graph draws only the open Cards of this milestone. Card 70 is out of release scope (the Owner, Sat 2026-12-05).",
+          "state": "open",
+          "open_issues": 17,
+          "closed_issues": 37,
+          "due_on": null
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

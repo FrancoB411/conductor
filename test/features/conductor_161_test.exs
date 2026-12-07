@@ -23,12 +23,22 @@ defmodule Conductor.Features.Conductor161Test do
     # Each scenario has a repository of its own, so the StateKeeper sees a new graph in each.
     repo = "roadmap-#{System.unique_integer([:positive])}"
     saved = Application.get_env(:conductor, :roadmap)
-    Application.put_env(:conductor, :roadmap, repo: repo, branch: @branch, path: @file_path)
+
+    Application.put_env(:conductor, :roadmap,
+      repo: repo,
+      branch: @branch,
+      path: @file_path,
+      milestone: "Feature parity"
+    )
+
     on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
 
     a = Twin.add_card(repo)
+    Twin.put_milestone(a, "Feature parity")
     b = Twin.add_card(repo)
+    Twin.put_milestone(b, "Feature parity")
     c = Twin.add_card(repo)
+    Twin.put_milestone(c, "Feature parity")
     Twin.commit_file(repo, "README.md", "# Roadmap repo\n")
     {:ok, %{repo: repo, a: a, b: b, c: c}}
   end

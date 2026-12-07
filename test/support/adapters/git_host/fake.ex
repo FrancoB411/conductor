@@ -285,6 +285,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def open_cards(_repo), do: {:ok, []}
 
+  @impl true
+  def open_cards(_repo, _milestone), do: {:ok, []}
+
+  @impl true
+  def milestone(_repo, title), do: {:ok, %{title: title, open: 0, closed: 0}}
+
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.
   @impl true
