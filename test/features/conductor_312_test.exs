@@ -117,7 +117,8 @@ defmodule Conductor.Features.Conductor312Test do
       ])
 
     {:os_pid, os_pid} = Port.info(port, :os_pid)
-    on_exit(fn -> System.cmd("kill", ["-KILL", "#{os_pid}"], stderr_to_stdout: true) end)
+    # The `kill` builtin of sh: the CI image has no `kill` binary.
+    on_exit(fn -> System.cmd("sh", ["-c", "kill -KILL #{os_pid}"], stderr_to_stdout: true) end)
     %{name: copy, port: port, mark: mark}
   end
 
