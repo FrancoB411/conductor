@@ -1,4 +1,4 @@
-Feature parity: 49 of 57 closed, 8 open.
+Feature parity: 50 of 57 closed, 7 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,11 +17,10 @@ flowchart LR
   conductor_159["conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead"]
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
-  conductor_309["conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries"]
   conductor_322["conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner"]
   conductor_94 --> conductor_203
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_94,conductor_159,conductor_182,conductor_309,conductor_322 ready
+  class conductor_46,conductor_81,conductor_94,conductor_159,conductor_182,conductor_322 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -37,7 +36,6 @@ flowchart LR
 - conductor#94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history
 - conductor#159: A developer or their agent builds a new Conductor Adapter from the docs alone, proven by a Hermes Agent Adapter for the Engineer and then the TechLead
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
-- conductor#309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries
 - conductor#322: run_check_again on CodeReviewPassed runs the code review of the same commit again, so a wrong saved review no longer leaves a Card waiting for the Owner
 
 ## Layer 1
