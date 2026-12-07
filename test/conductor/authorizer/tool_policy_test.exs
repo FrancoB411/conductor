@@ -453,5 +453,44 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert {:error, why} = Authorizer.read_grant("the tech lead may send to api/hooks/ once")
       assert why =~ "names no deny rule"
     end
+
+    # conductor#325: the Owner grants the move of Cards into Build, one grant of the TechLead for each Card.
+    test "a move line grants the TechLead one move into Build for each Card it names" do
+      move = &%{account: "dendral-tech-lead", rule: "move_into_build", card: &1, count: 1}
+
+      assert Authorizer.read_grant("move conductor#322 into Build") ==
+               {:grants, [move.("conductor#322")]}
+
+      assert Authorizer.read_grant(
+               "Move conductor#322, app-template#3 and conductor#46 into build."
+             ) ==
+               {:grants, [move.("conductor#322"), move.("app-template#3"), move.("conductor#46")]}
+
+      assert Authorizer.read_grant("move conductor#1, conductor#2, and conductor#1 into Build") ==
+               {:grants, [move.("conductor#1"), move.("conductor#2")]}
+
+      assert {:error, why} = Authorizer.read_grant("move the tests into Build")
+      assert why =~ "names no Cards"
+      assert {:error, why} = Authorizer.read_grant("move conductor#1 into Review")
+      assert why =~ ~s("move <repo>#<n> into Build")
+    end
+  end
+
+  describe "authorize/3, move_into_build" do
+    test "the TechLead moves only a Card that a live grant names; an Engineer never moves" do
+      granted = %{card: "conductor#322", granted: ["conductor#322"]}
+      other = %{card: "conductor#46", granted: ["conductor#322"]}
+
+      assert Authorizer.authorize(@tech_lead, :move_into_build, granted) == :ok
+      assert Authorizer.authorize(@tech_lead, :move_into_build, other) == {:error, :unauthorized}
+
+      assert Authorizer.authorize(@engineer, :move_into_build, granted) ==
+               {:error, :unauthorized}
+
+      assert Authorizer.authorize(Scope.for_account("o", :owner), :move_into_build, other) == :ok
+
+      # The list of the tools asks with no Card: the TechLead sees the tool, and each call names its Card.
+      assert Authorizer.authorize(@tech_lead, :move_into_build) == :ok
+    end
   end
 end

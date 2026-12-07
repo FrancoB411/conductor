@@ -118,6 +118,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **StartTechLead** (Thing): The Command that starts the TechLead when no session of it runs, with its newest hand-off, or with the introduction on a new install. `TECH_LEAD=off` turns it off.
 - **RestartTechLead** (Thing): The Command `restart_tech_lead` that the TechLead or the Owner sends to restart the TechLead from a hand-off, and that may swap its model or its AI Coding Tool.
 - **PutInDraft** (Thing): The Command `put_in_draft` that the TechLead or the Owner sends to add a Card that is on no column of the Board to Draft, so the Owner sees a Card that the TechLead filed. A Card in another column stays there.
+- **MoveIntoBuild** (Thing): The Command `move_into_build` that the TechLead sends to move a Card into Build on the Owner's grant line "move <repo>#<n> into Build". The move approves the Card as the Owner's own move on the Board does ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **TellTechLead** (Thing): The Command that types the TechLead's whole to-do list into the TechLead's session when the list changed, between turns.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
 - **MergePullRequest** (Thing): The Command that merges a Card's pull request at the commit that CI checked. It is the fix of `PullRequestMerged`.
