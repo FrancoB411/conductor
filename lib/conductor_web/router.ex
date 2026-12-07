@@ -8,8 +8,16 @@ defmodule ConductorWeb.Router do
     plug :put_root_layout, html: {ConductorWeb.Layouts, :root}
     plug :protect_from_forgery
 
-    # shortcut: [sc-43d9c0a1] 'unsafe-inline' scripts and styles, because the generated root layout sets the theme with
-    # an inline script; the upgrade path is conductor#46, which replaces the generated page and its layout
+    # A page loads only files that Conductor serves, and holds no inline script or style: the root layout sets the theme
+    # with assets/js/first_paint.js (conductor#46). Kept by test/features/conductor_46_test.exs.
+    plug :put_secure_browser_headers, %{
+      "content-security-policy" => "default-src 'self'; img-src 'self' data:"
+    }
+  end
+
+  # The tools of dev and test only, the Storybook and the LiveDashboard: their own pages draw inline scripts and styles.
+  # Neither is in the production build.
+  pipeline :dev_tools do
     plug :put_secure_browser_headers, %{
       "content-security-policy" =>
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
@@ -40,7 +48,7 @@ defmodule ConductorWeb.Router do
     import Phoenix.LiveDashboard.Router
 
     scope "/dev" do
-      pipe_through :browser
+      pipe_through [:browser, :dev_tools]
 
       live_dashboard "/dashboard", metrics: ConductorWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview

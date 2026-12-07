@@ -2,15 +2,16 @@
 <!-- The landing page, / (conductor#46): the approved design of Dendral-Platform PR 725 on the shared theme; its look stays.
      A screen design of conductor#248 (README.md): fake data. ?state=<state> shows one data state, ?theme=light the light
      theme. Each color, radius and type value comes from the theme of assets/css/app.css. -->
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-splash>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Conductor: leave your agents working, come back to merged code</title>
   <!-- No flash of unstyled content (the Card's Design). The theme is set before the first paint; the stylesheet blocks
-       the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The critical
-       rules below show only the centered wing mark until Inter and the hero picture are ready, then fade the page in.
-       The first script sets data-loading and landing-ready.js removes it, so without script the page shows at once. -->
+       the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The rules of
+       assets/css/landing.css show only the centered wing mark until Inter and the hero picture are ready, then fade the
+       page in. The first script sets data-loading and /js/landing/ready.js removes it, so without script the page
+       shows at once. The motion scripts are the files of assets/js/landing/ that the real page bundles (conductor#46). -->
   <script>
     (() => {
       const root = document.documentElement
@@ -25,18 +26,10 @@
   <link rel="preload" href="/fonts/inter-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/images/hero-threshold.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="out/designs.css">
-  <style>
-    html { background: var(--color-base-200); }
-    #splash { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--color-base-200); color: var(--color-accent); opacity: 0; visibility: hidden; transition: opacity 400ms ease, visibility 0s linear 400ms; }
-    #page { transition: opacity 600ms ease; }
-    html[data-loading] #splash { opacity: 1; visibility: visible; transition: none; }
-    html[data-loading] #page { opacity: 0; }
-  </style>
   <script defer src="mockup.js"></script>
-  <script defer src="anamorphic-lens.js"></script>
-  <script defer src="hero-motion.js"></script>
-  <script defer src="adapter-icons.js"></script>
-  <script defer src="landing-ready.js"></script>
+  <script type="module" src="/js/landing/hero-motion.js"></script>
+  <script type="module" src="/js/landing/adapter-icons.js"></script>
+  <script type="module" src="/js/landing/ready.js"></script>
 </head>
 <body class="graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased">
   <div id="splash" aria-hidden="true"><svg class="block flex-none h-8 w-9 scale-150 text-accent" viewBox="0 0 36 32" fill="currentColor" aria-hidden="true"><path d="M2 27C11 25 17 5 35 4C30 7 24 10 19 15C12 22 7 27 2 27Z" /><path d="M5 27C13 24 21 10 34 9C30 12 25 14 19 19C13 24 8 27 5 27Z" /><path d="M8 27C16 24 22 14 32 14C28 16 23 19 19 22C14 25 10 27 8 27Z" /><path d="M11 27C18 24 22 19 29 19C25 21 21 23 18 25C15 26 13 27 11 27Z" /><path d="M15 27C19 26 22 24 26 23C23 26 19 27 15 27Z" /></svg></div>
@@ -64,7 +57,7 @@
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">That thing you wanted built? <em class="block italic text-accent">It's done now.</em></h1>
           <p class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to merged code.</span></p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-            <a class="btn btn-accent px-5" href="#stopped">Learn more<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3"/></svg></a>
+            <a class="btn btn-accent px-5" href="#stopped">Learn more<span class="hero-arrow-down size-4"></span></a>
             <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line px-5" aria-disabled="true">Read the docs</button></span>
           </div>
         </div>

@@ -15,7 +15,7 @@ defmodule ConductorWeb.StorybookRoutes do
         end
 
         scope "/", ConductorWeb do
-          pipe_through :browser
+          pipe_through [:browser, :dev_tools]
           live_storybook("/storybook", backend_module: ConductorWeb.Storybook)
         end
       end
