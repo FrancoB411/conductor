@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor311Test do
 
   import ExUnit.CaptureLog
   import Phoenix.ConnTest
+  import Plug.Conn, only: [put_req_header: 3]
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
 
   alias Conductor.Adapters.AISession.ClaudeCode
@@ -238,7 +239,7 @@ defmodule Conductor.Features.Conductor311Test do
     conn =
       Enum.reduce(headers, as(build_conn(), LinuxUserHeader.conductor(), nil), fn {name, value},
                                                                                   conn ->
-        Plug.Conn.put_req_header(conn, String.downcase(name), value)
+        put_req_header(conn, String.downcase(name), value)
       end)
 
     %{path: URI.parse(url).path, conn: conn}
@@ -246,8 +247,8 @@ defmodule Conductor.Features.Conductor311Test do
 
   defp mcp(%{path: path, conn: conn}, method, params) do
     conn
-    |> Plug.Conn.put_req_header("content-type", "application/json")
-    |> Plug.Conn.put_req_header("accept", "application/json, text/event-stream")
+    |> put_req_header("content-type", "application/json")
+    |> put_req_header("accept", "application/json, text/event-stream")
     |> post(path, Jason.encode!(%{jsonrpc: "2.0", id: 1, method: method, params: params}))
   end
 
@@ -277,7 +278,7 @@ defmodule Conductor.Features.Conductor311Test do
 
   defp pre_tool_use(conn, call) do
     conn
-    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> put_req_header("content-type", "application/json")
     |> post("/api/hooks/pre_tool_use", Jason.encode!(call))
   end
 end
