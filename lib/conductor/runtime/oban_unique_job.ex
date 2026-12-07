@@ -5,9 +5,13 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   the same fingerprint is dropped while its job stays (guides/architecture/loop-and-state.md, section 5). Each Command
   runs with the system Scope.
 
-  A Command that fails gives `{:error, reason}`, and Oban runs it again later. A Command that stops gives
-  `{:cancel, reason}`: Oban cancels its job and runs it no more, so a stop takes no 20 tries with the same error
-  (conductor#49; docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
+  A Command that fails gives `{:error, reason}`, and Oban runs it again later. Each job has 3 tries: the 2nd comes 5
+  minutes after the 1st, and the 3rd 25 minutes after the 2nd, so all 3 end within 30 minutes of the first, past a Gitea
+  restart such as the nightly backup. After the 3rd failed try Oban discards the job and runs it no more; its
+  `conductor-error` Stop stays open and becomes a Delay (conductor#309;
+  docs/decisions/20261207185253-a-command-stops-after-3-tries.md). A snooze spends no try. A Command that stops gives
+  `{:cancel, reason}`: Oban cancels its job and runs it no more at once (conductor#49;
+  docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
 
   Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
   for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
@@ -31,13 +35,18 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   **Remover:** two removers. When a Card steps into Done, the StateKeeper deletes its row and has
   `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. Then, at each `Engineers` Fact, it has
   the Remover delete the jobs of the Card that ran since, until no job of the Card waits: so the Commands that Done
-  picks, such as the Stop Command, go after they run. Oban's Pruner (`pruner` in config/config.exs) deletes each job that ran more than 30
+  picks, such as the Stop Command, go after they run. A discarded job goes the same way. Oban's Pruner (`pruner` in config/config.exs) deletes each job that ran more than 30
   days ago: the jobs that name no Card, and the jobs of a Card that left the Board with no Done, or that reached Done
-  just before a restart. A job that waits or retries stays until it runs or Oban discards it.
+  just before a restart. A job that waits or retries stays until it runs or Oban discards it, at most 30 minutes after
+  its first try.
   """
+
+  # The tries of each job (conductor#309).
+  @tries 3
 
   use Oban.Worker,
     queue: :default,
+    max_attempts: @tries,
     unique: [period: :infinity, keys: [:card, :command, :fingerprint]]
 
   import Ecto.Query, only: [from: 2]
@@ -91,6 +100,11 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
     :ok
   end
+
+  # The seconds before the next try of a job: 5 minutes after its 1st try failed, then 25 minutes (conductor#309).
+  @impl Oban.Worker
+  def backoff(%{attempt: 1}), do: 5 * 60
+  def backoff(_job), do: 25 * 60
 
   @impl Oban.Worker
   def perform(job)

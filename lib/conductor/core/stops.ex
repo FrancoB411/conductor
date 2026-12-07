@@ -22,9 +22,10 @@ defmodule Conductor.Core.Stops do
      answered it yet: `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person
      decides, even while the Engineer works on. Its text quotes the refusal and the Card's line
      (`Conductor.Core.Refusals`).
-  6. A Command of the Card failed, and Oban runs it again: `conductor-error`. Its text names the Command, its tries and
-     its last error, with each secret removed (`Conductor.Core.FailedCommands`, conductor#284), and changes when they
-     change. The view of the Card gives that text.
+  6. A Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries (conductor#309):
+     `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
+     (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
+     text.
   7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
   8. The Card is in Review, its CI is green, and nobody merged it within 10 minutes: `merge-not-run`.
@@ -115,7 +116,7 @@ defmodule Conductor.Core.Stops do
   of), whether its issue is closed, its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
-  (nil for none), whether
+  or stopped (nil for none), whether
   the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
   Review breaks (`spec`, [] for none), the newest refusal of its AI Coding Tool's guard that no prompt answered yet
   (nil for none), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
