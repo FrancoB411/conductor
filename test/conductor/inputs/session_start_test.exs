@@ -4,6 +4,7 @@ defmodule Conductor.Inputs.SessionStartTest do
   # GitHost gives no guide, or a guide too long, one line that names the guide takes its place.
   # Not async: the tests name the GitHost Adapter in the app's config.
   use ExUnit.Case, async: false
+  use Mimic
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Adapters.GitHost.Gitea
@@ -46,6 +47,29 @@ defmodule Conductor.Inputs.SessionStartTest do
     text = SessionStart.text()
     assert text =~ @no_guide
     assert text =~ "run_check_again"
+  end
+
+  describe "with a GitHost that does not answer" do
+    setup do
+      start_supervised!(Fake)
+      BoardActions.use_git_host(Fake)
+      :ok
+    end
+
+    test "a read that raises gives the line that names the guide" do
+      stub(Fake, :file, fn _repo, _branch, _path -> raise "Gitea does not answer" end)
+      assert SessionStart.text() =~ @no_guide
+    end
+
+    test "a read that exits gives the line that names the guide" do
+      stub(Fake, :file, fn _repo, _branch, _path -> exit(:noproc) end)
+      assert SessionStart.text() =~ @no_guide
+    end
+
+    test "a read that does not answer in time gives the line that names the guide" do
+      stub(Fake, :file, fn _repo, _branch, _path -> Process.sleep(:infinity) end)
+      assert SessionStart.text() =~ @no_guide
+    end
   end
 
   test "the reminder is the text of priv/prompts/tech_lead/reminder.md" do
