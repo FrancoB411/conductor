@@ -29,7 +29,7 @@ defmodule Conductor.ShortcutTagsTest do
   test "names each problem of each file, then counts the tags and the files", %{tmp_dir: tmp} do
     files = %{
       "lib/a.ex" => "# #{@mark} no id\n\n# #{@mark} [sc-0123abcd] no Card\n",
-      "lib/b.ex" => "-- #{@mark} [sc-0123abcd] x; the upgrade path is\n"
+      "lib/b.ex" => "-- #{@mark} [sc-0123abce] x; the upgrade path is\n"
     }
 
     assert check(tmp, files) ==
@@ -114,21 +114,55 @@ defmodule Conductor.ShortcutTagsTest do
   end
 
   # conductor#311: each tag of that Card names its upgrade Card, conductor#271, on a later line of the tag, and
-  # scripts/check-shortcut-tags.sh reads it there.
+  # scripts/check-shortcut-tags.sh --card conductor#271 lists it there.
   test "each tag of conductor#311 names conductor#271 as its upgrade Card" do
     ids = ~w(sc-0b7c4e91 sc-5e2b9d14 sc-9d41a6c2)
 
-    files =
-      for path <-
-            ~w(lib/conductor/adapters/ai_session/claude_code/hook.ex lib/conductor/authorizer/policy.ex
-                     lib/conductor/authorizer/tool_policy.ex),
-          do: {path, File.read!(path)}
+    {out, 0} =
+      System.cmd(Path.expand("scripts/check-shortcut-tags.sh"), ["--card", "conductor#271"])
 
-    tags = for tag <- ShortcutTags.tags_in(files), tag.id in ids, do: {tag.id, tag.upgrade_card}
-    assert Enum.sort(tags) == Enum.sort(for id <- ids, do: {id, "conductor#271"})
+    listed =
+      for line <- String.split(out, "\n", trim: true),
+          do: line |> String.split(": ") |> List.last()
+
+    assert ids -- listed == []
 
     {out, 0} = System.cmd(Path.expand("scripts/check-shortcut-tags.sh"), [])
     assert out =~ "conductor#271"
+  end
+
+  test "fails a tag whose id an earlier tag holds", %{tmp_dir: tmp} do
+    tag = "# #{@mark} [sc-12345678] x; the upgrade path is conductor#1\n"
+    files = %{"lib/a.ex" => tag <> "\n" <> tag, "lib/b.ex" => tag}
+
+    assert check(tmp, files) ==
+             {1,
+              [
+                "lib/a.ex:3: the shortcut id sc-12345678 is also at lib/a.ex:1",
+                "lib/b.ex:1: the shortcut id sc-12345678 is also at lib/a.ex:1",
+                "shortcut tags that fail the form of guides/architecture/validation-and-review.md, section 6: " <>
+                  "2, in 2 file(s)"
+              ]}
+  end
+
+  test "card/2 lists each tag of one upgrade Card, and fails when no tag names it", %{
+    tmp_dir: tmp
+  } do
+    files = %{
+      "lib/a.ex" => "x\n# #{@mark} [sc-0000000a] x; the upgrade path is conductor#1\n",
+      "lib/b.ex" => "# #{@mark} [sc-0000000b] x; the upgrade path is conductor#2\n"
+    }
+
+    check(tmp, files)
+    assert ShortcutTags.card(tmp, "conductor#1") == {0, ["lib/a.ex:2: sc-0000000a"]}
+
+    assert ShortcutTags.card(tmp, "conductor#3") ==
+             {1, ["no shortcut tag names the upgrade Card conductor#3"]}
+  end
+
+  test "card/2 fails when git cannot list the files", %{tmp_dir: tmp} do
+    File.write!(Path.join(tmp, ".git"), "gitdir: #{Path.join(tmp, "no-repo")}\n")
+    assert {1, ["git ls-files failed: " <> _]} = ShortcutTags.card(tmp, "conductor#1")
   end
 
   defp count(n),

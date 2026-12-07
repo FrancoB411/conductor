@@ -30,23 +30,50 @@ defmodule Conductor.ShortcutTags do
   @doc """
   The exit code and the lines of the check of the git work tree `dir`.
 
-  - Exit 1: one line `<file>:<line>: <problem>` for each tag with no id `[sc-xxxxxxxx]` right after `shortcut:`, or
-    with no upgrade Card (`the upgrade path is <repo>#<n>`), then a count. Exit 1 also when git cannot list the files.
+  - Exit 1: one line `<file>:<line>: <problem>` for each tag with no id `[sc-xxxxxxxx]` right after `shortcut:`, with
+    no upgrade Card (`the upgrade path is <repo>#<n>`), or with an id that an earlier tag holds, then a count. The
+    `Fixes shortcuts:` line of a Card finds a tag by its id, so two tags with one id would fix as one. Exit 1 also when
+    git cannot list the files.
   - Exit 0: one line that names each upgrade Card the tags name, so the Engineer can check on Gitea that each is open.
 
   A file in `test/cassettes/`, a file that is no text and a file that cannot be read hold no tag.
   """
   @spec check(Path.t()) :: {0 | 1, [String.t()]}
   def check(dir) do
+    case tracked_tags(dir) do
+      {:ok, tags} -> report(tags)
+      {:error, line} -> {1, [line]}
+    end
+  end
+
+  @doc """
+  The exit code and the lines of `scripts/check-shortcut-tags.sh --card <repo>#<n>`: one line `<file>:<line>: <id>` for
+  each tag of the git work tree `dir` whose upgrade Card is `card`, then exit 0. So a Card that marks a shortcut shows
+  its tags under their upgrade Card, and the Card that fixes them copies their ids into its `Fixes shortcuts:` line.
+  Exit 1 when no tag names `card`, or when git cannot list the files.
+  """
+  @spec card(Path.t(), String.t()) :: {0 | 1, [String.t()]}
+  def card(dir, card) do
+    case tracked_tags(dir) do
+      {:ok, tags} -> list_card(tags, card)
+      {:error, line} -> {1, [line]}
+    end
+  end
+
+  defp list_card(tags, card) do
+    case for(tag <- tags, tag.upgrade_card == card, do: "#{tag.path}:#{tag.line}: #{tag.id}") do
+      [] -> {1, ["no shortcut tag names the upgrade Card " <> card]}
+      lines -> {0, lines}
+    end
+  end
+
+  defp tracked_tags(dir) do
     case System.cmd("git", ["ls-files", "-z"], cd: dir, stderr_to_stdout: true) do
       {out, 0} ->
-        out
-        |> String.split(<<0>>, trim: true)
-        |> Enum.flat_map(&tags_of(dir, &1))
-        |> report()
+        {:ok, out |> String.split(<<0>>, trim: true) |> Enum.flat_map(&tags_of(dir, &1))}
 
       {out, _} ->
-        {1, ["git ls-files failed: " <> String.trim(out)]}
+        {:error, "git ls-files failed: " <> String.trim(out)}
     end
   end
 
@@ -82,7 +109,7 @@ defmodule Conductor.ShortcutTags do
   end
 
   defp report(tags) do
-    case Enum.flat_map(tags, &problems/1) do
+    case Enum.flat_map(tags, &problems/1) ++ duplicates(tags) do
       [] when tags == [] ->
         {0, ["no shortcut tag"]}
 
@@ -111,6 +138,20 @@ defmodule Conductor.ShortcutTags do
         ],
         is_binary(problem),
         do: {tag, "#{tag.path}:#{tag.line}: #{problem}"}
+  end
+
+  # each tag whose id an earlier tag holds, with the place of the first one
+  defp duplicates(tags) do
+    tags
+    |> Enum.reject(&(&1.id == nil))
+    |> Enum.group_by(& &1.id)
+    |> Enum.flat_map(fn {id, [first | later]} ->
+      for tag <- later,
+          do:
+            {tag,
+             "#{tag.path}:#{tag.line}: the shortcut id #{id} is also at #{first.path}:#{first.line}"}
+    end)
+    |> Enum.sort_by(fn {tag, _} -> {tag.path, tag.line} end)
   end
 
   # The tags of `text`, in the order of its lines: each with its first line (from 1), its id and its upgrade Card, or
