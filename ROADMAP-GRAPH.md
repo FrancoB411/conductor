@@ -1,4 +1,4 @@
-Feature parity: 65 of 69 closed, 4 open.
+Feature parity: 66 of 69 closed, 3 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -11,12 +11,11 @@ A Card of a later layer waits on a Card of the layer before it.
 
 ```mermaid
 flowchart LR
-  conductor_81["conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task"]
   conductor_336["conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone"]
   conductor_341["conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token"]
   conductor_350["conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_336,conductor_341,conductor_350 ready
+  class conductor_336,conductor_341,conductor_350 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -26,7 +25,6 @@ None.
 
 ## Layer 0
 
-- conductor#81: Each AI session, when it starts, restarts, is cleared or is compacted, gets its context: how to communicate, the guides, its tools and its task
 - conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone
 - conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token
 - conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark
