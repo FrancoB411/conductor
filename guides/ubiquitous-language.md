@@ -77,6 +77,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 - **Poller** (Actor): Runs one job again and again at an interval, such as the read of the Board; one run is a Poller pass ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **Start command** (Thing): `make start`, which starts the Conductor.
+- **Setting** (Thing): A runtime value that the Owner saves through the API, such as the Engineer limit. Each reader reads the saved value at its next pass, so the Conductor does not restart. The Controls page shows each one ([UI and Operations](architecture/ui-and-operations.md#3-controls-and-token-tracking)).
 
 ### Card lifecycle
 
@@ -87,6 +88,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
+- **Engineer limit** (Thing): The Setting that says how many Engineers run at one time. A Card in Build waits until fewer Engineers than the limit run, and the top waiting Card of the Build column gets the next Engineer. The limit follows the change failure rate ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Irreversible** (Thing): The label `change/irreversible` on a Card whose change cannot be undone. The org and each repo name it so, and Conductor reads it by that full scoped name only. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, each with a list of Checks, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
@@ -170,7 +172,6 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 A guide uses each word below, but no built part has it yet. The open Card that builds the part adds the term back.
 
 - MISSING: Displays (card 182 builds the Progress page).
-- MISSING: Settings (card 203 builds the Controls page).
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
 - MISSING: TokenCounter (card 117 builds the token count).

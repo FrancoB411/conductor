@@ -1,15 +1,22 @@
 defmodule Conductor.Runtime.ObanUniqueJob.Remover do
   @moduledoc """
   Deletes the jobs of a Done Card from Oban's jobs table, which `Conductor.Runtime.ObanUniqueJob` owns
-  (guides/architecture/capacity.md, rule 3). Only the StateKeeper's helper `StateKeeper.CardTable` calls it
+  (guides/architecture/capacity.md, rule 3). Only the StateKeeper's helper `StateKeeper.CardTable` calls `delete_ran/1`
   (conductor#196; docs/decisions/20261205042153-done-card-jobs-go.md).
 
-  It deletes through Oban (`Oban.delete_all_jobs/2`), and reads the jobs that wait through `Oban.Repo`.
+  It also reads which Cards have a kept job of one Command (`kept/1`), for the StateKeeper's helper
+  `StateKeeper.EngineerQueue` (conductor#203).
+
+  It deletes through Oban (`Oban.delete_all_jobs/2`), and reads the jobs through `Oban.Repo`.
   """
 
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Runtime.ObanUniqueJob
+  alias Oban.Repo
+
+  # The states of a job that has still to run.
+  @waiting ["available", "scheduled", "retryable", "executing"]
 
   @doc """
   Deletes each job of `card` that ran: completed, cancelled or discarded. A job that waits, retries or runs stays: it
@@ -21,14 +28,39 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
   @spec delete_ran(String.t()) :: :waiting | :none
   def delete_ran(card) do
     waiting? =
-      Oban.Repo.exists?(
+      Repo.exists?(
         Oban.config(),
-        of_card(card, ["available", "scheduled", "retryable", "executing"])
+        of_card(card, @waiting)
       )
 
     {:ok, _count} = Oban.delete_all_jobs(of_card(card, ["completed", "cancelled", "discarded"]))
     if waiting?, do: :waiting, else: :none
   end
+
+  @doc """
+  The state of the kept job of the Command `name` for each Card (conductor#203): `:waiting` while the job has still
+  to run, and `:ran` once it ran. A kept job is one that drops a repeat: Oban's unique states. A Card with no kept job
+  of the Command is not in the map: none ran, or its job failed 3 times or was cancelled, so a new job of it is not
+  dropped. The StateKeeper reads the starts of the Engineers at each `Engineers` Fact, to find the Cards in Build that
+  wait for an Engineer.
+  """
+  @spec kept(atom()) :: %{String.t() => :waiting | :ran}
+  def kept(name) do
+    from(job in Oban.Job,
+      where: job.worker == ^inspect(ObanUniqueJob),
+      where: job.state in ^(@waiting ++ ["completed"]),
+      where: fragment("json_extract(?, '$.command')", job.args) == ^Atom.to_string(name),
+      select: {fragment("json_extract(?, '$.card')", job.args), job.state}
+    )
+    |> then(&Repo.all(Oban.config(), &1))
+    |> Enum.reduce(%{}, fn {card, state}, kept ->
+      Map.update(kept, card, kind(state), &max(&1, kind(state)))
+    end)
+  end
+
+  # `:waiting` sorts after `:ran`, so a Card with a job that waits counts as waiting.
+  defp kind(state) when state in @waiting, do: :waiting
+  defp kind(_ran), do: :ran
 
   # The jobs of `card` in one of `states`.
   defp of_card(card, states),

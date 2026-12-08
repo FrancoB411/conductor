@@ -270,10 +270,24 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
       {wait, nil} ->
         if wait, do: Process.sleep(wait)
-        cards = Agent.get(__MODULE__, &for({card, %{column: ^column}} <- &1, do: card))
-        {:ok, Enum.sort(cards)}
+        {:ok, Agent.get(__MODULE__, &in_order(&1, column))}
     end
   end
+
+  # The Cards of `column`: those that the Owner's order names, in its order, then the others by name (conductor#203).
+  defp in_order(cards, column) do
+    in_column = Enum.sort(for {card, %{column: ^column}} <- cards, do: card)
+    order = Enum.filter(Map.get(cards, {:order, column}, []), &(&1 in in_column))
+    order ++ (in_column -- order)
+  end
+
+  @doc """
+  The Owner drags the Cards of `column` into `order`, the top Card first (conductor#203). With no order, a column lists
+  its Cards by name.
+  """
+  @spec set_order(String.t(), [String.t()]) :: :ok
+  def set_order(column, order),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:order, column}, order))
 
   @doc "Each later read of a column waits `ms` milliseconds first, as a slow Gitea does."
   @spec slow_cards_in(non_neg_integer()) :: :ok

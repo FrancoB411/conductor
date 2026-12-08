@@ -38,8 +38,8 @@ The guides and the decision log name these later Cards. Each gets a place on the
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The reset of the connections of one Engineer: which outside tools and which files a reset renews. The restart and the
   swap of the model or the AI Coding Tool of one Engineer are built (`restart_engineer`, conductor#212).
-- An Engineer limit and its queue (card-lifecycle.md, "Which Card gets an Engineer").
-- The Controls page for runtime Settings (ui-and-operations.md).
+- The form of the Controls page, with the Owner's login to the web app (ui-and-operations.md, section 3): card 203
+  built the page read only.
 
 ## Feature parity
 

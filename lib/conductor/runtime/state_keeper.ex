@@ -107,6 +107,16 @@ defmodule Conductor.Runtime.StateKeeper do
   Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
   walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
   Card steps into Done, its refusals go with its row.
+
+  It gives the Engineers their turns (conductor#203): it keeps the Cards of the Build column in Board order, in memory
+  only: the newest `BuildOrder` Fact sets it, and each `Column` Fact adds a Card that enters Build at its end or drops
+  a Card that leaves. At each `Engineers` Fact, each `BuildOrder` Fact, and each Fact that steps a Card's walk into
+  Build, its helper `StateKeeper.EngineerQueue` (through `StateKeeper.CardMarks`) reads
+  the Settings that the Owner saved in the `settings` table, moves the Engineer limit by the change failure rate once
+  for each week, and publishes the `BuildQueue` Event, from which the CommandPicker picks the start of the Engineer of
+  each top waiting Card while fewer Engineers than the limit run. A move of the limit publishes one `LimitChanged`
+  Event. It keeps what the newest `Engineers` Fact saw, so a start that ran after it counts as running. The Owner saves
+  the Settings through the API (`save_settings/1`), and the Controls page reads them (`controls/0`).
   """
 
   use GenServer
@@ -142,10 +152,17 @@ defmodule Conductor.Runtime.StateKeeper do
   @doc """
   The time of the last `Clock` Fact, in Unix seconds (conductor#126). The API reads the time here, not from the Clock
   (guides/architecture/loop-and-state.md). The start sends the first `Clock` Fact before the work that asks
-  (`Conductor.Inputs.Sensors.Clock.first_read/0`).
+  (`Conductor.Inputs.Sensors.Clock.first_read/0`). Before the first `Clock` Fact, as right after a restart of the
+  StateKeeper, the caller raises and the StateKeeper keeps running: a StateKeeper that crashed at each early call
+  would restart each time with no time, and use up the restarts of its supervisors (conductor#203).
   """
   @spec now() :: integer()
-  def now, do: GenServer.call(__MODULE__, :now)
+  def now do
+    case GenServer.call(__MODULE__, :now) do
+      nil -> raise "the StateKeeper has no Clock Fact yet, so it has no time"
+      now -> now
+    end
+  end
 
   @doc "Records a new grant with `fields` (`Conductor.Runtime.Storage.Grant`), granted at `at`."
   @spec grant(map(), integer()) :: {:ok, Grants.grant()}
@@ -215,6 +232,24 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec measures_due() :: {:ok, [map()]} | {:error, term()}
   def measures_due, do: read_stops(:measures_due)
+
+  @doc """
+  What the Controls page shows (conductor#203; `StateKeeper.Settings.controls/1`, through `StateKeeper.CardMarks`):
+  the saved Settings, whether the Owner saved any, the last move of the Engineer limit, the change failure rate of the
+  newest week, and how many Engineers ran and how many Cards waited at the last `Engineers` Fact. A failed read gives `{:error, reason}`, as
+  `stops_of/1` does.
+  """
+  @spec controls() :: {:ok, map()} | {:error, term()}
+  def controls, do: read_stops(:controls)
+
+  @doc """
+  Saves `changes`, the new values of runtime Settings by name, such as `%{"max_running_cards" => 2}` (conductor#203).
+  Each reader reads them at its next pass, so Conductor does not restart. `{:ok, settings}` with all the Settings after
+  the save; `{:error, {:invalid, reasons}}` with one reason for each Setting that may not take its value, and nothing
+  saved; or `{:error, :save_failed}`.
+  """
+  @spec save_settings(map()) :: {:ok, map()} | {:error, {:invalid, map()} | :save_failed}
+  def save_settings(changes), do: GenServer.call(__MODULE__, {:save_settings, changes})
 
   @doc """
   Writes `entry`, one run of a Command, into the Action log of its Card, at the time of the last `Clock` Fact
@@ -317,7 +352,15 @@ defmodule Conductor.Runtime.StateKeeper do
          }}
       end
 
-    {:ok, %{cards: cards, stops: StopRecorder.new(), dependencies: nil, tech_lead: nil}}
+    {:ok,
+     %{
+       cards: cards,
+       stops: StopRecorder.new(),
+       dependencies: nil,
+       tech_lead: nil,
+       build_order: [],
+       turns: CardMarks.new_turns()
+     }}
   end
 
   @impl true
@@ -327,7 +370,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
 
-  def handle_call(:now, _from, state), do: {:reply, StopRecorder.now(state.stops), state}
+  def handle_call(:now, _from, state), do: {:reply, clock(state.stops), state}
 
   def handle_call({:grant, fields, at}, _from, state),
     do: {:reply, Grants.grant(fields, at), state}
@@ -393,8 +436,20 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{owner_messages: _count} = fact}, _from, state),
     do: {:reply, StopRecorder.save_measures(state.stops, fact), state}
 
+  # A Column Fact also keeps the Board order of the Build column between two reconciles (conductor#203).
+  # It names the Fact by its field `column`, which no other Fact has.
+  def handle_call({:update, %{card: card, column: column} = fact}, _from, state),
+    do:
+      {:reply, :ok,
+       card_fact(%{state | build_order: CardMarks.order(state.build_order, card, column)}, fact)}
+
   def handle_call({:update, %{card: _card} = fact}, _from, state),
-    do: {:reply, :ok, %{state | cards: put_fact(state.cards, fact)}}
+    do: {:reply, :ok, card_fact(state, fact)}
+
+  # The Cards of the Build column in Board order: a Fact of no one Card (conductor#203). It names the Fact by its field
+  # `order`, which no other Fact has. The Engineers get their turns in the new order at once.
+  def handle_call({:update, %{order: order}}, _from, state),
+    do: {:reply, :ok, turns(%{state | build_order: order}, state.turns.seen)}
 
   # The last failed Deploy of Conductor: a Fact of no one Card, for the TechLead's to-do list (conductor#213). It
   # names the Fact by its field `log_tail`, which no other Fact has.
@@ -420,6 +475,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
   # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_done_jobs/1`).
   # It also marks the TechLead's session, and publishes the Event of a TechLead that went missing (conductor#291).
+  # Then it gives the Engineers their turns: the Events of the Engineer limit and of the Build queue (conductor#203).
   def handle_call({:update, %{engineers: engineers} = fact}, _from, state) do
     # Each running Engineer with the state of its session, so a mark names the time of its last hook.
     marked = %{fact | engineers: StopRecorder.with_states(state.stops, engineers)}
@@ -427,14 +483,21 @@ defmodule Conductor.Runtime.StateKeeper do
     {tech_lead, events} = CardMarks.mark_tech_lead(state.tech_lead, fact, clock(state.stops))
     publish_all(events)
 
-    {:reply, :ok,
-     %{
-       state
-       | cards: cards,
-         stops: StopRecorder.keep_engineers(state.stops, fact),
-         tech_lead: tech_lead
-     }}
+    state = %{
+      state
+      | cards: cards,
+        stops: StopRecorder.keep_engineers(state.stops, fact),
+        tech_lead: tech_lead
+    }
+
+    {:reply, :ok, turns(state, CardMarks.seen(engineers))}
   end
+
+  def handle_call(:controls, _from, state),
+    do: {:reply, CardMarks.controls(state.turns.queue), state}
+
+  def handle_call({:save_settings, changes}, _from, state),
+    do: {:reply, CardMarks.save_settings(changes, state.stops.now), state}
 
   # The Stops of one Card, the oldest first, for stops_of/1.
   def handle_call({:stops_of, card}, _from, state),
@@ -505,6 +568,27 @@ defmodule Conductor.Runtime.StateKeeper do
         behind?: false,
         jobs?: entry.jobs? or events != []
     })
+  end
+
+  # Puts `fact` in the Facts of its Card. When the Card's walk steps into Build, the Engineers get their turns at once,
+  # so a Card that a webhook read does not wait for the next pass (conductor#203).
+  defp card_fact(state, %{card: card} = fact) do
+    was = get_in(state.cards, [card, :walk])
+    state = %{state | cards: put_fact(state.cards, fact)}
+
+    if match?(%{stage: :build}, state.cards[card].walk) and not match?(%{stage: :build}, was),
+      do: turns(state, state.turns.seen),
+      else: state
+  end
+
+  # Gives the Engineers their turns (StateKeeper.EngineerQueue, through CardMarks) with what the newest Engineers Fact
+  # saw, `seen`, and publishes the Events.
+  defp turns(state, seen) do
+    {events, turns} =
+      CardMarks.turns(state.cards, state.build_order, seen, state.turns, state.stops.now)
+
+    publish_all(events)
+    %{state | turns: turns}
   end
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first.
