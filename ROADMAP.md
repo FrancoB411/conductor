@@ -34,7 +34,8 @@ Conductor serves [the four goals](http://127.0.0.1:3000/dendral/guides/src/branc
 The guides and the decision log name these later Cards. Each gets a place on the path when its Card is filed.
 
 - The TechLead's restart ([conductor#68](http://127.0.0.1:3000/dendral/conductor/issues/68)): the TechLead session restarts from its hand-off when its
-  context fills, not on a clock. Deprioritized: Claude Code compacts at 400k tokens. Revisit when the Owner swaps the model provider.
+  context fills, not on a clock. Replaced for now: the TechLead keeps one session through compaction
+  ([conductor#362](http://127.0.0.1:3000/dendral/conductor/issues/362)). Revisit when the Owner swaps the model provider.
 - The risk Check ([conductor#70](http://127.0.0.1:3000/dendral/conductor/issues/70)): a docs-only diff already skips the checks in CI, so it waits until a Card needs it.
 - The reset of the connections of one Engineer: which outside tools and which files a reset renews. The restart and the
   swap of the model or the AI Coding Tool of one Engineer are built (`restart_engineer`, conductor#212).
