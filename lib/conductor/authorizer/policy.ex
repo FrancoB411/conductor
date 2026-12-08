@@ -86,6 +86,20 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The write and the removal of a dependency of a Card on another Card (conductor#338): the TechLead unlinks a stale
+    # dependency, and Conductor writes it with its own Git host token. An Engineer may not.
+    action :link_blocker do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
+    action :unlink_blocker do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :system
+    end
+
     # The typing of the TechLead's to-do list into its session, when the list changed (conductor#275).
     action :tell_tech_lead do
       allow role: :owner

@@ -55,6 +55,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "GET"),
     do: {:dependencies, %{"org" => org, "repo" => repo, "number" => number}}
 
+  # The write and the removal of a dependency (conductor#338): the body names the blocking issue.
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "POST"),
+    do: {:link_blocker, %{"org" => org, "repo" => repo, "number" => number}}
+
+  defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "DELETE"),
+    do: {:unlink_blocker, %{"org" => org, "repo" => repo, "number" => number}}
+
   defp match(["api", "v1", "repos", org, repo, "contents" | path], method)
        when method in ["GET", "POST", "PUT"],
        do:
@@ -127,8 +134,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
       nil ->
         reply(conn, {501, %{"message" => "the Gitea twin has no route for #{describe(conn)}"}})
 
-      {route, params} ->
-        params = params |> Map.merge(conn.query_params) |> Map.merge(conn.body_params)
+      # The params of the path win over those of the query and the body: the body of a dependency names the blocker's
+      # own `repo` (conductor#338), which `request_body` keeps.
+      {route, path_params} ->
+        params =
+          conn.query_params
+          |> Map.merge(conn.body_params)
+          |> Map.merge(path_params)
+          |> Map.put("request_body", conn.body_params)
+
         reply(conn, Twin.update(Route.org_of(conn), &answer(&1, route, params)))
     end
   end

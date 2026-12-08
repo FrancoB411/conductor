@@ -33,6 +33,10 @@ defmodule Conductor.Core.ReasonsTest do
       {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
        %{since: "100"}},
     put_in_draft: {%{command: :put_in_draft, card: @card}, %{role: :tech_lead}},
+    link_blocker:
+      {%{command: :link_blocker, card: @card, blocker: "app-template#35"}, %{role: :tech_lead}},
+    unlink_blocker:
+      {%{command: :unlink_blocker, card: @card, blocker: "app-template#35"}, %{role: :tech_lead}},
     move_into_build:
       {%{command: :move_into_build, card: @card},
        %{role: :tech_lead, line: "move #{@card} into Build"}},
