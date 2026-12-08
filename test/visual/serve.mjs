@@ -1,7 +1,7 @@
 // What shoot.mjs and open_designs.mjs share (designs/README.md, conductor#248): the rows of the README's table of
 // screens, a small server of the designs, and a browser page that reaches only that server.
-// The server serves the designs, with /fonts and /images from priv/static as Conductor serves them, and the story
-// states that stories.exs saved; every other request is refused.
+// The server serves the designs, with /fonts and /images from priv/static as Conductor serves them, /js from
+// assets/js (the landing page's scripts), and the story states that stories.exs saved; every other request is refused.
 import { chromium } from "playwright"
 import { createServer } from "node:http"
 import { readFile } from "node:fs/promises"
@@ -14,6 +14,8 @@ export const out = join(here, "out")
 export const stories = join(out, "stories")
 export const widths = [1440, 390]
 const statics = join(here, "../../priv/static")
+// The landing page's scripts: the design loads the same modules that app.js bundles (conductor#46).
+const scripts = join(here, "../../assets/js")
 const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml" }
 
 // The rows of the table of designs/README.md: | Screen | Design | States | Card | Approved |
@@ -33,6 +35,8 @@ export async function serve() {
     // The story pages load the stylesheets that stories.exs saved next to them, at the paths the Storybook serves.
     const file = /^\/(fonts|images)\//.test(path)
       ? join(statics, path)
+      : /^\/js\//.test(path)
+        ? join(scripts, path.replace(/^\/js\//, "/"))
       : /^\/(assets|storybook|stories)\//.test(path)
         ? join(stories, path.replace(/^\/stories\//, "/"))
         : join(designs, path)
@@ -58,7 +62,7 @@ export async function newPage(browser, origin, width) {
 }
 
 // Opens a design in one state and theme, and waits for its fonts and for the landing page's first paint
-// (landing-ready.js shows only the wing mark until the page is ready).
+// (assets/js/landing/ready.js shows only the wing mark until the page is ready).
 export async function openDesign(page, origin, file, state, theme) {
   await page.goto(`${origin}/${file}?state=${state}&theme=${theme}&shot`)
   await page.evaluate(() => document.fonts.ready)

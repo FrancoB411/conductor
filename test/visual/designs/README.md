@@ -29,13 +29,16 @@ picture that fades into the motion, and no flash of unstyled content (below).
 ## The landing page's motion and first paint
 
 - The hero runs the live site's canvas motion over `hero-threshold.webp`: `hero-motion.js` (the sculpture) and
-  `anamorphic-lens.js` (the lens pass), unchanged from dendral/conductor-landing-site `public/`. The still picture
-  fades into the motion once its first frame is drawn. `adapter-icons.js` turns the AI coding tool icon.
+  `anamorphic-lens.js` (the lens pass), from dendral/conductor-landing-site `public/`. The still picture fades into the
+  motion once its first frame is drawn and the page shows itself. `adapter-icons.js` turns the AI coding tool icon.
+  These scripts are ES modules in `assets/js/landing/`: the real page bundles them through `app.js`, and
+  `landing.html` loads the same files from `/js/landing/` (`../serve.mjs`), so the two never differ (conductor#46).
 - Under reduced motion all of it stops and the still picture stays; the pictures of `../shoot.mjs` use reduced motion.
 - No flash of unstyled content: the theme is set before the first paint, the critical rules sit in the head, Inter is
   preloaded and never swaps from a fallback face (`font-display: block` in the theme file), and the hero picture has
-  its size. `landing-ready.js` shows only the centered wing mark until Inter and the hero picture are ready (3 s at
-  most), then fades the page in. Card 46 builds the same on the real page.
+  its size. `ready.js` shows only the centered wing mark until Inter and the hero picture are ready, then
+  fades the page in; while Inter is late, or if it never loads, only the wing mark shows. The rules are in `assets/css/landing.css` and the script is
+  `assets/js/landing/ready.js`; the real page and the design share both (conductor#46).
 
 ## Components
 
@@ -61,7 +64,9 @@ The parts that repeat across the approved screens are the function components of
 `Conductor.StoryPages` (`test/support/story_pages.ex`) saves each story page and each story state as the Storybook
 draws it: `MIX_ENV=test mix run test/visual/stories.exs`. `../shoot.mjs` takes the pictures of the states at 1440 px and
 390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen. The landing
-page's buttons and adapter tiles stay classes of daisyUI and of `landing.html`: conductor#46 builds them on the page.
+page's buttons and adapter tiles are daisyUI classes; conductor#46 builds them as the private parts of
+`ConductorWeb.PageHTML`, because they repeat only on the landing page. `../landing.spec.mjs` compares the real page
+with `landing.html` at 1440 px and 390 px, pixel for pixel, in the same run (conductor#46).
 
 ## The visual test
 
@@ -91,9 +96,10 @@ pictures of the local browser in that folder, which are never committed.
 ## Files
 
 - `<screen>.html`: the design. `?state=<state>` shows one state, `?theme=light` the light theme; a bar at the foot
-  switches the states. `mockup.js` holds the switches; `landing-ready.js`, `hero-motion.js`, `anamorphic-lens.js` and
-  `adapter-icons.js` are the landing page's first paint and motion.
-- `designs.css`: the theme of `assets/css/app.css`, and the few rules of the landing page that classes cannot hold.
+  switches the states. `mockup.js` holds the switches. The landing page's first paint and motion are the modules of
+  `assets/js/landing/`, which the real page shares.
+- `designs.css`: the theme of `assets/css/app.css`, with the rules of the landing page that classes cannot hold
+  (`assets/css/landing.css`, which `app.css` imports).
   `mix tailwind designs` builds it into `out/designs.css` (not in git).
 - `../shoot.mjs`: the pictures of each screen, state and width, into `test/visual/out/` (not in git):
   `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`; on a host without the libraries of

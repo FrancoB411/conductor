@@ -1,11 +1,20 @@
-// The visual test of the Storybook (conductor#248, Step 5), as dendral-dashboard/e2e: stories.spec.mjs opens each
-// story page at 1440 px and 390 px and compares one picture of it with its baseline in baselines/.
-// Baselines come from the browser and the fonts of CI only (README.md of designs/, "The visual test").
+// The browser tests of test/visual/, as dendral-dashboard/e2e:
+// - stories.spec.mjs, the visual test of the Storybook (conductor#248, Step 5): it opens each story page at 1440 px and
+//   390 px and compares one picture of it with its baseline in baselines/. Baselines come from the browser and the fonts
+//   of CI only (README.md of designs/, "The visual test").
+// - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
+//   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
+//   taken in the same run, so it commits no baseline.
 import { defineConfig } from "@playwright/test"
+
+const stories = { testMatch: ["stories.spec.mjs"] }
+const landing = {
+  testMatch: ["landing.spec.mjs"],
+  snapshotPathTemplate: "{testDir}/out/landing/{arg}-{projectName}{ext}",
+}
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["stories.spec.mjs"],
   // One browser, one test at a time: the CI server is small and shared.
   workers: 1,
   fullyParallel: false,
@@ -20,10 +29,16 @@ export default defineConfig({
   // a ratio such as the Dashboard's 0.2 % lets a changed word through. `threshold` still allows a small shift of color.
   expect: {
     toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixels: 0 },
+    toMatchSnapshot: { maxDiffPixels: 0 },
   },
   projects: [
-    { name: "1440", use: { viewport: { width: 1440, height: 900 } } },
-    { name: "390", use: { viewport: { width: 390, height: 844 } } },
+    { name: "1440", ...stories, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "390", ...stories, use: { viewport: { width: 390, height: 844 } } },
+    // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
+    { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
+    { name: "landing-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } } },
+    { name: "landing-motion-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "landing-motion-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
   ],
   use: {
     // Motion off, so pictures are stable (the theme honours it).

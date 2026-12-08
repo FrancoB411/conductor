@@ -1,9 +1,9 @@
-// The landing hero's motion (conductor#248, the Card's Design), as the live site runs it: dendral/conductor-landing-site
-// public/anamorphic-lens.js (commit f95bc3b), unchanged. It draws on the canvases of the hero over hero-threshold.webp and stops
-// under reduced motion; the pictures of the design are taken with motion stopped.
+// The lens pass of the landing hero (conductor#46), as the live site runs it: dendral/conductor-landing-site
+// public/anamorphic-lens.js (commit f95bc3b). One change: it is an ES module that exports createAnamorphicLens for
+// hero-motion.js, so app.js bundles it and the design test/visual/designs/landing.html loads the same file.
 // Paraxial model of a two-surface cylindrical element. The ghost follows the
 // transmit, reflect, reflect, transmit path to the sensor, in millimeters.
-function createAnamorphicLens(canvas) {
+export function createAnamorphicLens(canvas) {
   const output = canvas.getContext('2d');
   if (!output) return null;
   const sensor = document.createElement('canvas');

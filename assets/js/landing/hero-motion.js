@@ -1,6 +1,10 @@
-// The landing hero's motion (conductor#248, the Card's Design), as the live site runs it: dendral/conductor-landing-site
-// public/hero-motion.js (commit f95bc3b), unchanged. It draws on the canvases of the hero over hero-threshold.webp and stops
-// under reduced motion; the pictures of the design are taken with motion stopped.
+// The landing hero's motion (conductor#46), as the live site runs it: dendral/conductor-landing-site
+// public/hero-motion.js (commit f95bc3b). It draws on the canvases of the hero over hero-threshold.webp and sets
+// data-live on the hero once its first frame is drawn; landing.css then fades the still picture into the motion. It
+// stops under reduced motion. One change: it is an ES module that imports the lens pass, so app.js bundles it and the
+// design test/visual/designs/landing.html loads the same file. On a page with no hero it does nothing.
+import { createAnamorphicLens } from "./anamorphic-lens.js";
+
 const sculpture = document.querySelector('canvas[data-motion]');
 if (sculpture) runSculpture(sculpture);
 
