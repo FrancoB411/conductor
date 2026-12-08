@@ -1,4 +1,4 @@
-Feature parity: 54 of 60 closed, 6 open.
+Feature parity: 54 of 61 closed, 7 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,8 +17,9 @@ flowchart LR
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_327["conductor#327: Conductor starts the Engineer of a Card whose repo name has capitals, such as Dendral-Platform"]
   conductor_328["conductor#328: make start gives Conductor every setting of .env.example, so the Delay emails reach the Owner"]
+  conductor_336["conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone"]
   classDef ready stroke-width:4px
-  class conductor_46,conductor_81,conductor_182,conductor_203,conductor_327,conductor_328 ready
+  class conductor_46,conductor_81,conductor_182,conductor_203,conductor_327,conductor_328,conductor_336 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -34,6 +35,7 @@ flowchart LR
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#327: Conductor starts the Engineer of a Card whose repo name has capitals, such as Dendral-Platform
 - conductor#328: make start gives Conductor every setting of .env.example, so the Delay emails reach the Owner
+- conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone
 
 ## The longest chain
 
