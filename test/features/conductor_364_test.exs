@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor364Test do
   # dendral/conductor#364: the landing page has the theme switch of the top bar, each page starts in the system's theme
-  # until the visitor chooses one, the subtitle under the headline reads in light mode, and the tool icons of "Use the
-  # Tools You Already Love" stand still.
+  # until the visitor chooses one, the subtitle under the headline reads in light mode, and the rows of "Use the Tools
+  # You Already Love" show no icon.
   #
   # Each scenario is tagged e2e (`mix test --only e2e`, the test job of CI): it starts Conductor on a free port and runs
   # the test of test/visual/landing.spec.mjs that holds the scenario, in a real browser, at 1440 px and 390 px.
@@ -74,13 +74,18 @@ defmodule Conductor.Features.Conductor364Test do
     assert_passed(output, "the subtitle reads in light mode", @all)
   end
 
-  # Scenario: The tool icons stand still
+  # Scenario: The tools section shows no icons
 
   defwhen ~r/^the visitor scrolls to "Use the Tools You Already Love"\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the tool icons stand still")}}
+    {:ok, %{output: LandingBrowser.run("the tools section shows no icons")}}
   end
 
-  defthen ~r/^no icon of the section moves\z/, _, %{output: output} do
-    assert_passed(output, "the tool icons stand still", @all)
+  defthen ~r/^no row of the section shows an icon\z/, _, %{output: output} do
+    assert_passed(output, "the tools section shows no icons", @all)
+  end
+
+  # The same test checks it: over 2.5 s, nothing in the section moves.
+  defthen ~r/^nothing in the section moves\z/, _, %{output: output} do
+    assert_passed(output, "the tools section shows no icons", @all)
   end
 end

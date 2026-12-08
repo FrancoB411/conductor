@@ -11,7 +11,7 @@
 //   "the page matches its baseline"                The same scenario: the page in light and dark, for the Owner
 //   "a new visitor gets the system theme"          A new visitor gets the system theme
 //   "the subtitle reads in light mode"             The subtitle reads in light mode
-//   "the tool icons stand still"                   The tool icons stand still
+//   "the tools section shows no icons"             The tools section shows no icons
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs test/features/conductor_364_test.exs`.
 import { test, expect } from "@playwright/test"
@@ -47,7 +47,7 @@ async function open(page, url = landing) {
 test("the page shows no console error", async ({ page }) => {
   const errors = watchErrors(page)
   await open(page)
-  // The whole page: each section, the adapter icons and the foot.
+  // The whole page: each section and the foot.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await page.waitForTimeout(1000)
   expect(errors).toEqual([])
@@ -403,27 +403,40 @@ test("the subtitle reads in light mode", async ({ page, browser }) => {
   expect(worst, "the lowest contrast of the subtitle").toBeGreaterThanOrEqual(4.5)
 })
 
-// conductor#364, scenario 4: the icons of "Use the Tools You Already Love" stand still. Over 2.5 s, no animation runs
-// in the section, no script changes an icon, and each icon keeps its place and its transform.
-test("the tool icons stand still", async ({ page }) => {
+// conductor#364, scenario 4: the rows of "Use the Tools You Already Love" show no icon, and nothing in the section moves.
+// Each row of the section holds only its role and its tool: no svg, img or element with "icon" in its class, and no
+// background image. Over 2.5 s, no animation runs in the section, and each element keeps its markup, place and look.
+test("the tools section shows no icons", async ({ page }) => {
   await open(page)
   const section = page.locator("section:has(#tools)")
   await section.scrollIntoViewIfNeeded()
   await page.waitForTimeout(500)
+  const rows = section.locator("dl > div")
+  await expect(rows).toHaveCount(5)
+  const icons = await rows.evaluateAll((all) =>
+    all.flatMap((row) =>
+      [row, ...row.querySelectorAll("*")]
+        .filter(
+          (part) =>
+            part.matches("svg, img, picture, canvas, [class*='icon']") ||
+            getComputedStyle(part).backgroundImage.includes("url(") ||
+            !["none", "normal", ""].includes(getComputedStyle(part, "::before").content),
+        )
+        .map((part) => part.outerHTML),
+    ),
+  )
+  expect(icons, "the icons of the rows").toEqual([])
   const look = () =>
     section.evaluate((el) => ({
       animations: el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
-      icons: [...el.querySelectorAll("svg")].map((svg) => {
-        const box = svg.getBoundingClientRect()
-        const shown = [svg, ...svg.querySelectorAll("*")].map((part) => {
-          const style = getComputedStyle(part)
-          return `${style.transform} ${style.visibility} ${style.opacity}`
-        })
-        return { markup: svg.outerHTML, box: [box.x, box.y, box.width, box.height], shown }
+      markup: el.outerHTML,
+      parts: [...el.querySelectorAll("*")].map((part) => {
+        const box = part.getBoundingClientRect()
+        const style = getComputedStyle(part)
+        return `${box.x} ${box.y} ${box.width} ${box.height} ${style.transform} ${style.opacity} ${style.visibility}`
       }),
     }))
   const before = await look()
-  expect(before.icons.length).toBeGreaterThan(0)
   expect(before.animations).toBe(0)
   await page.waitForTimeout(2500)
   expect(await look()).toEqual(before)
