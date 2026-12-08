@@ -63,6 +63,14 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: Start command check script
         run: scripts/test-start.sh
+      # Each job reads master once, and each later step compares with the commit that it saved (conductor#368). This job
+      # has no Elixir, so the step runs the check in the Elixir image of the job test, with plain elixir and no deps.
+      - if: steps.changes.outputs.code == 'true'
+        name: Each job reads master once
+        uses: docker://hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+        with:
+          entrypoint: elixir
+          args: -e ExUnit.start -r test/architecture/one_master_read_test.exs
 
   test:
     runs-on: ubuntu-latest
