@@ -9,7 +9,6 @@ defmodule Conductor.Inputs.API.BlockerRouteTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Test.APIRequests
-  alias Conductor.Test.KeptJobs
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -33,7 +32,7 @@ defmodule Conductor.Inputs.API.BlockerRouteTest do
                "the Command #{name} needs the parameters card and blocker, each as <repo>#<n>"
     end
 
-    assert KeptJobs.commands("conductor#81") == []
+    assert %{success: 0} = Oban.drain_queue(queue: :default)
   end
 
   test "a second request in the same second of the Clock gets 409, and the link runs once", %{
@@ -48,8 +47,7 @@ defmodule Conductor.Inputs.API.BlockerRouteTest do
     assert json_response(second, 409)["reason"] ==
              "a link_blocker of conductor#81 on app-template#35 is kept already in this second"
 
-    assert KeptJobs.commands("conductor#81") == ["link_blocker"]
-    _counts = Oban.drain_queue(queue: :default)
+    assert %{success: 1} = Oban.drain_queue(queue: :default)
     assert {:ok, [%{card: "app-template#35"}]} = Fake.blockers("conductor#81")
   end
 end
