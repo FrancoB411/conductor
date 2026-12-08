@@ -18,12 +18,12 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
              Enum.join(breaks, "\n")
   end
 
-  # The zone name `Etc/UTC` of a stored time is no time for a person, so it does not count.
+  # The test checks what `grep -rn 'UTC")' lib` checks (the Card's Success Criteria). A stored time takes the default
+  # zone of `DateTime.new!/2`, UTC, and names no zone.
   test "a UTC format string and a strftime outside OwnerTime each count" do
     source = """
     a = Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
     b = "at " <> time <> " UTC")
-    c = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
     """
 
     assert breaks("lib/conductor/core/fixture.ex", source) == [
@@ -36,7 +36,7 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
 
   defp breaks(path, source) do
     for {line, n} <- source |> String.split("\n") |> Enum.with_index(1),
-        line =~ ~r{(?<!Etc/)UTC"\)} or (path != @owner_time and line =~ "Calendar.strftime"),
+        line =~ ~s|UTC")| or (path != @owner_time and line =~ "Calendar.strftime"),
         do: "#{path}:#{n}: #{String.trim(line)}"
   end
 end
