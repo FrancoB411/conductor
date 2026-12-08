@@ -210,6 +210,9 @@ defmodule Conductor.MixProject do
       {:req, "~> 0.5"},
       {:yaml_elixir, "~> 2.13"},
       {:let_me, "~> 3.0"},
+      # The time zone database, pure Elixir with its data built in and no download at run time: with none, Elixir knows
+      # only UTC, and each time for a person shows in the Owner's time zone (Conductor.Core.OwnerTime, conductor#343).
+      {:tz, "~> 0.28"},
       # Keeps background work as jobs in the app's SQLite database (config/runtime.exs, the oban_jobs migration).
       {:oban, "~> 2.24"},
       # Periodic runs each poll loop at an interval, and skips a tick while the last run still goes (Conductor.Runtime.Poller).

@@ -199,7 +199,7 @@ defmodule Conductor.Features.Conductor64Test do
             fingerprint: "v1:1",
             count: 1,
             text: "one item",
-            at: "2026-12-05 20:00 UTC"
+            at: "2026-12-05 3:00 PM EST"
           }),
           &%{&1 | card: card}
         ) ++
