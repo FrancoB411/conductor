@@ -1,4 +1,4 @@
-Feature parity: 57 of 62 closed, 5 open.
+Feature parity: 57 of 63 closed, 6 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -16,8 +16,9 @@ flowchart LR
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_336["conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone"]
   conductor_338["conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card"]
+  conductor_339["conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338 ready
+  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338,conductor_339 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -32,6 +33,7 @@ flowchart LR
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone
 - conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card
+- conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed
 
 ## The longest chain
 
