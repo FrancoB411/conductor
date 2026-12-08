@@ -26,9 +26,17 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   @typedoc "The end of one session of a Card's Engineer."
   @type session_end :: SessionEnd.t()
 
-  @doc "The saved Facts of each open Card, by Card."
+  @doc """
+  The saved Facts of each open Card, by Card. An empty map when the test sandbox has no owner
+  (`Repo.unless_unowned/2`, conductor#336): the StateKeeper then starts empty between two tests, and the next test
+  that is not async restarts it on its own sandbox (`Conductor.DataCase`).
+  """
   @spec all() :: %{String.t() => map()}
-  def all, do: Map.new(Repo.all(CardState), &{&1.card, CardState.facts(&1)})
+  def all,
+    do:
+      Repo.unless_unowned(%{}, fn ->
+        Map.new(Repo.all(CardState), &{&1.card, CardState.facts(&1)})
+      end)
 
   @doc "Saves `facts` as the row of `card`."
   @spec save(String.t(), map()) :: :ok

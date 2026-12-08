@@ -27,6 +27,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     "restart_engineer" => :restart_engineer,
     "restart_tech_lead" => :restart_tech_lead,
     "run_check_again" => :run_check_again,
+    "set_setting" => :set_setting,
     "who_am_i" => :who_am_i,
     "to_do" => :read_to_do,
     "refactor_list" => :read_refactor_list,
@@ -67,9 +68,9 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     assert Enum.sort(Enum.map(all, & &1.name)) == Enum.sort(Map.keys(@api))
     for tool <- all, do: assert(@api[tool.name] == tool.action)
 
-    # Each Command tool but run_check_again, a Fact, names a Command module.
+    # Each Command tool but run_check_again and set_setting, Facts, names a Command module.
     for %{kind: :command, name: name} <- all,
-        name != "run_check_again",
+        name not in ["run_check_again", "set_setting"],
         do: assert(String.to_existing_atom(name) in CommandNames.all())
   end
 
@@ -96,7 +97,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
 
     assert Enum.sort(names(tech_lead)) ==
              ~w(action_log card ci_log link_blocker measures move_into_build punch_list put_in_draft refactor_list
-                restart_engineer restart_tech_lead run_check_again to_do unlink_blocker who_am_i)
+                restart_engineer restart_tech_lead run_check_again set_setting to_do unlink_blocker who_am_i)
 
     assert Enum.sort(names(engineer)) == ~w(card ci_log who_am_i)
   end

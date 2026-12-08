@@ -11,6 +11,9 @@ defmodule Conductor.Inputs.API.Grants do
   StateKeeper records the grant with the Owner's line as written. It lasts `write_grant_max_min` minutes at most
   (`config :conductor, Conductor.Inputs.API`).
 
+  The line "set <setting> to <value>" (conductor#336) records one grant of the TechLead that names that Setting and that
+  value, which the Command `set_setting` spends.
+
   A line that names several Cards, such as "move <repo>#<n> and <repo>#<n> into Build" (conductor#325), records one
   grant for each Card, and the reply names the list.
 
@@ -66,6 +69,8 @@ defmodule Conductor.Inputs.API.Grants do
           account: fields.account,
           rule: fields.rule,
           card: fields.card,
+          setting: Map.get(fields, :setting),
+          value: Map.get(fields, :value),
           count: fields.count,
           line: line,
           granted_by: scope.account,

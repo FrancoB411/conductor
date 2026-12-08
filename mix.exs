@@ -108,6 +108,8 @@ defmodule Conductor.MixProject do
         {Conductor.Authorizer.Policy.Checks, :refused_by, 3},
         # LetMe calls it by name for each `granted_card: true` of Conductor.Authorizer.Policy (conductor#325).
         {Conductor.Authorizer.Policy.Checks, :granted_card, 3},
+        # LetMe calls it by name for each `granted_setting: true` of Conductor.Authorizer.Policy (conductor#336).
+        {Conductor.Authorizer.Policy.Checks, :granted_setting, 3},
         # Telemetry calls it at the end of each read of a pull Sensor, by the capture that attach/0 gives it
         # (conductor#205).
         {Conductor.Inputs.SensorReads, :handle_event, 4},
