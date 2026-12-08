@@ -770,10 +770,13 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          do: {:ok, %{name: name, log: log}}
   end
 
-  # The text of a Gitea answer that is no JSON, such as the log of a job.
+  # The text of a Gitea answer that is no JSON, such as the log of a job. No answer at all is an error too.
   defp text(path) do
-    response = Req.get!(req(:read_token), url: path, decode_body: false)
-    if response.status == 200, do: {:ok, response.body}, else: {:error, why(response)}
+    case Req.get(req(:read_token), url: path, decode_body: false) do
+      {:ok, %{status: 200, body: body}} -> {:ok, body}
+      {:ok, response} -> {:error, why(response)}
+      {:error, exception} -> {:error, "Gitea gave no answer: #{inspect(exception)}"}
+    end
   end
 
   # The address of a job's log: Gitea writes a path, such as `/<org>/<repo>/actions/runs/<n>/jobs/<n>`, which the url

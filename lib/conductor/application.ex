@@ -44,6 +44,8 @@ defmodule Conductor.Application do
        repos: Application.fetch_env!(:conductor, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:conductor, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Conductor.PubSub},
+      # The reads of the CI log of the API's Query ci_log, each in its own process (conductor#341).
+      Conductor.Inputs.Sensors.CILog,
       ConductorWeb.Endpoint,
       {Deploy.Supervisor,
        work: work(), front_door_plug: ConductorWeb.Endpoint, stop: &System.stop/1}

@@ -46,6 +46,10 @@ config :conductor, Conductor.Runtime.Poller,
   # minutes: a Claude Code that a call refused reads the file again (conductor#107).
   login_every: 300_000
 
+# The CILog Sensor (conductor#341) stops a read of the CI logs of a Card that runs past 60 seconds, as the Poller
+# stops a read: a test log is about 4 MB, and a red CI has a few failed jobs.
+config :conductor, Conductor.Inputs.Sensors.CILog, timeout: 60_000
+
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. `front_door` is the fixed address of Conductor (conductor#132): the copy that holds the
 # lock also answers on it, so a caller asks one port whichever copy works. `copy` and `standby` come

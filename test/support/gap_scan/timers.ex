@@ -42,7 +42,9 @@ defmodule Conductor.GapScan.Timers do
     {"Conductor.Inputs.SessionStart", "guide/0", "Task.yield", nil} => :wait_in_action,
     # The time limit of the GitHost reads of the files of a Checked line, inside the answer of the Stop hook
     # (conductor#310).
-    {"Conductor.Inputs.OutputScan", "files/1", "Task.yield_many", nil} => :wait_in_action
+    {"Conductor.Inputs.OutputScan", "files/1", "Task.yield_many", nil} => :wait_in_action,
+    # The time limit of the GitHost reads of the CI logs, inside the answer of the query ci_log (conductor#341).
+    {"Conductor.Inputs.Sensors.CILog", "read/1", "Task.yield", nil} => :wait_in_action
   }
 
   @doc "The kind of each timer of lib/, by its timer key."

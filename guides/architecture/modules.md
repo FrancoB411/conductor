@@ -29,6 +29,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
    - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
    - **TokenCounter (`sensors/token_counter.ex`):** Reads model usage logs ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
+   - **CILog (`sensors/ci_log.ex`):** Reads the log of each failed CI job of a Card's newest commit through the GitHost Adapter, when the API's query `ci_log` asks. It sends no Fact: the API gives its answer to the caller. Each read runs in its own process with a time limit.
 
 ---
 

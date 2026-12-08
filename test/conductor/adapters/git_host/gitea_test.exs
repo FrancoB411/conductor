@@ -91,15 +91,18 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   # dendral/conductor#341: the tool ci_log reads the log of each failed CI job with Conductor's own token. The status
   # answer is the recorded one of conductor#108 (test/cassettes/gitea_pull_request_failed.json). The answers of the jobs
-  # of the run and of the job's log follow the API of the workstation's Gitea 28.3 (its /swagger.v1.json): the Engineer
-  # of conductor#341 has no Gitea token to record them. To record them, delete test/cassettes/gitea_failed_job_logs.json
-  # and run this test with RECORD_CASSETTES=1 and the Gitea tokens.
+  # of run 17017 and of the log of job 20722 are the real Gitea's, which the Engineer of conductor#341 read on Tue
+  # 2026-12-08 with the Gitea MCP tool of its session, since an Engineer holds no Gitea token: the log is Gitea's text,
+  # all 15,133 bytes, and the jobs answer holds the fields of each job that the tool gives. To record them with
+  # Conductor's own calls, delete test/cassettes/gitea_failed_job_logs.json and run this test with RECORD_CASSETTES=1
+  # and the Gitea tokens.
   test "reads the log of each failed CI job of a commit: the jobs of its run, then the job's log" do
     with_gitea_stub("gitea_failed_job_logs", fn ->
       assert {:ok, [%{name: "PR current / pr-current (pull_request)", log: log}]} =
                Gitea.failed_job_logs("conductor#108", "7942df97342fcd90d16040095c314c3058241d07")
 
-      assert log =~ "** (PR current) the branch lacks the newest commit of master"
+      assert log =~ "this PR is behind master: merge or rebase master"
+      assert byte_size(log) == 15_133
     end)
 
     assert for({"GET", uri, _body} <- requests("gitea_failed_job_logs"), do: URI.parse(uri).path) ==
@@ -110,9 +113,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              ]
   end
 
-  # dendral/conductor#341: the read of the jobs of the run comes before the read of the log, so a failed read of the
-  # jobs fails the read. The Gitea twin holds one red CI job, run 1 and job 1.
-  test "a failed read of the jobs of the run fails the read of the CI logs" do
+  # dendral/conductor#341: the read of the jobs of the run comes before the read of the log; a failed read of the jobs
+  # or of the log fails the read. The Gitea twin holds one red CI job, run 1 and job 1.
+  test "a failed read of the jobs of the run or of the log fails the read of the CI logs" do
     Twin.new_org()
     card = Twin.add_card()
     Twin.open_pull_request(card, "c0ffee1")
@@ -122,6 +125,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              {:ok, [%{name: "PR QA / test (pull_request)", log: "1 test, 1 failure\n"}]}
 
     Twin.fail(card, :run_jobs, 500)
+    assert {:error, "Gitea answered 500: " <> _body} = Gitea.failed_job_logs(card, "c0ffee1")
+
+    Twin.fail(card, :job_logs, 500)
     assert {:error, "Gitea answered 500: " <> _body} = Gitea.failed_job_logs(card, "c0ffee1")
   end
 
@@ -148,6 +154,35 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert Route.cassette(fn -> Gitea.failed_job_logs("conductor#1", "c0ffee1") end) ==
              {:error, "Gitea names no job 9 in the run 5"}
+  end
+
+  # dendral/conductor#341: a read of a log that gets no answer at all, such as on a dropped connection, is an error
+  # answer, not a crash.
+  test "a read of a job's log that gets no answer fails the read of the CI logs" do
+    Test.stub(Gitea, fn conn ->
+      cond do
+        String.ends_with?(conn.request_path, "/logs") ->
+          Test.transport_error(conn, :econnrefused)
+
+        String.ends_with?(conn.request_path, "/status") ->
+          Test.json(conn, %{
+            "statuses" => [
+              %{
+                "context" => "PR QA / test (pull_request)",
+                "status" => "failure",
+                "description" => "",
+                "target_url" => "/dendral/conductor/actions/runs/5/jobs/9"
+              }
+            ]
+          })
+
+        true ->
+          Test.json(conn, %{"jobs" => [%{"id" => 9}], "total_count" => 1})
+      end
+    end)
+
+    assert {:error, "Gitea gave no answer: " <> _reason} =
+             Route.cassette(fn -> Gitea.failed_job_logs("conductor#1", "c0ffee1") end)
   end
 
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's
