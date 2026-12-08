@@ -143,6 +143,10 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   - `withdraw the grants of <who>`.
 
   Any other line of the chat grants nothing.
+- **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`
+  and the `move` forms, the Owner may write more words, split from the grant by a comma, a full stop or a space, for
+  example "move conductor#81 into Build, next". Those words do not count. (kept by
+  `test/features/conductor_349_test.exs`)
 - **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
   Engineer can ask the Owner for a grant. No other role spends a grant of the TechLead: the Authorizer refuses
   `move_into_build` for an Engineer. (kept by `test/features/conductor_325_test.exs`)
