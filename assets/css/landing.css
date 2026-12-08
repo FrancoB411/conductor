@@ -16,9 +16,12 @@ html[data-loading] #landing-page { opacity: 0; }
 /* The hero fades into the page at its foot, and its picture darkens toward the headline. */
 .hero-fade { mask-image: linear-gradient(var(--color-base-200) calc(100% - --spacing(18)), transparent); }
 .hero-shade { background: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-base-200) 80%, transparent) 0%, color-mix(in oklab, var(--color-base-200) 53%, transparent) 40%, transparent 78%); }
-/* In the light theme the vignette is less clear, so the subtitle has a contrast of at least 4.5 to 1 with the picture
-   behind it (conductor#364). */
-[data-theme=light] .hero-shade { background: radial-gradient(ellipse at center, color-mix(in oklab, var(--color-base-200) 92%, transparent) 0%, color-mix(in oklab, var(--color-base-200) 88%, transparent) 50%, transparent 85%); }
+/* In the light theme the vignette is a small ellipse just behind the headline and the subtitle, close to the strength
+   of the dark one, so the picture shows clearly around it. The subtitle takes the text color, not the muted one, so it
+   keeps a contrast of at least 4.5 to 1 with each pixel behind it (conductor#364). */
+[data-theme=light] .hero-shade { --shade-width: 40%; background: radial-gradient(ellipse var(--shade-width) --spacing(76) at center, color-mix(in oklab, var(--color-base-200) 85%, transparent) 0%, color-mix(in oklab, var(--color-base-200) 70%, transparent) 65%, transparent 100%); }
+[data-theme=light] .hero-shade { @variant max-sm { --shade-width: 64%; } }
+[data-theme=light] #hero-subtitle { color: var(--color-base-content); }
 
 /* The hero fills the screen but a peek of the first section, which invites the scroll. */
 .hero-height { min-height: calc(100svh - --spacing(48)); }
