@@ -52,7 +52,8 @@ defmodule ConductorWeb.ProgressRows do
 
   # One row of a to-do list. A Delay is red, a Wait amber. An item names its Card in its id, the repo too, since two
   # repos can each hold a Card of the same number: `conductor#182` gives `owner-to-do-conductor-182`. An item of no
-  # Card, of a failed Deploy or of an unreachable Sensor (`Conductor.Core.ToDo`), names its Cause in its id.
+  # Card, of a failed Deploy, of an unreachable Sensor or of either that the TechLead did not see in time
+  # (`Conductor.Core.ToDo`), names its Cause in its id.
   defp to_do(%{card: nil} = item, role, _titles, _now),
     do: %{
       dom_id: "#{list_id(role)}-#{item.cause}",
@@ -85,6 +86,10 @@ defmodule ConductorWeb.ProgressRows do
     do: "Deploy of #{String.slice(commit, 0, 7)} failed at #{step}"
 
   defp no_card_reason(%{failures: failures}), do: "#{failures} reads in a row failed"
+
+  # An item that the TechLead did not see in time (`Conductor.Core.ToDo.not_acknowledged/2`) keeps no commit and no
+  # failures: its text names what waits (conductor#358).
+  defp no_card_reason(%{text: text}) when is_binary(text), do: text
 
   defp since(%DateTime{} = since, %DateTime{} = now),
     do: duration(max(DateTime.diff(now, since), 0))
