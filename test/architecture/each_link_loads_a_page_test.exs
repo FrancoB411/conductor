@@ -4,7 +4,7 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
   # of Conductor, with its query, and opens each page it finds the same way. Each link must answer 200, and each page
   # of the app must link back to the start page, /. A link to another site, or to a part of the same page (#...), is no
   # path of Conductor. The Docs are the stand-in folder of config/test.exs; the test does not follow the links inside
-  # the Docs, which ExDoc writes. Each link to the Docs must open a new browser tab, as the Docs have no link back to
+  # the Docs, which ExDoc writes: test/features/conductor_372_test.exs builds the real Docs and follows them. Each link to the Docs must open a new browser tab, as the Docs have no link back to
   # Conductor (`target="_blank"` with `rel="noopener"`, "The Docs open in a new tab").
   use ConductorWeb.ConnCase, async: false
 

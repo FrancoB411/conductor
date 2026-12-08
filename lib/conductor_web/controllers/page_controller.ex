@@ -15,4 +15,11 @@ defmodule ConductorWeb.PageController do
         "graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased"
     )
   end
+
+  @doc """
+  /docs, and /docs/ (conductor#372): the endpoint serves only the files of the Docs, so a bare /docs leads to their start
+  page, `ConductorWeb.ScreenComponents.docs_path/0`.
+  """
+  @spec docs(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def docs(conn, _params), do: redirect(conn, to: ConductorWeb.ScreenComponents.docs_path())
 end

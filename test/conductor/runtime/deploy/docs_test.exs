@@ -28,4 +28,22 @@ defmodule Conductor.Runtime.Deploy.DocsTest do
     assert File.read!("lib/conductor_web/endpoint.ex") =~
              ~s|Application.compile_env(:conductor, :docs_from, {:conductor, "priv/static/docs"})|
   end
+
+  # conductor#372: ExDoc names the page of an extra by its :filename, or else by the base name of its file, and gives
+  # `-1` and `-2` to two extras of one name. Then no page holds the name of `main`, and index.html leads to no page.
+  test "each extra of the Docs has its own page name, and main names one of them" do
+    docs = Project.config()[:docs]
+
+    names =
+      for extra <- docs[:extras] do
+        case extra do
+          {_path, opts} -> opts[:filename]
+          path -> path |> Path.basename() |> Path.rootname() |> ExDoc.Utils.text_to_id()
+        end
+      end
+
+    shared = names |> Enum.frequencies() |> Enum.filter(fn {_name, count} -> count > 1 end)
+    assert shared == [], "these page names of the Docs belong to two extras: #{inspect(shared)}"
+    assert docs[:main] in names, "main is #{docs[:main]}, which names no extra: #{inspect(names)}"
+  end
 end

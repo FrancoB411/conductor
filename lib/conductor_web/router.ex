@@ -33,6 +33,9 @@ defmodule ConductorWeb.Router do
     # The landing page (conductor#46), for visitors. A later Card serves it at its own host, apart from the app.
     get "/landing", PageController, :home
 
+    # /docs and /docs/ lead to the start page of the Docs (conductor#372). Plug.Static of the endpoint serves the files.
+    get "/docs", PageController, :docs
+
     # The Progress page (conductor#182): local only, as the whole of Conductor listens on 127.0.0.1, and with no login,
     # by the Owner's decision of 2026-12-07. It only reads.
     live "/progress", ProgressLive
