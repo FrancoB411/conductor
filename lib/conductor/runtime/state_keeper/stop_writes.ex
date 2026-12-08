@@ -54,7 +54,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
   `engineers` (by Card) runs on, or that has an open Stop, with `times`: `unreported`, the time since each Card in Build
-  waits on a required check with no status (conductor#122). First it writes the merge history of the Cards
+  waits on a required check with no status (conductor#122), and `waiting`, the Cards that the newest Build queue holds
+  (conductor#359). First it writes the merge history of the Cards
   (`StateKeeper.PerformanceRecorder.merge_times/2`, conductor#94), which gives the time since each Card in Review has
   its pull request green, and the merge budget. Gives the `StopChanged` Event of each notice.
   """

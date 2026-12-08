@@ -14,7 +14,7 @@ defmodule Conductor.Features.Conductor203Test do
   @moduletag {:timeout, :timer.minutes(10)}
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Conductor.Test.APIRequests, only: [as: 3]
+  import Conductor.Test.APIRequests, only: [save_settings: 2]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
@@ -26,7 +26,6 @@ defmodule Conductor.Features.Conductor203Test do
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
-  alias Conductor.Test.LinuxUserHeader
   alias ConductorWeb.ControlsPages
 
   @endpoint ConductorWeb.Endpoint
@@ -235,13 +234,7 @@ defmodule Conductor.Features.Conductor203Test do
 
   # The Owner saves Settings through the API, as the Controls page tells the Owner to.
   defp save(conn, settings) do
-    conn =
-      conn
-      |> as(LinuxUserHeader.owner(), nil)
-      |> Plug.Conn.put_req_header("content-type", "application/json")
-      |> post("/api/commands/set_setting", Jason.encode!(%{settings: settings}))
-
-    assert %{"saved" => _saved} = json_response(conn, 200)
+    _saved = save_settings(conn, settings)
     :ok
   end
 
