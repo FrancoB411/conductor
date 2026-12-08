@@ -1,4 +1,4 @@
-Feature parity: 77 of 78 closed, 1 open.
+Feature parity: 77 of 80 closed, 3 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -12,8 +12,10 @@ A Card of a later layer waits on a Card of the layer before it.
 ```mermaid
 flowchart LR
   conductor_374["conductor#374: A new copy of Conductor starts with its own release settings, so a config change reaches the very next Deploy"]
+  conductor_375["conductor#375: The repo builds the public site, the landing page and the Docs at /docs, as static files, and the landing page links to GitHub and the Docs"]
+  conductor_376["conductor#376: CI scans the whole git history for secrets, so the repo is safe to mirror to GitHub"]
   classDef ready stroke-width:4px
-  class conductor_374 ready
+  class conductor_374,conductor_375,conductor_376 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -24,6 +26,8 @@ None.
 ## Layer 0
 
 - conductor#374: A new copy of Conductor starts with its own release settings, so a config change reaches the very next Deploy
+- conductor#375: The repo builds the public site, the landing page and the Docs at /docs, as static files, and the landing page links to GitHub and the Docs
+- conductor#376: CI scans the whole git history for secrets, so the repo is safe to mirror to GitHub
 
 ## The longest chain
 
