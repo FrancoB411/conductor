@@ -84,7 +84,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 - **Card** (Thing): One piece of work. The TechLead writes it as a GitHost issue.
 - **Card text** (Thing): The body of a Card's issue: its sections, such as its Story and the list of what it leaves out.
-- **Comment** (Thing): A comment on a Card or on its pull request. The Owner, the TechLead, an Engineer and Conductor each write Comments; a marker such as `from=engineer` names the writer.
+- **Comment** (Thing): A comment on a Card or on its pull request. The Owner, the TechLead, an Engineer and Conductor each write Comments; a marker such as `from=engineer` names the writer. The Engineer's PreToolUse hook adds `from=engineer` to each Comment that an Engineer writes with the Gitea tools, so Conductor tells an Engineer only of Comments by others (kept by `test/features/conductor_350_test.exs`).
 - **Card state** (Thing): The Facts that the StateKeeper holds for a Card: its Card text, the Comments of the Owner and the TechLead, the results of its Checks and its CI result.
 - **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
