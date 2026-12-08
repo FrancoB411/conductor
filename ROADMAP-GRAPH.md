@@ -1,4 +1,4 @@
-Feature parity: 73 of 75 closed, 2 open.
+Feature parity: 74 of 75 closed, 1 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -12,9 +12,8 @@ A Card of a later layer waits on a Card of the layer before it.
 ```mermaid
 flowchart LR
   conductor_364["conductor#364: The landing page has the theme switch, follows the system theme at first, shows a legible subtitle in light mode, and has no tool icon animations"]
-  conductor_368["conductor#368: CI compares changed-line coverage with the master that it read at the start of the run, so a merge on master during a run never turns it red"]
   classDef ready stroke-width:4px
-  class conductor_364,conductor_368 ready
+  class conductor_364 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -25,7 +24,6 @@ None.
 ## Layer 0
 
 - conductor#364: The landing page has the theme switch, follows the system theme at first, shows a legible subtitle in light mode, and has no tool icon animations
-- conductor#368: CI compares changed-line coverage with the master that it read at the start of the run, so a merge on master during a run never turns it red
 
 ## The longest chain
 
