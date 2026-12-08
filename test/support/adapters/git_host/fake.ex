@@ -224,6 +224,24 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end
   end
 
+  # The log of each failed CI job of the newest commit of the Card's pull request, as the test set them with
+  # put_job_logs/2, while its CI is red (conductor#341).
+  @impl true
+  def failed_job_logs(card, commit) do
+    case Agent.get(__MODULE__, &get_in(&1, [card, :pull_request])) do
+      %{head: ^commit, ci: ci} when ci in ~w(failure error) ->
+        {:ok, Agent.get(__MODULE__, &Map.get(&1, {:job_logs, card}, []))}
+
+      _other ->
+        {:ok, []}
+    end
+  end
+
+  @doc "The failed CI jobs of the Card's pull request have the logs `logs`, each `%{name: name, log: text}`."
+  @spec put_job_logs(String.t(), [map()]) :: :ok
+  def put_job_logs(card, logs),
+    do: Agent.update(__MODULE__, &Map.put(&1, {:job_logs, card}, logs))
+
   @impl true
   def merged_on_branch(_card), do: {:ok, nil}
 

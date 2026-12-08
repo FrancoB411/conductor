@@ -8,12 +8,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   - the report of the end of an Engineer session (guides/architecture/tool-policy.md, section 5; conductor#117): the
     script `priv/adapters/claude_code/session_end.exs`, which the session wrapper runs when `claude` ends, and which
     sends the end of the session to the API;
-  - the `conductor` MCP server of the TechLead's session (conductor#311): the API's MCP route, `/api/mcp`, so the
-    TechLead calls Conductor's Commands and Queries as tools of Claude Code. `conductor_server/1` writes its MCP
-    config, `<folder>/.hooks/conductor-mcp.json`, and gives the `claude` flags that load it and allow its tools with no
-    permission dialog: the API's Authorizer decides each call. The server sends the TechLead token with Claude Code's
-    own header option, `headersHelper`: Claude Code runs its command line and sends the JSON object that it prints as
-    the headers of each request, as the Gitea MCP server gets its token. This module builds that command line in its
+  - the `conductor` MCP server of the TechLead's session (conductor#311) and of each Engineer's session
+    (conductor#341): the API's MCP route, `/api/mcp`, so each session calls Conductor's Commands and Queries as tools
+    of Claude Code with its own token. `conductor_server/1` writes the TechLead's MCP config,
+    `<folder>/.hooks/conductor-mcp.json`; `ClaudeCode.CardHome` writes an Engineer's, `~/.hooks/conductor-mcp.json` in
+    the home of its Card's user, with `mcp_config/2`. `flags/1` gives the `claude` flags that load it and allow its
+    tools with no permission dialog: the API's Authorizer decides each call. The server sends the session's token with
+    Claude Code's own header option, `headersHelper`: Claude Code runs its command line and sends the JSON object that
+    it prints as the headers of each request, as the Gitea MCP server gets its token. This module builds that command line in its
     code (guides/architecture/modules.md, section 7). The token goes from the token file to the request: the model
     never sees it, and no command that the model types names the token folder.
 
@@ -24,7 +26,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   copy that holds the lock (conductor#132). The list form stays, as the tests give their own server; each address gets
   its share of the whole wait (`hook_secs`).
 
-  **Bound:** two scripts and the MCP config in `<folder>/.hooks`, and two scripts in each Card's home, of a few KB each
+  **Bound:** two scripts and the MCP config in `<folder>/.hooks`, and two scripts and the MCP config in each Card's
+  home, of a few KB each
   (guides/architecture/capacity.md).
 
   **Remover:** none needed: each install writes the same files again, and a Card's copies go with its home.
@@ -80,8 +83,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
 
   @doc """
   Writes the MCP config of the TechLead's `conductor` server into the folder of the TechLead's hook, by `config`, and
-  gives the `claude` flags that load it and allow its tools. Each flag holds its value after `=`, so no flag takes the
-  first prompt as its value. The address is the first of `api_urls`: the front door (conductor#132).
+  gives the `claude` flags that load it and allow its tools (`flags/1`).
   """
   @spec conductor_server(keyword()) :: {:ok, [String.t()]} | {:error, term()}
   # The path comes from the app's config and a fixed file name, never from a request.
@@ -89,22 +91,43 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   def conductor_server(config) do
     path = Path.join([Keyword.fetch!(config, :folder), ".hooks", @mcp_config])
 
-    server = %{
-      "type" => "http",
-      "url" => hd(Keyword.fetch!(config, :api_urls)) <> "/api/mcp",
-      "headersHelper" => headers_helper(Conductor.Tokens.tech_lead_file())
-    }
-
-    json = Jason.encode!(%{"mcpServers" => %{@server => server}}, pretty: true)
-
     with :ok <- File.mkdir_p(Path.dirname(path)),
-         :ok <- File.write(path, json),
-         do: {:ok, ["--mcp-config=" <> path, "--allowedTools=mcp__" <> @server]},
+         :ok <- File.write(path, mcp_config(config, Conductor.Tokens.tech_lead_file())),
+         do: {:ok, flags(path)},
          else: ({:error, reason} -> {:error, {path, reason}})
   end
 
+  @doc """
+  The JSON text of the MCP config of a `conductor` server that reaches the API with the token in `token_file`, by
+  `config`: the TechLead's (`conductor_server/1`), or an Engineer's in the home of its Card's user
+  (`ClaudeCode.CardHome`, conductor#341). The address is the first of `api_urls`: the front door (conductor#132).
+  """
+  @spec mcp_config(keyword(), Path.t()) :: String.t()
+  def mcp_config(config, token_file) do
+    server = %{
+      "type" => "http",
+      "url" => hd(Keyword.fetch!(config, :api_urls)) <> "/api/mcp",
+      "headersHelper" => headers_helper(token_file)
+    }
+
+    Jason.encode!(%{"mcpServers" => %{@server => server}}, pretty: true)
+  end
+
+  @doc "The name of the MCP config file of a `conductor` server, in a folder `.hooks`."
+  @spec mcp_config_file() :: String.t()
+  def mcp_config_file, do: @mcp_config
+
+  @doc """
+  The `claude` flags that load the MCP config at `path` and allow the tools of its `conductor` server with no
+  permission dialog: the API's Authorizer decides each call. Each flag holds its value after `=`, so no flag takes the
+  first prompt as its value.
+  """
+  @spec flags(Path.t()) :: [String.t()]
+  def flags(path), do: ["--mcp-config=" <> path, "--allowedTools=mcp__" <> @server]
+
   # The command line that prints the header of the token in `token_file`: `{"Authorization":"Bearer <token>"}`. The
-  # token is the text of a Phoenix token, which needs no JSON escape.
+  # token is the text of a Phoenix token, which needs no JSON escape. An Engineer runs as its Card's Linux user, so it
+  # reads only its own token file (conductor#107).
   # shortcut: [sc-0b7c4e91] the TechLead runs as the Linux user of Conductor, so its session can read the token file
   # that this header option reads; the upgrade path is the TechLead's own Linux user, conductor#271
   defp headers_helper(token_file),

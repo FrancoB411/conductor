@@ -81,6 +81,12 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   API's `/api/mcp` (conductor#311). Claude Code allows its tools with no permission dialog, as the API's Authorizer
   decides each call. So the TechLead types no command that sends a token, and the rule that refuses the token folder
   stays whole.
+- **Each Engineer gets the same server with its own token.** An Engineer's session gets the `conductor` MCP server
+  too, whose header option reads the Engineer token of its Card from the home of the Card's Linux user (conductor#341).
+  The server lists to the Engineer only the tools that the Authorizer allows it on its own Card, such as `ci_log` and
+  `card`. An
+  Engineer reads only its own Card: a tool call that names another Card is refused (kept by
+  `test/features/conductor_341_test.exs`).
 - **The deny rules stay in the settings.** The hook asks Conductor first and prints the `use` line. When the hook
   breaks, or Conductor does not answer, the deny rule of the settings still refuses the command. That refusal shows
   no `use` line. A rule whose command the patterns of Claude Code cannot name has no deny rule in the settings, so

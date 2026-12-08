@@ -11,7 +11,8 @@ defmodule Conductor.Inputs.API.Tools do
   tools. The Command `grant` and the Query `tech_lead_token` are no tools: one carries the Owner's own words, the
   other a token.
 
-  `list/1` gives the tools of a Scope: each tool whose action the Authorizer allows the Scope's Role. Each call still
+  `list/1` gives the tools of a Scope: each tool whose action the Authorizer allows the Scope's Role, on its own Card
+  for an Engineer. Each call still
   asks the Authorizer with its object, as each route does (guides/architecture/boundary.md, rule 2).
   """
 
@@ -44,6 +45,13 @@ defmodule Conductor.Inputs.API.Tools do
       name: "action_log",
       kind: :query,
       action: :read_action_log,
+      args: [card: @card],
+      optional: []
+    },
+    %{
+      name: "ci_log",
+      kind: :query,
+      action: :read_ci_log,
       args: [card: @card],
       optional: []
     },
@@ -104,10 +112,13 @@ defmodule Conductor.Inputs.API.Tools do
            }
          end) ++ @declared
 
-  @doc "The tools of `scope`: each one whose action the Authorizer allows its Role."
+  @doc """
+  The tools of `scope`: each one whose action the Authorizer allows its Role, on the Card of an Engineer's Scope
+  (conductor#341). So an Engineer lists the tools of its own Card, such as `ci_log`; the other Roles name no Card.
+  """
   @spec list(Scope.t()) :: [tool()]
   def list(%Scope{} = scope),
-    do: Enum.filter(@tools, &(Authorizer.authorize(scope, &1.action) == :ok))
+    do: Enum.filter(@tools, &(Authorizer.authorize(scope, &1.action, scope.card) == :ok))
 
   @doc "The tool of `scope` named `name`, or nil: a name of no tool, or of one that the Role may not call."
   @spec find(Scope.t(), String.t()) :: tool() | nil

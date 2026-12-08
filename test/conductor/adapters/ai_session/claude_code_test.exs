@@ -139,7 +139,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
   end
 
   test "starts the Engineer once: the clone and the session, then running?/1 finds the session",
-       %{dir: dir, tmp_dir: tmp} do
+       %{dir: dir, home: home, tmp_dir: tmp} do
     refute ClaudeCode.running?("conductor#7")
     assert ClaudeCode.start("conductor#7", prompt()) == :ok
     assert File.dir?(Path.join(dir, ".git"))
@@ -150,9 +150,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
     assert log =~ "new-session -d -s card-conductor-7 -c #{dir} "
 
+    # The flags of the `conductor` MCP server of the Card's home come before the prompt (conductor#341).
     assert log =~
              " claude --name card-conductor-7 " <>
                "--remote-control card-conductor-7 " <>
+               "--mcp-config=#{home}/.hooks/conductor-mcp.json --allowedTools=mcp__conductor " <>
                "You are the Engineer of Card conductor#7."
 
     assert log =~ "has-session -t =card-conductor-77"
@@ -821,7 +823,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert log =~ "send-keys -t =card-conductor-7: -l /exit\n"
 
       assert log =~
-               "--remote-control card-conductor-7 --model sonnet You are the Engineer of Card conductor#7."
+               ~r/--remote-control card-conductor-7 --model sonnet --mcp-config=\S+ --allowedTools=mcp__conductor You are the Engineer of Card conductor#7\./
 
       assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
       assert ClaudeCode.running?("conductor#7")
@@ -835,7 +837,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       File.write!(Path.join(tmp, "tmux.log"), "")
 
       :ok = ClaudeCode.restart("conductor#7", prompt(), nil)
-      assert File.read!(Path.join(tmp, "tmux.log")) =~ " --model haiku You are the Engineer"
+
+      assert File.read!(Path.join(tmp, "tmux.log")) =~
+               ~r/ --model haiku --mcp-config=\S+ --allowedTools=mcp__conductor You are the Engineer/
     end
 
     test "the stop forgets the model: the next start runs the default model", %{tmp_dir: tmp} do

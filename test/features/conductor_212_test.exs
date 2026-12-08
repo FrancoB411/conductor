@@ -64,7 +64,11 @@ defmodule Conductor.Features.Conductor212Test do
              Enum.find_index(calls, &String.starts_with?(&1, "new-session -d -s #{first} "))
 
     assert [start] = Enum.filter(calls, &String.starts_with?(&1, "new-session -d -s #{first} "))
-    assert start =~ " --model sonnet You are the Engineer of Card #{card}."
+
+    # The model flag, then the flags of the `conductor` MCP server (conductor#341), then the first prompt.
+    assert start =~
+             ~r/ --model sonnet --mcp-config=\S+ --allowedTools=mcp__conductor You are the Engineer of Card #{card}\./
+
     assert AISession.running?(card)
 
     # The second Engineer gets no key and no new session: it keeps its session.

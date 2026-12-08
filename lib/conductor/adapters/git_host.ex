@@ -11,7 +11,8 @@ defmodule Conductor.Adapters.GitHost do
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The GitHost Sensor reads the column of each open blocker of a Card, and the
   checks that the repo's CI files require, through it (conductor#122). The FreshStart and TellEngineer Commands read
-  the failed CI checks of a red commit through it (`failed_checks/2`, conductor#274). `add/2` adds one Card that
+  the failed CI checks of a red commit through it (`failed_checks/2`, conductor#274), and the Query `ci_log` reads the
+  log of each failed job (`failed_job_logs/2`, conductor#341). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
@@ -52,6 +53,9 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc "A CI check that failed on a commit: its name and the address of its log (conductor#274)."
   @type failed_check :: %{name: String.t(), log: String.t()}
+
+  @typedoc "The log of one failed CI job: the name of its check and the text of its log (conductor#341)."
+  @type job_log :: %{name: String.t(), log: String.t()}
 
   @typedoc """
   The text of a Card (the body of its issue), the names of its labels, the ids of its labels by name, the time of the newest edit of its issue, and
@@ -128,6 +132,13 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback failed_checks(card(), commit :: String.t()) ::
               {:ok, [failed_check()]} | {:error, term()}
+
+  @doc """
+  The log of each CI job that failed on the commit `commit` of the Card's repo, by the name of its check (conductor#341):
+  the jobs of `failed_checks/2`. The tool `ci_log` answers the failed lines of each log.
+  """
+  @callback failed_job_logs(card(), commit :: String.t()) ::
+              {:ok, [job_log()]} | {:error, term()}
 
   @doc "The number of the newest merged pull request on the Card's branch, linked or not, or nil (conductor#160)."
   @callback merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
@@ -328,6 +339,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Each CI check that failed on the commit `commit` of the Card's repo, with the address of its log (conductor#274)."
   @spec failed_checks(card(), String.t()) :: {:ok, [failed_check()]} | {:error, term()}
   def failed_checks(card, commit), do: host().failed_checks(card, commit)
+
+  @doc "The log of each CI job that failed on the commit `commit` of the Card's repo (conductor#341)."
+  @spec failed_job_logs(card(), String.t()) :: {:ok, [job_log()]} | {:error, term()}
+  def failed_job_logs(card, commit), do: host().failed_job_logs(card, commit)
 
   @doc "The number of the newest merged pull request on the Card's branch, or nil."
   @spec merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}

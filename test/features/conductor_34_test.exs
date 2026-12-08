@@ -69,8 +69,13 @@ defmodule Conductor.Features.Conductor34Test do
 
     session = "card-" <> String.replace(card, "#", "-")
 
-    # The stand-in tmux logs its arguments joined by spaces, and the prompt is the last argument of claude.
-    assert File.read!(log) =~ "claude --name #{session} --remote-control #{session} #{prompt}\n"
+    # The stand-in tmux logs its arguments joined by spaces, and the prompt is the last argument of claude, after the
+    # flags of its `conductor` MCP server (conductor#341).
+    flags = "claude --name #{session} --remote-control #{session} --mcp-config="
+
+    assert File.read!(log) =~
+             ~r/#{Regex.escape(flags)}\S+ --allowedTools=mcp__conductor #{Regex.escape(prompt)}\n/
+
     :ok
   end
 

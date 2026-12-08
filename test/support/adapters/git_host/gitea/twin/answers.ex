@@ -803,6 +803,34 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       }}, state}
   end
 
+  # The jobs of a run (conductor#341): the twin's CI is one job, id 1, of the run 1, which the status of `:status` links
+  # to. The job failed when a commit of the repo has red CI.
+  defp repo_answer(state, :run_jobs, repo, r, %{"org" => org, "run" => "1"}) do
+    conclusion =
+      if Enum.any?(Map.values(r.statuses), &(&1 in ~w(failure error))),
+        do: "failure",
+        else: "success"
+
+    job = %{
+      "id" => 1,
+      "run_id" => 1,
+      "name" => "test",
+      "status" => "completed",
+      "conclusion" => conclusion,
+      "html_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1"
+    }
+
+    {{200, %{"jobs" => [job], "total_count" => 1}}, state}
+  end
+
+  defp repo_answer(state, :run_jobs, _repo, _r, _params), do: {@not_found, state}
+
+  # The log of the twin's one job, as text.
+  defp repo_answer(state, :job_logs, _repo, _r, %{"job" => "1"}),
+    do: {{200, {:text, "1 test, 1 failure\n"}}, state}
+
+  defp repo_answer(state, :job_logs, _repo, _r, _params), do: {@not_found, state}
+
   # A commit status that Conductor posts (conductor#54): the newest post of a context replaces the older one, as Gitea
   # shows it. Gitea answers 201 with the status.
   defp repo_answer(state, :post_status, repo, _r, %{"sha" => sha} = params) do

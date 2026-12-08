@@ -63,7 +63,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     move: [],
     add: [],
     merge: [],
-    update_pull: []
+    update_pull: [],
+    run_jobs: [["jobs"], ["total_count"]],
+    job_logs: []
   }
 
   @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
@@ -283,6 +285,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:status, _recorded, seed),
     do: get(repo_path(seed.repo, "/commits/c0ffee1/status"), %{})
+
+  # The jobs of the run of the twin's CI job, and the job's log (conductor#341).
+  defp send_call(:run_jobs, _recorded, seed),
+    do: get(repo_path(seed.repo, "/actions/runs/1/jobs"), %{})
+
+  defp send_call(:job_logs, _recorded, seed),
+    do: get(repo_path(seed.repo, "/actions/jobs/1/logs"), %{})
 
   # A commit status that Conductor posts on the newest commit (conductor#54).
   defp send_call(:post_status, _recorded, seed),

@@ -5,6 +5,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
   """
 
   alias Conductor.Inputs.API.Queries
+  alias Conductor.Inputs.API.Queries.Card
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.API.Reply
   alias Conductor.Scope
@@ -41,7 +42,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
   end
 
   def run(scope, "card", %{"card" => card}) when is_binary(card),
-    do: answer(scope, Queries.Card.run(scope, card), "read_card on #{card}")
+    do: answer(scope, Card.run(scope, card), "read_card on #{card}")
 
   def run(_scope, "card", _params),
     do: Reply.refusal(422, "the Query card needs the parameter card, as <repo>#<n>")
@@ -51,6 +52,12 @@ defmodule Conductor.Inputs.API.QueryRoute do
 
   def run(_scope, "action_log", _params),
     do: Reply.refusal(422, "the query action_log needs the parameter card, as <repo>#<n>")
+
+  def run(scope, "ci_log", %{"card" => card}) when is_binary(card),
+    do: answer(scope, Card.ci_log(scope, card), "read_ci_log on #{card}")
+
+  def run(_scope, "ci_log", _params),
+    do: Reply.refusal(422, "the Query ci_log needs the parameter card, as <repo>#<n>")
 
   def run(_scope, name, _params), do: Reply.refusal(404, "no Query named #{name}")
 

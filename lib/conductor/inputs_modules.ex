@@ -29,6 +29,7 @@ defmodule Conductor.Inputs do
       SensorReads,
       SessionStart,
       Sensors.Board,
+      Sensors.CILog,
       Sensors.Clock,
       Sensors.EngineerFiles,
       Sensors.EngineerState,

@@ -14,7 +14,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
     which keeps the state of the session: working, idle or asking (conductor#121). The hook reads the session's token
     file and sends to the API;
   - for the TechLead, the `conductor` MCP server, so it sends Conductor's Commands and Queries as tools with its token,
-    as its hooks send theirs (`conductor_server/1`, conductor#311);
+    as its hooks send theirs (`conductor_server/1`, conductor#311). An Engineer gets the same server from its Card's
+    home (`ClaudeCode.CardHome`, conductor#341), with the Engineer token of its Card;
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 

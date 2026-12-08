@@ -8,6 +8,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     only: [with_gitea_stub: 2, requests: 1, read: 1, check!: 2]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Core.CodeReview.Diff
   alias Conductor.Core.Lifecycle.Checks.CIEnded
@@ -86,6 +87,42 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert %URI{scheme: "http", host: "127.0.0.1", path: path} = URI.parse(log)
       assert path == "/dendral/conductor/actions/runs/17017/jobs/20722"
     end)
+  end
+
+  # dendral/conductor#341: the tool ci_log reads the log of each failed CI job with Conductor's own token. The status
+  # answer is the recorded one of conductor#108 (test/cassettes/gitea_pull_request_failed.json). The answers of the jobs
+  # of the run and of the job's log follow the API of the workstation's Gitea 28.3 (its /swagger.v1.json): the Engineer
+  # of conductor#341 has no Gitea token to record them. To record them, delete test/cassettes/gitea_failed_job_logs.json
+  # and run this test with RECORD_CASSETTES=1 and the Gitea tokens.
+  test "reads the log of each failed CI job of a commit: the jobs of its run, then the job's log" do
+    with_gitea_stub("gitea_failed_job_logs", fn ->
+      assert {:ok, [%{name: "PR current / pr-current (pull_request)", log: log}]} =
+               Gitea.failed_job_logs("conductor#108", "7942df97342fcd90d16040095c314c3058241d07")
+
+      assert log =~ "** (PR current) the branch lacks the newest commit of master"
+    end)
+
+    assert for({"GET", uri, _body} <- requests("gitea_failed_job_logs"), do: URI.parse(uri).path) ==
+             [
+               "/api/v1/repos/dendral/conductor/commits/7942df97342fcd90d16040095c314c3058241d07/status",
+               "/api/v1/repos/dendral/conductor/actions/runs/17017/jobs",
+               "/api/v1/repos/dendral/conductor/actions/jobs/20722/logs"
+             ]
+  end
+
+  # dendral/conductor#341: the read of the jobs of the run comes before the read of the log, so a failed read of the
+  # jobs fails the read. The Gitea twin holds one red CI job, run 1 and job 1.
+  test "a failed read of the jobs of the run fails the read of the CI logs" do
+    Twin.new_org()
+    card = Twin.add_card()
+    Twin.open_pull_request(card, "c0ffee1")
+    Twin.ci(card, "failure")
+
+    assert Gitea.failed_job_logs(card, "c0ffee1") ==
+             {:ok, [%{name: "PR QA / test (pull_request)", log: "1 test, 1 failure\n"}]}
+
+    Twin.fail(card, :run_jobs, 500)
+    assert {:error, "Gitea answered 500: " <> _body} = Gitea.failed_job_logs(card, "c0ffee1")
   end
 
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's

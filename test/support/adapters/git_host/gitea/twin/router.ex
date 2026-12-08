@@ -114,6 +114,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "pulls", number, "update"], "POST"),
     do: {:update_pull, %{"org" => org, "repo" => repo, "number" => number}}
 
+  # The jobs of a run of Gitea Actions, and the log of one job (conductor#341).
+  defp match(["api", "v1", "repos", org, repo, "actions", "runs", run, "jobs"], "GET"),
+    do: {:run_jobs, %{"org" => org, "repo" => repo, "run" => run}}
+
+  defp match(["api", "v1", "repos", org, repo, "actions", "jobs", job, "logs"], "GET"),
+    do: {:job_logs, %{"org" => org, "repo" => repo, "job" => job}}
+
   defp match(_segments, _method), do: nil
 
   @impl Plug
