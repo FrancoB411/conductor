@@ -408,10 +408,14 @@ defmodule Conductor.Adapters.AISession do
 
   defp tech_lead_prompt(handoff), do: Prompts.fill("tech_lead/first", handoff: handoff)
 
-  # The newest file of the hand-off folder, by the time of its last change; nil when the folder holds none.
+  @doc """
+  The newest file of the hand-off folder (`config :conductor, :tech_lead_handoffs`), by the time of its last change;
+  nil when the folder holds none. The TechLead's first prompt and its start text name it (conductor#81).
+  """
   # The folder comes from the app's config.
   # sobelow_skip ["Traversal.FileModule"]
-  defp newest_handoff do
+  @spec newest_handoff() :: Path.t() | nil
+  def newest_handoff do
     folder = handoff_folder()
 
     with true <- is_binary(folder),
@@ -489,6 +493,13 @@ defmodule Conductor.Adapters.AISession do
   defp tool_list, do: Application.get_env(:conductor, :ai_session_tools, %{})
 
   defp default, do: Application.fetch_env!(:conductor, :ai_session)
+
+  @doc """
+  The first prompt of the Engineer of `card` (`<repo>#<n>`), `priv/prompts/engineer/first.md` with its Card, with no
+  task of a check and no Epic: its start text after a `/clear` or a compaction holds it (conductor#81).
+  """
+  @spec first_prompt(String.t()) :: String.t()
+  def first_prompt(card), do: first_prompt(card, [])
 
   # The first prompt of `card`; with lines in `keeps`, the prompt of the checks follows it, one task for each line;
   # for a Card of an Epic, the Feature of the Epic comes last (conductor#201).
