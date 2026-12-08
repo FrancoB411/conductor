@@ -35,7 +35,8 @@ defmodule ConductorWeb do
     exports: [Endpoint, Telemetry]
 
   @spec static_paths() :: [String.t()]
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+  def static_paths,
+    do: ~w(assets fonts images favicon.ico favicon.svg icon.svg apple-touch-icon.png robots.txt)
 
   defp router do
     quote do

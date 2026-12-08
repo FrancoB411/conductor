@@ -12,6 +12,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
     <.live_title default="Conductor">{assigns[:page_title]}</.live_title>
+    <%!--
+      The Conductor wing of conductor.dendral.net (conductor#370). icon.svg switches to its light version inside the file,
+      as Firefox ignores the media attribute of an icon link. favicon.ico is for a browser with no SVG icons; its sizes
+      keep Chrome on the SVG.
+    --%>
+    <link rel="icon" href={~p"/favicon.ico"} sizes="32x32" />
+    <link rel="icon" href={~p"/icon.svg"} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={~p"/apple-touch-icon.png"} />
     <link rel="preload" href={~p"/fonts/inter.woff2"} as="font" type="font/woff2" crossorigin />
     <link
       rel="preload"
