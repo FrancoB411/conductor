@@ -8,6 +8,8 @@ defmodule ConductorWeb.DevRoutes do
   @dev_routes Application.compile_env(:conductor, :dev_routes, false)
 
   @doc "The routes of the development tools, for the router: only when the config sets `:dev_routes`."
+  # The router runs this macro when it compiles, before the cover tool starts, so no test run can count its lines.
+  # coveralls-ignore-start
   defmacro routes do
     if @dev_routes do
       quote do
@@ -24,4 +26,6 @@ defmodule ConductorWeb.DevRoutes do
       end
     end
   end
+
+  # coveralls-ignore-stop
 end
