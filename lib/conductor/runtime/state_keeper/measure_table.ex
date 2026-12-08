@@ -2,8 +2,9 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
   @moduledoc """
   The helper of the StateKeeper that reads and writes the `measures` table (conductor#94;
   `Conductor.Runtime.Storage.Measure`), and reads the token counts of the `session_ends` table for the measures. Only
-  `StateKeeper.PerformanceRecorder` calls it, so the StateKeeper stays the one owner of the tables
-  (guides/architecture/boundary.md, rule 11).
+  `StateKeeper.PerformanceRecorder` calls it, and `StateKeeper.EngineerQueue` and `StateKeeper.Settings` read the change
+  failure rate (conductor#203), so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md,
+  rule 11).
 
   No function raises (`StateKeeper.Safely`): a failed read or write gives `:error` and one error line in the log, and
   the next pass of the Measures Sensor tries again.
@@ -62,13 +63,18 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
 
   @doc """
   The saved measures of `period`, or of the newest week for nil: the period and its measures, each with its name,
-  value, goal and target, in the order of `Conductor.Core.Measures`. A period with none gives no measures.
+  value, goal and target, in the order of `Conductor.Core.Measures`. A period with none gives no measures, and so does
+  nil before the first saved week, with no period.
   """
   @spec of(String.t() | nil) :: {:ok, %{period: String.t() | nil, measures: [map()]}} | :error
   def of(period) do
     Safely.run("read the measures", fn ->
       period = period || newest_week()
-      rows = Repo.all(from(row in Measure, where: row.period == ^period, order_by: row.id))
+
+      rows =
+        if period,
+          do: Repo.all(from(row in Measure, where: row.period == ^period, order_by: row.id)),
+          else: []
 
       measures =
         for row <- rows,
@@ -76,6 +82,23 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
 
       %{period: period, measures: measures}
     end)
+  end
+
+  @doc """
+  The change failure rate of the newest saved week (conductor#203): its period and its share of failed merges, or nil
+  for a week with no merge, and no period before the first saved week. The Engineer limit follows it.
+  """
+  @spec failure_rate() :: {:ok, %{period: String.t() | nil, rate: number() | nil}} | :error
+  def failure_rate do
+    with {:ok, %{period: period, measures: measures}} <- of(nil) do
+      rate =
+        Enum.find_value(measures, fn
+          %{name: "change_failure_rate", value: value} when is_number(value) -> value
+          _other -> nil
+        end)
+
+      {:ok, %{period: period, rate: rate}}
+    end
   end
 
   defp newest_week,

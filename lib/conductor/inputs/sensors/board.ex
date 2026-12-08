@@ -9,6 +9,7 @@ defmodule Conductor.Inputs.Sensors.Board do
   """
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
@@ -18,7 +19,8 @@ defmodule Conductor.Inputs.Sensors.Board do
 
   @doc """
   Reads each Card of the Build and Review columns: the GitHost Sensor reads its pull request, then the Card's `Column`
-  Fact goes to the StateKeeper. The pull request comes first: a Card new to the StateKeeper then has its pull request
+  Fact goes to the StateKeeper. Then the Cards of the Build column, in the Owner's Board order, go to the StateKeeper as
+  one `BuildOrder` Fact, so the top waiting Card gets the next Engineer (conductor#203). The pull request comes first: a Card new to the StateKeeper then has its pull request
   when its column arrives, so no walk of a Card with a pull request stops for want of one, and no Engineer starts for
   it. A Gitea error stops the run; the next tick reads the board again.
 
@@ -29,14 +31,15 @@ defmodule Conductor.Inputs.Sensors.Board do
   """
   @spec read_all() :: :ok
   def read_all do
-    seen =
-      for column <- @columns,
-          {:ok, cards} = GitHost.cards_in(column),
-          card <- cards do
-        report(card, column)
-        card
+    columns =
+      for column <- @columns do
+        {:ok, cards} = GitHost.cards_in(column)
+        Enum.each(cards, &report(&1, column))
+        {column, cards}
       end
 
+    :ok = StateKeeper.update(%BuildOrder{order: columns |> List.keyfind!("Build", 0) |> elem(1)})
+    seen = Enum.flat_map(columns, &elem(&1, 1))
     Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
   end
 

@@ -157,6 +157,14 @@ defmodule Conductor.Runtime.StateKeeperTest do
     assert CardState.facts(saved).pull_request.files == []
   end
 
+  test "a call for the time before the first Clock Fact fails the caller, and the StateKeeper keeps running (conductor#203)" do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, keeper} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+
+    assert_raise RuntimeError, ~r/no Clock Fact yet/, fn -> StateKeeper.now() end
+    assert Process.whereis(StateKeeper) == keeper
+  end
+
   test "a Card that reaches Done loses its row", %{card: card} do
     :ok = StateKeeper.update(%Column{card: card, column: "Review"})
     assert Repo.get(CardState, card)

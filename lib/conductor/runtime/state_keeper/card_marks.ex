@@ -14,12 +14,17 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
 
   It marks each Card that gives an Event, as its Events may have given it jobs, and deletes the jobs that ran of each
   marked Done Card (conductor#196).
+
+  It also keeps the turns of the Engineers under the Engineer limit, through its helper `StateKeeper.EngineerQueue`,
+  and the runtime Settings, through `StateKeeper.Settings` (conductor#203).
   """
 
   alias Conductor.Core.Events
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.TechLeadMissing
   alias Conductor.Runtime.StateKeeper.CardTable
+  alias Conductor.Runtime.StateKeeper.EngineerQueue
+  alias Conductor.Runtime.StateKeeper.Settings
 
   @doc "The Cards with their new Engineer marks from `fact`, and the Events of the marks."
   @spec mark_engineers(%{String.t() => map()}, %{engineers: [map()]}) ::
@@ -82,4 +87,22 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
     do:
       Events.of_engineer(card, facts, walk, was, now) ++
         EngineerEnded.of(card, {was, line_at}, now, Events.ended?(facts, walk))
+
+  @doc "The turns of a new StateKeeper (`StateKeeper.EngineerQueue.new/0`)."
+  defdelegate new_turns(), to: EngineerQueue, as: :new
+
+  @doc "What an `Engineers` Fact sees (`StateKeeper.EngineerQueue.seen/1`)."
+  defdelegate seen(engineers), to: EngineerQueue
+
+  @doc "The Events and the new turns of one pass (`StateKeeper.EngineerQueue.pass/5`)."
+  defdelegate turns(cards, order, seen, turns, now), to: EngineerQueue, as: :pass
+
+  @doc "The Board order of the Build column after a `Column` Fact (`StateKeeper.EngineerQueue.order/3`)."
+  defdelegate order(order, card, column), to: EngineerQueue
+
+  @doc "What the Controls page shows (`StateKeeper.Settings.controls/1`)."
+  defdelegate controls(queue), to: Settings
+
+  @doc "Saves the Owner's change of the Settings (`StateKeeper.Settings.save/2`)."
+  defdelegate save_settings(changes, now), to: Settings, as: :save
 end
