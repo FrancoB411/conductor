@@ -20,6 +20,7 @@ Feature: The Owner sets the Engineer limit
     Then the Engineer limit is 2
     And the Owner sees one Event for the change, not one for each pass
 
+  @e2e
   Scenario: The Controls page matches its approved design
     Given the approved design of the Controls page, and the story states of its components
     When the visual test opens the Controls page in each of its states at 1440 px and 390 px

@@ -34,6 +34,7 @@ defmodule Conductor.Core do
       RefactorList,
       PunchList,
       Measures,
+      EngineerLimit,
       Shortcuts,
       Epic,
       {Events, :all},

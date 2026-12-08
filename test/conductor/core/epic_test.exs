@@ -173,7 +173,6 @@ defmodule Conductor.Core.EpicTest do
       }
 
       assert [
-               %{command: :start_engineer},
                %{
                  command: :notify_engineer,
                  input: "epic_test",
@@ -183,7 +182,7 @@ defmodule Conductor.Core.EpicTest do
 
       # From the second red commit the Fresh Start gives the first prompt, with the Feature, in place of the notice.
       red = %{event | failed_commits: ["c0ffee0", "c0ffee1"]}
-      assert [%{command: :start_engineer}, %{command: :fresh_start}] = CommandPicker.pick(red)
+      assert [%{command: :fresh_start}] = CommandPicker.pick(red)
     end
 
     # The Facts of a Card that the Owner moved into Build.

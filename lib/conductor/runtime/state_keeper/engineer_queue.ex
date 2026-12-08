@@ -1,0 +1,134 @@
+defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
+  @moduledoc """
+  The helper of the StateKeeper that gives the Engineers their turns (conductor#203; guides/architecture/
+  card-lifecycle.md, "Which Card gets an Engineer"). At each pass of the Engineers Sensor (an `Engineers` Fact) and of
+  the board reconcile (a `BuildOrder` Fact) it reads the saved Settings, so a Setting that the Owner saved holds at the
+  next pass, with no restart. Then it:
+
+  1. moves the Engineer limit by the change failure rate of the newest saved week (`Conductor.Core.EngineerLimit.follow/3`),
+     once for each week, saves the new limit, and gives one `LimitChanged` Event for the move;
+  2. gives the `BuildQueue` Event: the Cards in Build that wait for an Engineer, in the Board order of the newest
+     `BuildOrder` Fact, the count of the Engineers that run, and the limit. From it the CommandPicker picks the start of
+     the Engineer of each top waiting Card while fewer Engineers than the limit run (`CommandPicker.admit/1`).
+
+  A Card waits when its Stage is Build, no Engineer runs on it, and ObanUniqueJob keeps no start of its Engineer
+  (`ObanUniqueJob.Remover.kept/1`). So a Card whose Engineer ended while its work goes on does not wait: its Engineer
+  started once, as before this Card (`StartEngineer`). The Cards wait in the Board order that the StateKeeper keeps
+  (`order/3`).
+
+  An Engineer counts as running when the newest `Engineers` Fact names it, while the start of its Card waits in
+  ObanUniqueJob, and when its start ran after that Fact: the next `Engineers` Fact has not seen it yet. So the board
+  reconcile, which comes between two `Engineers` Facts, starts no Engineer past the limit. A start that the newest
+  `Engineers` Fact saw and that no longer runs ended. After a restart, no start is seen until the first `Engineers`
+  Fact, so each kept start counts as running until then, and no Engineer starts past the limit.
+
+  A failed read of a table gives no Event, so no Engineer starts in that pass, and the next pass tries again.
+  """
+
+  alias Conductor.Core.EngineerLimit
+  alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Events.LimitChanged
+  alias Conductor.Runtime.ObanUniqueJob.Remover
+  alias Conductor.Runtime.StateKeeper.MeasureTable
+  alias Conductor.Runtime.StateKeeper.Safely
+  alias Conductor.Runtime.StateKeeper.SettingTable
+
+  @typedoc """
+  What the StateKeeper keeps between passes: the Cards whose Engineer the newest `Engineers` Fact names, and the Cards
+  whose kept start that Fact saw (`:all` at the `Engineers` Fact itself).
+  """
+  @type seen :: %{running: [String.t()], starts: MapSet.t(String.t()) | :all}
+
+  @typedoc "The turns that the StateKeeper keeps: what the newest `Engineers` Fact saw, and the newest Build queue."
+  @type turns :: %{seen: seen(), queue: BuildQueue.t() | nil}
+
+  @doc "The turns of a new StateKeeper: no `Engineers` Fact saw anything yet, and no pass counted the queue."
+  @spec new() :: turns()
+  def new, do: %{seen: %{running: [], starts: MapSet.new()}, queue: nil}
+
+  @doc "What an `Engineers` Fact sees: each Card whose Engineer runs, and each kept start (`:all`)."
+  @spec seen([%{card: String.t()}]) :: seen()
+  def seen(engineers), do: %{running: for(%{card: card} <- engineers, do: card), starts: :all}
+
+  @doc """
+  The Events of one pass, and the new `turns`: the `LimitChanged` of a move of the limit, if any, then the
+  `BuildQueue`. `cards` are the StateKeeper's Cards, `order` the Board order of the Build column, `seen` what the
+  newest `Engineers` Fact saw (`seen/1` at that Fact itself), and `now` the time of the last Clock Fact (nil before
+  the first one). At an `Engineers` Fact the new turns keep each kept start as seen. A failed read gives no Event and
+  keeps the turns.
+  """
+  @spec pass(%{String.t() => map()}, [String.t()], seen(), turns(), DateTime.t() | nil) ::
+          {[BuildQueue.t() | LimitChanged.t()], turns()}
+  def pass(cards, order, seen, turns, now) do
+    with {:ok, saved} <- SettingTable.all(),
+         {:ok, starts} <-
+           Safely.run("read the starts of the Engineers", fn -> Remover.kept(:start_engineer) end) do
+      settings = EngineerLimit.settings(saved)
+      {limit, moves} = follow(settings, saved["limit_moved_in"], now)
+      queue = queue(cards, order, seen, starts, limit)
+      kept = MapSet.new(for {card, _state} <- starts, do: card)
+
+      {moves ++ [queue],
+       %{queue: queue, seen: if(seen.starts == :all, do: %{seen | starts: kept}, else: seen)}}
+    else
+      :error -> {[], turns}
+    end
+  end
+
+  # The limit after the change failure rate of the newest week, and the Event of its move.
+  defp follow(settings, moved_in, now) do
+    limit = settings["max_running_cards"]
+
+    with {:ok, rate} <- MeasureTable.failure_rate(),
+         {:move, to, text} <- EngineerLimit.follow(settings, moved_in, rate),
+         :ok <-
+           SettingTable.save(
+             %{
+               "max_running_cards" => to,
+               "limit_moved_in" => rate.period,
+               "limit_change" => text
+             },
+             now
+           ) do
+      {to, [%LimitChanged{from: limit, to: to, period: rate.period, text: text}]}
+    else
+      _stay -> {limit, []}
+    end
+  end
+
+  defp queue(cards, order, seen, starts, limit) do
+    running =
+      MapSet.union(
+        MapSet.new(seen.running),
+        MapSet.new(for {card, state} <- starts, running?(state, card, seen.starts), do: card)
+      )
+
+    waiting =
+      for card <- order,
+          match?(%{walk: %{stage: :build}}, cards[card]),
+          not MapSet.member?(running, card),
+          not is_map_key(starts, card),
+          do: card
+
+    %BuildQueue{waiting: waiting, running: MapSet.size(running), limit: limit}
+  end
+
+  # A start that waits runs soon; a start that ran runs until the next `Engineers` Fact sees it.
+  defp running?(:waiting, _card, _seen), do: true
+  defp running?(:ran, _card, :all), do: false
+  defp running?(:ran, card, seen), do: not MapSet.member?(seen, card)
+
+  @doc """
+  The Board order after the `Column` Fact of `card` names `column`: the newest `BuildOrder` Fact sets the whole order,
+  and between two reconciles a Card that a webhook read into Build waits after the others, and a Card that left Build
+  leaves the order.
+
+      iex> Conductor.Runtime.StateKeeper.EngineerQueue.order(["c#1"], "c#2", "Build")
+      ["c#1", "c#2"]
+      iex> Conductor.Runtime.StateKeeper.EngineerQueue.order(["c#1", "c#2"], "c#1", "Review")
+      ["c#2"]
+  """
+  @spec order([String.t()], String.t(), String.t() | nil) :: [String.t()]
+  def order(order, card, "Build"), do: if(card in order, do: order, else: order ++ [card])
+  def order(order, card, _column), do: order -- [card]
+end

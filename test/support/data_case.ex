@@ -44,6 +44,23 @@ defmodule Conductor.DataCase do
       )
 
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+    unless tags[:async], do: forget_engineers()
+    :ok
+  end
+
+  # The StateKeeper outlives each test, and the sandbox rolls back the starts of the Engineers that a test kept. So a
+  # test that is not async starts with an empty Build queue (conductor#203): the Engineers that the newest `Engineers`
+  # Fact of an earlier test named would count against the Engineer limit, and the Cards that an earlier test put in
+  # Build would take the free places first. A StateKeeper that a test restarts at that moment starts with neither.
+  defp forget_engineers do
+    _state =
+      :sys.replace_state(Conductor.Runtime.StateKeeper, fn state ->
+        %{put_in(state.turns.seen.running, []) | build_order: []}
+      end)
+
+    :ok
+  catch
+    :exit, _reason -> :ok
   end
 
   @doc """

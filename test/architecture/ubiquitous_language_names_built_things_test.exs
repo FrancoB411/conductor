@@ -68,7 +68,10 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Merge budget" => "card 94 adds it: Conductor sets it from its own merge history",
     "Punch list" => "card 94 adds it: the TechLead reads it through the API",
     "Performance measure" => "card 94 adds it: the Owner approved the measures on 2026-12-04",
-    "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them"
+    "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
+    "Setting" => "card 203 adds it back: the Owner saves each one through the API",
+    "Engineer limit" =>
+      "card 203 adds it: a Card in Build waits until fewer Engineers than it run"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
@@ -96,7 +99,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"state line", ~r/state line/i},
     {"Sidebar", ~r/Sidebar/},
     {"Displays", ~r/\bDisplays?\b/},
-    {"Settings", ~r/\bSettings\b/},
     {"Card spec", ~r/Card spec/},
     {"Rules", ~r/\*\*Rules\b|config\/rules/},
     {"Webhook", ~r/\bWebhooks?\b/},

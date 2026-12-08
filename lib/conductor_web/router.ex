@@ -28,6 +28,8 @@ defmodule ConductorWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    # The Controls page, read only (conductor#203): the Owner saves a Setting through the API.
+    live "/controls", ControlsLive
   end
 
   # The API: every Command, Query and webhook enters Conductor here, and only here (conductor#97). Its routes live in
