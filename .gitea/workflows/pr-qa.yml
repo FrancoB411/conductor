@@ -21,11 +21,14 @@ jobs:
         with:
           fetch-depth: 0
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
       - name: Code changed?
         id: changes
         run: |
           git fetch -q origin master
-          files=$(git diff --name-only origin/master...HEAD)
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
             echo "Only text changed: the checks are skipped."
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -93,11 +96,14 @@ jobs:
       - name: Word check
         run: elixir scripts/check-retired-words.exs
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
       - name: Code changed?
         id: changes
         run: |
           git fetch -q origin master
-          files=$(git diff --name-only origin/master...HEAD)
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
             echo "Only text changed: the checks are skipped."
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -207,11 +213,15 @@ jobs:
       # so the text/HTML report below is the surface: printed to the job
       # log (visible on the failing check) and uploaded as an artifact
       # for a closer look.
+      # It compares with the master commit that the step Code changed? read, never with a new read of master, so a
+      # merge on master during the run never turns it red (conductor#368). The scenario of conductor#368 runs this
+      # step's diff-cover line with the diff-cover that it installs: `mix test` leaves the tag diff_cover out.
       - if: steps.changes.outputs.code == 'true'
+        name: Changed lines are covered
         run: |
-          git fetch origin master
           pip install --break-system-packages diff-cover
-          diff-cover cover/cobertura.xml --compare-branch=origin/master --fail-under=100 --format html:diff-cover-report.html
+          mix test --only diff_cover
+          diff-cover cover/cobertura.xml --compare-branch="${{ steps.changes.outputs.base }}" --fail-under=100 --format html:diff-cover-report.html
 
       - if: always() && steps.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v3
@@ -240,11 +250,14 @@ jobs:
         with:
           fetch-depth: 0
       # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
       - name: Code changed?
         id: changes
         run: |
           git fetch -q origin master
-          files=$(git diff --name-only origin/master...HEAD)
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
           if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
             echo "Only text changed: the checks are skipped."
             echo "code=false" >> "$GITHUB_OUTPUT"
