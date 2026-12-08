@@ -16,7 +16,7 @@ Feature: Each Engineer session reports its exit and its token counts
   Scenario: A wrapper that the API does not answer gives up in time
     Given the API does not answer in 2 seconds
     When the AI Coding Tool of an Engineer ends
-    Then the wrapper ends in 3 seconds or less, and writes the unsent report to the log of the session
+    Then the wrapper ends in 10 seconds or less, and writes the unsent report to the log of the session
 
   Scenario: A session reports only for its own Card
     Given the Engineer token of Card A

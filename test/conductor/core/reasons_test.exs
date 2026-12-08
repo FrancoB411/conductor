@@ -7,6 +7,7 @@ defmodule Conductor.Core.ReasonsTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.CommandNames
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.EpicMet
   alias Conductor.Core.Events.InputChanged
@@ -26,13 +27,19 @@ defmodule Conductor.Core.ReasonsTest do
 
   # One Command of each name, with the Event, the Role or the settings event that picks it.
   @samples %{
-    start_engineer: {%{command: :start_engineer, card: @card}, @in_build},
+    start_engineer:
+      {%{command: :start_engineer, card: @card},
+       %BuildQueue{waiting: [@card], running: 1, limit: 3}},
     restart_engineer:
       {%{command: :restart_engineer, card: @card, model: "opus", tool: nil}, %{role: :tech_lead}},
     start_tech_lead:
       {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
        %{since: "100"}},
     put_in_draft: {%{command: :put_in_draft, card: @card}, %{role: :tech_lead}},
+    link_blocker:
+      {%{command: :link_blocker, card: @card, blocker: "app-template#35"}, %{role: :tech_lead}},
+    unlink_blocker:
+      {%{command: :unlink_blocker, card: @card, blocker: "app-template#35"}, %{role: :tech_lead}},
     move_into_build:
       {%{command: :move_into_build, card: @card},
        %{role: :tech_lead, line: "move #{@card} into Build"}},
@@ -108,6 +115,14 @@ defmodule Conductor.Core.ReasonsTest do
 
     assert Reasons.of(%{command: :start_engineer}, %{role: :owner}) ==
              "Started the Engineer: the Owner asked through the API."
+
+    assert Reasons.of(%{command: :start_engineer}, %BuildQueue{
+             waiting: [@card],
+             running: 1,
+             limit: 3
+           }) ==
+             "Started the Engineer: the Card was the top Card in Build that waited, and 1 of the limit of 3 " <>
+               "Engineers ran."
 
     assert Reasons.of(%{command: :fresh_start}, %{@in_build | failed_commits: ["a1", "b2"]}) ==
              "Gave the Engineer a Fresh Start: CI failed on 2 commits, the newest b2."

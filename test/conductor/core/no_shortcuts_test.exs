@@ -131,8 +131,8 @@ defmodule Conductor.Core.NoShortcutsTest do
                }
              ]
 
-      # Not for a Card in Build: it gets its Engineer.
-      assert [%{command: :start_engineer}] = CommandPicker.pick(%{event | stage: :build})
+      # Not for a Card in Build.
+      assert CommandPicker.pick(%{event | stage: :build}) == []
     end
   end
 end

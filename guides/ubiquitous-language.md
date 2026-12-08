@@ -77,6 +77,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 - **Poller** (Actor): Runs one job again and again at an interval, such as the read of the Board; one run is a Poller pass ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
 - **Start command** (Thing): `make start`, which starts the Conductor.
+- **Setting** (Thing): A runtime value that the Owner saves through the API, such as the Engineer limit. Each reader reads the saved value at its next pass, so the Conductor does not restart. The Controls page shows each one ([UI and Operations](architecture/ui-and-operations.md#3-controls-and-token-tracking)).
 
 ### Card lifecycle
 
@@ -87,6 +88,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
 - **Stage** (Thing): Where a Card is now: Draft, Build, Review or Done. [Card Lifecycle](architecture/card-lifecycle.md#2-stages) says what each Stage means.
 - **Draft**, **Build**, **Review** and **Done** (Thing): The four Stages, in order.
+- **Engineer limit** (Thing): The Setting that says how many Engineers run at one time. A Card in Build waits until fewer Engineers than the limit run, and the top waiting Card of the Build column gets the next Engineer. The limit follows the change failure rate ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Building** (Thing): The label on a Card in Build that has an Engineer. The Conductor sets it and never reads it ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)).
 - **Irreversible** (Thing): The label `change/irreversible` on a Card whose change cannot be undone. The org and each repo name it so, and Conductor reads it by that full scoped name only. The TechLead or the Owner sets it. The Owner merges such a Card ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **Transition** (Thing): One move from a Stage to the next: DraftToBuild, BuildToReview and ReviewToDone, each with a list of Checks, cheapest first ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
@@ -118,6 +120,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **StartTechLead** (Thing): The Command that starts the TechLead when no session of it runs, with its newest hand-off, or with the introduction on a new install. `TECH_LEAD=off` turns it off.
 - **RestartTechLead** (Thing): The Command `restart_tech_lead` that the TechLead or the Owner sends to restart the TechLead from a hand-off, and that may swap its model or its AI Coding Tool.
 - **PutInDraft** (Thing): The Command `put_in_draft` that the TechLead or the Owner sends to add a Card that is on no column of the Board to Draft, so the Owner sees a Card that the TechLead filed. A Card in another column stays there.
+- **LinkBlocker** and **UnlinkBlocker** (Things): The Commands `link_blocker` and `unlink_blocker` that the TechLead or the Owner sends to make a Card wait on another Card, its blocker, and to end that wait ([Card Lifecycle](architecture/card-lifecycle.md#drafttobuild)). Conductor writes the dependency on the Git host with its own token.
 - **MoveIntoBuild** (Thing): The Command `move_into_build` that the TechLead sends to move a Card into Build on the Owner's grant line "move <repo>#<n> into Build". The move approves the Card as the Owner's own move on the Board does ([Card Lifecycle](architecture/card-lifecycle.md#the-owners-two-approvals)).
 - **TellTechLead** (Thing): The Command that types the TechLead's whole to-do list into the TechLead's session when the list changed, between turns.
 - **Stop Command** or **StopEngineer** (Thing): The Command `stop_engineer` that ends a Card's Engineer when the Card's work ended ([Card Lifecycle](architecture/card-lifecycle.md#the-end-of-an-engineer)).
@@ -169,7 +172,6 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 A guide uses each word below, but no built part has it yet. The open Card that builds the part adds the term back.
 
 - MISSING: Displays (card 182 builds the Progress page).
-- MISSING: Settings (card 203 builds the Controls page).
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
 - MISSING: TokenCounter (card 117 builds the token count).

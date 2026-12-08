@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor64Test do
 
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
@@ -37,7 +38,8 @@ defmodule Conductor.Features.Conductor64Test do
   end
 
   defgiven ~r/^any CardChanged Event\z/, _vars, state do
-    # The law holds for this Event too: before conductor#64 its text said "at most two", and this Event gives three.
+    # The law holds for this Event too: before conductor#64 its text said "at most two", and this Event gave three.
+    # Since conductor#203 the Build queue starts the Engineer, so it gives two.
     assert Laws.holds?(:at_most_one_command_of_each_kind, [
              state.card,
              :build,
@@ -110,12 +112,13 @@ defmodule Conductor.Features.Conductor64Test do
     # The redraw of the roadmap names the roadmap as its Card (conductor#73); here it names the test's Card, so the
     # step reads its job back with the others.
     commands =
-      CommandPicker.pick(%CardChanged{
-        card: card,
-        stage: :build,
-        fix: :start_engineer,
-        fingerprint: "#{card}:start"
-      }) ++
+      CommandPicker.admit(%BuildQueue{waiting: [card], running: 0, limit: 1}) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :build,
+          fix: :start_engineer,
+          fingerprint: "#{card}:start"
+        }) ++
         CommandPicker.pick(
           %CardChanged{
             card: card,
@@ -228,6 +231,20 @@ defmodule Conductor.Features.Conductor64Test do
           },
           # The API keeps the add of a filed Card to Draft (conductor#311).
           %{command: :put_in_draft, card: card, fingerprint: "#{card}:put_in_draft"},
+          # The API keeps the link and the unlink of a blocker, with the blocker and the time of the request
+          # (conductor#338).
+          %{
+            command: :link_blocker,
+            card: card,
+            blocker: "app-template#35",
+            fingerprint: "#{card}:link_blocker:app-template#35:1"
+          },
+          %{
+            command: :unlink_blocker,
+            card: card,
+            blocker: "app-template#35",
+            fingerprint: "#{card}:unlink_blocker:app-template#35:1"
+          },
           # The API keeps the move of a Card into Build on the Owner's grant, with the grant's id (conductor#325).
           %{command: :move_into_build, card: card, fingerprint: "#{card}:move_into_build:1"},
           # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
@@ -240,8 +257,8 @@ defmodule Conductor.Features.Conductor64Test do
           }
         ]
 
-    # Each Event in Build picks the start of the Engineer, with one fingerprint for the Card (conductor#103);
-    # ObanUniqueJob keeps it once, so the list keeps it once too.
+    # The Build queue picks the start of the Engineer, with one fingerprint for the Card (conductor#103, conductor#203);
+    # ObanUniqueJob keeps each Command once, so the list keeps it once too.
     {:ok, Map.put(state, :commands, Enum.uniq_by(commands, &{&1.command, &1.fingerprint}))}
   end
 

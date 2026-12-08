@@ -30,6 +30,10 @@ defmodule Conductor.Inputs.API.CommandRoute do
   as `start_engineer` does its start: the fingerprint is the Card and the name, so a second request while one is kept
   gets 409.
 
+  The Commands `link_blocker` and `unlink_blocker` (`{"card": ..., "blocker": ...}`, conductor#338) make a Card wait
+  on another Card, and end that wait. The fingerprint holds the blocker and the time of the Clock, so a link after an
+  unlink of the same pair runs, and a second request in the same second gets 409.
+
   The Command `move_into_build` (`{"card": ...}`, conductor#325) moves a Card into Build on the Owner's grant. The
   route reads the live grants of the caller's Account that name the Card, and the Authorizer allows the TechLead only
   with one. A refusal (403) names the line that the Owner writes to grant the move. When ObanUniqueJob keeps the
@@ -38,6 +42,11 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   `run/3` gives the answer of each Command as its status and body, and `call/2` sends it; the MCP route sends the same
   answer as the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
+
+  The Command `set_setting` (`{"settings": {"max_running_cards": 2, ...}}`, conductor#203) saves runtime Settings, such
+  as the Engineer limit: only the Owner may (403). It changes no OutsideWorld, so it does not wait in ObanUniqueJob:
+  the StateKeeper saves the Settings at once, and each reader reads them at its next pass. The reply names all the
+  Settings after the save (200), or one reason for each value that a Setting may not take, with nothing saved (422).
 
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
@@ -67,10 +76,13 @@ defmodule Conductor.Inputs.API.CommandRoute do
   @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
   def run(scope, "start_engineer", params), do: command(scope, :start_engineer, params)
   def run(scope, "put_in_draft", params), do: command(scope, :put_in_draft, params)
+  def run(scope, "link_blocker", params), do: blocker_command(scope, :link_blocker, params)
+  def run(scope, "unlink_blocker", params), do: blocker_command(scope, :unlink_blocker, params)
   def run(scope, "move_into_build", params), do: move_into_build(scope, params)
   def run(scope, "restart_engineer", params), do: restart_engineer(scope, params)
   def run(scope, "restart_tech_lead", params), do: restart_tech_lead(scope, params)
   def run(scope, "run_check_again", params), do: run_check_again(scope, params)
+  def run(scope, "set_setting", params), do: set_setting(scope, params)
 
   def run(scope, "grant", %{"line" => line}) when is_binary(line),
     do: granted(scope, Grants.record(scope, line, "terminal"))
@@ -79,6 +91,38 @@ defmodule Conductor.Inputs.API.CommandRoute do
     do: Reply.refusal(422, "the Command grant needs the parameter line, the Owner's words")
 
   def run(_scope, name, _params), do: Reply.refusal(404, "no Command named #{name}")
+
+  defp set_setting(scope, %{"settings" => %{} = changes}) do
+    with :ok <- Authorizer.authorize(scope, :set_setting),
+         {:ok, settings} <- StateKeeper.save_settings(changes) do
+      {200, %{saved: settings}}
+    else
+      {:error, :unauthorized} ->
+        Reply.refusal(
+          403,
+          "the Role #{scope.role} may not set_setting; only the Owner saves Settings"
+        )
+
+      {:error, {:invalid, reasons}} ->
+        Reply.refusal(
+          422,
+          Enum.map_join(reasons, " ", fn {name, reason} -> "#{name}: #{reason}" end)
+        )
+
+      {:error, :save_failed} ->
+        Reply.refusal(
+          503,
+          "the StateKeeper could not save the Settings; nothing changed, try again"
+        )
+    end
+  end
+
+  defp set_setting(_scope, _params),
+    do:
+      Reply.refusal(
+        422,
+        "the Command set_setting needs the parameter settings, a map of each Setting's name to its new value"
+      )
 
   defp move_into_build(scope, %{"card" => card}) when is_binary(card) do
     case keep_move(scope, card, StateKeeper.now()) do
@@ -273,25 +317,51 @@ defmodule Conductor.Inputs.API.CommandRoute do
   defp granted(_scope, {:error, reason}), do: Reply.refusal(422, reason)
 
   # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
-  defp command(scope, name, %{"card" => card}) when is_binary(card) do
+  defp command(scope, name, %{"card" => card}) when is_binary(card),
+    do:
+      keep(
+        scope,
+        %{command: name, card: card, fingerprint: "#{card}:#{name}"},
+        "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
+      )
+
+  defp command(_scope, name, _params),
+    do: Reply.refusal(422, "the Command #{name} needs the parameter card, as <repo>#<n>")
+
+  # The fingerprint holds the blocker and the time of the Clock (conductor#338): a link after an unlink of the same pair
+  # runs.
+  defp blocker_command(scope, name, %{"card" => card, "blocker" => blocker})
+       when is_binary(card) and is_binary(blocker),
+       do:
+         keep(
+           scope,
+           %{
+             command: name,
+             card: card,
+             blocker: blocker,
+             fingerprint: "#{card}:#{name}:#{blocker}:#{StateKeeper.now()}"
+           },
+           "a #{name} of #{card} on #{blocker} is kept already in this second"
+         )
+
+  defp blocker_command(_scope, name, _params),
+    do:
+      Reply.refusal(
+        422,
+        "the Command #{name} needs the parameters card and blocker, each as <repo>#<n>"
+      )
+
+  # Asks the Authorizer, then hands `command` to ObanUniqueJob; `repeat` says why ObanUniqueJob dropped it.
+  defp keep(scope, %{command: name, card: card} = command, repeat) do
     with :ok <- Authorizer.authorize(scope, name, card),
-         :ok <-
-           EventBus.hand(%{command: name, card: card, fingerprint: "#{card}:#{name}"}, %{
-             role: scope.role
-           }) do
+         :ok <- EventBus.hand(command, %{role: scope.role}) do
       {202, %{kept: name, card: card}}
     else
       {:error, :unauthorized} ->
         Reply.refusal(403, "the Role #{scope.role} may not #{name} on #{card}")
 
       :dropped ->
-        Reply.refusal(
-          409,
-          "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
-        )
+        Reply.refusal(409, repeat)
     end
   end
-
-  defp command(_scope, name, _params),
-    do: Reply.refusal(422, "the Command #{name} needs the parameter card, as <repo>#<n>")
 end
