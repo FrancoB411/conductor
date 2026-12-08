@@ -16,8 +16,8 @@
 # alive when the terminal of the session closes or the Owner types Ctrl-C.
 #
 # Elixir, not shell (docs/decisions/20261205053910-shell-scripts-on-an-allowed-list.md). A BEAM start takes about half
-# a second, and the report waits at most <seconds per address> for each address, so the session ends in 3 seconds or
-# less after `claude` with the default config.
+# a second, and up to about 3 seconds on a busy machine. The report waits at most <seconds per address> for each
+# address, 2 seconds in all with the default config, so the session ends in 10 seconds or less after `claude`.
 #
 # **Bound:** the log of each Card's session, `<folder>/<repo>-<n>.log`, gets one line of about 300 bytes for each
 # session end that the API did not take: a few lines for each Card. After 1,000 Card runs, under 2 MB
