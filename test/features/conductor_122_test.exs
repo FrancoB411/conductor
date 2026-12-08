@@ -8,6 +8,7 @@ defmodule Conductor.Features.Conductor122Test do
   # test Engineer and the test reviewer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-122.feature"
 
+  alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -96,10 +97,11 @@ defmodule Conductor.Features.Conductor122Test do
     assert text =~ "in Draft for 4 days"
     assert text =~ "it waits on the Owner"
 
-    # Past its time budget, the Stop is a Delay, and its comment names the blocker.
-    pass(DateTime.add(@now, @budget + 10))
+    # Past its time budget, the Stop is a Delay, and its alert names the blocker (conductor#207; since conductor#182 a
+    # Delay writes no comment on the Card).
+    Flow.with_flow(fn -> pass(DateTime.add(@now, @budget + 10)) end)
     assert [%Stop{cause: "blocked", delayed_at: %DateTime{}}] = stops(card)
-    assert [delay] = Enum.filter(Twin.comments(card), &(&1 =~ "Delay"))
+    assert [delay] = Flow.alerts(card)
     assert delay =~ "`blocked`"
     assert delay =~ blocker
     assert delay =~ "in Draft for 4 days"

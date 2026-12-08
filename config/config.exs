@@ -9,7 +9,14 @@ import Config
 
 config :conductor,
   ecto_repos: [Conductor.Runtime.Storage.Repo],
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  # The Owner's time zone, an IANA name: each time that Conductor writes for a person, such as the Delay email and the
+  # TechLead's to-do list, shows in it (Conductor.Core.OwnerTime, conductor#343). Another owner sets their own here.
+  # Stored times keep UTC.
+  owner_time_zone: "America/New_York"
+
+# The time zone database of Elixir, which knows only UTC without one (conductor#343).
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 # Background jobs: Oban keeps them in the app's SQLite database. Lifeline puts back each job that is still
 # `executing` after 30 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,

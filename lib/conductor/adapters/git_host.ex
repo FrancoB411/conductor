@@ -2,8 +2,7 @@ defmodule Conductor.Adapters.GitHost do
   @moduledoc """
   Connects to the Git host (guides/architecture/modules.md, section 7). The GitHost Sensor and the Board Sensor read a
   Card through it, and the GitHost Sensor reads every comment on a Card and its pull request (conductor#57). The MergePullRequest Command merges, the StartEngineer Command adds the `Building` label and the
-  StopEngineer Command removes it, the ShowState and ReportDelay Commands add and remove the `Now:` and `Delay` labels
-  (conductor#83), the PostChecks Command posts the result of each Check on the Card's pull request as one commit status
+  StopEngineer Command removes it, the PostChecks Command posts the result of each Check on the Card's pull request as one commit status
   (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the

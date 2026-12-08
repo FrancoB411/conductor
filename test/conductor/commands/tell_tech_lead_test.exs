@@ -18,7 +18,7 @@ defmodule Conductor.Commands.TellTechLeadTest do
     fingerprint: "v1:" <> String.duplicate("a", 64),
     count: 1,
     text: "NEW conductor#1 CI failed (ci-failed), 10 min left",
-    at: "2026-12-05 20:00 UTC"
+    at: "2026-12-05 3:00 PM EST"
   }
 
   setup tags do
@@ -46,7 +46,7 @@ defmodule Conductor.Commands.TellTechLeadTest do
     assert TellTechLead.run(Scope.system(), @list) == :ok
     assert [{:tech_lead, text}] = FakeAISession.notices()
     assert text =~ @list.fingerprint
-    assert text =~ "\n2026-12-05 20:00 UTC\n\n1 item.\n"
+    assert text =~ "\n2026-12-05 3:00 PM EST\n\n1 item.\n"
   end
 
   test "Exceptions: a Role that may not tell the TechLead types nothing" do

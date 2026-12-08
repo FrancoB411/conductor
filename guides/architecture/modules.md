@@ -37,7 +37,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 
 The pages (Displays). `ConductorWeb` is its own boundary, apart from `Conductor.Commands`: a Display listens to the EventBus in `Conductor.Runtime`, and `Conductor.Runtime` runs the Commands. In one group, the two would make a dependency loop, and the Boundary compiler would fail the build.
 
-1. **Displays (`lib/conductor_web/live/`):** LiveView pages (`Progress`, `Controls`, `Goals`, `Costs`) that subscribe to the EventBus, update when Facts change, and send the Owner's Commands through the API ([Boundary](boundary.md#the-rules) rule 7). Static assets live in `priv/static/`.
+1. **Displays (`lib/conductor_web/live/`):** LiveView pages that subscribe to the EventBus, update when Facts change, and send the Owner's Commands through the API ([Boundary](boundary.md#the-rules) rule 7). The Progress page (`ProgressLive`) reads its facts through the queries (`Progress`) and puts them into the words of its parts (`ProgressRows`, `ProgressMeasures`). Static assets live in `priv/static/`.
 2. **Endpoint (the rest of `lib/conductor_web/`):** The endpoint, router and controllers serve the HTTP endpoints of the API and hold no business logic.
 
 ---
@@ -97,6 +97,7 @@ Processes that run `Conductor.Core` and manage system state:
 
 1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
    - **The TimeBudgetSetter and the Performance measures (`runtime/state_keeper/performance_recorder.ex`):** The StateKeeper's helper that records the merge history of each Card at each Clock Fact (the `merge_times` table), from which the merge budget comes, serves the Punch list, and saves the Performance measures of each due day and week (the `measures` table). The Measures Sensor (`inputs/sensors/measures.ex`) reads what only the outside world knows: who moved and merged each Card, from the Git host, and the Owner's lines of the TechLead chat log, from the AI Session Adapter.
+   - **The Progress page's view (`runtime/state_keeper/progress_view.ex`, `roadmap_recorder.ex`, `burn_down_table.ex`):** The StateKeeper's helpers that give the lanes and the roadmap graph to the Progress page, and that save the daily burn-down of the roadmap milestone at the first Clock Fact of each UTC day (the `burn_downs` table, 30 rows or fewer).
    - Each query of the API takes the scope of its caller first (kept by review: the Credo check `ScopeFirst` fails a query that does not).
 2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the Displays that subscribe, and to the CommandPicker. It sends each Command that the CommandPicker picks to ObanUniqueJob.
 3. **The storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).

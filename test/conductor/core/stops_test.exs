@@ -59,7 +59,7 @@ defmodule Conductor.Core.StopsTest do
                ~s(The Card's text breaks these rules: no section ### Story; Scenario "One" has no Then step.)
 
       assert Stops.time_left(open("spec-invalid", @before), @now) == 1800 - 3600
-      assert Stops.label(:shown, open("spec-invalid", @before)) == "Now: Card spec invalid"
+      assert Stops.words("spec-invalid") == "Card spec invalid"
 
       # Zero: a Card in Draft whose text breaks no rule is not stopped.
       assert cause(view(stage: :draft, spec: []), @now) == nil
@@ -94,7 +94,7 @@ defmodule Conductor.Core.StopsTest do
                  ~s(Waits on harness#9 "The log", in Review.)
 
       assert Stops.time_left(open("blocked", @before), @now) == 1800 - 3600
-      assert Stops.label(:shown, open("blocked", @before)) == "Now: waiting on a blocker"
+      assert Stops.words("blocked") == "waiting on a blocker"
 
       # The Delay's comment holds the text, so the Owner reads what the Card waits on.
       alert = Stops.alert(%{cause: "blocked", began_at: @before, text: text})
@@ -535,16 +535,16 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.notices(delayed, ended, DateTime.add(@now, 40)) == [:ended]
     end
 
-    test "The label shows the words of the Cause, and Now: working at the end" do
-      assert Stops.label(:shown, open("ci-running", @now)) == "Now: waiting on CI"
-      assert Stops.label(:ended, open("ci-running", @now)) == "Now: working"
+    test "The words of a Cause, as the Progress page shows them (conductor#182)" do
+      assert Stops.words("ci-running") == "waiting on CI"
+      assert Stops.words("owner-decision") == "waiting on the Owner"
     end
 
     test "The alert names the Cause and the start of the Stop" do
       alert = Stops.alert(open("owner-decision", ~U[2026-12-04 15:00:00Z]))
       assert alert =~ "waiting on the Owner"
       assert alert =~ "`owner-decision`"
-      assert alert =~ "2026-12-04 15:00 UTC"
+      assert alert =~ "2026-12-04 10:00 AM EST"
     end
 
     # conductor#275: each Cause has its words, since the TechLead's list reads them at each Clock Fact.

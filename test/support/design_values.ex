@@ -167,6 +167,14 @@ defmodule Conductor.DesignValues do
     end
   end
 
+  # The number of the Card of a row, such as 182 for `conductor#182`; nil for a screen that no Card builds yet.
+  defp card_number(card) do
+    case Regex.run(~r/#(\d+)/, card) do
+      [_match, number] -> String.to_integer(number)
+      nil -> nil
+    end
+  end
+
   defp screen_row("| " <> _ = line) do
     case cells(line) do
       [screen, "`" <> _ = file, states, card, approved] ->
@@ -174,7 +182,7 @@ defmodule Conductor.DesignValues do
           screen: screen,
           file: String.trim(file, "`"),
           states: list(states),
-          card: card |> String.replace(~r/\D/, "") |> String.to_integer(),
+          card: card_number(card),
           approved: approved
         }
 

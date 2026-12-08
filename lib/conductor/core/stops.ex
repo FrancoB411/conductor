@@ -54,14 +54,15 @@ defmodule Conductor.Core.Stops do
 
   Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
   the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
-  TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner sees of a Card's open Stop: it
-  shows on the Card once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end
-  shows when it was shown or delayed. `label/2` gives the `Now:` label of the Card, and `alert/1` the comment of a
-  Delay, which quotes the text of a `conductor-error` Stop and of a `blocked` Stop, whose text names its blockers.
+  TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
+  it shows once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end shows when
+  it was shown or delayed. The Progress page shows the state of each Card (conductor#182), and `alert/1` gives the
+  message of a Delay to the Owner, which quotes the text of a `conductor-error` Stop and of a `blocked` Stop, whose text names its blockers.
   """
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
+  alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
@@ -76,7 +77,7 @@ defmodule Conductor.Core.Stops do
   @max_merges 100
   @merge_percentile 90
 
-  # The words of each Cause on the Card, after "Now: ".
+  # The words of each Cause, as the Progress page and the to-do lists show them.
   @words %{
     "no-reason" => "stopped",
     "owner-decision" => "waiting on the Owner",
@@ -98,7 +99,7 @@ defmodule Conductor.Core.Stops do
   # TechLead can end each other Delay.
   @owner_causes ~w(guard-refused blocked not-acknowledged)
 
-  # The time after which a Stop shows on the Card, in seconds: a shorter Stop shows nothing.
+  # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
 
   # The longest text that a Stop keeps, so a row stays small.
@@ -161,8 +162,8 @@ defmodule Conductor.Core.Stops do
         }
 
   @typedoc """
-  What the Owner sees of an open Stop at a Clock Fact: it shows on the Card, it became a Delay, or it ended after it
-  showed or became a Delay.
+  What the Owner must see of an open Stop at a Clock Fact: it shows, it became a Delay, or it ended after it showed or
+  became a Delay.
   """
   @type notice :: :shown | :delayed | :ended
 
@@ -257,11 +258,6 @@ defmodule Conductor.Core.Stops do
   @spec words(String.t()) :: String.t()
   def words(cause), do: Map.fetch!(@words, cause)
 
-  @doc ~s(The `Now:` label of the Card at `notice` of `open`: `"Now: working"` at its end, else the words of its Cause.)
-  @spec label(notice(), open()) :: String.t()
-  def label(:ended, _open), do: "Now: working"
-  def label(_notice, %{cause: cause}), do: "Now: " <> words(cause)
-
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
   (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), and on `owner-decision`
@@ -274,10 +270,10 @@ defmodule Conductor.Core.Stops do
   def alert(%{cause: cause, began_at: began_at} = open),
     do:
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
-        Calendar.strftime(began_at, "%Y-%m-%d %H:%M UTC") <>
+        OwnerTime.format(began_at) <>
         ", past the time budget of its Cause. " <>
         actor(open) <>
-        " Conductor removes the `Delay` label when the Stop ends." <> quote_text(open)
+        " The Progress page shows the Delay until the Stop ends." <> quote_text(open)
 
   defp actor(%{cause: "not-acknowledged"}),
     do: "The TechLead did not see this on its to-do list. The Owner must act."

@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor207Test do
   # dendral/conductor#207: each Delay alerts the Owner with one message outside Gitea, an email that an Activepieces
-  # flow sends. The ReportDelay Command posts it through the Activepieces Adapter, with the
-  # `Delay` label and the comment of conductor#83.
+  # flow sends. The ReportDelay Command posts it through the Activepieces Adapter. Since conductor#182 the Progress page
+  # shows the Delay, so the Command writes no `Delay` label and no comment on the Card.
   # The scenarios run as the tests of conductor#83 do: the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer
   # (test/support/fake_ai_session.ex), and one Poller pass at a fixed time, then each Command it picked. The flow is the
@@ -53,13 +53,13 @@ defmodule Conductor.Features.Conductor207Test do
     assert subject =~ card
     assert text =~ card
     assert text =~ "ci-running"
-    assert text =~ "2026-12-04 15:00 UTC"
+    assert text =~ "2026-12-04 10:00 AM EST"
     refute text =~ "<!--"
     refute_received {:alert_flow_got, _message}
 
-    # The alert on the Board stays as conductor#83 built it.
-    assert "Delay" in Fake.labels(card)
-    assert {:ok, [comment]} = Fake.comments(card)
+    # Since conductor#182 the alert writes nothing on the Board.
+    refute "Delay" in Fake.labels(card)
+    assert Fake.comments(card) == {:ok, []}
 
     # After a restart of Conductor, a later pass and the same Delay picked again twice give the Owner no second
     # message, and the Card no second comment: the Delay is the fingerprint of the Command.
@@ -69,7 +69,7 @@ defmodule Conductor.Features.Conductor207Test do
       command: :report_delay,
       card: card,
       fingerprint: "#{card}:delay:#{stop}",
-      text: comment
+      text: text
     }
 
     Flow.with_flow(fn ->
@@ -84,7 +84,7 @@ defmodule Conductor.Features.Conductor207Test do
     end)
 
     refute_received {:alert_flow_got, _message}
-    assert {:ok, [^comment]} = Fake.comments(card)
+    assert Fake.comments(card) == {:ok, []}
     :ok
   end
 
@@ -110,13 +110,12 @@ defmodule Conductor.Features.Conductor207Test do
     {:ok, %{log: log}}
   end
 
-  defthen ~r/^Conductor adds the label and the comment as today, and logs one warning\z/,
+  defthen ~r/^Conductor sends nothing, writes nothing on the Card, and logs one warning\z/,
           _,
           %{card: card, log: log} do
     assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
-    assert "Delay" in Fake.labels(card)
-    assert {:ok, [comment]} = Fake.comments(card)
-    assert comment =~ "ci-running"
+    refute "Delay" in Fake.labels(card)
+    assert Fake.comments(card) == {:ok, []}
     refute_received {:alert_flow_got, _message}
 
     assert [warning] = Regex.scan(~r/\[warning\].*/, log)

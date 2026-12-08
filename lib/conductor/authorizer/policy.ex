@@ -185,13 +185,7 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The `Now:` label that shows what a Card is doing (conductor#83).
-    action :show_state do
-      allow role: :owner
-      allow role: :system
-    end
-
-    # The `Delay` label and the comment that alert the Owner of a Delay (conductor#83).
+    # The message that alerts the Owner of a Delay (conductor#83, conductor#207, conductor#182).
     action :report_delay do
       allow role: :owner
       allow role: :system
@@ -221,6 +215,18 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the lane of each active Engineer, for the Progress page (conductor#182).
+    action :read_lanes do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The Query of the roadmap graph and the daily burn-down of its milestone, for the Progress page (conductor#182).
+    action :read_roadmap do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The query of the Action log of one Card: each Command that Conductor ran on it, with its Reason (conductor#59).
     action :read_action_log do
       allow role: :owner
@@ -238,6 +244,14 @@ defmodule Conductor.Authorizer.Policy do
     # (conductor#204), and each session gets its settings with the rules that the live grants of its Account lift
     # (conductor#126).
     action :start_session do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
+    end
+
+    # The start of a subagent of the TechLead's or an Engineer's session, which gets the communication style guide
+    # (conductor#81). Each Role starts only its own: the token names the session. The Owner may do every action.
+    action :start_subagent do
       allow role: :owner
       allow role: :tech_lead
       allow role: :engineer

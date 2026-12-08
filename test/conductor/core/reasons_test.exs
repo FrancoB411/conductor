@@ -47,7 +47,7 @@ defmodule Conductor.Core.ReasonsTest do
       {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
     tell_tech_lead:
       {%{command: :tell_tech_lead, card: "tech-lead", fingerprint: "v1:ab", count: 2},
-       %{fingerprint: "v1:ab", count: 2, text: "two items", at: "2026-12-05 20:00 UTC"}},
+       %{fingerprint: "v1:ab", count: 2, text: "two items", at: "2026-12-05 3:00 PM EST"}},
     write_settings:
       {%{command: :write_settings, card: "dendral-tech-lead"}, %{event: "grant-12-start"}},
     merge_pull_request:
@@ -76,12 +76,8 @@ defmodule Conductor.Core.ReasonsTest do
          card: @card,
          stop: 1,
          change: :delayed,
-         label: "Now: x",
          comment: "CI is slow. More."
        }},
-    show_state:
-      {%{command: :show_state, card: @card},
-       %StopChanged{card: @card, stop: 1, change: :shown, label: "Now: waiting on CI"}},
     stop_engineer:
       {%{command: :stop_engineer, card: @card},
        %WorkEnded{card: @card, why: :done, engineer?: true}},
