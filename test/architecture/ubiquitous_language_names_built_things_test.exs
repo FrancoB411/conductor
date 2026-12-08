@@ -59,6 +59,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Reason" => "card 59 adds it: each entry of the Action log holds one",
     "Hand-off" =>
       "card 291 adds it: the first prompt of the TechLead names it, and RestartTechLead takes it",
+    "Subagent" =>
+      "card 81 adds it: the SubagentStart hook gives it the communication style guide",
     "EngineerState Sensor" => "card 121 adds it: the API hands it each hook of a session",
     "Working" => "card 121 adds it: the state of a session after a prompt",
     "Idle" => "card 121 adds it: the state of a session between turns",
