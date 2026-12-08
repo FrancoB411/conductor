@@ -12,6 +12,7 @@
 //   "a new visitor gets the system theme"          A new visitor gets the system theme
 //   "the subtitle reads in light mode"             The subtitle reads in light mode
 //   "the tools section shows no icons"             The tools section shows no icons
+//   "a heading under the hero states the promise"  A heading under the hero states the promise
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs test/features/conductor_364_test.exs`.
 import { test, expect } from "@playwright/test"
@@ -325,7 +326,7 @@ test("a new visitor gets the system theme", async ({ browser, page }) => {
   for (const colorScheme of ["dark", "light"]) {
     const context = await browser.newContext({ viewport: page.viewportSize(), colorScheme })
     const tab = await context.newPage()
-    for (const path of ["/", "/progress", "/controls"]) {
+    for (const path of ["/", "/landing", "/progress", "/controls"]) {
       await tab.goto(new URL(path, landing).href)
       await tab.waitForLoadState("load")
       expect(await shownTheme(tab), `${path} on a ${colorScheme} system`).toEqual({
@@ -441,4 +442,19 @@ test("the tools section shows no icons", async ({ page }) => {
   expect(before.animations).toBe(0)
   await page.waitForTimeout(2500)
   expect(await look()).toEqual(before)
+})
+
+// conductor#364, scenario 5: past the hero, a heading states the promise of Conductor. It is the first heading after the
+// hero's headline, and the section "The Agent Stopped at 12:56 AM..." comes after it.
+test("a heading under the hero states the promise", async ({ page }) => {
+  await open(page)
+  const promise = page.locator("main h2", { hasText: "Conductor makes your AI agents finish the job the way you asked." })
+  await promise.scrollIntoViewIfNeeded()
+  await expect(promise).toBeVisible()
+  await expect(promise).toHaveText("Conductor makes your AI agents finish the job the way you asked.")
+  const headings = (await page.locator("main h1, main h2").allTextContents()).map((text) => text.trim())
+  const at = headings.indexOf("Conductor makes your AI agents finish the job the way you asked.")
+  expect(at, "the promise follows the hero's headline").toBe(1)
+  expect(headings[0]).toMatch(/That thing you wanted built\?/)
+  expect(headings[at + 1]).toMatch(/^“The Agent Stopped at 12:56 AM\.\.\.”/)
 })

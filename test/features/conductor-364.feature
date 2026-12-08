@@ -1,7 +1,7 @@
 Feature: The landing page is legible and themed like the other pages
   As the Owner
   So that each visitor reads the landing page in the theme of their system or of their choice
-  I want the landing page to have the theme switch, a legible subtitle and a tools section with no icons
+  I want the landing page to have the theme switch, a legible subtitle, a heading that states its promise and a tools section with no icons
 
   @e2e
   Scenario: A visitor switches the theme on the landing page
@@ -28,3 +28,10 @@ Feature: The landing page is legible and themed like the other pages
     When the visitor scrolls to "Use the Tools You Already Love"
     Then no row of the section shows an icon
     And nothing in the section moves
+
+  @e2e
+  Scenario: A heading under the hero states the promise
+    Given a visitor on the landing page
+    When the visitor scrolls past the hero
+    Then a heading reads "Conductor makes your AI agents finish the job the way you asked."
+    And it comes before the section "The Agent Stopped at 12:56 AM..."
