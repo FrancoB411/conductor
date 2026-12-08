@@ -25,15 +25,8 @@ defmodule Conductor.FakeAISession do
   # The start of the prompt of a red CI (priv/prompts/engineer/ci_red.md), and the commit it names.
   @red_ci ~r/\ACI ended red on commit (\S+) /
 
-  # A new test Engineer runs no session. The StateKeeper outlives each test, so it forgets the Engineers that the newest
-  # `Engineers` Fact of an earlier test named: they would count as running against the Engineer limit (conductor#203).
   @spec start_link(term()) :: Agent.on_start()
-  def start_link(_arg) do
-    _state =
-      :sys.replace_state(Conductor.Runtime.StateKeeper, &put_in(&1.turns.seen.running, []))
-
-    Agent.start_link(fn -> [] end, name: __MODULE__)
-  end
+  def start_link(_arg), do: Agent.start_link(fn -> [] end, name: __MODULE__)
 
   @doc "Each Card whose Engineer got a Fresh Start, in order."
   @spec fresh_starts() :: [String.t()]
