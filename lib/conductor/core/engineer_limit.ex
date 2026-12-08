@@ -6,13 +6,13 @@ defmodule Conductor.Core.EngineerLimit do
 
   | Setting | What it sets | Start value |
   |---|---|---|
-  | `max_running_cards` | The Engineer limit: the most Engineers that run at one time. | 3 |
+  | `max_running_cards` | The Engineer limit: the most Engineers that run at one time. | 6 |
   | `max_engineers` | The maximum: the limit never goes above it. | 6 |
   | `rate_up_below` | Under this change failure rate, in percent, the limit goes up by one. | 10 |
   | `rate_down_above` | Over this change failure rate, in percent, the limit goes down by one. | 25 |
 
-  Conductor uses the start value of a Setting until the Owner saves another. The start values are the proposal of
-  card 203 (2026-12-04): the Owner ran 3 Engineers by hand.
+  Conductor uses the start value of a Setting until the Owner saves another. The Owner chose the start value 6 of the
+  limit on 2026-12-07; the other start values are the proposal of card 203 (2026-12-04).
 
   **The limit follows the change failure rate.** `follow/3` reads the change failure rate of the newest saved week
   (`Conductor.Core.Measures`), the last 7 days. Over `rate_down_above` the limit goes down by one, and under
@@ -22,7 +22,7 @@ defmodule Conductor.Core.EngineerLimit do
   """
 
   @start %{
-    "max_running_cards" => 3,
+    "max_running_cards" => 6,
     "max_engineers" => 6,
     "rate_up_below" => 10,
     "rate_down_above" => 25
@@ -106,7 +106,7 @@ defmodule Conductor.Core.EngineerLimit do
 
       iex> start = Conductor.Core.EngineerLimit.settings(%{})
       iex> Conductor.Core.EngineerLimit.follow(start, nil, %{period: "2026-W49", rate: 0.4})
-      {:move, 2, "Conductor lowered the limit from 3 to 2: the change failure rate of 2026-W49 was 40%."}
+      {:move, 5, "Conductor lowered the limit from 6 to 5: the change failure rate of 2026-W49 was 40%."}
   """
   @spec follow(settings(), String.t() | nil, rate()) :: :stay | {:move, pos_integer(), String.t()}
   def follow(_settings, _moved_in, %{rate: rate}) when not is_number(rate), do: :stay
@@ -114,13 +114,13 @@ defmodule Conductor.Core.EngineerLimit do
 
   def follow(settings, _moved_in, %{period: period, rate: rate}) do
     limit = settings["max_running_cards"]
-    percent = round(rate * 100)
+    percent = percent(rate)
 
     to =
-      cond do
-        percent > settings["rate_down_above"] -> max(limit - 1, 1)
-        percent < settings["rate_up_below"] -> min(limit + 1, settings["max_engineers"])
-        true -> limit
+      case side(settings, rate) do
+        :over -> max(limit - 1, 1)
+        :under -> min(limit + 1, settings["max_engineers"])
+        :between -> limit
       end
 
     if to == limit,
@@ -130,4 +130,24 @@ defmodule Conductor.Core.EngineerLimit do
          "Conductor #{if to < limit, do: "lowered", else: "raised"} the limit from #{limit} to #{to}: " <>
            "the change failure rate of #{period} was #{percent}%."}
   end
+
+  @doc """
+  Where the change failure rate `rate`, a share, stands against the thresholds of `settings`: `:over` the high one,
+  `:under` the low one, or `:between` them. `follow/3` moves the limit by it, and the Controls page names it.
+
+      iex> Conductor.Core.EngineerLimit.side(Conductor.Core.EngineerLimit.settings(%{}), 0.4)
+      :over
+  """
+  @spec side(settings(), number()) :: :over | :under | :between
+  def side(settings, rate) do
+    cond do
+      percent(rate) > settings["rate_down_above"] -> :over
+      percent(rate) < settings["rate_up_below"] -> :under
+      true -> :between
+    end
+  end
+
+  @doc "The share `rate` in whole percent, as the Settings and the Owner state the thresholds."
+  @spec percent(number()) :: integer()
+  def percent(rate), do: round(rate * 100)
 end

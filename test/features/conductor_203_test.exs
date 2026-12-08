@@ -9,6 +9,10 @@ defmodule Conductor.Features.Conductor203Test do
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-203.feature"
 
+  # The visual test of the last scenario builds the stylesheet and runs a real browser. `{:timeout, ...}`, not
+  # `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
+  @moduletag {:timeout, :timer.minutes(10)}
+
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
@@ -23,11 +27,14 @@ defmodule Conductor.Features.Conductor203Test do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
+  alias ConductorWeb.ControlsPages
 
   @endpoint ConductorWeb.Endpoint
 
   # Mon 2026-12-07, 9:00 AM EST: the week 2026-W49 has ended, so its measures are the last 7 days.
   @t0 ~U[2026-12-07 14:00:00Z]
+
+  @visual Path.expand("../visual", __DIR__)
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -98,6 +105,14 @@ defmodule Conductor.Features.Conductor203Test do
     :ok
   end
 
+  # The limit 1 that the Given step saved with `set_setting`, as the Owner reads it on the page.
+  defthen ~r/^the Controls page shows the Engineer limit 1\z/, _, %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/controls")
+    assert has_element?(view, "#engineer-limit", "1")
+    refute has_element?(view, "#start-values")
+    :ok
+  end
+
   # Scenario: A high change failure rate lowers the limit by one, once
 
   defgiven ~r/^the Engineer limit is 3 and the high threshold is 25%\z/, _, %{conn: conn} do
@@ -140,32 +155,79 @@ defmodule Conductor.Features.Conductor203Test do
     :ok
   end
 
-  # Scenario: The Controls page matches its approved design
-  #
-  # Pending (tagged `@pending` in the feature file, so `mix test` skips it). The approved screen
-  # test/visual/designs/controls.html is a form, and the TechLead decided on 2026-12-07 that this Card builds the page
-  # read only: the web app has no proof of the Owner (guides/architecture/security-and-policy.md, "The API refuses a
-  # browser"), so a form on the page would let any local user change the Engineer limit. The Card that adds the
-  # Owner's login to the web app builds the form, and turns these steps into the visual test: Playwright snapshots of
-  # the real page in each state (empty, saved, invalid, error) and of the storybook pages of its components in each
-  # story state, at 1440 px and 390 px, next to the approved screen.
+  # Scenario: The Controls page matches its approved design (tagged e2e: a real browser takes the pictures)
+  # The approved screen is test/visual/designs/controls.html (card 248), a form. The page is read only (the TechLead,
+  # 2026-12-07): it shows the panels of the design without the form, in its own states (ConductorWeb.ControlsPages).
+  # The story states of its parts are the storybook pages of storybook/screen/. The visual test snapshots both at
+  # 1440 px and 390 px.
 
   defgiven ~r/^the approved design of the Controls page, and the story states of its components\z/,
            _,
-           _ do
-    flunk("pending: the form of the Controls page waits on the Owner's login to the web app")
+           _context do
+    design = File.read!(Path.join(@visual, "designs/controls.html"))
+    states = ControlsPages.states()
+    assert Enum.map(states, & &1.state) == ~w(start saved moved error)
+
+    for %{state: state} <- states do
+      design_state = ControlsPages.design_state(state)
+
+      assert design =~ ~s(data-state="#{design_state}"),
+             "the design shows the state #{design_state}"
+    end
+
+    {:ok, %{design: design}}
   end
 
+  # The page in each state, drawn by the real LiveView, is saved with the app's stylesheet (ConductorWeb.ControlsPages);
+  # test/visual/controls.spec.mjs opens each one at both widths and compares its picture with its baseline, and
+  # test/visual/stories.spec.mjs does the same for each story page of the components.
   defwhen ~r/^the visual test opens the Controls page in each of its states at 1440 px and 390 px\z/,
           _,
-          _ do
-    flunk("pending")
+          _context do
+    Mix.Task.rerun("tailwind", ["conductor"])
+    %{pages: stories} = Conductor.StoryPages.save()
+    %{pages: pages} = ControlsPages.save()
+
+    # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
+    {output, status} =
+      System.cmd(
+        "npx",
+        [
+          "playwright",
+          "test",
+          "stories.spec.mjs",
+          "controls.spec.mjs",
+          "--project=1440",
+          "--project=390",
+          "--project=controls-1440",
+          "--project=controls-390"
+        ],
+        cd: @visual,
+        stderr_to_stdout: true
+      )
+
+    {:ok, %{output: output, status: status, pages: pages, stories: stories}}
   end
 
   defthen ~r/^each picture matches its approved design, and each component matches its story states\z/,
           _,
-          _ do
-    flunk("pending")
+          %{output: output, status: status, pages: pages, stories: stories, design: design} do
+    assert status == 0, output
+    assert output =~ "#{(length(pages) + length(stories)) * 2} passed", output
+
+    # Each saved page has no form, and each page that read the Settings holds each panel of the approved design.
+    panels = ["Engineers", "The limit follows the change failure rate"]
+    assert Enum.all?(panels, &(design =~ &1))
+
+    for %{state: state, file: file} <- pages do
+      html = File.read!(Path.join(ControlsPages.out(), file))
+      refute html =~ "<form", "#{file} has no form"
+
+      if state != "error",
+        do: assert(Enum.all?(panels, &(html =~ &1)), "#{file} shows each panel")
+    end
+
+    :ok
   end
 
   defp new_card do

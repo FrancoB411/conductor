@@ -4,11 +4,11 @@ defmodule ConductorWeb.ControlsLive do
   Settings of the Engineer limit, how many Engineers run and how many Cards in Build wait, the change failure rate of
   the newest week, and the last time Conductor moved the limit by that rate.
 
-  The page is read only. The web app has no proof of the Owner, and the API refuses a browser
+  The page is read only, as the Owner chose on 2026-12-07. The API refuses a browser
   (guides/architecture/security-and-policy.md, section 3), so the page tells the Owner how to save a Setting through
   the API: the Command `set_setting`, which only the Owner may send. Each reader reads a saved Setting at its next
   pass, so Conductor does not restart. The page follows the layout of the approved screen
-  `test/visual/designs/controls.html`, without its form.
+  `test/visual/designs/controls.html`, without its form; `test/visual/controls.spec.mjs` keeps its look.
 
   It reads the StateKeeper when it mounts, and again at each `BuildQueue` and `LimitChanged` Event of the EventBus, so
   it shows a saved Setting and a move of the limit within one Poller pass.
@@ -56,9 +56,10 @@ defmodule ConductorWeb.ControlsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="min-h-dvh bg-base-200 font-sans text-base-content antialiased">
+    <div class="flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
       <.top_bar />
-      <div class="flex">
+      <%!-- The row fills the window, so the side menu reaches its foot also on a short page. --%>
+      <div class="flex flex-1">
         <.side_menu current={:controls} />
         <main id="main" class="min-w-0 flex-1">
           <.page_title title={gettext("Controls")} />
@@ -140,7 +141,7 @@ defmodule ConductorWeb.ControlsLive do
         )}
       </p>
       <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p id="rate-now" class="text-4xl font-bold tabular-nums">{percent(@controls.rate.rate)}</p>
+        <p id="rate-now" class="text-4xl font-bold tabular-nums">{percent(@controls.percent)}</p>
         <p class="text-muted">{rate_line(@controls)}</p>
       </div>
       <dl class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -169,7 +170,7 @@ defmodule ConductorWeb.ControlsLive do
       <h2 class="text-lg font-bold">{gettext("Change a Setting")}</h2>
       <p class="mt-2 text-muted">
         {gettext(
-          "This page is read only: the web app cannot prove the Owner yet. The Owner saves a Setting through the API, and each reader uses it at its next pass. Conductor does not restart."
+          "This page is read only. The Owner saves a Setting with the API Command set_setting, and each reader uses it at its next pass. Conductor does not restart."
         )}
       </p>
       <pre
@@ -204,19 +205,12 @@ defmodule ConductorWeb.ControlsLive do
   defp queue_line(%{waiting: waiting}),
     do: ngettext("running now, 1 Card waits", "running now, %{count} Cards wait", waiting)
 
-  defp percent(rate) when is_number(rate), do: "#{round(rate * 100)}%"
+  defp percent(percent) when is_integer(percent), do: "#{percent}%"
   defp percent(_none), do: "–"
 
-  defp rate_line(%{rate: %{rate: rate}}) when not is_number(rate),
-    do: gettext("not measured: no saved week has a merge yet")
-
-  defp rate_line(%{rate: %{rate: rate}, settings: settings}) do
-    percent = round(rate * 100)
-
-    cond do
-      percent > settings["rate_down_above"] -> gettext("now, over the high threshold")
-      percent < settings["rate_up_below"] -> gettext("now, under the low threshold")
-      true -> gettext("now, between the thresholds: the limit stays")
-    end
-  end
+  # Where the rate stands against the thresholds, as the rule of the limit reads it (`EngineerLimit.side/2`).
+  defp rate_line(%{side: nil}), do: gettext("not measured: no saved week has a merge yet")
+  defp rate_line(%{side: :over}), do: gettext("now, over the high threshold")
+  defp rate_line(%{side: :under}), do: gettext("now, under the low threshold")
+  defp rate_line(%{side: :between}), do: gettext("now, between the thresholds: the limit stays")
 end

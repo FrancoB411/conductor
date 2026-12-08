@@ -18,7 +18,7 @@ defmodule Conductor.Runtime.SettingsTest do
   end
 
   test "a saved Setting holds at the next pass, with no restart" do
-    assert {:ok, %{settings: %{"max_running_cards" => 3}, saved?: false}} = StateKeeper.controls()
+    assert {:ok, %{settings: %{"max_running_cards" => 6}, saved?: false}} = StateKeeper.controls()
 
     assert {:ok, %{"max_running_cards" => 1}} =
              StateKeeper.save_settings(%{"max_running_cards" => 1})

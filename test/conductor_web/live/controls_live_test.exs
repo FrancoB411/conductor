@@ -25,7 +25,7 @@ defmodule ConductorWeb.ControlsLiveTest do
     {:ok, view, _html} = live(conn, "/controls")
 
     assert has_element?(view, "#start-values")
-    assert has_element?(view, "#engineer-limit", "3")
+    assert has_element?(view, "#engineer-limit", "6")
     assert has_element?(view, "#engineer-max", "6")
     assert has_element?(view, "#rate-low", "10")
     assert has_element?(view, "#rate-high", "25")
@@ -78,7 +78,7 @@ defmodule ConductorWeb.ControlsLiveTest do
       {:event, %StopChanged{card: "c#1", stop: 1, change: :shown, label: "Now: working"}}
     )
 
-    assert has_element?(view, "#engineer-limit", "3")
+    assert has_element?(view, "#engineer-limit", "6")
 
     Repo.insert!(%Conductor.Runtime.Storage.Setting{name: "limit_change", value: "Lowered: 40%."})
 

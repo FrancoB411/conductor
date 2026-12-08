@@ -21,7 +21,6 @@ defmodule Conductor.BoardActions do
   import ExUnit.Callbacks, only: [on_exit: 1, start_supervised!: 1]
 
   alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
@@ -67,14 +66,10 @@ defmodule Conductor.BoardActions do
   @doc """
   Reads the column of one Card from the GitHost that config names, and sends it to the StateKeeper as a `Column` Fact.
   The Board Sensor of lib/ reads the columns of the Board only (`Board.read_all/0`); the tests read one Card in any
-  column. A Card in Build is then the whole Build order, as a reconcile of a Board with that one Card in Build sends,
-  so the Card gets its Engineer under the Engineer limit (conductor#203); the caller runs the start, as each Command it
-  picks.
+  column.
   """
   def read_column(card) do
     {:ok, column} = Application.fetch_env!(:conductor, :git_host).column(card)
-    :ok = StateKeeper.update(%Column{card: card, column: column})
-
-    if column == "Build", do: StateKeeper.update(%BuildOrder{order: [card]}), else: :ok
+    StateKeeper.update(%Column{card: card, column: column})
   end
 end

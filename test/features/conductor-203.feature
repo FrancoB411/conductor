@@ -12,6 +12,7 @@ Feature: The Owner sets the Engineer limit
     Given two Cards wait in Build
     When one running Engineer ends
     Then Conductor starts the Engineer of the higher Card of the Build column
+    And the Controls page shows the Engineer limit 1
 
   Scenario: A high change failure rate lowers the limit by one, once
     Given the Engineer limit is 3 and the high threshold is 25%
@@ -20,7 +21,7 @@ Feature: The Owner sets the Engineer limit
     Then the Engineer limit is 2
     And the Owner sees one Event for the change, not one for each pass
 
-  @pending
+  @e2e
   Scenario: The Controls page matches its approved design
     Given the approved design of the Controls page, and the story states of its components
     When the visual test opens the Controls page in each of its states at 1440 px and 390 px

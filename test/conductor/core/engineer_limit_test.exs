@@ -66,17 +66,18 @@ defmodule Conductor.Core.EngineerLimitTest do
 
   describe "follow/3, the rate rule" do
     test "a rate over the high threshold lowers the limit by one, never below 1" do
-      assert {:move, 2, _text} = EngineerLimit.follow(@start, nil, week(0.26))
+      assert {:move, 5, _text} = EngineerLimit.follow(@start, nil, week(0.26))
       assert EngineerLimit.follow(%{@start | "max_running_cards" => 1}, nil, week(0.9)) == :stay
     end
 
     test "a rate under the low threshold raises the limit by one, never above the maximum" do
-      assert {:move, 4, text} = EngineerLimit.follow(@start, "2026-W48", week(0.05))
+      assert {:move, 4, text} =
+               EngineerLimit.follow(%{@start | "max_running_cards" => 3}, "2026-W48", week(0.05))
 
       assert text ==
                "Conductor raised the limit from 3 to 4: the change failure rate of 2026-W49 was 5%."
 
-      assert EngineerLimit.follow(%{@start | "max_running_cards" => 6}, nil, week(0.0)) == :stay
+      assert EngineerLimit.follow(@start, nil, week(0.0)) == :stay
     end
 
     test "a rate between the thresholds, or at one, keeps the limit" do

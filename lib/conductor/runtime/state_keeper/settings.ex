@@ -10,12 +10,17 @@ defmodule Conductor.Runtime.StateKeeper.Settings do
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.SettingTable
 
-  @typedoc "What the Controls page shows: the Settings, whether the Owner saved any, the last move, and the queue."
+  @typedoc """
+  What the Controls page shows: the Settings, whether the Owner saved any, the last move, the change failure rate with
+  its percent and where it stands against the thresholds (nil for a week with no merge), and the queue.
+  """
   @type controls :: %{
           settings: EngineerLimit.settings(),
           saved?: boolean(),
           change: String.t() | nil,
           rate: EngineerLimit.rate(),
+          percent: integer() | nil,
+          side: :over | :under | :between | nil,
           running: non_neg_integer() | nil,
           waiting: non_neg_integer() | nil
         }
@@ -30,9 +35,14 @@ defmodule Conductor.Runtime.StateKeeper.Settings do
   def controls(queue) do
     with {:ok, saved} <- SettingTable.all(),
          {:ok, rate} <- MeasureTable.failure_rate() do
+      settings = EngineerLimit.settings(saved)
+      measured? = is_number(rate.rate)
+
       {:ok,
        %{
-         settings: EngineerLimit.settings(saved),
+         settings: settings,
+         percent: if(measured?, do: EngineerLimit.percent(rate.rate)),
+         side: if(measured?, do: EngineerLimit.side(settings, rate.rate)),
          saved?: Enum.any?(EngineerLimit.names(), &is_map_key(saved, &1)),
          change: saved["limit_change"],
          rate: rate,
