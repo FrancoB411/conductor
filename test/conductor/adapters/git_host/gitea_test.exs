@@ -125,6 +125,31 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert {:error, "Gitea answered 500: " <> _body} = Gitea.failed_job_logs(card, "c0ffee1")
   end
 
+  # dendral/conductor#341: the status links a job by its address; Conductor reads the log only of a job that the run
+  # names, so a status with a stale link reads no other job's log.
+  test "a run that names no job of the status's link fails the read of the CI logs" do
+    Test.stub(Gitea, fn conn ->
+      body =
+        if String.ends_with?(conn.request_path, "/status"),
+          do: %{
+            "statuses" => [
+              %{
+                "context" => "PR QA / test (pull_request)",
+                "status" => "failure",
+                "description" => "",
+                "target_url" => "/dendral/conductor/actions/runs/5/jobs/9"
+              }
+            ]
+          },
+          else: %{"jobs" => [%{"id" => 8}], "total_count" => 1}
+
+      Test.json(conn, body)
+    end)
+
+    assert Route.cassette(fn -> Gitea.failed_job_logs("conductor#1", "c0ffee1") end) ==
+             {:error, "Gitea names no job 9 in the run 5"}
+  end
+
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's
   # timeline with `ref_action` `closes`. Recorded with read-only calls on Fri 2026-12-04.
 

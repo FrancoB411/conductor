@@ -96,6 +96,24 @@ defmodule Conductor.Core.CILogTest do
     assert answer.summary =~ "Left out for size: the job "
   end
 
+  test "a job whose name alone overflows its share is left out from the end, and the summary names it" do
+    # The summary names each failed job, so a 15,000-character name costs its share twice: the count of the sizes
+    # keeps both jobs, but the long one cannot fit its share, and the answer leaves it out.
+    long_name = String.duplicate("n", 15_000)
+
+    block = fn n ->
+      ["  #{n}) test #{n} (T)\n" | List.duplicate("     #{String.duplicate("x", 300)}\n", 30)]
+    end
+
+    log = IO.iodata_to_binary([Enum.map(1..20, block), "1 test, 1 failure\n"])
+    logs = [%{name: "short", log: log}, %{name: long_name, log: log}]
+
+    answer = CILog.answer("conductor#1", "c0ffee1", "failure", logs)
+    assert String.length(Jason.encode!(answer)) <= @bound
+    assert [%{name: "short", result: ["1 test, 1 failure"]}] = answer.jobs
+    assert String.ends_with?(answer.summary, "Left out for size: #{long_name}.")
+  end
+
   # The excerpt of one failed job whose log is `log`, as the answer of a red CI holds it.
   defp excerpt(log) do
     %{jobs: [job]} =
