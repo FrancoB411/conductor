@@ -109,6 +109,11 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Authorizer answers allow, or deny with the `use` line of the rule.
 - **The hook prints the `use` line.** On a deny, the hook prints the `use` line as the reason of the refusal. The coding
   tool shows the reason to the session, so the session calls the named tool next.
+- **The hook marks each comment of an Engineer.** When the Authorizer allows an Engineer's comment write of the Gitea
+  tools, the API answers with the same call and the marker `<!-- from=engineer -->` at the end of the comment, and the
+  hook gives that call to the coding tool. Conductor, the TechLead and the Engineers write with one Git host account,
+  so the marker alone tells Conductor not to send the Engineer its own comment back. (kept by
+  `test/features/conductor_350_test.exs`)
 - **The hook waits 2 seconds at most.** When the API does not answer in time, the hook gives no answer, and the coding
   tool's settings decide. The deny rules of the settings still refuse each refused command.
 
