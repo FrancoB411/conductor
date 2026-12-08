@@ -318,6 +318,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     update_in(state, [:repos, repo, :issues, number, :blockers], &Enum.uniq(&1 ++ [blocker]))
   end
 
+  defp write_blocker(state, route, {repo, number}, issue, blocker) do
+    linked? = blocker in issue.blockers
+
+    case {route, linked?} do
+      {:link_blocker, false} ->
+        state = put_blocker(state, "#{repo}##{number}", blocker)
+        {{201, issue_json(state, repo, state.repos[repo].issues[number])}, state}
+
+      {:unlink_blocker, true} ->
+        state =
+          update_in(state, [:repos, repo, :issues, number, :blockers], &List.delete(&1, blocker))
+
+        {{200, issue_json(state, repo, state.repos[repo].issues[number])}, state}
+
+      _no_change ->
+        {{500, %{"message" => "the dependency of #{repo}##{number} on #{blocker} cannot change"}},
+         state}
+    end
+  end
+
   @doc """
   The state with the Card in the milestone titled `title` of its repo. The first Card of a milestone makes it, with the
   next id of the repo's milestones (conductor#302).
@@ -602,6 +622,24 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           end
 
         {{200, page(blockers, params)}, state}
+    end
+  end
+
+  # Gitea answers 201 with the Card's issue for a new dependency, and HTTP 500 for one that exists already
+  # (harness#382). The twin answers an unlink of a pair that is not linked with HTTP 500 too, and 200 with the Card's
+  # issue for an unlink that removes one (conductor#338). A blocker of no issue of the twin's org is 404.
+  defp repo_answer(state, route, repo, r, %{"number" => n} = params)
+       when route in [:link_blocker, :unlink_blocker] do
+    number = String.to_integer(n)
+    %{"owner" => owner, "repo" => blocker_repo, "index" => index} = params["request_body"]
+    blocker = "#{blocker_repo}##{index}"
+
+    with %{} = issue <- r.issues[number],
+         true <- owner == state.org,
+         %{} <- get_in(state, [:repos, blocker_repo, :issues, index]) do
+      write_blocker(state, route, {repo, number}, issue, blocker)
+    else
+      _missing -> {@not_found, state}
     end
   end
 

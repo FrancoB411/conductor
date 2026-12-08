@@ -12,7 +12,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `open_cards/2` those of one
   of its milestones,
   `milestone/2` counts the open and closed issues of a milestone (conductor#302), `blockers/1` reads the
-  dependencies of an issue, `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
+  dependencies of an issue (`link_blocker/2` and `unlink_blocker/2` write and remove one, conductor#338), `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
   For the Checks of conductor#122, `column_since/1` reads the column of a Card that another Card waits on and the time
@@ -33,7 +33,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   the Card's issue.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
-  the label, the move, the add, the comment and the write of the roadmap graph file),
+  the label, the move, the add, the comment, the write of the roadmap graph file and of a dependency),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test), `page_size` (the size of a page of a Gitea list,
   50 when it is not set) and `archive_limit` (the most bytes that the files of one archive may hold, 100 MB when it is
@@ -342,6 +342,61 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          }
        end}
     end
+  end
+
+  @impl true
+  @doc """
+  Makes the Card's issue depend on the issue of `blocker` (conductor#338): `POST` of the blocker's owner, repo and
+  number to the Card's dependencies. Gitea answers HTTP 500 for a dependency that exists already (harness#382), so a
+  refused write reads the dependencies again, and gives `:ok` when the Card waits on `blocker`.
+  """
+  @spec link_blocker(String.t(), String.t()) :: :ok | {:error, term()}
+  def link_blocker(card, blocker), do: write_dependency(card, blocker, :post, true)
+
+  @impl true
+  @doc """
+  Ends the dependency of the Card's issue on the issue of `blocker` (conductor#338): `DELETE` with the same body. A
+  refused write reads the dependencies again, and gives `:ok` when the Card no longer waits on `blocker`, so an unlink
+  of a pair that is not linked succeeds.
+  """
+  @spec unlink_blocker(String.t(), String.t()) :: :ok | {:error, term()}
+  def unlink_blocker(card, blocker), do: write_dependency(card, blocker, :delete, false)
+
+  defp write_dependency(card, blocker, method, linked?) do
+    {repo, number} = parse(card)
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/dependencies"
+
+    response =
+      Req.request!(req(:read_token), method: method, url: path, json: issue_meta(blocker))
+
+    if response.status in [200, 201],
+      do: :ok,
+      else: ensure_linked(card, blocker, linked?, why(response))
+  end
+
+  # The end state that the write wanted holds: `:ok`. Else the write's own error stands, also when the read fails.
+  defp ensure_linked(card, blocker, linked?, error) do
+    case blockers(card) do
+      {:ok, blockers} ->
+        if Enum.any?(blockers, &(&1.card == blocker)) == linked?, do: :ok, else: {:error, error}
+
+      {:error, _read} ->
+        {:error, error}
+    end
+  end
+
+  # The issue of a Card, as Gitea names an issue in a dependency: a Card of another org keeps its org,
+  # `<org>/<repo>#<number>`, as `blockers/1` names it.
+  defp issue_meta(blocker) do
+    {name, index} = parse(blocker)
+
+    {owner, repo} =
+      case String.split(name, "/", parts: 2) do
+        [owner, repo] -> {owner, repo}
+        [repo] -> {setting(:org), repo}
+      end
+
+    %{owner: owner, repo: repo, index: index}
   end
 
   @impl true
