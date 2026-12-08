@@ -36,25 +36,28 @@ defmodule Conductor.Core.Stops do
   10. The Engineer works: not stopped.
   11. The Engineer has a dialog open: `owner-decision`. Its words do not count: an idle Engineer that asks in plain
      text gets the Cause of the Rules below (conductor#94).
-  12. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
+  12. The Card is in Build, no Engineer runs on it, and the Build queue holds it: it waits its turn while the Engineer
+     limit is full (`Conductor.Core.Events.BuildQueue`, conductor#359): `engineer-waiting`. The Cause has no budget, so
+     it is no Delay: the wait is the design of the Engineer limit, and no person must act.
+  13. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  13. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
+  14. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
      `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
      `ci-running` Stop starts at that time, and its text names each check with no status.
-  14. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
-  15. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
+  15. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  16. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
      must change AGENTS.md".
-  16. Nothing above matches: `no-reason`, a Delay.
+  17. Nothing above matches: `no-reason`, a Delay.
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
   works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
   session sent no hook that sets its state gives no Stop from Rule 10 on: Conductor cannot tell.
 
   Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
-  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop has no budget, so it never becomes a Delay: only the
-  TechLead's to-do list shows it. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
+  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop and an `engineer-waiting` Stop have no budget, so they never become
+  a Delay: only the TechLead's to-do list shows them. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
   it shows once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end shows when
   it was shown or delayed. The Progress page shows the state of each Card (conductor#182), and `alert/1` gives the
   message of a Delay to the Owner, which quotes the text of a `conductor-error` Stop and of a `blocked` Stop, whose text names its blockers.
@@ -65,7 +68,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting no-reason)
 
   # The time budget of each Cause in seconds, or nil for none (`config :conductor, Conductor.Core.Stops, budgets:`).
   # merge-not-run starts once the merge budget after the green CI passed, so its own budget is 0: it is a Delay at once.
@@ -90,6 +93,7 @@ defmodule Conductor.Core.Stops do
     "spec-invalid" => "Card spec invalid",
     "blocked" => "waiting on a blocker",
     "pull-request-unlinked" => "pull request not linked",
+    "engineer-waiting" => "waiting for an Engineer",
     "not-acknowledged" => "not seen by the TechLead"
   }
 
@@ -120,7 +124,8 @@ defmodule Conductor.Core.Stops do
   (nil for none), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
   with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
   for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
-  merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing).
+  merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
+  and whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -137,7 +142,8 @@ defmodule Conductor.Core.Stops do
           optional(:blockers) => [blocker()],
           optional(:unreported) => unreported() | nil,
           optional(:irreversible?) => boolean(),
-          optional(:merge_budget) => pos_integer()
+          optional(:merge_budget) => pos_integer(),
+          optional(:waiting?) => boolean()
         }
 
   @typedoc """
@@ -343,6 +349,9 @@ defmodule Conductor.Core.Stops do
   # The Cause of an idle Engineer, or of a Card with no session: what the Card waits on, whatever the Engineer's words.
   defp idle(engineer, view), do: waits(engineer, view)
 
+  # A Card in Build that the Build queue holds waits its turn for an Engineer, whatever its pull request
+  # (conductor#359).
+  defp waits(nil, %{stage: :build, waiting?: true}), do: "engineer-waiting"
   defp waits(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
   defp waits(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
   defp waits(_engineer, %{ci: "pending"}), do: "ci-running"

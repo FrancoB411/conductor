@@ -44,7 +44,10 @@ defmodule ConductorWeb.ProgressRows do
   defp lane_state(%{cause: nil}), do: :success
   defp lane_state(%{delayed?: true}), do: :error
   defp lane_state(%{cause: cause}) when cause in @owner_causes, do: :error
-  defp lane_state(%{cause: "session-not-ended"}), do: :idle
+
+  defp lane_state(%{cause: cause}) when cause in ["session-not-ended", "engineer-waiting"],
+    do: :idle
+
   defp lane_state(_lane), do: :warning
 
   # One row of a to-do list. A Delay is red, a Wait amber. An item names its Card in its id, the repo too, since two
