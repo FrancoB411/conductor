@@ -1,4 +1,4 @@
-Feature parity: 60 of 66 closed, 6 open.
+Feature parity: 60 of 68 closed, 8 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,8 +17,10 @@ flowchart LR
   conductor_339["conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed"]
   conductor_341["conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token"]
   conductor_343["conductor#343: The Owner reads each time in the Delay email and the to-do list in the Owner's time zone, such as Eastern, not UTC"]
+  conductor_349["conductor#349: A grant line that starts with the grant and has more words after it still grants, so the Owner's grant from the phone is never lost"]
+  conductor_350["conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_182,conductor_336,conductor_339,conductor_341,conductor_343 ready
+  class conductor_81,conductor_182,conductor_336,conductor_339,conductor_341,conductor_343,conductor_349,conductor_350 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -34,6 +36,8 @@ flowchart LR
 - conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed
 - conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token
 - conductor#343: The Owner reads each time in the Delay email and the to-do list in the Owner's time zone, such as Eastern, not UTC
+- conductor#349: A grant line that starts with the grant and has more words after it still grants, so the Owner's grant from the phone is never lost
+- conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark
 
 ## The longest chain
 
