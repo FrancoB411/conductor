@@ -360,8 +360,7 @@ defmodule Conductor.Features.Conductor72Test do
   # the Card's Linux user (conductor#107), and its folder.
   defp engineer_session(tmp, card \\ card_in("Build")) do
     home = TestSetup.card_home(Path.join(tmp, "homes"), card)
-    account = Scope.for_engineer(card).account
-    :ok = ClaudeCode.write_settings(account, [], [])
+    :ok = ClaudeCode.write_settings(card, [], [])
     dir = Path.join(home, String.replace(card, "#", "-"))
     File.mkdir_p!(dir)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()

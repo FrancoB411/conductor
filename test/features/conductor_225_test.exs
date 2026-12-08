@@ -49,7 +49,7 @@ defmodule Conductor.Features.Conductor225Test do
 
   defgiven ~r/^the TechLead session\z/, _, %{folder: folder} do
     :ok = Tokens.write_tech_lead()
-    :ok = ClaudeCode.write_settings(Scope.tech_lead_account(), [], [])
+    :ok = ClaudeCode.write_settings(:tech_lead, [], [])
     dir = Path.join(folder, "tech-lead")
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     {:ok, %{session: %{dir: dir, settings: settings}}}

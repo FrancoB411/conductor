@@ -14,6 +14,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Claude
   alias Conductor.Adapters.AISession.ClaudeCode.Place
+  alias Conductor.Scope
 
   require Logger
 
@@ -22,11 +23,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   @running ~S(test -f "$1" && tmux has-session -t "=$2" 2>/dev/null || exit 66; exit 0)
 
   @doc """
-  Each running Engineer, with its Card and its session `card-<repo>-<n>`. A name that does not end in `-<digits>` after
-  a repo name is not a Card's, so it is not listed.
+  The session `card-<repo>-<n>` of each running Engineer. A name that does not end in `-<digits>` after a repo name is
+  not a Card's, so it is not listed. The name is lowercase, so the Adapter gives no Card: the Engineers Sensor reads
+  the Card of each name with the Board's Cards (conductor#327).
   """
-  @spec list(Path.t()) :: [{String.t(), String.t()}]
-  def list(homes), do: Enum.sort(card_users(homes))
+  @spec list(Path.t()) :: [String.t()]
+  def list(homes),
+    do: homes |> card_users() |> Enum.map(fn {_key, user} -> user end) |> Enum.sort()
 
   @doc """
   Writes the Claude login of Conductor's user again into the home of each running Engineer's Linux user
@@ -35,11 +38,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   """
   @spec renew_logins(Path.t()) :: :ok
   def renew_logins(homes) do
-    for {card, _session} <- card_users(homes) do
-      with {:error, reason} <- Claude.write_login(card),
+    for {key, _user} <- card_users(homes) do
+      with {:error, reason} <- Claude.write_login(key),
            do:
              Logger.warning(
-               "The Claude login of the Engineer of #{card} was not renewed: #{inspect(reason)}"
+               "The Claude login of the Engineer of #{key} was not renewed: #{inspect(reason)}"
              )
     end
 
@@ -51,23 +54,24 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
   defp card_users(homes) do
     case File.ls(homes) do
       {:ok, names} ->
-        for "card-" <> name = user <- names,
-            name =~ ~r/\A.+-\d+\z/,
-            card = card_of(name),
-            running?(card),
-            do: {card, user}
+        for user <- names,
+            key = key(user),
+            running?(key),
+            do: {key, user}
 
       {:error, _reason} ->
         []
     end
   end
 
+  # The key of the Linux user `user` for the functions of the Adapter that take a Card: the Card as the name writes it,
+  # in lowercase. The Adapter only builds the same name from it again (`Conductor.Scope.engineer_name/1`), so it needs
+  # no Board's Card; it never gives this key out as a Card. Nil for a user of no Engineer.
+  defp key(user), do: Scope.card_of(user, [])
+
   # True when the Engineer of `card` runs.
   defp running?(card) do
     args = ["-c", @running, "sh", CardHome.script(card, "session_end.exs"), Place.session(card)]
     match?({:ok, _out}, CardUser.run(card, {:sh, args}))
   end
-
-  # The Card of the name `<repo>-<digits>`: the number follows the last `-`, as a repo name may hold a `-`.
-  defp card_of(name), do: String.replace(name, ~r/-(\d+)\z/, "#\\1")
 end

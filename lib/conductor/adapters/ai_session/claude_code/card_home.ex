@@ -39,7 +39,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   @doc "The token file of the Engineer of `card`, in the home of its Linux user: `~/.tokens/<repo>-<n>`."
   @spec token_file(String.t()) :: Path.t()
   def token_file(card),
-    do: Path.join([CardUser.home(card), ".tokens", String.replace(card, "#", "-")])
+    do: Path.join([CardUser.home(card), ".tokens", CardUser.dash(card)])
 
   @doc "The copy of the script `file` (`ClaudeCode.Hook`) in the home of the Linux user of `card`."
   @spec script(String.t(), String.t()) :: Path.t()
