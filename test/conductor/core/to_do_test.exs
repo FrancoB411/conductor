@@ -192,8 +192,8 @@ defmodule Conductor.Core.ToDoTest do
     end
   end
 
-  describe "the text of the TechLead's list (conductor#275)" do
-    test "Many: one line, one part for each item, with NEW before each item marked new" do
+  describe "the text of the TechLead's list (conductor#275, conductor#329)" do
+    test "Many: one numbered block for each item, a blank line between blocks, NEW before each item marked new" do
       [one, two] =
         ToDo.for_role(
           [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
@@ -208,10 +208,9 @@ defmodule Conductor.Core.ToDoTest do
           Map.put(two, :new, true)
         ])
 
-      refute text =~ "\n"
-      assert [first, second] = String.split(text, " | ")
-      assert first == "conductor#2 stopped (no-reason), 8 min left: line one line two"
-      assert second =~ "NEW conductor#1 CI failed (ci-failed), 10 min left"
+      assert [first, second] = String.split(text, "\n\n")
+      assert first == "1. conductor#2 stopped (no-reason), 8 min left:\nline one\nline two"
+      assert second == "2. NEW conductor#1 CI failed (ci-failed), 10 min left."
     end
 
     test "Boundaries: a long Stop text is cut, and a Wait with no budget says so" do
@@ -219,6 +218,20 @@ defmodule Conductor.Core.ToDoTest do
       text = ToDo.text([%{item | text: String.duplicate("x", 1000)}])
       assert text =~ "no time budget"
       assert String.length(text) < 400
+    end
+
+    test "A Stop text with blank lines keeps no blank line, so a blank line always ends a block" do
+      [item] = ToDo.for_role([stop("conductor#1", "ci-failed", 5)], :tech_lead, @now)
+      text = ToDo.text([%{item | text: "  Red\r\n\n\n  log  \n"}])
+      assert text == "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog"
+    end
+
+    test "A failed Deploy puts its error on the next lines" do
+      [deploy] =
+        ToDo.deploy(%DeployFailed{commit: "abc", step: "build", error: "mix\nfailed"}, :tech_lead)
+
+      assert ToDo.text([deploy]) ==
+               "1. a failed Deploy of Conductor at commit abc, step build:\nmix\nfailed"
     end
   end
 

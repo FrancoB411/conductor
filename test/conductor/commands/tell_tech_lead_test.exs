@@ -46,7 +46,7 @@ defmodule Conductor.Commands.TellTechLeadTest do
     assert TellTechLead.run(Scope.system(), @list) == :ok
     assert [{:tech_lead, text}] = FakeAISession.notices()
     assert text =~ @list.fingerprint
-    assert text =~ "2026-12-05 20:00 UTC, with 1 items"
+    assert text =~ "\n2026-12-05 20:00 UTC\n\n1 item.\n"
   end
 
   test "Exceptions: a Role that may not tell the TechLead types nothing" do
