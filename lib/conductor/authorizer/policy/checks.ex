@@ -23,6 +23,20 @@ defmodule Conductor.Authorizer.Policy.Checks do
   def granted_card(%Scope{}, nil, true), do: true
 
   @doc """
+  True when a live grant names the one Setting and the one value of `object` (`%{changes: changes, granted: pairs}`,
+  conductor#336): `changes` holds one Setting, and `pairs` holds its `{setting, value}`. A save of two Settings names
+  no single grant, so it fails. An ask with no save, such as the list of the tools of a Role, passes; each call names
+  its Setting.
+  """
+  @spec granted_setting(Scope.t(), map() | nil, true) :: boolean()
+  def granted_setting(%Scope{}, %{changes: changes, granted: granted}, true)
+      when map_size(changes) == 1,
+      do: hd(Map.to_list(changes)) in granted
+
+  def granted_setting(%Scope{}, %{changes: _changes}, true), do: false
+  def granted_setting(%Scope{}, nil, true), do: true
+
+  @doc """
   True when the deny rule `rule` of the tool policy refuses the call of `object` (`%{call: call, lifted: rules}`): the
   rule matches the call, and no live grant lifts it. An ask with no call refuses nothing.
   """

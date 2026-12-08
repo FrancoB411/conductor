@@ -6,8 +6,8 @@ defmodule Conductor.Inputs.API.Tools do
   The tools of the Commands come from the Command modules: each one that declares `tool` in its `use Conductor.Command`
   is a tool, read when this module compiles (`Conductor.CommandFiles`, docs/decisions/20261205170116). So a new
   Command shows to the TechLead with no edit of its prompt. The text of each tool, what it does and when to call it, is
-  its prompt file `priv/prompts/tools/<name>.md`. The Command `run_check_again` is a Fact, not a Command
-  module (docs/decisions/20261205192255), and the Queries are no Command modules either, so this module declares their
+  its prompt file `priv/prompts/tools/<name>.md`. The Commands `run_check_again` and `set_setting` are Facts, not
+  Command modules (docs/decisions/20261205192255; conductor#336), and the Queries are no Command modules either, so this module declares their
   tools. The Command `grant` and the Query `tech_lead_token` are no tools: one carries the Owner's own words, the
   other a token.
 
@@ -38,6 +38,16 @@ defmodule Conductor.Inputs.API.Tools do
       kind: :command,
       action: :run_check_again,
       args: [card: @card, check: "the name of the Check, such as CodeReviewPassed"],
+      optional: []
+    },
+    %{
+      name: "set_setting",
+      kind: :command,
+      action: :set_setting,
+      args: [
+        setting: "the name of the Setting, such as max_running_cards",
+        value: "the new value, a whole number, as the Owner's grant names it"
+      ],
       optional: []
     },
     %{

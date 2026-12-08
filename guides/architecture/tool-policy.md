@@ -136,25 +136,33 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Owner's. The Owner can also send the line from the Owner's own terminal with the `grant` Command. The Authorizer
   reads the parts of the grant into fields, and Conductor keeps the Owner's line as written. The Owner edits no
   settings file.
-- **The line has a fixed form.** No AI reads the line. Conductor reads four forms:
+- **The line has a fixed form.** No AI reads the line. Conductor reads five forms:
   - `<who> may <what> once` (or `twice`, or `<n> times`), where `<who>` is "the tech lead" or "the engineer of
     `<repo>#<n>`", and the words of `<what>` name one deny rule;
   - `remove Irreversible from <repo>#<n>`, which lets the TechLead remove the label once;
   - `move <repo>#<n>[, <repo>#<n>][ and <repo>#<n>] into Build`, which makes one grant of the TechLead for each Card.
     The TechLead spends it with the tool `move_into_build`, which moves the Card into Build once
     ([Card Lifecycle](card-lifecycle.md#the-owners-two-approvals));
+  - `set <setting> to <value>`, which makes one grant of the TechLead for that runtime Setting and that whole number.
+    The TechLead spends it with the tool `set_setting`, which saves the Setting once
+    ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)). The Command checks the name and the
+    range of the Setting at the save, as it does for the Owner;
   - `withdraw the grants of <who>`.
 
   Any other line of the chat grants nothing.
-- **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`
-  and the `move` forms, the Owner may write more words, split from the grant by a comma, a full stop or a space, for
-  example "move conductor#81 into Build, next". Those words do not count. (kept by
-  `test/features/conductor_349_test.exs`)
+- **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`,
+  the `move` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
+  space, for example "move conductor#81 into Build, next". Those words do not count. (kept by
+  `test/features/conductor_349_test.exs` and `test/conductor/authorizer/grant_line_test.exs`)
 - **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
   Engineer can ask the Owner for a grant. No other role spends a grant of the TechLead: the Authorizer refuses
-  `move_into_build` for an Engineer. (kept by `test/features/conductor_325_test.exs`)
+  `move_into_build` and `set_setting` for an Engineer. (kept by `test/features/conductor_325_test.exs` and
+  `test/features/conductor_336_test.exs`)
 - **One grant covers one account and one rule.** A grant names the account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
+- **A grant of a Setting names one Setting and one value.** The TechLead saves only that value of that Setting. A call
+  with another value, or with two Settings, gets a refusal that names the line the Owner writes to grant it, and the
+  Setting keeps its value. (kept by `test/features/conductor_336_test.exs`)
 - **A grant ends at the first of four events.** The count of uses runs out. Its Card reaches Done. Its time limit
   (`write_grant_max_min`) passes. The Owner withdraws it.
 - **The StateKeeper records each grant as a Fact of the account.** It keeps each grant and each use of a grant in the
