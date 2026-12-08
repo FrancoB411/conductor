@@ -14,6 +14,7 @@ defmodule Conductor.Inputs.API.EngineerCommentTest do
           {"mcp__gitea__issue_write", "add_comment"},
           {"mcp__gitea__issue_write", "edit_comment"},
           {"mcp__gitea__pull_request_review_write", "create"},
+          {"mcp__gitea__pull_request_review_write", "submit"},
           {"mcp__gitea__pull_request_review_write", "reply_comment"}
         ] do
       assert %{"body" => body, "repo" => "conductor"} =
@@ -23,6 +24,42 @@ defmodule Conductor.Inputs.API.EngineerCommentTest do
       # A second pass adds nothing: the comment holds the mark once.
       assert EngineerComment.marked(tool, input(method, body)) == nil
     end
+  end
+
+  test "a submitted review gets the mark on its text, and a review with no text stays with none" do
+    submit = %{"method" => "submit", "pull_number" => 3, "review_id" => 9, "state" => "COMMENT"}
+    tool = "mcp__gitea__pull_request_review_write"
+
+    assert %{"body" => "Looks good.\n\n" <> @mark, "review_id" => 9} =
+             EngineerComment.marked(tool, Map.put(submit, "body", "Looks good."))
+
+    assert EngineerComment.marked(tool, submit) == nil
+    assert EngineerComment.marked(tool, Map.put(submit, "body", "")) == nil
+  end
+
+  test "each inline comment of a new review gets the mark once" do
+    tool = "mcp__gitea__pull_request_review_write"
+
+    input = %{
+      "method" => "create",
+      "pull_number" => 3,
+      "comments" => [
+        %{"path" => "lib/a.ex", "new_line_num" => 4, "body" => "Rename this."},
+        %{"path" => "lib/b.ex", "new_line_num" => 7, "body" => "Done. " <> @mark}
+      ]
+    }
+
+    assert %{"comments" => [first, second]} = marked = EngineerComment.marked(tool, input)
+
+    assert first == %{
+             "path" => "lib/a.ex",
+             "new_line_num" => 4,
+             "body" => "Rename this.\n\n" <> @mark
+           }
+
+    assert second == Enum.at(input["comments"], 1)
+    refute Map.has_key?(marked, "body")
+    assert EngineerComment.marked(tool, marked) == nil
   end
 
   test "a comment that holds a mark of the Engineer already keeps its text" do
