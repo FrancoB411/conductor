@@ -4,10 +4,6 @@ defmodule Conductor.Core.CommandPicker do
   the Commands are its only output; the EventBus hands them to ObanUniqueJob, which drops a repeat.
 
   One Event gives up to three Commands:
-  - `:start_engineer`, when the Card is in Build (conductor#103). Every Card in Build gets an Engineer, wherever its
-    walk stops: also a Card whose pull request is open already, whose walk stops at CIEnded or CIGreen. Its
-    fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a Card once, and StartEngineer
-    starts nothing when an Engineer runs already (guides/architecture/card-lifecycle.md, "Which Card gets an Engineer");
   - the fix Command that the Event names, when it has a fingerprint (`:tell_engineer` only when CI failed on fewer
     than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
     `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
@@ -28,7 +24,9 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `update/1` picks the update of a branch behind master (conductor#49). `back/1` picks the comment of a move back
+  `pick/2` starts no Engineer: `admit/1` picks the start of each Engineer from the `BuildQueue` Event of each
+  `Engineers` Fact, while fewer Engineers than the limit run (conductor#203). `update/1` picks the update of a branch
+  behind master (conductor#49). `back/1` picks the comment of a move back
   (conductor#59). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the
   Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
@@ -102,14 +100,36 @@ defmodule Conductor.Core.CommandPicker do
   ]
 
   @doc """
-  The Commands for `event`: the start of the Engineer in Build, its fix Command when it has a fingerprint, the Fresh
-  Start, and the move to the column of its Stage.
+  The Commands for `event`: its fix Command when it has a fingerprint, the Fresh Start, and the move to the column of
+  its Stage.
   """
   @spec pick(CardChanged.t(), keyword()) :: [command()]
   def pick(%CardChanged{} = event, opts \\ []),
-    do:
-      start(event) ++
-        fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+    do: fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+
+  @doc """
+  The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact (conductor#203; guides/architecture/
+  card-lifecycle.md, "Which Card gets an Engineer"): `:start_engineer` for each of the top waiting Cards, the top Card
+  of the Build column first, while fewer Engineers than the limit run. So the Commands never start more Engineers than
+  the limit. The fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a Card once, and a
+  pass that picks the same top Card again before its Engineer runs adds no second start. StartEngineer starts nothing
+  when an Engineer runs already. `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes
+  by its fields here, so the module stays within the limit of its dependencies.
+  """
+  @spec admit(%{waiting: [binary()], running: non_neg_integer(), limit: pos_integer()}) :: [
+          command()
+        ]
+  def admit(%{waiting: waiting, running: running, limit: limit}),
+    do: starts(waiting, limit - running)
+
+  # The start of each of the first `free` Cards of `waiting`.
+  defp starts([card | rest], free) when free > 0,
+    do: [
+      %{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}
+      | starts(rest, free - 1)
+    ]
+
+  defp starts(_waiting, _free), do: []
 
   @doc """
   The Command for `event`, a `CardChanged` whose walk stops at MasterCurrent (conductor#49): `:update_branch`, which
@@ -333,13 +353,7 @@ defmodule Conductor.Core.CommandPicker do
 
   def show(%StopChanged{}), do: []
 
-  defp start(%CardChanged{card: card, stage: :build}),
-    do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]
-
-  defp start(%CardChanged{}), do: []
-
-  # Only ReviewToDone's PullRequestMerged names the merge, so only a Card in Review gets it: a Card in Build gets the
-  # start of its Engineer instead, and an Event never gives more than three Commands (conductor#103).
+  # Only ReviewToDone's PullRequestMerged names the merge, so only a Card in Review gets it (conductor#103).
   defp fix(
          %CardChanged{
            card: card,

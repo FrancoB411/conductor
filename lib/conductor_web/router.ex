@@ -32,6 +32,9 @@ defmodule ConductorWeb.Router do
     # The Progress page (conductor#182): local only, as the whole of Conductor listens on 127.0.0.1, and with no login,
     # by the Owner's decision of 2026-12-07. It only reads.
     live "/progress", ProgressLive
+
+    # The Controls page, read only (conductor#203): the Owner saves a Setting through the API.
+    live "/controls", ControlsLive
   end
 
   # The API: every Command, Query and webhook enters Conductor here, and only here (conductor#97). Its routes live in
@@ -42,20 +45,7 @@ defmodule ConductorWeb.Router do
   require ConductorWeb.StorybookRoutes
   ConductorWeb.StorybookRoutes.routes()
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
-  if Application.compile_env(:conductor, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
-    import Phoenix.LiveDashboard.Router
-
-    scope "/dev" do
-      pipe_through [:browser, :dev_tools]
-
-      live_dashboard "/dashboard", metrics: ConductorWeb.Telemetry
-      forward "/mailbox", Plug.Swoosh.MailboxPreview
-    end
-  end
+  # The LiveDashboard and the Swoosh mailbox preview, in development only.
+  require ConductorWeb.DevRoutes
+  ConductorWeb.DevRoutes.routes()
 end

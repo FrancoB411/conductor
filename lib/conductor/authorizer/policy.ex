@@ -126,6 +126,11 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The save of runtime Settings, such as the Engineer limit (conductor#203): only the Owner saves them.
+    action :set_setting do
+      allow role: :owner
+    end
+
     # The Query "who am I" of the API: every proven Role may ask it (conductor#97).
     action :who_am_i do
       allow role: :owner

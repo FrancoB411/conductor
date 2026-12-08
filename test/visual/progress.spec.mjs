@@ -23,6 +23,7 @@ for (const { state, file } of pages) {
     await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
     await page.goto(`${server.origin}/stories/${file}`)
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveScreenshot(`progress-${state}.png`, { fullPage: true })
+    const { width } = test.info().project.use.viewport
+    await expect(page).toHaveScreenshot(`progress-${state}-${width}.png`, { fullPage: true })
   })
 }

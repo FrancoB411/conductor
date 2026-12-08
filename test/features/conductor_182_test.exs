@@ -282,9 +282,20 @@ defmodule Conductor.Features.Conductor182Test do
     %{pages: stories} = Conductor.StoryPages.save()
     %{pages: pages} = ProgressPages.save()
 
-    # Only the projects of the pictures: the landing projects need the server of conductor_46_test.exs (LANDING_URL).
+    # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
     {output, status} =
-      System.cmd("npx", ["playwright", "test", "--project=1440", "--project=390"],
+      System.cmd(
+        "npx",
+        [
+          "playwright",
+          "test",
+          "stories.spec.mjs",
+          "progress.spec.mjs",
+          "--project=1440",
+          "--project=390",
+          "--project=progress-1440",
+          "--project=progress-390"
+        ],
         cd: @visual,
         stderr_to_stdout: true
       )

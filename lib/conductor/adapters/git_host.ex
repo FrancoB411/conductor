@@ -151,7 +151,7 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback update_branch(card()) :: :ok | {:error, {:conflict, String.t()} | term()}
 
-  @doc ~s(The Cards in one column of the Board, such as `"Build"`.)
+  @doc ~s(The Cards in one column of the Board, such as `"Build"`, in the Owner's Board order, the top Card first.)
   @callback cards_in(column :: String.t()) :: {:ok, [card()]} | {:error, term()}
 
   @doc "Adds the label named `label` to the Card."
@@ -369,7 +369,7 @@ defmodule Conductor.Adapters.GitHost do
   @spec update_branch(card()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card), do: host().update_branch(card)
 
-  @doc "The Cards in `column`."
+  @doc "The Cards in `column`, in the Board order, the top Card first (conductor#203)."
   @spec cards_in(String.t()) :: {:ok, [card()]} | {:error, term()}
   def cards_in(column), do: host().cards_in(column)
 

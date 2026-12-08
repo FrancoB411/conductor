@@ -7,7 +7,7 @@ defmodule Conductor.Commands.StartEngineerTest do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CommandPicker
-  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
   alias Conductor.FakeAISession
@@ -80,8 +80,9 @@ defmodule Conductor.Commands.StartEngineerTest do
   end
 
   # The StateKeeper deletes a Card's jobs at Done, so a Card reopened after Done has no start job to drop a second
-  # start (conductor#196). Its walk gives Build, the CommandPicker picks the start again, and StartEngineer asks the
-  # AI Session Adapter (`running?/1`): the Engineer that still runs gets no second start (ADR 0005, item 1).
+  # start (conductor#196). Its walk gives Build, the Card waits in the Build queue, the CommandPicker picks the start
+  # again (conductor#203), and StartEngineer asks the AI Session Adapter (`running?/1`): the Engineer that still runs
+  # gets no second start (ADR 0005, item 1).
   test "a Card reopened after Done, with no start job left, gets no second Engineer" do
     card = "conductor#7"
     FakeAISession.start(card, "The first prompt.")
@@ -97,8 +98,8 @@ defmodule Conductor.Commands.StartEngineerTest do
 
     assert walk.stage == :build
 
-    event = %CardChanged{card: card, stage: walk.stage, fix: walk.fix, column: "Build"}
-    assert [%{command: :start_engineer} = start] = CommandPicker.pick(event)
+    queue = %BuildQueue{waiting: [card], running: 0, limit: 3}
+    assert [%{command: :start_engineer} = start] = CommandPicker.admit(queue)
 
     assert StartEngineer.run(Scope.system(), start) == :ok
     assert FakeAISession.starts() == [card]

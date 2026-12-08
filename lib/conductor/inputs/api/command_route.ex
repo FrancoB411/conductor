@@ -43,6 +43,11 @@ defmodule Conductor.Inputs.API.CommandRoute do
   `run/3` gives the answer of each Command as its status and body, and `call/2` sends it; the MCP route sends the same
   answer as the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
 
+  The Command `set_setting` (`{"settings": {"max_running_cards": 2, ...}}`, conductor#203) saves runtime Settings, such
+  as the Engineer limit: only the Owner may (403). It changes no OutsideWorld, so it does not wait in ObanUniqueJob:
+  the StateKeeper saves the Settings at once, and each reader reads them at its next pass. The reply names all the
+  Settings after the save (200), or one reason for each value that a Setting may not take, with nothing saved (422).
+
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
   (201), the grants that a withdraw ended (200), or why the line names neither (422).
@@ -77,6 +82,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   def run(scope, "restart_engineer", params), do: restart_engineer(scope, params)
   def run(scope, "restart_tech_lead", params), do: restart_tech_lead(scope, params)
   def run(scope, "run_check_again", params), do: run_check_again(scope, params)
+  def run(scope, "set_setting", params), do: set_setting(scope, params)
 
   def run(scope, "grant", %{"line" => line}) when is_binary(line),
     do: granted(scope, Grants.record(scope, line, "terminal"))
@@ -85,6 +91,38 @@ defmodule Conductor.Inputs.API.CommandRoute do
     do: Reply.refusal(422, "the Command grant needs the parameter line, the Owner's words")
 
   def run(_scope, name, _params), do: Reply.refusal(404, "no Command named #{name}")
+
+  defp set_setting(scope, %{"settings" => %{} = changes}) do
+    with :ok <- Authorizer.authorize(scope, :set_setting),
+         {:ok, settings} <- StateKeeper.save_settings(changes) do
+      {200, %{saved: settings}}
+    else
+      {:error, :unauthorized} ->
+        Reply.refusal(
+          403,
+          "the Role #{scope.role} may not set_setting; only the Owner saves Settings"
+        )
+
+      {:error, {:invalid, reasons}} ->
+        Reply.refusal(
+          422,
+          Enum.map_join(reasons, " ", fn {name, reason} -> "#{name}: #{reason}" end)
+        )
+
+      {:error, :save_failed} ->
+        Reply.refusal(
+          503,
+          "the StateKeeper could not save the Settings; nothing changed, try again"
+        )
+    end
+  end
+
+  defp set_setting(_scope, _params),
+    do:
+      Reply.refusal(
+        422,
+        "the Command set_setting needs the parameter settings, a map of each Setting's name to its new value"
+      )
 
   defp move_into_build(scope, %{"card" => card}) when is_binary(card) do
     case keep_move(scope, card, StateKeeper.now()) do

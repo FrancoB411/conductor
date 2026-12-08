@@ -21,6 +21,10 @@ defmodule Conductor.Runtime.EventBus do
   Command to ObanUniqueJob, which runs the fix once more. The CommandPicker stays as it is, so the laws of conductor#64
   and their proofs stay as they are.
 
+  A `BuildQueue` Event goes to the subscribers and to the CommandPicker, which picks the start of the Engineer of each
+  top waiting Card in Build while fewer Engineers than the limit run (`CommandPicker.admit/1`, conductor#203). A
+  `LimitChanged` Event, a move of the Engineer limit, goes to the subscribers only, such as the Controls page.
+
   A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291). A
   `ToDoChanged` Event goes to the CommandPicker only, which picks the typing of the TechLead's to-do list into its
   session (conductor#275).
@@ -61,6 +65,8 @@ defmodule Conductor.Runtime.EventBus do
   @doc "Delivers `event` to the subscribers, and hands the Commands the CommandPicker picks from it to ObanUniqueJob."
   @spec publish(
           CardChanged.t()
+          | %{required(:waiting) => [binary()], optional(atom()) => term()}
+          | %{required(:period) => binary(), optional(atom()) => term()}
           | InputChanged.t()
           | %{required(:detail) => binary(), optional(atom()) => term()}
           | DependenciesChanged.t()
@@ -83,6 +89,17 @@ defmodule Conductor.Runtime.EventBus do
 
     hand_all(CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event), event)
   end
+
+  # The BuildQueue Event, named by its field `waiting`, which no other Event has (conductor#203).
+  def publish(%{waiting: _waiting} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    hand_all(CommandPicker.admit(event), event)
+  end
+
+  # The LimitChanged Event, named by its field `period`, which no other Event has (conductor#203): it goes to the
+  # subscribers only.
+  def publish(%{period: _period} = event),
+    do: Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
   # The ToDoChanged Event, named by its fields `fingerprint` and `count`, which no other Event has (conductor#275): it
   # goes to the CommandPicker only.

@@ -35,6 +35,7 @@ defmodule Conductor.Core do
       Measures,
       BurnDown,
       Roadmap,
+      EngineerLimit,
       Shortcuts,
       Epic,
       {Events, :all},

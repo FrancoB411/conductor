@@ -3,12 +3,20 @@
 //   390 px and compares one picture of it with its baseline in baselines/. Baselines come from the browser and the fonts
 //   of CI only (README.md of designs/, "The visual test").
 // - progress.spec.mjs, the visual test of the Progress page (conductor#182): the same, for the page in each data state.
+//   Its own projects, so a run of the Storybook's projects never needs the saved Progress pages.
+// - controls.spec.mjs, the visual test of the Controls page (conductor#203): the same, for the read-only page in each of
+//   its states. Its own projects, so a run of the Storybook's projects never needs the saved Controls pages.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
 //   taken in the same run, so it commits no baseline.
 import { defineConfig } from "@playwright/test"
 
-const stories = { testMatch: ["stories.spec.mjs", "progress.spec.mjs"] }
+const stories = { testMatch: ["stories.spec.mjs"] }
+const base = process.env.BASELINES ?? "{testDir}/baselines"
+// progress-<state>-<width>.png and controls-<state>-<width>.png: the test names the width, as the Storybook's project
+// names do.
+const progress = { testMatch: ["progress.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
+const controls = { testMatch: ["controls.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const landing = {
   testMatch: ["landing.spec.mjs"],
   snapshotPathTemplate: "{testDir}/out/landing/{arg}-{projectName}{ext}",
@@ -23,7 +31,7 @@ export default defineConfig({
   reporter: [["list"]],
   outputDir: "out/results",
   // BASELINES=<folder> compares with other baselines, such as pictures of a local browser that are not committed.
-  snapshotPathTemplate: `${process.env.BASELINES ?? "{testDir}/baselines"}/{arg}-{projectName}{ext}`,
+  snapshotPathTemplate: `${base}/{arg}-{projectName}{ext}`,
   // A missing baseline is written and its test fails; UPDATE_BASELINES=1 writes them all again.
   updateSnapshots: process.env.UPDATE_BASELINES ? "all" : "missing",
   // No pixel may change: the baselines come from the same browser and fonts as the run, and a story page is large, so
@@ -35,6 +43,10 @@ export default defineConfig({
   projects: [
     { name: "1440", ...stories, use: { viewport: { width: 1440, height: 900 } } },
     { name: "390", ...stories, use: { viewport: { width: 390, height: 844 } } },
+    { name: "progress-1440", ...progress, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "progress-390", ...progress, use: { viewport: { width: 390, height: 844 } } },
+    { name: "controls-1440", ...controls, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "controls-390", ...controls, use: { viewport: { width: 390, height: 844 } } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "landing-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } } },

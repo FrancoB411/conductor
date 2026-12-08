@@ -72,7 +72,10 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Display" => "card 182 adds it back: the Progress page is the first one",
     "Progress page" => "card 182 adds it: the Owner opens it at /progress",
     "Lane card" => "card 182 adds it: the Progress page shows one for each active Engineer",
-    "Burn-down" => "card 182 adds it: the StateKeeper saves one row of it each day"
+    "Burn-down" => "card 182 adds it: the StateKeeper saves one row of it each day",
+    "Setting" => "card 203 adds it back: the Owner saves each one through the API",
+    "Engineer limit" =>
+      "card 203 adds it: a Card in Build waits until fewer Engineers than it run"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
@@ -99,7 +102,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Next Step", ~r/Next Step/},
     {"state line", ~r/state line/i},
     {"Sidebar", ~r/Sidebar/},
-    {"Settings", ~r/\bSettings\b/},
     {"Card spec", ~r/Card spec/},
     {"Rules", ~r/\*\*Rules\b|config\/rules/},
     {"Webhook", ~r/\bWebhooks?\b/},
