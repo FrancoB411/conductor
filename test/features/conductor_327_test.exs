@@ -33,10 +33,6 @@ defmodule Conductor.Features.Conductor327Test do
 
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
-
-    # The API reads the time from the StateKeeper (conductor#126): with no Clock Fact of its own, the test read the time
-    # that an earlier test left, and crashed the StateKeeper when it ran first.
-    :ok = Conductor.Test.APIRequests.clock_fact()
     start_supervised!(Fake)
     paths = TestSetup.setup(tmp)
     # The repo of the Card, with the capitals of its name, beside the repo of the setup.
