@@ -57,7 +57,7 @@ defmodule ConductorWeb.ProgressLive do
   defp page(assigns) do
     ~H"""
     <.page_title title={gettext("Progress")} />
-    <div :if={@error} class="mx-4 mb-4 sm:mx-6">
+    <div :if={@error} id="progress-error" class="mx-4 mb-4 sm:mx-6">
       <.notice kind={:error}>
         {gettext(
           "Conductor cannot reach the StateKeeper. The page shows the state it read last and updates when it answers."

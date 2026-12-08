@@ -46,7 +46,9 @@ defmodule ConductorWeb.ProgressRows do
   defp lane_state(%{cause: "session-not-ended"}), do: :idle
   defp lane_state(_lane), do: :warning
 
-  # One row of a to-do list. A Delay is red, a Wait amber. An item of no Card names its Cause in its id.
+  # One row of a to-do list. A Delay is red, a Wait amber. An item names its Card in its id, the repo too, since two
+  # repos can each hold a Card of the same number: `conductor#182` gives `owner-to-do-conductor-182`. An item of no
+  # Card, of a failed Deploy or of an unreachable Sensor (`Conductor.Core.ToDo`), names its Cause in its id.
   defp to_do(%{card: nil} = item, role, _titles, _now),
     do: %{
       dom_id: "#{list_id(role)}-#{item.cause}",
@@ -59,7 +61,7 @@ defmodule ConductorWeb.ProgressRows do
 
   defp to_do(item, role, titles, now),
     do: %{
-      dom_id: "#{list_id(role)}-#{number(item.card)}",
+      dom_id: "#{list_id(role)}-#{String.replace(item.card, "#", "-")}",
       card: number(item.card),
       title: titles[item.card] || item.card,
       reason: reason(item, role),
@@ -79,7 +81,6 @@ defmodule ConductorWeb.ProgressRows do
     do: "Deploy of #{String.slice(commit, 0, 7)} failed at #{step}"
 
   defp no_card_reason(%{failures: failures}), do: "#{failures} reads in a row failed"
-  defp no_card_reason(_item), do: ""
 
   defp since(%DateTime{} = since, %DateTime{} = now),
     do: duration(max(DateTime.diff(now, since), 0))
@@ -119,8 +120,10 @@ defmodule ConductorWeb.ProgressRows do
   defp duration(seconds), do: "#{div(seconds, 3600)} h #{rem(div(seconds, 60), 60)} min"
 
   # "waiting on CI" gives "Waiting on CI".
-  defp sentence(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
-  defp sentence(words), do: words
+  defp sentence(words) do
+    {first, rest} = String.split_at(words, 1)
+    String.upcase(first) <> rest
+  end
 
   # The number of a Card: `conductor#182` gives `182`.
   defp number(card), do: card |> String.split("#") |> List.last()

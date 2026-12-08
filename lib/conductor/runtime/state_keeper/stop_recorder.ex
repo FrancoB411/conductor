@@ -151,12 +151,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defdelegate burn_down(), to: PerformanceRecorder
 
   @doc """
-  After a Clock Fact, saves the row of the burn-down of its UTC day from the milestone of `dependencies`, when that day
-  has no count yet (`StateKeeper.ProgressView.count/3`), and keeps the day of the last count, in memory only.
+  After a Clock Fact (`update/3`, which sets its time), saves the row of the burn-down of its UTC day from the
+  milestone of `dependencies`, when that day has no count yet (`StateKeeper.ProgressView.count/3`), and keeps the day
+  of the last count, in memory only.
   """
   @spec count_burn_down(t(), map() | nil) :: t()
-  def count_burn_down(%{now: nil} = stops, _dependencies), do: stops
-
   def count_burn_down(stops, dependencies),
     do: %{
       stops

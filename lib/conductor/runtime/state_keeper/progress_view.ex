@@ -49,12 +49,20 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   def lanes(cards, engineers, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})
 
-    with {:ok, open} <- StopTable.open(),
-         {:ok, lanes} <- each(active(cards, running), &lane(&1, open, running, now)) do
-      {:ok,
-       %{now: now, lanes: for({lane, facts} <- lanes, do: titled(lane, facts, dependencies))}}
+    with {:ok, stops} <- StopTable.all() do
+      by_card = by_card(stops)
+
+      lanes =
+        for {card, facts} <- active(cards, running),
+            do: card |> lane(by_card[card], running[card], now) |> titled(facts, dependencies)
+
+      {:ok, %{now: now, lanes: lanes}}
     end
   end
+
+  # The Stops of each Card, the oldest start first.
+  defp by_card(stops),
+    do: stops |> Enum.sort_by(& &1.began_at, DateTime) |> Enum.group_by(& &1.card)
 
   # The Cards in Build or Review whose Engineer runs, each with its Facts, the lowest number first.
   defp active(cards, running) do
@@ -67,21 +75,17 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     |> Enum.sort_by(fn {card, _facts} -> key(card) end)
   end
 
-  defp lane({card, facts}, open, running, now) do
-    with {:ok, lane} <- state_of(card, open[card], running[card], now), do: {:ok, {lane, facts}}
+  # `stops`, the Stops of `card` (nil for none), the oldest start first, end with its open Stop, if it has one. A Card
+  # with no open Stop works since the end of its last Stop, or since its Engineer's last change of state.
+  defp lane(card, stops, engineer, now) do
+    case List.last(stops || []) do
+      %{ended_at: nil} = open ->
+        state(card, open.cause, open.delayed_at != nil, open.began_at, now)
+
+      last ->
+        state(card, nil, false, (last && last.ended_at) || engineer.at, now)
+    end
   end
-
-  # A Card with no open Stop works since the end of its last Stop, or since its Engineer's last change of state.
-  defp state_of(card, nil, engineer, now) do
-    with {:ok, stops} <- StopTable.of_card(card),
-         do: {:ok, state(card, nil, false, ended(List.last(stops)) || engineer.at, now)}
-  end
-
-  defp state_of(card, stop, _engineer, now),
-    do: {:ok, state(card, stop.cause, stop.delayed_at != nil, stop.began_at, now)}
-
-  defp ended(%{ended_at: ended}), do: ended
-  defp ended(nil), do: nil
 
   defp state(card, cause, delayed?, since, now),
     do: %{
@@ -96,16 +100,6 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   defp titled(lane, facts, dependencies),
     do: Map.put(lane, :title, title(lane.card, facts, dependencies))
 
-  # `fun` on each item of `items`, in order: `{:ok, results}`, or `:error` at the first failed read.
-  defp each(items, fun) do
-    Enum.reduce_while(Enum.reverse(items), {:ok, []}, fn item, {:ok, done} ->
-      case fun.(item) do
-        {:ok, result} -> {:cont, {:ok, [result | done]}}
-        :error -> {:halt, :error}
-      end
-    end)
-  end
-
   # The title of `card`: from the roadmap milestone, from a Card outside it that a Card of it waits on, or from the
   # Card's pull request.
   defp title(card, facts, dependencies) do
@@ -116,10 +110,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   # Cards sort by repo, then by number as a number.
   defp key(card) do
-    case String.split(card, "#", parts: 2) do
-      [repo, number] -> {repo, String.to_integer(number)}
-      [name] -> {name, 0}
-    end
+    [repo, number] = String.split(card, "#", parts: 2)
+    {repo, String.to_integer(number)}
   end
 
   @doc "The roadmap graph of `dependencies` (`StateKeeper.RoadmapRecorder.roadmap/1`)."

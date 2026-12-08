@@ -124,12 +124,12 @@ defmodule Conductor.Features.Conductor182Test do
   defthen ~r/^the Owner's list shows the Delay only\z/,
           _,
           %{view: view, card: delayed, waits: waits} do
-    assert has_element?(view, "#owner-to-do-#{number(delayed)}")
-    refute has_element?(view, "#owner-to-do-#{number(waits)}")
+    assert has_element?(view, "#owner-to-do-#{dom(delayed)}")
+    refute has_element?(view, "#owner-to-do-#{dom(waits)}")
 
     # The Wait is on the TechLead's list, and the Delay is not.
-    assert has_element?(view, "#tech-lead-to-do-#{number(waits)}")
-    refute has_element?(view, "#tech-lead-to-do-#{number(delayed)}")
+    assert has_element?(view, "#tech-lead-to-do-#{dom(waits)}")
+    refute has_element?(view, "#tech-lead-to-do-#{dom(delayed)}")
     :ok
   end
 
@@ -386,8 +386,11 @@ defmodule Conductor.Features.Conductor182Test do
     card
   end
 
-  # The number of `card`, as the page names its lane and its to-do row: `conductor#12` gives `12`.
+  # The number of `card`, as the page names its lane: `conductor#12` gives `12`.
   defp number(card), do: card |> String.split("#") |> List.last()
+
+  # `card` as the page names its to-do row: `conductor#12` gives `conductor-12`.
+  defp dom(card), do: String.replace(card, "#", "-")
 
   # One Poller pass at `now`, then each Command it picked.
   defp pass(now) do

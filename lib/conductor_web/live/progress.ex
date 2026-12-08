@@ -83,12 +83,8 @@ defmodule ConductorWeb.Progress do
   # The lane with the newest line of its Card's Action log, nil for none.
   defp with_line(scope, lane) do
     with {:ok, %{actions: actions}} <- ActionLog.run(scope, lane.card),
-         do: {:ok, Map.put(lane, :line, newest(actions))}
+         do: {:ok, Map.put(lane, :line, actions |> Enum.map(& &1.reason) |> List.last())}
   end
-
-  defp newest([]), do: nil
-  defp newest([action]), do: action.reason
-  defp newest([_action | rest]), do: newest(rest)
 
   # `fun` on each item of `items`, in order: `{:ok, results}`, or the first error.
   defp each(items, fun) do
