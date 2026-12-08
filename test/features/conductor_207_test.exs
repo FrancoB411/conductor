@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor207Test do
     assert subject =~ card
     assert text =~ card
     assert text =~ "ci-running"
-    assert text =~ "2026-12-04 15:00 UTC"
+    assert text =~ "2026-12-04 10:00 AM EST"
     refute text =~ "<!--"
     refute_received {:alert_flow_got, _message}
 
