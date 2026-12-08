@@ -15,8 +15,10 @@ defmodule Conductor.Start do
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
   `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
-  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` (`(env) -> [line]`) has no default:
-  `mix conductor.start` gives it `Conductor.Start.Boot.at_start/2` with the real `systemctl` and `loginctl`.
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` and `:browser` (each `(env) -> [line]`)
+  have no default. `mix conductor.start` gives `:boot` `Conductor.Start.Boot.at_start/2` with the real `systemctl` and
+  `loginctl`, and `:browser` `Conductor.Start.Browser.open/2` with the real tools, which opens the start page once
+  Conductor started (conductor#363).
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
@@ -58,6 +60,7 @@ defmodule Conductor.Start do
         at = "#{String.trim(sha)} of master in the tmux session conductor, port #{o.env["PORT"]}"
         o.say.("start: Conductor runs at #{at}.")
         o.say.("start: its log: #{Path.join(o.env["HOME"], "conductor/server-blue.log")}")
+        Enum.each(o.browser.(o.env), o.say)
         :ok
 
       {:error, reason} = error ->

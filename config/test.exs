@@ -129,3 +129,7 @@ config :conductor, Conductor.Inputs.Sensors.Clock, first_read: false
 # The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and
 # every other repo uses the app template's list (config/config.exs).
 config :conductor, Conductor.Core.Approval, locked_files: %{"own-list" => ["X.md"]}
+
+# The Docs at /docs (conductor#363): a stand-in folder of two pages, so no test runs `mix docs`. The build of a Deploy
+# writes the real Docs to priv/static/docs.
+config :conductor, docs_from: Path.expand("../test/fixtures/docs", __DIR__)

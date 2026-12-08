@@ -210,7 +210,7 @@ defmodule ConductorWeb.ProgressRowsTest do
   # The page as the LiveView draws it.
   defp draw(data, error),
     do:
-      %{flash: %{}, data: data, error: error, __changed__: nil}
+      %{flash: %{}, data: data, error: error, menu_open: false, __changed__: nil}
       |> ConductorWeb.ProgressLive.render()
       |> Phoenix.LiveViewTest.rendered_to_string()
       |> LazyHTML.from_fragment()

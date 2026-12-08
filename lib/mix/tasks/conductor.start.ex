@@ -9,12 +9,14 @@ defmodule Mix.Tasks.Conductor.Start do
   `make start` runs it in the run copy, `~/conductor/blue`, inside the devShell of the run copy's `flake.lock`. Mix
   compiles the run copy first, so a run copy that does not compile stops the start before any `tmux` call. It exits 1
   with one line `start: <reason>` when the start fails. It gives the start the install of the unit that starts Conductor
-  at boot (`Conductor.Start.Boot`, conductor#215).
+  at boot (`Conductor.Start.Boot`, conductor#215), and the browser step that opens the start page
+  (`Conductor.Start.Browser`, conductor#363).
   """
   use Mix.Task
   use Conductor.Boundaries.Declare, classify_to: Conductor
 
   alias Conductor.Start.Boot
+  alias Conductor.Start.Browser
 
   # The config only: this command must never start Conductor itself, or a second Poller would run.
   @requirements ["app.config"]
@@ -26,7 +28,11 @@ defmodule Mix.Tasks.Conductor.Start do
   def run([]) do
     tools = Boot.tools()
 
-    with {:error, _} <- Conductor.Start.run(boot: &Boot.at_start(&1, tools)),
+    with {:error, _} <-
+           Conductor.Start.run(
+             boot: &Boot.at_start(&1, tools),
+             browser: &Browser.open(&1, Browser.tools())
+           ),
          do: exit({:shutdown, 1})
   end
 

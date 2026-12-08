@@ -25,9 +25,13 @@ defmodule ConductorWeb.ControlsLive do
   @events "events"
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Conductor.PubSub, @events)
-    {:ok, socket |> assign(:page_title, gettext("Controls")) |> read()}
+
+    {:ok,
+     socket
+     |> assign(page_title: gettext("Controls"), menu_open: menu_open?(params))
+     |> read()}
   end
 
   # The Build queue of a pass: the counts come from the Event, and the Settings from the StateKeeper.
@@ -58,10 +62,10 @@ defmodule ConductorWeb.ControlsLive do
   def render(assigns) do
     ~H"""
     <div class="flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
-      <.top_bar />
+      <.top_bar menu_open={@menu_open} />
       <%!-- The row fills the window, so the side menu reaches its foot also on a short page. --%>
       <div class="flex flex-1">
-        <.side_menu current={:controls} />
+        <.side_menu current={:controls} open={@menu_open} />
         <main id="main" class="min-w-0 flex-1">
           <.page_title title={gettext("Controls")} />
           <div class="flex max-w-3xl flex-col gap-4 px-4 pb-10 sm:px-6">

@@ -45,6 +45,9 @@ Engineer session keeps running ([ADR 0009](docs/decisions/0009-start-command.md)
   `sudo loginctl enable-linger <user>`. `make boot-off` turns the boot start off, and `make start` keeps it off;
   `make boot-on` turns it on again. On WSL, Windows must also start WSL at boot: see
   [ui-and-operations.md, section 4, step 7](guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback).
+- When Conductor answers, `make start` opens its start page, http://127.0.0.1:4010, in your browser: on WSL the
+  Windows browser (`wslview` or `explorer.exe`), elsewhere `xdg-open` or `open`. With no browser opener it prints the
+  URL. The start page links to the Progress page, the Controls page and the Docs. The start at boot opens no browser.
 - Open Conductor at http://127.0.0.1:4010, the front door: the copy that works answers there, Blue or Green.
   `make status` names the copy that works, its port and its commit
   ([ui-and-operations.md, section 4](guides/architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).

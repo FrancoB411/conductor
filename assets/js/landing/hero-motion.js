@@ -1,19 +1,35 @@
 // The landing hero's motion (conductor#46), as the live site runs it: dendral/conductor-landing-site
 // public/hero-motion.js (commit f95bc3b). It draws on the canvases of the hero over hero-threshold.webp and sets
 // data-live on the hero once its first frame is drawn; landing.css then fades the still picture into the motion. It
-// stops under reduced motion. One change: it is an ES module that imports the lens pass, so app.js bundles it and the
-// design test/visual/designs/landing.html loads the same file. On a page with no hero it does nothing.
+// stops under reduced motion. Changes: it is an ES module that imports the lens pass, so app.js bundles it and the
+// design test/visual/designs/landing.html loads the same file; and the start page (conductor#363) runs the same motion
+// as its background through the hook HeroMotion, which starts it at each mount, also after a live navigation, and stops
+// it when LiveView removes the page. The graphite look comes from the nearest element of class graphite. On a page with
+// no hero it does nothing.
 import { createAnamorphicLens } from "./anamorphic-lens.js";
 
+// The landing page has no LiveView: the motion starts when the script loads. A hero of a hook starts on its mount.
 const sculpture = document.querySelector('canvas[data-motion]');
-if (sculpture) runSculpture(sculpture);
+if (sculpture && !sculpture.closest('[phx-hook]')) runSculpture(sculpture);
 
+// The hook of a hero in a LiveView page (ScreenComponents.hero_scene/1 with `hook`).
+export const HeroMotion = {
+  mounted() {
+    const canvas = this.el.querySelector('canvas[data-motion]');
+    this.stop = canvas ? runSculpture(canvas) : null;
+  },
+  destroyed() {
+    this.stop?.();
+  },
+};
+
+// Runs the motion on `canvas`; it returns the function that stops it.
 function runSculpture(canvas) {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return () => {};
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const variant = canvas.dataset.motion;
-  const graphite = document.body.classList.contains('graphite');
+  const graphite = Boolean(canvas.closest('.graphite'));
   const lensCanvas = graphite && canvas.parentElement.querySelector('.lens-pass');
   const paintLens = lensCanvas && createAnamorphicLens(lensCanvas);
   const bloomCanvas = variant === 'threshold' ? document.createElement('canvas') : null;
@@ -351,9 +367,18 @@ function runSculpture(canvas) {
     draw(motion.matches ? 0 : elapsed);
     if(visible && !motion.matches && !document.hidden) frame=requestAnimationFrame(tick);
   }
-  new ResizeObserver(()=>draw(motion.matches ? 0 : elapsed)).observe(canvas);
-  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();}).observe(canvas);
+  const resized = new ResizeObserver(()=>draw(motion.matches ? 0 : elapsed));
+  resized.observe(canvas);
+  const seen = new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
+  seen.observe(canvas);
   motion.addEventListener('change',sync);
   document.addEventListener('visibilitychange',sync);
   sync();
+  return () => {
+    cancelAnimationFrame(frame);
+    resized.disconnect();
+    seen.disconnect();
+    motion.removeEventListener('change',sync);
+    document.removeEventListener('visibilitychange',sync);
+  };
 }

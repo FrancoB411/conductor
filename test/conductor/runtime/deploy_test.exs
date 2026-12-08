@@ -115,6 +115,7 @@ defmodule Conductor.Runtime.DeployTest do
                ~w(mix deps.get --only prod),
                ~w(mix compile),
                ~w(mix assets.deploy),
+               ~w(mix docs),
                ~w(mix release --overwrite)
              ]
 

@@ -17,7 +17,8 @@
 #  7. It runs `mix deps.get && mix conductor.start` there, with CONDUCTOR_COPY=blue and the one database of both
 #     copies, DATABASE_PATH (~/conductor/conductor.db). Mix compiles Blue first, so a copy that does not compile starts
 #     nothing. The task builds the release of Blue (MIX_ENV=prod), stops the tmux session conductor only, migrates
-#     with the release, and starts the release in a new session (dendral/conductor#188).
+#     with the release, and starts the release in a new session (dendral/conductor#188). When Conductor answers, the
+#     task opens the start page in the browser (Conductor.Start.Browser, conductor#363).
 # Env: the names of .env.example. CONDUCTOR_REPO (default: the origin of the clone that runs make start).
 set -euo pipefail
 

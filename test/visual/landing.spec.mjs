@@ -1,4 +1,4 @@
-// The end-to-end checks of the landing page, / (conductor#46): a real browser opens the page that Conductor serves at
+// The end-to-end checks of the landing page, /landing (conductor#46; / until conductor#363): a real browser opens the page that Conductor serves at
 // LANDING_URL, at 1440 px and 390 px wide. test/features/conductor_46_test.exs starts Conductor on a free port, sets
 // LANDING_URL and runs each test by its name (--grep), one test for each browser scenario of the Card:
 //   "the page shows no console error"              The page shows no browser console error

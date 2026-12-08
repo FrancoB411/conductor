@@ -20,19 +20,46 @@ defmodule ConductorWeb.ScreenComponents do
 
   @states ~w(success warning error idle)a
 
+  # The classes of a closed side menu: it lies left of the screen, hidden. The side-panel icon toggles them, and the
+  # menu's transition slides it in or out; the page loads with them, so nothing moves at load (conductor#363).
+  @menu_closed "-translate-x-full invisible"
+
   @doc """
   The bar at the top of every page: the wing mark and the name, a badge that says what the page is, the theme switch,
-  and the side-panel icon that opens the side menu. The public board has no side menu (`menu={false}`).
+  and the side-panel icon that opens and closes the side menu (`side_menu/1`). An app page shows the icon on a narrow
+  screen only, where its menu is a drawer (`menu={:narrow}`); the start page shows it at each width (`menu={:always}`,
+  conductor#363). The public board has no side menu (`menu={:none}`).
+
+  The icons follow the Owner's guide, the Dendral server monitor: the theme switch shows a sun of 16 px in the dark
+  theme and a moon in the light one, and to its right the side-panel icon of 20 px, a rounded box with a line near its
+  right edge, whose right strip is filled while the menu is open. Its `aria-expanded` and its label follow the menu.
   """
   attr :badge, :string,
     default: nil,
     doc: "a short word next to the name, such as \"Live demo · read only\""
 
-  attr :home, :string, default: "/", doc: "where the wing mark leads"
-  attr :menu, :boolean, default: true, doc: "show the side-panel icon that opens the side menu"
+  attr :home, :string,
+    default: "/",
+    doc: "where the wing mark leads: the start page, the way back from each page"
+
+  attr :menu, :atom,
+    values: [:narrow, :always, :none],
+    default: :narrow,
+    doc: "where the side-panel icon shows: on a narrow screen, at each width, or never"
+
+  attr :menu_open, :boolean,
+    default: false,
+    doc: "the side menu loads open, as after a press on a big card of the start page"
 
   @spec top_bar(map()) :: Phoenix.LiveView.Rendered.t()
   def top_bar(assigns) do
+    assigns =
+      assign(assigns,
+        menu_closed: @menu_closed,
+        open_label: gettext("Open the menu"),
+        close_label: gettext("Close the menu")
+      )
+
     ~H"""
     <header
       id="top-bar"
@@ -56,7 +83,7 @@ defmodule ConductorWeb.ScreenComponents do
         data-phx-theme="light"
         aria-label={gettext("Switch to the light theme")}
       >
-        <.icon name="hero-sun" class="size-5" />
+        <.icon name="hero-sun" class="size-4" />
       </button>
       <button
         type="button"
@@ -66,28 +93,42 @@ defmodule ConductorWeb.ScreenComponents do
         data-phx-theme="dark"
         aria-label={gettext("Switch to the dark theme")}
       >
-        <.icon name="hero-moon" class="size-5" />
+        <.icon name="hero-moon" class="size-4" />
       </button>
       <button
-        :if={@menu}
+        :if={@menu != :none}
         type="button"
         id="nav-toggle"
-        class="btn btn-ghost btn-circle lg:hidden"
-        phx-click={JS.toggle(to: "#side-menu", display: "flex")}
+        class={["group btn btn-ghost btn-circle", @menu == :narrow && "lg:hidden"]}
+        phx-click={
+          JS.toggle_class(@menu_closed, to: "#side-menu")
+          |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+          |> JS.toggle_attribute({"aria-label", @close_label, @open_label})
+        }
         aria-controls="side-menu"
-        aria-label={gettext("Open the menu")}
+        aria-expanded={to_string(@menu_open)}
+        aria-label={if(@menu_open, do: @close_label, else: @open_label)}
       >
         <svg
-          class="size-5"
-          viewBox="0 0 24 24"
+          class="size-5 group-aria-expanded:hidden"
+          viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          stroke-width="1.25"
           aria-hidden="true"
         >
-          <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+          <rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M10 2.5v11" />
+        </svg>
+        <svg
+          class="hidden size-5 group-aria-expanded:block"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.25"
+          aria-hidden="true"
+        >
+          <rect x="2" y="2.5" width="12" height="11" rx="2" />
+          <path d="M10 2.5h2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-2z" fill="currentColor" stroke="none" />
         </svg>
       </button>
     </header>
@@ -120,30 +161,48 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The side menu of the app pages: one link for each page, the current page marked. It shows on a wide screen; on a
-  narrow one the side-panel icon of the top bar opens it.
-  """
-  attr :current, :atom, values: [:progress, :board, :controls], required: true
+  The side menu: one link for each page that Conductor serves, the current page marked, and the Docs (conductor#363).
+  The Card of the public board adds its link back.
 
-  attr :open, :boolean,
+  It loads closed wherever it lies over the page, as a drawer at the left edge under the top bar: below 1024 px on an
+  app page, and at each width on the start page (`column={false}`). The side-panel icon of the top bar opens it, and it
+  slides in from the left; at load nothing moves. On a wide screen an app page shows it as an open column. A press on a
+  big card of the start page opens the page with the menu already open (`open`), with no slide-in.
+  """
+  attr :current, :atom, values: [:progress, :controls, nil], default: nil
+
+  attr :column, :boolean,
+    default: true,
+    doc:
+      "an open column of the page on a wide screen; false: a drawer at each width, as on the start page"
+
+  attr :open, :boolean, default: false, doc: "the menu loads open, with no slide-in"
+
+  attr :inline, :boolean,
     default: false,
-    doc: "show the menu at every width, as when the side-panel icon opened it"
+    doc: "draw the menu open in the flow of the page at every width, as its story does"
 
   @spec side_menu(map()) :: Phoenix.LiveView.Rendered.t()
   def side_menu(assigns) do
     assigns =
-      assign(assigns, :pages, [
-        {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
-        {:board, gettext("Board"), "/board", "hero-view-columns"},
-        {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
-      ])
+      assign(assigns,
+        pages: [
+          {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
+          {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
+        ],
+        closed: @menu_closed
+      )
 
     ~H"""
     <nav
       id="side-menu"
       class={[
-        "w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
-        if(@open, do: "flex", else: "hidden lg:flex")
+        "flex w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
+        !@inline &&
+          "fixed bottom-0 left-0 top-16 z-30 shadow-lg transition-[translate,visibility] duration-300 ease-out",
+        !@inline && !@open && @closed,
+        !@inline && @column &&
+          "lg:visible lg:static lg:z-auto lg:translate-x-0 lg:shadow-none lg:transition-none"
       ]}
       aria-label={gettext("Pages")}
     >
@@ -161,9 +220,82 @@ defmodule ConductorWeb.ScreenComponents do
       >
         <.icon name={icon} class="size-5" />{label}
       </.link>
+      <.link
+        id="side-menu-docs"
+        href={docs_path()}
+        target="_blank"
+        rel="noopener"
+        class="flex min-h-11 items-center gap-3 rounded-field px-3 text-sm text-muted transition-colors hover:bg-base-300 hover:text-base-content"
+      >
+        <.icon name="hero-book-open" class="size-5" />{gettext("Docs")}
+      </.link>
     </nav>
     """
   end
+
+  @doc """
+  The hero scene: the landing hero's picture and the canvases of its motion (assets/js/landing/hero-motion.js), with the
+  shade that darkens it toward the middle. The landing page shows it behind its headline, and the start page behind its
+  links (conductor#363). The caller places it: it fills its nearest positioned parent, behind the content. A LiveView
+  page passes `hook`, so the motion starts at each mount, also after a live navigation; the motion takes its graphite
+  look from the nearest element of class `graphite`. Under reduced motion the canvases stay hidden and the picture shows
+  (assets/css/landing.css).
+  """
+  attr :src, :string,
+    required: true,
+    doc: "the still picture, such as ~p\"/images/hero-threshold.webp\""
+
+  attr :id, :string, default: nil, doc: "required with `hook`"
+
+  attr :hook, :boolean,
+    default: false,
+    doc: "start the motion through the LiveView hook HeroMotion"
+
+  @spec hero_scene(map()) :: Phoenix.LiveView.Rendered.t()
+  def hero_scene(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class="study-scene absolute inset-0 -z-10"
+      aria-hidden="true"
+      phx-hook={@hook && "HeroMotion"}
+      phx-update={@hook && "ignore"}
+    >
+      <img
+        src={@src}
+        alt=""
+        width="1536"
+        height="1024"
+        fetchpriority="high"
+        class="size-full object-cover opacity-80 grayscale"
+      />
+      <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
+      <canvas class="lens-pass absolute inset-0 size-full"></canvas>
+      <div class="hero-shade absolute inset-0"></div>
+    </div>
+    """
+  end
+
+  @doc """
+  Whether a page loads with its side menu open: after a press on a big card of the start page, whose link holds
+  `?menu=open` (conductor#363). The Progress and Controls pages read it at mount.
+  """
+  @spec menu_open?(map() | atom()) :: boolean()
+  def menu_open?(%{"menu" => "open"}), do: true
+  def menu_open?(_params), do: false
+
+  @doc """
+  The path of a page with its side menu open, for a big card of the start page.
+  """
+  @spec with_menu_open(String.t()) :: String.t()
+  def with_menu_open(path), do: path <> "?menu=open"
+
+  @doc """
+  The path of the Docs (conductor#363): the first page of the Docs that `mix docs` writes and the build of each Deploy
+  builds from its own commit. The endpoint serves them at `/docs`.
+  """
+  @spec docs_path() :: String.t()
+  def docs_path, do: "/docs/index.html"
 
   @doc "The title of a page, and a line under it when the page needs one."
   attr :title, :string, required: true
