@@ -422,6 +422,20 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
                """
     end
 
+    test "pastes a text of several lines as one bracketed paste, then types Enter (conductor#329)",
+         %{tmp_dir: tmp} do
+      text = "TODO LIST\nv1:abc\n\n1. conductor#1 CI failed (ci-failed), 10 min left:\nRed"
+
+      assert ClaudeCode.tell("conductor#7", text) == :ok
+
+      assert File.read!(Path.join(tmp, "tmux.log")) ==
+               """
+               set-buffer -b card-conductor-7 -- #{text}
+               paste-buffer -p -d -b card-conductor-7 -t =card-conductor-7:
+               send-keys -t =card-conductor-7: Enter
+               """
+    end
+
     test "the prompt names the commit and the Card, and says to skip it after a newer push" do
       prompt =
         Prompts.fill("engineer/ci_red",
