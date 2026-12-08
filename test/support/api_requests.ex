@@ -11,7 +11,8 @@ defmodule Conductor.Test.APIRequests do
       {Conductor, :compile},
       Conductor.Core,
       Conductor.Runtime,
-      Conductor.Test.LinuxUserHeader
+      Conductor.Test.LinuxUserHeader,
+      ConductorWeb
     ],
     exports: []
 
@@ -21,6 +22,7 @@ defmodule Conductor.Test.APIRequests do
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Test.LinuxUserHeader
+  alias Phoenix.ConnTest
 
   @doc "The request `conn` of the caller with Linux user `user` and the bearer `token` (none for nil), to this machine's API."
   @spec as(Plug.Conn.t(), String.t(), String.t() | nil) :: Plug.Conn.t()
@@ -51,5 +53,37 @@ defmodule Conductor.Test.APIRequests do
     card = "conductor##{System.unique_integer([:positive])}"
     :ok = StateKeeper.update(%Column{card: card, column: column})
     card
+  end
+
+  @doc """
+  Sends the line `line` of the TechLead's chat, as the TechLead's UserPromptSubmit hook does, through the real
+  Endpoint: a line of the Owner may grant (guides/architecture/tool-policy.md, section 4).
+  """
+  @spec chat_line(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
+  def chat_line(conn, line),
+    do:
+      post_json(conn, "/api/hooks/user_prompt_submit", %{
+        "hook_event_name" => "UserPromptSubmit",
+        "prompt" => line
+      })
+
+  @doc "The result of the MCP tool call `name` with `arguments`, through the real Endpoint's MCP route."
+  @spec call_tool(Plug.Conn.t(), String.t(), map()) :: map()
+  def call_tool(conn, name, arguments) do
+    conn
+    |> mcp("tools/call", %{name: name, arguments: arguments})
+    |> ConnTest.json_response(200)
+    |> Map.fetch!("result")
+  end
+
+  @doc "The MCP request `method` with `params`, through the real Endpoint's MCP route."
+  @spec mcp(Plug.Conn.t(), String.t(), map()) :: Plug.Conn.t()
+  def mcp(conn, method, params),
+    do: post_json(conn, "/api/mcp", %{jsonrpc: "2.0", id: 1, method: method, params: params})
+
+  defp post_json(conn, path, body) do
+    conn
+    |> put_req_header("content-type", "application/json")
+    |> ConnTest.dispatch(ConductorWeb.Endpoint, :post, path, Jason.encode!(body))
   end
 end
