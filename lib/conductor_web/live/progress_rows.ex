@@ -49,7 +49,7 @@ defmodule ConductorWeb.ProgressRows do
   # One row of a to-do list. A Delay is red, a Wait amber. An item of no Card names its Cause in its id.
   defp to_do(%{card: nil} = item, role, _titles, _now),
     do: %{
-      id: "#{list_id(role)}-#{item.cause}",
+      dom_id: "#{list_id(role)}-#{item.cause}",
       card: nil,
       title: item.waits_on,
       reason: no_card_reason(item),
@@ -59,7 +59,7 @@ defmodule ConductorWeb.ProgressRows do
 
   defp to_do(item, role, titles, now),
     do: %{
-      id: "#{list_id(role)}-#{number(item.card)}",
+      dom_id: "#{list_id(role)}-#{number(item.card)}",
       card: number(item.card),
       title: titles[item.card] || item.card,
       reason: reason(item, role),

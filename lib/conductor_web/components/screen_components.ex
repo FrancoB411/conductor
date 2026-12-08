@@ -300,9 +300,10 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A to-do row: a Delay that needs the Owner (`:error`), or a Wait under its budget on the TechLead's list (`:warning`).
-  An item of no Card, such as an unreachable Sensor, has no link.
+  An item of no Card, such as an unreachable Sensor, has no link. `dom_id` is the element id of the row: not `id`,
+  as Phoenix Storybook gives an `id` attr to each variation and shows it in the code of the story.
   """
-  attr :id, :string, default: nil
+  attr :dom_id, :string, default: nil
 
   attr :card, :any,
     default: nil,
@@ -317,13 +318,11 @@ defmodule ConductorWeb.ScreenComponents do
   @spec to_do_row(map()) :: Phoenix.LiveView.Rendered.t()
   def to_do_row(assigns) do
     ~H"""
-    <li id={@id} class="flex items-start gap-3 py-3">
+    <li id={@dom_id} class="flex items-start gap-3 py-3">
       <span class={["mt-2 size-2 shrink-0 rounded-full", dot_class(@state)]} aria-hidden="true"></span>
       <div class="min-w-0 flex-1">
         <p class="truncate">
-          <.link :if={@card} class="link-hover font-mono text-sm text-muted" href={@href}>
-            #{@card}
-          </.link>
+          <.card_link :if={@card} card={@card} href={@href} />
           {@title}
         </p>
         <p class="text-sm text-muted">{@reason}</p>
@@ -333,12 +332,19 @@ defmodule ConductorWeb.ScreenComponents do
     """
   end
 
+  # The link holds only the number: a space inside it would take the link's mono font and move the title.
+  defp card_link(assigns) do
+    ~H"""
+    <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
+    """
+  end
+
   @doc """
   A measure: its label and group, the main number, its line on the normal band, and the goal. With no value it shows a
-  dash; `measured={false}` says the measure is not counted yet. With an `id`, the goal and the value have the ids
-  `<id>-goal` and `<id>-value`.
+  dash; `measured={false}` says the measure is not counted yet. With a `dom_id`, the measure, its goal and its value
+  have the element ids `<dom_id>`, `<dom_id>-goal` and `<dom_id>-value` (not `id`: Phoenix Storybook fills an `id`).
   """
-  attr :id, :string, default: nil
+  attr :dom_id, :string, default: nil
   attr :label, :string, required: true
   attr :group, :string, required: true, doc: "the goal of the measure: Speed or Reliability"
   attr :value, :string, default: nil
@@ -351,15 +357,23 @@ defmodule ConductorWeb.ScreenComponents do
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
     ~H"""
-    <div id={@id} class="min-w-0">
+    <div id={@dom_id} class="min-w-0">
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-medium uppercase tracking-wide text-muted">{@label}</p>
-        <span id={@id && @id <> "-goal"} class="badge badge-ghost badge-sm">{@group}</span>
+        <span id={@dom_id && @dom_id <> "-goal"} class="badge badge-ghost badge-sm">{@group}</span>
       </div>
-      <p :if={!@measured} id={@id && @id <> "-value"} class="mt-1 text-2xl font-semibold text-idle">
+      <p
+        :if={!@measured}
+        id={@dom_id && @dom_id <> "-value"}
+        class="mt-1 text-2xl font-semibold text-idle"
+      >
         {gettext("not measured")}
       </p>
-      <p :if={@measured} id={@id && @id <> "-value"} class="mt-1 text-2xl font-semibold tabular-nums">
+      <p
+        :if={@measured}
+        id={@dom_id && @dom_id <> "-value"}
+        class="mt-1 text-2xl font-semibold tabular-nums"
+      >
         {@value || "–"}
       </p>
       <div :if={@measured and length(@values) > 1} class="mt-2">

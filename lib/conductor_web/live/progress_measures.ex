@@ -32,7 +32,7 @@ defmodule ConductorWeb.ProgressMeasures do
       measure = Enum.find(newest.measures, &(&1.name == name))
 
       %{
-        id: "measure-" <> name,
+        dom_id: "measure-" <> name,
         label: label,
         group: goal(name, measure),
         value: measure && value(name, measure.value),
