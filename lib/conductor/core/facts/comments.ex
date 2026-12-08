@@ -9,6 +9,10 @@ defmodule Conductor.Core.Facts.Comments do
   account, so a Comment tells its writer by its marker, as a prompt does (`Conductor.Inputs.Sensors.Engineers`): a
   Comment that Conductor wrote (`from=conductor`, or a marker of its review, its shortcut search or its report of a
   change) or that an Engineer wrote (`from=engineer`) goes. Every other Comment stays.
+
+  So Conductor tells an Engineer only of comments by others (kept by `test/features/conductor_350_test.exs`). The
+  Engineer's PreToolUse hook adds `from=engineer` to each comment that an Engineer writes with the Gitea tools
+  (`Conductor.Inputs.API.EngineerComment`, conductor#350), so no Engineer can forget the marker.
   """
 
   @typedoc "One Comment: its id on the Git host, its text, and where it is."

@@ -4,11 +4,9 @@ defmodule Conductor.Inputs.API.HookRoute do
   (guides/architecture/tool-policy.md, section 3; conductor#72). The hook script of the ClaudeCode Adapter sends it
   with the session's token, so the Authenticator proves the TechLead or the Engineer first.
 
-  - `pre_tool_use`: before each tool call of the session. `Conductor.Inputs.API.ToolCall` builds the call, with the
-    labels of the Card it names and, for an Engineer's file tool, the facts of its file (conductor#126). The Authorizer
-    answers for the call with the live grants of the Account: `{"decision": "allow"}`, or `{"decision": "deny", "rule": ..., "use": ...}`. A call that a live grant
-    lets run counts one use of the grant, and the reply names the grant. With the query `answer=claude_code`, a deny
-    is the output of a Claude Code PreToolUse hook, which the hook script prints as it is.
+  - `pre_tool_use`: before each tool call of the session. `Conductor.Inputs.API.PreToolUseRoute` answers it: allow,
+    or deny with the `use` line of the rule; and for an Engineer's comment, the comment with the mark from=engineer
+    (conductor#350).
   - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat: a line that names a
     grant or a withdraw is the Owner's (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent,
     grants nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
@@ -45,10 +43,10 @@ defmodule Conductor.Inputs.API.HookRoute do
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.OutputScanRoute
+  alias Conductor.Inputs.API.PreToolUseRoute
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.API.SessionHooks
   alias Conductor.Inputs.API.SettingsJob
-  alias Conductor.Inputs.API.ToolCall
   alias Conductor.Inputs.SessionStart
   alias Conductor.Runtime.StateKeeper
 
@@ -63,7 +61,7 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   defp route(%{params: %{"tool_name" => tool}} = conn, "pre_tool_use", _opts)
        when is_binary(tool),
-       do: pre_tool_use(conn, tool, tool_input(conn.params))
+       do: PreToolUseRoute.call(conn, tool, tool_input(conn.params))
 
   defp route(conn, "pre_tool_use", _opts),
     do: Reply.refuse(conn, 422, "the hook pre_tool_use needs the field tool_name")
@@ -79,41 +77,6 @@ defmodule Conductor.Inputs.API.HookRoute do
     do: OutputScanRoute.call(conn, opts)
 
   defp route(conn, name, _opts), do: Reply.refuse(conn, 404, "no hook named #{name}")
-
-  defp pre_tool_use(conn, tool, input) do
-    scope = conn.assigns.scope
-    call = ToolCall.of(scope, tool, input)
-    at = StateKeeper.now()
-    live = Grants.live(scope.account, at)
-    grants = for grant <- live, do: %{rule: grant.rule, card: grant.card}
-
-    case Authorizer.authorize_command(scope, call, grants) do
-      :ok ->
-        Reply.json(conn, 200, %{decision: "allow"})
-
-      {:granted, rule} ->
-        Reply.json(conn, 200, %{decision: "allow", granted: use(live, rule, call, at)})
-
-      {:refused, rule, use} ->
-        Reply.json(conn, 200, deny(conn.query_params, rule, use))
-
-      {:error, :unauthorized} ->
-        Reply.refuse(conn, 403, "the Role #{scope.role} may not run_command")
-    end
-  end
-
-  # The hook script of Claude Code asks with `answer=claude_code`, and prints the reply as it is: Claude Code then runs
-  # no such command and shows the `use` line to the session. So the script needs no JSON tool.
-  defp deny(%{"answer" => "claude_code"}, _rule, use),
-    do: %{
-      hookSpecificOutput: %{
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: use
-      }
-    }
-
-  defp deny(_query, rule, use), do: %{decision: "deny", rule: rule, use: use}
 
   # An Engineer's prompt starts its turn (conductor#121); a line of the TechLead's chat may also grant.
   defp user_prompt_submit(conn, %{role: :engineer}), do: SessionHooks.reply(conn)
@@ -200,14 +163,4 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   defp tool_input(%{"tool_input" => %{} = input}), do: input
   defp tool_input(_params), do: %{}
-
-  # Counts one use of the grant that lifts `rule` for the call.
-  defp use(live, rule, call, at),
-    do:
-      Grants.use(
-        live,
-        rule,
-        %{card: call.card, tool: call.tool, command: ToolCall.command(call)},
-        at
-      )
 end

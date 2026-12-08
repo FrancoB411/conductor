@@ -143,6 +143,33 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
            }
   end
 
+  # conductor#350: an Engineer's comment gets the mark from=engineer; the TechLead's comment stays as it is, so it
+  # reaches the Engineer.
+  test "only an Engineer's comment write gets the mark, and a caller without answer=claude_code reads it as input",
+       %{tech_lead: tech_lead} do
+    card = card_in("Build")
+    [repo, number] = String.split(card, "#")
+    engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
+
+    input = %{
+      "method" => "add_comment",
+      "repo" => repo,
+      "issue_number" => number,
+      "body" => "Hi."
+    }
+
+    call = %{"tool_name" => "mcp__gitea__issue_write", "tool_input" => input}
+
+    assert json_response(post_json(engineer, "/api/hooks/pre_tool_use", call), 200) == %{
+             "decision" => "allow",
+             "input" => %{input | "body" => "Hi.\n\n<!-- from=engineer -->"}
+           }
+
+    assert json_response(post_json(tech_lead, "/api/hooks/pre_tool_use", call), 200) == %{
+             "decision" => "allow"
+           }
+  end
+
   # conductor#126: each session start hands the write of the session's settings.
   test "an Engineer's session start hands write_settings with the live grants and the locked files",
        %{
