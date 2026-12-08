@@ -95,6 +95,8 @@ config :conductor, Conductor.Runtime.Deploy,
     ~w(mix deps.get --only prod),
     ~w(mix compile),
     ~w(mix assets.deploy),
+    # The Docs of this commit, which the release serves at /docs (conductor#363).
+    ~w(mix docs),
     ~w(mix release --overwrite)
   ],
   # Each migration only adds (guides/architecture/changing-code.md), so the copy that works runs on the new schema.

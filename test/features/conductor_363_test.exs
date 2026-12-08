@@ -1,0 +1,132 @@
+defmodule Conductor.Features.Conductor363Test do
+  # dendral/conductor#363: make start opens the start page, and each link of a page loads a page. The first scenario
+  # runs the real start.sh with the stand-ins of Conductor.StartCommand, then the start logic with a browser step whose
+  # opener records the URL it opens. The Owner then opens that URL through the real Endpoint (Phoenix.ConnTest), and
+  # each Then step finds its value by its element id. The Docs are the stand-in folder of config/test.exs.
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the start runs make with the stand-ins of shared fixture folders.
+  use Cabbage.Feature, async: false, file: "conductor-363.feature"
+
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  alias Conductor.Start.Browser
+  alias Conductor.StartCommand
+
+  @endpoint ConductorWeb.Endpoint
+  @moduletag :tmp_dir
+
+  # The Progress and Controls pages read the database through the StateKeeper.
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    :ok
+  end
+
+  # Scenario: The Owner starts Conductor
+
+  defgiven ~r/^Conductor does not run\z/, _, %{tmp_dir: tmp} do
+    ctx = StartCommand.home(tmp)
+    StartCommand.env_file(ctx, ["GITEA_TOKEN=read"])
+    {:ok, %{start: ctx}}
+  end
+
+  defwhen ~r/^the Owner runs make start\z/, _, %{start: ctx} do
+    test = self()
+
+    tools = %{
+      find: &if(&1 == "xdg-open", do: "/usr/bin/xdg-open"),
+      answers?: fn _url -> true end,
+      run: fn program, args -> send(test, {:opened, program, args}) end,
+      wait_ms: 0,
+      step_ms: 1
+    }
+
+    started =
+      StartCommand.make_start(ctx, [], File.cwd!(), browser: &Browser.open(&1, tools))
+
+    assert started.code == 0, started.out
+    assert started.started.result == :ok
+    {:ok, %{started: started}}
+  end
+
+  defthen ~r/^the browser opens the start page of Conductor\z/, _, _ do
+    assert_received {:opened, "/usr/bin/xdg-open", [url]}
+    assert %URI{scheme: "http", host: "127.0.0.1", path: "/"} = URI.parse(url)
+    {:ok, %{page: get(build_conn(), URI.parse(url).path)}}
+  end
+
+  defthen ~r/^the start page links to the Progress page, the Controls page and the Docs\z/,
+          _,
+          %{page: page} do
+    assert page.status == 200
+    doc = LazyHTML.from_document(page.resp_body)
+    assert href(doc, "#start-progress") == "/progress"
+    assert href(doc, "#start-controls") == "/controls"
+    assert href(doc, "#start-docs") == "/docs/index.html"
+    :ok
+  end
+
+  # Scenario: The Owner opens the Docs
+
+  defgiven ~r/^the Owner is on the start page\z/, _, _ do
+    {:ok, view, _html} = live(build_conn(), "/")
+    {:ok, %{view: view}}
+  end
+
+  defwhen ~r/^the Owner follows the Docs link\z/, _, %{view: view} do
+    path = view |> render() |> LazyHTML.from_fragment() |> href("#start-docs")
+    {:ok, %{docs: get(build_conn(), path)}}
+  end
+
+  defthen ~r/^the Docs page loads\z/, _, %{docs: docs} do
+    assert docs.status == 200
+    # The first page of ExDoc sends the browser on to the README.
+    [refresh] =
+      docs.resp_body
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("meta[http-equiv=refresh]")
+      |> Enum.to_list()
+
+    [_, next] = Regex.run(~r/url=(.+)\z/, refresh |> LazyHTML.attribute("content") |> hd())
+    readme = get(build_conn(), "/docs/" <> next)
+    assert readme.status == 200
+
+    assert readme.resp_body
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#docs-title")
+           |> Enum.count() == 1
+
+    :ok
+  end
+
+  # Scenario: The side menu links only to pages that exist
+
+  defgiven ~r/^the Owner is on the Progress page\z/, _, _ do
+    {:ok, view, _html} = live(build_conn(), "/progress")
+    {:ok, %{view: view}}
+  end
+
+  defwhen ~r/^the Owner opens the side menu\z/, _, %{view: view} do
+    # The side-panel icon shows the menu in the browser only (a JS command), so the test reads the menu it controls.
+    assert has_element?(view, "#nav-toggle[aria-controls=side-menu]")
+    menu = view |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("#side-menu a")
+    {:ok, %{menu: Enum.map(menu, &{LazyHTML.text(&1) |> String.trim(), href(&1)})}}
+  end
+
+  defthen ~r/^the menu shows Progress, Controls and Docs\z/, _, %{menu: menu} do
+    assert Enum.map(menu, &elem(&1, 0)) == ["Progress", "Controls", "Docs"]
+    :ok
+  end
+
+  defthen ~r/^each link of the menu loads a page\z/, _, %{menu: menu} do
+    for {label, path} <- menu do
+      assert get(build_conn(), path).status == 200, "#{label}: #{path} does not load"
+    end
+
+    :ok
+  end
+
+  defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()
+
+  defp href(node), do: node |> LazyHTML.attribute("href") |> hd()
+end

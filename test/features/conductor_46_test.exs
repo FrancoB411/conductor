@@ -9,7 +9,7 @@ defmodule Conductor.Features.Conductor46Test do
   # The page has no data, so it has one state. Its shared part is the wing mark, wing_mark/1, whose story states are in
   # storybook/screen/wing_mark.story.exs (bar, header, splash): the visual test of the Storybook,
   # test/visual/stories.spec.mjs, snapshots that story page at 1440 px and 390 px. The visual test of the page,
-  # "the page matches its design" below, snapshots the real / next to test/visual/designs/landing.html at 1440 px and
+  # "the page matches its design" below, snapshots the real /landing next to test/visual/designs/landing.html at 1440 px and
   # 390 px.
   #
   # The other scenarios are tagged e2e (`mix test --only e2e`, the test job of CI): they start Conductor on a free port
@@ -44,10 +44,10 @@ defmodule Conductor.Features.Conductor46Test do
 
   # Scenario: The home URL shows the landing page
 
-  defwhen ~r/^the Owner opens \/\z/, _, state do
+  defwhen ~r/^the Owner opens \/landing\z/, _, state do
     case state do
       %{browser: tests} -> {:ok, %{output: playwright(tests)}}
-      _ -> {:ok, %{conn: get(build_conn(), "/")}}
+      _ -> {:ok, %{conn: get(build_conn(), "/landing")}}
     end
   end
 
@@ -116,7 +116,7 @@ defmodule Conductor.Features.Conductor46Test do
 
   # Scenario: The page shows no browser console error (e2e)
 
-  defwhen ~r/^the Owner opens \/ in a browser\z/, _, _ do
+  defwhen ~r/^the Owner opens \/landing in a browser\z/, _, _ do
     {:ok, %{output: playwright("the page shows no console error")}}
   end
 
@@ -126,7 +126,7 @@ defmodule Conductor.Features.Conductor46Test do
 
   # Scenario: The page matches the design at desktop and phone width (e2e)
 
-  defwhen ~r/^the Owner opens \/ at 1440 px wide and at 390 px wide\z/, _, _ do
+  defwhen ~r/^the Owner opens \/landing at 1440 px wide and at 390 px wide\z/, _, _ do
     {:ok, %{output: playwright("the page matches its design")}}
   end
 
@@ -194,7 +194,7 @@ defmodule Conductor.Features.Conductor46Test do
     {output, status} =
       System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
         cd: @visual,
-        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/"}],
+        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/landing"}],
         stderr_to_stdout: true
       )
 

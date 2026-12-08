@@ -59,7 +59,7 @@ The parts that repeat across the approved screens are the function components of
 |---|---|---|---|
 | Wing mark (`wing_mark/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/wing_mark.story.exs` | bar, header, splash |
 | Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, public |
-| Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, board, controls |
+| Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, controls |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
 | Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | empty, one, short, long |
 | Status badge (`status_badge/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/status_badge.story.exs` | working, waiting, owner, idle |

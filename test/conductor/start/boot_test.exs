@@ -23,7 +23,9 @@ defmodule Conductor.Start.BootTest do
   end
 
   test "the unit finds Nix: systemd gives a unit no PATH of a login shell", %{settings: settings} do
-    assert [path] = settings["Environment"]
+    assert ["PATH=" <> path] =
+             Enum.filter(settings["Environment"], &String.starts_with?(&1, "PATH="))
+
     assert path =~ "/nix/var/nix/profiles/default/bin"
   end
 

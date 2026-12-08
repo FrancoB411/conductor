@@ -120,10 +120,11 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The side menu of the app pages: one link for each page, the current page marked. It shows on a wide screen; on a
-  narrow one the side-panel icon of the top bar opens it.
+  The side menu of the app pages: one link for each page that Conductor serves, the current page marked, and the Docs
+  (conductor#363). It shows on a wide screen; on a narrow one the side-panel icon of the top bar opens it. The Card of
+  the public board adds its link back.
   """
-  attr :current, :atom, values: [:progress, :board, :controls], required: true
+  attr :current, :atom, values: [:progress, :controls], required: true
 
   attr :open, :boolean,
     default: false,
@@ -134,7 +135,6 @@ defmodule ConductorWeb.ScreenComponents do
     assigns =
       assign(assigns, :pages, [
         {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
-        {:board, gettext("Board"), "/board", "hero-view-columns"},
         {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
       ])
 
@@ -161,9 +161,23 @@ defmodule ConductorWeb.ScreenComponents do
       >
         <.icon name={icon} class="size-5" />{label}
       </.link>
+      <.link
+        id="side-menu-docs"
+        href={docs_path()}
+        class="flex min-h-11 items-center gap-3 rounded-field px-3 text-sm text-muted transition-colors hover:bg-base-300 hover:text-base-content"
+      >
+        <.icon name="hero-book-open" class="size-5" />{gettext("Docs")}
+      </.link>
     </nav>
     """
   end
+
+  @doc """
+  The path of the Docs (conductor#363): the first page of the Docs that `mix docs` writes and the build of each Deploy
+  builds from its own commit. The endpoint serves them at `/docs`.
+  """
+  @spec docs_path() :: String.t()
+  def docs_path, do: "/docs/index.html"
 
   @doc "The title of a page, and a line under it when the page needs one."
   attr :title, :string, required: true

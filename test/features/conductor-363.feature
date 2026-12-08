@@ -1,0 +1,21 @@
+Feature: make start opens the start page
+  As the Owner
+  So that I find each page of Conductor with no path to remember
+  I want make start to open a start page that links to each page, and no page to link to a page that does not exist
+
+  Scenario: The Owner starts Conductor
+    Given Conductor does not run
+    When the Owner runs make start
+    Then the browser opens the start page of Conductor
+    And the start page links to the Progress page, the Controls page and the Docs
+
+  Scenario: The Owner opens the Docs
+    Given the Owner is on the start page
+    When the Owner follows the Docs link
+    Then the Docs page loads
+
+  Scenario: The side menu links only to pages that exist
+    Given the Owner is on the Progress page
+    When the Owner opens the side menu
+    Then the menu shows Progress, Controls and Docs
+    And each link of the menu loads a page

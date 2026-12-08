@@ -8,7 +8,6 @@ defmodule Storybook.Screen.SideMenu do
   def variations do
     [
       %Variation{id: :progress, attributes: %{current: :progress, open: true}},
-      %Variation{id: :board, attributes: %{current: :board, open: true}},
       %Variation{id: :controls, attributes: %{current: :controls, open: true}}
     ]
   end

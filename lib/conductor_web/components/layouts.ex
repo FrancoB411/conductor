@@ -25,7 +25,7 @@ defmodule ConductorWeb.Layouts do
 
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
-  attr :current, :atom, values: [:progress, :board, :controls], required: true
+  attr :current, :atom, values: [:progress, :controls], required: true
 
   attr :current_scope, :map,
     default: nil,
