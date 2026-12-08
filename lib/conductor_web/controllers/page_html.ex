@@ -4,12 +4,13 @@ defmodule ConductorWeb.PageHTML do
 
   The landing page is the approved screen `test/visual/designs/landing.html` (card 248) on the one theme of
   `assets/css/app.css`, built from Tailwind classes and daisyUI components. Its wing marks are
-  `ConductorWeb.ScreenComponents.wing_mark/1`; the parts below repeat only on this page. The rules that classes cannot
-  hold are in `assets/css/landing.css`, and its motion in `assets/js/landing/`.
+  `ConductorWeb.ScreenComponents.wing_mark/1`, and its hero scene `hero_scene/1`, which the start page shows too; the
+  parts below repeat only on this page. The rules that classes cannot hold are in `assets/css/landing.css`, and its
+  motion in `assets/js/landing/`.
   """
   use ConductorWeb, :html
 
-  import ConductorWeb.ScreenComponents, only: [wing_mark: 1]
+  import ConductorWeb.ScreenComponents, only: [hero_scene: 1, wing_mark: 1]
 
   embed_templates "page_html/*"
 

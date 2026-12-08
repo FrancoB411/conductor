@@ -3,6 +3,10 @@ defmodule ConductorWeb.StartLive do
   The start page, `/` (conductor#363): the page that `make start` opens in the Owner's browser. It shows the wing mark,
   one line on what Conductor does, and a link to each surface: the Progress page, the Controls page and the Docs. It
   reads nothing, so it has no data states.
+
+  The Owner's design of 2026-12-08: the heading is in the green of the logo, and the background is the motion of the
+  landing hero (`hero_scene/1`, in its graphite look). The top bar shows the side-panel icon at each width, and the
+  side menu is a drawer that loads closed. At phone width the text is larger and the spacing tighter.
   """
   use ConductorWeb, :live_view
 
@@ -42,34 +46,45 @@ defmodule ConductorWeb.StartLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
-      <.top_bar menu={false} />
-      <main id="main" class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-        <div class="flex w-full max-w-3xl flex-col items-center gap-8">
-          <div class="flex flex-col items-center gap-3 text-center">
+    <div class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
+      <.top_bar menu={:always} />
+      <.side_menu column={false} />
+      <main
+        id="main"
+        class="hero-fade relative isolate flex flex-1 items-center justify-center overflow-hidden px-4 py-6 sm:px-6 sm:py-10"
+      >
+        <.hero_scene id="start-scene" src={~p"/images/hero-threshold.webp"} hook />
+        <%!-- In the light theme a pale layer lightens the dark picture, so the line under the heading stays legible. --%>
+        <div class="absolute inset-0 -z-10 bg-base-200/50 dark:hidden" aria-hidden="true"></div>
+        <div class="flex w-full max-w-3xl flex-col items-center gap-6 sm:gap-8">
+          <div class="flex flex-col items-center gap-2 text-center sm:gap-3">
             <.wing_mark class="h-14 w-16 text-accent" />
-            <h1 id="page-title" class="text-3xl font-bold tracking-tight sm:text-4xl">
+            <h1 id="page-title" class="text-4xl font-bold tracking-tight text-accent">
               {gettext("Conductor")}
             </h1>
-            <p class="max-w-lg text-sm text-muted sm:text-base">
+            <p class="max-w-lg text-base text-muted">
               {gettext("Leave your agents working, come back to merged code.")}
             </p>
           </div>
-          <nav id="start-links" class="grid w-full gap-4 sm:grid-cols-3" aria-label={gettext("Pages")}>
+          <nav
+            id="start-links"
+            class="grid w-full gap-3 sm:grid-cols-3 sm:gap-4"
+            aria-label={gettext("Pages")}
+          >
             <.link
               :for={link <- @links}
               id={link.id}
               href={link.path}
-              class="group flex flex-col gap-2 rounded-box border border-line bg-base-100 p-5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
+              class="group flex flex-col gap-2 rounded-box border border-line bg-base-100 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md sm:p-5"
             >
-              <span class="flex items-center gap-2 font-semibold">
+              <span class="flex items-center gap-2 text-lg font-semibold sm:text-base">
                 <.icon name={link.icon} class="size-5 text-accent" />{link.title}
                 <.icon
                   name="hero-arrow-right"
                   class="ml-auto size-4 text-muted transition-transform group-hover:translate-x-0.5"
                 />
               </span>
-              <span class="text-sm text-muted">{link.line}</span>
+              <span class="text-base text-muted sm:text-sm">{link.line}</span>
             </.link>
           </nav>
         </div>

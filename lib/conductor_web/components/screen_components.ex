@@ -20,9 +20,15 @@ defmodule ConductorWeb.ScreenComponents do
 
   @states ~w(success warning error idle)a
 
+  # The classes of a closed side menu: it lies left of the screen, hidden. The side-panel icon toggles them, and the
+  # menu's transition slides it in or out; the page loads with them, so nothing moves at load (conductor#363).
+  @menu_closed "-translate-x-full invisible"
+
   @doc """
   The bar at the top of every page: the wing mark and the name, a badge that says what the page is, the theme switch,
-  and the side-panel icon that opens the side menu. The public board has no side menu (`menu={false}`).
+  and the side-panel icon that opens and closes the side menu (`side_menu/1`). An app page shows the icon on a narrow
+  screen only, where its menu is a drawer (`menu={:narrow}`); the start page shows it at each width (`menu={:always}`,
+  conductor#363). The public board has no side menu (`menu={:none}`).
   """
   attr :badge, :string,
     default: nil,
@@ -32,10 +38,15 @@ defmodule ConductorWeb.ScreenComponents do
     default: "/",
     doc: "where the wing mark leads: the start page, the way back from each page"
 
-  attr :menu, :boolean, default: true, doc: "show the side-panel icon that opens the side menu"
+  attr :menu, :atom,
+    values: [:narrow, :always, :none],
+    default: :narrow,
+    doc: "where the side-panel icon shows: on a narrow screen, at each width, or never"
 
   @spec top_bar(map()) :: Phoenix.LiveView.Rendered.t()
   def top_bar(assigns) do
+    assigns = assign(assigns, :menu_closed, @menu_closed)
+
     ~H"""
     <header
       id="top-bar"
@@ -72,13 +83,17 @@ defmodule ConductorWeb.ScreenComponents do
         <.icon name="hero-moon" class="size-5" />
       </button>
       <button
-        :if={@menu}
+        :if={@menu != :none}
         type="button"
         id="nav-toggle"
-        class="btn btn-ghost btn-circle lg:hidden"
-        phx-click={JS.toggle(to: "#side-menu", display: "flex")}
+        class={["btn btn-ghost btn-circle", @menu == :narrow && "lg:hidden"]}
+        phx-click={
+          JS.toggle_class(@menu_closed, to: "#side-menu")
+          |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+        }
         aria-controls="side-menu"
-        aria-label={gettext("Open the menu")}
+        aria-expanded="false"
+        aria-label={gettext("Open or close the menu")}
       >
         <svg
           class="size-5"
@@ -123,30 +138,48 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The side menu of the app pages: one link for each page that Conductor serves, the current page marked, and the Docs
-  (conductor#363). It shows on a wide screen; on a narrow one the side-panel icon of the top bar opens it. The Card of
-  the public board adds its link back.
+  The side menu: one link for each page that Conductor serves, the current page marked, and the Docs (conductor#363).
+  The Card of the public board adds its link back.
+
+  It loads closed wherever it lies over the page, as a drawer at the left edge under the top bar: below 1024 px on an
+  app page, and at each width on the start page (`column={false}`). The side-panel icon of the top bar opens it, and it
+  slides in from the left; at load nothing moves. On a wide screen an app page shows it as an open column.
   """
-  attr :current, :atom, values: [:progress, :controls], required: true
+  attr :current, :atom, values: [:progress, :controls, nil], default: nil
+
+  attr :column, :boolean,
+    default: true,
+    doc:
+      "an open column of the page on a wide screen; false: a drawer at each width, as on the start page"
 
   attr :open, :boolean,
     default: false,
-    doc: "show the menu at every width, as when the side-panel icon opened it"
+    doc:
+      "show the menu open in the flow of the page at every width, as the story of the open menu does"
 
   @spec side_menu(map()) :: Phoenix.LiveView.Rendered.t()
   def side_menu(assigns) do
     assigns =
-      assign(assigns, :pages, [
-        {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
-        {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
-      ])
+      assign(assigns,
+        pages: [
+          {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
+          {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
+        ],
+        closed: @menu_closed
+      )
 
     ~H"""
     <nav
       id="side-menu"
       class={[
-        "w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
-        if(@open, do: "flex", else: "hidden lg:flex")
+        "flex w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
+        !@open &&
+          [
+            "fixed bottom-0 left-0 top-16 z-30 shadow-lg transition-[translate,visibility] duration-300 ease-out",
+            @closed
+          ],
+        !@open && @column &&
+          "lg:visible lg:static lg:z-auto lg:translate-x-0 lg:shadow-none lg:transition-none"
       ]}
       aria-label={gettext("Pages")}
     >
@@ -172,6 +205,49 @@ defmodule ConductorWeb.ScreenComponents do
         <.icon name="hero-book-open" class="size-5" />{gettext("Docs")}
       </.link>
     </nav>
+    """
+  end
+
+  @doc """
+  The hero scene: the landing hero's picture and the canvases of its motion (assets/js/landing/hero-motion.js), with the
+  shade that darkens it toward the middle. The landing page shows it behind its headline, and the start page behind its
+  links (conductor#363). The caller places it: it fills its nearest positioned parent, behind the content. A LiveView
+  page passes `hook`, so the motion starts at each mount, also after a live navigation; the motion takes its graphite
+  look from the nearest element of class `graphite`. Under reduced motion the canvases stay hidden and the picture shows
+  (assets/css/landing.css).
+  """
+  attr :src, :string,
+    required: true,
+    doc: "the still picture, such as ~p\"/images/hero-threshold.webp\""
+
+  attr :id, :string, default: nil, doc: "required with `hook`"
+
+  attr :hook, :boolean,
+    default: false,
+    doc: "start the motion through the LiveView hook HeroMotion"
+
+  @spec hero_scene(map()) :: Phoenix.LiveView.Rendered.t()
+  def hero_scene(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class="study-scene absolute inset-0 -z-10"
+      aria-hidden="true"
+      phx-hook={@hook && "HeroMotion"}
+      phx-update={@hook && "ignore"}
+    >
+      <img
+        src={@src}
+        alt=""
+        width="1536"
+        height="1024"
+        fetchpriority="high"
+        class="size-full object-cover opacity-80 grayscale"
+      />
+      <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
+      <canvas class="lens-pass absolute inset-0 size-full"></canvas>
+      <div class="hero-shade absolute inset-0"></div>
+    </div>
     """
   end
 

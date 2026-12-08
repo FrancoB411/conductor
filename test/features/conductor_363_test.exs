@@ -3,6 +3,9 @@ defmodule Conductor.Features.Conductor363Test do
   # runs the real start.sh with the stand-ins of Conductor.StartCommand, then the start logic with a browser step whose
   # opener records the URL it opens. The Owner then opens that URL through the real Endpoint (Phoenix.ConnTest), and
   # each Then step finds its value by its element id. The Docs are the stand-in folder of config/test.exs.
+  # Scenario 5 is tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser runs the JS command of the
+  # side-panel icon and shows whether something moves. It starts Conductor on a free port and runs the test of
+  # test/visual/start_menu.spec.mjs that holds each Then step, at 1440 px and 390 px.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the start runs make with the stand-ins of shared fixture folders.
   use Cabbage.Feature, async: false, file: "conductor-363.feature"
@@ -15,6 +18,10 @@ defmodule Conductor.Features.Conductor363Test do
 
   @endpoint ConductorWeb.Endpoint
   @moduletag :tmp_dir
+  # The browser steps of scenario 5 build the assets and run Playwright, so a step may take more than ExUnit's 60 s. A
+  # tuple, not `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
+  @moduletag {:timeout, :timer.minutes(5)}
+  @visual Path.expand("../visual", __DIR__)
 
   # The Progress and Controls pages read the database through the StateKeeper.
   setup tags do
@@ -149,6 +156,57 @@ defmodule Conductor.Features.Conductor363Test do
     assert has_element?(start, "#start-progress[href='/progress']")
     assert has_element?(start, "#start-controls[href='/controls']")
     :ok
+  end
+
+  # Scenario: The side menu loads closed and opens on the icon (e2e)
+
+  defgiven ~r/^the Owner opens the start page\z/, _, _ do
+    Mix.Task.run("tailwind", ["conductor"])
+    Mix.Task.run("esbuild", ["conductor"])
+
+    server =
+      start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    # The host of the endpoint's URL, so its check of the origin lets the LiveView socket in.
+    {:ok, %{start_url: "http://localhost:#{port}/"}}
+  end
+
+  defthen ~r/^the side menu is closed, and nothing moves at page load\z/, _, %{start_url: url} do
+    browser(url, "the side menu loads closed and still")
+    :ok
+  end
+
+  # The browser test of the next step presses the icon; this step names the press.
+  defwhen ~r/^the Owner presses the side-panel icon\z/, _, _ do
+    :ok
+  end
+
+  defthen ~r/^the side menu slides in from the left\z/, _, %{start_url: url} do
+    browser(url, "the side menu slides in from the left on the icon")
+    :ok
+  end
+
+  # Runs the test of start_menu.spec.mjs named `test` at 1440 px and 390 px, against the start page at `url`; the
+  # list reporter prints "✓ <n> [<project>] › start_menu.spec.mjs:<line>:<col> › <test> (<time>)" for each pass.
+  defp browser(url, test) do
+    projects = ~w(start-menu-1440 start-menu-390)
+
+    {output, status} =
+      System.cmd(
+        "npx",
+        ["playwright", "test", "--grep", test | Enum.map(projects, &"--project=#{&1}")],
+        cd: @visual,
+        env: [{"START_URL", url}],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+
+    for project <- projects do
+      assert output =~ ~r/✓\s+\d+\s+\[#{project}\] › start_menu\.spec\.mjs:\d+:\d+ › #{test} \(/u,
+             "#{test} passes in #{project}:\n#{output}"
+    end
   end
 
   defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()

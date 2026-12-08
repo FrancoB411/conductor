@@ -11,7 +11,7 @@ defmodule Storybook.Screen.TopBar do
       %Variation{
         id: :public,
         description: "The public board: a read-only badge, and no side menu",
-        attributes: %{badge: "Live demo · read only", menu: false}
+        attributes: %{badge: "Live demo · read only", menu: :none}
       }
     ]
   end

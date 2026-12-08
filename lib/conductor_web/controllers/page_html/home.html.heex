@@ -20,21 +20,9 @@
       <%!--
         The live site's motion (assets/js/landing/hero-motion.js) draws the sculpture and the lens pass on the two
         canvases, then sets data-live: the still picture fades into the motion (assets/css/landing.css). Under reduced
-        motion the canvases stay hidden and the still picture shows.
+        motion the canvases stay hidden and the still picture shows. The start page shows the same scene.
       --%>
-      <div class="study-scene absolute inset-0 -z-10" aria-hidden="true">
-        <img
-          src={@hero}
-          alt=""
-          width="1536"
-          height="1024"
-          fetchpriority="high"
-          class="size-full object-cover opacity-80 grayscale"
-        />
-        <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
-        <canvas class="lens-pass absolute inset-0 size-full"></canvas>
-        <div class="hero-shade absolute inset-0"></div>
-      </div>
+      <.hero_scene src={@hero} />
       <div class="hero-height mx-auto flex max-w-7xl items-center justify-center px-5 py-14 text-center sm:px-8 lg:px-12">
         <div class="max-w-4xl">
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">

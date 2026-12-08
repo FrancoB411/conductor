@@ -25,3 +25,10 @@ Feature: make start opens the start page
     When the Owner clicks the Conductor logo
     Then the start page loads
     And the Owner can go back to the Progress page and the Controls page from it
+
+  @e2e
+  Scenario: The side menu loads closed and opens on the icon
+    Given the Owner opens the start page
+    Then the side menu is closed, and nothing moves at page load
+    When the Owner presses the side-panel icon
+    Then the side menu slides in from the left

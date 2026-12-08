@@ -8,6 +8,8 @@
 //   its states. Its own projects, so a run of the Storybook's projects never needs the saved Controls pages.
 // - start.spec.mjs, the visual test of the start page (conductor#363): the same, for the page in each theme. Its own
 //   projects, so a run of the Storybook's projects never needs the saved start pages.
+// - start_menu.spec.mjs, the side menu of the start page (conductor#363, scenario 5): it opens the page that Conductor
+//   serves at 1440 px and 390 px, with motion allowed, and presses the side-panel icon. It takes no picture.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
 //   taken in the same run, so it commits no baseline.
@@ -20,6 +22,7 @@ const base = process.env.BASELINES ?? "{testDir}/baselines"
 const progress = { testMatch: ["progress.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const controls = { testMatch: ["controls.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const start = { testMatch: ["start.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
+const startMenu = { testMatch: ["start_menu.spec.mjs"] }
 const landing = {
   testMatch: ["landing.spec.mjs"],
   snapshotPathTemplate: "{testDir}/out/landing/{arg}-{projectName}{ext}",
@@ -52,6 +55,8 @@ export default defineConfig({
     { name: "controls-390", ...controls, use: { viewport: { width: 390, height: 844 } } },
     { name: "start-1440", ...start, use: { viewport: { width: 1440, height: 900 } } },
     { name: "start-390", ...start, use: { viewport: { width: 390, height: 844 } } },
+    { name: "start-menu-1440", ...startMenu, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "start-menu-390", ...startMenu, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "landing-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } } },
