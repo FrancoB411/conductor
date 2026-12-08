@@ -75,6 +75,9 @@ defmodule Conductor.Features.Conductor327Test do
 
   defgiven ~r/^the Engineer Account card-dendral-platform-716\z/, _, _state do
     :ok = StateKeeper.update(%Column{card: @card, column: "Build"})
+
+    # The API reads the time from the StateKeeper; the tests turn the Clock's first read off, so the step sends its own.
+    :ok = APIRequests.clock_fact()
     {:ok, %{token: Tokens.engineer(@card)}}
   end
 
@@ -84,7 +87,12 @@ defmodule Conductor.Features.Conductor327Test do
     # SettingsJob reads the time from the StateKeeper, so the test sends its own Clock Fact first.
     :ok = APIRequests.clock_fact()
     :ok = SettingsJob.hand(@name, "session-start-1")
-    [args] = Repo.all(from(job in Oban.Job, select: job.args))
+
+    # Only the job of the settings: the Clock Fact can also hand jobs for the Stops of other Cards in the StateKeeper.
+    [args] =
+      for args <- Repo.all(from(job in Oban.Job, select: job.args)),
+          args["command"] == "write_settings",
+          do: args
 
     {:ok,
      %{
