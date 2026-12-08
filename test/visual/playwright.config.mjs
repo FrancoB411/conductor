@@ -1,11 +1,12 @@
 // The visual test of the Storybook (conductor#248, Step 5), as dendral-dashboard/e2e: stories.spec.mjs opens each
-// story page at 1440 px and 390 px and compares one picture of it with its baseline in baselines/.
+// story page at 1440 px and 390 px and compares one picture of it with its baseline in baselines/; progress.spec.mjs does
+// the same for the Progress page in each data state (conductor#182).
 // Baselines come from the browser and the fonts of CI only (README.md of designs/, "The visual test").
 import { defineConfig } from "@playwright/test"
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["stories.spec.mjs"],
+  testMatch: ["stories.spec.mjs", "progress.spec.mjs"],
   // One browser, one test at a time: the CI server is small and shared.
   workers: 1,
   fullyParallel: false,

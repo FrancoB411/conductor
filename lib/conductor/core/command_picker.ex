@@ -83,7 +83,6 @@ defmodule Conductor.Core.CommandPicker do
   @redraw_roadmap CommandNames.name!(:redraw_roadmap)
   @stop_engineer CommandNames.name!(:stop_engineer)
   @review_code CommandNames.name!(:review_code)
-  @show_state CommandNames.name!(:show_state)
   @report_delay CommandNames.name!(:report_delay)
   @post_checks CommandNames.name!(:post_checks)
   @find_shortcuts CommandNames.name!(:find_shortcuts)
@@ -305,21 +304,17 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
 
-  - `:shown`: `:show_state`, which puts the Event's `Now:` label on the Card in place of its other `Now:` label. Its
-    fingerprint is `<card>:now:<stop id>`.
-  - `:ended`: `:show_state` with `Now: working`, which also removes the `Delay` label (`ended: true`). Its fingerprint
-    is `<card>:now-end:<stop id>`.
-  - `:delayed`: `:report_delay`, which adds the `Delay` label and writes the Event's comment. Its fingerprint is
+  - `:delayed`: `:report_delay`, which sends the Owner the Event's comment as one message. Its fingerprint is
     `<card>:delay:<stop id>`, so each Stop gives one Delay at most.
   - `:not_acknowledged`: `:report_delay` with the Event's comment, for a Wait that the TechLead did not see in time
     (conductor#275). Its fingerprint is `<card>:not-acknowledged:<stop id>`, so it alerts once, and the Stop's own
     Delay later alerts again.
+  - `:shown` and `:ended`: no Command. The Progress page shows the state of each Card (conductor#182), so Conductor
+    writes no label on the Board.
 
   ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/2` does not call it, so
   the laws of `pick/2` stay as they are.
   """
-  # shortcut: [sc-ef92525e] Board labels show the state of each Card and the Owner's Delays; the upgrade path is
-  # conductor#182
   @spec show(StopChanged.t()) :: [command()]
   def show(%StopChanged{card: card, stop: stop, change: :delayed, comment: comment}),
     do: [
@@ -336,19 +331,7 @@ defmodule Conductor.Core.CommandPicker do
       }
     ]
 
-  def show(%StopChanged{card: card, stop: stop, change: change, label: label}),
-    do: [
-      %{
-        command: @show_state,
-        card: card,
-        fingerprint: "#{card}:#{kind(change)}:#{stop}",
-        text: label,
-        ended: change == :ended
-      }
-    ]
-
-  defp kind(:shown), do: "now"
-  defp kind(:ended), do: "now-end"
+  def show(%StopChanged{}), do: []
 
   defp start(%CardChanged{card: card, stage: :build}),
     do: [%{command: @start_engineer, card: card, fingerprint: card <> ":start_engineer"}]

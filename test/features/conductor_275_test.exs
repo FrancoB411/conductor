@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor275Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
+  alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
@@ -177,11 +178,11 @@ defmodule Conductor.Features.Conductor275Test do
     assert [%Stop{cause: "ci-failed", delayed_at: nil}] = stops(card)
   end
 
-  defthen ~r/^its Delay comment says "The TechLead did not see this"\z/, _, %{card: card} do
+  defthen ~r/^its Delay alert says "The TechLead did not see this"\z/, _, %{card: card} do
     assert [comment] = delay_comments(card)
     assert comment =~ "The TechLead did not see this"
     assert comment =~ "The Owner must act"
-    assert "Delay" in Fake.labels(card)
+    refute "Delay" in Fake.labels(card)
 
     # The next pass alerts the Owner no second time.
     pass(later(@t0, 12 * 60))
@@ -213,7 +214,7 @@ defmodule Conductor.Features.Conductor275Test do
     :ok
   end
 
-  defthen ~r/^its comment says "The TechLead must act, or Conductor has a bug"\z/,
+  defthen ~r/^its alert says "The TechLead must act, or Conductor has a bug"\z/,
           _,
           %{card: card} do
     assert [comment] = delay_comments(card)
@@ -325,19 +326,18 @@ defmodule Conductor.Features.Conductor275Test do
   # Each text that Conductor typed into the TechLead's session, in order.
   defp typed, do: for({:tech_lead, text} <- FakeAISession.notices(), do: text)
 
-  # One Poller pass at `now`, then each Command it picked.
+  # One Poller pass at `now`, then each Command it picked, with the recorded alert flow (conductor#207).
   defp pass(now) do
     StopsPass.run(now)
-    Oban.drain_queue(queue: :default)
+    Flow.with_flow(fn -> Oban.drain_queue(queue: :default) end)
     :ok
   end
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 
-  defp delay_comments(card) do
-    {:ok, comments} = Fake.comments(card)
-    Enum.filter(comments, &(&1 =~ "Conductor saved a Delay"))
-  end
+  # The text of each Delay alert of `card`: since conductor#182 a Delay writes no comment on the Card, and the Owner
+  # gets its text as one message.
+  defp delay_comments(card), do: Flow.alerts(card)
 
   defp stops(card) do
     {:ok, stops} = Stops.of_card(card)

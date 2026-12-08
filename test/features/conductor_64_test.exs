@@ -311,7 +311,6 @@ defmodule Conductor.Features.Conductor64Test do
       card: card,
       stop: 1,
       change: change,
-      label: "Now: waiting on CI",
       comment: "A Delay."
     }
 end

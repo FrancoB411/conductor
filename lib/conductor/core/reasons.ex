@@ -138,12 +138,6 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :report_delay}, %{comment: comment}),
     do: "Alerted the Owner of a Delay: #{first_sentence(comment)}."
 
-  defp sentence(%{command: :show_state}, %{change: :ended}),
-    do: "Showed 'Now: working': the Stop of the Card ended."
-
-  defp sentence(%{command: :show_state}, %{label: label}),
-    do: "Showed '#{label}': the Card stopped on it for 2 minutes."
-
   defp sentence(%{command: :stop_engineer}, %{why: :done}),
     do: "Stopped the Engineer: the Card is Done."
 

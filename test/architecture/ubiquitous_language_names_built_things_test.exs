@@ -18,7 +18,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
   @owner_words ["Stop", "Delay", "Fresh Start", "Irreversible"]
 
   # The about 50 terms of the design review (conductor#145, Part 5, section 2, last paragraph). Part 5
-  # names the Check template by its old name (conductor#54).
+  # names the Check template by its old name (conductor#54). conductor#182 removed the Now label: the Progress page
+  # shows the state of each Card.
   @part_5_terms ~w(Conductor Owner TechLead Engineer API Authenticator Authorizer Sensor Adapter Command Fact Event
                    StateKeeper EventBus CommandPicker ObanUniqueJob Fingerprint Fingerprinter Card Stage Draft Build
                    Review Done Transition Walk Check Pass Fail FailedCommits Stop Cause Wait Delay Blue Green Deploy
@@ -29,8 +30,7 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
                     "Stop Command",
                     "Off the Board",
                     "Time budget",
-                    "To-do list",
-                    "Now label"
+                    "To-do list"
                   ]
 
   # The built names that the list keeps beyond Part 5, each for its reason. Shared rule 4 keeps a word that a guide
@@ -68,7 +68,11 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Merge budget" => "card 94 adds it: Conductor sets it from its own merge history",
     "Punch list" => "card 94 adds it: the TechLead reads it through the API",
     "Performance measure" => "card 94 adds it: the Owner approved the measures on 2026-12-04",
-    "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them"
+    "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
+    "Display" => "card 182 adds it back: the Progress page is the first one",
+    "Progress page" => "card 182 adds it: the Owner opens it at /progress",
+    "Lane card" => "card 182 adds it: the Progress page shows one for each active Engineer",
+    "Burn-down" => "card 182 adds it: the StateKeeper saves one row of it each day"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
@@ -95,7 +99,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Next Step", ~r/Next Step/},
     {"state line", ~r/state line/i},
     {"Sidebar", ~r/Sidebar/},
-    {"Displays", ~r/\bDisplays?\b/},
     {"Settings", ~r/\bSettings\b/},
     {"Card spec", ~r/Card spec/},
     {"Rules", ~r/\*\*Rules\b|config\/rules/},

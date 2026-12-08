@@ -58,3 +58,9 @@ Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniq
 ### The Action Log
 
 The StateKeeper keeps the Action log in the table `actions`: one entry for each run of a Command, at about 300 B. A Card run gives about 30 entries. The log of an open Card stays whole, so the Owner and the TechLead read every action on it. Once a day the StateKeeper deletes the log of each Card that is not open when its newest entry is 30 days old, and each entry of a key that is not a Card, such as the roadmap, when it is 30 days old. In the worst case 1,000 Cards close within 30 days: the table then holds about 30,000 rows, about 9 MB. The keys that are not Cards add about 750 rows in 30 days. The jobs table cannot hold the log: its remover deletes the jobs of a Card when the Card steps into Done.
+
+---
+
+### The Burn-down
+
+The StateKeeper keeps the daily Burn-down of the roadmap milestone in the table `burn_downs`: one row for each UTC day, with the count of the milestone's Cards, closed and open, at about 50 B. It saves the row of a day at the first Clock Fact of that day after a `Dependencies` Fact, and a day on which Conductor did not run gets no row. Each save deletes the rows older than the day and the 29 days before it, so the table holds 30 rows or fewer after any uptime. (kept by `test/conductor/core/burn_down_test.exs`)

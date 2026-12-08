@@ -186,6 +186,11 @@ defmodule ConductorWeb.ScreenComponents do
   attr :title, :string, required: true
   attr :count, :string, default: nil, doc: "the count or the scope on the right of the title"
   attr :empty, :string, default: nil, doc: "the line the panel shows when it holds nothing"
+
+  attr :show_empty, :boolean,
+    default: false,
+    doc: "show the empty line, as for a slot that holds nothing, such as a list with no item"
+
   slot :inner_block
 
   @spec panel(map()) :: Phoenix.LiveView.Rendered.t()
@@ -196,7 +201,9 @@ defmodule ConductorWeb.ScreenComponents do
         <h2 class="text-lg font-bold">{@title}</h2>
         <p :if={@count} class="text-sm text-muted">{@count}</p>
       </header>
-      <p :if={@inner_block == []} class="py-6 text-center text-sm text-muted">{@empty}</p>
+      <p :if={@inner_block == [] or @show_empty} class="py-6 text-center text-sm text-muted">
+        {@empty}
+      </p>
       {render_slot(@inner_block)}
     </section>
     """
@@ -221,42 +228,86 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  A lane: one running Engineer, with its Card, its state, its time in that state and when it is done.
+  A lane: one running Engineer, with its Card, its state, its time in that state and the newest line of its Action
+  log (conductor#182). Each value has its own element id, `lane-<card>-state`, `-time` and `-line`.
   """
-  attr :card, :integer, required: true
+  attr :card, :any, required: true, doc: "the number of the Card, such as 182"
   attr :title, :string, required: true
   attr :state, :atom, values: @states, required: true
   attr :label, :string, required: true, doc: "the state in words, such as \"Waiting on CI\""
   attr :time, :string, required: true, doc: "the time in this state, such as \"12 min\""
-  attr :until, :string, required: true, doc: "when it is done, such as \"done about 4:40 PM\""
+  attr :line, :string, default: nil, doc: "the newest line of the Card's Action log"
+
+  attr :seconds, :integer,
+    default: nil,
+    doc: "the seconds in this state: with them, the browser counts the time up each 15 seconds"
+
+  attr :stale, :boolean,
+    default: false,
+    doc: "the page shows an older state: its source does not answer"
+
   attr :href, :string, default: "#"
 
   @spec lane(map()) :: Phoenix.LiveView.Rendered.t()
   def lane(assigns) do
     ~H"""
-    <article class="card border border-line bg-base-100" id={"lane-#{@card}"}>
+    <article
+      class={["card border border-line bg-base-100", @stale && "opacity-60"]}
+      id={"lane-#{@card}"}
+    >
       <div class="card-body gap-3 p-4">
         <div class="flex items-center justify-between gap-3">
           <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
-          <.status_badge state={@state}>{@label}</.status_badge>
+          <span id={"lane-#{@card}-state"}>
+            <.status_badge state={@state}>{@label}</.status_badge>
+          </span>
         </div>
         <h3 class="line-clamp-2 font-semibold leading-snug">{@title}</h3>
-        <div class="flex items-baseline justify-between gap-3 text-sm">
-          <p>
-            <span class="text-lg font-semibold tabular-nums">{@time}</span>
-            <span class="text-muted">{gettext("in this state")}</span>
-          </p>
-          <p class="text-right text-muted">{@until}</p>
-        </div>
+        <p class="text-sm">
+          <span
+            id={"lane-#{@card}-time"}
+            class="text-lg font-semibold tabular-nums"
+            phx-hook={@seconds && ".CountUp"}
+            data-seconds={@seconds}
+          >
+            {@time}
+          </span>
+          <span class="text-muted">{gettext("in this state")}</span>
+        </p>
+        <p :if={@line} id={"lane-#{@card}-line"} class="line-clamp-2 text-sm text-muted">{@line}</p>
       </div>
     </article>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".CountUp">
+      // The time in a state counts up in the browser between two updates of the page: the same words as the server
+      // writes (ConductorWeb.Progress), from the seconds of the last update.
+      export default {
+        mounted() { this.start() },
+        updated() { this.start() },
+        destroyed() { clearInterval(this.timer) },
+        start() {
+          clearInterval(this.timer)
+          const base = Number(this.el.dataset.seconds)
+          const from = Date.now()
+          this.timer = setInterval(() => {
+            const minutes = Math.floor((base + Math.floor((Date.now() - from) / 1000)) / 60)
+            this.el.textContent = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+          }, 15000)
+        }
+      }
+    </script>
     """
   end
 
   @doc """
   A to-do row: a Delay that needs the Owner (`:error`), or a Wait under its budget on the TechLead's list (`:warning`).
+  An item of no Card, such as an unreachable Sensor, has no link.
   """
-  attr :card, :integer, required: true
+  attr :id, :string, default: nil
+
+  attr :card, :any,
+    default: nil,
+    doc: "the number of the Card, such as 182, or nil for an item of no Card"
+
   attr :title, :string, required: true
   attr :reason, :string, required: true
   attr :time, :string, required: true
@@ -266,11 +317,13 @@ defmodule ConductorWeb.ScreenComponents do
   @spec to_do_row(map()) :: Phoenix.LiveView.Rendered.t()
   def to_do_row(assigns) do
     ~H"""
-    <li class="flex items-start gap-3 py-3">
+    <li id={@id} class="flex items-start gap-3 py-3">
       <span class={["mt-2 size-2 shrink-0 rounded-full", dot_class(@state)]} aria-hidden="true"></span>
       <div class="min-w-0 flex-1">
         <p class="truncate">
-          <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
+          <.link :if={@card} class="link-hover font-mono text-sm text-muted" href={@href}>
+            #{@card}
+          </.link>
           {@title}
         </p>
         <p class="text-sm text-muted">{@reason}</p>
@@ -282,8 +335,10 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A measure: its label and group, the main number, its line on the normal band, and the goal. With no value it shows a
-  dash; `measured={false}` says the measure is not counted yet.
+  dash; `measured={false}` says the measure is not counted yet. With an `id`, the goal and the value have the ids
+  `<id>-goal` and `<id>-value`.
   """
+  attr :id, :string, default: nil
   attr :label, :string, required: true
   attr :group, :string, required: true, doc: "the goal of the measure: Speed or Reliability"
   attr :value, :string, default: nil
@@ -296,13 +351,17 @@ defmodule ConductorWeb.ScreenComponents do
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
     ~H"""
-    <div class="min-w-0">
+    <div id={@id} class="min-w-0">
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-medium uppercase tracking-wide text-muted">{@label}</p>
-        <span class="badge badge-ghost badge-sm">{@group}</span>
+        <span id={@id && @id <> "-goal"} class="badge badge-ghost badge-sm">{@group}</span>
       </div>
-      <p :if={!@measured} class="mt-1 text-2xl font-semibold text-idle">{gettext("not measured")}</p>
-      <p :if={@measured} class="mt-1 text-2xl font-semibold tabular-nums">{@value || "–"}</p>
+      <p :if={!@measured} id={@id && @id <> "-value"} class="mt-1 text-2xl font-semibold text-idle">
+        {gettext("not measured")}
+      </p>
+      <p :if={@measured} id={@id && @id <> "-value"} class="mt-1 text-2xl font-semibold tabular-nums">
+        {@value || "–"}
+      </p>
       <div :if={@measured and length(@values) > 1} class="mt-2">
         <.trend_line values={@values} band={@band} state={@state} class="h-10" />
       </div>

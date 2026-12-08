@@ -17,9 +17,6 @@ defmodule Conductor.Core.Roadmap do
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Core.Fingerprinter
 
-  # shortcut: [sc-7d3a19c2] the graph is a file in the repo; the /progress page draws it (guides/architecture/
-  # ui-and-operations.md, section 2); the upgrade path is conductor#83
-
   @typedoc "An open Card: its title and the Cards it waits on."
   @type card :: %{title: String.t(), blockers: [String.t()]}
 
@@ -50,6 +47,35 @@ defmodule Conductor.Core.Roadmap do
       unplaced: unplaced,
       chain: chain(placed, layer_of, waits_on)
     }
+  end
+
+  @doc """
+  The open Cards of `dependencies` by how many open Cards each waits on, for the roadmap graph of the Progress page
+  (conductor#182): `ready`, the Cards that wait on no open Card and can go into Build now (layer 0), `one`, the Cards
+  that wait on one, and `more`, the Cards that wait on two or more. Each list sorts by repo, then by number.
+
+      iex> cards = %{
+      ...>   "conductor#1" => %{title: "A", blockers: []},
+      ...>   "conductor#2" => %{title: "B", blockers: ["conductor#1", "conductor#9"]},
+      ...>   "conductor#3" => %{title: "C", blockers: ["conductor#1", "conductor#2"]}
+      ...> }
+      iex> Conductor.Core.Roadmap.groups(%Conductor.Core.Facts.Dependencies{cards: cards, milestone: nil})
+      %{ready: ["conductor#1"], one: ["conductor#2"], more: ["conductor#3"]}
+  """
+  @spec groups(Dependencies.t()) :: %{ready: [String.t()], one: [String.t()], more: [String.t()]}
+  def groups(%Dependencies{cards: cards}) do
+    %{edges: edges, titles: titles} = graph(cards)
+    groups = titles |> Map.keys() |> sort() |> Enum.group_by(&group(&1, edges))
+    %{ready: groups[:ready] || [], one: groups[:one] || [], more: groups[:more] || []}
+  end
+
+  # The group of `card` by the count of the arrows into it: the open Cards it waits on.
+  defp group(card, edges) do
+    case Enum.count(edges, fn {_from, to} -> to == card end) do
+      0 -> :ready
+      1 -> :one
+      _more -> :more
+    end
   end
 
   @doc """

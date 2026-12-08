@@ -16,7 +16,7 @@ Feature: A Command that fails 3 times stops and reports a Delay
   Scenario: The stopped Command becomes a Delay
     Given a Card has a conductor-error Stop for a Command that failed 3 times
     When the Stop passes its Time budget
-    Then the Card gets the Delay label and a comment with the Command and its last error
+    Then the Owner gets a Delay alert with the Command and its last error
 
   Scenario: A newer run of the Command ends the Stop
     Given a Command of a Card failed 3 times

@@ -20,6 +20,10 @@ defmodule ConductorWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    # The Progress page (conductor#182): local only, as the whole of Conductor listens on 127.0.0.1, and with no login,
+    # by the Owner's decision of 2026-12-07. It only reads.
+    live "/progress", ProgressLive
   end
 
   # The API: every Command, Query and webhook enters Conductor here, and only here (conductor#97). Its routes live in

@@ -50,8 +50,8 @@ defmodule Conductor.Runtime.StateKeeper do
   the writes end, so a read of the Stops sees them; so the writes of one Clock Fact must end within 1 second, the
   Clock's interval, plus the 5-second call timeout (docs/decisions/0026-record-stops-before-checks.md, item 4). A Stop
   puts nothing in the Facts of a Card. After the writes it publishes the `StopChanged` Events that the helper gives
-  (conductor#83): a Stop that shows on its Card, a Stop that became a Delay, and the end of either. From them the CommandPicker picks the Commands that
-  show the Card's state and alert the Owner. It also serves the to-do list of each Role (`to_do/1`), from the open
+  (conductor#83): a Stop that shows, a Stop that became a Delay, and the end of either. From a Delay the CommandPicker
+  picks the Command that alerts the Owner, and the Progress page loads its state again at each one (conductor#182). It also serves the to-do list of each Role (`to_do/1`), from the open
   Stops and the time of the last Clock Fact. It also keeps the newest `DeployFailed` Fact, the last failed Deploy of
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
@@ -107,6 +107,13 @@ defmodule Conductor.Runtime.StateKeeper do
   Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
   walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
   Card steps into Done, its refusals go with its row.
+
+  It serves what the Progress page shows and only it knows (conductor#182), through its helper
+  `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
+  `Dependencies` Fact (`roadmap/0`), the weeks of the trend of the measures (`weeks/2`), and the daily burn-down of the roadmap milestone (`burn_down/0`). At the first
+  `Clock` Fact of each UTC day that comes after a `Dependencies` Fact, the helper saves the row of the day in the
+  `burn_downs` table, which holds 30 rows or fewer. It keeps the day of the last count in memory only: after a restart
+  the next Clock Fact saves no second row of the day, since the table keeps one row for each day.
   """
 
   use GenServer
@@ -228,6 +235,37 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec actions_of(binary()) :: {:ok, [map()]} | {:error, term()}
   def actions_of(card), do: read_stops({:actions_of, card})
+
+  @doc """
+  The lane of each Card in Build or Review whose Engineer runs, at the time of the last Clock Fact (conductor#182;
+  `StateKeeper.ProgressView.lanes/4`): its Card, its title, the Cause of its open Stop (nil while it works) and its
+  words, whether the Stop became a Delay, and the start of its state and its seconds in it; with the time of the last
+  Clock Fact (`now`, nil and no lane before the first one). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec lanes() :: {:ok, %{now: term(), lanes: [StopRecorder.lane()]}} | {:error, term()}
+  def lanes, do: read_stops(:lanes)
+
+  @doc """
+  The roadmap graph of the newest `Dependencies` Fact, which the StateKeeper keeps in memory only (conductor#182;
+  `StateKeeper.ProgressView.roadmap/1`): the milestone with its count, the title of each open Card, and the open Cards
+  by how many open Cards each waits on. No milestone and no Card before the first Fact.
+  """
+  @spec roadmap() :: {:ok, map()} | {:error, term()}
+  def roadmap, do: read_stops(:roadmap)
+
+  @doc """
+  The ISO week `week` and the `count - 1` weeks before it, the oldest first (`Conductor.Core.Measures.weeks/2`), for
+  the trend of the measures on the Progress page (conductor#182).
+  """
+  @spec weeks(binary(), pos_integer()) :: {:ok, [binary()]} | {:error, term()}
+  def weeks(week, count), do: read_stops({:weeks, week, count})
+
+  @doc """
+  Each saved day of the burn-down of the roadmap milestone, the oldest first, 30 at most (conductor#182;
+  `Conductor.Core.BurnDown`). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec burn_down() :: {:ok, [map()]} | {:error, term()}
+  def burn_down, do: read_stops(:burn_down)
 
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
@@ -454,12 +492,25 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call(:measures_due, _from, state),
     do: {:reply, StopRecorder.measures_due(state.stops), state}
 
+  # What the Progress page reads (conductor#182).
+  def handle_call(:lanes, _from, state),
+    do: {:reply, StopRecorder.lanes(state.stops, state.cards, state.dependencies), state}
+
+  def handle_call(:roadmap, _from, state),
+    do: {:reply, {:ok, StopRecorder.roadmap(state.dependencies)}, state}
+
+  def handle_call({:weeks, week, count}, _from, state),
+    do: {:reply, {:ok, StopRecorder.weeks(week, count)}, state}
+
+  def handle_call(:burn_down, _from, state), do: {:reply, StopRecorder.burn_down(), state}
+
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
 
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
+    stops = StopRecorder.count_burn_down(stops, state.dependencies)
     publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end

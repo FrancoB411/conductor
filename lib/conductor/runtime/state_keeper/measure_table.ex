@@ -62,13 +62,18 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
 
   @doc """
   The saved measures of `period`, or of the newest week for nil: the period and its measures, each with its name,
-  value, goal and target, in the order of `Conductor.Core.Measures`. A period with none gives no measures.
+  value, goal and target, in the order of `Conductor.Core.Measures`. A period with none gives no measures, and before
+  the first saved week nil gives no period (conductor#182).
   """
   @spec of(String.t() | nil) :: {:ok, %{period: String.t() | nil, measures: [map()]}} | :error
   def of(period) do
     Safely.run("read the measures", fn ->
       period = period || newest_week()
-      rows = Repo.all(from(row in Measure, where: row.period == ^period, order_by: row.id))
+
+      rows =
+        if period,
+          do: Repo.all(from(row in Measure, where: row.period == ^period, order_by: row.id)),
+          else: []
 
       measures =
         for row <- rows,

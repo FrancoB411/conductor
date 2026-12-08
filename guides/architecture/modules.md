@@ -36,7 +36,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 
 The pages (Displays). `ConductorWeb` is its own boundary, apart from `Conductor.Commands`: a Display listens to the EventBus in `Conductor.Runtime`, and `Conductor.Runtime` runs the Commands. In one group, the two would make a dependency loop, and the Boundary compiler would fail the build.
 
-1. **Displays (`lib/conductor_web/live/`):** LiveView pages (`Progress`, `Controls`, `Goals`, `Costs`) that subscribe to the EventBus, update when Facts change, and send the Owner's Commands through the API ([Boundary](boundary.md#the-rules) rule 7). Static assets live in `priv/static/`.
+1. **Displays (`lib/conductor_web/live/`):** LiveView pages that subscribe to the EventBus, update when Facts change, and send the Owner's Commands through the API ([Boundary](boundary.md#the-rules) rule 7). The Progress page (`ProgressLive`) reads its facts through the queries (`Progress`) and puts them into the words of its parts (`ProgressRows`, `ProgressMeasures`). Static assets live in `priv/static/`.
 2. **Endpoint (the rest of `lib/conductor_web/`):** The endpoint, router and controllers serve the HTTP endpoints of the API and hold no business logic.
 
 ---

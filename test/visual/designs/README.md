@@ -13,7 +13,7 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 |---|---|---|---|---|
 | Landing page | `landing.html` | page | conductor#46 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
-| Public board | `board.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
+| Public board | `board.html` | empty, one, short, long, error | a Card after the release | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 
 The data states ([dendral/guides `testing.md`, "The Data States"](http://127.0.0.1:3000/dendral/guides/src/branch/master/testing.md#the-data-states-zombies)):
@@ -22,7 +22,8 @@ source that does not answer. The landing page has no data. The Controls page is 
 before the first save, `saved`, `invalid` a value out of range, and `error` a save that failed.
 
 The Owner approved the four screens in chat with the TechLead on 2026-12-05 (the words in each row); the side doc
-holds the same approval. The public board stays read only. The landing page takes the Owner's changes of the Card's
+holds the same approval. The public board stays read only. On 2026-12-07 the Owner moved the public board out of
+conductor#182 into a Card after the release, as it needs a public host; conductor#182 builds the Progress page. The landing page takes the Owner's changes of the Card's
 Design: "the only thing I want to do is I want to make sure that the 3JS animation is still in this design", the still
 picture that fades into the motion, and no flash of unstyled content (below).
 

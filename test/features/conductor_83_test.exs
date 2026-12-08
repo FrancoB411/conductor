@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor83Test do
-  # dendral/conductor#83: each Card shows what it is doing on the Board (a `Now:` label), and each Stop that passes its
-  # time budget becomes one Delay, which alerts the Owner (the `Delay` label and one comment). The two to-do lists are
-  # one API Query, filtered by Role.
+  # dendral/conductor#83: each Card shows what it is doing, and each Stop that passes its time budget becomes one Delay,
+  # which alerts the Owner. The two to-do lists are one API Query, filtered by Role. Since conductor#182 the Progress
+  # page shows the state of each Card (the lanes Query), and a Delay alerts the Owner with one message
+  # (Conductor.Adapters.Activepieces.Flow): Conductor writes no `Now:` label, no `Delay` label and no comment.
   # Scenarios 1 to 5 run as the tests of conductor#53 do: the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex), the Engineer's state line in the test Engineer (test/support/fake_ai_session.ex),
   # and one Poller pass at a fixed time, then each Command it picked. Scenario 4 reads the to-do Query through the real
@@ -15,18 +16,21 @@ defmodule Conductor.Features.Conductor83Test do
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
 
+  alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.API.Queries.ToDo
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -56,17 +60,20 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  defwhen ~r/^the Owner opens the Card on the Board\z/, _, _context do
+  defwhen ~r/^the Owner opens the Progress page\z/, _, _context do
     pass(later(@t0, 5 * 60))
   end
 
-  # The Gitea timeline of the Card shows when Conductor added the label; the test GitHost holds no timeline, so the
-  # step checks the label and the start of the Stop that it shows.
-  defthen ~r/^the Card has the label "Now: waiting on CI", and its timeline shows when it was added\z/,
+  # The lanes Query is what the Progress page shows (conductor#182; test/features/conductor_182_test.exs opens the page).
+  defthen ~r/^the Card shows "waiting on CI" and its 5 minutes in that state, and the Card on the Board has no label\z/,
           _,
           %{card: card} do
-    assert "Now: waiting on CI" in Fake.labels(card)
-    assert Enum.count(Fake.labels(card), &String.starts_with?(&1, "Now: ")) == 1
+    assert {:ok, %{lanes: lanes}} = StateKeeper.lanes()
+
+    assert [%{words: "waiting on CI", since: @t0, seconds: 300}] =
+             for(%{card: ^card} = lane <- lanes, do: lane)
+
+    refute Enum.any?(Fake.labels(card), &String.starts_with?(&1, "Now: "))
     assert [%Stop{began_at: @t0, ended_at: nil}] = stops(card)
     :ok
   end
@@ -78,28 +85,28 @@ defmodule Conductor.Features.Conductor83Test do
   end
 
   defwhen ~r/^the Stop passes its 10-minute time budget\z/, _, _context do
-    pass(later(@t0, 10 * 60 + 10))
+    Flow.with_flow(fn -> pass(later(@t0, 10 * 60 + 10)) end)
   end
 
-  defthen ~r/^Conductor saves the Delay, adds the "Delay" label and writes one comment with the Cause and the start\z/,
+  defthen ~r/^Conductor saves the Delay and sends the Owner one alert with the Cause and the start\z/,
           _,
           %{card: card} do
     assert [%Stop{cause: "no-reason", delayed_at: delayed}] = stops(card)
     assert delayed == later(@t0, 10 * 60 + 10)
-    assert "Delay" in Fake.labels(card)
-    assert {:ok, [comment]} = Fake.comments(card)
-    assert comment =~ "no-reason"
-    assert comment =~ "2026-12-04 15:00 UTC"
+    assert [text] = Flow.alerts(card)
+    assert text =~ "no-reason"
+    assert text =~ "2026-12-04 15:00 UTC"
+    assert Fake.labels(card) == ["Building"]
+    assert Fake.comments(card) == {:ok, []}
     {:ok, %{delayed: delayed}}
   end
 
   defthen ~r/^the next Clock Fact adds no second Delay for that Card\z/,
           _,
           %{card: card, delayed: delayed} do
-    pass(later(@t0, 12 * 60))
+    Flow.with_flow(fn -> pass(later(@t0, 12 * 60)) end)
     assert [%Stop{delayed_at: ^delayed}] = stops(card)
-    assert {:ok, [_comment]} = Fake.comments(card)
-    assert Enum.count(Fake.labels(card), &(&1 == "Delay")) == 1
+    assert [_one] = Flow.alerts(card)
     :ok
   end
 
@@ -115,9 +122,9 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  defthen ~r/^the Card gets no "Delay" label and no comment\z/, _, %{card: card} do
-    refute "Delay" in Fake.labels(card)
-    refute Enum.any?(Fake.labels(card), &String.starts_with?(&1, "Now: "))
+  defthen ~r/^the Owner gets no alert, and the Card no label and no comment\z/, _, %{card: card} do
+    assert [%Stop{delayed_at: nil}] = stops(card)
+    assert Fake.labels(card) == ["Building"]
     assert Fake.comments(card) == {:ok, []}
     :ok
   end
@@ -167,8 +174,8 @@ defmodule Conductor.Features.Conductor83Test do
   defgiven ~r/^a Delay saved before Conductor stops\z/, _, %{card: card} do
     open_no_reason(card)
     pass(later(@t0, 11 * 60))
-    assert "Delay" in Fake.labels(card)
     assert [%Stop{delayed_at: %DateTime{}}] = stops(card)
+    assert {:ok, %{items: [%{card: ^card, cause: "no-reason"}]}} = owner_list()
     :ok
   end
 
@@ -186,10 +193,10 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  defthen ~r/^the "Delay" label leaves the Card\z/, _, %{card: card} do
-    refute "Delay" in Fake.labels(card)
-    assert {:ok, [_comment]} = Fake.comments(card)
-    assert "Now: working" in Fake.labels(card)
+  defthen ~r/^the Delay leaves the Owner's to-do list\z/, _, %{card: card} do
+    assert {:ok, %{items: items}} = owner_list()
+    refute Enum.any?(items, &(&1.card == card))
+    assert Fake.labels(card) == ["Building"]
     :ok
   end
 
@@ -233,6 +240,9 @@ defmodule Conductor.Features.Conductor83Test do
     assert [%Stop{cause: "no-reason", delayed_at: nil}] = stops(card)
     :ok
   end
+
+  # The Owner's to-do list, as the Progress page reads it (conductor#182).
+  defp owner_list, do: ToDo.run(Scope.for_account("the-owner", :owner))
 
   # One Poller pass at `now`, then each Command it picked.
   defp pass(now) do

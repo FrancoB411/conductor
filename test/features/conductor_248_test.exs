@@ -232,7 +232,11 @@ defmodule Conductor.Features.Conductor248Test do
   # Scenario: Each screen Card tests its page against its approved design
 
   defgiven ~r/^conductor#46, conductor#182 and conductor#203 wait on this Card\z/, _, _ do
-    screens = DesignValues.screens().screens
+    # The Owner moved the public board out of conductor#182 into a Card after the release (2026-12-07): its row names
+    # no Card yet, so no Card's test names it.
+    screens =
+      for %{card: card} = screen <- DesignValues.screens().screens, card != nil, do: screen
+
     assert screens |> Enum.map(& &1.card) |> Enum.uniq() |> Enum.sort() == [46, 182, 203]
     {:ok, %{screens: screens}}
   end
