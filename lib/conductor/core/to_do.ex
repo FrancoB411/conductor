@@ -230,7 +230,7 @@ defmodule Conductor.Core.ToDo do
   The fingerprint of a list that `prompt` names, as `priv/prompts/tech_lead/to_do.md` writes it: the line `TODO LIST`,
   then the line `v1:<hex>` (conductor#329). Nil when it names none.
 
-      iex> Conductor.Core.ToDo.fingerprint_in("TODO LIST\nv1:" <> String.duplicate("a", 64) <> "\n2026-12-07 23:26 UTC")
+      iex> Conductor.Core.ToDo.fingerprint_in("TODO LIST\nv1:" <> String.duplicate("a", 64) <> "\n2026-12-07 6:26 PM EST")
       "v1:" <> String.duplicate("a", 64)
       iex> Conductor.Core.ToDo.fingerprint_in("Go on.")
       nil

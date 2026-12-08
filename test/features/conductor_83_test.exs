@@ -95,7 +95,7 @@ defmodule Conductor.Features.Conductor83Test do
     assert delayed == later(@t0, 10 * 60 + 10)
     assert [text] = Flow.alerts(card)
     assert text =~ "no-reason"
-    assert text =~ "2026-12-04 15:00 UTC"
+    assert text =~ "2026-12-04 10:00 AM EST"
     assert Fake.labels(card) == ["Building"]
     assert Fake.comments(card) == {:ok, []}
     {:ok, %{delayed: delayed}}

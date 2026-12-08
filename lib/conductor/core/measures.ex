@@ -91,7 +91,7 @@ defmodule Conductor.Core.Measures do
     ]
   end
 
-  defp start(date), do: DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+  defp start(date), do: DateTime.new!(date, ~T[00:00:00])
 
   @doc """
   The ISO week `week`, such as `2026-W49`, and the `count - 1` weeks before it, the oldest first: the weeks of the
