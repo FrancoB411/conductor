@@ -166,15 +166,18 @@ test("the motion stops under reduced motion", async ({ page }) => {
   }
 })
 
-test("nothing flashes while the page loads", async ({ page }) => {
-  // A slow network: each file of the page answers late, the fonts and the hero picture last.
-  const delays = [[/\/assets\/css\//, 300], [/\/assets\/js\//, 600], [/\/fonts\//, 1200], [/\/images\//, 1500]]
+// Opens the landing page in a new tab of the test's browser, with each file late by its delay (Infinity: the file never
+// answers; "abort": the file fails). From the first frame, each frame records what it shows; a layout shift observer
+// sums the shifts.
+async function load(context, delays) {
+  const page = await context.newPage()
   await page.route("**/*", async (route) => {
     const delay = delays.find(([pattern]) => pattern.test(route.request().url()))?.[1] ?? 0
+    if (delay === "abort") return route.abort()
+    if (delay === Infinity) return
     await new Promise((done) => setTimeout(done, delay))
     await route.continue()
   })
-  // From the first frame, each frame records what it shows; a layout shift observer sums the shifts.
   await page.addInitScript(() => {
     window.frames_ = []
     window.shift_ = 0
@@ -187,6 +190,7 @@ test("nothing flashes while the page loads", async ({ page }) => {
       const hero = document.querySelector(".study-scene img")
       if (document.body) {
         window.frames_.push({
+          time: performance.now(), // since the navigation started
           theme: root.dataset.theme,
           background: getComputedStyle(root).backgroundColor,
           body: getComputedStyle(document.body).backgroundColor,
@@ -201,25 +205,71 @@ test("nothing flashes while the page loads", async ({ page }) => {
     }
     requestAnimationFrame(sample)
   })
-  await open(page)
-  await page.waitForFunction(() => Number(getComputedStyle(document.getElementById("landing-page")).opacity) === 1)
-  await page.waitForTimeout(300)
-  const { frames, shift } = await page.evaluate(() => ({ frames: window.frames_, shift: window.shift_ }))
+  await page.goto(landing, { waitUntil: "domcontentloaded" })
+  return page
+}
 
+const recorded = (page) => page.evaluate(() => ({ frames: window.frames_, shift: window.shift_ }))
+
+// No frame is unstyled, light or in another font, and a frame shows the page only when Inter and the hero picture are
+// ready; until then it shows only the splash.
+function expectNoFlash(frames) {
   expect(frames.length).toBeGreaterThan(0)
   for (const frame of frames) {
-    // The first paint already has the theme and its colors: no frame is unstyled, light or in another font.
     expect(frame.theme).toBe("dark")
     expect(frame.background).toBe(dark)
     expect(frame.body).toBe(dark)
     expect(frame.font).toMatch(/^Inter,/)
-    // A frame shows the page only when Inter and the hero picture are ready; until then it shows only the splash.
     if (frame.page > 0) expect(frame.inter && frame.hero).toBe(true)
     else expect(frame.splash).toBe(1)
   }
-  // The splash showed while the files were late, and the page then showed itself.
   expect(frames[0].page).toBe(0)
-  expect(frames.at(-1).page).toBe(1)
-  // No layout jump: Cumulative Layout Shift 0.
-  expect(shift).toBe(0)
+}
+
+const showsPage = (page) =>
+  page.waitForFunction(() => Number(getComputedStyle(document.getElementById("landing-page")).opacity) === 1, null, {
+    timeout: 15000,
+  })
+
+test("nothing flashes while the page loads", async ({ page }) => {
+  test.setTimeout(60000)
+  const context = page.context()
+  const slow = [[/\/assets\/css\//, 300], [/\/assets\/js\//, 600], [/\/images\//, 1500]]
+
+  // A slow network: each file of the page answers late, the fonts and the hero picture last. The splash shows while the
+  // files are late, the page then shows itself, and nothing jumps: Cumulative Layout Shift 0.
+  {
+    const tab = await load(context, [...slow, [/\/fonts\//, 1200]])
+    await showsPage(tab)
+    await tab.waitForTimeout(300)
+    const { frames, shift } = await recorded(tab)
+    expectNoFlash(frames)
+    expect(frames.at(-1).page).toBe(1)
+    expect(shift).toBe(0)
+    await tab.close()
+  }
+
+  // Three tabs at once, so the test waits past 3 seconds only once. Inter is later than 3 seconds: the page waits for
+  // it, and never shows itself in a fallback font. Inter never answers, or fails: the reader sees only the centered
+  // wing mark, also after 3 seconds.
+  const [late, never, failed] = await Promise.all(
+    [3600, Infinity, "abort"].map((fonts) => load(context, [...slow, [/\/fonts\//, fonts]])),
+  )
+  await showsPage(late)
+  await late.waitForTimeout(300)
+  {
+    const { frames, shift } = await recorded(late)
+    expectNoFlash(frames)
+    const shown = frames.find((frame) => frame.page > 0)
+    expect(shown.time).toBeGreaterThan(3000)
+    expect(frames.at(-1).page).toBe(1)
+    expect(shift).toBe(0)
+  }
+  for (const tab of [never, failed]) {
+    await tab.waitForFunction(() => window.frames_?.at(-1)?.time > 4000)
+    const { frames } = await recorded(tab)
+    expectNoFlash(frames)
+    expect(frames.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
+  }
+  await Promise.all([late, never, failed].map((tab) => tab.close()))
 })

@@ -18,6 +18,11 @@ defmodule Conductor.Features.Conductor46Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-46.feature"
 
+  # A browser scenario runs its test in four Playwright projects, one after the other, and "nothing flashes while the
+  # page loads" waits past 3 seconds in each, so a scenario may take more than ExUnit's 60 s. The tag is a tuple, not
+  # `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
+  @moduletag {:timeout, :timer.minutes(5)}
+
   import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
 
   @endpoint ConductorWeb.Endpoint

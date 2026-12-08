@@ -36,8 +36,8 @@ picture that fades into the motion, and no flash of unstyled content (below).
 - Under reduced motion all of it stops and the still picture stays; the pictures of `../shoot.mjs` use reduced motion.
 - No flash of unstyled content: the theme is set before the first paint, the critical rules sit in the head, Inter is
   preloaded and never swaps from a fallback face (`font-display: block` in the theme file), and the hero picture has
-  its size. `ready.js` shows only the centered wing mark until Inter and the hero picture are ready (3 s at
-  most), then fades the page in. The rules are in `assets/css/landing.css` and the script is
+  its size. `ready.js` shows only the centered wing mark until Inter and the hero picture are ready, then
+  fades the page in; while Inter is late, or if it never loads, only the wing mark shows. The rules are in `assets/css/landing.css` and the script is
   `assets/js/landing/ready.js`; the real page and the design share both (conductor#46).
 
 ## Components
