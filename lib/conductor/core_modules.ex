@@ -18,6 +18,7 @@ defmodule Conductor.Core do
     exports: [
       {CodeReview, :all},
       CardSpec,
+      CILog,
       CommandNames,
       CommandPicker,
       Reasons,

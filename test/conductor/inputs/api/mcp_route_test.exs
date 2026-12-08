@@ -32,6 +32,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     "to_do" => :read_to_do,
     "refactor_list" => :read_refactor_list,
     "card" => :read_card,
+    "ci_log" => :read_ci_log,
     "action_log" => :read_action_log,
     "punch_list" => :read_punch_list,
     "measures" => :read_measures
@@ -85,13 +86,20 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
           {tech_lead, Scope.for_account(Scope.tech_lead_account(), :tech_lead)},
           {engineer, Scope.for_engineer(card)}
         ] do
-      allowed = for {name, action} <- @api, Authorizer.authorize(scope, action) == :ok, do: name
+      # An Engineer gets the tools of its own Card (conductor#341).
+      allowed =
+        for {name, action} <- @api,
+            Authorizer.authorize(scope, action, scope.card) == :ok,
+            do: name
+
       assert Enum.sort(names(conn)) == Enum.sort(allowed)
     end
 
     assert Enum.sort(names(tech_lead)) ==
-             ~w(action_log card link_blocker measures move_into_build punch_list put_in_draft refactor_list restart_engineer
-                restart_tech_lead run_check_again set_setting to_do unlink_blocker who_am_i)
+             ~w(action_log card ci_log link_blocker measures move_into_build punch_list put_in_draft refactor_list
+                restart_engineer restart_tech_lead run_check_again set_setting to_do unlink_blocker who_am_i)
+
+    assert Enum.sort(names(engineer)) == ~w(card ci_log who_am_i)
   end
 
   test "each tool names its arguments, and the needed ones", %{tech_lead: tech_lead} do

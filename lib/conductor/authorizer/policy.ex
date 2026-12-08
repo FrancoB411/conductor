@@ -150,6 +150,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer, own_card: true
     end
 
+    # The Query of why CI failed on a Card's pull request, the failed lines of each failed job's log: an Engineer reads
+    # only its own Card (conductor#341).
+    action :read_ci_log do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer, own_card: true
+    end
+
     # The Query of the TechLead token: only the Owner reads it, and hands it to the TechLead (conductor#97).
     action :read_tech_lead_token do
       allow role: :owner

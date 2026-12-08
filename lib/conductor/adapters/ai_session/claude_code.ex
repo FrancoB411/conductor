@@ -320,15 +320,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   defp clone(card, dir, user), do: Clone.commands(Place.source(card), dir, user)
 
   # The tmux session of `card`, which runs claude in its clone `dir` with `prompt`, in the session wrapper
-  # (conductor#117), as the Card's Linux user.
+  # (conductor#117), as the Card's Linux user. Its claude gets the `conductor` MCP server of its home, which sends the
+  # Card's own token (conductor#341).
   defp session_command(card, dir, prompt, wrapper) do
     files = {CardHome.token_file(card), dir <> ".log"}
+    claude = claude(card, CardHome.mcp_flags(card), prompt)
 
     Place.command(
       card,
-      {:tmux,
-       new_session(card, dir) ++
-         Wrapper.wrap(wrapper, card, files, claude(card, prompt), config())}
+      {:tmux, new_session(card, dir) ++ Wrapper.wrap(wrapper, card, files, claude, config())}
     )
   end
 
@@ -338,7 +338,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   # The `claude` command of `session`: its session and its Remote Control both have the name of the `tmux` session,
   # and it runs on the model of its model file, with the flags `flags` and `prompt` as its first prompt.
-  defp claude(session, flags \\ [], prompt) do
+  defp claude(session, flags, prompt) do
     name = Place.session(session)
 
     ["claude", "--name", name, "--remote-control", name] ++

@@ -716,14 +716,66 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def failed_checks(card, commit) do
     {repo, _number} = parse(card)
 
+    with {:ok, red} <- red_jobs(repo, commit),
+         do:
+           {:ok,
+            for(
+              %{"context" => name, "target_url" => url} <- red,
+              do: %{name: name, log: log(url)}
+            )}
+  end
+
+  @impl true
+  @doc """
+  The log of each CI job that failed on the commit `commit` of the Card's repo (conductor#341): each red status of a
+  Gitea Actions job that `failed_checks/2` names, but a cancelled one, by its context. The address of the status
+  names the run and the job by their ids, `/<org>/<repo>/actions/runs/<run>/jobs/<job>`. The read lists the jobs of the
+  run (`/actions/runs/<run>/jobs`), so a job that the run does not hold is an error, then reads the text of the job's
+  log (`/actions/jobs/<job>/logs`) with the read token. Stops at the first read that fails.
+  """
+  @spec failed_job_logs(String.t(), String.t()) ::
+          {:ok, [Conductor.Adapters.GitHost.job_log()]} | {:error, term()}
+  def failed_job_logs(card, commit) do
+    {repo, _number} = parse(card)
+
+    with {:ok, red} <- red_jobs(repo, commit),
+         do: red |> Enum.reject(&cancelled?/1) |> job_logs(repo, [])
+  end
+
+  # The red statuses of the Gitea Actions jobs of the commit `commit` of `repo`.
+  defp red_jobs(repo, commit) do
     with {:ok, status} <-
-           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{commit}/status", []) do
-      {:ok,
-       for(
-         %{"context" => name, "target_url" => url} = job <- jobs(status["statuses"] || []),
-         red?(job),
-         do: %{name: name, log: log(url)}
-       )}
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{commit}/status", []),
+         do: {:ok, Enum.filter(jobs(status["statuses"] || []), &red?/1)}
+  end
+
+  # The log of each job of `statuses`, in order; the first read that fails stops the reads.
+  defp job_logs([], _repo, logs), do: {:ok, Enum.reverse(logs)}
+
+  defp job_logs([status | rest], repo, logs) do
+    with {:ok, log} <- job_log(repo, status), do: job_logs(rest, repo, [log | logs])
+  end
+
+  # The log of the job that the status `status` links to, by the context of the status. The link ends in
+  # `/runs/<run>/jobs/<job>`, as `actions_job?/1` checked.
+  defp job_log(repo, %{"context" => name, "target_url" => url}) do
+    ["runs", run, "jobs", job] = url |> String.split("/") |> Enum.take(-4)
+    actions = "/api/v1/repos/#{setting(:org)}/#{repo}/actions"
+
+    with {:ok, %{"jobs" => jobs}} <- get("#{actions}/runs/#{run}/jobs", []),
+         true <-
+           Enum.any?(jobs, &(to_string(&1["id"]) == job)) ||
+             {:error, "Gitea names no job #{job} in the run #{run}"},
+         {:ok, log} <- text("#{actions}/jobs/#{job}/logs"),
+         do: {:ok, %{name: name, log: log}}
+  end
+
+  # The text of a Gitea answer that is no JSON, such as the log of a job. No answer at all is an error too.
+  defp text(path) do
+    case Req.get(req(:read_token), url: path, decode_body: false) do
+      {:ok, %{status: 200, body: body}} -> {:ok, body}
+      {:ok, response} -> {:error, why(response)}
+      {:error, exception} -> {:error, "Gitea gave no answer: #{inspect(exception)}"}
     end
   end
 

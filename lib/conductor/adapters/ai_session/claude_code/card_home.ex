@@ -8,6 +8,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
     keys and the settings of `ssh`, and the token of the Gitea MCP server with the script that sends it;
   - its Claude Code: the program, the login and `~/.claude.json` (`ClaudeCode.Claude`);
   - the hook script and the report of the session end (`ClaudeCode.Hook`), in `~/.hooks/`;
+  - the MCP config of its `conductor` server, `~/.hooks/conductor-mcp.json`, which sends its own token (conductor#341);
   - a new Engineer token of the Card (`Conductor.Tokens.engineer/1`), in `~/.tokens/<repo>-<n>`, mode 600.
 
   **Bound:** a few files of a few KB, the files of `home_files` and those of `ClaudeCode.Claude` in each home
@@ -33,8 +34,20 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
          :ok <- Claude.write_login(card),
          :ok <- Claude.settings(card, dir),
          :ok <- scripts(card),
+         :ok <-
+           CardFiles.put(card, mcp_config(card), Hook.mcp_config(config, token_file(card)), 0o600),
          do: CardFiles.put(card, token_file(card), Conductor.Tokens.engineer(card), 0o600)
   end
+
+  @doc """
+  The `claude` flags that load the MCP config of the `conductor` server of the Engineer of `card`,
+  `~/.hooks/conductor-mcp.json` in the home of its Linux user, and allow its tools (`Hook.flags/1`, conductor#341).
+  """
+  @spec mcp_flags(String.t()) :: [String.t()]
+  def mcp_flags(card), do: Hook.flags(mcp_config(card))
+
+  # The MCP config of the `conductor` server of the Engineer of `card` (`ClaudeCode.Hook.mcp_config/2`).
+  defp mcp_config(card), do: Path.join([CardUser.home(card), ".hooks", Hook.mcp_config_file()])
 
   @doc "The token file of the Engineer of `card`, in the home of its Linux user: `~/.tokens/<repo>-<n>`."
   @spec token_file(String.t()) :: Path.t()

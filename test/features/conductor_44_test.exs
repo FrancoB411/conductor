@@ -74,9 +74,11 @@ defmodule Conductor.Features.Conductor44Test do
   end
 
   # The stand-in tmux logs its arguments joined by spaces.
-  # The command of claude: its flags, then the first prompt.
+  # The command of claude: its flags, the flags of its `conductor` MCP server (conductor#341), then the first prompt.
   defp claude_command(card) do
     session = "card-" <> String.replace(card, "#", "-")
-    "claude --name #{session} --remote-control #{session} You are the Engineer of Card #{card}."
+    name = Regex.escape("claude --name #{session} --remote-control #{session} --mcp-config=")
+
+    ~r/#{name}\S+ --allowedTools=mcp__conductor #{Regex.escape("You are the Engineer of Card #{card}.")}/
   end
 end

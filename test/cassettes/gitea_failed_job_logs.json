@@ -1,0 +1,321 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-04T05:12:12.983920Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/7942df97342fcd90d16040095c314c3058241d07/status"
+      },
+      "response": {
+        "body_json": {
+          "commit_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/7942df97342fcd90d16040095c314c3058241d07",
+          "repository": {
+            "has_packages": true,
+            "open_issues_count": 31,
+            "watchers_count": 4,
+            "mirror_interval": "",
+            "projects_mode": "all",
+            "branch_count": 34,
+            "allow_fast_forward_only_merge": true,
+            "has_wiki": true,
+            "mirror": false,
+            "full_name": "dendral/conductor",
+            "original_url": "",
+            "template": false,
+            "has_projects": true,
+            "autodetect_manual_merge": false,
+            "website": "",
+            "empty": false,
+            "internal": false,
+            "object_format_name": "sha1",
+            "link": "",
+            "archived_at": "1970-01-01T00:00:00Z",
+            "updated_at": "2026-12-04T05:09:19Z",
+            "has_releases": true,
+            "has_actions": true,
+            "description": "",
+            "open_pr_counter": 5,
+            "default_update_style": "merge",
+            "name": "conductor",
+            "id": 28,
+            "private": true,
+            "allow_rebase": true,
+            "allow_rebase_explicit": true,
+            "allow_squash_merge": true,
+            "default_branch": "master",
+            "avatar_url": "",
+            "mirror_updated": "0001-01-01T00:00:00Z",
+            "topics": [],
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor",
+            "allow_merge_commits": true,
+            "has_issues": true,
+            "has_code": true,
+            "size": 5361,
+            "owner": {
+              "active": false,
+              "avatar_url": "http://127.0.0.1:3000/avatars/aa9881871851b719a1952b7860d6b972",
+              "created": "2026-08-20T04:21:40Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "http://127.0.0.1:3000/dendral",
+              "id": 3,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "Organization",
+              "username": "dendral",
+              "visibility": "public",
+              "website": ""
+            },
+            "allow_manual_merge": false,
+            "allow_rebase_update": true,
+            "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+            "permissions": {
+              "admin": false,
+              "pull": true,
+              "push": true
+            },
+            "default_delete_branch_after_merge": false,
+            "stars_count": 0,
+            "allow_merge_update": true,
+            "language": "",
+            "fork": false,
+            "release_counter": 0,
+            "html_url": "http://127.0.0.1:3000/dendral/conductor",
+            "forks_count": 0,
+            "default_merge_style": "merge",
+            "internal_tracker": {
+              "allow_only_contributors_to_track_time": true,
+              "enable_issue_dependencies": true,
+              "enable_time_tracker": true
+            },
+            "ssh_url": "ssh://user@example.com:22222/dendral/conductor.git",
+            "has_pull_requests": true,
+            "default_allow_maintainer_edit": true,
+            "clone_url": "http://127.0.0.1:3000/dendral/conductor.git",
+            "ignore_whitespace_conflicts": false,
+            "archived": false,
+            "licenses": [],
+            "created_at": "2026-11-28T05:32:13Z",
+            "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/languages"
+          },
+          "sha": "7942df97342fcd90d16040095c314c3058241d07",
+          "state": "failure",
+          "statuses": [
+            {
+              "context": "PR current / pr-current (pull_request)",
+              "created_at": "2026-12-04T05:10:18Z",
+              "creator": null,
+              "description": "Failing after 5s",
+              "id": 55,
+              "status": "failure",
+              "target_url": "/dendral/conductor/actions/runs/17017/jobs/20722",
+              "updated_at": "2026-12-04T05:10:18Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            },
+            {
+              "context": "PR QA / lint-workflows (pull_request)",
+              "created_at": "2026-12-04T05:10:26Z",
+              "creator": null,
+              "description": "Successful in 8s",
+              "id": 57,
+              "status": "success",
+              "target_url": "/dendral/conductor/actions/runs/17018/jobs/20723",
+              "updated_at": "2026-12-04T05:10:26Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            },
+            {
+              "context": "Code Scan / code-scan (pull_request)",
+              "created_at": "2026-12-04T05:10:30Z",
+              "creator": null,
+              "description": "Successful in 49s",
+              "id": 59,
+              "status": "success",
+              "target_url": "/dendral/conductor/actions/runs/17016/jobs/20721",
+              "updated_at": "2026-12-04T05:10:30Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            },
+            {
+              "context": "PR QA / laws (pull_request)",
+              "created_at": "2026-12-04T05:10:30Z",
+              "creator": null,
+              "description": "In progress",
+              "id": 60,
+              "status": "pending",
+              "target_url": "/dendral/conductor/actions/runs/17018/jobs/20725",
+              "updated_at": "2026-12-04T05:10:30Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            },
+            {
+              "context": "Secret Scan / secret-scan (pull_request)",
+              "created_at": "2026-12-04T05:11:09Z",
+              "creator": null,
+              "description": "Successful in 5s",
+              "id": 62,
+              "status": "success",
+              "target_url": "/dendral/conductor/actions/runs/17019/jobs/20726",
+              "updated_at": "2026-12-04T05:11:09Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            },
+            {
+              "context": "PR QA / test (pull_request)",
+              "created_at": "2026-12-04T05:12:08Z",
+              "creator": null,
+              "description": "Successful in 1m42s",
+              "id": 63,
+              "status": "success",
+              "target_url": "/dendral/conductor/actions/runs/17018/jobs/20724",
+              "updated_at": "2026-12-04T05:12:08Z",
+              "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/statuses/7942df97342fcd90d16040095c314c3058241d07"
+            }
+          ],
+          "total_count": 6,
+          "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/commits/7942df97342fcd90d16040095c314c3058241d07/status"
+        },
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Fri, 04 Dec 2026 05:12:12 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "6"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-08T04:20:00.000000Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/actions/runs/17017/jobs"
+      },
+      "response": {
+        "body_json": {
+          "jobs": [
+            {
+              "completed_at": "2026-12-04T05:10:18Z",
+              "conclusion": "failure",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/17017/jobs/20722",
+              "id": 20722,
+              "name": "pr-current",
+              "run_id": 17017,
+              "started_at": "2026-12-04T05:10:13Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "failure",
+                  "name": "The PR contains its base branch",
+                  "number": 1,
+                  "status": "completed"
+                }
+              ]
+            }
+          ],
+          "total_count": 1
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-08T04:20:00.000000Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/actions/jobs/20722/logs"
+      },
+      "response": {
+        "body": "2026-12-04T05:10:13.2538117Z workstation-Workstation-1(version:v1.0.8) received task 19984 of job pr-current, be triggered by event: pull_request\n2026-12-04T05:10:13.2541154Z workflow prepared\n2026-12-04T05:10:13.2612370Z ::group::Starting job container\n2026-12-04T05:10:13.2612609Z image: docker.gitea.com/runner-images:ubuntu-latest\n2026-12-04T05:10:13.2612651Z name: GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381\n2026-12-04T05:10:13.2612711Z network: GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381-pr-current-network\n2026-12-04T05:10:13.2612827Z docker pull image=docker.gitea.com/runner-images:ubuntu-latest platform= username= forcePull=false\n2026-12-04T05:10:13.2781821Z Cleaning up network for job pr-current, and network name is: GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381-pr-current-network\n2026-12-04T05:10:13.3427985Z docker create image=docker.gitea.com/runner-images:ubuntu-latest platform= entrypoint=[\"/bin/sleep\" \"10800\"] cmd=[] network=\"GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381-pr-current-network\"\n2026-12-04T05:10:13.3728992Z --network and --net in the options will be ignored.\n2026-12-04T05:10:13.5646138Z docker run image=docker.gitea.com/runner-images:ubuntu-latest platform= entrypoint=[\"/bin/sleep\" \"10800\"] cmd=[] network=\"GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381-pr-current-network\"\n2026-12-04T05:10:13.8558402Z ::endgroup::\n2026-12-04T05:10:13.8674517Z git clone 'https://github.com/actions/checkout' # ref=v4\n2026-12-04T05:10:14.9650668Z Run Main actions/checkout@v4\n2026-12-04T05:10:14.9683793Z ::group::Run actions/checkout@v4\n2026-12-04T05:10:14.9684389Z with:\n2026-12-04T05:10:14.9684485Z   fetch-depth: 0\n2026-12-04T05:10:14.9684564Z   ref: ${{ github.event.pull_request.head.sha }}\n2026-12-04T05:10:15.2869276Z ::add-matcher::/run/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/problem-matcher.json\n2026-12-04T05:10:15.2871727Z Syncing repository: dendral/conductor\n2026-12-04T05:10:15.2874346Z ::group::Getting Git version info\n2026-12-04T05:10:15.2874455Z Working directory is '/workspace/dendral/conductor'\n2026-12-04T05:10:15.2900742Z [command]/usr/bin/git version\n2026-12-04T05:10:15.2933162Z git version 2.55.0\n2026-12-04T05:10:15.2945788Z ::endgroup::\n2026-12-04T05:10:15.2961836Z Temporarily overriding HOME='/tmp/8a190796-8c46-4943-b86c-86546a02e5f6' before making global git config changes\n2026-12-04T05:10:15.2962335Z Adding repository directory to the temporary git global config as a safe directory\n2026-12-04T05:10:15.2966670Z [command]/usr/bin/git config --global --add safe.directory /workspace/dendral/conductor\n2026-12-04T05:10:15.2992874Z Deleting the contents of '/workspace/dendral/conductor'\n2026-12-04T05:10:15.2998807Z ::group::Initializing the repository\n2026-12-04T05:10:15.3001961Z [command]/usr/bin/git init /workspace/dendral/conductor\n2026-12-04T05:10:15.3039248Z hint: Using 'master' as the name for the initial branch. This default branch name\n2026-12-04T05:10:15.3039903Z hint: will change to \"main\" in Git 3.0. To configure the initial branch name\n2026-12-04T05:10:15.3040124Z hint: to use in all of your new repositories, which will suppress this warning,\n2026-12-04T05:10:15.3040227Z hint: call:\n2026-12-04T05:10:15.3040313Z hint:\n2026-12-04T05:10:15.3040395Z hint: \tgit config --global init.defaultBranch <name>\n2026-12-04T05:10:15.3040504Z hint:\n2026-12-04T05:10:15.3040663Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and\n2026-12-04T05:10:15.3040759Z hint: 'development'. The just-created branch can be renamed via this command:\n2026-12-04T05:10:15.3040957Z hint:\n2026-12-04T05:10:15.3041036Z hint: \tgit branch -m <name>\n2026-12-04T05:10:15.3041134Z hint:\n2026-12-04T05:10:15.3041225Z hint: Disable this message with \"git config set advice.defaultBranchName false\"\n2026-12-04T05:10:15.3041576Z Initialized empty Git repository in /workspace/dendral/conductor/.git/\n2026-12-04T05:10:15.3050801Z [command]/usr/bin/git remote add origin http://gitea:3000/dendral/conductor\n2026-12-04T05:10:15.3078296Z ::endgroup::\n2026-12-04T05:10:15.3078476Z ::group::Disabling automatic garbage collection\n2026-12-04T05:10:15.3081633Z [command]/usr/bin/git config --local gc.auto 0\n2026-12-04T05:10:15.3107868Z ::endgroup::\n2026-12-04T05:10:15.3108051Z ::group::Setting up auth\n2026-12-04T05:10:15.3112137Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-12-04T05:10:15.3138847Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-12-04T05:10:15.3340837Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.http\\:\\/\\/gitea\\:3000\\/\\.extraheader\n2026-12-04T05:10:15.3370072Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.http\\:\\/\\/gitea\\:3000\\/\\.extraheader' && git config --local --unset-all 'http.http://gitea:3000/.extraheader' || :\"\n2026-12-04T05:10:15.3596847Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-12-04T05:10:15.3621864Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-12-04T05:10:15.3852811Z [command]/usr/bin/git config --local http.http://gitea:3000/.extraheader AUTHORIZATION: basic ***\n2026-12-04T05:10:15.3893882Z ::endgroup::\n2026-12-04T05:10:15.3895095Z ::group::Fetching the repository\n2026-12-04T05:10:15.3900381Z [command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*\n2026-12-04T05:10:16.8955780Z From http://gitea:3000/dendral/conductor\n2026-12-04T05:10:16.8956667Z  * [new branch]      chore/43-start-logic-in-mix-task -> origin/chore/43-start-logic-in-mix-task\n2026-12-04T05:10:16.8956895Z  * [new branch]      chore/79-old-form-move-leaves -> origin/chore/79-old-form-move-leaves\n2026-12-04T05:10:16.8957095Z  * [new branch]      docs/11-tool-policy     -> origin/docs/11-tool-policy\n2026-12-04T05:10:16.8957206Z  * [new branch]      docs/68-roadmap-techlead-restart -> origin/docs/68-roadmap-techlead-restart\n2026-12-04T05:10:16.8957334Z  * [new branch]      docs/71-fingerprinter-text -> origin/docs/71-fingerprinter-text\n2026-12-04T05:10:16.8957444Z  * [new branch]      docs/86-name-each-card  -> origin/docs/86-name-each-card\n2026-12-04T05:10:16.8957552Z  * [new branch]      docs/88-level-tag-guide -> origin/docs/88-level-tag-guide\n2026-12-04T05:10:16.8957658Z  * [new branch]      docs/roadmap-graph      -> origin/docs/roadmap-graph\n2026-12-04T05:10:16.8957757Z  * [new branch]      feat/27-engineer-folder-trust -> origin/feat/27-engineer-folder-trust\n2026-12-04T05:10:16.8957864Z  * [new branch]      feature/25-copied-short-function -> origin/feature/25-copied-short-function\n2026-12-04T05:10:16.8957993Z  * [new branch]      feature/31-start-command -> origin/feature/31-start-command\n2026-12-04T05:10:16.8958110Z  * [new branch]      feature/33-step-back    -> origin/feature/33-step-back\n2026-12-04T05:10:16.8958218Z  * [new branch]      feature/34-prompts-in-one-folder -> origin/feature/34-prompts-in-one-folder\n2026-12-04T05:10:16.8958343Z  * [new branch]      feature/37-facts-in-sqlite -> origin/feature/37-facts-in-sqlite\n2026-12-04T05:10:16.8958489Z  * [new branch]      feature/39-start-with-nix -> origin/feature/39-start-with-nix\n2026-12-04T05:10:16.8958606Z  * [new branch]      feature/40-blue-green-deploy -> origin/feature/40-blue-green-deploy\n2026-12-04T05:10:16.8958711Z  * [new branch]      feature/44-remote-control -> origin/feature/44-remote-control\n2026-12-04T05:10:16.8958877Z  * [new branch]      feature/53-record-stops -> origin/feature/53-record-stops\n2026-12-04T05:10:16.8958996Z  * [new branch]      feature/55-shared-guides -> origin/feature/55-shared-guides\n2026-12-04T05:10:16.8971695Z  * [new branch]      feature/56-unused-code-fails-the-build -> origin/feature/56-unused-code-fails-the-build\n2026-12-04T05:10:16.8972110Z  * [new branch]      feature/63-gitea-twin   -> origin/feature/63-gitea-twin\n2026-12-04T05:10:16.8972213Z  * [new branch]      feature/64-commandpicker-laws -> origin/feature/64-commandpicker-laws\n2026-12-04T05:10:16.8972278Z  * [new branch]      feature/66-tell-engineer-on-red-ci -> origin/feature/66-tell-engineer-on-red-ci\n2026-12-04T05:10:16.8972359Z  * [new branch]      feature/71-fingerprinter -> origin/feature/71-fingerprinter\n2026-12-04T05:10:16.8972413Z  * [new branch]      feature/72-tool-policy  -> origin/feature/72-tool-policy\n2026-12-04T05:10:16.8972486Z  * [new branch]      feature/77-add-card-to-column -> origin/feature/77-add-card-to-column\n2026-12-04T05:10:16.8972556Z  * [new branch]      feature/84-two-owner-approvals -> origin/feature/84-two-owner-approvals\n2026-12-04T05:10:16.8972733Z  * [new branch]      feature/97-api-authenticator -> origin/feature/97-api-authenticator\n2026-12-04T05:10:16.8972835Z  * [new branch]      feature/98-draft-withdraws-approval -> origin/feature/98-draft-withdraws-approval\n2026-12-04T05:10:16.8972896Z  * [new branch]      fix/103-engineer-for-open-pull-request -> origin/fix/103-engineer-for-open-pull-request\n2026-12-04T05:10:16.8972961Z  * [new branch]      fix/108-cancelled-ci-not-red -> origin/fix/108-cancelled-ci-not-red\n2026-12-04T05:10:16.8973018Z  * [new branch]      fix/42-trust-clone      -> origin/fix/42-trust-clone\n2026-12-04T05:10:16.8973088Z  * [new branch]      fix/96-auto-mode-setup-dialog -> origin/fix/96-auto-mode-setup-dialog\n2026-12-04T05:10:16.8973172Z  * [new branch]      master                  -> origin/master\n2026-12-04T05:10:16.8974606Z [command]/usr/bin/git rev-parse --verify --quiet 7942df97342fcd90d16040095c314c3058241d07^{object}\n2026-12-04T05:10:16.9011430Z 7942df97342fcd90d16040095c314c3058241d07\n2026-12-04T05:10:16.9017325Z ::endgroup::\n2026-12-04T05:10:16.9017529Z ::group::Determining the checkout info\n2026-12-04T05:10:16.9020478Z ::endgroup::\n2026-12-04T05:10:16.9027399Z [command]/usr/bin/git sparse-checkout disable\n2026-12-04T05:10:16.9079628Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig\n2026-12-04T05:10:16.9123236Z ::group::Checking out the ref\n2026-12-04T05:10:16.9123436Z [command]/usr/bin/git checkout --progress --force 7942df97342fcd90d16040095c314c3058241d07\n2026-12-04T05:10:16.9533986Z Note: switching to '7942df97342fcd90d16040095c314c3058241d07'.\n2026-12-04T05:10:16.9534648Z \n2026-12-04T05:10:16.9534763Z You are in 'detached HEAD' state. You can look around, make experimental\n2026-12-04T05:10:16.9534964Z changes and commit them, and you can discard any commits you make in this\n2026-12-04T05:10:16.9535060Z state without impacting any branches by switching back to a branch.\n2026-12-04T05:10:16.9535157Z \n2026-12-04T05:10:16.9535234Z If you want to create a new branch to retain commits you create, you may\n2026-12-04T05:10:16.9535358Z do so (now or later) by using -c with the switch command. Example:\n2026-12-04T05:10:16.9535433Z \n2026-12-04T05:10:16.9535515Z   git switch -c <new-branch-name>\n2026-12-04T05:10:16.9535610Z \n2026-12-04T05:10:16.9535684Z Or undo this operation with:\n2026-12-04T05:10:16.9535760Z \n2026-12-04T05:10:16.9535830Z   git switch -\n2026-12-04T05:10:16.9536004Z \n2026-12-04T05:10:16.9536357Z Turn off this advice by setting config variable advice.detachedHead to false\n2026-12-04T05:10:16.9536466Z \n2026-12-04T05:10:16.9538011Z HEAD is now at 7942df9 Merge master (conductor#40) into the branch of conductor#108\n2026-12-04T05:10:16.9547208Z ::endgroup::\n2026-12-04T05:10:16.9622238Z [command]/usr/bin/git log -1 --format=%H\n2026-12-04T05:10:16.9654412Z 7942df97342fcd90d16040095c314c3058241d07\n2026-12-04T05:10:16.9668450Z ::remove-matcher owner=checkout-git::\n2026-12-04T05:10:16.9787477Z ::endgroup::\n2026-12-04T05:10:17.0612964Z ::group::Run scripts/check-pr-current.sh \"master\" \"7942df97342fcd90d16040095c314c3058241d07\"\n2026-12-04T05:10:17.0613439Z scripts/check-pr-current.sh \"master\" \"7942df97342fcd90d16040095c314c3058241d07\"\n2026-12-04T05:10:17.0613611Z shell: bash --noprofile --norc -e -o pipefail {0}\n2026-12-04T05:10:17.0613694Z ::endgroup::\n2026-12-04T05:10:17.2754875Z this PR is behind master: merge or rebase master\n2026-12-04T05:10:17.3041723Z ##[error]Process completed with exit code 1.\n2026-12-04T05:10:17.3326725Z Run Post actions/checkout@v4\n2026-12-04T05:10:17.3378877Z docker exec cmd=[node /var/run/act/actions/c3fe249fe73091a17d6638fe1341e7bd0bcc3466ce52323c0688e83e2463a4ab/dist/index.js] user= workdir=\n2026-12-04T05:10:17.4635399Z [command]/usr/bin/git version\n2026-12-04T05:10:17.4665323Z git version 2.55.0\n2026-12-04T05:10:17.4683203Z ***\n2026-12-04T05:10:17.4701464Z Temporarily overriding HOME='/tmp/85391af7-4146-4a82-acf5-50023f266565' before making global git config changes\n2026-12-04T05:10:17.4702310Z Adding repository directory to the temporary git global config as a safe directory\n2026-12-04T05:10:17.4706013Z [command]/usr/bin/git config --global --add safe.directory /workspace/dendral/conductor\n2026-12-04T05:10:17.4743985Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-12-04T05:10:17.4780252Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-12-04T05:10:17.4990115Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.http\\:\\/\\/gitea\\:3000\\/\\.extraheader\n2026-12-04T05:10:17.5010830Z http.http://gitea:3000/.extraheader\n2026-12-04T05:10:17.5021183Z [command]/usr/bin/git config --local --unset-all http.http://gitea:3000/.extraheader\n2026-12-04T05:10:17.5050139Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.http\\:\\/\\/gitea\\:3000\\/\\.extraheader' && git config --local --unset-all 'http.http://gitea:3000/.extraheader' || :\"\n2026-12-04T05:10:17.5281899Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-12-04T05:10:17.5307511Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-12-04T05:10:17.5563640Z Success - Post actions/checkout@v4\n2026-12-04T05:10:17.5704693Z Cleaning up container for job pr-current\n2026-12-04T05:10:18.1024121Z Cleaning up network for job pr-current, and network name is: GITEA-ACTIONS-TASK-19984-WORKFLOW-PR-current-JOB-pr-current-84486692fb52be0160433805c0d97839243cee430be2c476923738e0656d9381-pr-current-network\n2026-12-04T05:10:18.3735263Z Job failed\n2026-12-04T05:10:18.3807987Z Job 'pr-current' failed\n",
+        "body_type": "text",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "text/plain; charset=utf-8"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
