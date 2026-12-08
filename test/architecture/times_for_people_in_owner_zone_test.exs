@@ -1,0 +1,40 @@
+defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
+  @moduledoc """
+  A time for a person shows in the Owner's time zone (guides/architecture/ui-and-operations.md, section 2;
+  conductor#343): no module of lib/ writes a time as UTC text, and only `Conductor.Core.OwnerTime` formats a clock time
+  with `Calendar.strftime`, so each time for a person goes through `Conductor.Core.OwnerTime.format/1`.
+  """
+
+  use ExUnit.Case, async: true
+
+  @owner_time "lib/conductor/core/owner_time.ex"
+
+  test "no module of lib/ writes a time for a person in UTC, or formats a clock time apart from OwnerTime" do
+    breaks = Enum.flat_map(Path.wildcard("lib/**/*.{ex,heex}"), &breaks(&1, File.read!(&1)))
+
+    assert breaks == [],
+           "A time for a person shows in the Owner's time zone (guides/architecture/ui-and-operations.md, " <>
+             "section 2). Format it with Conductor.Core.OwnerTime.format/1:\n" <> Enum.join(breaks, "\n")
+  end
+
+  test "a UTC format string and a strftime outside OwnerTime each count" do
+    source = """
+    a = Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+    b = "at " <> time <> " UTC")
+    c = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+    """
+
+    assert breaks("lib/conductor/core/fixture.ex", source) == [
+             "lib/conductor/core/fixture.ex:1: Calendar.strftime(at, \"%Y-%m-%d %H:%M UTC\")",
+             "lib/conductor/core/fixture.ex:2: b = \"at \" <> time <> \" UTC\")"
+           ]
+
+    assert breaks(@owner_time, ~s|Calendar.strftime(at, "%Y-%m-%d %-I:%M %p %Z")|) == []
+  end
+
+  defp breaks(path, source) do
+    for {line, n} <- source |> String.split("\n") |> Enum.with_index(1),
+        line =~ ~s|UTC")| or (path != @owner_time and line =~ "Calendar.strftime"),
+        do: "#{path}:#{n}: #{String.trim(line)}"
+  end
+end

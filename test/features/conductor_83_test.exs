@@ -89,7 +89,7 @@ defmodule Conductor.Features.Conductor83Test do
     assert "Delay" in Fake.labels(card)
     assert {:ok, [comment]} = Fake.comments(card)
     assert comment =~ "no-reason"
-    assert comment =~ "2026-12-04 15:00 UTC"
+    assert comment =~ "2026-12-04 10:00 AM EST"
     {:ok, %{delayed: delayed}}
   end
 

@@ -544,7 +544,7 @@ defmodule Conductor.Core.StopsTest do
       alert = Stops.alert(open("owner-decision", ~U[2026-12-04 15:00:00Z]))
       assert alert =~ "waiting on the Owner"
       assert alert =~ "`owner-decision`"
-      assert alert =~ "2026-12-04 15:00 UTC"
+      assert alert =~ "2026-12-04 10:00 AM EST"
     end
 
     # conductor#275: each Cause has its words, since the TechLead's list reads them at each Clock Fact.

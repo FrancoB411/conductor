@@ -62,6 +62,7 @@ defmodule Conductor.Core.Stops do
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
+  alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error no-reason)
@@ -274,7 +275,7 @@ defmodule Conductor.Core.Stops do
   def alert(%{cause: cause, began_at: began_at} = open),
     do:
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
-        Calendar.strftime(began_at, "%Y-%m-%d %H:%M UTC") <>
+        OwnerTime.format(began_at) <>
         ", past the time budget of its Cause. " <>
         actor(open) <>
         " Conductor removes the `Delay` label when the Stop ends." <> quote_text(open)
