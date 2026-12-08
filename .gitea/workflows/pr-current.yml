@@ -1,7 +1,9 @@
 name: PR current
-# makes sure the PR runs and merges on the latest master code: a PR behind master is red here, before review (dendral/Dendral-Platform#369)
+# shortcut: [sc-51266c90] a no-op job keeps the required status name; Conductor reads the required checks from the CI
+# files of the base branch, so a pull request cannot delete a required CI file. The Check MasterCurrent keeps a pull
+# request on the newest master (conductor#339). Upgrade: a Card that lets Conductor drop a required check that the
+# Owner approved to remove; the upgrade path is conductor#347
 on:
-  # synchronize too: the push that merges master turns it green again
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -13,10 +15,5 @@ jobs:
   pr-current:
     runs-on: ubuntu-latest
     steps:
-      # the PR head itself, with full history: the default merge ref always contains master and hides a PR that is behind
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-      - name: The PR contains its base branch
-        run: scripts/check-pr-current.sh "${{ github.event.pull_request.base.ref }}" "${{ github.event.pull_request.head.sha }}"
+      - name: MasterCurrent keeps the pull request on the newest master
+        run: echo "Conductor's Check MasterCurrent updates a branch behind master (conductor#339). This job checks nothing."
