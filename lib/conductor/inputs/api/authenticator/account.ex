@@ -29,7 +29,7 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
     cond do
       user == names[:owner] -> {:ok, Scope.for_account(user, :owner)}
       user == names[:conductor] -> by_token(token, {:conductor, user})
-      card = card_of_user(user) -> by_token(token, {user, card})
+      card = Scope.card_of(user, StateKeeper.cards()) -> by_token(token, {user, card})
       true -> {:error, "the Linux user #{user} has no Account of Conductor"}
     end
   end
@@ -57,9 +57,13 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
       {:error,
        "an Engineer token, but the Linux user #{name} runs Conductor and needs the TechLead token"}
 
-  defp engineer(card, {_name, card}), do: live(card)
+  # The Linux user is the Engineer of the token's Card when its name is the Card's (`Scope.engineer_name/1`), the
+  # capitals of the repo aside.
+  defp engineer(card, {name, _card}) do
+    if Scope.engineer_name(card) == name, do: live(card), else: other_card(card, name)
+  end
 
-  defp engineer(card, {name, _card}),
+  defp other_card(card, name),
     do: {:error, "the token names #{card}, but the Linux user #{name} is of another Card"}
 
   # An Engineer token holds while its Card is in Build or Review.
@@ -70,14 +74,6 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
 
       column ->
         {:error, "the Engineer token of #{card} ended: the Card is in #{column || "no column"}"}
-    end
-  end
-
-  # The Card of a Linux user `card-<repo>-<n>`, as `<repo>#<n>`; nil for any other user.
-  defp card_of_user(user) do
-    case Regex.run(~r/\Acard-(.+)-(\d+)\z/, user) do
-      [_user, repo, number] -> "#{repo}##{number}"
-      nil -> nil
     end
   end
 end

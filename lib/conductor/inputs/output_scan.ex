@@ -22,13 +22,13 @@ defmodule Conductor.Inputs.OutputScan do
   The reason to refuse `reply`, the last message of a turn of the session of `scope`; nil to let it reach the Owner.
   """
   @spec stop(Scope.t(), String.t()) :: String.t() | nil
-  def stop(%Scope{role: :tech_lead} = scope, reply),
+  def stop(%Scope{role: :tech_lead}, reply),
     do:
       ReplyScan.stop(
         reply,
         :tech_lead,
         session_paths(),
-        AISession.allowed_commands(scope.account),
+        AISession.allowed_commands(:tech_lead),
         files(ReplyScan.cited(reply, :tech_lead))
       )
 

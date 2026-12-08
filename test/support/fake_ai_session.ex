@@ -14,7 +14,8 @@ defmodule Conductor.FakeAISession do
       Conductor.Adapters,
       Conductor.Core,
       Conductor.Inputs,
-      Conductor.Runtime
+      Conductor.Runtime,
+      Conductor.Scope
     ],
     exports: []
 
@@ -87,10 +88,10 @@ defmodule Conductor.FakeAISession do
 
   @doc "The session name of the Engineer of `card`, as the Claude Code Engineer names it."
   @spec session(String.t()) :: String.t()
-  def session(card), do: "card-" <> String.replace(card, "#", "-")
+  def session(card), do: Conductor.Scope.engineer_name(card)
 
   @impl true
-  def allowed_commands(_account), do: []
+  def allowed_commands(_session), do: []
 
   @impl true
   def engineers do
@@ -98,7 +99,7 @@ defmodule Conductor.FakeAISession do
     started = Enum.uniq(for {:start, card, _prompt} <- Enum.reverse(events), do: card)
 
     # The TechLead's session (`:tech_lead`, conductor#291) is no Engineer.
-    for card <- started, is_binary(card), running?(card), do: {card, session(card)}
+    for card <- started, is_binary(card), running?(card), do: session(card)
   end
 
   # The newest start or stop of the Card tells whether its Engineer runs.
@@ -142,9 +143,9 @@ defmodule Conductor.FakeAISession do
 
   # The application writes the TechLead's settings at its start, before a test starts the test Engineer.
   @impl true
-  def write_settings(account, lifted, locked) do
+  def write_settings(session, lifted, locked) do
     if Process.whereis(__MODULE__),
-      do: Agent.update(__MODULE__, &[{:write_settings, account, lifted, locked} | &1]),
+      do: Agent.update(__MODULE__, &[{:write_settings, session, lifted, locked} | &1]),
       else: :ok
   end
 
