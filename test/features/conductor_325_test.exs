@@ -11,8 +11,7 @@ defmodule Conductor.Features.Conductor325Test do
 
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
-  import Conductor.Test.MCPCalls, only: [mcp: 3, call_tool: 3]
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1, call_tool: 3, chat_line: 2, mcp: 3]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Runtime.StateKeeper
@@ -38,7 +37,7 @@ defmodule Conductor.Features.Conductor325Test do
            %{tech_lead: tech_lead} do
     cards = test_cards([name])
     line = "move #{cards[name]} into Build"
-    assert %{"granted" => [grant]} = json_response(prompt(tech_lead, line), 201)
+    assert %{"granted" => [grant]} = json_response(chat_line(tech_lead, line), 201)
     assert %{"rule" => "move_into_build", "card" => card, "count" => 1} = grant
     assert card == cards[name]
     {:ok, %{cards: cards, owner_line: line}}
@@ -121,7 +120,7 @@ defmodule Conductor.Features.Conductor325Test do
     cards = test_cards([a, b, c])
     for {_name, card} <- cards, do: Fake.add_card(card)
     line = "move #{cards[a]}, #{cards[b]} and #{cards[c]} into Build"
-    assert %{"granted" => granted} = json_response(prompt(tech_lead, line), 201)
+    assert %{"granted" => granted} = json_response(chat_line(tech_lead, line), 201)
     assert Enum.sort(for g <- granted, do: g["card"]) == Enum.sort(Map.values(cards))
     {:ok, %{cards: cards}}
   end
@@ -183,15 +182,5 @@ defmodule Conductor.Features.Conductor325Test do
   defp move_grants do
     {live, _late} = StateKeeper.live_grants(Scope.tech_lead_account(), StateKeeper.now())
     Enum.filter(live, &(&1.rule == "move_into_build"))
-  end
-
-  # The UserPromptSubmit hook's request of the TechLead's chat line `line`.
-  defp prompt(conn, line) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> post(
-      "/api/hooks/user_prompt_submit",
-      Jason.encode!(%{"hook_event_name" => "UserPromptSubmit", "prompt" => line})
-    )
   end
 end

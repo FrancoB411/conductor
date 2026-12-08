@@ -10,8 +10,7 @@ defmodule Conductor.Features.Conductor336Test do
 
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
-  import Conductor.Test.MCPCalls, only: [mcp: 3, call_tool: 3]
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1, call_tool: 3, chat_line: 2, mcp: 3]
 
   alias Conductor.BoardActions
   alias Conductor.Core.Events.BuildQueue
@@ -38,7 +37,7 @@ defmodule Conductor.Features.Conductor336Test do
            %{setting: setting, value: value} = words,
            %{tech_lead: tech_lead} do
     line = "set #{setting} to #{value}"
-    assert %{"granted" => grant} = json_response(prompt(tech_lead, line), 201)
+    assert %{"granted" => grant} = json_response(chat_line(tech_lead, line), 201)
 
     assert %{"rule" => "set_setting", "setting" => ^setting, "card" => nil, "count" => 1} =
              grant
@@ -157,15 +156,5 @@ defmodule Conductor.Features.Conductor336Test do
   defp refusal(reply) do
     assert %{"isError" => true, "content" => [%{"text" => text}]} = reply
     Jason.decode!(text)
-  end
-
-  # The UserPromptSubmit hook's request of the TechLead's chat line `line`.
-  defp prompt(conn, line) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> post(
-      "/api/hooks/user_prompt_submit",
-      Jason.encode!(%{"hook_event_name" => "UserPromptSubmit", "prompt" => line})
-    )
   end
 end

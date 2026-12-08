@@ -15,6 +15,9 @@ defmodule Conductor.Authorizer.GrantLine do
   - `withdraw the grants of <who>`: every live grant of that Account ends.
 
   `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
+  The line starts with the grant. After the `remove Irreversible`, the `move` and the `set` forms, more words may follow
+  a comma, a full stop or a space, and they do not count: "move conductor#81 into Build, next" grants the move
+  (conductor#349).
   """
 
   alias Conductor.Authorizer.ToolPolicy
@@ -43,11 +46,17 @@ defmodule Conductor.Authorizer.GrantLine do
   @cards ~r/\A[\w.-]+#\d+(?:\s*,\s*[\w.-]+#\d+)*(?:,?\s+and\s+[\w.-]+#\d+)?\z/i
   @counts %{"once" => 1, "twice" => 2}
 
-  # Each fixed form of the line, in the order that `read/1` tries them, with the function that reads its parts.
+  # The words after a grant that ends at a fixed word: a comma, a full stop or a space, then any words, which do not
+  # count (conductor#349). A grant in the middle of a line still grants nothing, as each form starts at `\A`.
+  @rest "(?:[\\s,.].*)?"
+
+  # Each fixed form of the line, in the order that `read/1` tries them, with the function that reads its parts. The
+  # `grant` form keeps `\z`: its `<what>` is free text, so no word marks the end of its grant.
   @forms [
-    irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)\z/i,
-    moves: ~r/\Amove\s+(.+?)\s+into\s+Build\z/i,
-    setting: ~r/\Aset\s+([a-z_]+)\s+to\s+(\S+)\z/i,
+    irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)#{@rest}\z/is,
+    moves: ~r/\Amove\s+(.+?)\s+into\s+Build#{@rest}\z/is,
+    # The value takes a whole number with its decimals first, so "set ... to 2.5" reads 2.5, and refuses it, not 2.
+    setting: ~r/\Aset\s+([a-z_]+)\s+to\s+(-?\d+(?:\.\d+)?|\S+?)#{@rest}\z/is,
     withdraw: ~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i,
     grant: ~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i
   ]
