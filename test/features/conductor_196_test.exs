@@ -10,7 +10,6 @@ defmodule Conductor.Features.Conductor196Test do
   use Cabbage.Feature, async: false, file: "conductor-196.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
-  import Ecto.Query, only: [from: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.FakeAISession
@@ -19,6 +18,7 @@ defmodule Conductor.Features.Conductor196Test do
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.KeptJobs
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -32,8 +32,8 @@ defmodule Conductor.Features.Conductor196Test do
   defgiven ~r/^a Card with completed jobs\z/, _, %{card: card} do
     in_review(card)
     assert Repo.get(CardState, card)
-    assert "start_engineer" in commands(card, "completed")
-    assert "review_code" in commands(card, "completed")
+    assert "start_engineer" in KeptJobs.commands(card, "completed")
+    assert "review_code" in KeptJobs.commands(card, "completed")
     :ok
   end
 
@@ -47,10 +47,10 @@ defmodule Conductor.Features.Conductor196Test do
     assert StateKeeperReads.stage(card) == :done
     refute Repo.get(CardState, card)
     # The step into Done deleted the Card's jobs that ran, with its row.
-    assert commands(card, "completed") == []
+    assert KeptJobs.commands(card, "completed") == []
 
     # Done picks the Commands that end the Card, such as the Stop Command. The next Poller passes run them.
-    assert "stop_engineer" in commands(card, "available")
+    assert "stop_engineer" in KeptJobs.commands(card, "available")
     pass()
     pass()
     refute FakeAISession.running?(card)
@@ -58,7 +58,7 @@ defmodule Conductor.Features.Conductor196Test do
   end
 
   defthen ~r/^the jobs table holds no job of that Card\z/, _, %{card: card} do
-    assert all_commands(card) == []
+    assert KeptJobs.commands(card) == []
     :ok
   end
 
@@ -68,7 +68,7 @@ defmodule Conductor.Features.Conductor196Test do
     drag_into_build(card)
     pass()
     assert FakeAISession.running?(card)
-    assert commands(card, "completed") == ["start_engineer"]
+    assert KeptJobs.commands(card, "completed") == ["start_engineer"]
     :ok
   end
 
@@ -79,7 +79,7 @@ defmodule Conductor.Features.Conductor196Test do
     Oban.drain_queue(queue: :default)
     :ok = Board.read_all()
     assert StateKeeperReads.stage(other) == :done
-    assert commands(other, "completed") == []
+    assert KeptJobs.commands(other, "completed") == []
 
     # The Pruner, at the max_age of config.
     {:ok, _pruned} = prune(max_age())
@@ -89,7 +89,7 @@ defmodule Conductor.Features.Conductor196Test do
   defthen ~r/^the start_engineer job of that Card stays, and no second Engineer starts\z/,
           _,
           %{card: card} do
-    assert commands(card, "completed") == ["start_engineer"]
+    assert KeptJobs.commands(card, "completed") == ["start_engineer"]
     pass()
     assert FakeAISession.starts() |> Enum.filter(&(&1 == card)) == [card]
 
@@ -97,7 +97,7 @@ defmodule Conductor.Features.Conductor196Test do
     # again only when the Walk changes; then ObanUniqueJob keeps it, and the Engineer runs, so the Command starts no
     # second one (ADR 0005, item 1; test/conductor/commands/start_engineer_test.exs).
     {:ok, _pruned} = prune(0)
-    assert commands(card, "completed") == []
+    assert KeptJobs.commands(card, "completed") == []
     pass()
     assert FakeAISession.starts() |> Enum.filter(&(&1 == card)) == [card]
     :ok
@@ -136,27 +136,4 @@ defmodule Conductor.Features.Conductor196Test do
 
   defp max_age,
     do: Application.fetch_env!(:conductor, Oban)[:pruner][:max_age] |> Oban.Period.to_seconds()
-
-  # The Commands of all jobs of `card`, in any state, sorted.
-  defp all_commands(card) do
-    Repo.all(
-      from(job in Oban.Job,
-        where: fragment("json_extract(?, '$.card')", job.args) == ^card,
-        select: fragment("json_extract(?, '$.command')", job.args)
-      )
-    )
-    |> Enum.sort()
-  end
-
-  # The Commands of the jobs of `card` in `state`, sorted.
-  defp commands(card, state) do
-    Repo.all(
-      from(job in Oban.Job,
-        where: job.state == ^state,
-        where: fragment("json_extract(?, '$.card')", job.args) == ^card,
-        select: fragment("json_extract(?, '$.command')", job.args)
-      )
-    )
-    |> Enum.sort()
-  end
 end
