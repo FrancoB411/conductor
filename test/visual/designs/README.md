@@ -92,6 +92,10 @@ part>`. The runner cuts a log line at 64 KiB, so each line holds 60,000 characte
 in order, decode them into the file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
 pictures of the local browser in that folder, which are never committed.
 
+The start page (conductor#363) has no design file: its plan was a plain page from the parts above. `../start.spec.mjs`
+compares the page in each theme with `../baselines/start-<theme>-<width>.png`, as `../controls.spec.mjs` does. The
+Owner approves the pictures that CI prints, on the Card, before the merge.
+
 ## Where the design comes from
 
 - The landing page: the approved design of Dendral-Platform PR 725 (`dendral-platform/test/visual/designs/`), moved from

@@ -1,0 +1,54 @@
+defmodule ConductorWeb.StartPages do
+  @moduledoc """
+  Saves the start page (conductor#363) in each theme, `dark` and `light`, as the real LiveView draws it
+  (`ConductorWeb.StartLive.render/1`), with the app's stylesheet. The page reads no data, so the themes are its only
+  states. `test/visual/start.spec.mjs` takes the pictures at 1440 px and 390 px; the static server of
+  `test/visual/serve.mjs` serves the pages next to the story pages of `Conductor.StoryPages`.
+  """
+
+  @themes ~w(dark light)
+
+  @doc "The folder of the saved pages: the folder of the story pages (`Conductor.StoryPages.out/0`)."
+  def out, do: Path.expand("../visual/out/stories", __DIR__)
+
+  @doc "Saves the page of each theme as `start-<theme>.html`, and writes `start.json`, the list of the pages."
+  def save do
+    css = Path.join(out(), "assets/css/app.css")
+    File.mkdir_p!(Path.dirname(css))
+    File.cp!(Path.expand("../../priv/static/assets/css/app.css", __DIR__), css)
+
+    {:ok, socket} = ConductorWeb.StartLive.mount(%{}, %{}, %Phoenix.LiveView.Socket{})
+
+    body =
+      socket.assigns
+      |> Map.put(:__changed__, nil)
+      |> ConductorWeb.StartLive.render()
+      |> Phoenix.LiveViewTest.rendered_to_string()
+
+    pages =
+      for theme <- @themes do
+        file = "start-#{theme}.html"
+        File.write!(Path.join(out(), file), page(body, theme))
+        %{theme: theme, file: file}
+      end
+
+    index = %{pages: pages}
+    File.write!(Path.join(out(), "start.json"), Jason.encode!(index))
+    index
+  end
+
+  defp page(body, theme) do
+    """
+    <!DOCTYPE html>
+    <html lang="en" data-theme="#{theme}">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Conductor</title>
+        <link rel="stylesheet" href="/assets/css/app.css" />
+      </head>
+      <body>#{body}</body>
+    </html>
+    """
+  end
+end

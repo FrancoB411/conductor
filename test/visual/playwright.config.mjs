@@ -6,6 +6,8 @@
 //   Its own projects, so a run of the Storybook's projects never needs the saved Progress pages.
 // - controls.spec.mjs, the visual test of the Controls page (conductor#203): the same, for the read-only page in each of
 //   its states. Its own projects, so a run of the Storybook's projects never needs the saved Controls pages.
+// - start.spec.mjs, the visual test of the start page (conductor#363): the same, for the page in each theme. Its own
+//   projects, so a run of the Storybook's projects never needs the saved start pages.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
 //   taken in the same run, so it commits no baseline.
@@ -13,10 +15,11 @@ import { defineConfig } from "@playwright/test"
 
 const stories = { testMatch: ["stories.spec.mjs"] }
 const base = process.env.BASELINES ?? "{testDir}/baselines"
-// progress-<state>-<width>.png and controls-<state>-<width>.png: the test names the width, as the Storybook's project
+// progress-<state>-<width>.png, controls-<state>-<width>.png and start-<theme>-<width>.png: the test names the width, as the Storybook's project
 // names do.
 const progress = { testMatch: ["progress.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const controls = { testMatch: ["controls.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
+const start = { testMatch: ["start.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const landing = {
   testMatch: ["landing.spec.mjs"],
   snapshotPathTemplate: "{testDir}/out/landing/{arg}-{projectName}{ext}",
@@ -47,6 +50,8 @@ export default defineConfig({
     { name: "progress-390", ...progress, use: { viewport: { width: 390, height: 844 } } },
     { name: "controls-1440", ...controls, use: { viewport: { width: 1440, height: 900 } } },
     { name: "controls-390", ...controls, use: { viewport: { width: 390, height: 844 } } },
+    { name: "start-1440", ...start, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "start-390", ...start, use: { viewport: { width: 390, height: 844 } } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "landing-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } } },
