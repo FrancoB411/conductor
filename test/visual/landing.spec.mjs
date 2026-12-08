@@ -74,6 +74,7 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   // The sections of the design, in its order.
   await expect(page.locator("main h1, main h2")).toHaveText([
     /That thing you wanted built\?/,
+    /Conductor makes your AI agents finish the job the way you asked\./,
     /The Agent Stopped/,
     /I made a mistake/,
     /You did tell me that/,
