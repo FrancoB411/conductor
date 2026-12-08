@@ -474,6 +474,35 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
       assert {:error, why} = Authorizer.read_grant("move conductor#1 into Review")
       assert why =~ ~s("move <repo>#<n> into Build")
     end
+
+    # conductor#336: the Owner grants the save of one Setting with one value, one grant of the TechLead. The old forms
+    # read as before, as the tests above show.
+    test "a set line grants the TechLead one save of that Setting with that value" do
+      assert Authorizer.read_grant("set max_running_cards to 5") ==
+               {:grant,
+                %{
+                  account: "dendral-tech-lead",
+                  rule: "set_setting",
+                  card: nil,
+                  count: 1,
+                  setting: "max_running_cards",
+                  value: 5
+                }}
+
+      assert {:grant, %{setting: "rate_up_below", value: 0}} =
+               Authorizer.read_grant("Set rate_up_below to 0.")
+
+      # The line takes any name: the Command checks the name and the range at the save.
+      assert {:grant, %{setting: "no_such_setting"}} =
+               Authorizer.read_grant("set no_such_setting to 3")
+
+      assert {:error, why} = Authorizer.read_grant("set max_running_cards to five")
+      assert why =~ "no whole number"
+      assert {:error, why} = Authorizer.read_grant("set max_running_cards to -1")
+      assert why =~ "no whole number"
+      assert {:error, why} = Authorizer.read_grant("please set things")
+      assert why =~ ~s("set <setting> to <value>")
+    end
   end
 
   describe "authorize/3, move_into_build" do
@@ -491,6 +520,28 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
 
       # The list of the tools asks with no Card: the TechLead sees the tool, and each call names its Card.
       assert Authorizer.authorize(@tech_lead, :move_into_build) == :ok
+    end
+  end
+
+  describe "authorize/3, set_setting" do
+    test "the TechLead saves only the Setting and value that a live grant names; an Engineer never saves" do
+      granted = %{changes: %{"max_running_cards" => 5}, granted: [{"max_running_cards", 5}]}
+      other = %{changes: %{"max_running_cards" => 6}, granted: [{"max_running_cards", 5}]}
+
+      two = %{
+        changes: %{"max_running_cards" => 5, "max_engineers" => 6},
+        granted: [{"max_running_cards", 5}, {"max_engineers", 6}]
+      }
+
+      assert Authorizer.authorize(@tech_lead, :set_setting, granted) == :ok
+      assert Authorizer.authorize(@tech_lead, :set_setting, other) == {:error, :unauthorized}
+      assert Authorizer.authorize(@tech_lead, :set_setting, two) == {:error, :unauthorized}
+      assert Authorizer.authorize(@engineer, :set_setting, granted) == {:error, :unauthorized}
+      assert Authorizer.authorize(@engineer, :set_setting) == {:error, :unauthorized}
+      assert Authorizer.authorize(Scope.for_account("o", :owner), :set_setting, two) == :ok
+
+      # The list of the tools asks with no save: the TechLead sees the tool, and each call names its Setting.
+      assert Authorizer.authorize(@tech_lead, :set_setting) == :ok
     end
   end
 end
