@@ -69,7 +69,7 @@ defmodule Conductor.Features.Conductor222Test do
 
     # The start fills the home of the Card's Linux user with its token and hook script (conductor#107).
     home = TestSetup.card_home(homes, card)
-    :ok = ClaudeCode.write_settings(Scope.for_engineer(card).account, [], [])
+    :ok = ClaudeCode.write_settings(card, [], [])
     dir = Path.join(home, String.replace(card, "#", "-"))
     File.mkdir_p!(dir)
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()

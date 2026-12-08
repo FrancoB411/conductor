@@ -86,19 +86,19 @@ defmodule Conductor.StartTest do
       assert File.dir?(tmp <> "/conductor-engineers")
     end
 
-    test "many: each setting that is set, and a value with quotes and dollar signs reads back the same",
+    test "many: each setting that is set, once, in the order of .env.example, and a value with quotes and dollar signs reads back the same; no standby",
          %{
            tmp_dir: tmp
          } do
       odd = ~s(it's "x" \\#{<<36>>}y\nz)
 
       tokens =
-        ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET) ++
-          ~w(ENGINEER_REPO_BASE CONDUCTOR_OWNER)
+        ~w(CONDUCTOR_OWNER GITEA_URL GITEA_ORG GITEA_PROJECT GITEA_TOKEN ENGINEER_REPO_BASE) ++
+          ~w(GITEA_REVIEWER_TOKEN GITEA_WEBHOOK_SECRET)
 
       env =
         Map.merge(
-          %{"HOME" => tmp, "PATH" => "/bin", "PORT" => "4999"},
+          %{"HOME" => tmp, "PATH" => "/bin", "PORT" => "4999", "CONDUCTOR_STANDBY" => "abc1234"},
           Map.new(tokens, &{&1, odd})
         )
 

@@ -30,6 +30,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUser do
 
   alias Conductor.Adapters.AISession.ClaudeCode.Config
   alias Conductor.Adapters.AISession.ClaudeCode.Programs
+  alias Conductor.Scope
 
   # The root helper exits 3 when the user exists: another start made it, so this start goes on with it.
   @exists 3
@@ -38,8 +39,18 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUser do
   @missing 66
   @read ~S(test -e "$1" || exit 66; exec cat -- "$1")
 
-  # The Linux user of `card` (`<repo>#<n>`): `card-<repo>-<n>`.
-  defp name(card), do: "card-" <> String.replace(card, "#", "-")
+  # The Linux user of `card` (`<repo>#<n>`): `card-<repo>-<n>` in lowercase (`Conductor.Scope.engineer_name/1`).
+  defp name(card), do: Scope.engineer_name(card)
+
+  @doc """
+  The name of the Linux user of `card` without its `card-`: `<repo>-<n>` in lowercase. It names the clone, the log, the
+  model file and the token file of the Card.
+  """
+  @spec dash(String.t()) :: String.t()
+  def dash(card) do
+    "card-" <> dash = name(card)
+    dash
+  end
 
   @doc "The home of the Linux user of `card`: `<homes>/card-<repo>-<n>`."
   @spec home(String.t()) :: Path.t()

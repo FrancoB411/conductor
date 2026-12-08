@@ -46,11 +46,11 @@ defmodule Conductor.Features.Conductor273Test do
     # and wrote the settings into the old clone.
     listed_before = ClaudeCode.engineers()
     running_before? = ClaudeCode.running?(card)
-    :ok = ClaudeCode.write_settings("card-" <> dash(card), [], [])
+    :ok = ClaudeCode.write_settings(card, [], [])
     :ok = ClaudeCode.start(card, "Build the Card")
     running? = ClaudeCode.running?(card)
     listed = ClaudeCode.engineers()
-    :ok = ClaudeCode.write_settings("card-" <> dash(card), [], [])
+    :ok = ClaudeCode.write_settings(card, [], [])
     :ok = ClaudeCode.tell(card, "Go on.")
     :ok = ClaudeCode.stop(card)
 
@@ -71,7 +71,7 @@ defmodule Conductor.Features.Conductor273Test do
     assert ctx.listed_before == []
     refute ctx.running_before?
     assert ctx.running?
-    assert ctx.listed == [{card, user}]
+    assert ctx.listed == [user]
     assert ctx.after == []
 
     # Each tmux call ran through sudo as the Card's Linux user: none ran on the tmux server of Conductor's own user.

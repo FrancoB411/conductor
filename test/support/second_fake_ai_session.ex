@@ -61,10 +61,10 @@ defmodule Conductor.SecondFakeAISession do
   def tell(_card, _text), do: :ok
 
   @impl true
-  def write_settings(_account, _lifted, _locked), do: :ok
+  def write_settings(_session, _lifted, _locked), do: :ok
 
   @impl true
-  def allowed_commands(_account), do: []
+  def allowed_commands(_session), do: []
 
   @impl true
   def engineers, do: []
