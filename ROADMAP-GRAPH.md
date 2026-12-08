@@ -25,7 +25,7 @@ flowchart LR
 
 ## Waits on Cards outside the milestone
 
-- Dendral-Platform#738: The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired, which conductor#81 waits on.
+None.
 
 
 ## Layer 0
