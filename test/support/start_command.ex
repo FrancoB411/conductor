@@ -105,7 +105,7 @@ defmodule Conductor.StartCommand do
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
   the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
   and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` and `loginctl` that change no
-  systemd (`boot_tools/2`). `opts` replace the options of the run, such as `:wait_ms` or `:env`; `:linger` is the
+  systemd (`boot_tools/2`), and a browser step that opens nothing. `opts` replace the options of the run, such as `:wait_ms` or `:env`; `:linger` is the
   lingering that the stand-in `loginctl` gives, `"yes"` by default. It gives `%{result, said, calls, systemctl,
   loginctl}`: the result, each line the run said, each command it ran, as `[program | args]`, and the arguments of each
   `systemctl --user` and each `loginctl`.
@@ -150,7 +150,8 @@ defmodule Conductor.StartCommand do
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
       say: &send(test, {:start_said, &1}),
-      boot: &Conductor.Start.Boot.at_start(&1, tools)
+      boot: &Conductor.Start.Boot.at_start(&1, tools),
+      browser: fn _env -> [] end
     ]
   end
 

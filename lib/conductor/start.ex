@@ -15,10 +15,10 @@ defmodule Conductor.Start do
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
   `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
-  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` (`(env) -> [line]`) has no default:
-  `mix conductor.start` gives it `Conductor.Start.Boot.at_start/2` with the real `systemctl` and `loginctl`. `:browser`
-  (`(env) -> [line]`) opens the start page once Conductor started; by default it opens nothing, and
-  `mix conductor.start` gives it `Conductor.Start.Browser.open/2` with the real tools (conductor#363).
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:boot` and `:browser` (each `(env) -> [line]`)
+  have no default. `mix conductor.start` gives `:boot` `Conductor.Start.Boot.at_start/2` with the real `systemctl` and
+  `loginctl`, and `:browser` `Conductor.Start.Browser.open/2` with the real tools, which opens the start page once
+  Conductor started (conductor#363).
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
@@ -161,7 +161,6 @@ defmodule Conductor.Start do
       migrate: &Release.migrate/2,
       # coveralls-ignore-stop
       say: &IO.puts/1,
-      browser: fn _env -> [] end,
       wait_ms: 15_000,
       alive?: &File.exists?("/proc/#{&1}")
     }
