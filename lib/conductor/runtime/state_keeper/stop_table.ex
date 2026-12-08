@@ -30,7 +30,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
-  @doc "Every Stop that the table keeps, open or ended, for the Punch list (conductor#94)."
+  @doc "Every Stop that the table keeps, open or ended, for the Punch list (conductor#94) and the lanes (conductor#182)."
   @spec all() :: {:ok, [Stop.t()]} | :error
   def all, do: safely("read the Stops", fn -> Repo.all(Stop) end)
 

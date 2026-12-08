@@ -93,6 +93,28 @@ defmodule Conductor.Core.Measures do
 
   defp start(date), do: DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
 
+  @doc """
+  The ISO week `week`, such as `2026-W49`, and the `count - 1` weeks before it, the oldest first: the weeks of the
+  trend on the Progress page (conductor#182). A year with 53 weeks counts its week 53.
+
+      iex> Conductor.Core.Measures.weeks("2026-W49", 4)
+      ["2026-W46", "2026-W47", "2026-W48", "2026-W49"]
+      iex> Conductor.Core.Measures.weeks("2027-W01", 2)
+      ["2026-W53", "2027-W01"]
+  """
+  @spec weeks(String.t(), pos_integer()) :: [String.t()]
+  def weeks(week, count) do
+    [year, number] = String.split(week, "-W")
+    # 4 January is always in week 1, so the Monday of week 1 is the Monday of its week.
+    first = Date.beginning_of_week(Date.new!(String.to_integer(year), 1, 4))
+    monday = Date.add(first, 7 * (String.to_integer(number) - 1))
+
+    for back <- (count - 1)..0//-1 do
+      {year, number} = :calendar.iso_week_number(Date.to_erl(Date.add(monday, -7 * back)))
+      "#{year}-W#{String.pad_leading("#{number}", 2, "0")}"
+    end
+  end
+
   @doc "The measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
   def compute(inputs), do: dora(inputs) ++ owner(inputs)

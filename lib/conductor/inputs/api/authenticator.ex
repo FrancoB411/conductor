@@ -28,6 +28,15 @@ defmodule Conductor.Inputs.API.Authenticator do
   # The names of this machine in a Role's request.
   @loopback ["localhost", "127.0.0.1", "::1", "[::1]"]
 
+  @doc """
+  The Scope of the Owner on the pages of Conductor, such as the Progress page (conductor#182): the Owner's Account of
+  the config, with no proof. The pages only read, and Conductor listens on 127.0.0.1 only, so only a user of this
+  machine opens them; the Owner decided on 2026-12-07 that `/progress` is local only and needs no login. A page sends
+  no Command with it: a Command of the Owner goes through the API and its proof.
+  """
+  @spec page_scope() :: Conductor.Scope.t()
+  def page_scope, do: Conductor.Scope.for_account(settings()[:owner], :owner)
+
   @doc "The proof the plug checks: `:role` or `:gitea`."
   @spec init(:role | :gitea) :: :role | :gitea
   def init(kind) when kind in [:role, :gitea], do: kind

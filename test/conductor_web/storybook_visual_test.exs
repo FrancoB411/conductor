@@ -16,8 +16,11 @@ defmodule ConductorWeb.StorybookVisualTest do
     %{pages: pages} = Conductor.StoryPages.save()
     assert pages != []
 
+    # Only stories.spec.mjs: progress.spec.mjs reads the pages that conductor_182_test.exs saves.
     {output, status} =
-      System.cmd("npx", ["playwright", "test", "--project=1440", "--project=390"],
+      System.cmd(
+        "npx",
+        ["playwright", "test", "stories.spec.mjs", "--project=1440", "--project=390"],
         cd: @visual,
         stderr_to_stdout: true
       )

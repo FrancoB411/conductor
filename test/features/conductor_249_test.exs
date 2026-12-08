@@ -123,13 +123,6 @@ defmodule Conductor.Features.Conductor249Test do
       {%{"command" => "review_code", "card" => "c#1", "fingerprint" => "abc", "head" => "abc"},
        %{card: "c#1", head: "abc"}},
       {%{
-         "command" => "show_state",
-         "card" => "c#1",
-         "fingerprint" => "s1",
-         "text" => "Now: CI",
-         "ended" => false
-       }, %{card: "c#1", label: "Now: CI", ended: false}},
-      {%{
          "command" => "report_delay",
          "card" => "c#1",
          "fingerprint" => "d1",
@@ -145,8 +138,9 @@ defmodule Conductor.Features.Conductor249Test do
     ]
 
     # A subset, not equal: a new Command adds its own file and does not edit this list.
+    # conductor#182 removed show_state: the Progress page shows the state of each Card, so no Command labels it.
     todays = jobs |> Enum.map(&elem(&1, 0)["command"]) |> MapSet.new()
-    assert MapSet.size(todays) == 13
+    assert MapSet.size(todays) == 12
     assert MapSet.subset?(todays, CommandNames.all() |> MapSet.new(&Atom.to_string/1))
 
     {:ok, %{jobs: jobs}}

@@ -1,7 +1,8 @@
 defmodule Conductor.Commands.ReportDelayTest do
   @moduledoc """
-  ReportDelay alerts the Owner of a Delay once (lib/conductor/commands/report_delay.ex): the `Delay` label, one
-  comment, and last one message through the Activepieces Adapter. Integration level: the Command runs through
+  ReportDelay alerts the Owner of a Delay once (lib/conductor/commands/report_delay.ex): one message through the
+  Activepieces Adapter, and no label and no comment on the Card, as the Progress page shows the Delay (conductor#182).
+  Integration level: the Command runs through
   ObanUniqueJob on the real database, with the fingerprint of the Delay that the CommandPicker gives it.
   """
 
@@ -28,16 +29,12 @@ defmodule Conductor.Commands.ReportDelayTest do
     :ok
   end
 
-  test "the same Delay picked twice posts one message, also when its comment fails once" do
-    Fake.fail_comment_once(@card, :gitea_down)
-
+  test "the same Delay picked twice posts one message, and writes nothing on the Card" do
     Flow.with_flow(fn ->
       assert ObanUniqueJob.enqueue(@delay, "A test enqueues it.") == :ok
-      assert %{failure: 1} = Oban.drain_queue(queue: :default)
-      refute_received {:alert_flow_got, _message}
+      assert %{success: 1} = Oban.drain_queue(queue: :default)
 
-      # Oban runs the failed job again, and the CommandPicker picks the same Delay again.
-      assert %{success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
+      # The CommandPicker picks the same Delay again, also after a restart.
       assert ObanUniqueJob.enqueue(@delay, "A test enqueues it.") == :dropped
       assert %{success: 0} = Oban.drain_queue(queue: :default, with_scheduled: true)
     end)
@@ -49,11 +46,11 @@ defmodule Conductor.Commands.ReportDelayTest do
              "conductor#7\n\nConductor saved a Delay: this Card is \"waiting on CI\" (`ci-running`)."
 
     refute_received {:alert_flow_got, _message}
-    assert "Delay" in Fake.labels(@card)
-    assert Fake.comments(@card) == {:ok, [@text]}
+    assert Fake.labels(@card) == []
+    assert Fake.comments(@card) == {:ok, []}
   end
 
-  test "a flow that does not answer fails the job, and its next run sends one message and no second comment" do
+  test "a flow that does not answer fails the job, and its next run sends one message" do
     me = self()
 
     down = fn conn ->
@@ -68,8 +65,6 @@ defmodule Conductor.Commands.ReportDelayTest do
     end)
 
     assert_received :flow_down
-    assert "Delay" in Fake.labels(@card)
-    assert Fake.comments(@card) == {:ok, [@text]}
 
     Flow.with_flow(fn ->
       assert %{success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
@@ -77,7 +72,7 @@ defmodule Conductor.Commands.ReportDelayTest do
 
     assert_received {:alert_flow_got, %{"subject" => "Conductor: a Delay on conductor#7"}}
     refute_received {:alert_flow_got, _message}
-    assert Fake.comments(@card) == {:ok, [@text]}
+    assert Fake.comments(@card) == {:ok, []}
   end
 
   test "an Engineer's Scope may not report a Delay, and sends nothing" do

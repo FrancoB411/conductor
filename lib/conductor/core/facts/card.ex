@@ -7,7 +7,7 @@ defmodule Conductor.Core.Facts.Card do
 
   Conductor reads one label of a Card: the input label `change/irreversible`, by that full scoped name only
   (conductor#216). The org and conductor both name it so, and Gitea's `change` scope is exclusive, so the org label and
-  the repo label read as one. The other labels of a Card are Conductor's own output, such as `Now: <state>`.
+  the repo label read as one. The other labels of a Card are Conductor's own output, such as `Building`.
 
   The Gitea tools name a label by its id, so the tool policy reads `label_ids` to know which id is the Irreversible
   label: a name holds a list, because an org label and a repo label can share a name. A Fact saved before

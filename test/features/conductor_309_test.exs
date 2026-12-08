@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor309Test do
   import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog
 
+  alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -110,16 +111,17 @@ defmodule Conductor.Features.Conductor309Test do
   end
 
   defwhen ~r/^the Stop passes its Time budget\z/, _, %{t0: t0} do
-    capture_log(fn -> pass(DateTime.add(t0, @past_budget)) end)
+    Flow.with_flow(fn -> capture_log(fn -> pass(DateTime.add(t0, @past_budget)) end) end)
     :ok
   end
 
-  defthen ~r/^the Card gets the Delay label and a comment with the Command and its last error\z/,
+  # Since conductor#182 a Delay writes no label and no comment on the Card: the Owner gets its text as one message.
+  defthen ~r/^the Owner gets a Delay alert with the Command and its last error\z/,
           _,
           %{card: card} do
     assert [%Stop{cause: "conductor-error", delayed_at: %DateTime{}}] = stops(card)
-    assert "Delay" in Twin.labels(card)
-    assert [comment] = Enum.filter(Twin.comments(card), &(&1 =~ "Conductor saved a Delay"))
+    refute "Delay" in Twin.labels(card)
+    assert [comment] = Flow.alerts(card)
     assert comment =~ "`review_code`"
     assert comment =~ "3 tries"
     assert comment =~ "Oban runs it no more"

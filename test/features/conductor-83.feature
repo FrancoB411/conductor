@@ -5,18 +5,18 @@ Feature: Each Card shows what it is doing, and each Delay alerts the Owner
 
   Scenario: The Card shows what it is doing and for how long
     Given a Card with an open "ci-running" Stop that began 5 minutes ago
-    When the Owner opens the Card on the Board
-    Then the Card has the label "Now: waiting on CI", and its timeline shows when it was added
+    When the Owner opens the Progress page
+    Then the Card shows "waiting on CI" and its 5 minutes in that state, and the Card on the Board has no label
 
   Scenario: A Stop that passes its time budget becomes one Delay
     Given a Card with an open "no-reason" Stop
     When the Stop passes its 10-minute time budget
-    Then Conductor saves the Delay, adds the "Delay" label and writes one comment with the Cause and the start
+    Then Conductor saves the Delay and sends the Owner one alert with the Cause and the start
     And the next Clock Fact adds no second Delay for that Card
 
   Scenario: A short Stop never alerts the Owner
     Given a "no-reason" Stop that ends after 30 seconds
-    Then the Card gets no "Delay" label and no comment
+    Then the Owner gets no alert, and the Card no label and no comment
 
   Scenario: A Wait under its budget is on the TechLead's list only
     Given a Card with an open "ci-failed" Stop under its budget
@@ -26,7 +26,7 @@ Feature: Each Card shows what it is doing, and each Delay alerts the Owner
   Scenario: A Delay saved before a crash survives it
     Given a Delay saved before Conductor stops
     When Conductor starts again and the Stop ends
-    Then the "Delay" label leaves the Card
+    Then the Delay leaves the Owner's to-do list
 
   Scenario: The Building label leaves a Card when its Engineer stops
     Given a Card in Done with the label "Building" whose Engineer runs
