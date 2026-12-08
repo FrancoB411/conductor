@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor284Test do
 
   import ExUnit.CaptureLog
 
+  alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -82,15 +83,20 @@ defmodule Conductor.Features.Conductor284Test do
     Oban.drain_queue(queue: :default, with_scheduled: true)
     assert length(FakeReviewer.calls(card)) == 2
 
-    capture_log(fn -> pass(DateTime.add(t0, @past_budget)) end)
+    # The alert of the Delay reaches the Owner as one message (conductor#207); since conductor#182 Conductor writes no
+    # comment on the Card.
+    Flow.with_flow(fn -> capture_log(fn -> pass(DateTime.add(t0, @past_budget)) end) end)
     assert [%Stop{cause: "conductor-error", delayed_at: %DateTime{}}] = stops(card)
     :ok
   end
 
-  defthen ~r/^the Delay comment names the Command, its tries and its last error\z/,
+  defthen ~r/^the Delay alert names the Command, its tries and its last error\z/,
           _,
           %{card: card} do
-    assert [comment] = delay_comments(card)
+    # Only the alert of this Card: a Card of an earlier test may still have an open Stop.
+    assert [comment] = Flow.alerts(card)
+    assert delay_comments(card) == []
+    assert comment =~ card
     assert comment =~ "`review_code`"
     assert comment =~ "2 tries"
     assert comment =~ "prompt_too_long"
@@ -103,7 +109,7 @@ defmodule Conductor.Features.Conductor284Test do
     {:ok, %{comment: comment, text: text}}
   end
 
-  defthen ~r/^the comment holds no token\z/, _, %{comment: comment, text: text} do
+  defthen ~r/^the alert holds no token\z/, _, %{comment: comment, text: text} do
     refute comment =~ @token
     refute text =~ @token
     assert comment =~ "GITEA_TOKEN=[REDACTED]"

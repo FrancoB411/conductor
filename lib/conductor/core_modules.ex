@@ -33,6 +33,8 @@ defmodule Conductor.Core do
       RefactorList,
       PunchList,
       Measures,
+      BurnDown,
+      Roadmap,
       EngineerLimit,
       Shortcuts,
       Epic,

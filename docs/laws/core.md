@@ -293,12 +293,12 @@ Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 - Check: unit test over the whole input. Why: four Stages and six columns (the four, nil and one other string) make 24
   inputs; the existing Lynx law proves the carried column, and `command_picker_test.exs:55,117` list part of the 24.
 
-**Law 2.2.8. `show/1` gives one Command, keyed by the Stop and the change.** For any `StopChanged` Event, `show/1` gives
-one Command: `:report_delay` with the Event's comment for `:delayed`, else `:show_state` with the Event's label and
-`ended: change == :ended`; the three fingerprints `<card>:delay:<stop>`, `<card>:now:<stop>` and `<card>:now-end:<stop>`
-differ for one Stop.
-- Where: `command_picker.ex:170-187`.
-- Check: unit test over the whole input. Why: three changes, one Command each.
+**Law 2.2.8. `show/1` alerts the Owner once for each Delay, and gives no Command for any other change.** For any
+`StopChanged` Event, `show/1` gives one `:report_delay` with the Event's comment for `:delayed` (fingerprint
+`<card>:delay:<stop>`) and for `:not_acknowledged` (fingerprint `<card>:not-acknowledged:<stop>`), and no Command for
+`:shown` and `:ended`: the Progress page shows the state of each Card (conductor#182).
+- Where: `command_picker.ex`, `show/1`.
+- Check: unit test over the whole input. Why: four changes, one Command or none each.
 
 **Law 2.2.9. `stop/1` ends the Engineer only when it runs.** For any `WorkEnded` Event, `stop/1` gives one
 `:stop_engineer` with the fingerprint `<card>:stop_engineer` when `engineer?` is true, and none when false.

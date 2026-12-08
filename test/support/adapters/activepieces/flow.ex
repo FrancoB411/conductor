@@ -75,4 +75,27 @@ defmodule Conductor.Adapters.Activepieces.Flow do
 
     body
   end
+
+  @doc """
+  The text of each Delay message that the flow got for `card` in this test, the oldest first: the alerts of the Owner
+  (conductor#207). Since conductor#182 a Delay writes no comment on the Card, so a test reads its alert here. It takes
+  the messages of the flow from the mailbox of the test process, and keeps them for the next call.
+  """
+  @spec alerts(String.t()) :: [String.t()]
+  def alerts(card) do
+    got = Process.get(:alert_flow_got, []) ++ take_all()
+    Process.put(:alert_flow_got, got)
+
+    for %{"subject" => subject, "text" => text} <- got,
+        subject == "Conductor: a Delay on " <> card,
+        do: text
+  end
+
+  defp take_all do
+    receive do
+      {:alert_flow_got, message} -> [message | take_all()]
+    after
+      0 -> []
+    end
+  end
 end

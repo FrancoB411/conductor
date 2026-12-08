@@ -24,9 +24,9 @@ Feature: The TechLead's to-do list reaches the TechLead's session at once
     Given Conductor typed a list with a new item
     When 10 minutes pass and no read list holds the item
     Then the Owner's list has a not-acknowledged item for it
-    And its Delay comment says "The TechLead did not see this"
+    And its Delay alert says "The TechLead did not see this"
 
   Scenario: A Delay that the TechLead can end names the TechLead
     Given a Card whose conductor-error Stop passes its time budget
     When Conductor saves the Delay
-    Then its comment says "The TechLead must act, or Conductor has a bug"
+    Then its alert says "The TechLead must act, or Conductor has a bug"
