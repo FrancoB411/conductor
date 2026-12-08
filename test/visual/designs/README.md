@@ -23,7 +23,8 @@ before the first save, `saved`, `invalid` a value out of range, and `error` a sa
 page is read only (the Owner, 2026-12-07), so it shows the panels without the form, in its own states: `start` (next
 to `empty`), `saved` and `moved` (next to `saved`: a saved limit, and a limit that the change failure rate moved), and
 `error` (the StateKeeper does not answer). `../controls.spec.mjs` compares each one with
-`../baselines/controls-<state>-<width>.png`, as `../stories.spec.mjs` does for the story pages.
+`../baselines/controls-<state>-<width>.png`, as `../stories.spec.mjs` does for the story pages. The Owner approved
+these eight pictures of the built page, which CI run 19121 printed, on 2026-12-07 in a comment on conductor#203: "yes".
 
 The Owner approved the four screens in chat with the TechLead on 2026-12-05 (the words in each row); the side doc
 holds the same approval. The public board stays read only. The landing page takes the Owner's changes of the Card's
