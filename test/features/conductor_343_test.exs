@@ -59,7 +59,10 @@ defmodule Conductor.Features.Conductor343Test do
     refute comment =~ "UTC"
   end
 
-  defthen ~r/^the text says "(?<words>[^"]+)"\z/, %{words: words}, %{comment: comment, email: email} do
+  defthen ~r/^the text says "(?<words>[^"]+)"\z/, %{words: words}, %{
+    comment: comment,
+    email: email
+  } do
     assert comment =~ words
     assert email =~ words
   end
@@ -81,7 +84,10 @@ defmodule Conductor.Features.Conductor343Test do
     }
 
     stop = %{hook: "Stop", at: DateTime.add(now, -10), list: nil}
-    assert {_reads, [%ToDoChanged{} = event], []} = ToDoReads.clock(ToDoReads.new(), [item], stop, {now, 600})
+
+    assert {_reads, [%ToDoChanged{} = event], []} =
+             ToDoReads.clock(ToDoReads.new(), [item], stop, {now, 600})
+
     {:ok, %{event: event}}
   end
 

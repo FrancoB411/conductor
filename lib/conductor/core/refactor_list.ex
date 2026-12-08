@@ -69,5 +69,5 @@ defmodule Conductor.Core.RefactorList do
       time
       |> DateTime.to_date()
       |> Date.beginning_of_week()
-      |> DateTime.new!(~T[00:00:00], "Etc/UTC")
+      |> DateTime.new!(~T[00:00:00])
 end

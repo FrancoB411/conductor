@@ -91,7 +91,7 @@ defmodule Conductor.Core.Measures do
     ]
   end
 
-  defp start(date), do: DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+  defp start(date), do: DateTime.new!(date, ~T[00:00:00])
 
   @doc "The measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]

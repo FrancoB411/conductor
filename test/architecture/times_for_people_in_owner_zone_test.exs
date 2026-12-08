@@ -14,9 +14,11 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
 
     assert breaks == [],
            "A time for a person shows in the Owner's time zone (guides/architecture/ui-and-operations.md, " <>
-             "section 2). Format it with Conductor.Core.OwnerTime.format/1:\n" <> Enum.join(breaks, "\n")
+             "section 2). Format it with Conductor.Core.OwnerTime.format/1:\n" <>
+             Enum.join(breaks, "\n")
   end
 
+  # The zone name `Etc/UTC` of a stored time is no time for a person, so it does not count.
   test "a UTC format string and a strftime outside OwnerTime each count" do
     source = """
     a = Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
@@ -25,7 +27,7 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
     """
 
     assert breaks("lib/conductor/core/fixture.ex", source) == [
-             "lib/conductor/core/fixture.ex:1: Calendar.strftime(at, \"%Y-%m-%d %H:%M UTC\")",
+             "lib/conductor/core/fixture.ex:1: a = Calendar.strftime(at, \"%Y-%m-%d %H:%M UTC\")",
              "lib/conductor/core/fixture.ex:2: b = \"at \" <> time <> \" UTC\")"
            ]
 
@@ -34,7 +36,7 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
 
   defp breaks(path, source) do
     for {line, n} <- source |> String.split("\n") |> Enum.with_index(1),
-        line =~ ~s|UTC")| or (path != @owner_time and line =~ "Calendar.strftime"),
+        line =~ ~r{(?<!Etc/)UTC"\)} or (path != @owner_time and line =~ "Calendar.strftime"),
         do: "#{path}:#{n}: #{String.trim(line)}"
   end
 end
