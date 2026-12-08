@@ -1,4 +1,4 @@
-Feature parity: 69 of 71 closed, 2 open.
+Feature parity: 69 of 72 closed, 3 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -13,8 +13,9 @@ A Card of a later layer waits on a Card of the layer before it.
 flowchart LR
   conductor_358["conductor#358: The Progress page shows each to-do item of no Card, such as a failed Deploy that the TechLead did not see, and never crashes on it"]
   conductor_359["conductor#359: A Card in Build that waits its turn for an Engineer shows waiting for an Engineer, and Conductor sends no Delay for it"]
+  conductor_362["conductor#362: The TechLead keeps one session through compaction and never restarts itself only because its context fills, so the Owner's chat is never archived"]
   classDef ready stroke-width:4px
-  class conductor_358,conductor_359 ready
+  class conductor_358,conductor_359,conductor_362 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -26,6 +27,7 @@ None.
 
 - conductor#358: The Progress page shows each to-do item of no Card, such as a failed Deploy that the TechLead did not see, and never crashes on it
 - conductor#359: A Card in Build that waits its turn for an Engineer shows waiting for an Engineer, and Conductor sends no Delay for it
+- conductor#362: The TechLead keeps one session through compaction and never restarts itself only because its context fills, so the Owner's chat is never archived
 
 ## The longest chain
 
