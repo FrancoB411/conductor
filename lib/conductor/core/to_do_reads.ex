@@ -28,6 +28,7 @@ defmodule Conductor.Core.ToDoReads do
   """
 
   alias Conductor.Core.Events.ToDoChanged
+  alias Conductor.Core.OwnerTime
   alias Conductor.Core.ToDo
 
   @typedoc """
@@ -146,7 +147,7 @@ defmodule Conductor.Core.ToDoReads do
         fingerprint: fingerprint,
         count: length(items),
         text: ToDo.text(for(item <- items, do: Map.put(item, :new, not seen?(reads, item)))),
-        at: Calendar.strftime(now, "%Y-%m-%d %H:%M UTC")
+        at: OwnerTime.format(now)
       }
 
       {%{reads | handed: %{fingerprint: fingerprint, keys: keys}}, [event]}
