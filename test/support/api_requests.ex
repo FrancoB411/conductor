@@ -79,6 +79,19 @@ defmodule Conductor.Test.APIRequests do
     |> Map.fetch!("result")
   end
 
+  @doc """
+  Saves `settings` with the Command `set_setting`, as the Owner with the Owner's proof, through the real Endpoint, as
+  the Controls page tells the Owner to (conductor#203). Gives the saved Settings.
+  """
+  @spec save_settings(Plug.Conn.t(), map()) :: map()
+  def save_settings(conn, settings) do
+    conn
+    |> as(LinuxUserHeader.owner(), nil)
+    |> post_json("/api/commands/set_setting", %{settings: settings})
+    |> ConnTest.json_response(200)
+    |> Map.fetch!("saved")
+  end
+
   @doc "The MCP request `method` with `params`, through the real Endpoint's MCP route."
   @spec mcp(Plug.Conn.t(), String.t(), map()) :: Plug.Conn.t()
   def mcp(conn, method, params),

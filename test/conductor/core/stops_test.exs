@@ -340,6 +340,23 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(ci: "success"), @now) == {"no-reason", @now}
     end
 
+    # conductor#359: a Card in Build that the Build queue holds waits its turn for an Engineer. The Cause has no budget,
+    # so it never becomes a Delay. A Card in Build with no Engineer that the queue does not hold stays no-reason.
+    test "A Card in Build that the Build queue holds is engineer-waiting, with no budget" do
+      assert cause(view(waiting?: true), @now) == {"engineer-waiting", @now}
+
+      assert cause(view(waiting?: true, ci: "failure", pull: 12), @now) ==
+               {"engineer-waiting", @now}
+
+      assert Stops.words("engineer-waiting") == "waiting for an Engineer"
+      assert Stops.time_left(open("engineer-waiting", @before), @now) == nil
+      assert Stops.notices(open("engineer-waiting", @before), [], @now) == [:shown]
+
+      assert cause(view(waiting?: false), @now) == {"no-reason", @now}
+      assert cause(view([]), @now) == {"no-reason", @now}
+      assert cause(view(stage: :review, waiting?: true), @now) == {"no-reason", @now}
+    end
+
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
     test "An idle Engineer of a Card in Build with no pull request and no CI is owner-decision" do
       blocked = "I'm blocked on this Card. A person must change AGENTS.md."

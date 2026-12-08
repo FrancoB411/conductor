@@ -274,15 +274,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
   holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Then records the
-  Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). Gives the `StopChanged` Events
-  of the Clock Fact, then the Events of the TechLead's list (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper
-  to publish.
+  Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). `queue` is the newest
+  `BuildQueue` Event of the StateKeeper (nil before the first one): each Card it holds waits its turn for an Engineer
+  (conductor#359). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
+  (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper to publish.
   """
-  @spec update(t(), %{required(:now) => DateTime.t()}, map()) ::
+  @spec update(t(), %{required(:now) => DateTime.t()}, map(), %{waiting: [binary()]} | nil) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
-  def update(stops, %{now: now}, cards) do
+  def update(stops, %{now: now}, cards, queue) do
     unreported = unreported_since(cards, stops.unreported, now)
-    times = %{unreported: unreported}
+    times = %{unreported: unreported, waiting: waiting(queue)}
     events = StopWrites.record(cards, by_card(with_states(stops, stops.engineers)), times, now)
     {events, shown} = StopWrites.once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
@@ -312,6 +313,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   defp not_acknowledged(stops, :owner), do: ToDoRecorder.owner_items(stops.to_do, stops.now)
   defp not_acknowledged(_stops, _role), do: []
+
+  # The Cards that the newest Build queue holds: none before the first one.
+  defp waiting(%{waiting: waiting}), do: waiting
+  defp waiting(nil), do: []
 
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})
