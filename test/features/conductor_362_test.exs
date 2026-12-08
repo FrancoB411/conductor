@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor362Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Test.APIRequests
   alias Conductor.Test.HookServer
+  alias Conductor.Test.TechLeadSessions
   alias Conductor.Tokens
 
   @moduletag :tmp_dir
@@ -65,13 +66,15 @@ defmodule Conductor.Features.Conductor362Test do
   # Scenario: The TechLead's context fills
 
   defgiven ~r/^a TechLead session that runs\z/, _, %{handoffs: handoffs, tmux_log: log} do
-    File.mkdir_p!(handoffs)
-    older = handoff(handoffs, "2026-12-07-handoff.md", {{2026, 12, 7}, {10, 0, 0}})
-    newest = handoff(handoffs, "2026-12-08-handoff.md", {{2026, 12, 8}, {9, 0, 0}})
+    older =
+      TechLeadSessions.handoff(handoffs, "2026-12-07-handoff.md", {{2026, 12, 7}, {10, 0, 0}})
+
+    newest =
+      TechLeadSessions.handoff(handoffs, "2026-12-08-handoff.md", {{2026, 12, 8}, {9, 0, 0}})
 
     :ok = Engineers.read_all()
     Oban.drain_queue(queue: :default)
-    assert [_start] = tech_lead_starts(log)
+    assert [_start] = TechLeadSessions.starts(log)
     assert AISession.tech_lead_running?()
 
     :ok = Tokens.write_tech_lead()
@@ -100,7 +103,7 @@ defmodule Conductor.Features.Conductor362Test do
 
   defthen ~r/^the TechLead session still runs\z/, _, %{tmux_log: log} do
     assert AISession.tech_lead_running?()
-    assert [_start] = tech_lead_starts(log)
+    assert [_start] = TechLeadSessions.starts(log)
     refute log |> File.read!() |> String.contains?("tech-lead /exit")
   end
 
@@ -125,19 +128,5 @@ defmodule Conductor.Features.Conductor362Test do
     for text <- [text | Enum.map(prompts, &File.read!/1)] do
       refute text =~ ~r/context runs out/i
     end
-  end
-
-  defp tech_lead_starts(log),
-    do:
-      log
-      |> File.read!()
-      |> String.split("\n", trim: true)
-      |> Enum.filter(&String.starts_with?(&1, "new-session -d -s tech-lead "))
-
-  defp handoff(folder, name, time) do
-    path = Path.join(folder, name)
-    File.write!(path, "# Hand-off\n")
-    File.touch!(path, time)
-    path
   end
 end

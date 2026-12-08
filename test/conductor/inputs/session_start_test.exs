@@ -4,6 +4,8 @@ defmodule Conductor.Inputs.SessionStartTest do
   # GitHost gives no guide, or a guide too long, one line that names the guide takes its place.
   # dendral/conductor#81: the TechLead's text names its newest hand-off, and an Engineer's text and a subagent's text
   # keep the same limit and the same fallback.
+  # dendral/conductor#362: no prompt of the TechLead tells it to restart before its context runs out, and the tool
+  # `restart_tech_lead` is for a change of model or tool, a stuck session, or the Owner's word.
   # Not async: the tests name the GitHost Adapter and the hand-off folder in the app's config.
   use ExUnit.Case, async: false
   use Mimic
@@ -120,5 +122,19 @@ defmodule Conductor.Inputs.SessionStartTest do
   test "the reminder is the text of priv/prompts/tech_lead/reminder.md" do
     assert SessionStart.reminder() ==
              String.trim(File.read!("priv/prompts/tech_lead/reminder.md"))
+  end
+
+  test "no prompt of the TechLead tells it to restart before its context runs out" do
+    prompts = Path.wildcard("priv/prompts/tech_lead/*.md")
+    assert "priv/prompts/tech_lead/session_start.md" in prompts
+
+    for path <- prompts, do: refute(File.read!(path) =~ "Before your context runs out", path)
+  end
+
+  test "the tool restart_tech_lead is for a change of model or tool, after a hand-off" do
+    text = SessionStart.tool("restart_tech_lead")
+    assert text =~ "a change of model or tool"
+    assert text =~ "Write your hand-off"
+    refute text =~ "context runs out"
   end
 end
