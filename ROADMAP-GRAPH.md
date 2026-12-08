@@ -1,4 +1,4 @@
-Feature parity: 57 of 65 closed, 8 open.
+Feature parity: 57 of 66 closed, 9 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -19,8 +19,9 @@ flowchart LR
   conductor_339["conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed"]
   conductor_341["conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token"]
   conductor_342["conductor#342: The session-end wrapper test allows 10 seconds, so a busy CI machine no longer fails it while the wrapper works"]
+  conductor_343["conductor#343: The Owner reads each time in the Delay email and the to-do list in the Owner's time zone, such as Eastern, not UTC"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338,conductor_339,conductor_341,conductor_342 ready
+  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338,conductor_339,conductor_341,conductor_342,conductor_343 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -38,6 +39,7 @@ flowchart LR
 - conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed
 - conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token
 - conductor#342: The session-end wrapper test allows 10 seconds, so a busy CI machine no longer fails it while the wrapper works
+- conductor#343: The Owner reads each time in the Delay email and the to-do list in the Owner's time zone, such as Eastern, not UTC
 
 ## The longest chain
 
