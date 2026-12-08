@@ -1,4 +1,4 @@
-Feature parity: 67 of 69 closed, 2 open.
+Feature parity: 68 of 69 closed, 1 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -12,9 +12,8 @@ A Card of a later layer waits on a Card of the layer before it.
 ```mermaid
 flowchart LR
   conductor_341["conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token"]
-  conductor_350["conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark"]
   classDef ready stroke-width:4px
-  class conductor_341,conductor_350 ready
+  class conductor_341 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -25,7 +24,6 @@ None.
 ## Layer 0
 
 - conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token
-- conductor#350: Conductor never sends an Engineer its own comment back, because each Engineer comment carries the from=engineer mark
 
 ## The longest chain
 
