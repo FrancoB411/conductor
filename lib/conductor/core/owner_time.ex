@@ -2,7 +2,7 @@ defmodule Conductor.Core.OwnerTime do
   @moduledoc """
   The one form of a time that Conductor writes for a person (conductor#343): the time in the Owner's time zone, such as
   `2026-12-07 9:30 PM EST`, with the abbreviation of the zone at that date, so summer time reads `EDT`. The Delay
-  comment and its email (`Conductor.Core.Stops.alert/1`) and the TechLead's to-do list (`Conductor.Core.ToDoReads`)
+  email (`Conductor.Core.Stops.alert/1`) and the TechLead's to-do list (`Conductor.Core.ToDoReads`)
   use it. Stored times, fingerprints and the measures keep UTC.
 
   The zone is `owner_time_zone` in config/config.exs, an IANA name such as `America/New_York`; another owner sets

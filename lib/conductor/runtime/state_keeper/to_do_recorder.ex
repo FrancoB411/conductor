@@ -91,7 +91,6 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
       card: item.card,
       stop: item.stop,
       change: :not_acknowledged,
-      label: "Now: " <> item.waits_on,
       comment: Stops.alert(%{cause: "not-acknowledged", began_at: joined_at})
     }
 

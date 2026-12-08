@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Core.Stops
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.MergeTable
+  alias Conductor.Runtime.StateKeeper.ProgressView
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @doc """
@@ -21,7 +22,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   a Card is green.
   """
   @spec merge_times(map(), DateTime.t()) ::
-          {:ok, %{green: %{String.t() => DateTime.t()}, merge_budget: pos_integer()}} | :error
+          {:ok, %{green: %{binary() => DateTime.t()}, merge_budget: pos_integer()}} | :error
   def merge_times(cards, now) do
     with {:ok, green} <- MergeTable.update(cards, now),
          {:ok, waits} <- if(green == %{}, do: {:ok, []}, else: MergeTable.waits()),
@@ -116,4 +117,22 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
 
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.MeasureTable.of/1`)."
   defdelegate measures(period), to: MeasureTable, as: :of
+
+  @typedoc "One lane of the Progress page (conductor#182)."
+  @type lane :: ProgressView.lane()
+
+  @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
+  defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
+
+  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
+  defdelegate roadmap(dependencies), to: ProgressView
+
+  @doc "The ISO week `week` and the `count - 1` weeks before it, for the trend of the measures (conductor#182)."
+  defdelegate weeks(week, count), to: Measures
+
+  @doc "Saves the row of the burn-down of the day of `now` when it is due (`StateKeeper.ProgressView.count/3`)."
+  defdelegate count_burn_down(counted_on, now, dependencies), to: ProgressView, as: :count
+
+  @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.ProgressView.burn_down/0`)."
+  defdelegate burn_down(), to: ProgressView
 end
