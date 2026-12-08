@@ -149,7 +149,7 @@ The Owner approves a Card in two places only:
 1. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also approves the merge: Conductor merges the Card when its checks pass.
 2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `change/irreversible` label, which it reads by that full scoped name only. The Owner merges it. Only the Owner removes the label.
 
-The Owner moves a Card by a drag, or by a line in the TechLead's chat, such as "move card <n> into Build" or "move card <n> back to Draft". The TechLead then makes the move. The Authorizer ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) proves that the line comes from the Owner. No grant approves a Card.
+The Owner moves a Card into Build by a drag on the Board, or by the grant line "move <repo>#<n> into Build" in the TechLead's chat, also from the phone ([Tool Policy, section 4](tool-policy.md#4-the-owners-override)). The line names one Card or several. The TechLead then moves each Card with the tool `move_into_build`, and Conductor logs the move with the Owner's line as its Reason. A move into Build by the grant approves the Card as the Owner's own drag does, since Conductor reads the approval from the column alone. The Authorizer ([conductor#72](http://127.0.0.1:3000/dendral/conductor/issues/72)) proves that the line comes from the Owner, and refuses the move into Build when no live grant names the Card. No other grant approves a Card. (kept by `test/features/conductor_325_test.exs`)
 
 When the Story, the label or a locked file changes after the move, the Conductor writes one comment on the Card. The Card goes on. The Owner stops the Card with a move back to `Draft`.
 
@@ -305,7 +305,9 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
    in the list of the Checks, and refuses a name of no Check with that list.
 3. The walk drops the saved result of that Check and runs the Check again.
 4. When that Check stops the Card, the EventBus keys its fix with the time of the request, so ObanUniqueJob runs the
-   fix once more, such as the code review.
+   fix once more, such as the code review. The code review then reviews the same commit again, even when a review of
+   that commit exists ([conductor#322](http://127.0.0.1:3000/dendral/conductor/issues/322)) (kept by
+   `test/features/conductor_322_test.exs`).
 
 The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
 the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and

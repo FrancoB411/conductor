@@ -4,7 +4,8 @@ defmodule Conductor.Authorizer.Policy do
   section 2). LetMe denies each action that no `allow` of its rule allows. Only `Conductor.Authorizer` calls it.
 
   The Owner may do every action. The system Scope, with which the CommandPicker's Commands run, may do the actions
-  of those Commands. A rule `own_card: true` allows an Engineer only on the Card of its own Scope.
+  of those Commands. A rule `own_card: true` allows an Engineer only on the Card of its own Scope. A rule
+  `granted_card: true` allows the TechLead only on a Card that a live grant of the Owner names (conductor#325).
 
   The action `:run_command` is the tool policy (guides/architecture/tool-policy.md): it allows the TechLead and an
   Engineer each command that no deny rule refuses. Each `deny refused_by: <rule>` names one deny rule of
@@ -138,6 +139,15 @@ defmodule Conductor.Authorizer.Policy do
     # The move of a Card into the Board column of its Stage.
     action :move_card do
       allow role: :owner
+      allow role: :system
+    end
+
+    # The move of a Card into Build that the Owner granted with the line "move <repo>#<n> into Build" (conductor#325):
+    # the TechLead may move a Card only while a live grant of its Account names that Card. The object is
+    # `%{card: card, granted: cards}`, with the Cards of those grants. Only the Owner grants (the action `:grant`).
+    action :move_into_build do
+      allow role: :owner
+      allow role: :tech_lead, granted_card: true
       allow role: :system
     end
 

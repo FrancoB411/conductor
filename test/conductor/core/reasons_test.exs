@@ -36,6 +36,9 @@ defmodule Conductor.Core.ReasonsTest do
       {%{command: :start_tech_lead, card: "tech-lead", fingerprint: "tech-lead:start:100"},
        %{since: "100"}},
     put_in_draft: {%{command: :put_in_draft, card: @card}, %{role: :tech_lead}},
+    move_into_build:
+      {%{command: :move_into_build, card: @card},
+       %{role: :tech_lead, line: "move #{@card} into Build"}},
     restart_tech_lead:
       {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
     tell_tech_lead:
@@ -125,6 +128,15 @@ defmodule Conductor.Core.ReasonsTest do
 
     assert Reasons.of(%{command: :write_settings, card: "a"}, %{event: "session-start-100"}) ==
              "Wrote the tool settings of a: a session of the Account started."
+
+    assert Reasons.of(%{command: :move_into_build}, %{
+             role: :tech_lead,
+             line: "move a#1 into Build"
+           }) ==
+             ~s(Moved into Build: the TechLead spent the Owner's grant "move a#1 into Build".)
+
+    assert Reasons.of(%{command: :move_into_build}, %{role: :owner, line: nil}) ==
+             "Moved into Build: the Owner asked through the API."
 
     assert Reasons.again(%{command: :review_code}) ==
              "Ran review_code again: the Owner or the TechLead asked to run its Check again."

@@ -71,6 +71,13 @@ defmodule Conductor.Core.Reasons do
     do:
       "Put the Card in Draft: the #{role(role)} asked through the API, and the Card was on no column of the Board."
 
+  defp sentence(%{command: :move_into_build}, %{role: :tech_lead, line: line})
+       when is_binary(line),
+       do: ~s(Moved into Build: the TechLead spent the Owner's grant "#{line}".)
+
+  defp sentence(%{command: :move_into_build}, %{role: role}),
+    do: "Moved into Build: the #{role(role)} asked through the API."
+
   defp sentence(%{command: :start_tech_lead}, %{since: _since}),
     do: "Started the TechLead: no session of the TechLead ran."
 

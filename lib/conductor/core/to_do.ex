@@ -22,7 +22,8 @@ defmodule Conductor.Core.ToDo do
     one such item for each Sensor. One read that ends takes the item off.
 
   - **The TechLead's list goes into the TechLead's session** (conductor#275): `key/1` names each item, `fingerprint/1`
-    names the list, and `text/2` writes it as one line, with `NEW` before each item that the TechLead did not read.
+    names the list, and `text/1` writes its items, one numbered block for each item, with `NEW` before each item that
+    the TechLead did not read (conductor#329).
 
   A Card has at most one open Stop (a unique index of the `stops` table), so each list holds a Card once at most, and
   the Owner's list holds at most one Delay for each Card.
@@ -225,11 +226,11 @@ defmodule Conductor.Core.ToDo do
   @spec fingerprint([item() | deploy_item()]) :: String.t()
   def fingerprint(items), do: Fingerprinter.hash(Enum.map(items, &key/1))
 
-  @doc """
-  The fingerprint of a list that `prompt` names, as `text/1` and `priv/prompts/tech_lead/to_do.md` write it (`list
-  v1:<hex>`), or nil when it names none.
+  @doc ~S"""
+  The fingerprint of a list that `prompt` names, as `priv/prompts/tech_lead/to_do.md` writes it: the line `TODO LIST`,
+  then the line `v1:<hex>` (conductor#329). Nil when it names none.
 
-      iex> Conductor.Core.ToDo.fingerprint_in("This is your to-do list v1:" <> String.duplicate("a", 64) <> ", 1 item")
+      iex> Conductor.Core.ToDo.fingerprint_in("TODO LIST\nv1:" <> String.duplicate("a", 64) <> "\n2026-12-07 23:26 UTC")
       "v1:" <> String.duplicate("a", 64)
       iex> Conductor.Core.ToDo.fingerprint_in("Go on.")
       nil
@@ -238,7 +239,7 @@ defmodule Conductor.Core.ToDo do
   """
   @spec fingerprint_in(String.t() | nil) :: String.t() | nil
   def fingerprint_in(prompt) when is_binary(prompt) do
-    case Regex.run(~r/to-do list (v1:[0-9a-f]{64})/, prompt) do
+    case Regex.run(~r/TODO LIST\r?\n(v1:[0-9a-f]{64})/, prompt) do
       [_whole, fingerprint] -> fingerprint
       nil -> nil
     end
@@ -247,39 +248,57 @@ defmodule Conductor.Core.ToDo do
   def fingerprint_in(_prompt), do: nil
 
   @doc ~S"""
-  The items of the TechLead's list as one line, for the prompt `priv/prompts/tech_lead/to_do.md` (conductor#275): one
-  part for each item, split by ` | `, with `NEW` before an item whose `:new` is true, an item that no list that the
-  TechLead read held (`Conductor.Core.ToDoReads` marks each item). Each part names the Card, the words and the Cause,
-  the time left, and the text of the Stop, cut to 300 characters. The AI Session Adapter types one line, so each line
-  break becomes a space.
+  The items of the TechLead's list, for the prompt `priv/prompts/tech_lead/to_do.md` (conductor#275, conductor#329): one
+  block for each item, numbered from 1, with a blank line between blocks. The first line of a block holds `NEW` when
+  the item's `:new` is true, an item that no list that the TechLead read held (`Conductor.Core.ToDoReads` marks each
+  item), then the Card, the words and the Cause, and the time left. The next lines hold the text of the Stop, cut to
+  300 characters, with no blank line in it, so a blank line always ends a block.
 
-      iex> item = %{card: "conductor#1", cause: "ci-failed", waits_on: "CI failed", text: "Red\nlog",
+      iex> item = %{card: "conductor#1", cause: "ci-failed", waits_on: "CI failed", text: "Red\n\nlog",
       ...>   since: ~U[2026-12-05 20:00:00Z], time_left: 600, new: true}
       iex> Conductor.Core.ToDo.text([item])
-      "NEW conductor#1 CI failed (ci-failed), 10 min left: Red log"
-      iex> Conductor.Core.ToDo.text([%{item | new: false}])
-      "conductor#1 CI failed (ci-failed), 10 min left: Red log"
+      "1. NEW conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog"
+      iex> Conductor.Core.ToDo.text([%{item | new: false}, %{item | card: "conductor#2", text: nil, new: false}])
+      "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog\n\n2. conductor#2 CI failed (ci-failed), 10 min left."
   """
   @spec text([item() | deploy_item()]) :: String.t()
-  def text(items), do: Enum.map_join(items, " | ", &(new(&1) <> part(&1)))
+  def text(items) do
+    items
+    |> Enum.with_index(1)
+    |> Enum.map_join("\n\n", fn {item, number} -> "#{number}. " <> new(item) <> block(item) end)
+  end
 
   defp new(%{new: true}), do: "NEW "
   defp new(_item), do: ""
 
-  defp part(%{card: nil, commit: commit, step: step, error: error}),
-    do: one_line("a failed Deploy of Conductor at commit #{commit}, step #{step}: #{error}")
+  defp block(%{card: nil, commit: commit, step: step, error: error}),
+    do: with_text("a failed Deploy of Conductor at commit #{commit}, step #{step}", error)
 
-  defp part(%{card: card, cause: cause, waits_on: words} = item),
-    do:
-      one_line("#{card} #{words} (#{cause}), #{left(item[:time_left])}" <> stop_text(item[:text]))
+  defp block(%{card: card, cause: cause, waits_on: words} = item),
+    do: with_text("#{card} #{words} (#{cause}), #{left(item[:time_left])}", item[:text])
 
   defp left(nil), do: "no time budget"
   defp left(seconds), do: "#{max(div(seconds, 60), 0)} min left"
 
-  defp stop_text(text) when is_binary(text) and text != "", do: ": " <> String.slice(text, 0, 300)
-  defp stop_text(_text), do: ""
+  # The heading, then the text on the next lines, or the heading alone when the text is empty.
+  defp with_text(heading, text) do
+    case lines(text) do
+      "" -> heading <> "."
+      lines -> heading <> ":\n" <> lines
+    end
+  end
 
-  defp one_line(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
+  # The text cut to 300 characters, with each line trimmed and each empty line dropped.
+  defp lines(text) when is_binary(text) do
+    text
+    |> String.slice(0, 300)
+    |> String.split(~r/\R/)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("\n")
+  end
+
+  defp lines(_text), do: ""
 
   @doc """
   The item of the Owner's list for `item`, an item of the TechLead's list since `joined_at` that no read list held

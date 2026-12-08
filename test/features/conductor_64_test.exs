@@ -231,6 +231,8 @@ defmodule Conductor.Features.Conductor64Test do
           },
           # The API keeps the add of a filed Card to Draft (conductor#311).
           %{command: :put_in_draft, card: card, fingerprint: "#{card}:put_in_draft"},
+          # The API keeps the move of a Card into Build on the Owner's grant, with the grant's id (conductor#325).
+          %{command: :move_into_build, card: card, fingerprint: "#{card}:move_into_build:1"},
           # The API keeps the restart of one Engineer, with the time of the request (conductor#212).
           %{
             command: :restart_engineer,
