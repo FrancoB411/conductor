@@ -6,6 +6,10 @@ defmodule ConductorWeb.StartPages do
   `test/visual/serve.mjs` serves the pages next to the story pages of `Conductor.StoryPages`.
   """
 
+  alias ConductorWeb.StartLive
+  alias Phoenix.LiveView.Socket
+  alias Phoenix.LiveViewTest
+
   @themes ~w(dark light)
 
   @doc "The folder of the saved pages: the folder of the story pages (`Conductor.StoryPages.out/0`)."
@@ -17,13 +21,13 @@ defmodule ConductorWeb.StartPages do
     File.mkdir_p!(Path.dirname(css))
     File.cp!(Path.expand("../../priv/static/assets/css/app.css", __DIR__), css)
 
-    {:ok, socket} = ConductorWeb.StartLive.mount(%{}, %{}, %Phoenix.LiveView.Socket{})
+    {:ok, socket} = StartLive.mount(%{}, %{}, %Socket{})
 
     body =
       socket.assigns
       |> Map.put(:__changed__, nil)
-      |> ConductorWeb.StartLive.render()
-      |> Phoenix.LiveViewTest.rendered_to_string()
+      |> StartLive.render()
+      |> LiveViewTest.rendered_to_string()
 
     pages =
       for theme <- @themes do
