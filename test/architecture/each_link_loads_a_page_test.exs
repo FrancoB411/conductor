@@ -1,7 +1,8 @@
 defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
-  # guides/architecture/ui-and-operations.md, "Each link of a page loads a page" (conductor#363): the test opens each
-  # page of Conductor through the real Endpoint, follows each link to a path of Conductor, and opens each page it finds
-  # the same way. Each link must answer 200, and each page of the app must link back to the start page, /. A link to another site, or to a part of the same page (#...), is no path of
+  # guides/architecture/ui-and-operations.md, "Each link of a page loads a page" and "Each page leads back to the start
+  # page" (conductor#363): the test opens each page of Conductor through the real Endpoint, follows each link to a path
+  # of Conductor, and opens each page it finds the same way. Each link must answer 200, and each page of the app must
+  # link back to the start page, /. A link to another site, or to a part of the same page (#...), is no path of
   # Conductor. The Docs are the stand-in folder of config/test.exs; the test does not follow the links inside the Docs,
   # which ExDoc writes.
   use ConductorWeb.ConnCase, async: false
@@ -11,7 +12,10 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
 
   test "each link of each page of Conductor loads a page", %{conn: conn} do
     broken = crawl(conn, @roots, MapSet.new(), [])
-    assert broken == [], "These links load no page:\n" <> Enum.join(broken, "\n")
+
+    assert broken == [],
+           "These links load no page, or these pages lead not back to /:\n" <>
+             Enum.join(broken, "\n")
   end
 
   defp crawl(_conn, [], _seen, broken), do: Enum.reverse(broken)
@@ -32,15 +36,16 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
 
         true ->
           links = links(response.resp_body)
-          broken = if back?(path, links), do: broken, else: ["#{path} has no link to /" | broken]
-          crawl(conn, rest ++ links, seen, broken)
+          crawl(conn, rest ++ links, seen, back(path, links) ++ broken)
       end
     end
   end
 
   # Each page leads back to the start page (conductor#363), but the landing page: it is for visitors, and a later Card
   # moves it to its own host.
-  defp back?(path, links), do: path in ["/", "/landing"] or "/" in links
+  defp back(path, links) do
+    if path in ["/", "/landing"] or "/" in links, do: [], else: ["#{path} has no link to /"]
+  end
 
   defp links(html) do
     html
