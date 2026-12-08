@@ -105,15 +105,18 @@ defmodule ConductorWeb.ControlsLiveTest do
     end)
   end
 
-  # The change failure rate of the week 2026-W49, as the StateKeeper saves it (conductor#94).
-  defp week(rate),
-    do:
+  # The measures of the week 2026-W49, as the StateKeeper saves them (conductor#94): the lead time first, then the
+  # change failure rate.
+  defp week(rate) do
+    for {name, value} <- [{"lead_time", "not measured"}, {"change_failure_rate", rate}] do
       Repo.insert!(%Measure{
         period: "2026-W49",
         from: ~U[2026-11-30 00:00:00Z],
-        name: "change_failure_rate",
-        value: %{"v" => rate},
+        name: name,
+        value: %{"v" => value},
         goal: "Reliability",
         saved_at: ~U[2026-12-07 01:00:00Z]
       })
+    end
+  end
 end

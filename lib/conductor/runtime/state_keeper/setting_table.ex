@@ -27,14 +27,13 @@ defmodule Conductor.Runtime.StateKeeper.SettingTable do
     at = now && DateTime.truncate(now, :second)
     rows = for {name, value} <- values, do: %{name: name, value: to_string(value), saved_at: at}
 
-    case Safely.run("save the Settings", fn ->
-           Repo.insert_all(Setting, rows,
-             on_conflict: {:replace, [:value, :saved_at]},
-             conflict_target: [:name]
-           )
-         end) do
-      {:ok, _count} -> :ok
-      :error -> :error
-    end
+    with {:ok, _count} <-
+           Safely.run("save the Settings", fn ->
+             Repo.insert_all(Setting, rows,
+               on_conflict: {:replace, [:value, :saved_at]},
+               conflict_target: [:name]
+             )
+           end),
+         do: :ok
   end
 end
