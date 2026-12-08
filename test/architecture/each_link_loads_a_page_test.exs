@@ -1,11 +1,11 @@
 defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
   # guides/architecture/ui-and-operations.md, "Each link of a page loads a page" and "Each page leads back to the start
   # page" (conductor#363): the test opens each page of Conductor through the real Endpoint, follows each link to a path
-  # of Conductor, and opens each page it finds the same way. Each link must answer 200, and each page of the app must
-  # link back to the start page, /. A link to another site, or to a part of the same page (#...), is no path of
-  # Conductor. The Docs are the stand-in folder of config/test.exs; the test does not follow the links inside the Docs,
-  # which ExDoc writes. Each link to the Docs must open a new browser tab, as the Docs have no link back to Conductor
-  # (`target="_blank"` with `rel="noopener"`, "The Docs open in a new tab").
+  # of Conductor, with its query, and opens each page it finds the same way. Each link must answer 200, and each page
+  # of the app must link back to the start page, /. A link to another site, or to a part of the same page (#...), is no
+  # path of Conductor. The Docs are the stand-in folder of config/test.exs; the test does not follow the links inside
+  # the Docs, which ExDoc writes. Each link to the Docs must open a new browser tab, as the Docs have no link back to
+  # Conductor (`target="_blank"` with `rel="noopener"`, "The Docs open in a new tab").
   use ConductorWeb.ConnCase, async: false
 
   # The pages that no link may reach: the start page, and the landing page, which a later Card moves to its own host.
@@ -65,6 +65,15 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
     |> LazyHTML.query("a[href]")
     |> Enum.flat_map(&LazyHTML.attribute(&1, "href"))
     |> Enum.filter(&(String.starts_with?(&1, "/") and not String.starts_with?(&1, "//")))
-    |> Enum.map(&(&1 |> URI.parse() |> Map.get(:path)))
+    |> Enum.map(&target/1)
+  end
+
+  # The path and the query of a link, as the browser loads it: a big card of the start page links to its page with
+  # `?menu=open`, so the test loads that page with its side menu open. The part after # stays in the browser.
+  defp target(href) do
+    case URI.parse(href) do
+      %URI{path: path, query: nil} -> path
+      %URI{path: path, query: query} -> path <> "?" <> query
+    end
   end
 end
