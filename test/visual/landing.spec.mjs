@@ -86,7 +86,7 @@ test("the still picture fades into the motion", async ({ page }) => {
     window.frames_ = []
     const sample = () => {
       const scene = document.querySelector(".study-scene")
-      const page = document.getElementById("page")
+      const page = document.getElementById("landing-page")
       if (scene && page) {
         window.frames_.push({
           loading: document.documentElement.hasAttribute("data-loading"),
@@ -182,8 +182,8 @@ test("nothing flashes while the page loads", async ({ page }) => {
       .observe({ type: "layout-shift", buffered: true })
     const sample = () => {
       const root = document.documentElement
-      const page = document.getElementById("page")
-      const splash = document.getElementById("splash")
+      const page = document.getElementById("landing-page")
+      const splash = document.getElementById("landing-splash")
       const hero = document.querySelector(".study-scene img")
       if (document.body) {
         window.frames_.push({
@@ -202,7 +202,7 @@ test("nothing flashes while the page loads", async ({ page }) => {
     requestAnimationFrame(sample)
   })
   await open(page)
-  await page.waitForFunction(() => Number(getComputedStyle(document.getElementById("page")).opacity) === 1)
+  await page.waitForFunction(() => Number(getComputedStyle(document.getElementById("landing-page")).opacity) === 1)
   await page.waitForTimeout(300)
   const { frames, shift } = await page.evaluate(() => ({ frames: window.frames_, shift: window.shift_ }))
 
