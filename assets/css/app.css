@@ -38,7 +38,8 @@
      accent    the Conductor green of the wing mark: the brand, never a state (the logo and the landing page buttons)
      secondary lavender: a group mark, never a state (the release Cards on the roadmap graph)
      primary   the main button: light on dark, dark on light
-   Every other color is a base (surface) color, the line or the muted text.
+   Every other color is a base (surface) color, the line, the muted text or the ink: the text color of the most
+   contrast, for text over a picture (the landing page's hero subtitle in light mode, conductor#364).
    Dark is the landing page's graphite theme; light passes 4.5:1 on white for each status color. */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "dark";
@@ -68,6 +69,7 @@
   --idle: #94a3b8;
   --line: #56616f;
   --muted: #a3b1bd;
+  --ink: #ffffff;
   --radius-selector: 1rem;
   --radius-field: 2rem;
   --radius-box: 0.75rem;
@@ -106,6 +108,7 @@
   --idle: #475569;
   --line: #c4cdd5;
   --muted: #4b5866;
+  --ink: #000000;
   --radius-selector: 1rem;
   --radius-field: 2rem;
   --radius-box: 0.75rem;
