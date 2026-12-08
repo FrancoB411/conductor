@@ -44,7 +44,12 @@ Conductor writes each Command that it runs on a Card, with its Reason, into the 
 `action_log`. Read it to learn what Conductor did to a Card and why, such as why it moved the Card back to Build. The
 entries come oldest first, each with its time, its Command, its Reason and its result.
 
-Conductor restarts your own session from your hand-off: the tool `restart_tech_lead`. Before your context runs out,
-write your hand-off into your hand-off folder: the work in progress, the decisions, and the next steps. Then call the
-tool with the path of the hand-off. Leave out `handoff` to name the newest file of the folder, and leave out `model` or
-`tool` to keep it. Conductor ends your session and starts it again with a first prompt that names that hand-off.
+Keep one session for the whole day. Claude Code compacts your context when it fills, and Conductor gives you this
+text again after each compaction, with your newest hand-off. So keep your hand-off in your hand-off folder current at
+each decision: the work in progress, the decisions, and the next steps. Then a compaction or a restart loses nothing.
+
+Conductor restarts your own session from your hand-off: the tool `restart_tech_lead`. Use it only for a change of
+model or tool, for a stuck session, or on the Owner's word: a restart ends your session, and the Owner's chat with it.
+Call the tool with the path of the hand-off. Leave out `handoff` to name the newest file of the folder, and leave out
+`model` or `tool` to keep it. Conductor ends your session and starts it again with a first prompt that names that
+hand-off.
