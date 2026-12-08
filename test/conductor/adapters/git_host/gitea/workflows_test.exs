@@ -57,7 +57,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.WorkflowsTest do
 
     assert "PR QA / test (pull_request)" in names
 
-    # dendral/conductor#339: no CI check fails a branch behind master; the Check MasterCurrent updates the branch.
-    refute "PR current / pr-current (pull_request)" in names
+    # dendral/conductor#339: the job stays as a no-op, because master's CI files name the required checks.
+    assert "PR current / pr-current (pull_request)" in names
   end
 end

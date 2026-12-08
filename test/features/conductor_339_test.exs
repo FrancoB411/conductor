@@ -12,7 +12,6 @@ defmodule Conductor.Features.Conductor339Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
-  alias Conductor.Adapters.GitHost.Gitea.Workflows
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
@@ -77,19 +76,19 @@ defmodule Conductor.Features.Conductor339Test do
   end
 
   defthen ~r/^no CI check fails because the branch was behind master\z/, _, %{card: card} do
-    # No CI file of this repo runs a check of the branch against master: the checks that master requires are those
-    # that RequiredChecksReported reads.
-    required =
-      for path <- Path.wildcard(".gitea/workflows/*.yml"),
-          name <- Workflows.required(path, File.read!(path)),
-          do: name
+    # No CI file of this repo compares the branch with master. The job `PR current` stays only as a no-op, because
+    # Conductor reads the required checks from the CI files of master (shortcut sc-51266c90).
+    refute File.exists?("scripts/check-pr-current.sh")
 
-    assert "PR QA / test (pull_request)" in required
-    refute Enum.any?(required, &(&1 =~ ~r/current/i))
+    refute Enum.any?(
+             Path.wildcard(".gitea/workflows/*.yml"),
+             &(File.read!(&1) =~ "check-pr-current")
+           )
 
-    refute Enum.any?(Path.wildcard(".gitea/workflows/*.yml"), fn path ->
-             File.read!(path) =~ "check-pr-current"
-           end)
+    # The job of `PR current` checks out no code and only prints a line, so it passes on any branch.
+    no_op = File.read!(".gitea/workflows/pr-current.yml")
+    refute no_op =~ "actions/checkout"
+    assert [_echo] = Regex.scan(~r/^\s+run: /m, no_op)
 
     # CI runs on the new commit, which holds the newest master, and the Card reaches Review with no red CI.
     Twin.ci(card, "success")

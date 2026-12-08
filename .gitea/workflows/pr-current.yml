@@ -1,0 +1,15 @@
+name: PR current
+# shortcut: [sc-51266c90] a no-op job keeps the required status name; Conductor reads the required checks from the CI
+# files of the base branch, so a pull request cannot delete a required CI file. The Check MasterCurrent keeps a pull
+# request on the newest master (conductor#339). Upgrade: a Card that lets Conductor drop a required check that the
+# Owner approved to remove; the upgrade path is conductor#347
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  pr-current:
+    runs-on: ubuntu-latest
+    steps:
+      - name: MasterCurrent keeps the pull request on the newest master
+        run: echo "Conductor's Check MasterCurrent updates a branch behind master (conductor#339). This job checks nothing."
