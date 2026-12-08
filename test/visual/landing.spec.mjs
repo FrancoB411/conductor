@@ -273,3 +273,134 @@ test("nothing flashes while the page loads", async ({ page }) => {
   }
   await Promise.all([late, never, failed].map((tab) => tab.close()))
 })
+
+// The theme of the root and the background of the body: the theme of a page as the visitor sees it.
+const shownTheme = (page) =>
+  page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    background: getComputedStyle(document.body).backgroundColor,
+  }))
+
+const light = "rgb(243, 245, 247)" // --color-base-200 of the light theme (assets/css/app.css)
+
+// conductor#364, scenario 1: the landing page has the theme switch of the top bar (theme_switch/1), and a press changes
+// the page between light and dark.
+test("the theme switch changes the theme", async ({ page }) => {
+  await open(page)
+  expect(await shownTheme(page)).toEqual({ theme: "dark", background: dark })
+  const press = (theme) => page.locator(`#top-bar button[data-phx-theme="${theme}"]`).click()
+
+  await press("light")
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light")
+  expect(await shownTheme(page)).toEqual({ theme: "light", background: light })
+
+  await press("dark")
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
+  expect(await shownTheme(page)).toEqual({ theme: "dark", background: dark })
+})
+
+// conductor#364, scenario 2: a visitor who chose no theme gets the system's theme on each page, the dark one on a dark
+// system. The light system proves that the page follows the system and does not always start dark.
+test("a new visitor gets the system theme", async ({ browser, page }) => {
+  for (const colorScheme of ["dark", "light"]) {
+    const context = await browser.newContext({ viewport: page.viewportSize(), colorScheme })
+    const tab = await context.newPage()
+    for (const path of ["/", "/progress", "/controls"]) {
+      await tab.goto(new URL(path, landing).href)
+      await tab.waitForLoadState("load")
+      expect(await shownTheme(tab), `${path} on a ${colorScheme} system`).toEqual({
+        theme: colorScheme,
+        background: colorScheme === "dark" ? dark : light,
+      })
+      // Each page has the theme switch.
+      await expect(tab.locator(`#top-bar button[data-phx-theme]`).filter({ visible: true })).toHaveCount(1)
+    }
+    await context.close()
+  }
+})
+
+// conductor#364, scenario 3: in the light theme, each pixel behind the subtitle has a contrast of at least 4.5 to 1
+// with the subtitle's text color (WCAG 2 relative luminance). The test hides the text, takes a picture of each line box
+// of the subtitle, and reads its pixels in a blank tab.
+test("the subtitle reads in light mode", async ({ page, browser }) => {
+  await page.emulateMedia({ colorScheme: "light" })
+  await open(page)
+  expect(await shownTheme(page)).toEqual({ theme: "light", background: light })
+  // With motion, the still picture has faded into the motion first.
+  if (reduced() !== "reduce") await page.waitForFunction(() => document.querySelector(".study-scene[data-live]"))
+  await page.waitForTimeout(1500)
+
+  const subtitle = page.locator("#hero-subtitle")
+  const { color, boxes } = await subtitle.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const boxes = [...range.getClientRects()]
+      .filter((box) => box.width > 0 && box.height > 0)
+      .map((box) => ({ x: box.x + window.scrollX, y: box.y + window.scrollY, width: box.width, height: box.height }))
+    const color = getComputedStyle(el).color
+    el.style.visibility = "hidden"
+    return { color, boxes }
+  })
+  expect(boxes.length).toBeGreaterThan(0)
+  const pictures = []
+  for (const clip of boxes) pictures.push((await page.screenshot({ clip, animations: "disabled" })).toString("base64"))
+
+  const blank = await browser.newPage()
+  const worst = await blank.evaluate(
+    async ({ color, pictures }) => {
+      const channel = (value) => {
+        const c = value / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      const luminance = (r, g, b) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+      const [r, g, b] = color.match(/\d+(\.\d+)?/g).map(Number)
+      const text = luminance(r, g, b)
+      let worst = Infinity
+      for (const picture of pictures) {
+        const image = new Image()
+        image.src = `data:image/png;base64,${picture}`
+        await image.decode()
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext("2d")
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, image.width, image.height)
+        for (let i = 0; i < data.length; i += 4) {
+          const behind = luminance(data[i], data[i + 1], data[i + 2])
+          const ratio = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05)
+          worst = Math.min(worst, ratio)
+        }
+      }
+      return worst
+    },
+    { color, pictures },
+  )
+  await blank.close()
+  console.log(`the subtitle's lowest contrast: ${worst.toFixed(2)} to 1`)
+  expect(worst).toBeGreaterThanOrEqual(4.5)
+})
+
+// conductor#364, scenario 4: the icons of "Use the Tools You Already Love" stand still. Over 2.5 s, no animation runs
+// in the section, no script changes an icon, and each icon keeps its place and its transform.
+test("the tool icons stand still", async ({ page }) => {
+  await open(page)
+  const section = page.locator("section:has(#tools)")
+  await section.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(500)
+  const look = () =>
+    section.evaluate((el) => ({
+      animations: el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
+      icons: [...el.querySelectorAll("svg")].map((svg) => {
+        const box = svg.getBoundingClientRect()
+        const shown = [svg, ...svg.querySelectorAll("*")].map((part) => {
+          const style = getComputedStyle(part)
+          return `${style.transform} ${style.visibility} ${style.opacity}`
+        })
+        return { markup: svg.outerHTML, box: [box.x, box.y, box.width, box.height], shown }
+      }),
+    }))
+  const before = await look()
+  expect(before.icons.length).toBeGreaterThan(0)
+  expect(before.animations).toBe(0)
+  await page.waitForTimeout(2500)
+  expect(await look()).toEqual(before)
+})

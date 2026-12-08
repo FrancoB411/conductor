@@ -1,0 +1,29 @@
+Feature: The landing page is legible and themed like the other pages
+  As the Owner
+  So that each visitor reads the landing page in the theme of their system or of their choice
+  I want the landing page to have the theme switch, a legible subtitle and still tool icons
+
+  @e2e
+  Scenario: A visitor switches the theme on the landing page
+    Given a visitor on the landing page
+    When the visitor presses the theme switch
+    Then the landing page changes between light and dark
+
+  @e2e
+  Scenario: A new visitor gets the system theme
+    Given a visitor who chose no theme
+    And the system theme is dark
+    When the visitor opens any page of Conductor
+    Then the page shows the dark theme
+
+  @e2e
+  Scenario: The subtitle reads in light mode
+    Given the light theme
+    When a visitor opens the landing page
+    Then the subtitle under the headline has a contrast of at least 4.5 to 1 with what lies behind it
+
+  @e2e
+  Scenario: The tool icons stand still
+    Given a visitor on the landing page
+    When the visitor scrolls to "Use the Tools You Already Love"
+    Then no icon of the section moves

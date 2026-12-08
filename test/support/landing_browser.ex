@@ -1,0 +1,71 @@
+defmodule Conductor.LandingBrowser do
+  @moduledoc """
+  Runs the browser tests of `test/visual/landing.spec.mjs` from a feature test (conductor#46, conductor#364): it builds
+  the assets, starts Conductor on a free port of 127.0.0.1 and runs the tests whose names match, in the landing
+  projects of `test/visual/playwright.config.mjs`. The projects `landing-*` stop motion, as a browser that asks for
+  reduced motion; `landing-motion-*` allow it.
+  """
+
+  import ExUnit.Assertions
+  import ExUnit.Callbacks, only: [start_supervised!: 1]
+
+  @visual Path.expand("../visual", __DIR__)
+
+  @doc "The projects that stop motion."
+  @spec reduced() :: [String.t()]
+  def reduced, do: ~w(landing-1440 landing-390)
+
+  @doc "The projects that allow motion."
+  @spec motion() :: [String.t()]
+  def motion, do: ~w(landing-motion-1440 landing-motion-390)
+
+  @doc "The app's stylesheet and scripts; Mix runs each build once in a test run."
+  @spec build_assets() :: :ok
+  def build_assets do
+    Mix.Task.run("tailwind", ["conductor"])
+    Mix.Task.run("esbuild", ["conductor"])
+    :ok
+  end
+
+  @doc """
+  Runs the tests of landing.spec.mjs whose names match the regular expression `tests`, in each landing project, against
+  Conductor on a free port. Returns the output of the run, which must succeed.
+  """
+  @spec run(String.t()) :: String.t()
+  def run(tests) do
+    build_assets()
+    Mix.Task.run("tailwind", ["designs"])
+
+    server =
+      start_supervised!(
+        {Bandit, plug: ConductorWeb.Endpoint, ip: :loopback, port: 0, startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    projects = Enum.map(reduced() ++ motion(), &"--project=#{&1}")
+
+    {output, status} =
+      System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
+        cd: @visual,
+        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/"}],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+    output
+  end
+
+  @doc """
+  Asserts that the test passed in each of the projects. The list reporter prints one line for each test and project:
+  "✓ <n> [<project>] › landing.spec.mjs:<line>:<col> › <test> (<time>)".
+  """
+  @spec assert_passed(String.t(), String.t(), [String.t()]) :: :ok
+  def assert_passed(output, test, projects) do
+    for project <- projects do
+      assert output =~ ~r/✓\s+\d+\s+\[#{project}\] › landing\.spec\.mjs:\d+:\d+ › #{test} \(/u,
+             "#{test} passes in #{project}:\n#{output}"
+    end
+
+    :ok
+  end
+end

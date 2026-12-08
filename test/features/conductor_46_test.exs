@@ -25,10 +25,13 @@ defmodule Conductor.Features.Conductor46Test do
 
   import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
 
+  import Conductor.LandingBrowser, only: [assert_passed: 3, build_assets: 0]
+
+  alias Conductor.LandingBrowser
+
   @endpoint ConductorWeb.Endpoint
-  @visual Path.expand("../visual", __DIR__)
-  @reduced ~w(landing-1440 landing-390)
-  @motion ~w(landing-motion-1440 landing-motion-390)
+  @reduced LandingBrowser.reduced()
+  @motion LandingBrowser.motion()
 
   # Words of the Phoenix default page (the generated home.html.heex and the generated root layout).
   @phoenix_page [
@@ -46,7 +49,7 @@ defmodule Conductor.Features.Conductor46Test do
 
   defwhen ~r/^the Owner opens \/\z/, _, state do
     case state do
-      %{browser: tests} -> {:ok, %{output: playwright(tests)}}
+      %{browser: tests} -> {:ok, %{output: LandingBrowser.run(tests)}}
       _ -> {:ok, %{conn: get(build_conn(), "/")}}
     end
   end
@@ -117,7 +120,7 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: The page shows no browser console error (e2e)
 
   defwhen ~r/^the Owner opens \/ in a browser\z/, _, _ do
-    {:ok, %{output: playwright("the page shows no console error")}}
+    {:ok, %{output: LandingBrowser.run("the page shows no console error")}}
   end
 
   defthen ~r/^the browser console shows no error\z/, _, %{output: output} do
@@ -127,7 +130,7 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: The page matches the design at desktop and phone width (e2e)
 
   defwhen ~r/^the Owner opens \/ at 1440 px wide and at 390 px wide\z/, _, _ do
-    {:ok, %{output: playwright("the page matches its design")}}
+    {:ok, %{output: LandingBrowser.run("the page matches its design")}}
   end
 
   defthen ~r/^each screenshot shows the sections of the design in its order, with its look\z/,
@@ -171,43 +174,5 @@ defmodule Conductor.Features.Conductor46Test do
           _,
           %{output: output} do
     assert_passed(output, "nothing flashes while the page loads", @reduced ++ @motion)
-  end
-
-  # The app's stylesheet and scripts, and the stylesheet of the designs; Mix runs each build once in a test run.
-  defp build_assets do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
-  end
-
-  # Starts Conductor on a free port of 127.0.0.1 and runs the tests of landing.spec.mjs whose names match `tests`, in
-  # each landing project. Returns the output of the run, which must succeed.
-  defp playwright(tests) do
-    build_assets()
-    Mix.Task.run("tailwind", ["designs"])
-
-    server =
-      start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    projects = Enum.map(@reduced ++ @motion, &"--project=#{&1}")
-
-    {output, status} =
-      System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
-        cd: @visual,
-        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/"}],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, output
-    output
-  end
-
-  # The list reporter prints one line for each test and project: "✓ <n> [<project>] › landing.spec.mjs:<line>:<col> ›
-  # <test> (<time>)".
-  defp assert_passed(output, test, projects) do
-    for project <- projects do
-      assert output =~ ~r/✓\s+\d+\s+\[#{project}\] › landing\.spec\.mjs:\d+:\d+ › #{test} \(/u,
-             "#{test} passes in #{project}:\n#{output}"
-    end
   end
 end
