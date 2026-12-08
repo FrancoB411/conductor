@@ -582,7 +582,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @impl true
   def handle_continue({:stops, fact}, state) do
-    {stops, events} = StopRecorder.update(state.stops, fact, state.cards)
+    {stops, events} = StopRecorder.update(state.stops, fact, state.cards, state.turns.queue)
     stops = StopRecorder.count_burn_down(stops, state.dependencies)
     publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}

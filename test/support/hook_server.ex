@@ -72,7 +72,11 @@ defmodule Conductor.Test.HookServer do
     [%{"hooks" => [%{"command" => command}]}] = settings["hooks"][event]
     input = Path.join(dir, "hook-input.json")
     File.write!(input, Jason.encode!(Map.put(call, "hook_event_name", event)))
-    System.cmd("sh", ["-c", command <> " < " <> input], cd: dir)
+
+    # The path is quoted for the shell: a folder of a test, named by its scenario, can hold a quote.
+    System.cmd("sh", ["-c", command <> " < '" <> String.replace(input, "'", "'\\''") <> "'"],
+      cd: dir
+    )
   end
 
   @impl true

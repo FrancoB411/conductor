@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor291Test do
   alias Conductor.SecondFakeAISession
   alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.TechLeadSessions
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
@@ -62,8 +63,12 @@ defmodule Conductor.Features.Conductor291Test do
   defgiven ~r/^Conductor runs, the config names an AI Coding Tool, and no tech-lead session runs\z/,
            _,
            %{handoffs: handoffs} do
-    older = handoff(handoffs, "2026-12-04-handoff.md", {{2026, 12, 4}, {10, 0, 0}})
-    newer = handoff(handoffs, "2026-12-05-handoff.md", {{2026, 12, 5}, {10, 0, 0}})
+    older =
+      TechLeadSessions.handoff(handoffs, "2026-12-04-handoff.md", {{2026, 12, 4}, {10, 0, 0}})
+
+    newer =
+      TechLeadSessions.handoff(handoffs, "2026-12-05-handoff.md", {{2026, 12, 5}, {10, 0, 0}})
+
     refute AISession.tech_lead_running?()
     {:ok, %{older: older, newer: newer}}
   end
@@ -74,7 +79,7 @@ defmodule Conductor.Features.Conductor291Test do
   end
 
   defthen ~r/^it starts the tech-lead session on that tool\z/, _, %{tmux_log: log} = state do
-    assert [start] = tech_lead_starts(log)
+    assert [start] = TechLeadSessions.starts(log)
     assert start =~ " -c #{state.tech_lead_dir} "
     assert start =~ " claude --name tech-lead "
     assert AISession.tech_lead_running?()
@@ -92,7 +97,7 @@ defmodule Conductor.Features.Conductor291Test do
 
   defgiven ~r/^the tech-lead session runs\z/, _, %{tmux_log: log} do
     check_sessions()
-    assert [_start] = tech_lead_starts(log)
+    assert [_start] = TechLeadSessions.starts(log)
     assert AISession.tech_lead_running?()
     :ok
   end
@@ -101,7 +106,10 @@ defmodule Conductor.Features.Conductor291Test do
           _,
           %{conn: conn, handoffs: handoffs, tmux_log: log} do
     :ok = APIRequests.clock_fact()
-    path = handoff(handoffs, "2026-12-06-handoff.md", {{2026, 12, 6}, {10, 0, 0}})
+
+    path =
+      TechLeadSessions.handoff(handoffs, "2026-12-06-handoff.md", {{2026, 12, 6}, {10, 0, 0}})
+
     File.write!(log, "")
     tech_lead = as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())
 
@@ -124,7 +132,7 @@ defmodule Conductor.Features.Conductor291Test do
     assert Enum.find_index(calls, &(&1 == "send-keys -t =tech-lead: -l /exit")) <
              Enum.find_index(calls, &String.starts_with?(&1, "new-session -d -s tech-lead "))
 
-    assert [start] = tech_lead_starts(log)
+    assert [start] = TechLeadSessions.starts(log)
     assert AISession.tech_lead_running?()
     {:ok, %{start: start}}
   end
@@ -157,7 +165,7 @@ defmodule Conductor.Features.Conductor291Test do
   defthen ~r/^the tech-lead session runs on that tool\z/, _, %{tmux_log: log} do
     assert SecondFakeAISession.restarts() == [{:tech_lead, nil}]
     assert SecondFakeAISession.running?(:tech_lead)
-    assert tech_lead_starts(log) == []
+    assert TechLeadSessions.starts(log) == []
   end
 
   # Scenario: A restart of Conductor leaves the TechLead running
@@ -173,7 +181,7 @@ defmodule Conductor.Features.Conductor291Test do
           _,
           %{tmux_log: log, sessions: sessions} do
     assert AISession.tech_lead_running?()
-    assert tech_lead_starts(log) == []
+    assert TechLeadSessions.starts(log) == []
     refute File.read!(log) =~ "send-keys -t =tech-lead:"
     assert Enum.count(String.split(File.read!(sessions), "\n"), &(&1 == "tech-lead")) == 1
   end
@@ -187,7 +195,7 @@ defmodule Conductor.Features.Conductor291Test do
   end
 
   defthen ~r/^it starts no tech-lead session\z/, _, %{tmux_log: log} do
-    assert tech_lead_starts(log) == []
+    assert TechLeadSessions.starts(log) == []
     refute AISession.tech_lead_running?()
   end
 
@@ -199,7 +207,7 @@ defmodule Conductor.Features.Conductor291Test do
   end
 
   defthen ~r/^its first prompt asks it to introduce itself to the Owner\z/, _, %{tmux_log: log} do
-    assert [start] = tech_lead_starts(log)
+    assert [start] = TechLeadSessions.starts(log)
     assert start =~ "introduce yourself to the Owner"
     {:ok, %{start: start}}
   end
@@ -218,20 +226,5 @@ defmodule Conductor.Features.Conductor291Test do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     :ok = APIRequests.clock_fact()
-  end
-
-  defp tech_lead_starts(log),
-    do:
-      log
-      |> File.read!()
-      |> String.split("\n", trim: true)
-      |> Enum.filter(&String.starts_with?(&1, "new-session -d -s tech-lead "))
-
-  defp handoff(folder, name, time) do
-    path = Path.join(folder, name)
-    File.mkdir_p!(folder)
-    File.write!(path, "# Hand-off\n")
-    File.touch!(path, time)
-    path
   end
 end

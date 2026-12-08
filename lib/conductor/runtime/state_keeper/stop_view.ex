@@ -25,7 +25,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           unreported: map(),
           merge_budget: pos_integer(),
           errors: %{String.t() => FailedCommands.t()},
-          refused: map()
+          refused: map(),
+          waiting: [String.t()]
         }
 
   @typedoc "The Role of a to-do list."
@@ -45,11 +46,21 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
   time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
-  merge budget from the merge history, `times.merge_budget` (conductor#94).
+  merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
+  holds, `times.waiting` (conductor#359).
   """
-  @spec known(map(), map(), %{green: map(), unreported: map(), merge_budget: pos_integer()}) ::
+  @spec known(map(), map(), %{
+          green: map(),
+          unreported: map(),
+          merge_budget: pos_integer(),
+          waiting: [String.t()]
+        }) ::
           {:ok, %{String.t() => StopTable.stop()}, known()} | :error
-  def known(cards, engineers, %{green: green, unreported: unreported, merge_budget: budget}) do
+  def known(
+        cards,
+        engineers,
+        %{green: green, unreported: unreported, merge_budget: budget} = times
+      ) do
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, refused} <- RefusalRecorder.unanswered(engineers) do
@@ -61,7 +72,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
          unreported: unreported,
          merge_budget: budget,
          errors: errors,
-         refused: refused
+         refused: refused,
+         waiting: times.waiting
        }}
     end
   end
@@ -84,7 +96,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: known.refused[card],
       blockers: blockers(get_in(known.cards, [card, :facts])),
-      unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card])
+      unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card]),
+      waiting?: card in known.waiting
     }
   end
 
