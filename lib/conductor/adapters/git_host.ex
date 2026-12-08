@@ -9,7 +9,8 @@ defmodule Conductor.Adapters.GitHost do
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards of the roadmap milestone, the milestone's count (conductor#302) and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
-  one commit through it (conductor#198). The GitHost Sensor reads the column of each open blocker of a Card, and the
+  one commit through it (conductor#198). The LinkBlocker and UnlinkBlocker Commands write and remove a dependency of a
+  Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
   checks that the repo's CI files require, through it (conductor#122). The FreshStart and TellEngineer Commands read
   the failed CI checks of a red commit through it (`failed_checks/2`, conductor#274). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
@@ -202,6 +203,18 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Cards that the Card waits on: the dependencies of its issue, open or closed, in any repo (conductor#73)."
   @callback blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
 
+  @doc """
+  Makes the Card wait on the Card `blocker`, as `blockers/1` names it (conductor#338). A pair that is linked already
+  gives `:ok` and changes nothing.
+  """
+  @callback link_blocker(card(), blocker :: card()) :: :ok | {:error, term()}
+
+  @doc """
+  Ends the wait of the Card on the Card `blocker`, as `blockers/1` names it (conductor#338). A pair that is not linked
+  gives `:ok` and changes nothing.
+  """
+  @callback unlink_blocker(card(), blocker :: card()) :: :ok | {:error, term()}
+
   @typedoc "Where a Card is on the Board: its column (nil for none), and the time it entered that column (nil for unknown)."
   @type place :: %{column: String.t() | nil, since: String.t() | nil}
 
@@ -270,6 +283,14 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The Cards that the Card waits on, open or closed."
   @spec blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
   def blockers(card), do: host().blockers(card)
+
+  @doc "Makes the Card wait on `blocker`; a pair that is linked already changes nothing."
+  @spec link_blocker(card(), card()) :: :ok | {:error, term()}
+  def link_blocker(card, blocker), do: host().link_blocker(card, blocker)
+
+  @doc "Ends the wait of the Card on `blocker`; a pair that is not linked changes nothing."
+  @spec unlink_blocker(card(), card()) :: :ok | {:error, term()}
+  def unlink_blocker(card, blocker), do: host().unlink_blocker(card, blocker)
 
   @doc "The Board column of the Card, and the time it entered that column."
   @spec column_since(card()) :: {:ok, place()} | {:error, term()}
