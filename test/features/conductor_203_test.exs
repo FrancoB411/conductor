@@ -96,17 +96,14 @@ defmodule Conductor.Features.Conductor203Test do
 
   defthen ~r/^Conductor starts the Engineer of the higher Card of the Build column\z/,
           _,
-          %{card: a, higher: c, lower: b} do
+          %{conn: conn, card: a, higher: c, lower: b} do
     assert FakeAISession.starts() == [a, c]
     assert FakeAISession.running?(c)
     refute FakeAISession.running?(b)
     pass(20)
     assert FakeAISession.starts() == [a, c]
-    :ok
-  end
 
-  # The limit 1 that the Given step saved with `set_setting`, as the Owner reads it on the page.
-  defthen ~r/^the Controls page shows the Engineer limit 1\z/, _, %{conn: conn} do
+    # The limit 1 that the Given step saved with `set_setting`, as the Owner reads it on the Controls page.
     {:ok, view, _html} = live(conn, "/controls")
     assert has_element?(view, "#engineer-limit", "1")
     refute has_element?(view, "#start-values")
