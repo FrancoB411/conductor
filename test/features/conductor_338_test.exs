@@ -48,8 +48,10 @@ defmodule Conductor.Features.Conductor338Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    # The API reads the time from the StateKeeper (conductor#126).
-    :ok = Conductor.Test.APIRequests.clock_fact()
+
+    # The API reads the time from the StateKeeper (conductor#126). The test sends its own time, never the real clock's:
+    # a Stop that a Clock Fact of the real time opens would end at `@now`, before it begins (conductor#351).
+    :ok = Conductor.Test.APIRequests.clock_fact(@now)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     start_supervised!(FakeAISession)
@@ -66,7 +68,7 @@ defmodule Conductor.Features.Conductor338Test do
     Twin.move(card, "Build")
     tick(card)
     pass(@now)
-    assert [%Stop{cause: "blocked", ended_at: nil}] = stops(card)
+    assert [%Stop{cause: "blocked", began_at: @now, ended_at: nil}] = stops(card)
     {:ok, %{card: card, blocker: blocker}}
   end
 

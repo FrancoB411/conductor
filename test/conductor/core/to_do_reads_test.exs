@@ -41,7 +41,7 @@ defmodule Conductor.Core.ToDoReadsTest do
       items = [item("conductor#1")]
       {reads, [event], []} = ToDoReads.clock(ToDoReads.new(), items, stop(-10), {@t0, @within})
 
-      assert %ToDoChanged{count: 1, at: "2026-12-05 20:00 UTC"} = event
+      assert %ToDoChanged{count: 1, at: "2026-12-05 3:00 PM EST"} = event
       assert event.fingerprint == ToDo.fingerprint(items)
       assert event.text =~ "NEW conductor#1 "
 

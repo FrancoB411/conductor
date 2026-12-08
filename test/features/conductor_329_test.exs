@@ -71,7 +71,7 @@ defmodule Conductor.Features.Conductor329Test do
   defthen ~r/^the session gets one prompt with the lines "TODO LIST", the fingerprint, the time and "2 items."\z/,
           _,
           %{list: list} do
-    assert ["TODO LIST", fingerprint, "2026-12-07 23:25 UTC", "", "2 items.", "" | _rest] =
+    assert ["TODO LIST", fingerprint, "2026-12-07 6:25 PM EST", "", "2 items.", "" | _rest] =
              String.split(list, "\n")
 
     assert fingerprint =~ ~r/\Av1:[0-9a-f]{64}\z/
