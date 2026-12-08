@@ -133,50 +133,8 @@
           </.lead>
         </:lead>
         <dl class="mt-10 grid gap-3 md:grid-cols-2">
-          <.adapter role="Git host" tool="Gitea">
-            <:icon>
-              <span class="adapter-icon size-10" aria-hidden="true">
-                <svg
-                  viewBox="0 0 64 64"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  focusable="false"
-                >
-                  <rect x="14" y="14" width="36" height="36" rx="5" transform="rotate(45 32 32)" /><path d="m20 20 12 12 10 10M32 32v12" /><circle
-                    cx="32"
-                    cy="32"
-                    r="3.7"
-                    class="icon-node"
-                  /><circle cx="42" cy="42" r="3.7" class="icon-node" /><circle
-                    cx="32"
-                    cy="44"
-                    r="3.7"
-                    class="icon-node"
-                  />
-                </svg>
-              </span>
-            </:icon>
-          </.adapter>
-          <.adapter role="AI coding tool" tool="Claude Code">
-            <:icon>
-              <span class="adapter-icon size-10" aria-hidden="true">
-                <svg
-                  viewBox="0 0 64 64"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  focusable="false"
-                >
-                  <path d="M32 32 27 9m5 23 8-22m-8 22 19-14M32 32l23-3m-23 3 21 9m-21-9 14 19M32 32l2 22m-2-22-10 21m10-21L13 45m19-13L9 35m23-3L11 22m21 10L19 14" />
-                </svg>
-              </span>
-            </:icon>
-          </.adapter>
+          <.adapter role="Git host" tool="Gitea" />
+          <.adapter role="AI coding tool" tool="Claude Code" />
           <.adapter role="CI runner" tool="Gitea" />
           <.adapter role="Kanban board" tool="Gitea" />
           <.adapter role="App templates" tool="Phoenix" />
