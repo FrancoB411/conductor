@@ -4,16 +4,22 @@ defmodule Conductor.Inputs.Sensors.CILog do
   and the log of each failed job of its newest commit, through the GitHost Adapter, with Conductor's own Git host token.
   `Conductor.Core.CILog` keeps the lines of each log that explain the failure, and bounds the answer.
 
-  Each read runs in its own process under this Sensor's `Task.Supervisor`, which the app starts
-  (guides/architecture/loop-and-state.md, section 3): a read that runs past its time limit stops, and a read that
-  crashes, such as on a Gitea error, stops only itself. Both give the caller an error answer, and the API process that
-  asked keeps running.
+  It keeps the rules of each Sensor (guides/architecture/loop-and-state.md, section 3):
 
-  It reads and changes nothing else, and sends no Fact: the API answers the caller with the result.
+  - Each read runs in its own process under this Sensor's `Task.Supervisor`, which the app starts. A read that runs
+    past its time limit stops, and a read that crashes stops only itself. Both give the caller an error answer, and the
+    API process that asked keeps running.
+  - At the end of each read, it sends one `SensorRead` Fact of the Sensor `:ci_log` to the StateKeeper
+    (`Conductor.Inputs.SensorReads.send_read/2`): `:ok`, `:timeout` for a read past its time limit, or `:error` for a
+    read that crashed or that the GitHost answered with an error. The StateKeeper counts the failed reads in a row,
+    and the Owner's to-do list names the CILog Sensor as unreachable after two. Its next read that ends clears it.
+
+  The API answers the caller with the result of the read. The Sensor changes nothing in the OutsideWorld.
   """
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.CILog
+  alias Conductor.Inputs.SensorReads
 
   require Logger
 
@@ -31,12 +37,20 @@ defmodule Conductor.Inputs.Sensors.CILog do
     task = Task.Supervisor.async_nolink(__MODULE__, fn -> read_now(card) end)
     limit = Application.fetch_env!(:conductor, __MODULE__)[:timeout]
 
-    case Task.yield(task, limit) || Task.shutdown(task, :brutal_kill) do
-      {:ok, answer} -> answer
-      {:exit, reason} -> crashed(card, reason)
-      nil -> {:error, :timeout}
-    end
+    answer =
+      case Task.yield(task, limit) || Task.shutdown(task, :brutal_kill) do
+        {:ok, answer} -> answer
+        {:exit, reason} -> crashed(card, reason)
+        nil -> {:error, :timeout}
+      end
+
+    :ok = SensorReads.send_read(:ci_log, result(answer))
+    answer
   end
+
+  defp result({:ok, _answer}), do: :ok
+  defp result({:error, :timeout}), do: :timeout
+  defp result({:error, _reason}), do: :error
 
   # The reason of a crash stays in Conductor's log: its stack can hold the request, with the token header.
   defp crashed(card, reason) do

@@ -84,7 +84,7 @@ defmodule Conductor.Core.ToDo do
   @type sensor_reads :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
 
   # The name of each pull Sensor on the Owner's list.
-  @sensor_names %{board: "Board", engineers: "Engineers", git_host: "GitHost"}
+  @sensor_names %{board: "Board", ci_log: "CILog", engineers: "Engineers", git_host: "GitHost"}
 
   # The failed reads in a row that make a Sensor unreachable.
   @unreachable_at 2
