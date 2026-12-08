@@ -10,14 +10,14 @@ defmodule ProdSettings do
   or after `# ` and before `=`: an optional setting that .env.example lists commented out. Any other comment is no name.
   """
   def names(path) do
-    # The parse of Conductor.Start.EnvExample, the one that make start uses (conductor#328).
     for line <- File.read!(path) |> String.split("\n"),
-        name = Conductor.Start.EnvExample.name(line),
-        name != nil do
+        [_, name] <- [Regex.run(~r/^(?:#\s*)?([A-Z][A-Z0-9_]*)=/, line) || plain(line)] do
       marks = for mark <- ~w(compose coolify), line =~ ~r/#\s*#{mark}\b/, do: String.to_atom(mark)
       {name, marks}
     end
   end
+
+  defp plain(line), do: Regex.run(~r/^([A-Z][A-Z0-9_]*)(?:\s|\z)/, line)
 
   @doc """
   Loads `runtime_path` for `:prod` with a placeholder for each listed name.
@@ -94,6 +94,12 @@ defmodule ProdSettingsTest do
 
     test ".env.example lists no name the code does not read", %{names: names} do
       assert ProdSettings.unused(names, ["config", "lib", "scripts"]) == []
+    end
+
+    # One list of the setting names (conductor#328): make start passes the names that Conductor.Start.EnvExample
+    # reads, and these checks read the same names from the same file.
+    test "make start passes each name that these checks read from .env.example", %{names: names} do
+      assert Conductor.Start.EnvExample.names() == Enum.map(names, &elem(&1, 0)) |> Enum.uniq()
     end
   end
 
