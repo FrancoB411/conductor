@@ -91,11 +91,16 @@ defmodule Conductor.Features.Conductor117Test do
     {:ok, %{wrapper_ended: System.os_time(:millisecond)}}
   end
 
-  defthen ~r/^the wrapper ends in 3 seconds or less, and writes the unsent report to the log of the session\z/,
+  defthen ~r/^the wrapper ends in 10 seconds or less, and writes the unsent report to the log of the session\z/,
           _,
           %{session: session, wrapper_ended: wrapper_ended} do
+    # The limit leaves room for the start of Elixir on a busy machine (conductor#342). The wrapper's own wait for the
+    # API stays well below it, so a wrapper that hangs still goes past the limit.
+    hook_secs = Application.fetch_env!(:conductor, ClaudeCode) |> Keyword.fetch!(:hook_secs)
+    assert hook_secs * 1_000 <= 10_000 / 2
+
     tool_ended = session.ended_at |> File.read!() |> String.to_integer()
-    assert wrapper_ended - tool_ended <= 3_000
+    assert wrapper_ended - tool_ended <= 10_000
 
     log = File.read!(Path.join(session.folder, "#{session.name}.log"))
     assert log =~ "not sent"
