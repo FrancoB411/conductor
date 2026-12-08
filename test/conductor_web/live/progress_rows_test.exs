@@ -8,6 +8,9 @@ defmodule ConductorWeb.ProgressRowsTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Facts.SensorRead
+  alias Conductor.Core.ToDo
   alias ConductorWeb.ProgressPages
   alias ConductorWeb.ProgressRows
 
@@ -84,6 +87,40 @@ defmodule ConductorWeb.ProgressRowsTest do
                state: :warning
              }
            ] = rows.tech_lead
+  end
+
+  # Each item of no Card that `Conductor.Core.ToDo` gives, built by its own functions (conductor#358).
+  test "each to-do item of no Card that ToDo gives, also one the TechLead did not see, gets a reason" do
+    [deploy] =
+      ToDo.deploy(
+        %DeployFailed{commit: "9b0e7d4c1a", step: "build", error: "exit 1", log_tail: ""},
+        :tech_lead
+      )
+
+    reads = ToDo.put_read(%{}, %SensorRead{sensor: :board, result: :timeout})
+    reads = ToDo.put_read(reads, %SensorRead{sensor: :board, result: :error})
+    [sensor] = ToDo.sensors(reads, :owner)
+
+    items = [
+      deploy,
+      sensor,
+      ToDo.not_acknowledged(deploy, @now),
+      ToDo.not_acknowledged(sensor, @now)
+    ]
+
+    rows = ProgressRows.of(%{read() | owner: items, tech_lead: items})
+
+    for list <- [rows.owner, rows.tech_lead] do
+      assert Enum.map(list, & &1.reason) == [
+               "Deploy of 9b0e7d4 failed at build",
+               "2 reads in a row failed",
+               "The TechLead did not see this: a failed Deploy of Conductor",
+               "The TechLead did not see this: " <> sensor.waits_on
+             ]
+    end
+
+    assert %{dom_id: "owner-to-do-not-acknowledged", title: "not seen by the TechLead"} =
+             Enum.at(rows.owner, 2)
   end
 
   # The lanes give the time of the last Clock Fact; a to-do list read before it shows no time.
