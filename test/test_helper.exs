@@ -9,7 +9,12 @@
 # guides/architecture/card-lifecycle.md, "Epic done"): `mix test --only gap` lists what the Epic still lacks.
 # The end-to-end checks open pages in a real browser (Playwright, test/visual/): `mix test --only e2e`; the test job of
 # CI installs the browser and runs them.
-ExUnit.start(capture_log: true, exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e])
+# The scenario of conductor#368 runs the real diff-cover, which the step "Changed lines are covered" of CI installs
+# and runs it with: `mix test --only diff_cover`.
+ExUnit.start(
+  capture_log: true,
+  exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover]
+)
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.
 # Example: Mimic.copy(Req)
