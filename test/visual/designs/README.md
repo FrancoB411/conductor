@@ -58,8 +58,9 @@ The parts that repeat across the approved screens are the function components of
 | Part | Module | Story | States |
 |---|---|---|---|
 | Wing mark (`wing_mark/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/wing_mark.story.exs` | bar, header, splash |
-| Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, public |
-| Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, board, controls |
+| Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, menu_open, public |
+| Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, controls |
+| Hero scene (`hero_scene/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/hero_scene.story.exs` | still |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
 | Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | empty, one, short, long |
 | Status badge (`status_badge/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/status_badge.story.exs` | working, waiting, owner, idle |
@@ -91,6 +92,13 @@ writes the missing picture and fails, and the next step of the job prints it as 
 part>`. The runner cuts a log line at 64 KiB, so each line holds 60,000 characters at most. Join the parts of each file
 in order, decode them into the file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
 pictures of the local browser in that folder, which are never committed.
+
+The start page (conductor#363) has no design file: its plan was a plain page from the parts above, and the Owner's
+design changes of 2026-12-08 on the Card added the landing hero's motion as its background (`hero_scene/1`). The
+pictures show the still hero picture, as the saved page runs no script. `../start.spec.mjs` compares the page in each
+theme with `../baselines/start-<theme>-<width>.png`, as `../controls.spec.mjs` does. The Owner approves the pictures
+that CI prints, on the Card, before the merge. `../start_menu.spec.mjs` takes no picture: it opens the page that
+Conductor serves and checks that the side menu loads closed and slides in on the icon.
 
 ## Where the design comes from
 

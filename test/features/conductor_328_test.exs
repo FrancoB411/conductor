@@ -46,7 +46,8 @@ defmodule Conductor.Features.Conductor328Test do
                build: ok,
                migrate: ok,
                say: fn _line -> :ok end,
-               boot: fn _env -> [] end
+               boot: fn _env -> [] end,
+               browser: fn _env -> [] end
              )
 
     {:ok, %{env_file: File.read!(Path.join(ctx.home, "conductor/blue.env"))}}

@@ -222,7 +222,8 @@ defmodule Conductor.MixProject do
       # Reads the Story of a Card for SpecValid (Conductor.Core.CardSpec, conductor#199), the parser that Cabbage reads
       # the feature tests with, so a Story that passes is a feature file that Cabbage reads.
       {:gherkin, "~> 2.0"},
-      {:ex_doc, "~> 0.40", only: [:dev, :test, :laws], runtime: false},
+      # Also in prod: the build of each Deploy runs `mix docs`, and the release serves the Docs at /docs (conductor#363).
+      {:ex_doc, "~> 0.40", only: [:dev, :test, :laws, :prod], runtime: false},
       {:lazy_html, ">= 0.1.0", only: [:test, :laws]},
       # Record and replay for code that calls an outside service (AGENTS.md, "Testing").
       {:req_cassette, "~> 0.6", only: [:test, :laws]},

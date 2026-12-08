@@ -2,7 +2,7 @@ defmodule ConductorWeb.PageController do
   use ConductorWeb, :controller
 
   @doc """
-  The landing page, / (conductor#46): what Conductor does, for each visitor to its home URL. The root layout starts it
+  The landing page, /landing (conductor#46; the start page took / in conductor#363): what Conductor does, for each visitor to its home URL. The root layout starts it
   on the centered wing mark (`splash`) until its fonts and its `hero` picture are ready, so nothing flashes.
   """
   @spec home(Plug.Conn.t(), map()) :: Plug.Conn.t()

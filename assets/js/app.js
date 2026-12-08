@@ -25,13 +25,13 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/conductor"
 import topbar from "../vendor/topbar"
 // The landing page's motion (conductor#46): the hero. On a page without it, it does nothing.
-import "./landing/hero-motion.js"
+import {HeroMotion} from "./landing/hero-motion.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...colocatedHooks, HeroMotion},
 })
 
 // Show progress bar on live navigation and form submits

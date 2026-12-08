@@ -27,6 +27,12 @@ defmodule ConductorWeb.Endpoint do
     only: ConductorWeb.static_paths(),
     raise_on_missing_only: code_reloading?
 
+  # The Docs at /docs (conductor#363): the pages that `mix docs` writes to priv/static/docs, which the build of each
+  # Deploy runs at its own commit. The tests serve a small stand-in folder (config/test.exs).
+  plug Plug.Static,
+    at: "/docs",
+    from: Application.compile_env(:conductor, :docs_from, {:conductor, "priv/static/docs"})
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do

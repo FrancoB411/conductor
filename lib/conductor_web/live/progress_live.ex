@@ -21,12 +21,13 @@ defmodule ConductorWeb.ProgressLive do
   alias ConductorWeb.ProgressRows
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     if connected?(socket), do: :ok = EventBus.subscribe()
 
     {:ok,
      socket
      |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
+     |> assign(menu_open: menu_open?(params))
      |> assign(data: Progress.empty(), error: false)
      |> load()}
   end
@@ -44,7 +45,7 @@ defmodule ConductorWeb.ProgressLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current={:progress}>
+    <Layouts.app flash={@flash} current={:progress} menu_open={@menu_open}>
       <.page data={@data} error={@error} />
     </Layouts.app>
     """

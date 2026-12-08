@@ -27,7 +27,11 @@ defmodule ConductorWeb.Router do
   scope "/", ConductorWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    # The start page (conductor#363): make start opens it, and it links to each page of Conductor.
+    live "/", StartLive
+
+    # The landing page (conductor#46), for visitors. A later Card serves it at its own host, apart from the app.
+    get "/landing", PageController, :home
 
     # The Progress page (conductor#182): local only, as the whole of Conductor listens on 127.0.0.1, and with no login,
     # by the Owner's decision of 2026-12-07. It only reads.

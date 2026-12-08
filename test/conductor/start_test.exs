@@ -38,7 +38,8 @@ defmodule Conductor.StartTest do
             {:systemctl, args} -> send(test, {:systemctl, args})
             _ -> :ok
           end)
-        )
+        ),
+      browser: fn _env -> [] end
     ]
 
     Start.run(Keyword.merge(defaults, opts))

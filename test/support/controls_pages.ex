@@ -56,7 +56,7 @@ defmodule ConductorWeb.ControlsPages do
   # The whole page, as the root layout and the LiveView draw it, on the dark theme.
   defp page(controls) do
     body =
-      %{controls: controls, error?: is_nil(controls), __changed__: nil}
+      %{controls: controls, error?: is_nil(controls), menu_open: false, __changed__: nil}
       |> ConductorWeb.ControlsLive.render()
       |> Phoenix.LiveViewTest.rendered_to_string()
 

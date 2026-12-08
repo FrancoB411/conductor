@@ -47,7 +47,7 @@ defmodule Conductor.LandingBrowser do
     {output, status} =
       System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
         cd: @visual,
-        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/"}],
+        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/landing"}],
         stderr_to_stdout: true
       )
 

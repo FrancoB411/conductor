@@ -54,7 +54,7 @@ defmodule ConductorWeb.ProgressPages do
   # The whole page, as the root layout and the LiveView draw it, on the dark theme.
   defp page(data, error) do
     body =
-      %{flash: %{}, data: data, error: error, __changed__: nil}
+      %{flash: %{}, data: data, error: error, menu_open: false, __changed__: nil}
       |> ConductorWeb.ProgressLive.render()
       |> Phoenix.LiveViewTest.rendered_to_string()
 

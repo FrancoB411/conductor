@@ -19,6 +19,8 @@ Type=oneshot
 RemainAfterExit=yes
 # systemd gives a unit no PATH of a login shell: nix comes from the Nix profiles, and make, git and flock from /usr/bin.
 Environment=PATH=%h/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/bin:/usr/bin:/bin
+# The start at boot opens no browser: no Owner sits at the screen then (Conductor.Start.Browser, conductor#363).
+Environment=CONDUCTOR_BROWSER=off
 ExecStart=/usr/bin/env make --no-print-directory -C %h/conductor/blue start
 # The first start builds the release: deps, compile, assets and release take a few minutes.
 TimeoutStartSec=900
