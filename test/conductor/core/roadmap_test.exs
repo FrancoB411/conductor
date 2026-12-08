@@ -12,6 +12,8 @@ defmodule Conductor.Core.RoadmapTest do
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Core.Roadmap
 
+  doctest Conductor.Core.Roadmap
+
   # conductor#49 waits on conductor#57, which waits on conductor#121.
   @chain %{
     "conductor#49" => %{title: "A failed check tries to pass", blockers: ["conductor#57"]},

@@ -9,6 +9,7 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.InputArrived
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
@@ -328,6 +329,29 @@ defmodule Conductor.Core.CommandPickerTest do
                text: "Go."
              }
            ]
+  end
+
+  # Law 2.2.8 (docs/laws/core.md): a Delay alerts the Owner once, and no other change of a Stop gives a Command, since
+  # the Progress page shows the state of each Card (conductor#182).
+  test "show/1 alerts the Owner of each Delay once, and gives no Command for a Stop that shows or ends" do
+    event = fn change ->
+      %StopChanged{card: "conductor#7", stop: 42, change: change, comment: "A Delay."}
+    end
+
+    assert CommandPicker.show(event.(:delayed)) == [
+             %{
+               command: :report_delay,
+               card: "conductor#7",
+               fingerprint: "conductor#7:delay:42",
+               text: "A Delay."
+             }
+           ]
+
+    assert [%{command: :report_delay, fingerprint: "conductor#7:not-acknowledged:42"}] =
+             CommandPicker.show(event.(:not_acknowledged))
+
+    assert CommandPicker.show(event.(:shown)) == []
+    assert CommandPicker.show(event.(:ended)) == []
   end
 
   defp column(:draft), do: "Draft"

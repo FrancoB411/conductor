@@ -11,4 +11,4 @@ Feature: The Owner gets a Delay alert
   Scenario: No URL set sends nothing and fails nothing
     Given no Activepieces URL in the settings
     When a Delay is recorded
-    Then Conductor adds the label and the comment as today, and logs one warning
+    Then Conductor sends nothing, writes nothing on the Card, and logs one warning

@@ -19,7 +19,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   @typedoc "An Event of the Stops of a Clock Fact."
   @type event :: StopChanged.t()
 
-  @typedoc "The Card and the id of each open Stop that showed on its Card."
+  @typedoc "The Card and the id of each open Stop that showed."
   @type shown :: MapSet.t({String.t(), integer()})
 
   @doc "No Stop shown yet."
@@ -91,7 +91,6 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
             card: card,
             stop: open.id,
             change: notice,
-            label: Stops.label(notice, open),
             comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view)))
           }
     else

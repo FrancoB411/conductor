@@ -160,6 +160,8 @@ defmodule Conductor.MixProject do
         ConductorWeb.Storybook.StoryBox,
         # The router calls it when it compiles, and mix_unused sees no call at compile time.
         {ConductorWeb.StorybookRoutes, :routes, 0},
+        # The router calls it when it compiles, as it calls the Storybook routes.
+        {ConductorWeb.DevRoutes, :routes, 0},
         # LiveDashboard calls metrics/0 by name.
         {ConductorWeb.Telemetry, :metrics, 0},
         # The router calls each controller action by name.

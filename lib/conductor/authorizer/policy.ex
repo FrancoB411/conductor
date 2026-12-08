@@ -182,13 +182,7 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The `Now:` label that shows what a Card is doing (conductor#83).
-    action :show_state do
-      allow role: :owner
-      allow role: :system
-    end
-
-    # The `Delay` label and the comment that alert the Owner of a Delay (conductor#83).
+    # The message that alerts the Owner of a Delay (conductor#83, conductor#207, conductor#182).
     action :report_delay do
       allow role: :owner
       allow role: :system
@@ -214,6 +208,18 @@ defmodule Conductor.Authorizer.Policy do
 
     # The Query of the Performance measures of a day or a week (conductor#94).
     action :read_measures do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The Query of the lane of each active Engineer, for the Progress page (conductor#182).
+    action :read_lanes do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
+    # The Query of the roadmap graph and the daily burn-down of its milestone, for the Progress page (conductor#182).
+    action :read_roadmap do
       allow role: :owner
       allow role: :tech_lead
     end

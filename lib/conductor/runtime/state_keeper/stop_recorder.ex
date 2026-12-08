@@ -84,7 +84,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time
   since each Card in Build waits on a required check with no status on its newest commit
-  (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed on its Card, the time of the
+  (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, and what it knows of the TechLead's list in the TechLead's session.
   """
@@ -98,7 +98,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
           sensors: StopView.sensor_reads(),
-          to_do: ToDoRecorder.t()
+          to_do: ToDoRecorder.t(),
+          counted_on: term()
         }
 
   @typedoc "One row of the `stops` table."
@@ -117,7 +118,48 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       deploy_failed: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
-      to_do: ToDoRecorder.new()
+      to_do: ToDoRecorder.new(),
+      counted_on: nil
+    }
+
+  @typedoc "One lane of the Progress page (`StateKeeper.ProgressView`, conductor#182)."
+  @type lane :: PerformanceRecorder.lane()
+
+  @doc """
+  The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`) at the time of the last Clock Fact: each Card of
+  `cards` in Build or Review whose Engineer runs, by the newest `Engineers` Fact, with the state of its session, and its
+  title from `dependencies`, the newest `Dependencies` Fact or nil.
+  """
+  @spec lanes(t(), map(), map() | nil) ::
+          {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
+  def lanes(stops, cards, dependencies),
+    do:
+      PerformanceRecorder.lanes(
+        cards,
+        with_states(stops, stops.engineers),
+        dependencies,
+        stops.now
+      )
+
+  @doc "The roadmap graph of `dependencies` (`StateKeeper.ProgressView.roadmap/1`)."
+  defdelegate roadmap(dependencies), to: PerformanceRecorder
+
+  @doc "The ISO week `week` and the `count - 1` weeks before it (`Conductor.Core.Measures.weeks/2`)."
+  defdelegate weeks(week, count), to: PerformanceRecorder
+
+  @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.ProgressView.burn_down/0`)."
+  defdelegate burn_down(), to: PerformanceRecorder
+
+  @doc """
+  After a Clock Fact (`update/3`, which sets its time), saves the row of the burn-down of its UTC day from the
+  milestone of `dependencies`, when that day has no count yet (`StateKeeper.ProgressView.count/3`), and keeps the day
+  of the last count, in memory only.
+  """
+  @spec count_burn_down(t(), map() | nil) :: t()
+  def count_burn_down(stops, dependencies),
+    do: %{
+      stops
+      | counted_on: PerformanceRecorder.count_burn_down(stops.counted_on, stops.now, dependencies)
     }
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."

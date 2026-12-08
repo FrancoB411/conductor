@@ -32,6 +32,9 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # Performance measures: only the StateKeeper's PerformanceRecorder calls them (conductor#94).
     "lib/conductor/runtime/state_keeper/merge_table.ex",
     "lib/conductor/runtime/state_keeper/measure_table.ex",
+    # The StateKeeper's helper for the `burn_downs` table, the daily burn-down of the roadmap milestone: only the
+    # StateKeeper's ProgressView calls it (conductor#182).
+    "lib/conductor/runtime/state_keeper/burn_down_table.ex",
     # The StateKeeper's helper for the `settings` table, the runtime Settings: only the StateKeeper's EngineerQueue and
     # Settings call it (conductor#203).
     "lib/conductor/runtime/state_keeper/setting_table.ex",
