@@ -8,7 +8,7 @@
 //   its states. Its own projects, so a run of the Storybook's projects never needs the saved Controls pages.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
-//   taken in the same run, so it commits no baseline.
+//   taken in the same run; its only baselines are the pictures of the page in light and dark (conductor#364).
 import { defineConfig } from "@playwright/test"
 
 const stories = { testMatch: ["stories.spec.mjs"] }
@@ -17,9 +17,15 @@ const base = process.env.BASELINES ?? "{testDir}/baselines"
 // names do.
 const progress = { testMatch: ["progress.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const controls = { testMatch: ["controls.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
+// The design's picture, the reference of "the page matches its design", is taken in each run and never committed. The
+// pictures of the page in light and dark (conductor#364) are baselines: baselines/landing-<theme>-<width>.png.
 const landing = {
   testMatch: ["landing.spec.mjs"],
   snapshotPathTemplate: "{testDir}/out/landing/{arg}-{projectName}{ext}",
+  expect: {
+    toHaveScreenshot: { animations: "disabled", caret: "hide", maxDiffPixels: 0, pathTemplate: `${base}/{arg}{ext}` },
+    toMatchSnapshot: { maxDiffPixels: 0 },
+  },
 }
 
 export default defineConfig({

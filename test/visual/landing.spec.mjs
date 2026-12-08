@@ -8,6 +8,7 @@
 //   "nothing flashes while the page loads"         Nothing flashes while the page loads
 // And test/features/conductor_364_test.exs runs the tests of conductor#364:
 //   "the theme switch changes the theme"           A visitor switches the theme on the landing page
+//   "the page matches its baseline"                The same scenario: the page in light and dark, for the Owner
 //   "a new visitor gets the system theme"          A new visitor gets the system theme
 //   "the subtitle reads in light mode"             The subtitle reads in light mode
 //   "the tool icons stand still"                   The tool icons stand still
@@ -300,6 +301,21 @@ test("the theme switch changes the theme", async ({ page }) => {
   await press("dark")
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
   expect(await shownTheme(page)).toEqual({ theme: "dark", background: base200.dark })
+})
+
+// conductor#364, scenario 1: the Owner approves the landing page in light and dark by these pictures, the baselines
+// baselines/landing-<theme>-<width>.png. Each comes from the browser and the fonts of CI only (designs/README.md, "The
+// visual test"). A visitor who chose no theme gets the system's, so each picture comes from a system of that theme.
+test("the page matches its baseline", async ({ page, browser }) => {
+  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
+  const viewport = page.viewportSize()
+  for (const colorScheme of ["dark", "light"]) {
+    const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce" })
+    const tab = await context.newPage()
+    await open(tab)
+    await expect.soft(tab).toHaveScreenshot(`landing-${colorScheme}-${viewport.width}.png`, { fullPage: true })
+    await context.close()
+  }
 })
 
 // conductor#364, scenario 2: a visitor who chose no theme gets the system's theme on each page, the dark one on a dark

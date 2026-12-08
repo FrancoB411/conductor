@@ -26,12 +26,18 @@ defmodule Conductor.Features.Conductor364Test do
     {:ok, %{}}
   end
 
+  # The run also takes the pictures of the page in light and dark, the baselines that the Owner approves.
   defwhen ~r/^the visitor presses the theme switch\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the theme switch changes the theme")}}
+    {:ok,
+     %{
+       output:
+         LandingBrowser.run("the theme switch changes the theme|the page matches its baseline")
+     }}
   end
 
   defthen ~r/^the landing page changes between light and dark\z/, _, %{output: output} do
     assert_passed(output, "the theme switch changes the theme", @all)
+    assert_passed(output, "the page matches its baseline", LandingBrowser.reduced())
   end
 
   # Scenario: A new visitor gets the system theme
