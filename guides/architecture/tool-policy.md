@@ -180,5 +180,6 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   StateKeeper records the exit code, the token counts and the time of the end as a Fact of the Card. The wrapper reads
   no transcript and parses no JSON.
 - **The wrapper waits as long as the hook.** The wrapper waits for the API no longer than the hook does (section 3),
-  so a session ends in 3 seconds or less after its tool. A report that the API does not take goes to the log of the
-  session, beside the Card's clone.
+  so a session ends in 10 seconds or less after its tool, even on a busy machine where the start of Elixir takes
+  seconds. A report that the API does not take goes to the log of the session, beside the Card's clone. (kept by
+  `test/features/conductor_117_test.exs`)
