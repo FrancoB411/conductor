@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor327Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
+  alias Conductor.Test.APIRequests
   alias Conductor.Tokens
 
   @moduletag :tmp_dir
@@ -80,6 +81,8 @@ defmodule Conductor.Features.Conductor327Test do
   # Each place that reads the Card of the Account: the Authenticator, and the API that hands the write of the
   # Engineer's settings, whose Command then writes the settings of the Card that the job names.
   defwhen ~r/^Conductor reads the Card of the Account\z/, _, %{token: token} do
+    # SettingsJob reads the time from the StateKeeper, so the test sends its own Clock Fact first.
+    :ok = APIRequests.clock_fact()
     :ok = SettingsJob.hand(@name, "session-start-1")
     [args] = Repo.all(from(job in Oban.Job, select: job.args))
 

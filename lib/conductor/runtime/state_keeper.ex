@@ -152,10 +152,17 @@ defmodule Conductor.Runtime.StateKeeper do
   @doc """
   The time of the last `Clock` Fact, in Unix seconds (conductor#126). The API reads the time here, not from the Clock
   (guides/architecture/loop-and-state.md). The start sends the first `Clock` Fact before the work that asks
-  (`Conductor.Inputs.Sensors.Clock.first_read/0`).
+  (`Conductor.Inputs.Sensors.Clock.first_read/0`). Before the first `Clock` Fact, as right after a restart of the
+  StateKeeper, the caller raises and the StateKeeper keeps running: a StateKeeper that crashed at each early call
+  would restart each time with no time, and use up the restarts of its supervisors (conductor#203).
   """
   @spec now() :: integer()
-  def now, do: GenServer.call(__MODULE__, :now)
+  def now do
+    case GenServer.call(__MODULE__, :now) do
+      nil -> raise "the StateKeeper has no Clock Fact yet, so it has no time"
+      now -> now
+    end
+  end
 
   @doc "Records a new grant with `fields` (`Conductor.Runtime.Storage.Grant`), granted at `at`."
   @spec grant(map(), integer()) :: {:ok, Grants.grant()}
@@ -363,7 +370,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
 
-  def handle_call(:now, _from, state), do: {:reply, StopRecorder.now(state.stops), state}
+  def handle_call(:now, _from, state), do: {:reply, clock(state.stops), state}
 
   def handle_call({:grant, fields, at}, _from, state),
     do: {:reply, Grants.grant(fields, at), state}
