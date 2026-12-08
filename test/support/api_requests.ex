@@ -39,10 +39,13 @@ defmodule Conductor.Test.APIRequests do
   Sends a Clock Fact of the time now, as the Clock's first read does at a start (conductor#126): the API reads the
   time from the StateKeeper. The tests turn that first read off, so each test that reads the time sends its own, inside
   its sandbox. It waits for the writes of the Stops, so none runs after the sandbox ends.
+
+  A test that passes its own times sends its first one here as `now` (conductor#351): a Stop that a Clock Fact of the
+  real time opens would otherwise end at the test's earlier time, before it begins.
   """
-  @spec clock_fact() :: :ok
-  def clock_fact do
-    :ok = StateKeeper.update_time(%Clock{now: DateTime.truncate(DateTime.utc_now(), :second)})
+  @spec clock_fact(DateTime.t()) :: :ok
+  def clock_fact(now \\ DateTime.utc_now()) do
+    :ok = StateKeeper.update_time(%Clock{now: DateTime.truncate(now, :second)})
     _state = :sys.get_state(StateKeeper)
     :ok
   end
