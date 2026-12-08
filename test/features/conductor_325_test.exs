@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor325Test do
   import Phoenix.ConnTest
   import Plug.Conn
   import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+  import Conductor.Test.MCPCalls, only: [mcp: 3, call_tool: 3]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Runtime.StateKeeper
@@ -193,13 +194,4 @@ defmodule Conductor.Features.Conductor325Test do
       Jason.encode!(%{"hook_event_name" => "UserPromptSubmit", "prompt" => line})
     )
   end
-
-  defp mcp(conn, method, params) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> post("/api/mcp", Jason.encode!(%{jsonrpc: "2.0", id: 1, method: method, params: params}))
-  end
-
-  defp call_tool(conn, name, arguments),
-    do: json_response(mcp(conn, "tools/call", %{name: name, arguments: arguments}), 200)["result"]
 end

@@ -6,7 +6,8 @@ defmodule ConductorWeb.ControlsLive do
 
   The page is read only, as the Owner chose on 2026-12-07. The API refuses a browser
   (guides/architecture/security-and-policy.md, section 3), so the page tells the Owner how to save a Setting through
-  the API: the Command `set_setting`, which only the Owner may send. Each reader reads a saved Setting at its next
+  the API: the Command `set_setting`. The Owner can also write "set <setting> to <value>" in the TechLead chat, and
+  the TechLead saves that one value on the Owner's grant (conductor#336). Each reader reads a saved Setting at its next
   pass, so Conductor does not restart. The page follows the layout of the approved screen
   `test/visual/designs/controls.html`, without its form; `test/visual/controls.spec.mjs` keeps its look.
 

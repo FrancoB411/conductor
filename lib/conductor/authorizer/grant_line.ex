@@ -9,6 +9,9 @@ defmodule Conductor.Authorizer.GrantLine do
   - `remove Irreversible from <repo>#<n>`: the TechLead may remove the label Irreversible from that Card once.
   - `move <repo>#<n>[, <repo>#<n> ...][ and <repo>#<n>] into Build`: the TechLead may move each Card into Build once,
     with the Command `move_into_build` (conductor#325). The line makes one grant for each Card.
+  - `set <setting> to <value>`: the TechLead may save that one runtime Setting with that one whole number once, with
+    the Command `set_setting` (conductor#336). The line does not check the name or the range: the Command checks both
+    at the save, as it does for the Owner (`Conductor.Core.EngineerLimit.check/2`).
   - `withdraw the grants of <who>`: every live grant of that Account ends.
 
   `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
@@ -17,12 +20,17 @@ defmodule Conductor.Authorizer.GrantLine do
   alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
-  @typedoc "The fields of one grant: the Account, the name of the deny rule it lifts, its Card or nil, its count of uses."
+  @typedoc """
+  The fields of one grant: the Account, the name of the deny rule it lifts, its Card or nil, its count of uses. A grant
+  of `set_setting` also names its Setting and its value.
+  """
   @type grant :: %{
-          account: String.t(),
-          rule: String.t(),
-          card: String.t() | nil,
-          count: pos_integer()
+          required(:account) => String.t(),
+          required(:rule) => String.t(),
+          required(:card) => String.t() | nil,
+          required(:count) => pos_integer(),
+          optional(:setting) => String.t(),
+          optional(:value) => non_neg_integer()
         }
 
   @type result ::
@@ -39,6 +47,7 @@ defmodule Conductor.Authorizer.GrantLine do
   @forms [
     irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)\z/i,
     moves: ~r/\Amove\s+(.+?)\s+into\s+Build\z/i,
+    setting: ~r/\Aset\s+([a-z_]+)\s+to\s+(\S+)\z/i,
     withdraw: ~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i,
     grant: ~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i
   ]
@@ -55,7 +64,7 @@ defmodule Conductor.Authorizer.GrantLine do
       nil ->
         {:error,
          ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>", ) <>
-           ~s("move <repo>#<n> into Build" or "withdraw the grants of <who>")}
+           ~s("move <repo>#<n> into Build", "set <setting> to <value>" or "withdraw the grants of <who>")}
     end
   end
 
@@ -68,6 +77,25 @@ defmodule Conductor.Authorizer.GrantLine do
        %{account: Scope.tech_lead_account(), rule: "remove_irreversible", card: card, count: 1}}
 
   defp form(:moves, [_words, cards]), do: moves(cards)
+
+  defp form(:setting, [_words, setting, value]) do
+    case Integer.parse(value) do
+      {value, ""} when value >= 0 ->
+        {:grant,
+         %{
+           account: Scope.tech_lead_account(),
+           rule: "set_setting",
+           card: nil,
+           count: 1,
+           setting: String.downcase(setting),
+           value: value
+         }}
+
+      _other ->
+        {:error,
+         "\"#{value}\" is no whole number: write \"set <setting> to <value>\", such as \"set max_running_cards to 3\""}
+    end
+  end
 
   defp form(:withdraw, [_words, who]) do
     with {:ok, account} <- account(who), do: {:withdraw, account}

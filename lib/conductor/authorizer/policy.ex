@@ -5,7 +5,8 @@ defmodule Conductor.Authorizer.Policy do
 
   The Owner may do every action. The system Scope, with which the CommandPicker's Commands run, may do the actions
   of those Commands. A rule `own_card: true` allows an Engineer only on the Card of its own Scope. A rule
-  `granted_card: true` allows the TechLead only on a Card that a live grant of the Owner names (conductor#325).
+  `granted_card: true` allows the TechLead only on a Card that a live grant of the Owner names (conductor#325), and a
+  rule `granted_setting: true` only a save of the one Setting and value that a live grant names (conductor#336).
 
   The action `:run_command` is the tool policy (guides/architecture/tool-policy.md): it allows the TechLead and an
   Engineer each command that no deny rule refuses. Each `deny refused_by: <rule>` names one deny rule of
@@ -126,9 +127,13 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The save of runtime Settings, such as the Engineer limit (conductor#203): only the Owner saves them.
+    # The save of runtime Settings, such as the Engineer limit (conductor#203): the Owner saves any of them. The
+    # TechLead saves one Setting only while a live grant of its Account names that Setting and that value: the Owner's
+    # line "set <setting> to <value>" (conductor#336). The object is `%{changes: changes, granted: pairs}`, with the
+    # Setting and the value of each of those grants. An Engineer may not.
     action :set_setting do
       allow role: :owner
+      allow role: :tech_lead, granted_setting: true
     end
 
     # The Query "who am I" of the API: every proven Role may ask it (conductor#97).
