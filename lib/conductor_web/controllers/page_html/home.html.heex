@@ -11,7 +11,10 @@
       <span class="flex items-end gap-1">
         <.wing_mark class="h-8 w-9 mr-2 origin-bottom-left scale-125 text-accent" /><span class="pb-1 text-2xl font-semibold italic leading-none tracking-tight text-accent">Conductor</span>
       </span>
-      <.coming_soon class="btn-outline border-line btn-sm px-5">View source</.coming_soon>
+      <div class="flex items-center gap-2">
+        <.theme_switch />
+        <.coming_soon class="btn-outline border-line btn-sm px-5">View source</.coming_soon>
+      </div>
     </div>
   </header>
 
@@ -40,7 +43,7 @@
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">
             That thing you wanted built? <em class="block italic text-accent">It's done now.</em>
           </h1>
-          <p class="mx-auto mt-7 max-w-prose text-lg text-muted">
+          <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted">
             <span class="block sm:inline">Leave your agents working.</span>
             <span class="block sm:inline">Come back to merged code.</span>
           </p>
@@ -123,7 +126,7 @@
         </ol>
       </.section>
 
-      <.section title="Use the Tools You Already Love">
+      <.section id="tools" title="Use the Tools You Already Love">
         <:lead>
           <.lead>
             Conductor is built to be extended. Out of the box, it ships with default adapters for:
@@ -159,33 +162,8 @@
           </.adapter>
           <.adapter role="AI coding tool" tool="Claude Code">
             <:icon>
-              <span class="adapter-icon tool-carousel size-10" aria-hidden="true">
+              <span class="adapter-icon size-10" aria-hidden="true">
                 <svg
-                  class="tool-glyph tool-gemini"
-                  viewBox="0 0 64 64"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  focusable="false"
-                >
-                  <path d="M32 8c0 14 10 24 24 24-14 0-24 10-24 24 0-14-10-24-24-24C22 32 32 22 32 8Z" />
-                </svg>
-                <svg
-                  class="tool-glyph tool-hermes"
-                  viewBox="0 0 64 64"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  focusable="false"
-                >
-                  <path d="M11 47c8-1 13-4 18-10L49 14h7c-3 10-9 19-17 25-8 6-16 8-28 8Zm14-6 20-12m-11 9 7-4m-25 9 10-14h8" />
-                </svg>
-                <svg
-                  class="tool-glyph tool-claude"
                   viewBox="0 0 64 64"
                   fill="none"
                   stroke="currentColor"

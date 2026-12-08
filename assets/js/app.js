@@ -24,9 +24,8 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/conductor"
 import topbar from "../vendor/topbar"
-// The landing page's motion (conductor#46): the hero and the adapter icons. On a page without them each does nothing.
+// The landing page's motion (conductor#46): the hero. On a page without it, it does nothing.
 import "./landing/hero-motion.js"
-import "./landing/adapter-icons.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {

@@ -11,14 +11,16 @@
        the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The rules of
        assets/css/landing.css show only the centered wing mark until Inter and the hero picture are ready, then fade the
        page in. The first script sets data-loading and /js/landing/ready.js removes it, so without script the page
-       shows at once. The motion scripts are the files of assets/js/landing/ that the real page bundles (conductor#46). -->
+       shows at once. The motion scripts are the files of assets/js/landing/ that the real page bundles (conductor#46).
+       With no theme chosen, the page follows the system (conductor#364). -->
   <script>
     (() => {
       const root = document.documentElement
       const q = new URLSearchParams(location.search)
       let stored = null
       try { stored = localStorage.getItem("phx:theme") } catch {}
-      root.dataset.theme = q.get("theme") || (stored === "light" ? "light" : "dark")
+      const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+      root.dataset.theme = q.get("theme") || (stored === "light" || stored === "dark" ? stored : system)
       root.setAttribute("data-loading", "")
     })()
   </script>
@@ -28,7 +30,6 @@
   <link rel="stylesheet" href="out/designs.css">
   <script defer src="mockup.js"></script>
   <script type="module" src="/js/landing/hero-motion.js"></script>
-  <script type="module" src="/js/landing/adapter-icons.js"></script>
   <script type="module" src="/js/landing/ready.js"></script>
 </head>
 <body class="graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased">
@@ -37,7 +38,11 @@
   <header id="top-bar" class="fixed inset-x-0 top-0 z-20 bg-base-200/50 backdrop-blur-md">
     <div class="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12">
       <span class="flex items-end gap-1"><svg class="block flex-none h-8 w-9 mr-2 origin-bottom-left scale-125 text-accent" viewBox="0 0 36 32" fill="currentColor" aria-hidden="true"><path d="M2 27C11 25 17 5 35 4C30 7 24 10 19 15C12 22 7 27 2 27Z" /><path d="M5 27C13 24 21 10 34 9C30 12 25 14 19 19C13 24 8 27 5 27Z" /><path d="M8 27C16 24 22 14 32 14C28 16 23 19 19 22C14 25 10 27 8 27Z" /><path d="M11 27C18 24 22 19 29 19C25 21 21 23 18 25C15 26 13 27 11 27Z" /><path d="M15 27C19 26 22 24 26 23C23 26 19 27 15 27Z" /></svg><span class="pb-1 text-2xl font-semibold italic leading-none tracking-tight text-accent">Conductor</span></span>
-      <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line btn-sm px-5" aria-disabled="true">View source</button></span>
+      <div class="flex items-center gap-2">
+        <button type="button" id="theme-light" class="btn btn-ghost btn-circle hidden dark:inline-flex" data-phx-theme="light" aria-label="Switch to the light theme"><span class="hero-sun size-5"></span></button>
+        <button type="button" id="theme-dark" class="btn btn-ghost btn-circle dark:hidden" data-phx-theme="dark" aria-label="Switch to the dark theme"><span class="hero-moon size-5"></span></button>
+        <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line btn-sm px-5" aria-disabled="true">View source</button></span>
+      </div>
     </div>
   </header>
 
@@ -55,7 +60,7 @@
       <div class="hero-height mx-auto flex max-w-7xl items-center justify-center px-5 py-14 text-center sm:px-8 lg:px-12">
         <div class="max-w-4xl">
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">That thing you wanted built? <em class="block italic text-accent">It's done now.</em></h1>
-          <p class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to merged code.</span></p>
+          <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to merged code.</span></p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
             <a class="btn btn-accent px-5" href="#stopped">Learn more<span class="hero-arrow-down size-4"></span></a>
             <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line px-5" aria-disabled="true">Read the docs</button></span>
@@ -137,12 +142,12 @@
         </section>
       <section class="border-t border-line py-16 lg:py-20">
           <div>
-            <h2 class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">Use the Tools You Already Love</h2>
+            <h2 id="tools" class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">Use the Tools You Already Love</h2>
             <p class="mt-5 max-w-prose leading-relaxed text-muted">Conductor is built to be extended. Out of the box, it ships with default adapters for:</p>
           </div>
           <dl class="mt-10 grid gap-3 md:grid-cols-2">
             <div class="flex items-center justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="flex items-center gap-3 text-sm font-medium text-accent"><span class="adapter-icon size-10" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="14" y="14" width="36" height="36" rx="5" transform="rotate(45 32 32)"/><path d="m20 20 12 12 10 10M32 32v12"/><circle cx="32" cy="32" r="3.7" class="icon-node"/><circle cx="42" cy="42" r="3.7" class="icon-node"/><circle cx="32" cy="44" r="3.7" class="icon-node"/></svg></span>Git host</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
-            <div class="flex items-center justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="flex items-center gap-3 text-sm font-medium text-accent"><span class="adapter-icon tool-carousel size-10" aria-hidden="true"><svg class="tool-glyph tool-gemini" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M32 8c0 14 10 24 24 24-14 0-24 10-24 24 0-14-10-24-24-24C22 32 32 22 32 8Z"/></svg><svg class="tool-glyph tool-hermes" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M11 47c8-1 13-4 18-10L49 14h7c-3 10-9 19-17 25-8 6-16 8-28 8Zm14-6 20-12m-11 9 7-4m-25 9 10-14h8"/></svg><svg class="tool-glyph tool-claude" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M32 32 27 9m5 23 8-22m-8 22 19-14M32 32l23-3m-23 3 21 9m-21-9 14 19M32 32l2 22m-2-22-10 21m10-21L13 45m19-13L9 35m23-3L11 22m21 10L19 14"/></svg></span>AI coding tool</dt><dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd></div>
+            <div class="flex items-center justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="flex items-center gap-3 text-sm font-medium text-accent"><span class="adapter-icon size-10" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M32 32 27 9m5 23 8-22m-8 22 19-14M32 32l23-3m-23 3 21 9m-21-9 14 19M32 32l2 22m-2-22-10 21m10-21L13 45m19-13L9 35m23-3L11 22m21 10L19 14"/></svg></span>AI coding tool</dt><dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">CI runner</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">Kanban board</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
             <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">App templates</dt><dd class="text-right text-xl font-semibold tracking-tight">Phoenix</dd></div>

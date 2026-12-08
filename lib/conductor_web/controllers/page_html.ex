@@ -9,7 +9,7 @@ defmodule ConductorWeb.PageHTML do
   """
   use ConductorWeb, :html
 
-  import ConductorWeb.ScreenComponents, only: [wing_mark: 1]
+  import ConductorWeb.ScreenComponents, only: [theme_switch: 1, wing_mark: 1]
 
   embed_templates "page_html/*"
 

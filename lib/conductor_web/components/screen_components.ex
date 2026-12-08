@@ -48,26 +48,7 @@ defmodule ConductorWeb.ScreenComponents do
         {@badge}
       </span>
       <div class="flex-1"></div>
-      <button
-        type="button"
-        id="theme-light"
-        class="btn btn-ghost btn-circle hidden dark:inline-flex"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-        aria-label={gettext("Switch to the light theme")}
-      >
-        <.icon name="hero-sun" class="size-5" />
-      </button>
-      <button
-        type="button"
-        id="theme-dark"
-        class="btn btn-ghost btn-circle dark:hidden"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-        aria-label={gettext("Switch to the dark theme")}
-      >
-        <.icon name="hero-moon" class="size-5" />
-      </button>
+      <.theme_switch />
       <button
         :if={@menu}
         type="button"
@@ -91,6 +72,37 @@ defmodule ConductorWeb.ScreenComponents do
         </svg>
       </button>
     </header>
+    """
+  end
+
+  @doc """
+  The theme switch: two buttons, and the page shows the one of the other theme, the sun in the dark theme and the moon
+  in the light one. A press sends "phx:set-theme", and `assets/js/theme.js` saves the choice. Until the visitor presses it, a
+  page shows the system's theme. The top bar and the landing page's header hold it (conductor#364).
+  """
+  @spec theme_switch(map()) :: Phoenix.LiveView.Rendered.t()
+  def theme_switch(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id="theme-light"
+      class="btn btn-ghost btn-circle hidden dark:inline-flex"
+      phx-click={JS.dispatch("phx:set-theme")}
+      data-phx-theme="light"
+      aria-label={gettext("Switch to the light theme")}
+    >
+      <.icon name="hero-sun" class="size-5" />
+    </button>
+    <button
+      type="button"
+      id="theme-dark"
+      class="btn btn-ghost btn-circle dark:hidden"
+      phx-click={JS.dispatch("phx:set-theme")}
+      data-phx-theme="dark"
+      aria-label={gettext("Switch to the dark theme")}
+    >
+      <.icon name="hero-moon" class="size-5" />
+    </button>
     """
   end
 

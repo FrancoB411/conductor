@@ -13,6 +13,9 @@
   document.getElementById("theme-toggle")?.addEventListener("click", () => {
     root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light"
   })
+  // The theme switch of the landing page: the buttons of theme_switch/1 (conductor#364).
+  document.querySelectorAll("[data-phx-theme]").forEach((button) =>
+    button.addEventListener("click", () => { root.dataset.theme = button.dataset.phxTheme }))
 
   if (q.has("shot") || states.length < 2) return
   const bar = document.createElement("nav")
