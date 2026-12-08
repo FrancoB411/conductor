@@ -45,7 +45,9 @@ defmodule Conductor.OwnerApprovalsGuideTest do
           sentence <- sentences(guide),
           sentence =~ ~r/grant/i,
           sentence =~ ~r/Card|commit|edit|Check/,
-          not (sentence =~ ~r/\bno grant\b|never/i),
+          # The grant line "move <repo>#<n> into Build" is the Owner's move itself, so it is the first approval
+          # (conductor#325).
+          not (sentence =~ ~r/\bno grant\b|no other grant|never|into Build/i),
           do: "#{guide}: #{sentence}"
 
     assert offending == []

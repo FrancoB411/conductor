@@ -133,15 +133,19 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Owner's. The Owner can also send the line from the Owner's own terminal with the `grant` Command. The Authorizer
   reads the parts of the grant into fields, and Conductor keeps the Owner's line as written. The Owner edits no
   settings file.
-- **The line has a fixed form.** No AI reads the line. Conductor reads three forms:
+- **The line has a fixed form.** No AI reads the line. Conductor reads four forms:
   - `<who> may <what> once` (or `twice`, or `<n> times`), where `<who>` is "the tech lead" or "the engineer of
     `<repo>#<n>`", and the words of `<what>` name one deny rule;
   - `remove Irreversible from <repo>#<n>`, which lets the TechLead remove the label once;
+  - `move <repo>#<n>[, <repo>#<n>][ and <repo>#<n>] into Build`, which makes one grant of the TechLead for each Card.
+    The TechLead spends it with the tool `move_into_build`, which moves the Card into Build once
+    ([Card Lifecycle](card-lifecycle.md#the-owners-two-approvals));
   - `withdraw the grants of <who>`.
 
   Any other line of the chat grants nothing.
 - **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
-  Engineer can ask the Owner for a grant.
+  Engineer can ask the Owner for a grant. No other role spends a grant of the TechLead: the Authorizer refuses
+  `move_into_build` for an Engineer. (kept by `test/features/conductor_325_test.exs`)
 - **One grant covers one account and one rule.** A grant names the account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
 - **A grant ends at the first of four events.** The count of uses runs out. Its Card reaches Done. Its time limit

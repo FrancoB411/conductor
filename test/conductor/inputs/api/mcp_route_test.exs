@@ -21,6 +21,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
   @api %{
     "start_engineer" => :start_engineer,
     "put_in_draft" => :put_in_draft,
+    "move_into_build" => :move_into_build,
     "restart_engineer" => :restart_engineer,
     "restart_tech_lead" => :restart_tech_lead,
     "run_check_again" => :run_check_again,
@@ -86,7 +87,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     end
 
     assert Enum.sort(names(tech_lead)) ==
-             ~w(action_log card measures punch_list put_in_draft refactor_list restart_engineer restart_tech_lead
+             ~w(action_log card measures move_into_build punch_list put_in_draft refactor_list restart_engineer restart_tech_lead
                 run_check_again to_do who_am_i)
   end
 
