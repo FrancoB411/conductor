@@ -21,7 +21,12 @@ defmodule Conductor.Inputs.API.HookRoute do
     of the session's settings (`Conductor.Inputs.API.SettingsJob`), so a new session drops each rule that a live grant
     of its Account lifts. The TechLead's reply is the text of `Conductor.Inputs.SessionStart`, which names each Check
     that the TechLead can run again, in the form of a Claude Code SessionStart hook, so the session reads it as
-    context; the hook script prints it as it is. An Engineer's reply gives no context.
+    context; the hook script prints it as it is. Each start, also after a `/clear` or a compaction, gives the session
+    its task again (conductor#81): the TechLead's text names its newest hand-off, and an Engineer's reply is
+    `Conductor.Inputs.SessionStart.engineer/1`, its first prompt with the Card of its token and the guide.
+  - `subagent_start`: at the start of each subagent of the TechLead or of an Engineer (conductor#81). Only those Roles
+    may ask (`:start_subagent`). The reply is the communication style guide (`Conductor.Inputs.SessionStart.subagent/0`)
+    in the form of a Claude Code SubagentStart hook, which the hook script prints as it is.
 
   The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
   (conductor#117), and so has its hook `permission_denied`, `Conductor.Inputs.API.PermissionDeniedRoute`
@@ -65,6 +70,7 @@ defmodule Conductor.Inputs.API.HookRoute do
   # A notice of a session, the TechLead's or an Engineer's (conductor#121).
   defp route(conn, "notification", _opts), do: SessionHooks.reply(conn)
   defp route(conn, "session_start", _opts), do: session_start(conn, conn.assigns.scope)
+  defp route(conn, "subagent_start", _opts), do: subagent_start(conn, conn.assigns.scope)
 
   # The scan of a reply and of a tool output (conductor#226).
   defp route(conn, name, opts) when name in ["stop", "post_tool_use"],
@@ -127,15 +133,26 @@ defmodule Conductor.Inputs.API.HookRoute do
   defp session_id(%{"session_id" => id}) when is_binary(id), do: id
   defp session_id(_params), do: "none"
 
-  defp started(%{role: :engineer}), do: %{settings: "handed"}
+  # Each session gets its task again, also after a `/clear` or a compaction (conductor#81). The Owner has no session.
+  defp started(%{role: :engineer, card: card}) when is_binary(card),
+    do: context("SessionStart", SessionStart.engineer(card))
 
-  defp started(_scope),
-    do: %{
-      hookSpecificOutput: %{
-        hookEventName: "SessionStart",
-        additionalContext: SessionStart.text()
-      }
-    }
+  defp started(%{role: :tech_lead}), do: context("SessionStart", SessionStart.text())
+  defp started(_scope), do: %{settings: "handed"}
+
+  # A subagent of the TechLead or of an Engineer gets the communication style guide (conductor#81).
+  defp subagent_start(conn, scope) do
+    case Authorizer.authorize(scope, :start_subagent) do
+      :ok ->
+        Reply.json(conn, 200, context("SubagentStart", SessionStart.subagent()))
+
+      {:error, :unauthorized} ->
+        Reply.refuse(conn, 403, "the Role #{scope.role} may not start_subagent")
+    end
+  end
+
+  defp context(event, text),
+    do: %{hookSpecificOutput: %{hookEventName: event, additionalContext: text}}
 
   defp relay(conn, {:granted, grant}), do: Reply.json(conn, 201, %{granted: grant})
   defp relay(conn, {:withdrawn, ended}), do: Reply.json(conn, 200, %{withdrawn: ended})

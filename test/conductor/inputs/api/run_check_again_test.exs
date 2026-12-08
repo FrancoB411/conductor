@@ -94,7 +94,7 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
   end
 
   describe "the start of a TechLead session" do
-    test "the TechLead gets the Command and each Check it can run again; an Engineer gets no text",
+    test "the TechLead gets the Command and each Check it can run again; an Engineer gets its own task",
          %{
            tech_lead: tech_lead
          } do
@@ -115,10 +115,13 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
       card = card_in("Build")
       engineer = as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
 
-      # An Engineer's session start writes its settings, and gives it no text (conductor#126).
-      assert json_response(post_json(engineer, "/api/hooks/session_start", %{}), 200) == %{
-               "settings" => "handed"
-             }
+      # An Engineer's session start writes its settings (conductor#126), and gives it its own task, not the Checks
+      # (conductor#81).
+      assert %{"hookSpecificOutput" => %{"additionalContext" => own}} =
+               json_response(post_json(engineer, "/api/hooks/session_start", %{}), 200)
+
+      assert own =~ "You are the Engineer of Card #{card}."
+      refute own =~ "run_check_again"
     end
 
     test "the TechLead's settings run the hook at the start of its session, and Claude Code reads its text" do

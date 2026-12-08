@@ -9,6 +9,9 @@ its line. A note of the vault or a link is no repo file.
 
 {{guide}}
 
+Your newest hand-off: {{handoff}}. Read it in full before you act: it holds the work and the decisions of your last
+session. Call `to_do` first: it gives your live to-do list.
+
 Conductor gives you its Commands and Queries as the tools of its MCP server `conductor`. Conductor proves who you
 are and refuses each call that your Role may not make, with the reason. Call these tools; do not send a request to
 the API of Conductor yourself.

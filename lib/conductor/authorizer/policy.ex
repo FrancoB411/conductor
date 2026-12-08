@@ -241,6 +241,14 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer
     end
 
+    # The start of a subagent of the TechLead's or an Engineer's session, which gets the communication style guide
+    # (conductor#81). Each Role starts only its own: the token names the session. The Owner may do every action.
+    action :start_subagent do
+      allow role: :owner
+      allow role: :tech_lead
+      allow role: :engineer
+    end
+
     # The redraw of the roadmap graph file from the dependencies of the open Cards (conductor#73).
     action :redraw_roadmap do
       allow role: :owner

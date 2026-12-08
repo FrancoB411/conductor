@@ -59,14 +59,29 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
   end
 
   test "a Role that runs no session may not run a command" do
-    conn =
-      :post
-      |> Plug.Test.conn("/hooks/pre_tool_use", %{"tool_name" => "Bash"})
-      |> Map.put(:path_params, %{"name" => "pre_tool_use"})
-      |> assign(:scope, Scope.system())
-      |> HookRoute.call([])
-
+    conn = system_hook("pre_tool_use", %{"tool_name" => "Bash"})
     assert json_response(conn, 403)["reason"] =~ "system may not run_command"
+  end
+
+  # conductor#81: the Owner has no session, so its session start writes the settings and gives no context; a Role with
+  # no session starts no subagent.
+  test "the Owner's session start gives no context, and the system may not start a subagent", %{
+    owner: owner
+  } do
+    reply = post_json(owner, "/api/hooks/session_start", %{"session_id" => "s1"})
+    assert json_response(reply, 200) == %{"settings" => "handed"}
+
+    conn = system_hook("subagent_start", %{"agent_id" => "a1"})
+    assert json_response(conn, 403)["reason"] =~ "system may not start_subagent"
+  end
+
+  # The hook `name` with `params`, sent straight to the route with the Scope of the system, which runs no session.
+  defp system_hook(name, params) do
+    :post
+    |> Plug.Test.conn("/hooks/" <> name, params)
+    |> Map.put(:path_params, %{"name" => name})
+    |> assign(:scope, Scope.system())
+    |> HookRoute.call([])
   end
 
   test "a Card with no Card Fact has no labels, so no label removal on it meets the rule", %{
@@ -168,7 +183,10 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     start = %{"session_id" => "s1", "source" => "clear"}
 
     reply = post_json(engineer, "/api/hooks/session_start", start)
-    assert json_response(reply, 200) == %{"settings" => "handed"}
+    # The reply gives the Engineer its task again (conductor#81).
+    assert %{"hookSpecificOutput" => %{"hookEventName" => "SessionStart"}} =
+             json_response(reply, 200)
+
     fingerprint = "#{account}:session-start-s1-#{StateKeeper.now()}"
 
     assert [

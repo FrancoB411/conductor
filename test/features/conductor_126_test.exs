@@ -152,7 +152,10 @@ defmodule Conductor.Features.Conductor126Test do
   # Runs the SessionStart hook of `session`, then the jobs that it hands; the settings after them.
   defp run_session_start(session) do
     input = %{"source" => "startup", "session_id" => "s#{System.unique_integer([:positive])}"}
-    assert {"", 0} = HookServer.run_hook(session, input, "SessionStart")
+    # The hook prints the session's context (conductor#81).
+    assert {~s({"hookSpecificOutput":) <> _context, 0} =
+             HookServer.run_hook(session, input, "SessionStart")
+
     Oban.drain_queue(queue: :default)
     session(session.card)
   end
