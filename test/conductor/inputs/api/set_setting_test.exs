@@ -76,6 +76,12 @@ defmodule Conductor.Inputs.API.SetSettingTest do
              json_response(set(tech_lead, %{setting: "max_running_cards", value: "five"}), 422)
 
     assert reason =~ "a whole number"
+
+    # A value that is neither text nor a whole number, such as 2.5, gets the same refusal.
+    assert %{"reason" => reason} =
+             json_response(set(tech_lead, %{setting: "max_running_cards", value: 2.5}), 422)
+
+    assert reason =~ "a whole number"
     assert {:ok, %{saved?: false}} = StateKeeper.controls()
   end
 
