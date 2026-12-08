@@ -19,3 +19,9 @@ Feature: make start opens the start page
     When the Owner opens the side menu
     Then the menu shows Progress, Controls and Docs
     And each link of the menu loads a page
+
+  Scenario: The logo leads back to the start page
+    Given the Owner is on the Progress page
+    When the Owner clicks the Conductor logo
+    Then the start page loads
+    And the Owner can go back to the Progress page and the Controls page from it

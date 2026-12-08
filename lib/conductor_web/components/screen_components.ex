@@ -28,7 +28,10 @@ defmodule ConductorWeb.ScreenComponents do
     default: nil,
     doc: "a short word next to the name, such as \"Live demo · read only\""
 
-  attr :home, :string, default: "/", doc: "where the wing mark leads"
+  attr :home, :string,
+    default: "/",
+    doc: "where the wing mark leads: the start page, the way back from each page"
+
   attr :menu, :boolean, default: true, doc: "show the side-panel icon that opens the side menu"
 
   @spec top_bar(map()) :: Phoenix.LiveView.Rendered.t()

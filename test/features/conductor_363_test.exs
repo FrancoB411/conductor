@@ -126,6 +126,31 @@ defmodule Conductor.Features.Conductor363Test do
     :ok
   end
 
+  # Scenario: The logo leads back to the start page
+
+  defwhen ~r/^the Owner clicks the Conductor logo\z/, _, %{view: view} do
+    {:ok, start, _html} =
+      view
+      |> element("#top-bar a[aria-label=Conductor]")
+      |> render_click()
+      |> follow_redirect(build_conn())
+
+    {:ok, %{start: start}}
+  end
+
+  defthen ~r/^the start page loads\z/, _, %{start: start} do
+    assert has_element?(start, "#start-links")
+    :ok
+  end
+
+  defthen ~r/^the Owner can go back to the Progress page and the Controls page from it\z/,
+          _,
+          %{start: start} do
+    assert has_element?(start, "#start-progress[href='/progress']")
+    assert has_element?(start, "#start-controls[href='/controls']")
+    :ok
+  end
+
   defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()
 
   defp href(node), do: node |> LazyHTML.attribute("href") |> hd()
