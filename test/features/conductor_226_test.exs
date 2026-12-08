@@ -43,7 +43,7 @@ defmodule Conductor.Features.Conductor226Test do
     )
 
     :ok = Conductor.Tokens.write_tech_lead()
-    :ok = ClaudeCode.write_settings(Scope.tech_lead_account(), [], [])
+    :ok = ClaudeCode.write_settings(:tech_lead, [], [])
     dir = Path.join([tmp, "engineers", "tech-lead"])
     settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
     {:ok, %{tech_lead: %{settings: settings, dir: dir}}}

@@ -32,8 +32,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   `/clear`, then the first prompt it gets (the FreshStart Command calls it only between turns, conductor#274), with a pause of `keys_pause` milliseconds before each key after the first
   (conductor#33). Text goes as literal keys (`-l`), and Enter as its own key, as the harness types into a session.
 
-  `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), or the
-  notice of a new Input (conductor#57). It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
+  `tell/2` types the text it gets, then Enter, into the running session: the prompt of a red CI (conductor#66), the
+  notice of a new Input (conductor#57), or the TechLead's to-do list (conductor#275). A text of several lines goes as one
+  bracketed paste (conductor#329): `tmux set-buffer` holds it, `tmux paste-buffer -p` pastes it, and Claude Code takes
+  its line breaks as part of the prompt. Typed as keys, each line break is an Enter, which sends the prompt early. It types no Escape and no `/clear`: the Engineer keeps its session, and a busy
   Engineer reads the prompt after its turn. The Commands that type wait for the end of a turn: they read it in
   `Conductor.Turns`, which the StateKeeper writes from the hooks of the session (conductor#121).
 
@@ -141,7 +143,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
          :ok <- Programs.run_all(clone(card, dir, user)),
          # The settings lift no rule and deny no locked file yet: the SessionStart hook of the session hands the write
          # with the live grants and the Card's locked files (conductor#126).
-         :ok <- write_settings(PolicySettings.account(card), [], []),
+         :ok <- write_settings(card, [], []),
          {:ok, wrapper} <- Wrapper.programs(CardHome.script(card, "session_end.exs")),
          do: Programs.run_all([session_command(card, dir, prompt, wrapper)])
   end
@@ -224,15 +226,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   @impl true
   @doc """
-  Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's `card-<repo>-<n>`): the deny
+  Writes the settings of `session` (`:tech_lead`, or the Card of an Engineer as the Board names it): the deny
   rules of its Role but those of `lifted`, a deny of each edit of a locked file of `locked`, the hook before each tool
   call, and for the TechLead the hook of its chat. A Card whose Linux user has no home has no session to write: the
   next start writes its settings.
   """
-  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted, locked) do
-    case Place.policy_session(account, config()) do
-      {:ok, session} -> PolicySettings.write(account, lifted, locked, config(), session)
+  @spec write_settings(Place.session(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(session, lifted, locked) do
+    case Place.policy_session(session, config()) do
+      {:ok, place} -> PolicySettings.write(session, lifted, locked, config(), place)
       :none -> :ok
       error -> error
     end
@@ -248,10 +250,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   def file_facts(card, path), do: Clone.file_facts(Place.dir(card), path, Place.user(card))
 
   @impl true
-  @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."
-  @spec allowed_commands(String.t()) :: [String.t()]
-  def allowed_commands(account) do
-    {dir, user} = Place.session_dir(account)
+  @doc "The command prefixes that the settings of `session` allow with no prompt (conductor#226)."
+  @spec allowed_commands(Place.session()) :: [String.t()]
+  def allowed_commands(session) do
+    {dir, user} = Place.session_dir(session)
     Settings.allowed_commands(dir, user)
   end
 
@@ -262,14 +264,20 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
     do: Programs.run_all(fresh_start_keys(card, prompt), setting(:keys_pause))
 
   @impl true
-  @doc "Types `text`, then Enter, into the session of `card`."
+  @doc "Types `text`, then Enter, into the session of `card`: a text of several lines as one bracketed paste."
   @spec tell(Place.session(), String.t()) :: :ok | {:error, term()}
-  def tell(card, text),
-    do: Programs.run_all(send_keys(card, [["-l", text], ["Enter"]]), setting(:keys_pause))
+  def tell(card, text) do
+    commands =
+      if String.contains?(text, "\n"),
+        do: paste(card, text) ++ send_keys(card, [["Enter"]]),
+        else: send_keys(card, [["-l", text], ["Enter"]])
+
+    Programs.run_all(commands, setting(:keys_pause))
+  end
 
   @impl true
-  @doc "Each running Engineer, with its Card and its session `card-<repo>-<n>` (`ClaudeCode.Engineers`)."
-  @spec engineers() :: [{String.t(), String.t()}]
+  @doc "The session `card-<repo>-<n>` of each running Engineer (`ClaudeCode.Engineers`)."
+  @spec engineers() :: [String.t()]
   def engineers, do: Engineers.list(setting(:homes))
 
   @impl true
@@ -291,6 +299,17 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   defp send_keys(card, keys_list) do
     target = "=" <> Place.session(card) <> ":"
     for keys <- keys_list, do: tmux(card, ["send-keys", "-t", target | keys])
+  end
+
+  # The `tmux` commands that paste `text` into the session of `card` as one bracketed paste, through a buffer of the
+  # session's own name, which the paste deletes (`-d`).
+  defp paste(card, text) do
+    session = Place.session(card)
+
+    [
+      tmux(card, ["set-buffer", "-b", session, "--", text]),
+      tmux(card, ["paste-buffer", "-p", "-d", "-b", session, "-t", "=" <> session <> ":"])
+    ]
   end
 
   # A `tmux` command on the server of the Engineer's user.

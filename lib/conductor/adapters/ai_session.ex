@@ -91,8 +91,9 @@ defmodule Conductor.Adapters.AISession do
   @callback fresh_start(card(), prompt :: String.t()) :: :ok | {:error, term()}
 
   @doc """
-  Types `text`, one line, into the session of the Card's running Engineer as its next prompt, and keeps its session:
-  the prompt of a red CI, or the notice of a new Input (conductor#57).
+  Types `text` into the session of the Card's running Engineer, or of the TechLead, as its next prompt, and keeps its
+  session: the prompt of a red CI, the notice of a new Input (conductor#57), or the TechLead's to-do list. A text of
+  several lines is one prompt (conductor#329).
   """
   @callback tell(session(), text :: String.t()) :: :ok | {:error, term()}
 
@@ -103,11 +104,11 @@ defmodule Conductor.Adapters.AISession do
   @callback stop(card()) :: :ok | {:error, term()}
 
   @doc """
-  Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's): the deny rules of the
-  tool policy but those of `lifted`, a deny of each locked file of `locked` (conductor#126), and the hook that asks
-  the API before each tool call (conductor#72).
+  Writes the settings of `session` (the TechLead's, or the Engineer's of a Card, named by the Card as the Board names
+  it): the deny rules of the tool policy but those of `lifted`, a deny of each locked file of `locked` (conductor#126),
+  and the hook that asks the API before each tool call (conductor#72).
   """
-  @callback write_settings(account :: String.t(), lifted :: [String.t()], locked :: [String.t()]) ::
+  @callback write_settings(session(), lifted :: [String.t()], locked :: [String.t()]) ::
               :ok | {:error, term()}
 
   @doc """
@@ -118,16 +119,17 @@ defmodule Conductor.Adapters.AISession do
   @callback file_facts(card(), path :: String.t()) :: file_facts()
 
   @doc """
-  The command prefixes that the settings of the session of `account` allow with no prompt: the Stop hook of the
-  TechLead refuses a reply that hands the Owner such a command (conductor#226).
+  The command prefixes that the settings of `session` allow with no prompt: the Stop hook of the TechLead refuses a
+  reply that hands the Owner such a command (conductor#226).
   """
-  @callback allowed_commands(account :: String.t()) :: [String.t()]
+  @callback allowed_commands(session()) :: [String.t()]
 
   @doc """
-  Each running Engineer: its Card and its session (conductor#53). The state of each session comes from its hooks,
-  which reach the API (conductor#121).
+  The name of the session of each running Engineer, `card-<repo>-<n>` (conductor#53). The name is lowercase, so the
+  caller reads its Card with the Board's Cards (`Conductor.Scope.card_of/2`, conductor#327). The state of each session
+  comes from its hooks, which reach the API (conductor#121).
   """
-  @callback engineers() :: [{card(), session :: String.t()}]
+  @callback engineers() :: [String.t()]
 
   @doc """
   The tokens that the sessions of the Card's Engineer used since `since` (Unix seconds), from the tool's own record:
@@ -275,12 +277,11 @@ defmodule Conductor.Adapters.AISession do
   def stop(card), do: engineer(card).stop(card)
 
   @doc """
-  Writes the settings of the session of `account`, with the deny rules `lifted` left out and the locked files `locked`
-  denied.
+  Writes the settings of `session`, with the deny rules `lifted` left out and the locked files `locked` denied.
   """
-  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted, locked),
-    do: default().write_settings(account, lifted, locked)
+  @spec write_settings(session(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(session, lifted, locked),
+    do: default().write_settings(session, lifted, locked)
 
   @doc "The file facts of `path` for the Engineer of `card`: inside its clone, ignored by git, and its relative path."
   @spec file_facts(card(), String.t()) :: file_facts()
@@ -297,12 +298,12 @@ defmodule Conductor.Adapters.AISession do
     :ok
   end
 
-  @doc "The command prefixes that the settings of the session of `account` allow, by the default tool."
-  @spec allowed_commands(String.t()) :: [String.t()]
-  def allowed_commands(account), do: default().allowed_commands(account)
+  @doc "The command prefixes that the settings of `session` allow, by the default tool."
+  @spec allowed_commands(session()) :: [String.t()]
+  def allowed_commands(session), do: default().allowed_commands(session)
 
-  @doc "Each running Engineer of each tool, with its session."
-  @spec engineers() :: [{card(), String.t()}]
+  @doc "The name of the session of each running Engineer of each tool."
+  @spec engineers() :: [String.t()]
   def engineers, do: Enum.flat_map(modules(), & &1.engineers())
 
   @doc """
@@ -340,7 +341,8 @@ defmodule Conductor.Adapters.AISession do
 
   @doc """
   Types the TechLead's to-do list into its session (conductor#275): the prompt `priv/prompts/tech_lead/to_do.md`, with
-  the list's fingerprint, the time of the list, the count of its items and the items as one line.
+  the list's fingerprint, the time of the list, the count of its items, and its items, one numbered block for each
+  (`Conductor.Core.ToDo.text/1`, conductor#329).
   """
   @spec tell_to_do(%{
           fingerprint: String.t(),
@@ -356,10 +358,13 @@ defmodule Conductor.Adapters.AISession do
         Prompts.fill("tech_lead/to_do",
           fingerprint: fingerprint,
           time: at,
-          count: Integer.to_string(count),
+          count: count_text(count),
           items: text
         )
       )
+
+  defp count_text(1), do: "1 item."
+  defp count_text(count), do: "#{count} items."
 
   @doc """
   Starts the TechLead on the tool of `config :conductor, :tech_lead_tool`, with its first prompt: the newest hand-off of

@@ -81,7 +81,6 @@ defmodule Conductor.Features.Conductor275Test do
     assert list =~ other
     assert list =~ @fingerprint
     assert list =~ "Read it and act on each new item."
-    refute list =~ "\n"
     {:ok, %{list: list}}
   end
 

@@ -422,6 +422,20 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
                """
     end
 
+    test "pastes a text of several lines as one bracketed paste, then types Enter (conductor#329)",
+         %{tmp_dir: tmp} do
+      text = "TODO LIST\nv1:abc\n\n1. conductor#1 CI failed (ci-failed), 10 min left:\nRed"
+
+      assert ClaudeCode.tell("conductor#7", text) == :ok
+
+      assert File.read!(Path.join(tmp, "tmux.log")) ==
+               """
+               set-buffer -b card-conductor-7 -- #{text}
+               paste-buffer -p -d -b card-conductor-7 -t =card-conductor-7:
+               send-keys -t =card-conductor-7: Enter
+               """
+    end
+
     test "the prompt names the commit and the Card, and says to skip it after a newer push" do
       prompt =
         Prompts.fill("engineer/ci_red",
@@ -472,7 +486,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     test "an Engineer's settings deny each edit of the locked files they get, by name in any folder (conductor#126)",
          %{homes: homes} do
       File.mkdir_p!(Path.join(homes, "card-conductor-8"))
-      assert ClaudeCode.write_settings("card-conductor-8", [], ["AGENTS.md", "PHOENIX.md"]) == :ok
+      assert ClaudeCode.write_settings("conductor#8", [], ["AGENTS.md", "PHOENIX.md"]) == :ok
 
       deny =
         homes
@@ -508,8 +522,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     test "an Engineer's settings turn prompt suggestions off, and the TechLead's leave them as they are (conductor#223)",
          %{tmp_dir: tmp, homes: homes} do
       File.mkdir_p!(Path.join(homes, "card-conductor-8"))
-      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
-      assert ClaudeCode.write_settings("dendral-tech-lead", [], []) == :ok
+      assert ClaudeCode.write_settings("conductor#8", [], []) == :ok
+      assert ClaudeCode.write_settings(:tech_lead, [], []) == :ok
 
       read = fn path ->
         tmp |> Path.join(path) |> File.read!() |> Jason.decode!()
@@ -530,17 +544,17 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     } do
       # A file at the path of the Engineer folder stops the hook script of the TechLead.
       File.write!(folder, "")
-      assert {:error, _reason} = ClaudeCode.write_settings("dendral-tech-lead", [], [])
+      assert {:error, _reason} = ClaudeCode.write_settings(:tech_lead, [], [])
 
       # A folder at the path of the git exclude file stops its read.
       exclude = Path.join(homes, "card-conductor-8/conductor-8/.git/info/exclude")
       File.mkdir_p!(exclude)
-      assert {:error, _reason} = ClaudeCode.write_settings("card-conductor-8", [], [])
+      assert {:error, _reason} = ClaudeCode.write_settings("conductor#8", [], [])
     end
 
     test "a Card whose Linux user has no home has no settings to write: the next start writes them",
          %{homes: homes} do
-      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"], []) == :ok
+      assert ClaudeCode.write_settings("conductor#8", ["push_master"], []) == :ok
       refute File.exists?(Path.join(homes, "card-conductor-8"))
     end
 
@@ -550,8 +564,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       clone = Path.join(homes, "card-conductor-8/conductor-8")
       File.mkdir_p!(Path.join(clone, ".git"))
 
-      assert ClaudeCode.write_settings("card-conductor-8", [], []) == :ok
-      assert ClaudeCode.write_settings("card-conductor-8", ["push_master"], []) == :ok
+      assert ClaudeCode.write_settings("conductor#8", [], []) == :ok
+      assert ClaudeCode.write_settings("conductor#8", ["push_master"], []) == :ok
 
       exclude = File.read!(Path.join(clone, ".git/info/exclude"))
       assert length(String.split(exclude, ".claude/settings.local.json")) == 2
@@ -567,7 +581,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
         Jason.encode!(%{"permissions" => %{"allow" => ["Bash(ls)"]}, "model" => "opus"})
       )
 
-      assert ClaudeCode.write_settings("dendral-tech-lead", ["push_master"], []) == :ok
+      assert ClaudeCode.write_settings(:tech_lead, ["push_master"], []) == :ok
       settings = path |> File.read!() |> Jason.decode!()
 
       assert settings["model"] == "opus"
@@ -586,11 +600,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     } do
       File.mkdir_p!(Path.join(tmp, "homes/card-conductor-8/conductor-8"))
 
-      for {account, dir} <- [
-            {"dendral-tech-lead", "engineers/tech-lead"},
-            {"card-conductor-8", "homes/card-conductor-8/conductor-8"}
+      for {session, dir} <- [
+            {:tech_lead, "engineers/tech-lead"},
+            {"conductor#8", "homes/card-conductor-8/conductor-8"}
           ] do
-        assert ClaudeCode.write_settings(account, [], []) == :ok
+        assert ClaudeCode.write_settings(session, [], []) == :ok
         path = Path.join([tmp, dir, ".claude/settings.local.json"])
         hooks = path |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
         assert [%{"hooks" => [stop]}] = hooks["Stop"]
@@ -617,8 +631,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
         })
       )
 
-      assert ClaudeCode.allowed_commands("dendral-tech-lead") == ["make merge-card", "git push"]
-      assert ClaudeCode.allowed_commands("card-conductor-8") == []
+      assert ClaudeCode.allowed_commands(:tech_lead) == ["make merge-card", "git push"]
+      assert ClaudeCode.allowed_commands("conductor#8") == []
     end
   end
 
@@ -648,10 +662,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       File.mkdir_p!(Path.join(homes, "card-other-tool-3"))
 
-      assert ClaudeCode.engineers() == [
-               {"conductor#7", "card-conductor-7"},
-               {"dendral-dashboard#12", "card-dendral-dashboard-12"}
-             ]
+      assert ClaudeCode.engineers() == ["card-conductor-7", "card-dendral-dashboard-12"]
     end
 
     test "engineers/0 is empty when tmux runs no server" do

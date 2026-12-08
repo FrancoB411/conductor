@@ -17,7 +17,10 @@ defmodule ConductorWeb.StorybookVisualTest do
     assert pages != []
 
     {output, status} =
-      System.cmd("npx", ["playwright", "test"], cd: @visual, stderr_to_stdout: true)
+      System.cmd("npx", ["playwright", "test", "--project=1440", "--project=390"],
+        cd: @visual,
+        stderr_to_stdout: true
+      )
 
     assert status == 0, output
     assert output =~ "#{length(pages) * 2} passed", output

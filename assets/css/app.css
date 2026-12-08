@@ -136,6 +136,9 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
+/* The rules of the landing page that Tailwind classes cannot hold (conductor#46). */
+@import "./landing.css";
+
 /* Reduced motion: nothing pulses, drifts or slides. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
