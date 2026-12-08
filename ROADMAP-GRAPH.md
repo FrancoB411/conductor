@@ -1,4 +1,4 @@
-Feature parity: 57 of 61 closed, 4 open.
+Feature parity: 57 of 62 closed, 5 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -15,8 +15,9 @@ flowchart LR
   conductor_182["conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels"]
   conductor_203["conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order"]
   conductor_336["conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone"]
+  conductor_338["conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_182,conductor_203,conductor_336 ready
+  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -30,6 +31,7 @@ flowchart LR
 - conductor#182: The Owner sees each Card's state, its time and the Delays on the Progress page, which replaces the Board labels
 - conductor#203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order
 - conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone
+- conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card
 
 ## The longest chain
 
