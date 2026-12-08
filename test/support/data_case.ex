@@ -44,23 +44,33 @@ defmodule Conductor.DataCase do
       )
 
     on_exit(fn -> Sandbox.stop_owner(pid) end)
-    unless tags[:async], do: forget_engineers()
+    unless tags[:async], do: forget_earlier_tests()
     :ok
   end
 
-  # The StateKeeper outlives each test, and the sandbox rolls back the starts of the Engineers that a test kept. So a
-  # test that is not async starts with an empty Build queue (conductor#203): the Engineers that the newest `Engineers`
-  # Fact of an earlier test named would count against the Engineer limit, and the Cards that an earlier test put in
-  # Build would take the free places first. A StateKeeper that a test restarts at that moment starts with neither.
-  defp forget_engineers do
-    _state =
-      :sys.replace_state(Conductor.Runtime.StateKeeper, fn state ->
-        %{put_in(state.turns.seen.running, []) | build_order: []}
-      end)
+  @doc """
+  Restarts the named StateKeeper on this test's sandbox (conductor#351), so it holds nothing of an earlier test. The
+  StateKeeper outlives each test, and the sandbox rolls back only the rows of a test. Without the restart, a test that
+  is not async would see the Facts, the Stops, the time and the Engineers that an earlier test left: each test org of
+  the Gitea twin names its first Card `conductor#1`, so a Stop of an earlier test's `conductor#1` would end in the next
+  test, and the Engineers of an earlier test would count against the Engineer limit (conductor#203). So each test sends
+  its own Clock Fact. With no StateKeeper under the work supervisor, such as in a test that stopped the app, it does
+  nothing.
+  """
+  @spec forget_earlier_tests() :: :ok
+  def forget_earlier_tests do
+    case Supervisor.terminate_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper) do
+      :ok ->
+        {:ok, _pid} =
+          Supervisor.restart_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
 
-    :ok
+        :ok
+
+      {:error, :not_found} ->
+        :ok
+    end
   catch
-    :exit, _reason -> :ok
+    :exit, {:noproc, _call} -> :ok
   end
 
   @doc """
