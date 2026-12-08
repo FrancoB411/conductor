@@ -23,7 +23,10 @@ before the first save, `saved`, `invalid` a value out of range, and `error` a sa
 
 The Owner approved the four screens in chat with the TechLead on 2026-12-05 (the words in each row); the side doc
 holds the same approval. The public board stays read only. On 2026-12-07 the Owner moved the public board out of
-conductor#182 into a Card after the release, as it needs a public host; conductor#182 builds the Progress page. The landing page takes the Owner's changes of the Card's
+conductor#182 into a Card after the release, as it needs a public host; conductor#182 builds the Progress page. On
+2026-12-07 the Owner approved the pictures of the built Progress page, `../baselines/progress-*` in each data state at
+both widths, and the changed pictures of the lane story, `../baselines/story-lane-1440.png` and
+`../baselines/story-lane-390.png`, all from the CI run of conductor#182's commit 7ea66bd: "Pictures look good". The landing page takes the Owner's changes of the Card's
 Design: "the only thing I want to do is I want to make sure that the 3JS animation is still in this design", the still
 picture that fades into the motion, and no flash of unstyled content (below).
 
