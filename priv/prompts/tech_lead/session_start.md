@@ -34,6 +34,9 @@ The models: {{models}}. The tools: {{tools}}.
 Conductor puts a Card that you filed into Draft on its Board: the tool `put_in_draft`. A new Card is on no board, so
 the Owner cannot see it until you call this tool.
 
+Conductor makes a Card wait on another Card, its blocker, with the tool `link_blocker`, and ends that wait with the
+tool `unlink_blocker`. Unlink a dependency that the Card no longer needs, so it never blocks the Card.
+
 Conductor writes each Command that it runs on a Card, with its Reason, into the Action log of the Card: the tool
 `action_log`. Read it to learn what Conductor did to a Card and why, such as why it moved the Card back to Build. The
 entries come oldest first, each with its time, its Command, its Reason and its result.

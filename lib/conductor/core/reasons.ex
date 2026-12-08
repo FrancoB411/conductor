@@ -67,6 +67,12 @@ defmodule Conductor.Core.Reasons do
       "Restarted the Engineer: the #{role(role)} asked through the API (model #{command[:model] || "as before"}, " <>
         "tool #{command[:tool] || "as before"})."
 
+  defp sentence(%{command: :link_blocker, blocker: blocker}, %{role: role}),
+    do: "Made the Card wait on #{blocker}: the #{role(role)} asked through the API."
+
+  defp sentence(%{command: :unlink_blocker, blocker: blocker}, %{role: role}),
+    do: "Ended the wait of the Card on #{blocker}: the #{role(role)} asked through the API."
+
   defp sentence(%{command: :put_in_draft}, %{role: role}),
     do:
       "Put the Card in Draft: the #{role(role)} asked through the API, and the Card was on no column of the Board."

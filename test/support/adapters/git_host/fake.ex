@@ -337,10 +337,32 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def put_archive(repo, ref, files),
     do: Agent.update(__MODULE__, &put_in(&1, [Access.key(:archives, %{}), {repo, ref}], files))
 
+  # The test GitHost holds only the blockers that `link_blocker/2` wrote, each open (conductor#338): the feature tests
+  # of conductor#122 and conductor#338 run on the Gitea twin.
   @impl true
-  def blockers(_card), do: {:ok, []}
+  def blockers(card) do
+    linked = Agent.get(__MODULE__, &Map.get(&1, {:blockers, card}, []))
+    {:ok, for(blocker <- linked, do: %{card: blocker, title: blocker, open: true})}
+  end
 
-  # The test GitHost holds no blockers (conductor#122): the feature test of conductor#122 runs on the Gitea twin.
+  @impl true
+  def link_blocker(card, blocker),
+    do:
+      Agent.update(
+        __MODULE__,
+        &Map.update(&1, {:blockers, card}, [blocker], fn linked ->
+          Enum.uniq(linked ++ [blocker])
+        end)
+      )
+
+  @impl true
+  def unlink_blocker(card, blocker),
+    do:
+      Agent.update(
+        __MODULE__,
+        &Map.update(&1, {:blockers, card}, [], fn linked -> List.delete(linked, blocker) end)
+      )
+
   @impl true
   def column_since(card) do
     case column(card) do
