@@ -5,7 +5,8 @@ defmodule Conductor.Inputs.Sensors.Engineers do
 
   It reads no state of a session: the hooks of each session reach the API, and the EngineerState Sensor gives the
   StateKeeper their Facts (conductor#121). So each Engineer of the Fact has its Card and its session only, and the
-  StateKeeper adds the state of the session from its hooks.
+  StateKeeper adds the state of the session from its hooks. The Card is the Board's Card of the session's name
+  (`Conductor.Scope.card_of/2`), with the capitals of its repo (conductor#327).
 
   It also asks whether the TechLead's session runs (conductor#291), and puts the answer in the Fact: `:running` or
   `:missing`. When `config :conductor, :tech_lead` is false (`TECH_LEAD=off`), it does not ask, and the Fact says nil,
@@ -16,13 +17,19 @@ defmodule Conductor.Inputs.Sensors.Engineers do
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Scope
 
   @doc "Reads which Engineer sessions run, and sends them to the StateKeeper as one `Engineers` Fact."
   @spec read_all() :: :ok
   def read_all do
+    cards = StateKeeper.cards()
+
     StateKeeper.update(%Engineers{
       engineers:
-        for({card, session} <- Adapter.engineers(), do: %Engineer{card: card, session: session}),
+        for(
+          session <- Adapter.engineers(),
+          do: %Engineer{card: Scope.card_of(session, cards), session: session}
+        ),
       tech_lead: tech_lead()
     })
   end

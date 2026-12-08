@@ -95,6 +95,12 @@ defmodule ProdSettingsTest do
     test ".env.example lists no name the code does not read", %{names: names} do
       assert ProdSettings.unused(names, ["config", "lib", "scripts"]) == []
     end
+
+    # One list of the setting names (conductor#328): make start passes the names that Conductor.Start.EnvExample
+    # reads, and these checks read the same names from the same file.
+    test "make start passes each name that these checks read from .env.example", %{names: names} do
+      assert Conductor.Start.EnvExample.names() == Enum.map(names, &elem(&1, 0)) |> Enum.uniq()
+    end
   end
 
   describe "the checks, on fixtures" do

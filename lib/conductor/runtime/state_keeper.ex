@@ -314,6 +314,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def update_time(%{now: _now} = clock), do: update(clock)
 
   @doc """
+  Every Card that the StateKeeper holds, as the Board names it. `Conductor.Scope.card_of/2` reads the Card of an
+  Engineer name with them, so the Card keeps the capitals of its repo (conductor#327).
+  """
+  @spec cards() :: [binary()]
+  def cards, do: GenServer.call(__MODULE__, :cards)
+
+  @doc """
   The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
   columns (conductor#98).
   """
@@ -377,6 +384,9 @@ defmodule Conductor.Runtime.StateKeeper do
       _none -> {:reply, {:error, :unknown_card}, state}
     end
   end
+
+  def handle_call(:cards, _from, state),
+    do: {:reply, for({card, _entry} <- state.cards, do: card), state}
 
   def handle_call({:cards_in, columns}, _from, state),
     do:

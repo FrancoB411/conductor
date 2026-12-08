@@ -26,12 +26,13 @@ defmodule Conductor.Start do
   **Remover:** the new session deletes the env file when it reads it, and the start deletes it when it fails.
   """
 
+  alias Conductor.Start.EnvExample
   alias Conductor.Start.Release
 
-  # The settings of .env.example, besides those above, that the new session gets when they are set: scripts/start.sh
-  # reads them from ~/conductor/.env, or the shell of make start sets them (conductor#115).
-  @settings ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT GITEA_WEBHOOK_SECRET
-               ENGINEER_REPO_BASE CONDUCTOR_OWNER)
+  # The settings that the new session gets when they are set: the names of .env.example, the one list (conductor#328).
+  # scripts/start.sh reads them from ~/conductor/.env, or the shell of make start sets them (conductor#115). A name of
+  # no setting of .env.example never passes. CONDUCTOR_STANDBY never passes: make start starts no standby.
+  @settings EnvExample.names() -- ["CONDUCTOR_STANDBY"]
   @no_merge "start: warning: GITEA_REVIEWER_TOKEN is not set. Conductor cannot merge."
   @nix ["--extra-experimental-features", "nix-command flakes", "develop"]
   # The new session reads the env file, deletes it, and runs the rest of its arguments.
@@ -187,8 +188,10 @@ defmodule Conductor.Start do
   # sobelow_skip ["Traversal.FileModule"]
   defp write_env_file(o) do
     names =
-      ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER SECRET_KEY_BASE) ++
-        Enum.reject(@settings, &blank?(o.env[&1]))
+      Enum.uniq(
+        ~w(PATH HOME PORT ENGINEER_FOLDER BOARD_POLLER_ENABLED CONDUCTOR_COPY DATABASE_PATH PHX_SERVER SECRET_KEY_BASE) ++
+          Enum.reject(@settings, &blank?(o.env[&1]))
+      )
 
     File.mkdir_p!(Path.dirname(o.env_file))
     File.write!(o.env_file, "")
@@ -208,10 +211,10 @@ defmodule Conductor.Start do
         {panes, 0} = o.cmd.("tmux", ~w(list-panes -t =conductor -F) ++ ["\#{pane_pid}"])
         {_, 0} = o.cmd.("tmux", ~w(kill-session -t =conductor))
 
+        # The first error stops the wait: no later process is asked.
         panes
         |> String.split()
-        |> Stream.map(&wait(o, &1, o.wait_ms))
-        |> Enum.find(:ok, &(&1 != :ok))
+        |> Enum.find_value(:ok, &with(:ok <- wait(o, &1, o.wait_ms), do: nil))
 
       _none ->
         :ok

@@ -58,6 +58,9 @@ COPY priv priv
 
 COPY lib lib
 
+# Conductor.Start reads the names of the settings from it when it compiles (conductor#328).
+COPY .env.example ./
+
 # Compile the release
 RUN mix compile
 

@@ -143,7 +143,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
          :ok <- Programs.run_all(clone(card, dir, user)),
          # The settings lift no rule and deny no locked file yet: the SessionStart hook of the session hands the write
          # with the live grants and the Card's locked files (conductor#126).
-         :ok <- write_settings(PolicySettings.account(card), [], []),
+         :ok <- write_settings(card, [], []),
          {:ok, wrapper} <- Wrapper.programs(CardHome.script(card, "session_end.exs")),
          do: Programs.run_all([session_command(card, dir, prompt, wrapper)])
   end
@@ -226,15 +226,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   @impl true
   @doc """
-  Writes the settings of the session of `account` (the TechLead's, or a Card's Engineer's `card-<repo>-<n>`): the deny
+  Writes the settings of `session` (`:tech_lead`, or the Card of an Engineer as the Board names it): the deny
   rules of its Role but those of `lifted`, a deny of each edit of a locked file of `locked`, the hook before each tool
   call, and for the TechLead the hook of its chat. A Card whose Linux user has no home has no session to write: the
   next start writes its settings.
   """
-  @spec write_settings(String.t(), [String.t()], [String.t()]) :: :ok | {:error, term()}
-  def write_settings(account, lifted, locked) do
-    case Place.policy_session(account, config()) do
-      {:ok, session} -> PolicySettings.write(account, lifted, locked, config(), session)
+  @spec write_settings(Place.session(), [String.t()], [String.t()]) :: :ok | {:error, term()}
+  def write_settings(session, lifted, locked) do
+    case Place.policy_session(session, config()) do
+      {:ok, place} -> PolicySettings.write(session, lifted, locked, config(), place)
       :none -> :ok
       error -> error
     end
@@ -250,10 +250,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   def file_facts(card, path), do: Clone.file_facts(Place.dir(card), path, Place.user(card))
 
   @impl true
-  @doc "The command prefixes that the settings of the session of `account` allow with no prompt (conductor#226)."
-  @spec allowed_commands(String.t()) :: [String.t()]
-  def allowed_commands(account) do
-    {dir, user} = Place.session_dir(account)
+  @doc "The command prefixes that the settings of `session` allow with no prompt (conductor#226)."
+  @spec allowed_commands(Place.session()) :: [String.t()]
+  def allowed_commands(session) do
+    {dir, user} = Place.session_dir(session)
     Settings.allowed_commands(dir, user)
   end
 
@@ -276,8 +276,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   end
 
   @impl true
-  @doc "Each running Engineer, with its Card and its session `card-<repo>-<n>` (`ClaudeCode.Engineers`)."
-  @spec engineers() :: [{String.t(), String.t()}]
+  @doc "The session `card-<repo>-<n>` of each running Engineer (`ClaudeCode.Engineers`)."
+  @spec engineers() :: [String.t()]
   def engineers, do: Engineers.list(setting(:homes))
 
   @impl true

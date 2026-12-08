@@ -144,8 +144,8 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
       homes = TestSetup.card_users(tmp)
       _home = TestSetup.card_home(homes, "conductor#9")
       :ok = Tokens.write_tech_lead()
-      assert ClaudeCode.write_settings("dendral-tech-lead", [], []) == :ok
-      assert ClaudeCode.write_settings("card-conductor-9", [], []) == :ok
+      assert ClaudeCode.write_settings(:tech_lead, [], []) == :ok
+      assert ClaudeCode.write_settings("conductor#9", [], []) == :ok
 
       read = fn path ->
         Path.join([tmp, path, ".claude/settings.local.json"])

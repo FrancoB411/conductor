@@ -1,7 +1,7 @@
-// The adapter icon animation of the landing page (conductor#248, the Card's Design): the AI coding tool icon turns
-// between the tools, and the model icon's nodes hover. From the vault design designs/conductor-landing/ (commit
-// bddff87). One change: each part runs only when its icon is on the page, as the landing page has the tool icon and
-// no model icon. It stops under reduced motion.
+// The adapter icon animation of the landing page (conductor#46): the AI coding tool icon turns between the tools, and
+// the model icon's nodes hover. From the vault design designs/conductor-landing/ (commit bddff87). Each part runs only
+// when its icon is on the page, as the landing page has the tool icon and no model icon. It stops under reduced
+// motion. An ES module: app.js bundles it, and the design test/visual/designs/landing.html loads the same file.
 const modelGlyph = document.querySelector('.model-glyph');
 const nodes = modelGlyph ? [...modelGlyph.querySelectorAll('circle')] : [];
 const links = modelGlyph?.querySelector('path');

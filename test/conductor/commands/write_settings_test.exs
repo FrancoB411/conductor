@@ -17,24 +17,43 @@ defmodule Conductor.Commands.WriteSettingsTest do
              {:error, :unauthorized}
 
     assert Agent.get(Conductor.FakeAISession, & &1) == [
-             {:write_settings, "dendral-tech-lead", ["push_master"], []}
+             {:write_settings, :tech_lead, ["push_master"], []}
            ]
   end
 
-  # conductor#126: a job queued before the locked files came holds none, so the settings of an Engineer deny each
-  # locked file of its repo, and the TechLead's deny none.
-  test "a job with no locked files denies each locked file of an Engineer's repo, and none of the TechLead's" do
+  # conductor#327: the job names the Engineer's Card as the Board names it, so the settings are of that Card, also for
+  # a repo with capitals.
+  test "an Engineer's job writes the settings of the Card that the job names" do
     start_supervised!(Conductor.FakeAISession)
-    params = WriteSettings.__params__(%{"card" => "card-conductor-9", "lifted" => []})
+
+    params =
+      WriteSettings.__params__(%{
+        "card" => "card-dendral-platform-716",
+        "lifted" => [],
+        "locked" => ["AGENTS.md"],
+        "engineer" => "Dendral-Platform#716"
+      })
+
+    assert WriteSettings.run(Scope.system(), params) == :ok
+
+    assert Agent.get(Conductor.FakeAISession, & &1) == [
+             {:write_settings, "Dendral-Platform#716", [], ["AGENTS.md"]}
+           ]
+  end
+
+  # conductor#327: a job queued before the Card came names no Card, so for an Engineer it writes nothing, and the next
+  # start of the session hands the write again. The TechLead's settings deny no locked file.
+  test "a job with no Card writes nothing for an Engineer, and the TechLead's settings with no locked file" do
+    start_supervised!(Conductor.FakeAISession)
+
+    params =
+      WriteSettings.__params__(%{"card" => "card-conductor-9", "lifted" => [], "locked" => []})
+
     assert params == %{account: "card-conductor-9", lifted: []}
 
     assert WriteSettings.run(Scope.system(), params) == :ok
     assert WriteSettings.run(Scope.system(), %{account: "dendral-tech-lead", lifted: []}) == :ok
 
-    assert Agent.get(Conductor.FakeAISession, &Enum.reverse/1) == [
-             {:write_settings, "card-conductor-9", [],
-              ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"]},
-             {:write_settings, "dendral-tech-lead", [], []}
-           ]
+    assert Agent.get(Conductor.FakeAISession, & &1) == [{:write_settings, :tech_lead, [], []}]
   end
 end

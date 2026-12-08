@@ -19,6 +19,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   alias Conductor.Adapters.AISession.ClaudeCode.Config
   alias Conductor.Adapters.AISession.ClaudeCode.PolicySettings
   alias Conductor.Adapters.AISession.ClaudeCode.SessionUser
+  alias Conductor.Scope
 
   @typedoc "The session of a Card's Engineer, named by its Card, or the TechLead's session (conductor#291)."
   @type session :: String.t() | :tech_lead
@@ -64,10 +65,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def projects(:tech_lead), do: Path.expand("~/.claude/projects")
   def projects(card), do: Path.join(CardUser.home(card), ".claude/projects")
 
-  @doc "The `tmux` session of `card`: `card-<repo>-<n>`; `tech-lead` for the TechLead."
+  @doc """
+  The `tmux` session of `card`: `card-<repo>-<n>` in lowercase (`Scope.engineer_name/1`); `tech-lead` for the
+  TechLead.
+  """
   @spec session(session()) :: String.t()
   def session(:tech_lead), do: "tech-lead"
-  def session(card), do: "card-" <> dash(card)
+  def session(card), do: Scope.engineer_name(card)
 
   @doc "The repo that the clone of `card` comes from: `<repo_base>/<repo>.git`."
   @spec source(String.t()) :: String.t()
@@ -81,29 +85,20 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def claude_settings, do: Path.expand(Config.setting(:claude_settings))
 
   @doc """
-  The place of the session of `account` for its settings (`PolicySettings.session()`), by `config`; `:none` for a
-  Card whose Linux user has no home, so no session to write.
+  The place of `session` for its settings (`PolicySettings.session()`), by `config`; `:none` for a Card whose Linux
+  user has no home, so no session to write.
   """
-  @spec policy_session(String.t(), keyword()) ::
+  @spec policy_session(session(), keyword()) ::
           {:ok, PolicySettings.session()} | :none | {:error, term()}
-  def policy_session(account, config) do
-    case PolicySettings.card(account) do
-      nil -> PolicySettings.tech_lead_session(config)
-      card -> engineer_session(card)
-    end
-  end
+  def policy_session(:tech_lead, config), do: PolicySettings.tech_lead_session(config)
+  def policy_session(card, _config), do: engineer_session(card)
 
   @doc """
-  The folder of the session of `account` and the Linux user who reads it: `<folder>/tech-lead` as the Linux user of
-  Conductor for the TechLead, the clone as the Engineer's user for a Card.
+  The folder of `session` and the Linux user who reads it: `<folder>/tech-lead` as the Linux user of Conductor for
+  the TechLead, the clone as the Engineer's user for a Card.
   """
-  @spec session_dir(String.t()) :: {Path.t(), SessionUser.t()}
-  def session_dir(account) do
-    case PolicySettings.card(account) do
-      nil -> {dir(:tech_lead), :conductor}
-      card -> {dir(card), user(card)}
-    end
-  end
+  @spec session_dir(session()) :: {Path.t(), SessionUser.t()}
+  def session_dir(session), do: {dir(session), user(session)}
 
   # The path comes from the app's config and the Card's repo and number.
   # sobelow_skip ["Traversal.FileModule"]
@@ -123,5 +118,5 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
     end
   end
 
-  defp dash(card), do: String.replace(card, "#", "-")
+  defp dash(card), do: CardUser.dash(card)
 end
