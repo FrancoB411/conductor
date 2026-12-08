@@ -1,4 +1,4 @@
-Feature parity: 57 of 63 closed, 6 open.
+Feature parity: 57 of 64 closed, 7 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,8 +17,9 @@ flowchart LR
   conductor_336["conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone"]
   conductor_338["conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card"]
   conductor_339["conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed"]
+  conductor_341["conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token"]
   classDef ready stroke-width:4px
-  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338,conductor_339 ready
+  class conductor_81,conductor_182,conductor_203,conductor_336,conductor_338,conductor_339,conductor_341 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -34,6 +35,7 @@ flowchart LR
 - conductor#336: The Owner sets a runtime Setting, such as the Engineer limit, with one line in the TechLead chat, also from the phone
 - conductor#338: The TechLead links and unlinks the Cards that a Card waits on with Conductor tools, so a stale dependency never blocks a Card
 - conductor#339: An Engineer no longer gets a red CI because master moved: Conductor's MasterCurrent Check updates the branch, and the PR current CI check is removed
+- conductor#341: An Engineer reads the CI log of its own pull request with the Conductor tool ci_log, so it never needs a Gitea login or token
 
 ## The longest chain
 
