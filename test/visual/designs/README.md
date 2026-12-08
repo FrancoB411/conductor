@@ -39,7 +39,7 @@ picture that fades into the motion, and no flash of unstyled content (below).
 
 - The hero runs the live site's canvas motion over `hero-threshold.webp`: `hero-motion.js` (the sculpture) and
   `anamorphic-lens.js` (the lens pass), from dendral/conductor-landing-site `public/`. The still picture fades into the
-  motion once its first frame is drawn and the page shows itself. `adapter-icons.js` turns the AI coding tool icon.
+  motion once its first frame is drawn and the page shows itself. The adapters of the tools section show no icon (conductor#364).
   These scripts are ES modules in `assets/js/landing/`: the real page bundles them through `app.js`, and
   `landing.html` loads the same files from `/js/landing/` (`../serve.mjs`), so the two never differ (conductor#46).
 - Under reduced motion all of it stops and the still picture stays; the pictures of `../shoot.mjs` use reduced motion.

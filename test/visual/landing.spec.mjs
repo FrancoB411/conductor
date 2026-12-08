@@ -6,8 +6,15 @@
 //   "the still picture fades into the motion"      The still image fades into the animation
 //   "the motion stops under reduced motion"        The Card's rule: the motion stops under reduced motion
 //   "nothing flashes while the page loads"         Nothing flashes while the page loads
+// And test/features/conductor_364_test.exs runs the tests of conductor#364:
+//   "the theme switch changes the theme"           A visitor switches the theme on the landing page
+//   "the page matches its baseline"                The same scenario: the page in light and dark, for the Owner
+//   "a new visitor gets the system theme"          A new visitor gets the system theme
+//   "the subtitle reads in light mode"             The subtitle reads in light mode
+//   "the tools section shows no icons"             The tools section shows no icons
+//   "a heading under the hero states the promise"  A heading under the hero states the promise
 //
-// Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs`.
+// Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs test/features/conductor_364_test.exs`.
 import { test, expect } from "@playwright/test"
 import { writeFile, mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
@@ -41,7 +48,7 @@ async function open(page, url = landing) {
 test("the page shows no console error", async ({ page }) => {
   const errors = watchErrors(page)
   await open(page)
-  // The whole page: each section, the adapter icons and the foot.
+  // The whole page: each section and the foot.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await page.waitForTimeout(1000)
   expect(errors).toEqual([])
@@ -68,6 +75,7 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   // The sections of the design, in its order.
   await expect(page.locator("main h1, main h2")).toHaveText([
     /That thing you wanted built\?/,
+    /Conductor makes your AI agents finish the job the way you asked\./,
     /The Agent Stopped/,
     /I made a mistake/,
     /You did tell me that/,
@@ -137,13 +145,11 @@ test("the motion stops under reduced motion", async ({ page }) => {
     }
   })
   await open(page)
-  await page.locator(".tool-carousel").scrollIntoViewIfNeeded()
   await page.waitForTimeout(500)
-  const before = await page.evaluate(() => ({ frames: window.motionFrames_, tool: document.querySelector(".tool-carousel").dataset.tool }))
+  const before = await page.evaluate(() => ({ frames: window.motionFrames_ }))
   await page.waitForTimeout(2500)
   const after = await page.evaluate(() => ({
     frames: window.motionFrames_,
-    tool: document.querySelector(".tool-carousel").dataset.tool,
     animations: document.getAnimations().filter((animation) => animation.playState === "running").length,
     canvas: getComputedStyle(document.querySelector(".study-scene canvas")).display,
     img: Number(getComputedStyle(document.querySelector(".study-scene img")).opacity),
@@ -153,16 +159,15 @@ test("the motion stops under reduced motion", async ({ page }) => {
   // The browser asks for reduced motion exactly in the projects that name it.
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(reduce)
   if (reduce) {
-    // No script asks for a frame, no CSS animation runs, the AI coding tool icon stays, the canvases stay hidden and
-    // the still picture stays.
+    // No script asks for a frame, no CSS animation runs, the canvases stay hidden and the still picture stays.
     expect(after.frames - before.frames).toBe(0)
     expect(after.animations).toBe(0)
-    expect(after.tool).toBe(before.tool)
     expect(after.canvas).toBe("none")
     expect(after.img).toBeGreaterThan(0)
   } else {
-    // The counter sees the motion where the browser allows it, so a count of 0 above means "stopped".
-    expect(after.frames - before.frames).toBeGreaterThan(10)
+    // The counter sees the motion where the browser allows it, so a count of 0 above means "stopped". The hero is the
+    // only motion (conductor#364), and a slow browser draws it at a few frames a second.
+    expect(after.frames - before.frames).toBeGreaterThan(0)
   }
 })
 
@@ -272,4 +277,184 @@ test("nothing flashes while the page loads", async ({ page }) => {
     expect(frames.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
   }
   await Promise.all([late, never, failed].map((tab) => tab.close()))
+})
+
+// The theme of the root and the color of its base-200: the theme of a page as the visitor sees it.
+const shownTheme = (page) =>
+  page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    background: getComputedStyle(document.documentElement).getPropertyValue("--color-base-200").trim(),
+  }))
+
+// --color-base-200 of each theme (assets/css/app.css).
+const base200 = { dark: "#000000", light: "#f3f5f7" }
+
+// conductor#364, scenario 1: the landing page has the theme switch of the top bar (theme_switch/1), and a press changes
+// the page between light and dark.
+test("the theme switch changes the theme", async ({ page }) => {
+  await open(page)
+  expect(await shownTheme(page)).toEqual({ theme: "dark", background: base200.dark })
+  const press = (theme) => page.locator(`#top-bar button[data-phx-theme="${theme}"]`).click()
+
+  await press("light")
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light")
+  expect(await shownTheme(page)).toEqual({ theme: "light", background: base200.light })
+
+  await press("dark")
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
+  expect(await shownTheme(page)).toEqual({ theme: "dark", background: base200.dark })
+})
+
+// conductor#364, scenario 1: the Owner approves the landing page in light and dark by these pictures, the baselines
+// baselines/landing-<theme>-<width>.png. Each comes from the browser and the fonts of CI only (designs/README.md, "The
+// visual test"). A visitor who chose no theme gets the system's, so each picture comes from a system of that theme.
+test("the page matches its baseline", async ({ page, browser }) => {
+  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
+  const viewport = page.viewportSize()
+  for (const colorScheme of ["dark", "light"]) {
+    const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce" })
+    const tab = await context.newPage()
+    await open(tab)
+    await expect.soft(tab).toHaveScreenshot(`landing-${colorScheme}-${viewport.width}.png`, { fullPage: true })
+    await context.close()
+  }
+})
+
+// conductor#364, scenario 2: a visitor who chose no theme gets the system's theme on each page, the dark one on a dark
+// system. The light system proves that the page follows the system and does not always start dark.
+test("a new visitor gets the system theme", async ({ browser, page }) => {
+  for (const colorScheme of ["dark", "light"]) {
+    const context = await browser.newContext({ viewport: page.viewportSize(), colorScheme })
+    const tab = await context.newPage()
+    for (const path of ["/", "/landing", "/progress", "/controls"]) {
+      await tab.goto(new URL(path, landing).href)
+      await tab.waitForLoadState("load")
+      expect(await shownTheme(tab), `${path} on a ${colorScheme} system`).toEqual({
+        theme: colorScheme,
+        background: base200[colorScheme],
+      })
+      // Each page has the theme switch.
+      await expect(tab.locator(`#top-bar button[data-phx-theme]`).filter({ visible: true })).toHaveCount(1)
+    }
+    await context.close()
+  }
+})
+
+// conductor#364, scenario 3: in the light theme, each pixel behind the subtitle has a contrast of at least 4.5 to 1
+// with the subtitle's text color (WCAG 2 relative luminance). The test hides the text, takes a picture of each line box
+// of the subtitle, and reads its pixels in a blank tab.
+test("the subtitle reads in light mode", async ({ page, browser }) => {
+  await page.emulateMedia({ colorScheme: "light" })
+  await open(page)
+  expect(await shownTheme(page)).toEqual({ theme: "light", background: base200.light })
+  // With motion, the still picture has faded into the motion first.
+  if (reduced() !== "reduce") await page.waitForFunction(() => document.querySelector(".study-scene[data-live]"))
+  await page.waitForTimeout(1500)
+
+  const subtitle = page.locator("#hero-subtitle")
+  const { color, boxes } = await subtitle.evaluate((el) => {
+    // The line boxes of the words themselves: a span of the subtitle is a block at 390 px, wider than its words.
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    const boxes = []
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      for (const box of range.getClientRects()) {
+        if (box.width > 0 && box.height > 0)
+          boxes.push({ x: box.x + window.scrollX, y: box.y + window.scrollY, width: box.width, height: box.height })
+      }
+    }
+    const color = getComputedStyle(el).color
+    el.style.visibility = "hidden"
+    return { color, boxes }
+  })
+  expect(boxes.length).toBeGreaterThan(0)
+  const pictures = []
+  for (const clip of boxes) pictures.push((await page.screenshot({ clip, animations: "disabled" })).toString("base64"))
+
+  const blank = await browser.newPage()
+  const worst = await blank.evaluate(
+    async ({ color, pictures }) => {
+      const channel = (value) => {
+        const c = value / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      const luminance = (r, g, b) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+      const [r, g, b] = color.match(/\d+(\.\d+)?/g).map(Number)
+      const text = luminance(r, g, b)
+      let worst = Infinity
+      for (const picture of pictures) {
+        const image = new Image()
+        image.src = `data:image/png;base64,${picture}`
+        await image.decode()
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext("2d")
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, image.width, image.height)
+        for (let i = 0; i < data.length; i += 4) {
+          const behind = luminance(data[i], data[i + 1], data[i + 2])
+          const ratio = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05)
+          worst = Math.min(worst, ratio)
+        }
+      }
+      return worst
+    },
+    { color, pictures },
+  )
+  await blank.close()
+  expect(worst, "the lowest contrast of the subtitle").toBeGreaterThanOrEqual(4.5)
+})
+
+// conductor#364, scenario 4: the rows of "Use the Tools You Already Love" show no icon, and nothing in the section moves.
+// Each row of the section holds only its role and its tool: no svg, img or element with "icon" in its class, and no
+// background image. Over 2.5 s, no animation runs in the section, and each element keeps its markup, place and look.
+test("the tools section shows no icons", async ({ page }) => {
+  await open(page)
+  const section = page.locator("section:has(#tools)")
+  await section.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(500)
+  const rows = section.locator("dl > div")
+  await expect(rows).toHaveCount(5)
+  const icons = await rows.evaluateAll((all) =>
+    all.flatMap((row) =>
+      [row, ...row.querySelectorAll("*")]
+        .filter(
+          (part) =>
+            part.matches("svg, img, picture, canvas, [class*='icon']") ||
+            getComputedStyle(part).backgroundImage.includes("url(") ||
+            !["none", "normal", ""].includes(getComputedStyle(part, "::before").content),
+        )
+        .map((part) => part.outerHTML),
+    ),
+  )
+  expect(icons, "the icons of the rows").toEqual([])
+  const look = () =>
+    section.evaluate((el) => ({
+      animations: el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length,
+      markup: el.outerHTML,
+      parts: [...el.querySelectorAll("*")].map((part) => {
+        const box = part.getBoundingClientRect()
+        const style = getComputedStyle(part)
+        return `${box.x} ${box.y} ${box.width} ${box.height} ${style.transform} ${style.opacity} ${style.visibility}`
+      }),
+    }))
+  const before = await look()
+  expect(before.animations).toBe(0)
+  await page.waitForTimeout(2500)
+  expect(await look()).toEqual(before)
+})
+
+// conductor#364, scenario 5: past the hero, a heading states the promise of Conductor. It is the first heading after the
+// hero's headline, and the section "The Agent Stopped at 12:56 AM..." comes after it.
+test("a heading under the hero states the promise", async ({ page }) => {
+  await open(page)
+  const promise = page.locator("main h2", { hasText: "Conductor makes your AI agents finish the job the way you asked." })
+  await promise.scrollIntoViewIfNeeded()
+  await expect(promise).toBeVisible()
+  await expect(promise).toHaveText("Conductor makes your AI agents finish the job the way you asked.")
+  const headings = (await page.locator("main h1, main h2").allTextContents()).map((text) => text.trim())
+  const at = headings.indexOf("Conductor makes your AI agents finish the job the way you asked.")
+  expect(at, "the promise follows the hero's headline").toBe(1)
+  expect(headings[0]).toMatch(/That thing you wanted built\?/)
+  expect(headings[at + 1]).toMatch(/^“The Agent Stopped at 12:56 AM\.\.\.”/)
 })

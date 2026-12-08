@@ -10,7 +10,7 @@ defmodule ConductorWeb.PageHTML do
   """
   use ConductorWeb, :html
 
-  import ConductorWeb.ScreenComponents, only: [hero_scene: 1, wing_mark: 1]
+  import ConductorWeb.ScreenComponents, only: [hero_scene: 1, theme_switch: 1, wing_mark: 1]
 
   embed_templates "page_html/*"
 
@@ -81,20 +81,14 @@ defmodule ConductorWeb.PageHTML do
     """
   end
 
-  # One adapter: its role, with its icon when it has one, and the tool that Conductor ships for it.
+  # One adapter: its role and the tool that Conductor ships for it. It shows no icon (conductor#364).
   attr :role, :string, required: true
   attr :tool, :string, required: true
-  slot :icon
 
   defp adapter(assigns) do
     ~H"""
-    <div class={[
-      "flex justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4",
-      if(@icon == [], do: "items-baseline", else: "items-center")
-    ]}>
-      <dt class={["text-sm font-medium text-accent", @icon != [] && "flex items-center gap-3"]}>
-        {render_slot(@icon)}{@role}
-      </dt>
+    <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4">
+      <dt class="text-sm font-medium text-accent">{@role}</dt>
       <dd class="text-right text-xl font-semibold tracking-tight">{@tool}</dd>
     </div>
     """
