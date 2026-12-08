@@ -19,7 +19,8 @@ defmodule Storybook.Screen.HeroScene do
     [
       %Variation{
         id: :still,
-        description: "The still picture under its shade, behind the landing page's headline and the start page's links",
+        description:
+          "The still picture under its shade, behind the landing page's headline and the start page's links",
         attributes: %{src: "/images/hero-threshold.webp"}
       }
     ]

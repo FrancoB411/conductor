@@ -6,7 +6,9 @@ defmodule ConductorWeb.StartLive do
 
   The Owner's design of 2026-12-08: the heading is in the green of the logo, and the background is the motion of the
   landing hero (`hero_scene/1`, in its graphite look). The top bar shows the side-panel icon at each width, and the
-  side menu is a drawer that loads closed. At phone width the text is larger and the spacing tighter.
+  side menu is a drawer that loads closed. At phone width the text is larger and the spacing tighter. A press on the
+  card of Progress or Controls opens the page with its side menu open (`?menu=open`), and the Docs card opens the Docs
+  in a new tab, as the Docs have no link back.
   """
   use ConductorWeb, :live_view
 
@@ -20,7 +22,7 @@ defmodule ConductorWeb.StartLive do
     [
       %{
         id: "start-progress",
-        path: "/progress",
+        path: with_menu_open("/progress"),
         icon: "hero-chart-bar",
         title: gettext("Progress"),
         line:
@@ -28,7 +30,7 @@ defmodule ConductorWeb.StartLive do
       },
       %{
         id: "start-controls",
-        path: "/controls",
+        path: with_menu_open("/controls"),
         icon: "hero-adjustments-horizontal",
         title: gettext("Controls"),
         line: gettext("The Settings that Conductor works by, such as the number of Engineers.")
@@ -36,6 +38,7 @@ defmodule ConductorWeb.StartLive do
       %{
         id: "start-docs",
         path: docs_path(),
+        new_tab: true,
         icon: "hero-book-open",
         title: gettext("Docs"),
         line: gettext("How Conductor works: the README, the guides and each module.")
@@ -75,6 +78,8 @@ defmodule ConductorWeb.StartLive do
               :for={link <- @links}
               id={link.id}
               href={link.path}
+              target={link[:new_tab] && "_blank"}
+              rel={link[:new_tab] && "noopener"}
               class="group flex flex-col gap-2 rounded-box border border-line bg-base-100 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md sm:p-5"
             >
               <span class="flex items-center gap-2 text-lg font-semibold sm:text-base">

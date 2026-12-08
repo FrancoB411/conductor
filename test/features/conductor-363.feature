@@ -12,7 +12,8 @@ Feature: make start opens the start page
   Scenario: The Owner opens the Docs
     Given the Owner is on the start page
     When the Owner follows the Docs link
-    Then the Docs page loads
+    Then the Docs page loads in a new browser tab
+    And the start page stays open in its own tab
 
   Scenario: The side menu links only to pages that exist
     Given the Owner is on the Progress page
@@ -32,3 +33,10 @@ Feature: make start opens the start page
     Then the side menu is closed, and nothing moves at page load
     When the Owner presses the side-panel icon
     Then the side menu slides in from the left
+
+  @e2e
+  Scenario: A big card opens its page with the side menu open
+    Given the Owner is on the start page
+    When the Owner presses the Progress card
+    Then the Progress page loads with the side menu open
+    And the side menu does not slide in

@@ -1,8 +1,9 @@
-// The side menu of the start page (conductor#363, scenario 5): a real browser opens the page that Conductor serves at
+// The side menu of the start page (conductor#363, scenarios 5 and 6): a real browser opens the page that Conductor serves at
 // START_URL, at 1440 px and 390 px wide, with motion allowed. test/features/conductor_363_test.exs starts Conductor on
-// a free port, sets START_URL and runs each test by its name (--grep), one test for each Then step:
+// a free port, sets START_URL and runs each test by its name (--grep), one test for each Then step that needs a browser:
 //   "the side menu loads closed and still"               Then the side menu is closed, and nothing moves at page load
 //   "the side menu slides in from the left on the icon"  Then the side menu slides in from the left
+//   "a big card opens its page with the side menu open and still"  scenario 6: And the side menu does not slide in
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_363_test.exs`.
 import { test, expect } from "@playwright/test"
@@ -72,4 +73,21 @@ test("the side menu slides in from the left on the icon", async ({ page }) => {
   await expect(menu).toBeVisible()
   await expect(menu.locator("a")).toHaveText(["Progress", "Controls", "Docs"])
   await expect(page.locator("#nav-toggle")).toHaveAttribute("aria-expanded", "true")
+})
+
+test("a big card opens its page with the side menu open and still", async ({ page }) => {
+  await open(page)
+  await page.locator("#start-progress").click()
+  await page.waitForURL(/\/progress/)
+  await page.locator("[data-phx-main].phx-connected").waitFor()
+  const menu = page.locator("#side-menu")
+
+  // Open at once: the Progress page loads with the menu at the left edge, showing its links.
+  await expect(menu).toBeVisible()
+  expect(await menu.evaluate((el) => Math.round(el.getBoundingClientRect().left))).toBe(0)
+  await expect(menu.locator("a[aria-current=page]")).toHaveText("Progress")
+
+  // Still: from the first script of the Progress page to one second after LiveView connected, nothing of it moves.
+  await page.waitForTimeout(1000)
+  expect(await moves(page)).toEqual([])
 })

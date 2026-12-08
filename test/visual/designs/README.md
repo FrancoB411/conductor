@@ -58,7 +58,7 @@ The parts that repeat across the approved screens are the function components of
 | Part | Module | Story | States |
 |---|---|---|---|
 | Wing mark (`wing_mark/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/wing_mark.story.exs` | bar, header, splash |
-| Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, public |
+| Top bar (`top_bar/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/top_bar.story.exs` | app, menu_open, public |
 | Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, controls |
 | Hero scene (`hero_scene/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/hero_scene.story.exs` | still |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |

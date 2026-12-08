@@ -4,7 +4,8 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
   # of Conductor, and opens each page it finds the same way. Each link must answer 200, and each page of the app must
   # link back to the start page, /. A link to another site, or to a part of the same page (#...), is no path of
   # Conductor. The Docs are the stand-in folder of config/test.exs; the test does not follow the links inside the Docs,
-  # which ExDoc writes.
+  # which ExDoc writes. Each link to the Docs must open a new browser tab, as the Docs have no link back to Conductor
+  # (`target="_blank"` with `rel="noopener"`, "The Docs open in a new tab").
   use ConductorWeb.ConnCase, async: false
 
   # The pages that no link may reach: the start page, and the landing page, which a later Card moves to its own host.
@@ -14,7 +15,7 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
     broken = crawl(conn, @roots, MapSet.new(), [])
 
     assert broken == [],
-           "These links load no page, or these pages lead not back to /:\n" <>
+           "These links load no page or open the Docs in the same tab, or these pages lead not back to /:\n" <>
              Enum.join(broken, "\n")
   end
 
@@ -36,7 +37,7 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
 
         true ->
           links = links(response.resp_body)
-          crawl(conn, rest ++ links, seen, back(path, links) ++ broken)
+          crawl(conn, rest ++ links, seen, errors(path, links, response.resp_body) ++ broken)
       end
     end
   end
@@ -45,6 +46,17 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
   # moves it to its own host.
   defp back(path, links) do
     if path in ["/", "/landing"] or "/" in links, do: [], else: ["#{path} has no link to /"]
+  end
+
+  defp errors(path, links, html), do: back(path, links) ++ same_tab(path, html)
+
+  # Each link of the page to the Docs that does not open a new tab.
+  defp same_tab(path, html) do
+    for link <- html |> LazyHTML.from_document() |> LazyHTML.query("a[href^='/docs']"),
+        LazyHTML.attribute(link, "target") != ["_blank"] or
+          "noopener" not in (link |> LazyHTML.attribute("rel") |> Enum.flat_map(&String.split/1)),
+        do:
+          "#{path} links to the Docs in the same tab: #{link |> LazyHTML.attribute("href") |> hd()}"
   end
 
   defp links(html) do

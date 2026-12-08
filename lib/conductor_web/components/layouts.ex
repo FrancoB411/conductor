@@ -27,6 +27,11 @@ defmodule ConductorWeb.Layouts do
   attr :flash, :map, required: true, doc: "the map of flash messages"
   attr :current, :atom, values: [:progress, :controls], required: true
 
+  attr :menu_open, :boolean,
+    default: false,
+    doc:
+      "the side menu loads open, as after a press on a big card of the start page (`?menu=open`)"
+
   attr :current_scope, :map,
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
@@ -37,9 +42,9 @@ defmodule ConductorWeb.Layouts do
   def app(assigns) do
     ~H"""
     <div class="min-h-dvh bg-base-200 font-sans text-base-content antialiased">
-      <ScreenComponents.top_bar />
+      <ScreenComponents.top_bar menu_open={@menu_open} />
       <div class="flex">
-        <ScreenComponents.side_menu current={@current} />
+        <ScreenComponents.side_menu current={@current} open={@menu_open} />
         <main id="main" class="min-w-0 flex-1">
           {render_slot(@inner_block)}
         </main>

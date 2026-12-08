@@ -3,9 +3,9 @@ defmodule Conductor.Features.Conductor363Test do
   # runs the real start.sh with the stand-ins of Conductor.StartCommand, then the start logic with a browser step whose
   # opener records the URL it opens. The Owner then opens that URL through the real Endpoint (Phoenix.ConnTest), and
   # each Then step finds its value by its element id. The Docs are the stand-in folder of config/test.exs.
-  # Scenario 5 is tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser runs the JS command of the
-  # side-panel icon and shows whether something moves. It starts Conductor on a free port and runs the test of
-  # test/visual/start_menu.spec.mjs that holds each Then step, at 1440 px and 390 px.
+  # Scenarios 5 and 6 are tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser runs the JS
+  # command of the side-panel icon and shows whether something moves. Each starts Conductor on a free port and runs
+  # the test of test/visual/start_menu.spec.mjs that holds its browser step, at 1440 px and 390 px.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the start runs make with the stand-ins of shared fixture folders.
   use Cabbage.Feature, async: false, file: "conductor-363.feature"
@@ -67,9 +67,9 @@ defmodule Conductor.Features.Conductor363Test do
           %{page: page} do
     assert page.status == 200
     doc = LazyHTML.from_document(page.resp_body)
-    assert href(doc, "#start-progress") == "/progress"
-    assert href(doc, "#start-controls") == "/controls"
-    assert href(doc, "#start-docs") == "/docs/index.html"
+    assert path(href(doc, "#start-progress")) == "/progress"
+    assert path(href(doc, "#start-controls")) == "/controls"
+    assert path(href(doc, "#start-docs")) == "/docs/index.html"
     :ok
   end
 
@@ -81,11 +81,20 @@ defmodule Conductor.Features.Conductor363Test do
   end
 
   defwhen ~r/^the Owner follows the Docs link\z/, _, %{view: view} do
-    path = view |> render() |> LazyHTML.from_fragment() |> href("#start-docs")
-    {:ok, %{docs: get(build_conn(), path)}}
+    [link] =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#start-docs")
+      |> Enum.to_list()
+
+    {:ok, %{link: link, docs: get(build_conn(), href(link))}}
   end
 
-  defthen ~r/^the Docs page loads\z/, _, %{docs: docs} do
+  defthen ~r/^the Docs page loads in a new browser tab\z/, _, %{link: link, docs: docs} do
+    # The browser opens a link of target _blank in a new tab; noopener keeps the Docs from reaching the start page.
+    assert LazyHTML.attribute(link, "target") == ["_blank"]
+    assert link |> LazyHTML.attribute("rel") |> hd() |> String.split() |> Enum.member?("noopener")
     assert docs.status == 200
     # The first page of ExDoc sends the browser on to the README.
     [refresh] =
@@ -103,6 +112,13 @@ defmodule Conductor.Features.Conductor363Test do
            |> LazyHTML.query("#docs-title")
            |> Enum.count() == 1
 
+    :ok
+  end
+
+  defthen ~r/^the start page stays open in its own tab\z/, _, %{view: view, link: link} do
+    # A LiveView link (data-phx-link) would replace the start page in its tab; the Docs link is a plain link.
+    assert LazyHTML.attribute(link, "data-phx-link") == []
+    assert has_element?(view, "#start-links")
     :ok
   end
 
@@ -153,23 +169,15 @@ defmodule Conductor.Features.Conductor363Test do
   defthen ~r/^the Owner can go back to the Progress page and the Controls page from it\z/,
           _,
           %{start: start} do
-    assert has_element?(start, "#start-progress[href='/progress']")
-    assert has_element?(start, "#start-controls[href='/controls']")
+    assert has_element?(start, "#start-progress[href^='/progress']")
+    assert has_element?(start, "#start-controls[href^='/controls']")
     :ok
   end
 
   # Scenario: The side menu loads closed and opens on the icon (e2e)
 
   defgiven ~r/^the Owner opens the start page\z/, _, _ do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
-
-    server =
-      start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # The host of the endpoint's URL, so its check of the origin lets the LiveView socket in.
-    {:ok, %{start_url: "http://localhost:#{port}/"}}
+    {:ok, %{start_url: serve()}}
   end
 
   defthen ~r/^the side menu is closed, and nothing moves at page load\z/, _, %{start_url: url} do
@@ -185,6 +193,40 @@ defmodule Conductor.Features.Conductor363Test do
   defthen ~r/^the side menu slides in from the left\z/, _, %{start_url: url} do
     browser(url, "the side menu slides in from the left on the icon")
     :ok
+  end
+
+  # Scenario: A big card opens its page with the side menu open (e2e)
+
+  defwhen ~r/^the Owner presses the Progress card\z/, _, %{view: view} do
+    path = view |> render() |> LazyHTML.from_fragment() |> href("#start-progress")
+    {:ok, progress, _html} = live(build_conn(), path)
+    {:ok, %{progress: progress}}
+  end
+
+  defthen ~r/^the Progress page loads with the side menu open\z/, _, %{progress: progress} do
+    assert has_element?(progress, "#side-menu a[aria-current=page]", "Progress")
+    refute has_element?(progress, "#side-menu.invisible")
+    assert has_element?(progress, "#nav-toggle[aria-expanded=true]")
+    :ok
+  end
+
+  # The browser test presses the card itself, and watches the menu of the page it opens.
+  defthen ~r/^the side menu does not slide in\z/, _, _ do
+    browser(serve(), "a big card opens its page with the side menu open and still")
+    :ok
+  end
+
+  # Builds the assets and starts Conductor on a free port of 127.0.0.1: the URL of its start page, at the host of the
+  # endpoint's URL, so its check of the origin lets the LiveView socket in.
+  defp serve do
+    Mix.Task.run("tailwind", ["conductor"])
+    Mix.Task.run("esbuild", ["conductor"])
+
+    server =
+      start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    "http://localhost:#{port}/"
   end
 
   # Runs the test of start_menu.spec.mjs named `test` at 1440 px and 390 px, against the start page at `url`; the
@@ -212,4 +254,6 @@ defmodule Conductor.Features.Conductor363Test do
   defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()
 
   defp href(node), do: node |> LazyHTML.attribute("href") |> hd()
+
+  defp path(href), do: URI.parse(href).path
 end
