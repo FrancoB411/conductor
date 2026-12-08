@@ -9,14 +9,19 @@ defmodule Conductor.Features.Conductor327Test do
   # and the StateKeeper is a named process.
   use Cabbage.Feature, async: false, file: "conductor-327.feature"
 
+  import Ecto.Query, only: [from: 2]
+
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Commands.WriteSettings
   alias Conductor.Core.Facts.Column
   alias Conductor.Inputs.API.Authenticator.Account
+  alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
   alias Conductor.Tokens
 
@@ -58,7 +63,7 @@ defmodule Conductor.Features.Conductor327Test do
 
   defthen ~r/^the Engineer starts\z/, _, %{started: started} do
     assert started == :ok
-    assert {"dendral-platform#716", @name} in ClaudeCode.engineers()
+    assert @name in ClaudeCode.engineers()
 
     # The Engineers Sensor gives the StateKeeper the running Engineer, and the StateKeeper marks the Board's Card.
     :ok = Engineers.read_all()
@@ -72,17 +77,30 @@ defmodule Conductor.Features.Conductor327Test do
     {:ok, %{token: Tokens.engineer(@card)}}
   end
 
+  # Each place that reads the Card of the Account: the Authenticator, and the API that hands the write of the
+  # Engineer's settings, whose Command then writes the settings of the Card that the job names.
   defwhen ~r/^Conductor reads the Card of the Account\z/, _, %{token: token} do
+    :ok = SettingsJob.hand(@name, "session-start-1")
+    [args] = Repo.all(from(job in Oban.Job, select: job.args))
+
     {:ok,
      %{
-       read: Scope.card_of(@name, StateKeeper.cards()),
-       scope: Account.scope(@name, token, owner: "franco", conductor: "conductor")
+       scope: Account.scope(@name, token, owner: "franco", conductor: "conductor"),
+       job: args,
+       settings: WriteSettings.run(Scope.system(), WriteSettings.__params__(args))
      }}
   end
 
-  defthen ~r/^the Card is Dendral-Platform#716\z/, _, %{read: read, scope: scope} do
-    assert read == @card
+  defthen ~r/^the Card is Dendral-Platform#716\z/, _, %{
+    scope: scope,
+    job: job,
+    settings: settings
+  } do
     assert {:ok, %Scope{account: @name, role: :engineer, card: @card}} = scope
+    assert %{"card" => @name, "engineer" => @card} = job
+
+    # The Engineer has no home in this scenario, so the Adapter finds no session of the Card to write.
+    assert settings == :ok
   end
 
   defp sudo_log, do: System.fetch_env!("FAKE_SUDO_LOG")

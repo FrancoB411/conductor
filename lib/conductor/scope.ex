@@ -5,8 +5,8 @@ defmodule Conductor.Scope do
   check `Conductor.Check.ScopeFirst` fails the build on a public function of a Command or Query that does not.
 
   The Authenticator builds the Scope of an Account (`for_account/2`, `for_engineer/1`); an Engineer's Scope holds its
-  Card too. The name of an Engineer, and its Card, come from `engineer_name/1` and `card_of/2` alone. The CommandPicker acts with the system Scope
-  of `system/0`, which has no Account.
+  Card too. The name of an Engineer, and its Card, come from `engineer_name/1` and `card_of/2` alone. The
+  CommandPicker acts with the system Scope of `system/0`, which has no Account.
 
   The Scope is its own top-level boundary. It calls nothing in Conductor, and every group may depend on it.
   """
@@ -63,9 +63,13 @@ defmodule Conductor.Scope do
   name is lowercase, so the Card of `cards` (the Board's Cards) whose name it is comes back with the capitals of its
   repo, such as `Dendral-Platform#716`. With no such Card, the Card is `<repo>#<n>` as the name writes it. The number
   follows the last `-`, as a repo name may hold a `-`. No other code parses the name.
+
+  So each caller whose Card reaches a Fact, a Command or a Scope passes the Board's Cards (`StateKeeper.cards/0`): the
+  Authenticator, the Engineers Sensor and the API's settings job. A Command or an Adapter reads no Card from a name: it
+  gets the Card from its caller. With `[]`, the Card serves only to build the same name again.
   """
   @spec card_of(String.t(), [String.t()]) :: card()
-  def card_of(name, cards \\ [])
+  def card_of(name, cards)
 
   def card_of("card-" <> rest = name, cards) do
     case Regex.run(~r/\A(.+)-(\d+)\z/, rest) do

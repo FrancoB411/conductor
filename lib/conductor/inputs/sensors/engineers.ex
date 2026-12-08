@@ -27,7 +27,7 @@ defmodule Conductor.Inputs.Sensors.Engineers do
     StateKeeper.update(%Engineers{
       engineers:
         for(
-          {_card, session} <- Adapter.engineers(),
+          session <- Adapter.engineers(),
           do: %Engineer{card: Scope.card_of(session, cards), session: session}
         ),
       tech_lead: tech_lead()

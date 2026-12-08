@@ -18,7 +18,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
-  The session of a Card's Engineer (Account `card-<repo>-<n>`) is its clone, and the Card's Linux user writes its
+  The session of a Card's Engineer (`card-<repo>-<n>`) is its clone, and the Card's Linux user writes its
   settings: `ClaudeCode` gives the place of the session (conductor#107). The TechLead's is the folder
   `<folder>/tech-lead`: its settings file must not reach the Owner's own session, so the TechLead runs in a folder of
   its own, as the Linux user of Conductor.
@@ -27,7 +27,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
   alias Conductor.Adapters.AISession.ClaudeCode.Hook
   alias Conductor.Adapters.AISession.ClaudeCode.SessionSettings
   alias Conductor.Authorizer
-  alias Conductor.Scope
 
   @typedoc """
   The place of a session: its folder, the hook script and the token file that its hooks name, and the Linux user who
@@ -39,14 +38,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
           token_file: Path.t(),
           user: :conductor | {:card, String.t()}
         }
-
-  @doc "The Account of the Engineer of `card` (`<repo>#<n>`)."
-  @spec account(String.t()) :: String.t()
-  def account(card), do: Scope.for_engineer(card).account
-
-  @doc "The Card (`<repo>#<n>`) of an Engineer's Account `card-<repo>-<n>`; nil for the TechLead's Account."
-  @spec card(String.t()) :: String.t() | nil
-  def card(account), do: Scope.card_of(account)
 
   @doc """
   The place of the TechLead's session, all of the Linux user of Conductor: the folder `<folder>/tech-lead`, the hook
@@ -73,23 +64,23 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
   defdelegate conductor_server(config), to: Hook
 
   @doc """
-  Writes the settings of the session of `account` at its place `session`, with the deny rules `lifted` left out and an
-  edit of each locked file of `locked` denied, by `config`.
+  Writes the settings of `session` (`:tech_lead`, or the Card of an Engineer) at its place `place`, with the deny rules
+  `lifted` left out and an edit of each locked file of `locked` denied, by `config`.
   """
-  @spec write(String.t(), [String.t()], [String.t()], keyword(), session()) ::
+  @spec write(:tech_lead | String.t(), [String.t()], [String.t()], keyword(), session()) ::
           :ok | {:error, term()}
-  def write(account, lifted, locked, config, session) do
-    role = if account == Scope.tech_lead_account(), do: :tech_lead, else: :engineer
+  def write(session, lifted, locked, config, place) do
+    role = if session == :tech_lead, do: :tech_lead, else: :engineer
 
     hooks =
       Map.new(hooks(role), fn {event, route} ->
-        {event, Hook.command(session.script, route, session.token_file, config)}
+        {event, Hook.command(place.script, route, place.token_file, config)}
       end)
 
     SessionSettings.write(
-      session.dir,
+      place.dir,
       %{deny: deny(role, lifted) ++ locked(locked), hooks: hooks, values: values(role)},
-      session.user
+      place.user
     )
   end
 

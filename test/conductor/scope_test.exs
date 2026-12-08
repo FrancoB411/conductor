@@ -30,7 +30,7 @@ defmodule Conductor.ScopeTest do
   end
 
   test "card_of/2 gives the Card of an Engineer name, and nil for any other name" do
-    assert Scope.card_of("card-conductor-97") == "conductor#97"
+    assert Scope.card_of("card-conductor-97", []) == "conductor#97"
 
     assert Scope.card_of("card-dendral-platform-716", ["conductor#1", "Dendral-Platform#716"]) ==
              "Dendral-Platform#716"
@@ -39,9 +39,9 @@ defmodule Conductor.ScopeTest do
     assert Scope.card_of("card-dendral-platform-716", ["Dendral-Platform#71"]) ==
              "dendral-platform#716"
 
-    assert Scope.card_of("card-Dendral-Platform-12") == "Dendral-Platform#12"
-    assert Scope.card_of("dendral-tech-lead") == nil
-    assert Scope.card_of("card-conductor") == nil
+    assert Scope.card_of("card-Dendral-Platform-12", []) == "Dendral-Platform#12"
+    assert Scope.card_of("dendral-tech-lead", []) == nil
+    assert Scope.card_of("card-conductor", []) == nil
   end
 
   # conductor#327, `### Rules It Keeps`: one builder and one parser of an Engineer's name, so the name and its Card
@@ -62,6 +62,10 @@ defmodule Conductor.ScopeTest do
       assert name == String.downcase(name)
       assert Scope.card_of(name, Enum.shuffle(cards)) == card
       assert Scope.card_of(Scope.for_engineer(card).account, cards) == card
+
+      # With no Board's Cards, the Card as the name writes it builds the same name again: the Adapter keys its own
+      # functions with it (`ClaudeCode.Engineers`), and gives no such Card out.
+      assert Scope.engineer_name(Scope.card_of(name, [])) == name
     end
   end
 

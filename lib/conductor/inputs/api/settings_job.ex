@@ -8,9 +8,10 @@ defmodule Conductor.Inputs.API.SettingsJob do
   Only a grant that names no Card lifts a rule of the settings. The settings refuse a Bash or a file call, which names
   no Card, so a grant for one Card lifts its rule in the hook only, for the calls that name that Card.
 
-  For an Engineer, the Command also carries the locked files that the settings deny: each locked file of the Card's
-  repo that its Implementation Plan does not name (`Conductor.Inputs.Sensors.EngineerFiles`, conductor#126).
-  The TechLead's settings deny none.
+  For an Engineer, the Command also carries its Card as the Board names it, which the API reads from the Account with
+  the Board's Cards (`Conductor.Scope.card_of/2`, conductor#327), and the locked files that the settings deny: each
+  locked file of the Card's repo that its Implementation Plan does not name (`Conductor.Inputs.Sensors.EngineerFiles`,
+  conductor#126). The TechLead's settings deny none.
   """
 
   alias Conductor.Inputs.Sensors.EngineerFiles
@@ -42,6 +43,9 @@ defmodule Conductor.Inputs.API.SettingsJob do
   def hand(account, event) do
     {live, _late} = StateKeeper.live_grants(account, StateKeeper.now())
 
+    # The Card of an Engineer's Account as the Board names it (conductor#327); nil for the TechLead.
+    engineer = Scope.card_of(account, StateKeeper.cards())
+
     _kept_or_dropped =
       EventBus.hand(
         %{
@@ -49,7 +53,8 @@ defmodule Conductor.Inputs.API.SettingsJob do
           card: account,
           fingerprint: "#{account}:#{event}",
           lifted: for(%{card: nil, rule: rule} <- live, uniq: true, do: rule),
-          locked: locked(Scope.card_of(account, StateKeeper.cards()))
+          locked: locked(engineer),
+          engineer: engineer
         },
         %{event: event}
       )

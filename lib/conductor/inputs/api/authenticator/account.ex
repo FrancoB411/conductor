@@ -29,7 +29,7 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
     cond do
       user == names[:owner] -> {:ok, Scope.for_account(user, :owner)}
       user == names[:conductor] -> by_token(token, {:conductor, user})
-      card = Scope.card_of(user) -> by_token(token, {user, card})
+      card = Scope.card_of(user, StateKeeper.cards()) -> by_token(token, {user, card})
       true -> {:error, "the Linux user #{user} has no Account of Conductor"}
     end
   end
