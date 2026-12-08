@@ -386,12 +386,28 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def required_checks(_repo, _ref), do: {:ok, []}
 
   @impl true
-  def file(_repo, _branch, _path) do
-    case Agent.get(__MODULE__, &Map.get(&1, :file_error)) do
-      nil -> {:ok, %{text: "", commit: nil}}
-      reason -> {:error, reason}
-    end
+  def file(repo, _branch, path) do
+    Agent.get(__MODULE__, fn state ->
+      case Map.get(state, :file_error) do
+        nil ->
+          {:ok, %{text: state |> Map.get(:files, %{}) |> Map.get({repo, path}, ""), commit: nil}}
+
+        reason ->
+          {:error, reason}
+      end
+    end)
   end
+
+  @doc "Each later read of the file `path` of `repo`, on any branch, gives `text`; any other file reads empty."
+  @spec put_file(String.t(), String.t(), String.t()) :: :ok
+  def put_file(repo, path, text),
+    do:
+      Agent.update(
+        __MODULE__,
+        &Map.update(&1, :files, %{{repo, path} => text}, fn files ->
+          Map.put(files, {repo, path}, text)
+        end)
+      )
 
   @doc "Each later read of a file answers `{:error, reason}`, as Gitea answers when it cannot give the file."
   @spec fail_files(term()) :: :ok

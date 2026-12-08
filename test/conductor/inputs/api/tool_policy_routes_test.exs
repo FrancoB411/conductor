@@ -141,7 +141,10 @@ defmodule Conductor.Inputs.API.ToolPolicyRoutesTest do
     start = %{"session_id" => "s1", "source" => "clear"}
 
     reply = post_json(engineer, "/api/hooks/session_start", start)
-    assert json_response(reply, 200) == %{"settings" => "handed"}
+    # The reply gives the Engineer its task again (conductor#81).
+    assert %{"hookSpecificOutput" => %{"hookEventName" => "SessionStart"}} =
+             json_response(reply, 200)
+
     fingerprint = "#{account}:session-start-s1-#{StateKeeper.now()}"
 
     assert [

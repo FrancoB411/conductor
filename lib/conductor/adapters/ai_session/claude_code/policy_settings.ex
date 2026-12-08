@@ -105,6 +105,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
       {"PreToolUse", "pre_tool_use"},
       {"UserPromptSubmit", "user_prompt_submit"},
       {"SessionStart", "session_start"},
+      {"SubagentStart", "subagent_start"},
       {"Stop", "stop"},
       {"PostToolUse", "post_tool_use"},
       {"Notification", "notification"}
@@ -118,6 +119,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
     do: [
       {"PreToolUse", "pre_tool_use"},
       {"SessionStart", "session_start"},
+      {"SubagentStart", "subagent_start"},
       {"PermissionDenied", "permission_denied"},
       {"Stop", "stop"},
       {"PostToolUse", "post_tool_use"},
