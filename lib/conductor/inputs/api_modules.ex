@@ -7,8 +7,12 @@ defmodule Conductor.Inputs.API do
   (`API.MCPRoute`, conductor#311) serves the same Commands and Queries as tools of a session, each with the text of its
   prompt file, which `Conductor.Inputs.SessionStart` reads (`API.Tools`).
 
-  The API is its own top-level boundary inside the Inputs: the pages call only its router, and it calls the Sensors
+  The API is its own top-level boundary inside the Inputs: the pages call its router, and the Progress page calls the
+  Queries it shows with the Owner's Scope of `Authenticator.page_scope/0` (conductor#182). It calls the Sensors
   of the Inputs, the StateKeeper and the EventBus of Runtime, the Authorizer, the Scope and the Tokens.
+
+  Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
+  leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
   """
 
   use Conductor.Boundaries.Declare,
@@ -21,5 +25,15 @@ defmodule Conductor.Inputs.API do
       Conductor.Scope,
       Conductor.Tokens
     ],
-    exports: [Router, Authenticator.LinuxUser, SettingsJob]
+    exports: [
+      Router,
+      Authenticator,
+      Authenticator.LinuxUser,
+      SettingsJob,
+      Queries.ToDo,
+      Queries.Performance,
+      Queries.ActionLog,
+      Queries.Lanes,
+      Queries.Roadmap
+    ]
 end

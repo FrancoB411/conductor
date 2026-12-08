@@ -75,7 +75,7 @@ defmodule ConductorWeb.ControlsLiveTest do
 
     send(
       view.pid,
-      {:event, %StopChanged{card: "c#1", stop: 1, change: :shown, label: "Now: working"}}
+      {:event, %StopChanged{card: "c#1", stop: 1, change: :shown}}
     )
 
     assert has_element?(view, "#engineer-limit", "6")

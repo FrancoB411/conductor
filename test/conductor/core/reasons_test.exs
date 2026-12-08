@@ -76,12 +76,8 @@ defmodule Conductor.Core.ReasonsTest do
          card: @card,
          stop: 1,
          change: :delayed,
-         label: "Now: x",
          comment: "CI is slow. More."
        }},
-    show_state:
-      {%{command: :show_state, card: @card},
-       %StopChanged{card: @card, stop: 1, change: :shown, label: "Now: waiting on CI"}},
     stop_engineer:
       {%{command: :stop_engineer, card: @card},
        %WorkEnded{card: @card, why: :done, engineer?: true}},

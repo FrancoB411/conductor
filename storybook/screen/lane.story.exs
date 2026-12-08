@@ -1,5 +1,6 @@
 defmodule Storybook.Screen.Lane do
-  # A lane of the Progress page: one running Engineer in each state, and one with a long title.
+  # A lane of the Progress page: one running Engineer in each state, and one with a long title and a long line of its
+  # Action log (conductor#182: the lane shows the newest line of the Action log, and no "done about").
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.lane/1
@@ -15,7 +16,7 @@ defmodule Storybook.Screen.Lane do
           state: :success,
           label: "Working",
           time: "12 min",
-          until: "done about 4:40 PM"
+          line: "Started the Engineer: the Owner moved the Card into Build."
         }
       },
       %Variation{
@@ -26,7 +27,7 @@ defmodule Storybook.Screen.Lane do
           state: :warning,
           label: "Waiting on CI",
           time: "5 min",
-          until: "done about 5:10 PM"
+          line: "Pushed commit 3f2a1c0: CI runs."
         }
       },
       %Variation{
@@ -37,7 +38,7 @@ defmodule Storybook.Screen.Lane do
           state: :error,
           label: "Waits on the Owner",
           time: "2 h 10 min",
-          until: "waits on you"
+          line: "Saved a Delay: the merge waits on the Owner."
         }
       },
       %Variation{
@@ -49,7 +50,8 @@ defmodule Storybook.Screen.Lane do
           state: :warning,
           label: "Waiting on review",
           time: "18 min",
-          until: "done about 4:55 PM"
+          line:
+            "Ran the code review of commit 9b0e7d4 again: the TechLead asked to run the check again after a long round of fixes on the landing page"
         }
       }
     ]

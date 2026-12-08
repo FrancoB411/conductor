@@ -56,5 +56,5 @@ its Cards are closed, the code does what the guides say.
 - **The order:** a Card that removes text or code goes first (the Owner, Fri 2026-12-04: "prioritize any cards that
   remove things"). Each removal Card blocks each Card that edits the same guide or module. The removal Cards are
   193, 194, 195, 196, 217, 218 and 219.
-- **The burn-down:** the first line of the roadmap graph counts the milestone: its total, closed and open Cards.
+- **The burn-down:** the first line of the roadmap graph counts the milestone: its total, closed and open Cards. The Progress page (`/progress`, conductor#182) shows one row of the count for each of the last 30 days, next to the roadmap graph.
   Conductor redraws it when a Card of the milestone closes.

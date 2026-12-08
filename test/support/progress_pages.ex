@@ -1,0 +1,246 @@
+defmodule ConductorWeb.ProgressPages do
+  @moduledoc """
+  Saves the Progress page (conductor#182) in each data state of its approved design (`test/visual/designs/README.md`):
+  empty, one, short, long and error. The real LiveView draws each page (`ConductorWeb.ProgressLive.render/1`) from
+  what its Queries would give in that state, put into the words of its parts by `ConductorWeb.ProgressRows`, so the
+  picture shows the built page, not a copy of it. Each page loads the app's stylesheet, so a browser opens it with no
+  server of Conductor: the static server of `test/visual/serve.mjs` serves it next to the story pages of
+  `Conductor.StoryPages`. `test/visual/progress.spec.mjs` takes the pictures.
+
+  Run it after `Conductor.StoryPages.save/0`, which empties the folder. It lives in the boundary of the pages, as its
+  name says, since it draws a page that the pages do not export.
+  """
+
+  alias ConductorWeb.ProgressRows
+
+  # The time of the last Clock Fact of each state: Mon 2026-12-07, 4:12 PM EST.
+  @now ~U[2026-12-07 21:12:00Z]
+
+  @doc "The folder of the saved pages: the folder of the story pages (`Conductor.StoryPages.out/0`)."
+  def out, do: Path.expand("../visual/out/stories", __DIR__)
+
+  @doc "Each data state of the page, in the order of its design: its name, what the page read, and its error."
+  def states,
+    do: [
+      %{state: "empty", read: empty(), error: false},
+      %{state: "one", read: one(), error: false},
+      %{state: "short", read: short(), error: false},
+      %{state: "long", read: long(), error: false},
+      %{state: "error", read: short(), error: true}
+    ]
+
+  @doc """
+  Saves the page of each state as `progress-<state>.html`, with the app's stylesheet, and writes `progress.json`, the
+  list of the pages. Gives that list.
+  """
+  def save do
+    # The stylesheet that `mix tailwind conductor` built, at the path that the page loads.
+    css = Path.join(out(), "assets/css/app.css")
+    File.mkdir_p!(Path.dirname(css))
+    File.cp!(Path.expand("../../priv/static/assets/css/app.css", __DIR__), css)
+
+    pages =
+      for %{state: state, read: read, error: error} <- states() do
+        file = "progress-#{state}.html"
+        File.write!(Path.join(out(), file), page(ProgressRows.of(read), error))
+        %{state: state, file: file}
+      end
+
+    index = %{pages: pages}
+    File.write!(Path.join(out(), "progress.json"), Jason.encode!(index))
+    index
+  end
+
+  # The whole page, as the root layout and the LiveView draw it, on the dark theme.
+  defp page(data, error) do
+    body =
+      %{flash: %{}, data: data, error: error, __changed__: nil}
+      |> ConductorWeb.ProgressLive.render()
+      |> Phoenix.LiveViewTest.rendered_to_string()
+
+    """
+    <!DOCTYPE html>
+    <html lang="en" data-theme="dark">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Progress · Conductor</title>
+        <link rel="stylesheet" href="/assets/css/app.css" />
+      </head>
+      <body>#{body}</body>
+    </html>
+    """
+  end
+
+  # What the Queries give in each state, as `ConductorWeb.Progress` reads it.
+
+  defp empty,
+    do: %{
+      now: @now,
+      lanes: [],
+      owner: [],
+      tech_lead: [],
+      roadmap: roadmap([], [], []),
+      days: [],
+      weeks: []
+    }
+
+  defp one,
+    do: %{
+      empty()
+      | lanes: [
+          lane(182, nil, 12 * 60, "Ran start_engineer: the Owner moved the Card into Build.")
+        ],
+        owner: [delay(117, "owner-decision", "waiting on the Owner", 130 * 60)],
+        tech_lead: [wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60)],
+        roadmap: roadmap(["conductor#182"], [], []),
+        days: days(1, 35, 2),
+        weeks: weeks(1)
+    }
+
+  defp short,
+    do: %{
+      one()
+      | lanes: [
+          lane(46, "ci-running", 18 * 60, "Pushed commit 9b0e7d4: CI runs."),
+          lane(182, nil, 12 * 60, "Ran start_engineer: the Owner moved the Card into Build."),
+          lane(203, "merge-not-run", 5 * 60, "Posted 14 Check results on commit 3f2a1c0."),
+          lane(216, "owner-decision", 26 * 60, "Saved a Delay: the code review asks the Owner.")
+        ],
+        owner: [
+          delay(117, "owner-decision", "waiting on the Owner", 130 * 60),
+          delay(46, "guard-refused", "refused by the AI Coding Tool's guard", 48 * 60)
+        ],
+        tech_lead: [
+          wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60),
+          wait(216, "ci-failed", "CI failed", 26 * 60, 4 * 60)
+        ],
+        roadmap: roadmap(["conductor#182", "conductor#203"], ["conductor#46"], ["conductor#201"]),
+        days: days(7, 35, 2),
+        weeks: weeks(4)
+    }
+
+  # The long state: more of each than a screen holds.
+  @long 300..318
+
+  defp long,
+    do: %{
+      short()
+      | lanes: Enum.map(@long, &long_lane/1),
+        owner: @long |> Enum.take(8) |> Enum.map(&long_delay/1),
+        tech_lead: @long |> Enum.take(9) |> Enum.map(&long_wait/1),
+        roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457)),
+        days: days(30, 85, 4)
+    }
+
+  defp long_lane(n),
+    do:
+      lane(
+        n,
+        Enum.at(["ci-running", nil, "ci-failed", "merge-not-run"], rem(n, 4)),
+        (n - 290) * 97,
+        "Ran review_code on commit c0ffee#{n} again: the TechLead asked to run the check again after a long " <>
+          "round of fixes"
+      )
+
+  defp long_delay(n), do: delay(n, "no-reason", "stopped", (n - 280) * 300)
+
+  defp long_wait(n),
+    do: wait(n, "ci-running", "waiting on CI", (n - 299) * 60, 30 * 60 - (n - 299) * 60)
+
+  defp cards(numbers), do: for(n <- numbers, do: "conductor##{n}")
+
+  # The title of each Card of the states: a long one for every fifth Card, so the parts show how they hold it.
+  defp title(n) when rem(n, 5) == 0,
+    do:
+      "The Owner sees the ranked Ready Cards and why each one is next, with a very long title that wraps to show how a lane card holds it (#{n})"
+
+  defp title(n), do: "The Progress page shows Card #{n}"
+
+  defp lane(n, cause, seconds, line),
+    do: %{
+      card: "conductor##{n}",
+      title: title(n),
+      cause: cause,
+      words: words(cause),
+      delayed?: false,
+      since: DateTime.add(@now, -seconds),
+      seconds: seconds,
+      line: line
+    }
+
+  # The words of each Cause of the states, as `Conductor.Core.Stops.words/1` gives them.
+  defp words(nil), do: "working"
+  defp words("ci-running"), do: "waiting on CI"
+  defp words("ci-failed"), do: "CI failed"
+  defp words("merge-not-run"), do: "waiting on the merge"
+  defp words("owner-decision"), do: "waiting on the Owner"
+
+  defp delay(n, cause, words, seconds),
+    do: %{
+      card: "conductor##{n}",
+      stop: n,
+      cause: cause,
+      waits_on: words,
+      text: nil,
+      since: DateTime.add(@now, -seconds),
+      delayed_at: DateTime.add(@now, -seconds + 600),
+      time_left: -1
+    }
+
+  defp wait(n, cause, words, seconds, left),
+    do: %{delay(n, cause, words, seconds) | delayed_at: nil, time_left: left}
+
+  defp roadmap(ready, one, more) do
+    cards = ready ++ one ++ more
+
+    %{
+      milestone: %{title: "Feature parity", open: length(cards), closed: 2},
+      titles:
+        Map.new(
+          cards,
+          &{&1, title(&1 |> String.split("#") |> List.last() |> String.to_integer())}
+        ),
+      ready: ready,
+      one: one,
+      more: more
+    }
+  end
+
+  # `count` days that end today, the open Cards going down from `total` by about one each day.
+  defp days(count, total, closed) do
+    for i <- 0..(count - 1) do
+      done = closed + div(i * 3, 2)
+
+      %{
+        day: Date.add(DateTime.to_date(@now), i - count + 1),
+        total: total,
+        closed: done,
+        open: total - done
+      }
+    end
+  end
+
+  # `count` weeks of the nine measures, the newest last: each week a little better than the one before.
+  defp weeks(count),
+    do: for(i <- 1..count, do: %{period: "2026-W#{49 - count + i}", measures: week(i)})
+
+  defp week(i),
+    do: [
+      measure("lead_time", "Speed", nil, %{"median" => 86_400 * (3 - i * 0.4), "slowest" => %{}}),
+      measure("deploy_frequency", "Speed", nil, 5 + i),
+      measure("change_failure_rate", "Reliability", nil, 0.2 - i * 0.02),
+      measure("time_to_restore", "Reliability", nil, %{
+        "median" => 3600 - i * 300,
+        "longest" => 7200
+      }),
+      measure("owner_touches_per_card", "Reliability", nil, 3.1 - i * 0.25),
+      measure("tokens_per_card", "Speed", nil, "not measured"),
+      measure("owner_messages_per_card", "Reliability", 2, 4.5 - i * 0.5),
+      measure("owner_moves", "Reliability", 0, 4 - i),
+      measure("owner_merges", "Reliability", 0, 1)
+    ]
+
+  defp measure(name, goal, target, value),
+    do: %{name: name, goal: goal, target: target, value: value}
+end

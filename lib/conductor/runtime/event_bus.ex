@@ -5,8 +5,8 @@ defmodule Conductor.Runtime.EventBus do
   `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event, a `DependenciesChanged` Event and an `EpicMet` Event (conductor#201) go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
-  A `StopChanged` Event goes to the subscribers and to the CommandPicker, which picks the Command that shows the Card's
-  state or alerts the Owner of a Delay (conductor#83).
+  A `StopChanged` Event goes to the subscribers, such as the Progress page (conductor#182), and to the CommandPicker,
+  which picks the Command that alerts the Owner of a Delay (conductor#83).
 
   A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it (conductor#58). For a Card
   that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
@@ -53,6 +53,14 @@ defmodule Conductor.Runtime.EventBus do
 
   # The tests subscribe to it too (test/support/state_keeper_reads.ex).
   @topic "events"
+
+  @doc """
+  Subscribes the caller to the Events that go to the subscribers: each arrives as `{:event, event}`. A Display, such as
+  the Progress page (conductor#182), subscribes first and then loads its snapshot
+  (guides/architecture/ui-and-operations.md, section 2).
+  """
+  @spec subscribe() :: :ok | {:error, term()}
+  def subscribe, do: Phoenix.PubSub.subscribe(Conductor.PubSub, @topic)
 
   @doc "Delivers `event` to the subscribers, and hands the Commands the CommandPicker picks from it to ObanUniqueJob."
   @spec publish(

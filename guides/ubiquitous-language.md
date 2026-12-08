@@ -132,8 +132,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **MoveCard** (Thing): The Command that moves a Card into the Board column of its Stage, forward only.
 - **PostChecks** (Thing): The Command that posts the result of each Check that a walk ran on the newest commit of the Card's pull request, as one commit status `conductor/<Check>` for each Check ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **ReportChange** (Thing): The Command that writes on a Card that an input the Owner approved changed. It also writes the Reason of a move back of the Card, as one comment.
-- **ShowState** (Thing): The Command that puts the Now label on a Card.
-- **ReportDelay** (Thing): The Command that adds the `Delay` label to a Card and writes its one comment.
+- **ReportDelay** (Thing): The Command that sends the Owner one message for a Delay, through the Activepieces flow.
 - **RedrawRoadmap** (Thing): The Command that writes the newly drawn roadmap graph to its file on its own branch.
 - **WriteSettings** (Thing): The Command that writes the settings of the AI Coding Tool of one Engineer or the TechLead, from the tool policy and its live grants.
 
@@ -147,12 +146,18 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
 - **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused` or `no-reason`. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
-- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with the `Delay` label and one comment. The comment names who must act: the Owner, or the TechLead, or Conductor has a bug.
+- **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with one message. The Progress page shows it on the Owner's to-do list until the Stop ends. The message names who must act: the Owner, or the TechLead, or Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Config sets a fixed budget for each Cause; `session-not-ended` has none, so it is never a Delay.
 - **Merge budget** (Thing): How long a reversible pull request with green CI may wait for its merge before its `merge-not-run` Stop starts. Conductor sets it from its own merge history: the 90th percentile of the time from green CI to merge of the last 100 merges of reversible pull requests, and 10 minutes until 20 merges exist (kept by `test/features/conductor_94_test.exs`). Only the Owner merges an irreversible Card, so its green pull request gets `owner-decision`, not a merge budget (kept by `test/features/conductor_94_test.exs`).
 - **Punch list** (Thing): Each Cause of a Stop once, with the total time of its Stops, its count of Stops and its 3 longest Cards. It ranks each Cause by its total time, and an open Stop counts to now (kept by `test/features/conductor_94_test.exs` and `test/conductor/core/punch_list_test.exs`). The TechLead reads it with the query `punch_list` and names the hotspots to fix.
 - **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card, and each Wait that the TechLead did not see in time (`not-acknowledged`). The TechLead's list holds the Waits, the least time left first. Conductor types the whole TechLead's list into the TechLead's session at each change, between turns. The TechLead's next turn reads it: an item is read when that turn starts and ends, and done when its Stop ends, never by a written marker.
-- **Now label** (Thing): The label `Now: <state>` that shows on a Card what it is doing, such as `Now: waiting on CI`. Conductor puts it when a Stop has lasted 2 minutes, and puts `Now: working` when the Stop ends.
+
+### Displays
+
+- **Display** (Thing): A screen that shows the Owner what Conductor does. It subscribes to the EventBus first, then loads its snapshot through the queries, and sends no Command ([UI and Operations](architecture/ui-and-operations.md#2-displays-and-the-progress-page)).
+- **Progress page** (Thing): The Display at `/progress`: the Owner's to-do list, the TechLead's to-do list, one Lane card for each active Engineer, the Burn-down next to the roadmap graph, and the Performance measures of the last 4 weeks.
+- **Lane card** (Thing): One active Engineer on the Progress page: its Card, its state, its time in that state and the newest line of its Action log.
+- **Burn-down** (Thing): The count of the Cards of the roadmap milestone, closed and open, one row for each UTC day of the last 30. The StateKeeper saves the row of a day at its first Clock Fact, and nobody types a row.
 
 ### Performance measures
 
@@ -171,7 +176,6 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 
 A guide uses each word below, but no built part has it yet. The open Card that builds the part adds the term back.
 
-- MISSING: Displays (card 182 builds the Progress page).
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
 - MISSING: TokenCounter (card 117 builds the token count).
