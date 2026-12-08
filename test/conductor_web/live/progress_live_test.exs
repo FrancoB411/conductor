@@ -1,21 +1,25 @@
 defmodule ConductorWeb.ProgressLiveTest do
   @moduledoc """
-  The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus. A read
-  that fails keeps the state it read last on the page and shows the error notice, and the next read that works
-  clears it. A renamed `actions` table stands in for a StateKeeper that cannot read the Action log of a lane.
+  The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus: when a
+  Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
+  on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
+  for a StateKeeper that cannot read the Action log of a lane.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
-  import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
+  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Storage.Repo
 
   @endpoint ConductorWeb.Endpoint
@@ -26,6 +30,36 @@ defmodule ConductorWeb.ProgressLiveTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     BoardActions.start_board()
+  end
+
+  # The Stop on CI shows after 2 minutes and ends at the next prompt. The StateKeeper publishes each StopChanged Event
+  # on the EventBus, and the page that the Owner opened once draws each new state: no second `live/2`.
+  test "the open page shows the new state of a lane when the Card's Stop changes, with no reload",
+       %{card: card} do
+    StopsPass.run(DateTime.add(@t0, -60))
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, "pending")
+    reconcile()
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+    StopsPass.run(DateTime.add(@t0, 60))
+    lane = "#lane-" <> (card |> String.split("#") |> List.last())
+
+    :ok = EventBus.subscribe()
+    {:ok, view, _html} = live(build_conn(), "/progress")
+    assert has_element?(view, lane <> "-state", "Waiting on CI")
+    assert has_element?(view, lane <> "-time", "1 min")
+
+    StopsPass.run(DateTime.add(@t0, 3 * 60))
+    assert_receive {:event, %StopChanged{card: ^card, change: :shown}}
+    assert has_element?(view, lane <> "-state", "Waiting on CI")
+    assert has_element?(view, lane <> "-time", "3 min")
+
+    HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 4 * 60), %{"prompt" => "Go on."})
+    StopsPass.run(DateTime.add(@t0, 5 * 60))
+    assert_receive {:event, %StopChanged{card: ^card, change: :ended}}
+    assert has_element?(view, lane <> "-state", "Working")
+    assert has_element?(view, lane <> "-time", "1 min")
   end
 
   test "a failed read keeps the last lanes and shows the error notice until a read works", %{

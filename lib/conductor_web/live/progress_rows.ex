@@ -20,7 +20,7 @@ defmodule ConductorWeb.ProgressRows do
     titles = read.roadmap.titles
 
     %{
-      lanes: for(lane <- read.lanes, do: lane(lane, titles)),
+      lanes: for(lane <- read.lanes, do: lane(lane)),
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
@@ -29,10 +29,11 @@ defmodule ConductorWeb.ProgressRows do
     }
   end
 
-  defp lane(lane, titles),
+  # The title of a lane comes from `Queries.Lanes` (`StateKeeper.ProgressView`), or is the Card when no Fact names it.
+  defp lane(lane),
     do: %{
       card: number(lane.card),
-      title: lane.title || titles[lane.card] || lane.card,
+      title: lane.title || lane.card,
       state: lane_state(lane),
       label: sentence(lane.words),
       time: duration(lane.seconds),
@@ -125,6 +126,7 @@ defmodule ConductorWeb.ProgressRows do
     String.upcase(first) <> rest
   end
 
-  # The number of a Card: `conductor#182` gives `182`.
-  defp number(card), do: card |> String.split("#") |> List.last()
+  @doc "The number of a Card, as the page names it in an element id: `conductor#182` gives `182`."
+  @spec number(String.t()) :: String.t()
+  def number(card), do: card |> String.split("#") |> List.last()
 end

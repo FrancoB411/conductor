@@ -18,6 +18,7 @@ defmodule ConductorWeb.ProgressLive do
   alias Conductor.Inputs.API.Authenticator
   alias Conductor.Runtime.EventBus
   alias ConductorWeb.Progress
+  alias ConductorWeb.ProgressRows
 
   @impl true
   def mount(_params, _session, socket) do
@@ -216,11 +217,11 @@ defmodule ConductorWeb.ProgressLive do
           <ul id={id} class="flex flex-wrap gap-1.5">
             <li
               :for={card <- cards}
-              id={"roadmap-card-#{number(card)}"}
+              id={"roadmap-card-#{ProgressRows.number(card)}"}
               title={@roadmap.titles[card]}
               class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs"
             >
-              #{number(card)}
+              #{ProgressRows.number(card)}
             </li>
             <li :if={cards == []} class="text-sm text-muted">{gettext("None")}</li>
           </ul>
@@ -229,6 +230,4 @@ defmodule ConductorWeb.ProgressLive do
     </.panel>
     """
   end
-
-  defp number(card), do: card |> String.split("#") |> List.last()
 end
