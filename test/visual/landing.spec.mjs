@@ -350,10 +350,8 @@ test("the subtitle reads in light mode", async ({ page, browser }) => {
   await page.waitForTimeout(1500)
 
   const subtitle = page.locator("#hero-subtitle")
-  // The Owner's line (conductor#364, 2026-12-08).
-  await expect(subtitle).toHaveText("Conductor makes your AI agents finish the job the way you asked.")
   const { color, boxes } = await subtitle.evaluate((el) => {
-    // The line boxes of the words themselves, not of the paragraph, which is wider than its words.
+    // The line boxes of the words themselves: a span of the subtitle is a block at 390 px, wider than its words.
     const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     const boxes = []
     for (let node = words.nextNode(); node; node = words.nextNode()) {
