@@ -56,7 +56,7 @@ defmodule ConductorWeb.StartLive do
         id="main"
         class="hero-fade relative isolate flex flex-1 items-center justify-center overflow-hidden px-4 py-6 sm:px-6 sm:py-10"
       >
-        <.hero_scene id="start-scene" src={~p"/images/hero-threshold.webp"} hook />
+        <.hero_scene id="start-scene" src={~p"/images/hero-first-frame.webp"} hook />
         <%!-- In the light theme a pale layer lightens the dark picture, so the line under the heading stays legible. --%>
         <div class="absolute inset-0 -z-10 bg-base-200/50 dark:hidden" aria-hidden="true"></div>
         <div class="flex w-full max-w-3xl flex-col items-center gap-6 sm:gap-8">

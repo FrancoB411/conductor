@@ -28,8 +28,11 @@ defmodule Conductor.Features.Conductor375Test do
   # Scenario: A visitor goes from the landing page to the Docs
 
   defwhen ~r|^the visitor opens / and presses Docs\z|, _, %{site: site} do
+    # The hero tests of conductor#387 keep its rule that the built site serves the same page: the page fades in on the
+    # motion, or on its still picture.
     tests =
-      "the Docs links open the README page|the page shows no console error|the page matches its baseline"
+      "the Docs links open the README page|the page shows no console error|the page matches its baseline|" <>
+        "the page fades in on the motion|the page fades in on the still picture"
 
     {:ok, %{output: LandingBrowser.run(tests, site <> "/")}}
   end
@@ -43,6 +46,8 @@ defmodule Conductor.Features.Conductor375Test do
     assert_passed(output, "the Docs links open the README page", all)
     assert_passed(output, "the page shows no console error", all)
     assert_passed(output, "the page matches its baseline", LandingBrowser.reduced())
+    assert_passed(output, "the page fades in on the motion", LandingBrowser.motion())
+    assert_passed(output, "the page fades in on the still picture", all)
 
     # /docs/ answers the index.html of the Docs, which leads to the README page.
     index = get(site <> "/docs/")

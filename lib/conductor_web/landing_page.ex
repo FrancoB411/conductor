@@ -10,14 +10,15 @@ defmodule ConductorWeb.LandingPage do
   @doc """
   The assigns of the landing page, whose Docs links go to `docs`: `/docs/index.html` in the app, and `/docs/` on the
   public site. Its GitHub links go to `:github_url` of the config. The root layout starts the page on the centered
-  wing mark (`splash`) until its fonts and its `hero` picture are ready, so nothing flashes.
+  wing mark (`splash`) until its fonts and its hero are ready, so nothing flashes: the first frame of the motion, or
+  `hero`, the still picture of that frame, which the page loads only when the motion cannot run (conductor#387).
   """
   @spec assigns(String.t()) :: keyword()
   def assigns(docs) do
     [
       page_title: "Conductor: leave your agents working, come back to merged code",
       splash: true,
-      hero: ~p"/images/hero-threshold.webp",
+      hero: ~p"/images/hero-first-frame.webp",
       docs: docs,
       github: Application.fetch_env!(:conductor, :github_url),
       body_class:

@@ -37,15 +37,16 @@ picture that fades into the motion, and no flash of unstyled content (below).
 
 ## The landing page's motion and first paint
 
-- The hero runs the live site's canvas motion over `hero-threshold.webp`: `hero-motion.js` (the sculpture) and
-  `anamorphic-lens.js` (the lens pass), from dendral/conductor-landing-site `public/`. The still picture fades into the
-  motion once its first frame is drawn and the page shows itself. The adapters of the tools section show no icon (conductor#364).
+- The hero runs the live site's canvas motion: `hero-motion.js` (the sculpture) and `anamorphic-lens.js` (the lens
+  pass), from dendral/conductor-landing-site `public/`. The page fades in on the motion's first frame, or on
+  `hero-first-frame.webp`, a still picture of that frame, when the motion cannot run; `hero-choice.js` picks one before
+  the fade, and the browser fetches the picture only then (conductor#387). The adapters of the tools section show no icon (conductor#364).
   These scripts are ES modules in `assets/js/landing/`: the real page bundles them through `app.js`, and
   `landing.html` loads the same files from `/js/landing/` (`../serve.mjs`), so the two never differ (conductor#46).
-- Under reduced motion all of it stops and the still picture stays; the pictures of `../shoot.mjs` use reduced motion.
+- Under reduced motion all of it stops and the still picture shows; the pictures of `../shoot.mjs` use reduced motion.
 - No flash of unstyled content: the theme is set before the first paint, the critical rules sit in the head, Inter is
   preloaded and never swaps from a fallback face (`font-display: block` in the theme file), and the hero picture has
-  its size. `ready.js` shows only the centered wing mark until Inter and the hero picture are ready, then
+  its size. `ready.js` shows only the centered wing mark until Inter and the hero (the first frame or the still picture) are ready, then
   fades the page in; while Inter is late, or if it never loads, only the wing mark shows. The rules are in `assets/css/landing.css` and the script is
   `assets/js/landing/ready.js`; the real page and the design share both (conductor#46).
 

@@ -1,7 +1,7 @@
 defmodule Conductor.LandingBrowser do
   @moduledoc """
   Runs the browser tests of `test/visual/landing.spec.mjs` from a feature test (conductor#46, conductor#364): it builds
-  the assets, starts Conductor on a free port of 127.0.0.1 and runs the tests whose names match, in the landing
+  the assets, starts Conductor on a free port of 127.0.0.1 (as localhost) and runs the tests whose names match, in the landing
   projects of `test/visual/playwright.config.mjs`. The projects `landing-*` stop motion, as a browser that asks for
   reduced motion; `landing-motion-*` allow it.
   """
@@ -40,8 +40,9 @@ defmodule Conductor.LandingBrowser do
         {Bandit, plug: ConductorWeb.Endpoint, ip: :loopback, port: 0, startup_log: false}
       )
 
+    # The host of the endpoint URL, localhost: the start page's LiveView socket (conductor#387) checks the origin.
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    run(tests, "http://127.0.0.1:#{port}/landing")
+    run(tests, "http://localhost:#{port}/landing")
   end
 
   @doc """

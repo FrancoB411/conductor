@@ -3,9 +3,14 @@
 // LANDING_URL and runs each test by its name (--grep), one test for each browser scenario of the Card:
 //   "the page shows no console error"              The page shows no browser console error
 //   "the page matches its design"                  The page matches the design at desktop and phone width
-//   "the still picture fades into the motion"      The still image fades into the animation
 //   "the motion stops under reduced motion"        The Card's rule: the motion stops under reduced motion
 //   "nothing flashes while the page loads"         Nothing flashes while the page loads
+// And test/features/conductor_387_test.exs runs the tests of conductor#387, which replaced the scenario "The still
+// image fades into the animation" of conductor#46:
+//   "the page fades in on the motion"              The motion runs
+//   "the page fades in on the still picture"       The motion cannot run
+//   "the start page opens on the motion"           The start page
+//   "the start page opens on the still picture"    The same scenario
 // And test/features/conductor_364_test.exs runs the tests of conductor#364:
 //   "the theme switch changes the theme"           A visitor switches the theme on the landing page
 //   "the page matches its baseline"                The same scenario: the page in light and dark, for the Owner
@@ -18,6 +23,8 @@
 //   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
 //   "the page shows no console error"              The same scenario: the site breaks no rule of its policy
 //   "the page matches its baseline"                The same scenario: the built page is the approved page
+//   "the page fades in on the motion"              conductor#387's rule: the built site serves the same page
+//   "the page fades in on the still picture"       The same rule
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs test/features/conductor_364_test.exs`.
 import { test, expect } from "@playwright/test"
@@ -92,51 +99,131 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   expect(await page.screenshot({ fullPage: true })).toMatchSnapshot("landing.png")
 })
 
-test("the still picture fades into the motion", async ({ page }) => {
-  test.skip(reduced() !== "no-preference", "a browser that allows motion")
-  // From the first frame, each frame records the opacity of the page, the still picture and the canvas.
+// conductor#387: the hero of the landing page (the default) or of the start page (url). From the first frame, each
+// frame records the opacity of the page (of the scene on the start page, which has no splash), the splash, Inter, and
+// what the scene shows: the motion (data-live), the still picture (data-still), a canvas, the picture. `fail` makes
+// the motion fail in a browser that runs it: "error" answers app.js with a script that throws, so no motion starts and
+// the 3-second limit picks the still picture; "context" gives the canvases no 2D context, so the motion fails at once.
+async function openHero(page, { url = landing, fail } = {}) {
+  const requests = []
+  page.on("request", (request) => requests.push(new URL(request.url()).pathname))
+  if (fail === "error")
+    await page.route(/\/assets\/js\/app\.js/, (route) =>
+      route.fulfill({ contentType: "text/javascript", body: 'throw new Error("the motion fails")' }),
+    )
+  if (fail === "context") await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null })
   await page.addInitScript(() => {
-    window.frames_ = []
+    window.hero_ = []
+    const shows = (el) => {
+      const style = el && getComputedStyle(el)
+      return Boolean(style) && style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0
+    }
     const sample = () => {
       const scene = document.querySelector(".study-scene")
-      const page = document.getElementById("landing-page")
-      if (scene && page) {
-        window.frames_.push({
-          loading: document.documentElement.hasAttribute("data-loading"),
+      if (scene) {
+        const img = scene.querySelector("img")
+        const splash = document.getElementById("landing-splash")
+        window.hero_.push({
+          time: performance.now(), // since the navigation started
+          page: Number(getComputedStyle(document.getElementById("landing-page") ?? scene).opacity),
+          splash: splash ? Number(getComputedStyle(splash).opacity) : 0,
+          inter: document.fonts.check("1em Inter") && document.fonts.check("italic 1em Inter"),
           live: scene.hasAttribute("data-live"),
-          page: Number(getComputedStyle(page).opacity),
-          img: Number(getComputedStyle(scene.querySelector("img")).opacity),
-          canvas: Number(getComputedStyle(scene.querySelector("canvas")).opacity),
+          still: scene.hasAttribute("data-still"),
+          canvas: [...scene.querySelectorAll("canvas")].some(shows),
           canvasDisplay: getComputedStyle(scene.querySelector("canvas")).display,
+          img: shows(img),
+          decoded: Boolean(img.complete && img.naturalWidth > 0),
         })
       }
       requestAnimationFrame(sample)
     }
     requestAnimationFrame(sample)
   })
-  await open(page)
-  await page.waitForFunction(() => window.frames_.at(-1)?.canvas === 1, null, { timeout: 5000 })
-  const frames = await page.evaluate(() => window.frames_)
-  const shown = frames.filter((frame) => !frame.loading)
+  await page.goto(url, { waitUntil: "commit" })
+  await page.waitForFunction(() => window.hero_?.at(-1)?.page === 1, null, { timeout: 15000 })
+  await page.waitForTimeout(300)
+  return { frames: await page.evaluate(() => window.hero_), requests }
+}
 
-  // The hero first shows hero-threshold.webp: the first frame that shows the page shows the still picture, and no
-  // canvas over it yet.
-  expect(await page.locator(".study-scene img").getAttribute("src")).toBe("/images/hero-threshold.webp")
-  expect(shown[0].img).toBeGreaterThan(0)
-  expect(shown[0].canvas).toBe(0)
-  expect(shown.every((frame) => frame.canvasDisplay !== "none")).toBe(true)
+const stillPicture = "/images/hero-first-frame.webp"
+const shown = (frames) => frames.filter((frame) => frame.page > 0)
 
-  // The animation fades in once its first frame is drawn (data-live), with no jump: the canvas opacity is a transition
-  // of 1.2 s, it only rises, and the frames pass through values between 0 and 1.
-  expect(await page.locator(".study-scene canvas").first().evaluate((el) => getComputedStyle(el).transition)).toBe("opacity 1.2s")
-  const fading = shown.filter((frame) => frame.live)
-  const canvas = fading.map((frame) => frame.canvas)
-  expect(canvas.some((opacity) => opacity > 0 && opacity < 1)).toBe(true)
-  canvas.slice(1).forEach((opacity, i) => expect(opacity).toBeGreaterThanOrEqual(canvas[i]))
-  // And the still picture fades out under it, never up again.
-  const img = fading.map((frame) => frame.img)
-  img.slice(1).forEach((opacity, i) => expect(opacity).toBeLessThanOrEqual(img[i]))
-  expect(frames.every((frame) => frame.loading || frame.canvas === 0 || frame.live)).toBe(true)
+// The hero shows the motion from the first frame that shows the page: the canvases are drawn and shown, the picture
+// hidden, and the browser never asks for the still picture.
+function expectMotion(frames, requests) {
+  expect(shown(frames).length).toBeGreaterThan(0)
+  for (const frame of shown(frames)) {
+    expect(frame.live && !frame.still, "the motion is drawn before the page shows").toBe(true)
+    expect(frame.canvas, "a canvas shows").toBe(true)
+    expect(frame.img, "the still picture is hidden").toBe(false)
+  }
+  expect(requests.filter((path) => path.startsWith("/images/"))).toEqual([])
+  expect(frames.at(-1).page).toBe(1)
+}
+
+// The hero shows the still picture from the first frame that shows the page, decoded; no canvas shows in any frame.
+async function expectStill(page, frames, requests) {
+  expect(shown(frames).length).toBeGreaterThan(0)
+  for (const frame of shown(frames)) {
+    expect(frame.still && frame.decoded, "the still picture is ready before the page shows").toBe(true)
+    expect(frame.img, "the still picture shows").toBe(true)
+  }
+  expect(frames.every((frame) => !frame.canvas), "the canvases stay hidden").toBe(true)
+  if (reduced() === "reduce") expect(frames.every((frame) => frame.canvasDisplay === "none")).toBe(true)
+  expect(requests.filter((path) => path === stillPicture)).toHaveLength(1)
+  expect(await page.locator(".study-scene img").getAttribute("src")).toBe(stillPicture)
+  expect(frames.at(-1).page).toBe(1)
+}
+
+// conductor#387, scenario 1: the splash shows until Inter and the first frame of the motion are ready, then the page
+// fades in with the motion already drawn; the browser never asks for the still picture.
+test("the page fades in on the motion", async ({ page }) => {
+  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
+  const { frames, requests } = await openHero(page)
+  for (const frame of frames) {
+    if (frame.page > 0) expect(frame.inter && frame.live).toBe(true)
+    else expect(frame.splash).toBe(1)
+  }
+  expectMotion(frames, requests)
+})
+
+// conductor#387, scenario 2: under reduced motion, after a script error and with no 2D context, the page loads the still
+// picture and fades in on it, and the canvases stay hidden. A motion that draws no first frame in 3 seconds counts as
+// failed.
+test("the page fades in on the still picture", async ({ browser, page }) => {
+  test.setTimeout(60000)
+  const cases = reduced() === "reduce" ? [undefined] : ["error", "context"]
+  for (const fail of cases) {
+    const context = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: reduced() })
+    const tab = await context.newPage()
+    const { frames, requests } = await openHero(tab, { fail })
+    for (const frame of frames) {
+      if (frame.page > 0) expect(frame.inter).toBe(true)
+      else expect(frame.splash).toBe(1)
+    }
+    await expectStill(tab, frames, requests)
+    if (fail === "error") expect(shown(frames)[0].time).toBeGreaterThan(3000)
+    await context.close()
+  }
+})
+
+// conductor#387, scenario 3: the start page shows the same scene, and fades it in on the motion.
+test("the start page opens on the motion", async ({ page }) => {
+  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
+  const { frames, requests } = await openHero(page, { url: new URL("/", landing).href })
+  expectMotion(frames, requests)
+})
+
+// conductor#387, scenario 3: the start page fades its scene in on the still picture under reduced motion, and when the
+// motion fails.
+test("the start page opens on the still picture", async ({ browser, page }) => {
+  const context = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: reduced() })
+  const tab = await context.newPage()
+  const fail = reduced() === "reduce" ? undefined : "context"
+  const { frames, requests } = await openHero(tab, { url: new URL("/", landing).href, fail })
+  await expectStill(tab, frames, requests)
+  await context.close()
 })
 
 test("the motion stops under reduced motion", async ({ page }) => {
@@ -197,7 +284,8 @@ async function load(context, delays) {
       const root = document.documentElement
       const page = document.getElementById("landing-page")
       const splash = document.getElementById("landing-splash")
-      const hero = document.querySelector(".study-scene img")
+      const scene = document.querySelector(".study-scene")
+      const hero = scene?.querySelector("img")
       if (document.body) {
         window.frames_.push({
           time: performance.now(), // since the navigation started
@@ -208,7 +296,10 @@ async function load(context, delays) {
           page: page ? Number(getComputedStyle(page).opacity) : 0,
           splash: splash ? Number(getComputedStyle(splash).opacity) : 0,
           inter: document.fonts.check("1em Inter") && document.fonts.check("italic 1em Inter"),
-          hero: Boolean(hero?.complete && hero.naturalWidth > 0),
+          // The hero is ready: the first frame of the motion is drawn, or the still picture is decoded (conductor#387).
+          hero: Boolean(
+            scene?.hasAttribute("data-still") ? hero.complete && hero.naturalWidth > 0 : scene?.hasAttribute("data-live"),
+          ),
         })
       }
       requestAnimationFrame(sample)
@@ -221,8 +312,8 @@ async function load(context, delays) {
 
 const recorded = (page) => page.evaluate(() => ({ frames: window.frames_, shift: window.shift_ }))
 
-// No frame is unstyled, light or in another font, and a frame shows the page only when Inter and the hero picture are
-// ready; until then it shows only the splash.
+// No frame is unstyled, light or in another font, and a frame shows the page only when Inter and the hero (the first
+// frame of the motion, or the still picture) are ready; until then it shows only the splash.
 function expectNoFlash(frames) {
   expect(frames.length).toBeGreaterThan(0)
   for (const frame of frames) {
@@ -259,19 +350,23 @@ test("nothing flashes while the page loads", async ({ page }) => {
     await tab.close()
   }
 
-  // Three tabs at once, so the test waits past 3 seconds only once. Inter is later than 3 seconds: the page waits for
-  // it, and never shows itself in a fallback font. Inter never answers, or fails: the reader sees only the centered
-  // wing mark, also after 3 seconds.
-  const [late, never, failed] = await Promise.all(
-    [3600, Infinity, "abort"].map((fonts) => load(context, [...slow, [/\/fonts\//, fonts]])),
+  // Four tabs at once, so the test waits past 3 seconds only once. Inter is later than 3 seconds: the page waits for
+  // it, and never shows itself in a fallback font, also when the motion fails and the 3-second limit of the hero picks
+  // the still picture (conductor#387: the limit picks motion or still only). Inter never answers, or fails: the reader
+  // sees only the centered wing mark, also after 3 seconds.
+  const noMotion = [/\/assets\/js\/app\.js/, "abort"]
+  const [late, lateNoMotion, never, failed] = await Promise.all(
+    [[3600], [3600, noMotion], [Infinity], ["abort"]].map(([fonts, ...more]) =>
+      load(context, [...more, ...slow, [/\/fonts\//, fonts]]),
+    ),
   )
-  await showsPage(late)
-  await late.waitForTimeout(300)
-  {
-    const { frames, shift } = await recorded(late)
+  for (const tab of [late, lateNoMotion]) {
+    await showsPage(tab)
+    await tab.waitForTimeout(300)
+    const { frames, shift } = await recorded(tab)
     expectNoFlash(frames)
     const shown = frames.find((frame) => frame.page > 0)
-    expect(shown.time).toBeGreaterThan(3000)
+    expect(shown.time).toBeGreaterThan(3600)
     expect(frames.at(-1).page).toBe(1)
     expect(shift).toBe(0)
   }
@@ -281,7 +376,7 @@ test("nothing flashes while the page loads", async ({ page }) => {
     expectNoFlash(frames)
     expect(frames.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
   }
-  await Promise.all([late, never, failed].map((tab) => tab.close()))
+  await Promise.all([late, lateNoMotion, never, failed].map((tab) => tab.close()))
 })
 
 // The theme of the root and the color of its base-200: the theme of a page as the visitor sees it.

@@ -41,15 +41,17 @@ html[data-loading] #landing-page { opacity: 0; }
   100% { transform: translate3d(-3%, 4%, 0) rotate(-6deg) scale(1); }
 }
 
-/* The landing hero's motion (assets/js/landing/hero-motion.js): the canvases start clear. Once the first frame is drawn
-   (data-live) and the page shows itself (no data-loading), the still picture fades into the motion, so the reader
-   first sees the still picture. Under reduced motion the canvases stay hidden and the still picture shows. */
-.study-scene canvas { opacity: 0; transition: opacity 1200ms ease; }
-.study-scene img { transition: opacity 1200ms ease; }
-html:not([data-loading]) .study-scene[data-live] canvas { opacity: 1; }
-html:not([data-loading]) .study-scene[data-live] img { opacity: 0; }
+/* The hero scene (hero_scene/1): the motion (assets/js/landing/hero-motion.js) or the still picture of its first frame,
+   which assets/js/landing/hero-choice.js picks before the page fades in (conductor#387). Nothing shows until the
+   choice: the canvases show once the first frame is drawn (data-live), the picture only when the still picture is
+   chosen (data-still). No cross-fade: the reader never sees one turn into the other. The landing page fades in under
+   its splash; the start page has no splash, so its scene fades in itself once the chosen hero is ready (data-ready). Under reduced motion the canvases stay
+   hidden and the still picture shows. */
+.study-scene canvas, .study-scene img { visibility: hidden; }
+.study-scene[data-live]:not([data-still]) canvas { visibility: visible; }
+.study-scene[data-still] img { visibility: visible; }
+html:not([data-splash]) .study-scene { opacity: 0; transition: opacity 600ms ease; }
+html:not([data-splash]) .study-scene[data-ready] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .study-scene canvas { display: none; }
-  html:not([data-loading]) .study-scene[data-live] img { opacity: revert-layer; } /* back to its opacity-80 class */
 }
-

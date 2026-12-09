@@ -9,7 +9,7 @@
   <title>Conductor: leave your agents working, come back to merged code</title>
   <!-- No flash of unstyled content (the Card's Design). The theme is set before the first paint; the stylesheet blocks
        the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The rules of
-       assets/css/landing.css show only the centered wing mark until Inter and the hero picture are ready, then fade the
+       assets/css/landing.css show only the centered wing mark until Inter and the hero are ready, then fade the
        page in. The first script sets data-loading and /js/landing/ready.js removes it, so without script the page
        shows at once. The motion scripts are the files of assets/js/landing/ that the real page bundles (conductor#46).
        With no theme chosen, the page follows the system (conductor#364). -->
@@ -26,7 +26,6 @@
   </script>
   <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/inter-italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/images/hero-threshold.webp" as="image" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="out/designs.css">
   <script defer src="mockup.js"></script>
   <script type="module" src="/js/landing/hero-motion.js"></script>
@@ -49,10 +48,10 @@
   <main id="main">
     <section class="hero-fade relative isolate overflow-hidden bg-base-200 pt-20">
       <!-- The live site's motion (hero-motion.js, anamorphic-lens.js) draws the sculpture and the lens pass on the two
-           canvases, then sets data-live: the still picture fades into the motion. Under reduced motion the canvases
-           stay hidden and the still picture shows. -->
+           canvases, then sets data-live. ready.js picks the motion or the still picture of its first frame before the
+           page fades in (conductor#387). Under reduced motion the canvases stay hidden and the still picture shows. -->
       <div class="study-scene absolute inset-0 -z-10" aria-hidden="true">
-        <img src="/images/hero-threshold.webp" alt="" width="1536" height="1024" fetchpriority="high" class="size-full object-cover opacity-80 grayscale">
+        <img data-src="/images/hero-first-frame.webp" alt="" width="1536" height="1024" fetchpriority="high" class="size-full object-cover">
         <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
         <canvas class="lens-pass absolute inset-0 size-full"></canvas>
         <div class="hero-shade absolute inset-0"></div>

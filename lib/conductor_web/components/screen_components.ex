@@ -246,22 +246,30 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The hero scene: the landing hero's picture and the canvases of its motion (assets/js/landing/hero-motion.js), with the
-  shade that darkens it toward the middle. The landing page shows it behind its headline, and the start page behind its
-  links (conductor#363). The caller places it: it fills its nearest positioned parent, behind the content. A LiveView
-  page passes `hook`, so the motion starts at each mount, also after a live navigation; the motion takes its graphite
-  look from the nearest element of class `graphite`. Under reduced motion the canvases stay hidden and the picture shows
-  (assets/css/landing.css).
+  The hero scene: the canvases of the landing hero's motion (assets/js/landing/hero-motion.js) and the still picture of
+  its first frame, with the shade that darkens it toward the middle. The landing page shows it behind its headline, and
+  the start page behind its links (conductor#363). The caller places it: it fills its nearest positioned parent, behind
+  the content. A LiveView page passes `hook`, so the motion starts at each mount, also after a live navigation; the
+  motion takes its graphite look from the nearest element of class `graphite`.
+
+  The scene shows the motion, or the still picture when the motion cannot run, never both (conductor#387):
+  assets/js/landing/hero-choice.js picks one before the page fades in. The picture holds its path in `data-src`, so the
+  browser fetches it only when the still picture is chosen. Under reduced motion the canvases stay hidden and the still
+  picture shows (assets/css/landing.css). A page that runs no script, such as a story page, passes `still`.
   """
   attr :src, :string,
     required: true,
-    doc: "the still picture, such as ~p\"/images/hero-threshold.webp\""
+    doc: "the still picture, such as ~p\"/images/hero-first-frame.webp\""
 
   attr :id, :string, default: nil, doc: "required with `hook`"
 
   attr :hook, :boolean,
     default: false,
     doc: "start the motion through the LiveView hook HeroMotion"
+
+  attr :still, :boolean,
+    default: false,
+    doc: "show the still picture at once, with no script: a story page"
 
   @spec hero_scene(map()) :: Phoenix.LiveView.Rendered.t()
   def hero_scene(assigns) do
@@ -270,16 +278,19 @@ defmodule ConductorWeb.ScreenComponents do
       id={@id}
       class="study-scene absolute inset-0 -z-10"
       aria-hidden="true"
+      data-still={@still}
+      data-ready={@still}
       phx-hook={@hook && "HeroMotion"}
       phx-update={@hook && "ignore"}
     >
       <img
-        src={@src}
+        src={@still && @src}
+        data-src={@src}
         alt=""
         width="1536"
         height="1024"
         fetchpriority="high"
-        class="size-full object-cover opacity-80 grayscale"
+        class="size-full object-cover"
       />
       <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
       <canvas class="lens-pass absolute inset-0 size-full"></canvas>
