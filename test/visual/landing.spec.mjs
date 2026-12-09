@@ -9,6 +9,7 @@
 // image fades into the animation" of conductor#46:
 //   "the page fades in on the motion"              The motion runs
 //   "the page fades in on the still picture"       The motion cannot run
+//   "the still picture is the first frame of the motion in each look"  The same scenario: the capture, in light and dark
 //   "the start page opens on the motion"           The start page
 //   "the start page opens on the still picture"    The same scenario
 // And test/features/conductor_364_test.exs runs the tests of conductor#364:
@@ -223,6 +224,69 @@ test("the page fades in on the motion", async ({ page }) => {
 test("the page fades in on the still picture", async ({ browser, page }) => {
   test.setTimeout(60000)
   await fadesInOnStill(browser, page, landing)
+})
+
+// conductor#387: the still picture is a capture of the motion's first frame, in the light and in the graphite (dark)
+// look. One picture serves both: the motion reads no theme, and the picture keeps the alpha of the canvases, so the
+// page lays the same pixels over the background of each theme. In each theme the landing page opens at the size of the
+// picture with no animation frame, so the motion draws only its first frame, as test/visual/hero_still.mjs captures
+// it. The canvases, laid one over the other, then match the decoded picture in each pixel, within the loss of WebP.
+test("the still picture is the first frame of the motion in each look", async ({ browser }) => {
+  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
+  for (const colorScheme of ["light", "dark"]) {
+    const context = await browser.newContext({
+      viewport: { width: 1536, height: 1024 },
+      deviceScaleFactor: 1,
+      reducedMotion: "no-preference",
+      colorScheme,
+    })
+    const tab = await context.newPage()
+    await tab.addInitScript(() => { window.requestAnimationFrame = () => 0 })
+    await tab.goto(landing)
+    await expect(tab.locator("html")).toHaveAttribute("data-theme", colorScheme)
+    await tab.waitForFunction(() => document.querySelector(".study-scene[data-live]"))
+    const difference = await tab.evaluate(async () => {
+      const [width, height] = [1536, 1024]
+      const scene = document.querySelector(".study-scene")
+      scene.style.cssText = `position: fixed; inset: 0; width: ${width}px; height: ${height}px`
+      const [sculpture, lens] = scene.querySelectorAll("canvas")
+      // The resize draws the first frame again at the picture's size.
+      await new Promise((done) => {
+        const sized = () => (sculpture.width === width ? done() : setTimeout(sized, 20))
+        sized()
+      })
+      await new Promise((done) => setTimeout(done, 200))
+      const pixels = async (draw) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext("2d")
+        await draw(context)
+        return context.getImageData(0, 0, width, height).data
+      }
+      const frame = await pixels((context) => {
+        context.drawImage(sculpture, 0, 0, width, height)
+        if (lens.width > 0) context.drawImage(lens, 0, 0, width, height)
+      })
+      const still = await pixels(async (context) => {
+        const picture = new Image()
+        picture.src = scene.querySelector("img").dataset.src
+        await picture.decode()
+        context.drawImage(picture, 0, 0, width, height)
+      })
+      let sum = 0
+      let far = 0
+      for (let i = 0; i < frame.length; i += 1) {
+        const delta = Math.abs(frame[i] - still[i])
+        sum += delta
+        if (delta > 24) far += 1
+      }
+      return { mean: sum / frame.length, far: far / frame.length }
+    })
+    expect(difference.mean, `the mean difference of a channel in the ${colorScheme} look`).toBeLessThan(2)
+    expect(difference.far, `the share of channels that differ by more than 24 in the ${colorScheme} look`).toBeLessThan(0.002)
+    await context.close()
+  }
 })
 
 // conductor#387, scenario 3: the start page loads as the landing page does (the Owner, 2026-12-09 12:50 PM).

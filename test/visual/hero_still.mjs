@@ -5,6 +5,8 @@
 // with no animation frame, so the motion draws only its first frame (time 0). It fits the scene to the window, so the
 // motion draws that frame at the picture's size, then lays the lens pass over the sculpture and saves both as one WebP
 // picture. The picture keeps the alpha of the canvases, so it shows on the dark and the light theme as the motion does.
+// One picture serves both looks: landing.spec.mjs ("the still picture is the first frame of the motion in each look")
+// checks it against the motion's first frame in the light and the graphite theme.
 //
 // Run from the repo root: `mix tailwind designs && (cd test/visual && node hero_still.mjs)`.
 import { writeFile } from "node:fs/promises"

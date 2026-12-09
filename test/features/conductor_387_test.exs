@@ -54,13 +54,24 @@ defmodule Conductor.Features.Conductor387Test do
   defgiven ~r/^a browser with reduced motion, or where the motion fails to draw its first frame\z/,
            _,
            _ do
-    {:ok, %{tests: "the page fades in on the still picture"}}
+    {:ok,
+     %{
+       tests:
+         "the page fades in on the still picture|the still picture is the first frame of the motion in each look"
+     }}
   end
 
+  # The capture holds in the light and in the graphite look: one picture with the alpha of the canvases serves both.
   defthen ~r/^the page loads the still picture, a capture of the motion's first frame\z/,
           _,
           %{output: output} do
     assert_passed(output, "the page fades in on the still picture", @reduced ++ @motion)
+
+    assert_passed(
+      output,
+      "the still picture is the first frame of the motion in each look",
+      @motion
+    )
   end
 
   defthen ~r/^the page fades in on that picture\z/, _, %{output: output} do
