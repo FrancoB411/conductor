@@ -95,6 +95,11 @@ no design to look like: the big cards of the start page, the new-tab buttons of 
 span around its buttons), and the notices, icons and layout of the app pages. The visual test compares their story
 pages with their baselines, as for the parts above.
 
+On 2026-12-09 the Owner approved the 24 baselines of conductor#396 in a comment on that Card: the 12 new story pages
+(the six parts of this table, and the theme switch and the five landing parts of the table above), at 1440 px and 390
+px, from CI run 19827: "Images approved". The approval holds the state `both` of the flash group as the page draws it
+today: the error notice covers the info notice.
+
 | Part | Module | Story | States |
 |---|---|---|---|
 | Big card (`big_card/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/big_card.story.exs` | progress, controls, docs |
