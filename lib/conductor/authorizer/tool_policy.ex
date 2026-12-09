@@ -270,7 +270,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
   """
   @spec use(atom(), call()) :: String.t()
   def use(id, call) do
-    text = if id in @text_rules, do: hidden_text(id, ShellLine.read(bash(call)))
+    text = if Enum.member?(@text_rules, id), do: hidden_text(id, ShellLine.read(bash(call)))
 
     case text do
       nil ->
@@ -301,7 +301,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
   defp plain?(:production_command, _line, read) do
     Enum.any?(read.commands, fn
       %{words: [program | args]} when program in ["terraform", "tofu"] ->
-        Enum.any?(args, &(&1 in ["apply", "destroy"]))
+        Enum.any?(args, &Enum.member?(["apply", "destroy"], &1))
 
       _command ->
         false
@@ -340,7 +340,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
   # whose last argument it is, or an `rm` of it. A command that only reads the file writes nothing.
   defp writes_settings?(%{words: words, redirects: redirects}) do
     Enum.any?(redirects, fn {op, target} ->
-      op in [">", ">>", ">|", "&>", "&>>", "<>"] and target =~ @settings_file
+      Enum.member?([">", ">>", ">|", "&>", "&>>", "<>"], op) and target =~ @settings_file
     end) or writes_file?(words)
   end
 
