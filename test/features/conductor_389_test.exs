@@ -3,7 +3,8 @@ defmodule Conductor.Features.Conductor389Test do
   # README text word for word; test/fixtures/conductor_389/README.md holds that text. Each detail that the old README
   # held moved to a guide or to AGENTS.md: the start steps to guides/start.md, the Develop detail to
   # guides/architecture/changing-code.md.
-  # The second scenario builds the public site with `mix site.build` (test/support/built_site.ex), as card 375 does.
+  # The second scenario builds and serves the public site with `mix site.build` (test/support/built_site.ex), as card
+  # 375 does, and loads /docs/start.html, the page that the README links.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-389.feature"
 
@@ -94,20 +95,13 @@ defmodule Conductor.Features.Conductor389Test do
 
     assert lost == [], "No Docs page holds: #{Enum.join(lost, "; ")}"
 
-    # The README links the Docs of the public site. The site builds the start guide as a page of the Docs, and
-    # /docs/ opens the README page, which links the start guide.
-    assert File.read!("README.md") =~ "(https://conductor.dendral.net/docs/)"
-    site = BuiltSite.build()
-    start = File.read!(Path.join(site, "docs/start.html"))
+    # The README links the start guide of the public site, and the built site serves that page with the full steps.
+    assert File.read!("README.md") =~ "(https://conductor.dendral.net/docs/start.html)"
+    start = Req.get!(BuiltSite.serve() <> "/docs/start.html", redirect: false, retry: false)
+    assert start.status == 200, "/docs/start.html answers #{start.status}"
 
     for step <- ["mkdir -p ~/conductor", "setup-session-helper.sh", "make start"],
-        do: assert(start =~ step, "docs/start.html lacks #{step}")
-
-    # ExDoc fills the sidebar of each page, the README page too, from one script that lists each page.
-    [_, main] = Regex.run(~r/url=([^"]+)"/, File.read!(Path.join(site, "docs/index.html")))
-    page = File.read!(Path.join(site, "docs/" <> main))
-    [_, sidebar] = Regex.run(~r/src="(dist\/sidebar_items-[^"]+)"/, page)
-    assert File.read!(Path.join(site, "docs/" <> sidebar)) =~ ~s("id":"start")
+        do: assert(start.body =~ step, "/docs/start.html lacks #{step}")
   end
 
   # Scenario: The license

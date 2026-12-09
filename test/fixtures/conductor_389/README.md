@@ -43,7 +43,7 @@ Claude Code.
 3. Run `make start`.
 
 Conductor opens its start page at http://127.0.0.1:4010. The
-[Docs](https://conductor.dendral.net/docs/) give each step in full, with the
+[Docs](https://conductor.dendral.net/docs/start.html) give each step in full, with the
 one-time setup of the agent users.
 
 ## Develop
