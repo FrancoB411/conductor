@@ -176,54 +176,71 @@ async function expectStill(page, frames, requests) {
   expect(frames.at(-1).page).toBe(1)
 }
 
-// conductor#387, scenario 1: the splash shows until Inter and the first frame of the motion are ready, then the page
-// fades in with the motion already drawn; the browser never asks for the still picture.
-test("the page fades in on the motion", async ({ page }) => {
-  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
-  const { frames, requests } = await openHero(page)
+// conductor#387, scenarios 1 and 3: the splash shows until Inter and the first frame of the motion are ready, then the
+// page at `url` fades in with the motion already drawn; the browser never asks for the still picture.
+async function fadesInOnMotion(page, url) {
+  const { frames, requests } = await openHero(page, { url })
+  expect(frames[0].page).toBe(0)
   for (const frame of frames) {
     if (frame.page > 0) expect(frame.inter && frame.live).toBe(true)
     else expect(frame.splash).toBe(1)
   }
   expectMotion(frames, requests)
-})
+  return page
+}
 
-// conductor#387, scenario 2: under reduced motion, after a script error and with no 2D context, the page loads the still
-// picture and fades in on it, and the canvases stay hidden. A motion that draws no first frame in 3 seconds counts as
-// failed.
-test("the page fades in on the still picture", async ({ browser, page }) => {
-  test.setTimeout(60000)
+// conductor#387, scenarios 2 and 3: under reduced motion, after a script error and with no 2D context, the page at `url`
+// loads the still picture and fades in on it, after the splash, and the canvases stay hidden. A motion that draws no
+// first frame in 3 seconds counts as failed. `after` checks each tab once the page is shown.
+async function fadesInOnStill(browser, page, url, after = async () => {}) {
   const cases = reduced() === "reduce" ? [undefined] : ["error", "context"]
   for (const fail of cases) {
     const context = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: reduced() })
     const tab = await context.newPage()
-    const { frames, requests } = await openHero(tab, { fail })
+    const { frames, requests } = await openHero(tab, { url, fail })
+    expect(frames[0].page).toBe(0)
     for (const frame of frames) {
       if (frame.page > 0) expect(frame.inter).toBe(true)
       else expect(frame.splash).toBe(1)
     }
     await expectStill(tab, frames, requests)
     if (fail === "error") expect(shown(frames)[0].time).toBeGreaterThan(3000)
+    else await after(tab)
     await context.close()
   }
+}
+
+// The start page, once its LiveView has joined: the join leaves the chosen hero as it was. hero_scene/1 keeps the
+// choice on the inner .study-scene, as LiveView removes a script's data-* attributes from the element of the hook.
+const startPage = () => new URL("/", landing).href
+const joined = (tab) => tab.waitForSelector("[data-phx-main].phx-connected", { state: "attached" })
+
+test("the page fades in on the motion", async ({ page }) => {
+  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
+  await fadesInOnMotion(page, landing)
 })
 
-// conductor#387, scenario 3: the start page shows the same scene, and fades it in on the motion.
+test("the page fades in on the still picture", async ({ browser, page }) => {
+  test.setTimeout(60000)
+  await fadesInOnStill(browser, page, landing)
+})
+
+// conductor#387, scenario 3: the start page loads as the landing page does (the Owner, 2026-12-09 12:50 PM).
 test("the start page opens on the motion", async ({ page }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
-  const { frames, requests } = await openHero(page, { url: new URL("/", landing).href })
-  expectMotion(frames, requests)
+  await fadesInOnMotion(page, startPage())
+  await joined(page)
+  expect(await page.locator(".study-scene").evaluate((scene) => scene.hasAttribute("data-live"))).toBe(true)
+  await expect(page.locator(".study-scene canvas").first()).toHaveCSS("visibility", "visible")
 })
 
-// conductor#387, scenario 3: the start page fades its scene in on the still picture under reduced motion, and when the
-// motion fails.
 test("the start page opens on the still picture", async ({ browser, page }) => {
-  const context = await browser.newContext({ viewport: page.viewportSize(), reducedMotion: reduced() })
-  const tab = await context.newPage()
-  const fail = reduced() === "reduce" ? undefined : "context"
-  const { frames, requests } = await openHero(tab, { url: new URL("/", landing).href, fail })
-  await expectStill(tab, frames, requests)
-  await context.close()
+  test.setTimeout(60000)
+  await fadesInOnStill(browser, page, startPage(), async (tab) => {
+    await joined(tab)
+    expect(await tab.locator(".study-scene").evaluate((scene) => scene.hasAttribute("data-still"))).toBe(true)
+    await expect(tab.locator(".study-scene img")).toHaveCSS("visibility", "visible")
+  })
 })
 
 test("the motion stops under reduced motion", async ({ page }) => {

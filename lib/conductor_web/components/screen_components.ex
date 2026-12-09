@@ -256,6 +256,11 @@ defmodule ConductorWeb.ScreenComponents do
   assets/js/landing/hero-choice.js picks one before the page fades in. The picture holds its path in `data-src`, so the
   browser fetches it only when the still picture is chosen. Under reduced motion the canvases stay hidden and the still
   picture shows (assets/css/landing.css). A page that runs no script, such as a story page, passes `still`.
+
+  The scripts mark the choice with `data-*` attributes on the inner `.study-scene`, not on the element of the hook: a
+  LiveView patch removes from an ignored element each `data-*` attribute that its template lacks, and on the start page
+  `ready.js` may choose the still picture before the LiveView joins. LiveView never patches the children of an ignored
+  element.
   """
   attr :src, :string,
     required: true,
@@ -276,25 +281,25 @@ defmodule ConductorWeb.ScreenComponents do
     ~H"""
     <div
       id={@id}
-      class="study-scene absolute inset-0 -z-10"
+      class="absolute inset-0 -z-10"
       aria-hidden="true"
-      data-still={@still}
-      data-ready={@still}
       phx-hook={@hook && "HeroMotion"}
       phx-update={@hook && "ignore"}
     >
-      <img
-        src={@still && @src}
-        data-src={@src}
-        alt=""
-        width="1536"
-        height="1024"
-        fetchpriority="high"
-        class="size-full object-cover"
-      />
-      <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
-      <canvas class="lens-pass absolute inset-0 size-full"></canvas>
-      <div class="hero-shade absolute inset-0"></div>
+      <div class="study-scene absolute inset-0" data-still={@still} data-ready={@still}>
+        <img
+          src={@still && @src}
+          data-src={@src}
+          alt=""
+          width="1536"
+          height="1024"
+          fetchpriority="high"
+          class="size-full object-cover"
+        />
+        <canvas data-motion="threshold" class="absolute inset-0 size-full"></canvas>
+        <canvas class="lens-pass absolute inset-0 size-full"></canvas>
+        <div class="hero-shade absolute inset-0"></div>
+      </div>
     </div>
     """
   end

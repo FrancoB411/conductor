@@ -3,7 +3,7 @@
   The root of every page. No inline script or style (the content security policy of the router, conductor#46):
   first_paint.js sets the theme before the first paint, and the stylesheet blocks the paint until it loads, so no frame
   is unstyled. Inter is preloaded and never swaps from a fallback face (font-display: block in app.css). A page that
-  assigns `splash` (the landing page) starts on the centered wing mark until its fonts and its hero are ready
+  assigns `splash` (the landing page and the start page) starts on the centered wing mark until its fonts and its hero are ready
   (assets/css/landing.css). The hero picture has no preload: the page fetches it only when the motion cannot run
   (conductor#387).
 --%>

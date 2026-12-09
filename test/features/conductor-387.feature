@@ -23,4 +23,5 @@ Feature: The landing page opens on the motion, or on its first frame
   Scenario: The start page
     Given the start page, which shows the same scene (start_live.ex:59)
     When the reader opens it
-    Then it follows the same two scenarios
+    Then it shows the wing mark until Inter and the chosen hero are ready, and fades in as the landing page does
+    And it follows the same two scenarios

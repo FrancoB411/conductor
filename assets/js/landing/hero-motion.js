@@ -17,8 +17,10 @@ if (sculpture && !sculpture.closest('[phx-hook]')) runSculpture(sculpture);
 // The hook of a hero in a LiveView page (ScreenComponents.hero_scene/1 with `hook`).
 export const HeroMotion = {
   mounted() {
-    // The start page has no splash: the scene fades in once the choice is made (landing.css).
-    chooseHero(this.el);
+    // On a load of the start page ready.js made the choice already; after a live navigation the hook makes it, and the
+    // scene fades in once the chosen hero is ready (landing.css). The state lives on the inner .study-scene.
+    const scene = this.el.querySelector('.study-scene');
+    if (scene) chooseHero(scene);
     const canvas = this.el.querySelector('canvas[data-motion]');
     this.stop = canvas ? runSculpture(canvas) : null;
   },

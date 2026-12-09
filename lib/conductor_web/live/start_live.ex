@@ -9,6 +9,11 @@ defmodule ConductorWeb.StartLive do
   side menu is a drawer that loads closed. At phone width the text is larger and the spacing tighter. A press on the
   card of Progress or Controls opens the page with its side menu open (`?menu=open`), and the Docs card opens the Docs
   in a new tab, as the Docs have no link back.
+
+  It loads as the landing page does (the Owner, 2026-12-09, conductor#387): the root layout starts it on the centered
+  wing mark (`splash`) until Inter and its hero, the first frame of the motion or its still picture, are ready, then the
+  page fades in (assets/js/landing/ready.js). After a live navigation the root stays as it was, so the page shows at
+  once and only its scene fades in.
   """
   use ConductorWeb, :live_view
 
@@ -16,7 +21,7 @@ defmodule ConductorWeb.StartLive do
 
   @impl true
   def mount(_params, _session, socket),
-    do: {:ok, assign(socket, page_title: gettext("Conductor"), links: links())}
+    do: {:ok, assign(socket, page_title: gettext("Conductor"), splash: true, links: links())}
 
   defp links do
     [
@@ -49,7 +54,13 @@ defmodule ConductorWeb.StartLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
+    <div id="landing-splash" aria-hidden="true">
+      <.wing_mark class="h-8 w-9 scale-150 text-accent" />
+    </div>
+    <div
+      id="landing-page"
+      class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased"
+    >
       <.top_bar menu={:always} />
       <.side_menu column={false} />
       <main

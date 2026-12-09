@@ -1,6 +1,7 @@
 defmodule Conductor.Features.Conductor387Test do
   # dendral/conductor#387: the landing page fades in straight onto the hero motion, and it loads the still picture, a
-  # capture of the motion's first frame, only when the motion cannot run. The start page shows the same scene.
+  # capture of the motion's first frame, only when the motion cannot run. The start page shows the same scene, under the
+  # same splash (the Owner, 2026-12-09 12:50 PM).
   #
   # Each scenario is tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser draws the motion,
   # fetches the picture and fades the page in. Each starts Conductor on a free port and runs the tests of
@@ -79,6 +80,13 @@ defmodule Conductor.Features.Conductor387Test do
 
   defwhen ~r/^the reader opens it\z/, _, %{tests: tests} do
     {:ok, %{output: LandingBrowser.run(tests)}}
+  end
+
+  defthen ~r/^it shows the wing mark until Inter and the chosen hero are ready, and fades in as the landing page does\z/,
+          _,
+          %{output: output} do
+    assert_passed(output, "the start page opens on the motion", @motion)
+    assert_passed(output, "the start page opens on the still picture", @reduced ++ @motion)
   end
 
   defthen ~r/^it follows the same two scenarios\z/, _, %{output: output} do

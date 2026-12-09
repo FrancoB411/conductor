@@ -1,5 +1,5 @@
-// The landing page's first paint (conductor#46, the Card's Design): while the root holds data-loading, landing.css
-// shows only the centered wing mark. This module waits until both faces of Inter and the hero are ready, then removes
+// The first paint of the landing page (conductor#46, the Card's Design) and of the start page (conductor#387): while
+// the root holds data-loading, landing.css shows only the centered wing mark. This module waits until both faces of Inter and the hero are ready, then removes
 // data-loading, and the page fades in. The hero is the first frame of the motion, or the still picture when the motion
 // cannot run (hero-choice.js, conductor#387): the choice is made before the fade. No timer shows the page early: a page
 // in a fallback font is a flash, so while Inter is late, or if it never loads, the reader sees only the wing mark (the
