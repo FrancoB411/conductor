@@ -293,7 +293,12 @@ defmodule Conductor.MixProject do
       # ExDoc names the page of an extra by the base name of its file. Two READMEs would take readme-1.html and
       # readme-2.html, and leave `main` with no page, so the README of guides/ takes its own name (conductor#372).
       extras:
-        ["README.md", "AGENTS.md", {"guides/README.md", filename: "guides"}] ++
+        [
+          "README.md",
+          "AGENTS.md",
+          {"LICENSE", filename: "license"},
+          {"guides/README.md", filename: "guides"}
+        ] ++
           (Enum.sort(Path.wildcard("guides/**/*.md")) -- ["guides/README.md"]),
       groups_for_extras: [Guides: ~r/guides\//]
     ]

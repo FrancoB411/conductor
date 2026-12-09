@@ -1,10 +1,11 @@
 defmodule Conductor.Features.Conductor115Test do
   # dendral/conductor#115: Conductor reads all its settings from its own .env, named in .env.example, so anyone can run
   # it with no Dendral setup. The third scenario is the README part of the release (the TechLead's comment of
-  # 2026-12-05). Each start runs the real `make start` in a temporary home (test/support/start_command.ex), with the
-  # stand-in nix, mix and tmux, then the logic of the Mix task conductor.start; so no real Conductor starts. Each copy
-  # reads the .env again at its boot (config/runtime.exs, Conductor.Runtime.Deploy.Settings). The real start on a fresh
-  # machine, with a real Nix that downloads the tools, is the smoke test of the Card.
+  # 2026-12-05); conductor#389 moved the start steps from the README to guides/start.md. Each start runs the real
+  # `make start` in a temporary home (test/support/start_command.ex), with the stand-in nix, mix and tmux, then the
+  # logic of the Mix task conductor.start; so no real Conductor starts. Each copy reads the .env again at its boot
+  # (config/runtime.exs, Conductor.Runtime.Deploy.Settings). The real start on a fresh machine, with a real Nix that
+  # downloads the tools, is the smoke test of the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: steps load config/runtime.exs with process-wide env vars.
   use Cabbage.Feature, async: false, file: "conductor-115.feature"
@@ -139,10 +140,10 @@ defmodule Conductor.Features.Conductor115Test do
     :ok
   end
 
-  defwhen ~r/^the stranger follows README.md, which names one command to start Conductor\z/,
+  defwhen ~r/^the stranger follows guides\/start.md, which names one command to start Conductor\z/,
           _,
           ctx do
-    readme = File.read!("README.md")
+    readme = File.read!("guides/start.md")
 
     # The shell blocks of "## Start": each step before the last makes the .env, and the last is the one command.
     {steps, [start]} = readme |> start_blocks() |> Enum.split(-1)
@@ -165,18 +166,19 @@ defmodule Conductor.Features.Conductor115Test do
     assert System.monotonic_time(:second) - ctx.began < 600
   end
 
-  defthen ~r/^the README names no Dendral host, no Owner name and no harness file\z/, _, %{
-    readme: readme
-  } do
+  defthen ~r/^the README and the start guide name no Dendral host, no Owner name and no harness file\z/,
+          _,
+          %{readme: guide} do
+    readme = File.read!("README.md") <> guide
     refute readme =~ ~r/dendral-git|gitea:3000|127\.0\.0\.1:3000/i
     # The README gives no setting a value, so it names no Owner account and no token.
     refute readme =~ ~r/^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*=\S/m
     refute readme =~ ~r/session\.env|\.config\/dendral|harness_/
   end
 
-  # The commands of each `sh` block of the section "## Start" of the README.
+  # The commands of each `sh` block of the section "## The steps" of the start guide.
   defp start_blocks(readme) do
-    [_, section | _] = String.split(readme, ~r/^## Start\n/m)
+    [_, section | _] = String.split(readme, ~r/^## The steps\n/m)
     [section | _] = String.split(section, ~r/^## /m)
     for [_, block] <- Regex.scan(~r/```sh\n(.*?)```/s, section), do: String.trim(block)
   end
