@@ -136,8 +136,22 @@ defmodule Conductor.DesignValues do
   The components of `test/visual/designs/README.md`: one map for each row of its table "Components", with `:part`,
   `:module`, `:story` (the story file) and `:states` (the ids of its variations).
   """
-  def components(readme \\ Path.join(@designs, "README.md")) do
-    case readme |> File.read!() |> String.split("## Components", parts: 2) do
+  def components(readme \\ Path.join(@designs, "README.md")), do: table(readme, "## Components")
+
+  @doc """
+  The components of the pages that are not on the approved screens, such as the big cards of the start page: the rows
+  of the table "Other components of the pages" of `test/visual/designs/README.md`, as `components/1` gives them
+  (conductor#396). Each has its story page and its baselines, and no design to look like.
+  """
+  def page_components(readme \\ Path.join(@designs, "README.md")),
+    do: table(readme, "## Other components of the pages")
+
+  @doc "Every story of `test/visual/designs/README.md`: `components/1`, then `page_components/1`."
+  def stories(readme \\ Path.join(@designs, "README.md")),
+    do: components(readme) ++ page_components(readme)
+
+  defp table(readme, heading) do
+    case readme |> File.read!() |> String.split(heading <> "\n", parts: 2) do
       [_, section] ->
         section
         |> String.split("\n## ", parts: 2)
