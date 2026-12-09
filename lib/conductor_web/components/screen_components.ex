@@ -397,7 +397,42 @@ defmodule ConductorWeb.ScreenComponents do
   def with_menu_open(path), do: path <> "?menu=open"
 
   @doc """
-  The path of the Docs (conductor#363): the first page of the Docs that `mix docs` writes and the build of each Deploy
+  A big card of the start page (conductor#363): a link to one page of Conductor, with its icon, its name and one line
+  on what the page shows. It lifts a little and takes the accent border on hover. The cards of Progress and Controls
+  open the page with its side menu open (`with_menu_open/1`); the Docs card opens the Docs in a new tab, as the Docs
+  have no link back.
+  """
+  attr :id, :string, required: true
+  attr :href, :string, required: true
+  attr :icon, :string, required: true, doc: "a hero icon, such as \"hero-chart-bar\""
+  attr :title, :string, required: true
+  attr :line, :string, required: true, doc: "one line on what the page shows"
+  attr :new_tab, :boolean, default: false, doc: "open the page in a new tab"
+
+  @spec big_card(map()) :: Phoenix.LiveView.Rendered.t()
+  def big_card(assigns) do
+    ~H"""
+    <.link
+      id={@id}
+      href={@href}
+      target={@new_tab && "_blank"}
+      rel={@new_tab && "noopener"}
+      class="group flex flex-col gap-2 rounded-box border border-line bg-base-100 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md sm:p-5"
+    >
+      <span class="flex items-center gap-2 text-lg font-semibold sm:text-base">
+        <.icon name={@icon} class="size-5 text-accent" />{@title}
+        <.icon
+          name="hero-arrow-right"
+          class="ml-auto size-4 text-muted transition-transform group-hover:translate-x-0.5"
+        />
+      </span>
+      <span class="text-base text-muted sm:text-sm">{@line}</span>
+    </.link>
+    """
+  end
+
+  @doc """
+  The path of the Docs (conductor#363):the first page of the Docs that `mix docs` writes and the build of each Deploy
   builds from its own commit. The endpoint serves them at `/docs`.
   """
   @spec docs_path() :: String.t()
