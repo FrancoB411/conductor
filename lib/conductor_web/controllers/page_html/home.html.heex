@@ -13,7 +13,9 @@
       </span>
       <div class="flex items-center gap-2">
         <.theme_switch />
-        <.coming_soon class="btn-outline border-line btn-sm px-5">View source</.coming_soon>
+        <.new_tab id="top-github" href={@github} class="btn-outline border-line btn-sm px-5">
+          View source
+        </.new_tab>
       </div>
     </div>
   </header>
@@ -39,7 +41,9 @@
             <a class="btn btn-accent px-5" href="#stopped">
               Learn more<.icon name="hero-arrow-down" class="size-4" />
             </a>
-            <.coming_soon class="btn-outline border-line px-5">Read the docs</.coming_soon>
+            <.new_tab id="hero-docs" href={@docs} class="btn-outline border-line px-5">
+              Read the docs
+            </.new_tab>
           </div>
         </div>
       </div>
@@ -149,8 +153,10 @@
           Do what you're best at: bringing something new and interesting into the world. Let Conductor handle the rest.
         </p>
         <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-          <.coming_soon class="btn-accent px-5">View source</.coming_soon>
-          <.coming_soon class="btn-outline border-line px-5">Read the docs</.coming_soon>
+          <.new_tab id="end-github" href={@github} class="btn-accent px-5">View source</.new_tab>
+          <.new_tab id="end-docs" href={@docs} class="btn-outline border-line px-5">
+            Read the docs
+          </.new_tab>
         </div>
       </section>
     </div>

@@ -13,7 +13,10 @@ config :conductor,
   # The Owner's time zone, an IANA name: each time that Conductor writes for a person, such as the Delay email and the
   # TechLead's to-do list, shows in it (Conductor.Core.OwnerTime, conductor#343). Another owner sets their own here.
   # Stored times keep UTC.
-  owner_time_zone: "America/New_York"
+  owner_time_zone: "America/New_York",
+  # The GitHub repo of Conductor, where the landing page sends a visitor to read the source (conductor#375). It is the
+  # address of the product, the same for every user, so it lives here and not in .env.
+  github_url: "https://github.com/FrancoB411/conductor"
 
 # The time zone database of Elixir, which knows only UTC without one (conductor#343).
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
