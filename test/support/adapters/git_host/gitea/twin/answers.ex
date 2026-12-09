@@ -392,6 +392,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     |> put_in([:repos, repo, :heads, name], commit)
   end
 
+  @doc "The state with no branch `name` of `repo`."
+  @spec remove_branch(map(), String.t(), String.t()) :: map()
+  def remove_branch(state, repo, name),
+    do: update_in(state, [:repos, repo, :branches], &Map.delete(&1, name))
+
   @doc "The names of the branches of `repo`, sorted."
   @spec branch_names(map(), String.t()) :: [String.t()]
   def branch_names(state, repo), do: state.repos[repo].branches |> Map.keys() |> Enum.sort()

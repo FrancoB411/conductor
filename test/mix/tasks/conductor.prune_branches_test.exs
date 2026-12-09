@@ -143,6 +143,53 @@ defmodule Mix.Tasks.Conductor.PruneBranchesTest do
     assert BranchRepo.output() =~ "Deleted 3 branches."
   end
 
+  test "an approved list that names master or a branch the repo lacks keeps master, and the run names each",
+       repo do
+    gone = {"engineer/9-gone", String.duplicate("9", 40)}
+    approved = BranchRepo.approve!(repo, ["master", gone | repo.merged])
+
+    assert prune(repo, approved) == :ok
+
+    assert Enum.sort(Twin.branches("conductor")) == Enum.sort(["master" | repo.unmerged])
+    output = BranchRepo.output()
+    assert output =~ "- master: it is master"
+    assert output =~ "- engineer/9-gone: the repo no longer has it"
+  end
+
+  test "a branch whose delete Gitea refuses stays, and the run names it with the error", repo do
+    # The plan deletes in name order, so the one fault meets the first name.
+    [refused, deleted] = Enum.sort(repo.merged)
+    approved = BranchRepo.approve!(repo, repo.merged)
+    Twin.fail("conductor#1", :delete_branch, 500)
+
+    assert prune(repo, approved) == :ok
+
+    output = BranchRepo.output()
+    assert output =~ "Deleted 1 of 2 branches. Not deleted:\n- #{refused}:"
+    assert refused in Twin.branches("conductor")
+    refute deleted in Twin.branches("conductor")
+  end
+
+  test "an approved list that the run cannot read deletes nothing", repo do
+    missing = Path.join(Path.dirname(repo.clone), "none.txt")
+
+    assert_raise Mix.Error, ~r/cannot read .*none\.txt/, fn -> prune(repo, missing) end
+
+    bad = BranchRepo.approve!(repo, [{"engineer/1-done", "two words"}])
+    assert_raise Mix.Error, ~r/no `<commit> <name>`/, fn -> prune(repo, bad) end
+
+    assert Enum.sort(Twin.branches("conductor")) == Enum.sort(repo.all)
+  end
+
+  test "a repo with no master deletes nothing: the run cannot tell what master contains", repo do
+    approved = BranchRepo.approve!(repo, repo.merged)
+    Twin.remove_branch("conductor", "master")
+
+    assert_raise Mix.Error, ~r/the repo has no branch master/, fn -> prune(repo, approved) end
+
+    assert Enum.sort(Twin.branches("conductor")) == Enum.sort(repo.merged ++ repo.unmerged)
+  end
+
   test "the approved list of conductor#390 reads as the 153 approved branches, and names no kept branch" do
     assert {:ok, approved} = BranchCleanup.read_approved("priv/branch_cleanup/conductor-390.txt")
     assert length(approved) == 153
