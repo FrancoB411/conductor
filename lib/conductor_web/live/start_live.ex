@@ -9,6 +9,11 @@ defmodule ConductorWeb.StartLive do
   side menu is a drawer that loads closed. At phone width the text is larger and the spacing tighter. A press on the
   card of Progress or Controls opens the page with its side menu open (`?menu=open`), and the Docs card opens the Docs
   in a new tab, as the Docs have no link back.
+
+  It loads as the landing page does (the Owner, 2026-12-09, conductor#387): the root layout starts it on the centered
+  wing mark (`splash`) until Inter and its hero, the first frame of the motion or its still picture, are ready, then the
+  page fades in (assets/js/landing/ready.js). After a live navigation the root stays as it was, so the page shows at
+  once and only its scene fades in.
   """
   use ConductorWeb, :live_view
 
@@ -16,7 +21,7 @@ defmodule ConductorWeb.StartLive do
 
   @impl true
   def mount(_params, _session, socket),
-    do: {:ok, assign(socket, page_title: gettext("Conductor"), links: links())}
+    do: {:ok, assign(socket, page_title: gettext("Conductor"), splash: true, links: links())}
 
   defp links do
     [
@@ -49,14 +54,20 @@ defmodule ConductorWeb.StartLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased">
+    <div id="landing-splash" aria-hidden="true">
+      <.wing_mark class="h-8 w-9 scale-150 text-accent" />
+    </div>
+    <div
+      id="landing-page"
+      class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased"
+    >
       <.top_bar menu={:drawer} />
       <.side_menu column={false} />
       <main
         id="main"
         class="hero-fade relative isolate flex flex-1 items-center justify-center overflow-hidden px-4 py-6 sm:px-6 sm:py-10"
       >
-        <.hero_scene id="start-scene" src={~p"/images/hero-threshold.webp"} hook />
+        <.hero_scene id="start-scene" src={~p"/images/hero-first-frame.webp"} hook />
         <%!-- In the light theme a pale layer lightens the dark picture, so the line under the heading stays legible. --%>
         <div class="absolute inset-0 -z-10 bg-base-200/50 dark:hidden" aria-hidden="true"></div>
         <div class="flex w-full max-w-3xl flex-col items-center gap-6 sm:gap-8">

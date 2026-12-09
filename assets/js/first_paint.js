@@ -4,7 +4,7 @@
 // - The theme: the theme the reader chose (localStorage "phx:theme"), else the system's (conductor#364). The theme
 //   switch sends "phx:set-theme"; another tab sends "storage".
 // - The splash: a page whose root holds data-splash (the landing page) starts with data-loading, so it shows only the
-//   centered wing mark until its fonts and its hero picture are ready (landing/ready.js). Without script the page shows
+//   centered wing mark until its fonts and its hero, the motion or its still picture, are ready (landing/ready.js). Without script the page shows
 //   at once.
 import "./theme.js"
 import "./landing/ready.js"

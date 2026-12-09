@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor351Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.DataCase
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
@@ -34,7 +35,12 @@ defmodule Conductor.Features.Conductor351Test do
 
   defgiven ~r/^the scenario "The TechLead unlinks a stale dependency"\z/, _, _ do
     # An earlier test: its Card `conductor#1` is in Build, its Engineer runs, and its Stop is open at a later time.
+    # It starts as each test that is not async starts: with a fresh StateKeeper, so the test that ran before this one
+    # leaves nothing in it. Its owner stops even when a step fails, or each later test that is not async finds the
+    # sandbox still shared and fails.
     sandbox = Sandbox.start_owner!(Repo, shared: true)
+    on_exit(fn -> stop_owner(sandbox) end)
+    DataCase.forget_earlier_tests()
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     earlier = Twin.add_card()
@@ -55,7 +61,7 @@ defmodule Conductor.Features.Conductor351Test do
   defwhen ~r/^the full test suite runs with any seed\z/, _, %{earlier: earlier} do
     # The next test starts, as the setup of each test that is not async starts it, and the setup of card 338 sends its
     # Clock Fact.
-    :ok = Conductor.DataCase.setup_sandbox(%{async: false})
+    :ok = DataCase.setup_sandbox(%{async: false})
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     :ok = APIRequests.clock_fact(@now)
@@ -90,6 +96,13 @@ defmodule Conductor.Features.Conductor351Test do
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)
     Oban.drain_queue(queue: :default)
+  end
+
+  # The Given step stops its owner when it passes; this stop then finds no owner.
+  defp stop_owner(sandbox) do
+    Sandbox.stop_owner(sandbox)
+  catch
+    :exit, _reason -> :ok
   end
 
   defp stops(card) do

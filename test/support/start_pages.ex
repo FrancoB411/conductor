@@ -28,6 +28,7 @@ defmodule ConductorWeb.StartPages do
       |> Map.put(:__changed__, nil)
       |> StartLive.render()
       |> LiveViewTest.rendered_to_string()
+      |> show_still()
 
     pages =
       for theme <- @themes do
@@ -39,6 +40,16 @@ defmodule ConductorWeb.StartPages do
     index = %{pages: pages}
     File.write!(Path.join(out(), "start.json"), Jason.encode!(index))
     index
+  end
+
+  # The saved page runs no script, so its hero scene shows the still picture of the motion's first frame, as a browser
+  # does under reduced motion (assets/js/landing/hero-choice.js, conductor#387).
+  defp show_still(body) do
+    body
+    |> String.replace(~s(class="study-scene ), ~s(data-still data-ready class="study-scene ),
+      global: false
+    )
+    |> String.replace(~r/data-src="([^"]+)"/, ~S(src="\1" data-src="\1"))
   end
 
   defp page(body, theme) do

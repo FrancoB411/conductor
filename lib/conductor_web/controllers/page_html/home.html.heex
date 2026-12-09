@@ -24,8 +24,9 @@
     <section class="hero-fade relative isolate overflow-hidden bg-base-200 pt-20">
       <%!--
         The live site's motion (assets/js/landing/hero-motion.js) draws the sculpture and the lens pass on the two
-        canvases, then sets data-live: the still picture fades into the motion (assets/css/landing.css). Under reduced
-        motion the canvases stay hidden and the still picture shows. The start page shows the same scene.
+        canvases, then sets data-live. The page fades in on the motion, or on the still picture of its first frame when
+        the motion cannot run (conductor#387). Under reduced motion the canvases stay hidden and the still picture
+        shows. The start page shows the same scene.
       --%>
       <.hero_scene src={@hero} />
       <div class="hero-height mx-auto flex max-w-7xl items-center justify-center px-5 py-14 text-center sm:px-8 lg:px-12">

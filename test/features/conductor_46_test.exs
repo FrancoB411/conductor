@@ -84,14 +84,16 @@ defmodule Conductor.Features.Conductor46Test do
       for {selector, attribute} <- [
             {"link[href]", "href"},
             {"script[src]", "src"},
-            {"img[src]", "src"}
+            {"img[src]", "src"},
+            # The still picture of the hero, which the page loads only when the motion cannot run (conductor#387).
+            {"img[data-src]", "data-src"}
           ],
           name <- page |> LazyHTML.query(selector) |> LazyHTML.attribute(attribute),
           do: name
 
     assert Enum.any?(files, &String.starts_with?(&1, "/assets/css/app.css"))
     assert Enum.any?(files, &String.starts_with?(&1, "/assets/js/app.js"))
-    assert "/images/hero-threshold.webp" in files
+    assert "/images/hero-first-frame.webp" in files
 
     # The fonts are the url() of the stylesheets that name a font file.
     stylesheets = Enum.filter(files, &(&1 =~ ~r/\.css(\?|\z)/))
@@ -120,11 +122,18 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: The page shows no browser console error (e2e)
 
   defwhen ~r/^the Owner opens \/landing in a browser\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the page shows no console error")}}
+    {:ok,
+     %{
+       output:
+         LandingBrowser.run(
+           "the page shows no console error|the motion stops under reduced motion"
+         )
+     }}
   end
 
   defthen ~r/^the browser console shows no error\z/, _, %{output: output} do
     assert_passed(output, "the page shows no console error", @reduced ++ @motion)
+    assert_passed(output, "the motion stops under reduced motion", @reduced ++ @motion)
   end
 
   # Scenario: The page matches the design at desktop and phone width (e2e)
@@ -139,24 +148,9 @@ defmodule Conductor.Features.Conductor46Test do
     assert_passed(output, "the page matches its design", @reduced)
   end
 
-  # Scenario: The still image fades into the animation (e2e); the run also proves the Card's rule that the motion
-  # stops when the browser asks for reduced motion.
-
-  defgiven ~r/^a browser that allows motion\z/, _, _ do
-    {:ok,
-     %{browser: "the still picture fades into the motion|the motion stops under reduced motion"}}
-  end
-
-  defthen ~r/^the hero first shows hero-threshold\.webp\z/, _, %{output: output} do
-    assert_passed(output, "the still picture fades into the motion", @motion)
-  end
-
-  defthen ~r/^the animation fades in over the still image once its first frame is drawn, with no jump\z/,
-          _,
-          %{output: output} do
-    assert_passed(output, "the still picture fades into the motion", @motion)
-    assert_passed(output, "the motion stops under reduced motion", @reduced ++ @motion)
-  end
+  # The scenario "The still image fades into the animation" is gone: conductor#387 opens the page on the motion, or on
+  # its still picture (test/features/conductor_387_test.exs). The rule that the motion stops under reduced motion
+  # stays here, with the console scenario.
 
   # Scenario: Nothing flashes while the page loads (e2e)
 

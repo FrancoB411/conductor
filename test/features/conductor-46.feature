@@ -28,13 +28,6 @@ Feature: Conductor shows its landing page at /landing
     Then each screenshot shows the sections of the design in its order, with its look
 
   @e2e
-  Scenario: The still image fades into the animation
-    Given a browser that allows motion
-    When the Owner opens /landing
-    Then the hero first shows hero-threshold.webp
-    And the animation fades in over the still image once its first frame is drawn, with no jump
-
-  @e2e
   Scenario: Nothing flashes while the page loads
     Given a slow network
     When the Owner opens /landing
