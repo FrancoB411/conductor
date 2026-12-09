@@ -1,4 +1,4 @@
-Feature parity: 79 of 83 closed, 4 open.
+Feature parity: 80 of 83 closed, 3 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -12,11 +12,10 @@ A Card of a later layer waits on a Card of the layer before it.
 ```mermaid
 flowchart LR
   conductor_375["conductor#375: The repo builds the public site, the landing page and the Docs at /docs, as static files, and the landing page links to GitHub and the Docs"]
-  conductor_376["conductor#376: CI scans the whole git history for secrets, so the repo is safe to mirror to GitHub"]
   conductor_382["conductor#382: A closed Card gets no new Stop, so it never sticks on the Progress page or sends a false Delay"]
   conductor_383["conductor#383: Every app page shows the side-panel icon at each width, and the side menu slides in and out smoothly at each width"]
   classDef ready stroke-width:4px
-  class conductor_375,conductor_376,conductor_382,conductor_383 ready
+  class conductor_375,conductor_382,conductor_383 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -27,7 +26,6 @@ None.
 ## Layer 0
 
 - conductor#375: The repo builds the public site, the landing page and the Docs at /docs, as static files, and the landing page links to GitHub and the Docs
-- conductor#376: CI scans the whole git history for secrets, so the repo is safe to mirror to GitHub
 - conductor#382: A closed Card gets no new Stop, so it never sticks on the Progress page or sends a false Delay
 - conductor#383: Every app page shows the side-panel icon at each width, and the side menu slides in and out smoothly at each width
 
