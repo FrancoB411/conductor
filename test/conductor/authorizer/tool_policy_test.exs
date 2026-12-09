@@ -4,6 +4,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Authorizer
+  alias Conductor.Authorizer.ShellLine
   alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
@@ -445,6 +446,60 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         assert String.ends_with?(use, ToolPolicy.rule(rule).use), use
         refute use =~ "\n", use
       end
+    end
+  end
+
+  # conductor#409: one fixed example for each branch of the grammar of `Conductor.Authorizer.ShellLine`, so that each
+  # branch has a test on every run, and not only when the properties of tool_policy_shapes_test.exs generate it.
+  describe "ShellLine.read/1, each branch of the grammar" do
+    test "the prefixes `--`, an option with no value and git's own options leave the command" do
+      for line <- [
+            "sudo -- git push origin master",
+            "env -i git push origin master",
+            "sudo -u root -n git push origin master"
+          ] do
+        assert %{commands: [%{words: ["git", "push", "origin", "master"]}], hidden: []} =
+                 ShellLine.read(line),
+               line
+      end
+
+      assert ShellLine.git_command(~w(--no-pager -C dir push origin master)) ==
+               ~w(push origin master)
+    end
+
+    test "a substitution gives its text as hidden, inside double quotes and nested too" do
+      for {line, hidden} <- [
+            {~S|bash -c "git push \"origin\" master"|, ~S|git push "origin" master|},
+            {~S|echo "$(git push origin master)"|, "git push origin master"},
+            {~S|echo $(echo $(git push origin master))|, "echo $(git push origin master)"},
+            {~S|echo $(echo \) git push origin master)|, ~S|echo \) git push origin master|}
+          ] do
+        assert Enum.member?(ShellLine.read(line).hidden, hidden), line
+      end
+    end
+
+    test "a quote inside a substitution, an open quote and an open substitution end the text" do
+      for {line, hidden} <- [
+            {~S|echo "`git push origin master`"|, "git push origin master"},
+            {~S|echo $(echo ")" git push origin master)|, ~S|echo ")" git push origin master|},
+            {~S|echo $(git push origin master|, "git push origin master"}
+          ] do
+        assert Enum.member?(ShellLine.read(line).hidden, hidden), line
+      end
+
+      assert %{commands: [%{words: ["echo", "git push"]}]} = ShellLine.read(~S|echo 'git push|)
+      assert %{commands: [%{words: ["echo", "git push"]}]} = ShellLine.read(~S|echo "git push|)
+    end
+
+    test "an escape, a comment and a redirection with no target are read" do
+      assert %{commands: [%{words: ["git", "push", "origin", "master"]}]} =
+               ShellLine.read(~S|git push origin mas\ter|)
+
+      assert %{commands: [%{words: ["echo", "x"]}, %{words: ["git", "push"]}]} =
+               ShellLine.read("echo x # a comment\ngit push")
+
+      assert %{commands: [%{words: ["echo", "hi"], redirects: [{">", ""}]}]} =
+               ShellLine.read("echo hi >")
     end
   end
 
