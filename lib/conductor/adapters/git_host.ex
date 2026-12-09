@@ -17,7 +17,8 @@ defmodule Conductor.Adapters.GitHost do
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
   conductor#160 (`mix conductor.repair_links`) reads `merged_on_branch/1`, and closes a Card and moves or adds it to
-  Done, through it.
+  Done, through it. The one-time cleanup of conductor#390 (`mix conductor.prune_branches`) reads the branches of a repo
+  and the branches of its open pull requests, and deletes each branch that master contains, through it.
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
@@ -271,6 +272,21 @@ defmodule Conductor.Adapters.GitHost do
             ) ::
               :ok | {:error, term()}
 
+  @typedoc "A branch of a repo: its name and its newest commit (conductor#390)."
+  @type branch :: %{name: String.t(), commit: String.t()}
+
+  @doc "Each branch of `repo`, with its newest commit (conductor#390)."
+  @callback branches(repo :: String.t()) :: {:ok, [branch()]} | {:error, term()}
+
+  @doc "The name of the head branch of each open pull request of `repo` (conductor#390)."
+  @callback open_pull_branches(repo :: String.t()) :: {:ok, [String.t()]} | {:error, term()}
+
+  @doc """
+  Deletes the branch `name` of `repo` (conductor#390). Only the one-time cleanup (`mix conductor.prune_branches`)
+  calls it, and only for a branch that master contains.
+  """
+  @callback delete_branch(repo :: String.t(), name :: String.t()) :: :ok | {:error, term()}
+
   @doc "The files of the commit or branch `ref` of `repo`, each `{path, text}`."
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
@@ -403,6 +419,18 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Adds the Card, which is in no column of the Board, to `column`."
   @spec add(card(), String.t()) :: :ok | {:error, term()}
   def add(card, column), do: host().add(card, column)
+
+  @doc "Each branch of `repo`, with its newest commit."
+  @spec branches(String.t()) :: {:ok, [branch()]} | {:error, term()}
+  def branches(repo), do: host().branches(repo)
+
+  @doc "The name of the head branch of each open pull request of `repo`."
+  @spec open_pull_branches(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def open_pull_branches(repo), do: host().open_pull_branches(repo)
+
+  @doc "Deletes the branch `name` of `repo`."
+  @spec delete_branch(String.t(), String.t()) :: :ok | {:error, term()}
+  def delete_branch(repo, name), do: host().delete_branch(repo, name)
 
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end

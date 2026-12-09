@@ -54,10 +54,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
       assert why =~ "Please try again later"
     end)
 
-    assert [{"POST", uri, %{"head_commit_id" => ^head}}] =
+    assert [{"POST", uri, body}] =
              Enum.filter(requests("gitea_merge_behind"), &(elem(&1, 0) == "POST"))
 
     assert uri =~ ~r{/repos/dendral/conductor/pulls/278/merge\z}
+
+    # The merge request body is unchanged, so this recorded answer still replays (conductor#390, gitea_test.exs).
+    assert body == %{"Do" => "merge", "head_commit_id" => head}
   end
 
   # Recorded for conductor#108: the open pull request's merge base was the newest commit of master.

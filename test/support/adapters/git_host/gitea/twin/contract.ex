@@ -64,6 +64,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     add: [],
     merge: [],
     update_pull: [],
+    branches: [["name"], ["commit", "id"]],
+    delete_branch: [],
     run_jobs: [["jobs"], ["total_count"]],
     job_logs: []
   }

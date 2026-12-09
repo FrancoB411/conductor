@@ -180,6 +180,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def open_pull_request(card, head, files \\ [], options \\ []),
     do: update(&{:ok, Answers.open_pull(&1, card, head, files, options)})
 
+  @doc "Someone pushes the branch `name` of `repo` at `commit` (conductor#390)."
+  @spec put_branch(String.t(), String.t(), String.t()) :: :ok
+  def put_branch(repo, name, commit),
+    do: update(&{:ok, Answers.put_branch(&1, repo, name, commit)})
+
+  @doc "Someone removes the branch `name` of `repo` outside Gitea's API, such as master of a repo whose default branch is `main` (conductor#390)."
+  @spec remove_branch(String.t(), String.t()) :: :ok
+  def remove_branch(repo, name), do: update(&{:ok, Answers.remove_branch(&1, repo, name)})
+
+  @doc "The names of the branches of `repo` that Gitea holds, sorted (conductor#390)."
+  @spec branches(String.t()) :: [String.t()]
+  def branches(repo), do: read(&Answers.branch_names(&1, repo))
+
   @doc "The Engineer closes the Card's newest pull request with no merge."
   @spec close_pull_request(String.t()) :: :ok
   def close_pull_request(card), do: update(&{:ok, Answers.close_newest(&1, card)})
@@ -262,8 +275,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
   of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
-  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents` or
-  `:create_branch`.
+  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents`,
+  `:create_branch`, `:branches` or `:delete_branch`. `:branches` and `:delete_branch` fail for each Card of the repo.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})

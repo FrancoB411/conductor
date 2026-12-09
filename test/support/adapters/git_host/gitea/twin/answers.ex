@@ -93,6 +93,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           posted: %{},
           posts: 0,
           branches: %{"master" => %{}},
+          # The commit of each branch that a test set (`put_branch/4`, conductor#390); any other branch lists a commit
+          # of its own name.
+          heads: %{},
           trees: %{},
           commits: 0,
           master: "master-0",
@@ -376,6 +379,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec put_tree(map(), String.t(), String.t(), %{String.t() => String.t()}) :: map()
   def put_tree(state, repo, sha, files),
     do: state |> put_repo(repo) |> put_in([:repos, repo, :trees, sha], files)
+
+  @doc """
+  The state with the branch `name` of `repo` at `commit` (conductor#390). It makes the repo and the branch when the
+  state lacks them; the branch of a new name holds no file.
+  """
+  @spec put_branch(map(), String.t(), String.t(), String.t()) :: map()
+  def put_branch(state, repo, name, commit) do
+    state
+    |> put_repo(repo)
+    |> update_in([:repos, repo, :branches], &Map.put_new(&1, name, %{}))
+    |> put_in([:repos, repo, :heads, name], commit)
+  end
+
+  @doc "The state with no branch `name` of `repo`."
+  @spec remove_branch(map(), String.t(), String.t()) :: map()
+  def remove_branch(state, repo, name),
+    do: update_in(state, [:repos, repo, :branches], &Map.delete(&1, name))
+
+  @doc "The names of the branches of `repo`, sorted."
+  @spec branch_names(map(), String.t()) :: [String.t()]
+  def branch_names(state, repo), do: state.repos[repo].branches |> Map.keys() |> Enum.sort()
 
   @doc "The text of the file at `path` on `branch` of `repo`, or nil when it has none."
   @spec file(map(), String.t(), String.t(), String.t()) :: String.t() | nil
@@ -691,6 +715,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
       base = r.branches[Map.get(params, "old_ref_name", "master")] ->
         {{201, %{"name" => name}}, put_in(state, [:repos, repo, :branches, name], base)}
+
+      true ->
+        {@not_found, state}
+    end
+  end
+
+  # Gitea's list of the branches of a repo, sorted by name, each with its newest commit (conductor#390).
+  defp repo_answer(state, :branches, _repo, r, params) do
+    branches =
+      for name <- r.branches |> Map.keys() |> Enum.sort(),
+          do: %{"name" => name, "commit" => %{"id" => head(r, name)}, "protected" => false}
+
+    {{200, page(branches, params)}, state}
+  end
+
+  # Gitea deletes a branch and answers 204, or 404 when the repo lacks it. It refuses to delete the default branch.
+  defp repo_answer(state, :delete_branch, repo, r, %{"branch" => name}) do
+    cond do
+      name == "master" ->
+        {{403, %{"message" => "can not delete default branch"}}, state}
+
+      Map.has_key?(r.branches, name) ->
+        {{204, ""},
+         state
+         |> update_in([:repos, repo, :branches], &Map.delete(&1, name))
+         |> update_in([:repos, repo, :heads], &Map.delete(&1, name))}
 
       true ->
         {@not_found, state}
@@ -1075,6 +1125,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
+  defp head(r, "master"), do: Map.get(r.heads, "master", r.master)
+  defp head(r, name), do: Map.get(r.heads, name, "#{name}-0")
+
   defp page(items, params) do
     limit = params |> Map.get("limit", "50") |> String.to_integer()
     page = params |> Map.get("page", "1") |> String.to_integer()
