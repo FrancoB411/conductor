@@ -333,16 +333,19 @@ const recorded = (page) => page.evaluate(() => ({ frames: window.frames_, shift:
 
 // No frame is unstyled, light or in another font, and a frame shows the page only when Inter and the hero (the first
 // frame of the motion, or the still picture) are ready; until then it shows only the splash.
+//
+// One expect names the first frame that breaks the rule. Playwright records each expect as a step with its stack, and
+// under reduced motion each tab records hundreds of frames: an expect for each field of each frame took most of the
+// 60 s of the test on the CI server.
 function expectNoFlash(frames) {
   expect(frames.length).toBeGreaterThan(0)
-  for (const frame of frames) {
-    expect(frame.theme).toBe("dark")
-    expect(frame.background).toBe(dark)
-    expect(frame.body).toBe(dark)
-    expect(frame.font).toMatch(/^Inter,/)
-    if (frame.page > 0) expect(frame.inter && frame.hero).toBe(true)
-    else expect(frame.splash).toBe(1)
-  }
+  const flashes = (frame) =>
+    frame.theme !== "dark" ||
+    frame.background !== dark ||
+    frame.body !== dark ||
+    !/^Inter,/.test(frame.font) ||
+    (frame.page > 0 ? !(frame.inter && frame.hero) : frame.splash !== 1)
+  expect(frames.find(flashes), "the first frame that flashes").toBeUndefined()
   expect(frames[0].page).toBe(0)
 }
 
