@@ -14,8 +14,11 @@ defmodule Conductor.Adapters.Shell do
   **Remover:** none needed: the folder stays for the next lock.
   """
 
-  @typedoc "An environment: `{name, value}` pairs that a command gets on top of the environment of Conductor."
-  @type env :: [{String.t(), String.t()}]
+  @typedoc """
+  An environment: `{name, value}` pairs that a command gets on top of the environment of Conductor. A `nil` value
+  unsets the name.
+  """
+  @type env :: [{String.t(), String.t() | nil}]
 
   # timeout exits 124 when the step runs too long, and 137 when it must kill the step.
   @late [124, 137]

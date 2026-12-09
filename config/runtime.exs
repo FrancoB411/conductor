@@ -136,6 +136,12 @@ if config_env() not in [:test, :laws] do
     standby: System.get_env("CONDUCTOR_STANDBY")
 end
 
+# The names of the RELEASE_ variables that the release script of this copy set (conductor#374). A Deploy unsets each
+# one for the new copy, so its release script boots with its own sys.config, never the sys.config of this copy.
+config :conductor, Conductor.Runtime.Deploy,
+  release_env:
+    for({name, _value} <- System.get_env(), String.starts_with?(name, "RELEASE_"), do: name)
+
 if config_env() == :dev do
   if database_path = System.get_env("DATABASE_PATH") do
     config :conductor, Conductor.Runtime.Storage.Repo, database: database_path
