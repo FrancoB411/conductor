@@ -231,8 +231,9 @@ jobs:
       # log (visible on the failing check) and uploaded as an artifact
       # for a closer look.
       # It compares with the master commit that the step Code changed? read, never with a new read of master, so a
-      # merge on master during the run never turns it red (conductor#368). The scenario of conductor#368 runs this
-      # step's diff-cover line with the diff-cover that it installs: `mix test` leaves the tag diff_cover out.
+      # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368 and
+      # conductor#385 run this step's diff-cover line with the diff-cover that it installs; the one of conductor#385 also
+      # runs Playwright with the node modules of the end-to-end step: `mix test` leaves the tag diff_cover out.
       - if: steps.changes.outputs.code == 'true'
         name: Changed lines are covered
         run: |

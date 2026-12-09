@@ -23,6 +23,24 @@ defmodule Conductor.Architecture.OneMasterReadTest do
     end
   end
 
+  # A tool that a step starts reads master too (conductor#385): on CI, Playwright reads the git info of its report with
+  # a shallow fetch of master into the repo of the job. That cut the history, and diff-cover found no merge base.
+  test "each Playwright config turns off its git info, which reads master on CI" do
+    configs =
+      "{test,assets}/**/playwright.config.{js,mjs,cjs,ts}"
+      |> Path.wildcard()
+      |> Enum.reject(&String.contains?(&1, "node_modules"))
+
+    assert configs != []
+
+    for path <- configs do
+      assert File.read!(path) =~
+               ~r/^\s*captureGitInfo:\s*\{\s*commit:\s*false,\s*diff:\s*false\s*\}/m,
+             "#{path}: set `captureGitInfo: { commit: false, diff: false }`. On CI, Playwright reads its git info " <>
+               "with a second read of master, a shallow fetch that cuts the history of the job's repo."
+    end
+  end
+
   test "the check finds a second read of master, as the diff-cover step made before conductor#368" do
     workflow = """
     name: PR QA
