@@ -1,4 +1,4 @@
-Feature parity: 92 of 93 closed, 1 open.
+Feature parity: 93 of 93 closed, 0 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -11,9 +11,6 @@ A Card of a later layer waits on a Card of the layer before it.
 
 ```mermaid
 flowchart LR
-  conductor_396["conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story"]
-  classDef ready stroke-width:4px
-  class conductor_396 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -21,13 +18,9 @@ flowchart LR
 None.
 
 
-## Layer 0
-
-- conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story
-
 ## The longest chain
 
-No Card waits on another.
+No open Card.
 
 ## Cycles
 
