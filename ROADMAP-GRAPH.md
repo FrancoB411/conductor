@@ -18,8 +18,9 @@ flowchart LR
   conductor_389["conductor#389: The README speaks to the public: why Conductor exists, how it works and a three-step start, under an MIT license"]
   conductor_390["conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub"]
   conductor_393["conductor#393: Conductor runs a Phoenix LiveView with the fix for CVE-2026-144442, so the Code Scan of every pull request passes again"]
+  conductor_396["conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story"]
   classDef ready stroke-width:4px
-  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_389,conductor_390,conductor_393 ready
+  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_389,conductor_390,conductor_393,conductor_396 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -36,6 +37,7 @@ None.
 - conductor#389: The README speaks to the public: why Conductor exists, how it works and a three-step start, under an MIT license
 - conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub
 - conductor#393: Conductor runs a Phoenix LiveView with the fix for CVE-2026-144442, so the Code Scan of every pull request passes again
+- conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story
 
 ## The longest chain
 
