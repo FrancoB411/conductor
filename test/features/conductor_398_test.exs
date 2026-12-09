@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor398Test do
   # Gitea and one for GitHub, clone the Gitea repo as the checkout of CI does, and run the real push step of the
   # job publish-github of .gitea/workflows/secret-scan.yml. Gitea Actions decides from the workflow whether the job
   # runs; `runs?/3` applies its two rules: the `on.push` branches start the workflow, and a job runs only when each job
-  # it needs passed and its `if` holds.
+  # it needs passed and its `if` holds for the push.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-398.feature"
 
@@ -14,7 +14,6 @@ defmodule Conductor.Features.Conductor398Test do
   @workflow ".gitea/workflows/secret-scan.yml"
   @script "scripts/publish-github.exs"
   @job "publish-github"
-  @if "gitea.event_name == 'push' && gitea.ref == 'refs/heads/master'"
 
   # Scenario: A merge to master
 
@@ -26,16 +25,20 @@ defmodule Conductor.Features.Conductor398Test do
     {:ok, %{run: ci_runs(state, "master", "success")}}
   end
 
-  defthen ~r/^CI pushes that master to master of GitHub\z/, _, %{
+  defthen ~r/^CI pushes that master to master of (?<repo>[\w.-]+\/[\w.-]+)\z/, %{repo: repo}, %{
     run: run,
     gitea: gitea,
     github: github
   } do
     assert run.code == 0, run.output
+    assert mirror_url() == "https://github.com/" <> repo <> ".git"
     assert git!(github, ["rev-parse", "master"]) == git!(gitea, ["rev-parse", "master"])
   end
 
-  defthen ~r/^CI deletes each other branch of GitHub\z/, _, %{github: github} do
+  defthen ~r/^CI deletes each other branch of (?<repo>[\w.-]+\/[\w.-]+)\z/, %{repo: repo}, %{
+    github: github
+  } do
+    assert mirror_url() == "https://github.com/" <> repo <> ".git"
     assert branches(github) == ["master"]
   end
 
@@ -107,7 +110,7 @@ defmodule Conductor.Features.Conductor398Test do
   defp repos!(tmp) do
     work = Path.join(tmp, "work")
     gitea = Path.join(tmp, "gitea.git")
-    github = Path.join(tmp, "github.git")
+    github = Path.join(tmp, "FrancoB411-conductor.git")
     git!(tmp, ["init", "--quiet", "--initial-branch=master", work])
     File.write!(Path.join(work, "README.md"), "# A repo\n")
     # The checkout of CI holds the script of this repo, so the stand-in repo holds it too.
@@ -165,12 +168,31 @@ defmodule Conductor.Features.Conductor398Test do
   defp runs?(workflow, branch, scan) do
     job = get_in(workflow, ["jobs", @job])
     triggers = Map.get(workflow, "on", Map.get(workflow, true))
-    needs = List.wrap(job["needs"])
+    event = %{"gitea.event_name" => "push", "gitea.ref" => "refs/heads/" <> branch}
 
-    assert job["if"] == @if
-    assert "history-scan" in needs
+    assert "history-scan" in List.wrap(job["needs"])
 
-    branch in get_in(triggers, ["push", "branches"]) and scan == "success" and branch == "master"
+    branch in get_in(triggers, ["push", "branches"]) and scan == "success" and
+      holds?(job["if"], event)
+  end
+
+  # Evaluates an `if` of the form `a == 'x' && b != 'y'`, the only form this job uses. Any other form fails the test, so
+  # a change to the `if` that this reader cannot evaluate never passes unread.
+  defp holds?(condition, event) do
+    condition
+    |> String.split("&&")
+    |> Enum.all?(fn clause ->
+      case Regex.run(~r/^\s*([\w.]+)\s*(==|!=)\s*'([^']*)'\s*\z/, clause) do
+        [_, key, "==", value] -> Map.fetch!(event, key) == value
+        [_, key, "!=", value] -> Map.fetch!(event, key) != value
+        nil -> flunk("the `if` of #{@job} has a clause this test cannot evaluate: #{clause}")
+      end
+    end)
+  end
+
+  # The GitHub repo that the job pushes to. The scenarios run the push step against a local stand-in for it.
+  defp mirror_url do
+    @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", @job, "env", "GH_MIRROR_URL"])
   end
 
   defp branches(repo) do

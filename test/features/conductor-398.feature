@@ -7,8 +7,8 @@ Feature: GitHub shows only master
   Scenario: A merge to master
     Given a new commit on master of dendral/conductor
     When the history scan of that push passes
-    Then CI pushes that master to master of GitHub
-    And CI deletes each other branch of GitHub
+    Then CI pushes that master to master of FrancoB411/conductor
+    And CI deletes each other branch of FrancoB411/conductor
 
   Scenario: The history scan fails
     Given a new commit on master whose history scan finds a secret
