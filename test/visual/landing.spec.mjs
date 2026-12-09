@@ -323,7 +323,9 @@ async function load(context, delays) {
     }
     requestAnimationFrame(sample)
   })
-  await page.goto(landing, { waitUntil: "domcontentloaded" })
+  // Each wait has its own limit, so a page that stalls on the small, shared CI server names its step, not only the test
+  // timeout.
+  await page.goto(landing, { waitUntil: "domcontentloaded", timeout: 15000 })
   return page
 }
 
@@ -388,7 +390,7 @@ test("nothing flashes while the page loads", async ({ page }) => {
     expect(shift).toBe(0)
   }
   for (const tab of [never, failed]) {
-    await tab.waitForFunction(() => window.frames_?.at(-1)?.time > 4000)
+    await tab.waitForFunction(() => window.frames_?.at(-1)?.time > 4000, null, { timeout: 15000 })
     const { frames } = await recorded(tab)
     expectNoFlash(frames)
     expect(frames.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
