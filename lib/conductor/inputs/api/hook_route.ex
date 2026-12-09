@@ -54,10 +54,16 @@ defmodule Conductor.Inputs.API.HookRoute do
   @spec init(term()) :: term()
   def init(opts), do: opts
 
-  @doc "Answers the hook that the path names, and hands it to the EngineerState Sensor; or refuses it."
+  @doc """
+  Answers the hook that the path names, and hands it to the EngineerState Sensor; or refuses it. The Sensor records
+  the hook before the reply goes out, so a caller that has the reply finds the hook recorded (conductor#376).
+  """
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
   def call(%{path_params: %{"name" => name}} = conn, opts),
-    do: conn |> route(name, opts) |> SessionHooks.recorded(name)
+    do:
+      conn
+      |> Plug.Conn.register_before_send(&SessionHooks.recorded(&1, name))
+      |> route(name, opts)
 
   defp route(%{params: %{"tool_name" => tool}} = conn, "pre_tool_use", _opts)
        when is_binary(tool),
