@@ -22,7 +22,9 @@ defmodule Mix.Tasks.Site.Build do
 
   alias ConductorWeb.PublicSite
 
-  @requirements ["app.config"]
+  # The task reads the config of the env and no runtime config: so `MIX_ENV=prod mix site.build`, as `site/Dockerfile`
+  # runs it, needs no secret of a production start.
+  @requirements ["compile"]
 
   @impl true
   def run(args) do

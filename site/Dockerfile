@@ -4,8 +4,9 @@
 #   docker run --rm -p 8080:80 conductor-site      # then open http://localhost:8080
 #
 # The first stage runs `mix site.build`, which renders the landing page from the app's template and writes the Docs.
-# It runs in dev, the env with no secret to read at start. The image that serves the site holds only nginx, its config
-# and the built folder (test/architecture/site_static_only_test.exs).
+# It runs in prod, so the page holds none of the debug attributes of dev, such as `data-phx-loc`, and it reads no
+# secret, as the task reads no runtime config (test/mix/tasks/site.build_test.exs). The image that serves the site
+# holds only nginx, its config and the built folder (test/architecture/site_static_only_test.exs).
 
 ARG ELIXIR_VERSION=1.20.4
 ARG OTP_VERSION=27.3.4.17
@@ -19,7 +20,7 @@ RUN apt-get update \
 
 WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force
-ENV MIX_ENV="dev"
+ENV MIX_ENV="prod"
 
 COPY mix.exs mix.lock ./
 RUN mix deps.get
