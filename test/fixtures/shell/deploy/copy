@@ -10,7 +10,9 @@
 # Conductor.Runtime.Deploy.Lock does, and holds it.
 # conductor#214: when the commit holds the file SMOKE_WAITS, its smoke test runs until the test makes the file
 # <home>/go (20 s at most), as a long smoke test does while master moves.
+# conductor#374: it writes its folder and each RELEASE_ variable it got to <home>/<copy>.server-release.
 home=$(dirname "$PWD")
+{ echo "$PWD"; env | grep '^RELEASE_' || :; } > "$home/$CONDUCTOR_COPY.server-release"
 smoke=$home/smoke-$CONDUCTOR_COPY
 # A rename writes the pid file at once, so the stop of a test never reads it empty.
 echo $$ > "$home/$CONDUCTOR_COPY.pid.new" && mv "$home/$CONDUCTOR_COPY.pid.new" "$home/$CONDUCTOR_COPY.pid"

@@ -106,6 +106,25 @@ defmodule Conductor.DeployWorld do
     )
   end
 
+  @doc """
+  Makes this Conductor the copy `copy` of the home of `ctx`, booted as a release whose script set the env vars
+  `release` (conductor#374): it sets them in the OS env, and reads `config/runtime.exs` as the boot does. When the test
+  ends, it puts back the old env vars and config.
+  """
+  def boot_release(ctx, copy, release) do
+    {unset, set} = release |> Map.keys() |> Enum.split_with(&(System.get_env(&1) == nil))
+    old = Map.new(set, &{&1, System.get_env(&1)})
+
+    on_exit(fn ->
+      System.put_env(old)
+      Enum.each(unset, &System.delete_env/1)
+    end)
+
+    System.put_env(release)
+    booted = Config.Reader.read!("config/runtime.exs", env: :test)[:conductor][Deploy]
+    configure(ctx, copy, release_env: booted[:release_env])
+  end
+
   @doc "Holds the lock file of the home of `ctx` in the test process, as a copy `copy` at `commit` does."
   def hold_lock(%{home: home}, copy, commit) do
     file = Path.join(home, "lock/conductor.lock")
