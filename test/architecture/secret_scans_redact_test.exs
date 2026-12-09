@@ -11,8 +11,10 @@ defmodule Conductor.Architecture.SecretScansRedactTest do
   test "each gitleaks scan of CI and of the scripts passes --redact" do
     files = @files |> Enum.flat_map(&Path.wildcard/1) |> Enum.filter(&File.regular?/1)
     scans = for path <- files, scan <- scans(File.read!(path)), do: {path, scan}
-    # The Secret Scan runs two scans: the commits of the pull request, and the whole history.
-    assert length(Enum.filter(scans, fn {path, _} -> path =~ "secret-scan.yml" end)) == 2
+
+    # CI runs two scans: the Secret Scan scans the commits of the pull request, Publish to GitHub the whole history.
+    assert length(Enum.filter(scans, fn {path, _} -> path =~ "secret-scan.yml" end)) == 1
+    assert length(Enum.filter(scans, fn {path, _} -> path =~ "publish-github.yml" end)) == 1
 
     for {path, {line, text}} <- scans do
       assert text =~ ~r/(^|\s)--redact(\s|=|\z)/,
