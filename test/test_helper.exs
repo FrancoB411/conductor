@@ -11,9 +11,11 @@
 # CI installs the browser and runs them.
 # The scenario of conductor#368 runs the real diff-cover, which the step "Changed lines are covered" of CI installs
 # and runs it with: `mix test --only diff_cover`.
+# The scenario of conductor#376 runs the real gitleaks, which the step "The full Secret Scan finds a secret in an old
+# commit" of CI installs and runs it with: `mix test --only gitleaks`.
 ExUnit.start(
   capture_log: true,
-  exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover]
+  exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover, :gitleaks]
 )
 
 # Mimic: list each module a test replaces a function of, one `Mimic.copy` line each, before the first test runs.

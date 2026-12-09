@@ -7,16 +7,12 @@ defmodule Conductor.Features.Conductor368Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-368.feature"
 
+  import Conductor.TestGit
+
   @moduletag :tmp_dir
   @moduletag :diff_cover
 
   @workflow ".gitea/workflows/pr-qa.yml"
-  @git_env [
-    {"GIT_AUTHOR_NAME", "ci"},
-    {"GIT_AUTHOR_EMAIL", "ci@example.com"},
-    {"GIT_COMMITTER_NAME", "ci"},
-    {"GIT_COMMITTER_EMAIL", "ci@example.com"}
-  ]
 
   # Scenario: Master moves while CI runs
 
@@ -131,15 +127,5 @@ defmodule Conductor.Features.Conductor368Test do
     step = Enum.find(steps, &(&1["name"] == name))
     assert step, "#{@workflow}: the job test has no step #{inspect(name)}"
     step["run"]
-  end
-
-  defp commit!(dir, message) do
-    git!(dir, ["add", "."])
-    git!(dir, ["commit", "--quiet", "-m", message])
-  end
-
-  defp git!(dir, args) do
-    {out, 0} = System.cmd("git", ["-C", dir | args], env: @git_env, stderr_to_stdout: true)
-    String.trim(out)
   end
 end

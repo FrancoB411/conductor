@@ -1,7 +1,7 @@
-# The dev and test secret_key_base that mix phx.new writes in the first commit (70583ba). They sign only local
+# The dev and test secret_key_base that mix phx.new writes in the first commit (c563242). They sign only local
 # sessions; production reads SECRET_KEY_BASE in config/runtime.exs.
-70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/test.exs:generic-api-key:17
-70583ba9d910f00dbb402ba5ef0e8bd7b6c836cc:config/dev.exs:generic-api-key:23
+c563242bb2ca9de002dfa93d7f2b6d97fc5e6ec4:config/test.exs:generic-api-key:17
+c563242bb2ca9de002dfa93d7f2b6d97fc5e6ec4:config/dev.exs:generic-api-key:23
 # Two request lines of a Claude Code transcript, in the first commit of conductor#117 (c93c7a5). The value is the name
 # of an API beta header (interleaved-thinking-2025-05-14), not a secret. The next commit removed the request lines from
 # the fixture; these lines stay only in that commit.
