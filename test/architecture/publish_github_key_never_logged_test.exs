@@ -11,7 +11,7 @@ defmodule Conductor.Architecture.PublishGithubKeyNeverLoggedTest do
 
   @moduletag :tmp_dir
 
-  @workflow ".gitea/workflows/secret-scan.yml"
+  @workflow ".gitea/workflows/publish-github.yml"
   @script Path.expand("scripts/publish-github.exs")
   @secret "GH_MIRROR_TOKEN"
   # "\x24" is a dollar sign: Gitea's fill changes every dollar sign in test/**.

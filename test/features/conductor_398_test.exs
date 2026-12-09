@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor398Test do
   # dendral/conductor#398: GitHub shows only master. The scenarios build two bare repos in a temporary folder, one for
   # Gitea and one for GitHub, clone the Gitea repo as the checkout of CI does, and run the real push step of the
-  # job publish-github of .gitea/workflows/secret-scan.yml. Gitea Actions decides from the workflow whether the job
+  # job publish-github of .gitea/workflows/publish-github.yml. Gitea Actions decides from the workflow whether the job
   # runs; `runs?/3` applies its two rules: the `on.push` branches start the workflow, and a job runs only when each job
   # it needs passed and its `if` holds for the push.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor398Test do
 
   @moduletag :tmp_dir
 
-  @workflow ".gitea/workflows/secret-scan.yml"
+  @workflow ".gitea/workflows/publish-github.yml"
   @script "scripts/publish-github.exs"
   @job "publish-github"
 

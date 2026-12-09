@@ -61,7 +61,7 @@ defmodule ConductorWeb.StartLive do
       id="landing-page"
       class="graphite flex min-h-dvh flex-col bg-base-200 font-sans text-base-content antialiased"
     >
-      <.top_bar menu={:always} />
+      <.top_bar menu={:drawer} />
       <.side_menu column={false} />
       <main
         id="main"

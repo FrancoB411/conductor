@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor363Test do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
+  alias Conductor.MenuBrowser
   alias Conductor.Start.Browser
   alias Conductor.StartCommand
 
@@ -21,7 +22,6 @@ defmodule Conductor.Features.Conductor363Test do
   # The browser steps of scenario 5 build the assets and run Playwright, so a step may take more than ExUnit's 60 s. A
   # tuple, not `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
   @moduletag {:timeout, :timer.minutes(5)}
-  @visual Path.expand("../visual", __DIR__)
 
   # The Progress and Controls pages read the database through the StateKeeper.
   setup tags do
@@ -216,39 +216,16 @@ defmodule Conductor.Features.Conductor363Test do
     :ok
   end
 
-  # Builds the assets and starts Conductor on a free port of 127.0.0.1: the URL of its start page, at the host of the
-  # endpoint's URL, so its check of the origin lets the LiveView socket in.
-  defp serve do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
+  defp serve, do: MenuBrowser.serve()
 
-    server =
-      start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    "http://localhost:#{port}/"
-  end
-
-  # Runs the test of start_menu.spec.mjs named `test` at 1440 px and 390 px, against the start page at `url`; the
-  # list reporter prints "✓ <n> [<project>] › start_menu.spec.mjs:<line>:<col> › <test> (<time>)" for each pass.
+  # Runs the test of start_menu.spec.mjs named `test` at 1440 px and 390 px, against the start page at `url`.
   defp browser(url, test) do
-    projects = ~w(start-menu-1440 start-menu-390)
-
-    {output, status} =
-      System.cmd(
-        "npx",
-        ["playwright", "test", "--grep", test | Enum.map(projects, &"--project=#{&1}")],
-        cd: @visual,
-        env: [{"START_URL", url}],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, output
-
-    for project <- projects do
-      assert output =~ ~r/✓\s+\d+\s+\[#{project}\] › start_menu\.spec\.mjs:\d+:\d+ › #{test} \(/u,
-             "#{test} passes in #{project}:\n#{output}"
-    end
+    MenuBrowser.run(
+      "start_menu.spec.mjs",
+      url,
+      test,
+      ~w(start-menu-1440 start-menu-390)
+    )
   end
 
   defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()

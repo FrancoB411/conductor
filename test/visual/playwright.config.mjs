@@ -10,6 +10,8 @@
 //   projects, so a run of the Storybook's projects never needs the saved start pages.
 // - start_menu.spec.mjs, the side menu of the start page (conductor#363, scenario 5): it opens the page that Conductor
 //   serves at 1440 px and 390 px, with motion allowed, and presses the side-panel icon. It takes no picture.
+// - side_menu.spec.mjs, the side menu of the app pages (conductor#383): it opens the pages that Conductor serves at
+//   1440 px and 390 px, with motion allowed, and watches the menu slide in and out. It takes no picture.
 // - favicon.spec.mjs, the favicon of each page in light mode (conductor#370, scenario 2). It takes no picture.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
@@ -24,6 +26,7 @@ const progress = { testMatch: ["progress.spec.mjs"], snapshotPathTemplate: `${ba
 const controls = { testMatch: ["controls.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const start = { testMatch: ["start.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
 const startMenu = { testMatch: ["start_menu.spec.mjs"] }
+const sideMenu = { testMatch: ["side_menu.spec.mjs"] }
 // favicon.spec.mjs (conductor#370) takes no picture: it reads the colors of the icon in light mode.
 const favicon = { testMatch: ["favicon.spec.mjs"] }
 // The design's picture, the reference of "the page matches its design", is taken in each run and never committed. The
@@ -69,6 +72,8 @@ export default defineConfig({
     { name: "start-390", ...start, use: { viewport: { width: 390, height: 844 } } },
     { name: "start-menu-1440", ...startMenu, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
     { name: "start-menu-390", ...startMenu, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "side-menu-1440", ...sideMenu, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "side-menu-390", ...sideMenu, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
     { name: "favicon-light", ...favicon, use: { colorScheme: "light" } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
