@@ -13,16 +13,16 @@ const start = process.env.START_URL
 test.beforeAll(() => expect(start, "START_URL names the start page that Conductor serves").toBeTruthy())
 
 // Before the page's own scripts run, the page records each move of the side menu in window.menuMoves: each change of
-// its class, with the first keyframe of the translate transition that the change starts (read at once, as a slow
+// its class, with the first keyframe of the transform transition that the change starts (read at once, as a slow
 // frame may end the transition before its events fire), and each transition or animation that ends or starts.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.menuMoves = []
     const isMenu = (el) => el.id === "side-menu"
-    const firstTranslate = (el) =>
-      el.getAnimations().find((a) => a.transitionProperty === "translate")?.effect.getKeyframes()[0].translate
+    const firstTransform = (el) =>
+      el.getAnimations().find((a) => a.transitionProperty === "transform")?.effect.getKeyframes()[0].transform
     new MutationObserver((changes) => {
-      for (const { target } of changes) if (isMenu(target)) window.menuMoves.push(["class", firstTranslate(target)])
+      for (const { target } of changes) if (isMenu(target)) window.menuMoves.push(["class", firstTransform(target)])
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] })
     for (const type of ["transitionend", "animationstart"]) {
       document.addEventListener(
@@ -65,10 +65,10 @@ test("the side menu slides in from the left on the icon", async ({ page }) => {
   const menu = await open(page)
   await page.locator("#nav-toggle").click()
 
-  // The press changes the menu's class, which starts a transition of its translate from a full width left of the
-  // screen, -100%; the transition ends with the menu at the left edge.
-  await expect.poll(() => moves(page)).toContainEqual(["transitionend", "translate", 0])
-  expect(await moves(page)).toContainEqual(["class", "-100%"])
+  // The press changes the menu's class, which starts a transition of its transform from a full width left of the
+  // screen, translateX(-100%) (conductor#383); the transition ends with the menu at the left edge.
+  await expect.poll(() => moves(page)).toContainEqual(["transitionend", "transform", 0])
+  expect(await moves(page)).toContainEqual(["class", "translateX(-100%)"])
 
   await expect(menu).toBeVisible()
   await expect(menu.locator("a")).toHaveText(["Progress", "Controls", "Docs"])
