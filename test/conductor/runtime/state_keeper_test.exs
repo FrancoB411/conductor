@@ -147,6 +147,51 @@ defmodule Conductor.Runtime.StateKeeperTest do
     assert CardState.facts(Repo.get!(CardState, card)).blockers == [blocker]
   end
 
+  describe "the required checks in the row (conductor#408)" do
+    @open %PullRequest{card: "c#1", number: 7, head: "a", ci: "success", ci_commit: "a"}
+
+    test "the row saves the required checks inside the Card text, and reads them back", %{
+      card: card
+    } do
+      checks = %RequiredChecks{card: card, commit: "a", required: ["ci"], reported: ["ci"]}
+
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+      :ok = StateKeeper.update(checks)
+
+      saved = Repo.get!(CardState, card).facts
+      refute Map.has_key?(saved, "required_checks")
+      assert CardState.facts(Repo.get!(CardState, card)).required_checks == checks
+    end
+
+    test "a new row of a Card with no required checks holds the key as nil, and reads no Fact" do
+      row = stored(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: @open}))
+
+      assert Map.fetch!(row.facts["card"], "required_checks") == nil
+      refute Map.has_key?(CardState.facts(row), :required_checks)
+    end
+
+    # The first start after the Deploy of conductor#408 reads rows with no key: a Card in Review stays in Review, and no
+    # Engineer starts on it, until the GitHost Sensor reads the required checks again.
+    test "a row saved before conductor#408 reads the required checks of its head, with none required" do
+      old = before_408(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: @open}))
+      assert CardState.facts(old).required_checks == %RequiredChecks{card: "c#1", commit: "a"}
+
+      merged = %{@open | merged: true}
+      old = before_408(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: merged}))
+      refute Map.has_key?(CardState.facts(old), :required_checks)
+    end
+
+    # The row as the table gives it back: its Facts as JSON.
+    defp stored(row), do: %{row | facts: row.facts |> Jason.encode!() |> Jason.decode!()}
+
+    # The row as a release before conductor#408 saved it: no `required_checks` key in the Card text.
+    defp before_408(row) do
+      row = stored(row)
+      %{row | facts: Map.update!(row.facts, "card", &Map.delete(&1, "required_checks"))}
+    end
+  end
+
   test "a row saved before conductor#84 reads a pull request with no files" do
     saved = %CardState{
       card: "c#1",
