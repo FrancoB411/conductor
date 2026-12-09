@@ -1,4 +1,4 @@
-# Publish master to GitHub (conductor#398). The job publish-github of the Secret Scan runs it in the checkout of a new
+# Publish master to GitHub (conductor#398). The job publish-github of Publish to GitHub runs it in the checkout of a new
 # master, after the history scan of that push passed. It pushes HEAD to master of GitHub with a normal push, never a
 # force push, and then deletes each other branch of GitHub. So GitHub holds master and nothing else.
 # It is Elixir, not shell (config/shell-scripts.allowed), and needs only plain elixir and git.

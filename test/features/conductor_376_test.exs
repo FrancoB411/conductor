@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor376Test do
-  # dendral/conductor#376: the job history-scan of the Secret Scan reads every commit of the repo, so the repo is safe
+  # dendral/conductor#376: the job history-scan of Publish to GitHub reads every commit of the repo, so the repo is safe
   # to mirror to GitHub. The scenario builds an origin repo in a temporary folder, clones it as the checkout of CI does,
   # and runs the real steps of the job: each `run:` step but the install of gitleaks. It needs gitleaks on the PATH:
   # tagged gitleaks, so `mix test` leaves it out, and the step "The full Secret Scan finds a secret in an old commit" of
@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor376Test do
   @moduletag :tmp_dir
   @moduletag :gitleaks
 
-  @workflow ".gitea/workflows/secret-scan.yml"
+  @workflow ".gitea/workflows/publish-github.yml"
 
   # Scenario: CI scans every commit
 

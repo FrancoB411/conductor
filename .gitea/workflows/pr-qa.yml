@@ -213,7 +213,7 @@ jobs:
           name: coverage
           path: cover/cobertura.xml
 
-      # The scenario of conductor#376 runs the job history-scan of the Secret Scan with the real gitleaks, which this
+      # The scenario of conductor#376 runs the job history-scan of Publish to GitHub with the real gitleaks, which this
       # step installs with the pin of that workflow: `mix test` leaves the tag gitleaks out.
       - if: steps.changes.outputs.code == 'true'
         name: The full Secret Scan finds a secret in an old commit
