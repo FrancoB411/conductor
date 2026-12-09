@@ -7,7 +7,7 @@ defmodule Mix.Tasks.Conductor.PruneBranches do
 
   The repo is public through its push mirror, which copies every branch, so a branch of a merged Card clutters it. The
   cleanup sorts each branch of `--repo` (default `conductor`) but master, with the clone `--git-dir` (default the
-  current folder), into three lists (`Conductor.Adapters.GitHost.BranchCleanup`): the branches that master contains,
+  current folder), into three lists (`Mix.Tasks.Conductor.PruneBranches.BranchCleanup`): the branches that master contains,
   the branches of open pull requests, and the branches that master lacks. It prints the three lists.
 
   With no `--delete` it is a dry-run and deletes nothing. The Owner approves the list of the branches that master
@@ -21,7 +21,7 @@ defmodule Mix.Tasks.Conductor.PruneBranches do
   use Mix.Task
   use Conductor.Boundaries.Declare, classify_to: Conductor.Adapters
 
-  alias Conductor.Adapters.GitHost.BranchCleanup
+  alias Mix.Tasks.Conductor.PruneBranches.BranchCleanup
 
   @requirements ["app.config"]
 

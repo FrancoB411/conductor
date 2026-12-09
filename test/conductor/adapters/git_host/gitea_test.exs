@@ -385,6 +385,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # dendral/conductor#19 and #160: both merges were recorded with the reviewer's token on throwaway pull request 184,
   # from cassette-branch into cassette-master, which Gitea links to conductor#19: first at the older commit A, then at
   # the newest commit B.
+  #
+  # Conductor's merge request body is unchanged, so the recorded Gitea answers still replay (conductor#390): the replay
+  # matches each request on its body (Cassette.options/2), and each merge test checks the whole recorded body, so a new
+  # field such as a branch delete fails here. Gitea's repo setting deletes the branch at a merge instead.
 
   test "the merge at the newest commit merges the pull request" do
     with_gitea_stub("gitea_merge_ok", fn ->
@@ -413,8 +417,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert why =~ "head out of date"
     end)
 
-    assert [{"POST", _uri, %{"head_commit_id" => ^head}}] =
+    assert [{"POST", _uri, body}] =
              Enum.filter(requests("gitea_merge_refused_head"), &(elem(&1, 0) == "POST"))
+
+    assert body == %{"Do" => "merge", "head_commit_id" => head}
   end
 
   # dendral/conductor#20: the board reconcile lists the Cards of a column, labels a Card and moves it. The label and

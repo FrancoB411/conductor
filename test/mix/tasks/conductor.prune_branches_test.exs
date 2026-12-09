@@ -9,10 +9,10 @@ defmodule Mix.Tasks.Conductor.PruneBranchesTest do
 
   import Conductor.TestGit
 
-  alias Conductor.Adapters.GitHost.BranchCleanup
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.BranchRepo
   alias Mix.Tasks.Conductor.PruneBranches
+  alias Mix.Tasks.Conductor.PruneBranches.BranchCleanup
 
   @moduletag :tmp_dir
 
