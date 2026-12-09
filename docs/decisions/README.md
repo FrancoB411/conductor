@@ -56,6 +56,7 @@ read a record for the why.
 | The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
 | The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |
 | The Gitea twin of the tests | [0022](0022-gitea-twin.md) |  |
+| How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |

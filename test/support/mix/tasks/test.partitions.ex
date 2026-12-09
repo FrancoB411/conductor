@@ -1,0 +1,49 @@
+defmodule Mix.Tasks.Test.Partitions do
+  @shortdoc "Runs the test suite in partitions at the same time, one BEAM and one SQLite file each"
+  @moduledoc """
+  Runs the test suite in partitions at the same time (conductor#407, Conductor.TestPartitions). `mix precommit` and
+  the job test of CI run it.
+
+      mix test.partitions [--partitions N] [--cover] [args of mix test]
+
+    * `--partitions` - the number of partitions; the number of cores of the machine by default.
+    * `--cover` - each partition exports its coverage, and the task merges it into `cover/cobertura.xml`.
+
+  At the same time, the whole-suite check runs the one test that needs every test file in one BEAM
+  (`Conductor.TestPartitions.whole_suite_args/0`). The task fails and names each partition that failed, and the
+  whole-suite check if it failed. It compiles once first, so the runs start on a compiled app.
+  """
+  use Mix.Task
+  use Conductor.Boundaries.Declare, classify_to: Conductor
+
+  alias Conductor.TestPartitions
+
+  @impl Mix.Task
+  def run(args) do
+    {opts, rest} = OptionParser.parse!(args, strict: [partitions: :integer, cover: :boolean])
+    count = Keyword.get(opts, :partitions, System.schedulers_online())
+    Mix.Task.run("compile")
+
+    run = &TestPartitions.run(count, &1, max_cases(rest, count), whole_suite_check: true)
+
+    failed =
+      if opts[:cover] do
+        File.rm_rf!("cover")
+        failed = run.("coveralls.cobertura")
+        TestPartitions.merge_coverage("cover")
+        failed
+      else
+        run.("test")
+      end
+
+    if failed != [], do: Mix.raise("Failed of #{count} partitions: #{Enum.join(failed, ", ")}.")
+  end
+
+  # ExUnit runs twice as many async cases as the machine has cores; the partitions share the cores, so each one runs
+  # its part of them. A test that waits a fixed time then fails less often on a full machine.
+  defp max_cases(args, count) do
+    if "--max-cases" in args,
+      do: args,
+      else: ["--max-cases", to_string(max(2, div(2 * System.schedulers_online(), count))) | args]
+  end
+end

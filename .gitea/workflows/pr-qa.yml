@@ -201,10 +201,13 @@ jobs:
             base64 -w 60000 "$file" | while read -r part; do echo "BASELINE-B64 $file $part"; done
           done
 
-      # Runs the full test suite (fails the job on any test failure) and
-      # writes cover/cobertura.xml for the coverage-diff gate.
+      # Runs the full test suite in 4 partitions at the same time, one BEAM and one SQLite file each (conductor#407), and
+      # fails the job on any test failure. It merges the coverage of all partitions into cover/cobertura.xml for the
+      # coverage-diff gate. With coverage, more than 4 partitions ran no faster on the CI server, which other jobs share
+      # (the decision log, "How the suite runs").
       - if: steps.changes.outputs.code == 'true'
-        run: mix coveralls.cobertura
+        name: Test suite in partitions
+        run: mix test.partitions --partitions 4 --cover
 
       # v3, not v4: Gitea's artifact API does not support upload-artifact v4.
       - if: always() && steps.changes.outputs.code == 'true'
