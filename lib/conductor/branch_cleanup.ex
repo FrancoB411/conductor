@@ -1,4 +1,4 @@
-defmodule Mix.Tasks.Conductor.PruneBranches.BranchCleanup do
+defmodule Conductor.BranchCleanup do
   @moduledoc """
   Sorts the branches of a repo for the one-time cleanup of conductor#390 (`mix conductor.prune_branches`), and deletes
   only the branches of the list that the Owner approved. It reads the branches through the GitHost Adapter, and asks git
@@ -17,11 +17,14 @@ defmodule Mix.Tasks.Conductor.PruneBranches.BranchCleanup do
   branch of the approved list changed since the dry-run: it stays, and the plan names it with the change. A branch that
   master contains but the approved list lacks stays too, and the plan names it.
 
-  It belongs to the Owner tool, not to the Adapters: it calls two Adapters, and an Adapter never calls another
-  (guides/architecture/modules.md, sections 7 and 10).
+  It is a boundary of its own, the Owner tool's, and not an Adapter: it calls two Adapters, GitHost and Shell, and an
+  Adapter never calls another (guides/architecture/modules.md, section 7). The task classifies into it.
   """
 
-  use Conductor.Boundaries.Declare, classify_to: Conductor.Adapters
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Adapters],
+    exports: []
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.Shell

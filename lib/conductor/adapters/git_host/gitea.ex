@@ -1000,8 +1000,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Deletes the branch `name` of `repo` (Gitea's `DELETE /repos/{owner}/{repo}/branches/{branch}`), with the token that
-  writes files on a branch (`write_file/5`). Gitea answers 204. A name keeps its slashes in the path, as Gitea's route
+  Deletes the branch `name` of `repo` (Gitea's `DELETE /repos/{owner}/{repo}/branches/{branch}`), with the read token
+  (`:read_token`), the same token with which `write_file/5` writes a file on a branch. Gitea answers 204. A name keeps its slashes in the path, as Gitea's route
   takes them; each other character that a path cannot hold is escaped.
   """
   @spec delete_branch(String.t(), String.t()) :: :ok | {:error, term()}

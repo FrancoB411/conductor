@@ -11,8 +11,8 @@ defmodule Mix.Tasks.Conductor.PruneBranchesTest do
 
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.BranchRepo
+  alias Conductor.BranchCleanup
   alias Mix.Tasks.Conductor.PruneBranches
-  alias Mix.Tasks.Conductor.PruneBranches.BranchCleanup
 
   @moduletag :tmp_dir
 
