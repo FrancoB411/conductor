@@ -67,6 +67,9 @@ defmodule Conductor.Adapters.GitHost.BranchCleanup do
   starts with `#` are no branch. `{:error, why}` names the first line that is no branch and no comment.
   """
   @spec read_approved(Path.t()) :: {:ok, [approved()]} | {:error, String.t()}
+  # The Owner gives `path` on the command line of `mix conductor.prune_branches`. It is never text of a request, so
+  # Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   def read_approved(path) do
     case File.read(path) do
       {:ok, text} -> parse_approved(text)
