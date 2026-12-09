@@ -44,6 +44,9 @@ export default defineConfig({
   testDir: ".",
   // One browser, one test at a time: the CI server is small and shared.
   workers: 1,
+  // No git info in the report: on CI, Playwright reads it with a shallow fetch of master into the repo of CI, and that
+  // cut the history that the coverage step compares with (conductor#385).
+  captureGitInfo: { commit: false, diff: false },
   fullyParallel: false,
   retries: 0,
   reporter: [["list"]],

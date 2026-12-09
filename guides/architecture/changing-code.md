@@ -41,6 +41,30 @@ Production code in `lib/` holds no test helpers: code that only tests call lives
 
 ---
 
+## The App and Its Build
+
+Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`), made from the app template. It uses Tailwind v4
+and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix phx.server` serves the app on port 4000. `mix precommit`
+is the one list of checks.
+
+- **The start logic is Elixir.** To change how Conductor starts, edit `Conductor.Start`. Do not edit
+  `scripts/start.sh`: it does only the bootstrap (the decision log, "The start command"). [Start Conductor](../start.md)
+  gives the steps of a start.
+- **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into
+  `priv/static/docs`, and the Docs open on the README (kept by `test/architecture/readme_in_docs_test.exs`).
+- **The public site is static.** `mix site.build` builds the public site, the landing page and the Docs, as static
+  files. `site/Dockerfile` serves them with nginx.
+- **The template names.** In the template repo, the Git host fills the repo name in the files that `.gitea/template`
+  lists, and in the paths of those files (`lib/conductor/`). `scripts/check-template-names.sh` checks that list. CI
+  runs this check only in the template repo.
+- **The image migrates, then serves.** The start command of the `Dockerfile` must be
+  `CMD ["/bin/sh", "-c", "/app/bin/migrate && exec /app/bin/server"]`. The pre-deployment command of a host such as
+  Coolify runs in the old container, so it never makes the tables of the new code. An ENTRYPOINT script may migrate
+  instead: `set -e`, then `/app/bin/migrate`, then `exec /app/bin/server`, or `exec "$@"` with a `CMD` that starts
+  the server. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations does neither.
+
+---
+
 ## When Conductor Needs Two Cards
 
 A change needs two Cards, Expand and Contract, in two cases. In the first case, the new version must read data that
