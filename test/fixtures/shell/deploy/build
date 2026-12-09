@@ -3,7 +3,9 @@
 # for minutes. It fails, as code that does not compile, when the commit of the Deploy holds the file BUILD_FAILS.
 # conductor#214: when the commit holds the file BUILD_WAITS, it runs until the test makes the file <home>/go (20 s at
 # most), as a long build does while master moves.
+# conductor#374: it writes its folder and each RELEASE_ variable it got to <home>/<copy>.build-release.
 home=$(dirname "$PWD")
+{ echo "$PWD"; env | grep '^RELEASE_' || :; } > "$home/$CONDUCTOR_COPY.build-release"
 if [ -e BUILD_WAITS ]; then
   echo "the stand-in build waits for $home/go"
   i=0
