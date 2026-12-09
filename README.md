@@ -63,6 +63,8 @@ Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`) made from the 
 with Tailwind v4 and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix setup` makes the database and builds the
 assets. `mix phx.server` starts it on port 4000. `mix precommit` is the one list of checks. `mix docs` builds this
 README, `AGENTS.md` and `guides/` into `priv/static/docs`.
+`mix site.build` builds the public site of conductor.dendral.net, the landing page and the Docs, as static files, and
+`site/Dockerfile` serves them with nginx.
 
 Gitea fills the repo name in the files listed in `.gitea/template`, and in the paths of those files (`lib/conductor/`).
 `scripts/check-template-names.sh` checks that list.

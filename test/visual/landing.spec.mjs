@@ -13,6 +13,11 @@
 //   "the subtitle reads in light mode"             The subtitle reads in light mode
 //   "the tools section shows no icons"             The tools section shows no icons
 //   "a heading under the hero states the promise"  A heading under the hero states the promise
+// And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
+// the content security policy of site/nginx.conf:
+//   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
+//   "the page shows no console error"              The same scenario: the site breaks no rule of its policy
+//   "the page matches its baseline"                The same scenario: the built page is the approved page
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_46_test.exs test/features/conductor_364_test.exs`.
 import { test, expect } from "@playwright/test"
@@ -318,6 +323,28 @@ test("the page matches its baseline", async ({ page, browser }) => {
     await expect.soft(tab).toHaveScreenshot(`landing-${colorScheme}-${viewport.width}.png`, { fullPage: true })
     await context.close()
   }
+})
+
+// conductor#375, scenario 1: each Docs link of the landing page opens the README page of the Docs in a new tab, and
+// neither page shows a console error, such as a file or an inline script that the content security policy blocks.
+test("the Docs links open the README page", async ({ page, context }) => {
+  const errors = []
+  context.on("weberror", (error) => errors.push(`script: ${error.error().message}`))
+  context.on("console", (message) => message.type() === "error" && errors.push(`console: ${message.text()}`))
+  context.on("requestfailed", (request) => errors.push(`failed: ${request.url()} ${request.failure()?.errorText}`))
+  context.on("response", (response) => response.status() >= 400 && errors.push(`${response.status()}: ${response.url()}`))
+  await open(page)
+  const links = page.locator('a[href^="/docs"]')
+  expect(await links.count()).toBeGreaterThanOrEqual(2)
+  for (const link of await links.all()) {
+    await link.scrollIntoViewIfNeeded()
+    const [docs] = await Promise.all([context.waitForEvent("page"), link.click()])
+    await docs.waitForURL((url) => url.pathname === "/docs/readme.html")
+    await docs.waitForLoadState("load")
+    await expect(docs.locator("h1").first()).toBeVisible()
+    await docs.close()
+  }
+  expect(errors).toEqual([])
 })
 
 // conductor#364, scenario 2: a visitor who chose no theme gets the system's theme on each page, the dark one on a dark

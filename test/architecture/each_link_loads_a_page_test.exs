@@ -8,7 +8,7 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
   # Conductor (`target="_blank"` with `rel="noopener"`, "The Docs open in a new tab").
   use ConductorWeb.ConnCase, async: false
 
-  # The pages that no link may reach: the start page, and the landing page, which a later Card moves to its own host.
+  # The pages that no link may reach: the start page, and the landing page, which the public site shows (conductor#375).
   @roots ["/", "/landing"]
 
   test "each link of each page of Conductor loads a page", %{conn: conn} do
@@ -42,8 +42,8 @@ defmodule Conductor.Architecture.EachLinkLoadsAPageTest do
     end
   end
 
-  # Each page leads back to the start page (conductor#363), but the landing page: it is for visitors, and a later Card
-  # moves it to its own host.
+  # Each page leads back to the start page (conductor#363), but the landing page: it is for visitors, and the public
+  # site shows it (conductor#375).
   defp back(path, links) do
     if path in ["/", "/landing"] or "/" in links, do: [], else: ["#{path} has no link to /"]
   end
