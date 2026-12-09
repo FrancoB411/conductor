@@ -1,4 +1,4 @@
-Feature parity: 83 of 91 closed, 8 open.
+Feature parity: 83 of 92 closed, 9 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -19,8 +19,9 @@ flowchart LR
   conductor_390["conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub"]
   conductor_393["conductor#393: Conductor runs a Phoenix LiveView with the fix for CVE-2026-144442, so the Code Scan of every pull request passes again"]
   conductor_396["conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story"]
+  conductor_398["conductor#398: GitHub shows only master: CI pushes each new master to GitHub after the history scan passes, and no work-in-progress branch reaches GitHub"]
   classDef ready stroke-width:4px
-  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_389,conductor_390,conductor_393,conductor_396 ready
+  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_389,conductor_390,conductor_393,conductor_396,conductor_398 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -38,6 +39,7 @@ None.
 - conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub
 - conductor#393: Conductor runs a Phoenix LiveView with the fix for CVE-2026-144442, so the Code Scan of every pull request passes again
 - conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story
+- conductor#398: GitHub shows only master: CI pushes each new master to GitHub after the history scan passes, and no work-in-progress branch reaches GitHub
 
 ## The longest chain
 
