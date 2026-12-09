@@ -83,6 +83,10 @@ defmodule Conductor.Features.Conductor383Test do
     browser(state, "the side menu moves only transform and opacity within 250 ms")
   end
 
+  defthen ~r/^the side menu slides with no long task and no layout\z/, _, state do
+    browser(state, "the slide has no long task and no layout")
+  end
+
   defthen ~r/^the side menu does not move when the browser asks for reduced motion\z/,
           _,
           state do

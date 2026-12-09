@@ -27,4 +27,5 @@ Feature: The side menu on every app page
     Given the Owner opens the start page, Progress and Controls at 1440 and 390 px wide
     Then each page shows the side-panel icon
     And the side menu animates only transform and opacity, for at most 250 ms
+    And the side menu slides with no long task and no layout
     And the side menu does not move when the browser asks for reduced motion

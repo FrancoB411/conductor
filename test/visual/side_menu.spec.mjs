@@ -8,6 +8,7 @@
 //   "each page shows the side-panel icon"                                          both  scenario 4
 //   "the side menu moves only transform and opacity within 250 ms"                 both  scenario 4
 //   "the side menu stays still under reduced motion"                               both  scenario 4
+//   "the slide has no long task and no layout"                                     both  scenario 4
 // Each test of a scenario runs on Progress and on Controls.
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_383_test.exs`.
@@ -149,31 +150,99 @@ test("each page shows the side-panel icon", async ({ page }) => {
 })
 
 test("the side menu moves only transform and opacity within 250 ms", async ({ page }) => {
-  // What the browser animates on the menu: each property of its transition with a duration, and the longest
-  // duration plus delay. `translate` is the transform property that Tailwind's translate classes set. `visibility`
+  // Each press on the start page waits for frames of the 3D hero, which headless Chromium draws on the CPU.
+  test.setTimeout(90_000)
+  // How the browser animates the menu: each property of its transition with a duration, the longest duration plus
+  // delay, the timing function of the slide, and the menu's position, containment and will-change. `visibility`
   // switches at once, with no duration, after the slide-out (its delay), so it hides the closed menu from focus.
-  const transition = (menu) =>
+  const style = (menu) =>
     menu.evaluate((el) => {
-      const style = getComputedStyle(el)
+      const css = getComputedStyle(el)
       const seconds = (list) => list.split(",").map((s) => parseFloat(s))
-      const properties = style.transitionProperty.split(",").map((s) => s.trim())
-      const durations = seconds(style.transitionDuration)
-      const delays = seconds(style.transitionDelay)
+      const properties = css.transitionProperty.split(",").map((s) => s.trim())
+      const durations = seconds(css.transitionDuration)
+      const delays = seconds(css.transitionDelay)
       const at = (list, i) => list[i % list.length]
       return {
         animated: properties.filter((_, i) => at(durations, i) > 0),
         longest: Math.max(...properties.map((_, i) => at(durations, i) + at(delays, i))),
+        easing: css.transitionTimingFunction.match(/^(cubic-bezier\([^)]*\)|[a-z-]+)/)[0],
+        position: css.position,
+        contain: css.contain,
+        willChange: css.willChange,
       }
     })
 
+  // The will-change of the menu one frame after a press, while it slides.
+  const willChangeInSlide = (page) =>
+    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(document.getElementById("side-menu")).willChange))))
+
   for (const path of ["/", ...appPages]) {
     const { menu, icon } = await open(page, path)
-    for (const state of ["at load", "after a press"]) {
-      const { animated, longest } = await transition(menu)
-      expect(animated.length, `${path} ${state}: the menu slides`).toBeGreaterThan(0)
-      for (const property of animated) expect(["transform", "translate", "opacity"], `${path} ${state}`).toContain(property)
-      expect(longest, `${path} ${state}`).toBeLessThanOrEqual(0.25)
-      if (state === "at load") await icon.click()
+    // Out of the page flow at each width, so the slide moves nothing beside it.
+    const atLoad = await style(menu)
+    expect(atLoad.position, path).toBe("fixed")
+    expect(atLoad.contain, path).toBe("layout paint")
+    expect(atLoad.willChange, `${path}: no will-change at rest`).toBe("auto")
+    if ((await icon.getAttribute("aria-expanded")) === "false") {
+      await icon.click()
+      await expect(menu).toBeVisible()
+    }
+
+    // Out: ease-in, the keyword or Tailwind's curve of it. In: ease-out, likewise.
+    const easings = { out: ["ease-in", "cubic-bezier(0.4, 0, 1, 1)"], in: ["ease-out", "cubic-bezier(0, 0, 0.2, 1)"] }
+    for (const direction of ["out", "in"]) {
+      await icon.click()
+      // The start page draws the 3D hero, which headless Chromium renders on the CPU: one of its frames can outlast the
+      // slide, so no frame shows the slide. Progress and Controls show it.
+      if (path !== "/") expect(await willChangeInSlide(page), `${path} ${direction}: will-change while it slides`).toBe("transform")
+      const { animated, longest, easing: actual } = await style(menu)
+      expect(animated.length, `${path} ${direction}: the menu slides`).toBeGreaterThan(0)
+      for (const property of animated) expect(["transform", "opacity"], `${path} ${direction}`).toContain(property)
+      expect(longest, `${path} ${direction}`).toBeLessThanOrEqual(0.25)
+      expect(easings[direction], `${path} slides ${direction}`).toContain(actual)
+      await expect.poll(() => style(menu).then((s) => s.willChange), `${path} ${direction}: will-change cleared after the slide`).toBe("auto")
+    }
+  }
+})
+
+test("the slide has no long task and no layout", async ({ page, browser }) => {
+  // A Chromium trace of each slide: the renderer's main thread runs no task over 50 ms from the press to the end of
+  // the slide, and lays out nothing from the second frame of the slide to its end. The first frame may lay out once:
+  // the spacer beside a wide column comes back at the start of an open.
+  for (const path of appPages) {
+    const { icon } = await open(page, path)
+    await page.evaluate(() => {
+      const menu = document.getElementById("side-menu")
+      menu.addEventListener("transitionrun", (e) => {
+        if (e.target !== menu || e.propertyName !== "transform") return
+        requestAnimationFrame(() => requestAnimationFrame(() => performance.mark("slide-frame-2")))
+      })
+      menu.addEventListener("transitionend", (e) => {
+        if (e.target === menu && e.propertyName === "transform") performance.mark("slide-end")
+      })
+    })
+
+    for (const step of ["first press", "second press"]) {
+      await page.evaluate(() => performance.clearMarks())
+      await browser.startTracing(page, { categories: ["devtools.timeline", "blink.user_timing", "toplevel"] })
+      await page.evaluate(() => performance.mark("press"))
+      await icon.click()
+      await page.waitForFunction(() => performance.getEntriesByName("slide-end").length > 0)
+      const events = JSON.parse((await browser.stopTracing()).toString()).traceEvents
+
+      const main = events.find((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain" &&
+        events.some((m) => m.pid === e.pid && m.name === "press"))
+      const mark = (name) => events.find((e) => e.name === name && e.pid === main.pid)?.ts
+      const [press, frame2, end] = ["press", "slide-frame-2", "slide-end"].map(mark)
+      expect([press, frame2, end].every(Boolean), `${path} ${step}: the trace holds the marks`).toBe(true)
+      const onMain = events.filter((e) => e.pid === main.pid && e.tid === main.tid)
+
+      const longTasks = onMain.filter((e) => e.name === "RunTask" && e.ts >= press && e.ts <= end && e.dur > 50_000)
+      expect(longTasks.map((e) => e.dur / 1000), `${path} ${step}: tasks over 50 ms`).toEqual([])
+      const layouts = onMain.filter((e) => e.name === "Layout" && e.ts > frame2 && e.ts < end)
+      expect(layouts.length, `${path} ${step}: layouts during the slide`).toBe(0)
+      expect((end - press) / 1000, `${path} ${step}: the slide ends`).toBeLessThan(500)
     }
   }
 })
