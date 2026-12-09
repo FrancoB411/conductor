@@ -94,16 +94,19 @@ defmodule ConductorWeb.PageHTML do
     """
   end
 
-  # A button whose link Conductor has not got yet: it does nothing, and its tip says "Coming soon".
+  # A button of the landing page that opens another site, or the Docs, in a new tab: the Docs have no link back
+  # (conductor#375). The span keeps the button its own width in a column, as a stretched flex item would not.
+  attr :id, :string, required: true
+  attr :href, :string, required: true
   attr :class, :any, required: true
   slot :inner_block, required: true
 
-  defp coming_soon(assigns) do
+  defp new_tab(assigns) do
     ~H"""
-    <span class="tooltip" data-tip="Coming soon">
-      <button type="button" class={["btn", @class]} aria-disabled="true">
+    <span class="relative inline-block">
+      <a id={@id} href={@href} target="_blank" rel="noopener" class={["btn", @class]}>
         {render_slot(@inner_block)}
-      </button>
+      </a>
     </span>
     """
   end

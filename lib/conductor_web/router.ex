@@ -30,7 +30,7 @@ defmodule ConductorWeb.Router do
     # The start page (conductor#363): make start opens it, and it links to each page of Conductor.
     live "/", StartLive
 
-    # The landing page (conductor#46), for visitors. A later Card serves it at its own host, apart from the app.
+    # The landing page (conductor#46), for visitors. `mix site.build` builds the same page for the public site (conductor#375).
     get "/landing", PageController, :home
 
     # /docs and /docs/ lead to the start page of the Docs (conductor#372). Plug.Static of the endpoint serves the files.

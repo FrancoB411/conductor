@@ -34,7 +34,6 @@ defmodule Conductor.LandingBrowser do
   @spec run(String.t()) :: String.t()
   def run(tests) do
     build_assets()
-    Mix.Task.run("tailwind", ["designs"])
 
     server =
       start_supervised!(
@@ -42,12 +41,22 @@ defmodule Conductor.LandingBrowser do
       )
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    run(tests, "http://127.0.0.1:#{port}/landing")
+  end
+
+  @doc """
+  Runs the tests of landing.spec.mjs whose names match `tests`, in each landing project, against the landing page at
+  `url`, such as the page of the built site (conductor#375). Returns the output of the run, which must succeed.
+  """
+  @spec run(String.t(), String.t()) :: String.t()
+  def run(tests, url) do
+    Mix.Task.run("tailwind", ["designs"])
     projects = Enum.map(reduced() ++ motion(), &"--project=#{&1}")
 
     {output, status} =
       System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
         cd: @visual,
-        env: [{"LANDING_URL", "http://127.0.0.1:#{port}/landing"}],
+        env: [{"LANDING_URL", url}],
         stderr_to_stdout: true
       )
 
