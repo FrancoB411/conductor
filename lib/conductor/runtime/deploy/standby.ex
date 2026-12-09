@@ -14,9 +14,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
     writes new; it deletes the old build log of the copy. Then it runs the `server` command of the config (the
     release's `bin/conductor start`) in the free copy, in a session of its own. Each step and the server get
     `CONDUCTOR_COPY`, `CONDUCTOR_STANDBY` (the commit), the copy's `PORT`, `MIX_ENV=prod` and `PHX_SERVER=true` on top
-    of this copy's environment; the standby keeps DATABASE_PATH, so both copies use one database. Both copies load one
-    key, `~/conductor/secret-key-base`, which signs the tokens, so a token signed before the Deploy works after it
-    (conductor#311). Logger of the server writes to the server log of the copy, which rotates at `log_bytes` (10 MB); the
+    of this copy's environment, with no `RELEASE_` variable of this copy (`env/2`, conductor#374); the standby keeps
+    DATABASE_PATH, so both copies use one database. Both copies load one key, `~/conductor/secret-key-base`, which
+    signs the tokens, so a token signed before the Deploy works after it (conductor#311). Logger of the server writes to the server log of the copy, which rotates at `log_bytes` (10 MB); the
     server's other output, before Logger starts and as it ends, goes to the build log (conductor#215).
   - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
@@ -63,14 +63,19 @@ defmodule Conductor.Runtime.Deploy.Standby do
     end
   end
 
+  # The env of each build step and of the server of `copy` at `commit`, on top of this copy's environment. It unsets
+  # each `RELEASE_` variable that the release script of this copy set, which `config/runtime.exs` names in
+  # `release_env`: else the release script of the new copy boots with the `sys.config` of this copy, and a config
+  # change reaches the live app one Deploy late (conductor#374).
   defp env(copy, commit) do
-    [
-      {"CONDUCTOR_COPY", copy},
-      {"CONDUCTOR_STANDBY", commit},
-      {"PORT", "#{Copy.port(copy)}"},
-      {"MIX_ENV", "prod"},
-      {"PHX_SERVER", "true"}
-    ]
+    Enum.map(Copy.config(:release_env), &{&1, nil}) ++
+      [
+        {"CONDUCTOR_COPY", copy},
+        {"CONDUCTOR_STANDBY", commit},
+        {"PORT", "#{Copy.port(copy)}"},
+        {"MIX_ENV", "prod"},
+        {"PHX_SERVER", "true"}
+      ]
   end
 
   # The log path comes from the app's config, never from a Card or a user.

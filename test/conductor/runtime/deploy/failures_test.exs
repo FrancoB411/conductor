@@ -58,7 +58,8 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       |> File.ls!()
       |> Enum.reject(&String.starts_with?(&1, "conductor.db"))
       |> Kernel.--(
-        ~w(blue green repo lock green.pid green.database green.secret green.env green.found)
+        ~w(blue green repo lock green.pid green.database green.secret green.env green.found) ++
+          ~w(green.build-release green.server-release)
       )
       |> Enum.sort()
 
