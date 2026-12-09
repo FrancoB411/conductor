@@ -1,0 +1,83 @@
+defmodule Conductor.Core.Lifecycle.ReversibleTest do
+  @moduledoc """
+  Conductor never merges an Irreversible Card; the Owner merges it (ADR 0024 item 3; guides/architecture/
+  card-lifecycle.md, "The Owner's Two Approvals"; conductor#408). The Check `Reversible` keeps the rule
+  (lib/conductor/core/lifecycle/checks/reversible.ex); `merge_gate_test.exs` checks it for any Facts.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
+  alias Conductor.Core.Lifecycle.Checks.Reversible
+  alias Conductor.Core.Lifecycle.ValidSpec
+
+  @irreversible "change/irreversible"
+  @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "success", ci_commit: "abc"}
+
+  # Docs/laws/core.md, Law 1.4.4: the whole input of the Check, one case each.
+  test "Reversible fails with no Card Fact and on the Irreversible label, and passes any other Card" do
+    assert Reversible.check(%{pull_request: @open}) == :fail
+
+    assert Reversible.check(%{
+             card: %Card{card: "c#1", labels: [@irreversible]},
+             pull_request: @open
+           }) == :fail
+
+    assert Reversible.check(%{
+             card: %Card{card: "c#1", labels: ["Building", @irreversible]},
+             pull_request: @open
+           }) ==
+             :fail
+
+    assert Reversible.check(%{card: %Card{card: "c#1", labels: []}, pull_request: @open}) == :pass
+
+    assert Reversible.check(%{
+             card: %Card{card: "c#1", labels: ["Building"]},
+             pull_request: @open
+           }) == :pass
+
+    # Only the full scoped name counts: Reversible and Card.irreversible?/1 read the same label.
+    assert Reversible.check(%{
+             card: %Card{card: "c#1", labels: ["irreversible"]},
+             pull_request: @open
+           }) == :pass
+
+    assert Card.irreversible?([@irreversible])
+  end
+
+  test "the Owner's merge passes Reversible, so the Card is Done" do
+    merged = %{@open | merged: true}
+
+    assert Reversible.check(%{
+             card: %Card{card: "c#1", labels: [@irreversible]},
+             pull_request: merged
+           }) == :pass
+  end
+
+  test "an Irreversible Card whose every other Check passes stops at Reversible, with no merge" do
+    facts = %{
+      column: "Review",
+      card: %Card{card: "c#1", labels: [@irreversible]},
+      pull_request: @open,
+      required_checks: %RequiredChecks{
+        card: "c#1",
+        commit: "abc",
+        required: ["ci"],
+        reported: ["ci"]
+      },
+      code_review: %CodeReview{card: "c#1", commit: "abc", round: 1, verdict: "pass"}
+    }
+
+    {walk, _results} = ValidSpec.walk("c#1", facts, %{})
+    assert walk == %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
+
+    # The same Card with no Irreversible label gets the merge.
+    {walk, _results} =
+      ValidSpec.walk("c#1", %{facts | card: %Card{card: "c#1", labels: ["Building"]}}, %{})
+
+    assert %{stage: :review, fix: :merge_pull_request} = walk
+  end
+end

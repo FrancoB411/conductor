@@ -420,7 +420,25 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert [{"POST", _uri, body}] =
              Enum.filter(requests("gitea_merge_refused_head"), &(elem(&1, 0) == "POST"))
 
+    # Gitea merges only the head that Conductor read (conductor#408): the pull request has a newer commit than the head
+    # that Conductor passed, and the one write still names only the passed head, never the newer one. So Gitea refuses
+    # it, and the pull request stays open and not merged.
     assert body == %{"Do" => "merge", "head_commit_id" => head}
+
+    assert [pull] =
+             for(
+               %{
+                 "request" => %{"method" => "GET", "uri" => uri},
+                 "response" => %{"body_json" => pull}
+               } <-
+                 read("gitea_merge_refused_head")["interactions"],
+               uri =~ ~r{/pulls/184\z},
+               do: pull
+             )
+
+    assert %{"state" => "open", "merged" => false, "head" => %{"sha" => newer}} = pull
+    refute newer == head
+    refute body["head_commit_id"] == newer
   end
 
   # dendral/conductor#20: the board reconcile lists the Cards of a column, labels a Card and moves it. The label and
