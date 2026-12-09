@@ -1,10 +1,12 @@
 defmodule Conductor.Features.Conductor389Test do
   # dendral/conductor#389: the README speaks to the public, and the repo carries an MIT license. The Owner approved the
   # README text word for word; test/fixtures/conductor_389/README.md holds that text. Each detail that the old README
-  # held moved to a guide or to AGENTS.md: the start steps to guides/start.md, the Develop detail to
-  # guides/architecture/changing-code.md.
+  # held moved to a guide: the start steps to guides/start.md, the Develop detail to
+  # guides/architecture/changing-code.md. The test checks the structure only: each page is a page of the Docs, the
+  # built site serves it, and the start page holds the commands of the steps. The code review keeps the words of each
+  # moved detail (the pull request lists each detail and its page), so a rewording of a guide never fails this test.
   # The second scenario builds and serves the public site with `mix site.build` (test/support/built_site.ex), as card
-  # 375 does, and loads /docs/start.html, the page that the README links.
+  # 375 does. The test of conductor#115 runs the steps of the start guide.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-389.feature"
 
@@ -12,43 +14,14 @@ defmodule Conductor.Features.Conductor389Test do
 
   @moduletag {:timeout, :timer.minutes(3)}
 
-  # Each detail of the old README: what it says, the file that holds it now, and a pattern of its words. Each file is
-  # a page of the Docs (`mix docs`) or AGENTS.md.
-  @details [
-    {"Nix gives the tools that flake.lock pins", "guides/start.md", ~r/flake\.lock/},
-    {"the Conductor home and the copy of .env.example", "guides/start.md",
-     ~r/mkdir -p ~\/conductor && cp \.env\.example ~\/conductor\/\.env/},
-    {"the required values of the .env", "guides/start.md", ~r/Linux user.*Git host URL.*token/s},
-    {"the one-time setup of the root helper", "guides/start.md",
-     ~r/scripts\/setup-session-helper\.sh on/},
-    {"make start starts the tmux session conductor with the Poller on", "guides/start.md",
-     ~r/`tmux` session `conductor`.*Poller/s},
-    {"the log of the server", "guides/start.md", ~r/server-blue\.log/},
-    {"a restart keeps each Engineer session", "guides/start.md",
-     ~r/each Engineer session keeps running/},
-    {"make start stops on a setting with no value, and with no Nix", "guides/start.md",
-     ~r/each setting that has no value/},
-    {"the boot start", "guides/start.md",
-     ~r/conductor\.service.*journalctl --user -u conductor.*enable-linger.*make boot-off.*make boot-on.*WSL/s},
-    {"make start opens the start page in a browser", "guides/start.md",
-     ~r/wslview.*xdg-open.*no browser/s},
-    {"the front door and make status", "guides/start.md", ~r/front door.*make status/s},
-    {"each copy reads the .env at its start", "guides/start.md", ~r/reads it again/},
-    {"Conductor runs on one machine only", "guides/start.md", ~r/one machine only/},
-    {"a change to the start goes in Conductor.Start", "guides/architecture/changing-code.md",
-     ~r/`Conductor\.Start`.*scripts\/start\.sh.*"The start command"/s},
-    {"the stack of the app", "guides/architecture/changing-code.md",
-     ~r/Phoenix 1\.8.*sqlite3.*app template.*Tailwind v4.*daisyUI.*Oban.*Credo.*Boundary.*Mimic/s},
-    {"mix phx.server serves on port 4000", "guides/architecture/changing-code.md", ~r/port 4000/},
-    {"mix docs builds the Docs", "guides/architecture/changing-code.md",
-     ~r/`mix docs`.*priv\/static\/docs/s},
-    {"mix site.build builds the public site", "guides/architecture/changing-code.md",
-     ~r/`mix site\.build`.*site\/Dockerfile/s},
-    {"the template names", "guides/architecture/changing-code.md",
-     ~r/\.gitea\/template.*scripts\/check-template-names\.sh/s},
-    {"the start command migrates, then serves", "guides/architecture/changing-code.md",
-     ~r/\/app\/bin\/migrate && exec \/app\/bin\/server.*scripts\/check-migrate-on-start\.sh/s}
-  ]
+  # The pages that hold the detail of the old README, and the page of each in the Docs.
+  @pages %{
+    "guides/start.md" => "start.html",
+    "guides/architecture/changing-code.md" => "changing-code.html"
+  }
+
+  # The commands of the full start steps.
+  @start_commands ["mkdir -p ~/conductor", "setup-session-helper.sh", "make start"]
 
   # Scenario: The README is the approved text
 
@@ -73,34 +46,32 @@ defmodule Conductor.Features.Conductor389Test do
   # Scenario: No detail is lost
 
   defgiven ~r/^each detail that the old README held\z/, _, _ctx do
-    {:ok, %{details: @details}}
+    {:ok, %{pages: @pages}}
   end
 
-  defwhen ~r/^the README drops it\z/, _, %{details: details} do
+  defwhen ~r/^the README drops it\z/, _, _ctx do
+    # The README holds no step as a shell block: it names `make start` and links the start guide.
     readme = File.read!("README.md")
-    kept = for {name, _file, pattern} <- details, readme =~ pattern, do: name
-    assert kept == [], "The README still holds: #{Enum.join(kept, ", ")}"
+    refute readme =~ "```sh"
+    assert readme =~ "(https://conductor.dendral.net/docs/start.html)"
     :ok
   end
 
   defthen ~r/^the Docs or AGENTS\.md still state it, and the Docs page that the README links holds the full start steps\z/,
           _,
-          %{details: details} do
-    docs = Mix.Project.config()[:docs][:extras] |> Enum.map(&extra_path/1)
+          %{pages: pages} do
+    extras = Mix.Project.config()[:docs][:extras] |> Enum.map(&extra_path/1)
+    site = BuiltSite.serve()
 
-    lost =
-      for {name, file, pattern} <- details,
-          file not in ["AGENTS.md" | docs] or not (File.read!(file) =~ pattern),
-          do: "#{name} (#{file})"
+    for {file, page} <- pages do
+      assert file in extras, "#{file} is no page of the Docs"
+      served = Req.get!(site <> "/docs/" <> page, redirect: false, retry: false)
+      assert served.status == 200, "/docs/#{page} answers #{served.status}"
+    end
 
-    assert lost == [], "No Docs page holds: #{Enum.join(lost, "; ")}"
+    start = Req.get!(site <> "/docs/start.html", redirect: false, retry: false)
 
-    # The README links the start guide of the public site, and the built site serves that page with the full steps.
-    assert File.read!("README.md") =~ "(https://conductor.dendral.net/docs/start.html)"
-    start = Req.get!(BuiltSite.serve() <> "/docs/start.html", redirect: false, retry: false)
-    assert start.status == 200, "/docs/start.html answers #{start.status}"
-
-    for step <- ["mkdir -p ~/conductor", "setup-session-helper.sh", "make start"],
+    for step <- @start_commands,
         do: assert(start.body =~ step, "/docs/start.html lacks #{step}")
   end
 

@@ -5,6 +5,7 @@ For the guides that apply to every repo, see [dendral/guides](http://127.0.0.1:3
 For the Elixir and Phoenix guides, see `dendral/app-template`.
 
 The guides help a reader understand Conductor and how it works. For the details of a module's API, read its docs.
+The README links to each detail and never repeats it ([Push Detail Down to Its Last Responsible Layer](http://127.0.0.1:3000/dendral/guides/src/branch/master/communication-style-guide.md#push-detail-down-to-its-last-responsible-layer)) (kept by `test/architecture/readme_repeats_no_guide_test.exs`).
 
 ## Write for any team
 
@@ -15,9 +16,3 @@ Do not write team-specific names, hosts, people or private repos.
 
 Links to the shared guides above are allowed for now.
 The Owner decides later whether they stay or whether those guides ship with Conductor.
-
-## The README links, the guides explain
-
-The README tells a stranger why Conductor exists, what it does and how to start it. Each detail has one home: a guide or
-AGENTS.md. The README links to the detail and does not repeat it
-(kept by `test/architecture/readme_repeats_no_guide_test.exs`).

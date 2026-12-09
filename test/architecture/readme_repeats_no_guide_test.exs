@@ -1,6 +1,6 @@
 defmodule Conductor.Architecture.ReadmeRepeatsNoGuideTest do
-  # guides/README.md, "The README links, the guides explain" (conductor#389; dendral/guides communication-style-guide.md,
-  # "Push Detail Down to Its Last Responsible Layer"): each rule keeps one home. The README links to a detail and never
+  # dendral/guides communication-style-guide.md, "Push Detail Down to Its Last Responsible Layer" (conductor#389; the
+  # line of guides/README.md links it): each rule keeps one home. The README links to a detail and never
   # repeats it. The test fails on each sentence of the README, of eight words or more, that a guide or AGENTS.md also
   # holds, and names the sentence and the file.
   use ExUnit.Case, async: true
