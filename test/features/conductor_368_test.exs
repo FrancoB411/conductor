@@ -9,10 +9,10 @@ defmodule Conductor.Features.Conductor368Test do
 
   import Conductor.TestGit
 
+  alias Conductor.PrQa
+
   @moduletag :tmp_dir
   @moduletag :diff_cover
-
-  @workflow ".gitea/workflows/pr-qa.yml"
 
   # Scenario: Master moves while CI runs
 
@@ -37,23 +37,7 @@ defmodule Conductor.Features.Conductor368Test do
   end
 
   defgiven ~r/^the test job read master at its start\z/, _, %{ci: ci, tmp_dir: tmp} do
-    output = Path.join(tmp, "github_output")
-
-    {out, code} =
-      System.cmd("bash", ["-e", "-c", step!("Code changed?")],
-        cd: ci,
-        env: [{"GITHUB_OUTPUT", output}],
-        stderr_to_stdout: true
-      )
-
-    assert code == 0, out
-
-    outputs =
-      for line <- output |> File.read!() |> String.split("\n", trim: true), into: %{} do
-        [key, value] = String.split(line, "=", parts: 2)
-        {key, value}
-      end
-
+    outputs = PrQa.code_changed!(ci, tmp)
     assert outputs["code"] == "true"
     assert outputs["base"] == git!(ci, ["rev-parse", "origin/master"])
     {:ok, %{base: outputs["base"]}}
@@ -75,7 +59,7 @@ defmodule Conductor.Features.Conductor368Test do
   defthen ~r/^the diff-cover step compares with the master that the run read at its start\z/,
           _,
           %{ci: ci, base: base} do
-    {out, code} = diff_cover(ci, base, 1)
+    {out, code} = PrQa.diff_cover(ci, base, 1)
     assert code == 0, out
     assert out =~ "Diff: #{base}...HEAD"
     refute out =~ "no merge base"
@@ -83,49 +67,11 @@ defmodule Conductor.Features.Conductor368Test do
   end
 
   defthen ~r/^the step passes when every changed line is covered\z/, _, %{ci: ci, base: base} do
-    assert {_out, 0} = diff_cover(ci, base, 1)
+    assert {_out, 0} = PrQa.diff_cover(ci, base, 1)
     assert File.exists?(Path.join(ci, "diff-cover-report.html"))
     # A changed line with no cover still fails the step, and the step names its file.
-    {out, code} = diff_cover(ci, base, 0)
+    {out, code} = PrQa.diff_cover(ci, base, 0)
     assert code != 0, out
     assert out =~ "change.py"
-  end
-
-  # Runs the diff-cover line of the step "Changed lines are covered" in `ci`, with `base` as the step output base, on a
-  # cobertura report that gives `hits` to line 2 of change.py.
-  defp diff_cover(ci, base, hits) do
-    File.mkdir_p!(Path.join(ci, "cover"))
-    File.write!(Path.join(ci, "cover/cobertura.xml"), cobertura(ci, hits))
-
-    line =
-      "Changed lines are covered"
-      |> step!()
-      |> String.split("\n")
-      |> Enum.find(&String.starts_with?(&1, "diff-cover "))
-
-    assert line, "the step \"Changed lines are covered\" has no diff-cover line"
-    command = String.replace(line, ~r/.\{\{ steps\.changes\.outputs\.base \}\}/, base)
-    System.cmd("bash", ["-e", "-c", command], cd: ci, stderr_to_stdout: true)
-  end
-
-  defp cobertura(source, hits) do
-    """
-    <?xml version="1.0" ?>
-    <coverage line-rate="1" branch-rate="0" version="1" timestamp="1">
-    <sources><source>#{source}</source></sources>
-    <packages><package name="p" line-rate="1" branch-rate="0" complexity="0"><classes>
-    <class name="change.py" filename="change.py" line-rate="1" branch-rate="0" complexity="0"><methods/><lines>
-    <line number="1" hits="1"/><line number="2" hits="#{hits}"/>
-    </lines></class></classes></package></packages>
-    </coverage>
-    """
-  end
-
-  # The run text of the step `name` of the job test of PR QA.
-  defp step!(name) do
-    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "test", "steps"])
-    step = Enum.find(steps, &(&1["name"] == name))
-    assert step, "#{@workflow}: the job test has no step #{inspect(name)}"
-    step["run"]
   end
 end
