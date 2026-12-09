@@ -9,7 +9,8 @@ defmodule Conductor.Core.Stops do
 
   1. The Card is closed (Done, not open in the StateKeeper, or its issue closed in any column), and its session runs:
      `session-not-ended`. The Rule comes before the check of the hooks, so an Engineer with no hooks gets it too
-     (conductor#171).
+     (conductor#171). A closed Card with no session is not stopped, in any column: no Rule below gives it a Cause, so a
+     closed Card ends its Stop, and the Progress page shows only Cards that can still move (conductor#382).
   2. The Owner moved the Card into Build or Review, and it waits on an open blocker, so it stays in Draft
      (`NoBlockers`, conductor#122): `blocked`. Its text names each blocker, its column and its days there, and says
      "it waits on the Owner" for a blocker in Draft. It comes before `spec-invalid`, as `NoBlockers` comes before
@@ -302,6 +303,9 @@ defmodule Conductor.Core.Stops do
   defp cause(%{stage: stage, closed?: closed?, engineer: %Engineer{}}, _now)
        when stage in [nil, :done] or closed?,
        do: {"session-not-ended", nil}
+
+  defp cause(%{stage: stage, closed?: closed?}, _now) when stage in [nil, :done] or closed?,
+    do: {nil, nil}
 
   defp cause(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
   defp cause(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}

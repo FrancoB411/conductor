@@ -1,8 +1,10 @@
 defmodule Conductor.Core.StopsTest do
   # conductor#53: the Rules that give a Card's Stop its Cause, and the changes to the open Stop on each Clock Fact.
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Stops
 
@@ -31,6 +33,46 @@ defmodule Conductor.Core.StopsTest do
       )
 
   defp open(cause, began_at), do: %{cause: cause, began_at: began_at}
+
+  # A Card that is closed (Done, unknown to the StateKeeper, or its issue closed in any column) with no session, and
+  # any state that a later Rule reads.
+  defp closed_view do
+    gen all(
+          stage <- member_of([nil, :draft, :build, :review, :done]),
+          closed? <- if(stage in [nil, :done], do: boolean(), else: constant(true)),
+          state <- later_state()
+        ) do
+      view([stage: stage, closed?: closed?] ++ Map.to_list(state))
+    end
+  end
+
+  # Each field that a Rule after Rule 1 reads, with a value that matches that Rule and one that does not.
+  defp later_state do
+    refusal = %Refusal{
+      card: "conductor#1",
+      tool: "Bash",
+      command: "git push --force",
+      reason: "denied",
+      at: DateTime.to_unix(@before)
+    }
+
+    blocker = %{card: "conductor#2", title: "B", column: "Draft", since: nil}
+
+    fixed_map(%{
+      ci: member_of([nil, "pending", "success", "failure", "error"]),
+      green_since: member_of([nil, @before]),
+      conductor_error: member_of([nil, "The Command `review_code` failed."]),
+      review_spent?: boolean(),
+      spec: member_of([[], ["no section ### Story"]]),
+      refused: member_of([nil, refusal]),
+      blockers: member_of([[], [blocker]]),
+      unlinked: member_of([nil, %{card: "conductor#1", pull: 3}]),
+      unreported: member_of([nil, %{commit: "c0ffee1", checks: ["ci"], over: @before}]),
+      pull: member_of([nil, 3]),
+      irreversible?: boolean(),
+      waiting?: boolean()
+    })
+  end
 
   # The Cause of a new Stop of the Card of `view` at `now`, with its start: nil when the Card moves.
   defp cause(view, now) do
@@ -151,10 +193,22 @@ defmodule Conductor.Core.StopsTest do
         assert cause(view, @now) == {"session-not-ended", @now}, inspect({stage, hook})
       end
 
-      # Zero: an open Card whose Engineer has no hooks is not stopped; a closed Card with no session goes on to the
-      # later Rules.
+      # Zero: an open Card whose Engineer has no hooks is not stopped; a closed Card with no session is not stopped
+      # either (conductor#382).
       assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
-      assert cause(view(closed?: true), @now) == {"no-reason", @now}
+      assert cause(view(closed?: true), @now) == nil
+    end
+
+    # conductor#382: conductor#224 was closed in Build, SpecValid held it in Draft, and a `spec-invalid` Stop that
+    # nothing ended sent Delays. A closed Card with no session gets no Cause from any Rule, and its open Stop ends.
+    property "One: a closed Card with no session gets no Cause, in any column and any state" do
+      check all(
+              view <- closed_view(),
+              cause <- member_of(~w(spec-invalid blocked no-reason ci-failed))
+            ) do
+        assert Stops.changes(nil, view, @now) == []
+        assert [{:end, @now, _by}] = Stops.changes(open(cause, @before), view, @now)
+      end
     end
 
     test "Exceptions: a failed Command of the Card is conductor-error" do
