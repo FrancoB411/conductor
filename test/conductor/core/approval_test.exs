@@ -50,7 +50,14 @@ defmodule Conductor.Core.ApprovalTest do
   """
 
   @card %Card{card: "c#1", body: @text, labels: ["Building"]}
-  @pull_request %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending", files: []}
+  @pull_request %PullRequest{
+    card: "c#1",
+    number: 1,
+    head: "abc",
+    ci: "pending",
+    ci_commit: "abc",
+    files: []
+  }
 
   defp input("story:" <> _digest), do: :story
   defp input("locked_file:" <> _file), do: :locked_file

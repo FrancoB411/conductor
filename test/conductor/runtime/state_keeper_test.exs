@@ -19,6 +19,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -279,17 +280,46 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
       # A text that passes SpecValid (conductor#199), so the walk reaches the Checks of the pull request.
       :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
+
+      # As the GitHost Sensor does, the required checks of each newest commit come before its pull request
+      # (conductor#408).
+      :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "a"})
+
+      :ok =
+        StateKeeper.update(%PullRequest{
+          card: card,
+          number: 7,
+          head: "a",
+          ci: "failure",
+          ci_commit: "a"
+        })
+
       StateKeeperReads.subscribe_to_events()
 
-      # A new commit while CI runs changes the walk: it stops at CIEnded, with no fix (conductor#66).
-      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "pending"})
+      # A new commit while CI runs changes the walk: it stops with no fix (conductor#66).
+      :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "b"})
+
+      :ok =
+        StateKeeper.update(%PullRequest{
+          card: card,
+          number: 7,
+          head: "b",
+          ci: "pending",
+          ci_commit: "b"
+        })
+
       assert_received {:event, %{card: ^card, fix: nil, failed_commits: ["a"]}}
 
       for _tick <- 1..3,
           do:
             :ok =
-              StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "failure"})
+              StateKeeper.update(%PullRequest{
+                card: card,
+                number: 7,
+                head: "b",
+                ci: "failure",
+                ci_commit: "b"
+              })
 
       assert_received {:event, %{card: ^card, failed_commits: ["a", "b"]}}
       refute_received {:event, %{card: ^card}}

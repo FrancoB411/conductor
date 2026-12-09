@@ -27,9 +27,12 @@ defmodule Conductor.Runtime.Storage.CardState do
   It holds the `:blockers` Fact (conductor#122), so a restart keeps a blocked Card in Draft before the next read. The
   blockers go inside the saved Card text, under `blockers`, as the ids of the Comments do, for the same RollBack. A row
   saved before conductor#122 holds none, and `NoBlockers` passes it until that read; the GitHost Sensor sends the
-  blockers before the Card's text, so the read itself never starts an Engineer on a blocked Card. It does not hold the
-  `:required_checks` Fact, for the RollBack of `:epic`: the Sensor reads it on each pass, and the CI result that the
-  row keeps holds the Card until then.
+  blockers before the Card's text, so the read itself never starts an Engineer on a blocked Card.
+
+  It holds the `:required_checks` Fact too (conductor#408), inside the saved Card text under `required_checks`, for
+  the same RollBack. `RequiredChecksReported` fails an open pull request with no such Fact, so without it a restart
+  would show each Card in Review as in Build until the next read. A row saved before conductor#408 holds none, and its
+  Card waits for that read.
 
   It holds the ids of the `:comments` Fact only (conductor#57), not their text: a notice needs only the text of a new
   Comment, which the Sensor reads. The ids go inside the saved Card text, under `comment_ids`, not under a key of
@@ -50,10 +53,10 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Card
-  alias Conductor.Core.Facts.Comments
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
+  alias Conductor.Runtime.Storage.SavedCardText
 
   @type t :: %__MODULE__{card: String.t(), facts: map()}
 
@@ -81,29 +84,8 @@ defmodule Conductor.Runtime.Storage.CardState do
           :blockers
         ])
         |> Map.new(&saved/1)
-        |> put_comment_ids(facts[:comments])
-        |> put_blockers(facts[:blockers])
+        |> SavedCardText.put(facts)
     }
-
-  # The ids of the Card's Comments go in the saved Card text, under `comment_ids` (conductor#57).
-  defp put_comment_ids(%{"card" => saved} = row, %Comments{comments: comments}),
-    do: %{row | "card" => Map.put(saved, "comment_ids", for(comment <- comments, do: comment.id))}
-
-  defp put_comment_ids(row, _comments), do: row
-
-  # The open blockers of the Card go in the saved Card text, under `blockers` (conductor#122).
-  defp put_blockers(%{"card" => saved} = row, blockers) when is_list(blockers),
-    do: %{
-      row
-      | "card" =>
-          Map.put(
-            saved,
-            "blockers",
-            for(blocker <- blockers, do: Map.take(blocker, [:card, :title, :column, :since]))
-          )
-    }
-
-  defp put_blockers(row, _blockers), do: row
 
   @doc "The Facts that `state` saved, by kind, as the StateKeeper records them."
   @spec facts(t()) :: Lifecycle.facts()
@@ -112,37 +94,7 @@ defmodule Conductor.Runtime.Storage.CardState do
       saved
       |> Map.new(&read(card, &1))
       |> put_spec()
-      |> put_comments(card, saved)
-      |> read_blockers(saved)
-
-  # A row saved before conductor#122 holds no `blockers`: its Card gets its `:blockers` Fact at the next read.
-  defp read_blockers(facts, %{"card" => %{"blockers" => blockers}}),
-    do:
-      Map.put(
-        facts,
-        :blockers,
-        for(
-          blocker <- blockers,
-          do: %{
-            card: blocker["card"],
-            title: blocker["title"],
-            column: blocker["column"],
-            since: blocker["since"]
-          }
-        )
-      )
-
-  defp read_blockers(facts, _saved), do: facts
-
-  # A row saved before conductor#57 holds no `comment_ids`: its Card gets its `:comments` Fact at the next read.
-  defp put_comments(facts, card, %{"card" => %{"comment_ids" => ids}}),
-    do:
-      Map.put(facts, :comments, %Comments{
-        card: card,
-        comments: for(id <- ids, do: %{id: id, body: nil, on: nil})
-      })
-
-  defp put_comments(facts, _card, _saved), do: facts
+      |> SavedCardText.read(card, saved)
 
   defp put_spec(%{card: %Card{body: body}} = facts),
     do: Map.put(facts, :spec, CardSpec.problems(body))
