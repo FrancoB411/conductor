@@ -73,10 +73,18 @@ defmodule Conductor.StoryCheck do
     known = for m <- modules, f <- m.functions, into: MapSet.new(), do: {m.module, f.name}
     names = MapSet.new(modules, & &1.module)
 
-    for m <- modules, f <- m.functions, into: %{} do
-      calls = for call <- calls(f.heex), key = resolve(call, m, known, names), key, do: key
-      {{m.module, f.name}, %{page?: f.page?, public?: f.public?, calls: Enum.uniq(calls)}}
-    end
+    for m <- modules, f <- m.functions, into: %{}, do: entry(f, m, known, names)
+  end
+
+  defp entry(function, m, known, names) do
+    calls =
+      function.heex
+      |> calls()
+      |> Enum.map(&resolve(&1, m, known, names))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    {{m.module, function.name}, Map.put(Map.take(function, [:page?, :public?]), :calls, calls)}
   end
 
   defp modules(file) do
@@ -179,15 +187,14 @@ defmodule Conductor.StoryCheck do
     local ++ remote
   end
 
+  # A local call is a component of the module itself, or of a module it imports.
   defp resolve({:local, name}, m, known, _names) do
     with {:ok, atom} <- existing_atom(name) do
-      if MapSet.member?(known, {m.module, atom}) do
-        {m.module, atom}
-      else
-        Enum.find_value(m.imports, fn {module, only} ->
-          if (only == nil or atom in only) and MapSet.member?(known, {module, atom}),
-            do: {module, atom}
-        end)
+      [{m.module, nil} | m.imports]
+      |> Enum.find(fn {module, only} -> imported?(atom, only) and {module, atom} in known end)
+      |> case do
+        {module, _only} -> {module, atom}
+        nil -> nil
       end
     end
   end
@@ -204,6 +211,9 @@ defmodule Conductor.StoryCheck do
       _ -> nil
     end
   end
+
+  defp imported?(_atom, nil), do: true
+  defp imported?(atom, only), do: atom in only
 
   defp existing_atom(name) do
     {:ok, String.to_existing_atom(name)}

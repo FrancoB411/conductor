@@ -8,6 +8,7 @@ defmodule Conductor.Features.Conductor248Test do
   use Cabbage.Feature, async: true, file: "conductor-248.feature"
 
   alias Conductor.DesignValues
+  alias Conductor.StoryCheck
   alias Phoenix.ConnTest
 
   @screens ~w(landing.html progress.html board.html controls.html)
@@ -114,12 +115,13 @@ defmodule Conductor.Features.Conductor248Test do
   defthen ~r/^each part that repeats across the screens has one story page that holds all its states, at 1440 px and 390 px\z/,
           _,
           %{components: components} do
-    # Each public function component of the module has its row, so no shared part goes without its story page.
-    for module <- components |> Enum.map(& &1.module) |> Enum.uniq(),
-        {name, _} <- module.__components__(),
-        function_exported?(module, name, 1) do
-      assert Enum.any?(components, &(&1.module == module and &1.story =~ "/#{name}.story.exs")),
-             "#{inspect(module)}.#{name}/1 has a story page"
+    # Each component that a page uses has its row, so no part goes without its story page and its baselines. The story
+    # check (Conductor.StoryCheck, conductor#396) reads the pages for them; a component that no page uses needs none.
+    stories = DesignValues.stories()
+
+    for {module, name} = component <- StoryCheck.used() do
+      assert Enum.any?(stories, &(&1.module == module and &1.story =~ "/#{name}.story.exs")),
+             "#{StoryCheck.label(component)} has a story page"
     end
 
     for %{story: story, states: states} <- components, state <- states do

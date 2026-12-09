@@ -53,7 +53,8 @@ picture that fades into the motion, and no flash of unstyled content (below).
 ## Components
 
 The parts that repeat across the approved screens are the function components of `ConductorWeb.ScreenComponents`
-(`lib/conductor_web/components/screen_components.ex`). Each has one story page in the Phoenix Storybook, at
+(`lib/conductor_web/components/screen_components.ex`), and those that repeat on the landing page alone of
+`ConductorWeb.LandingComponents`. Each has one story page in the Phoenix Storybook, at
 `/storybook/screen/<story>` in dev, that holds all its states; the states are the variations of its story.
 
 | Part | Module | Story | States |
@@ -71,13 +72,37 @@ The parts that repeat across the approved screens are the function components of
 | Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long, no_band, off_band |
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
+| Theme switch (`theme_switch/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/theme_switch.story.exs` | switch |
+| Section (`section/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/section.story.exs` | heading, with_features |
+| Paragraph under a heading (`lead/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/lead.story.exs` | short, long |
+| Box of a pair (`feature/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/feature.story.exs` | contain, control |
+| Step (`step/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/step.story.exs` | step, last |
+| Adapter tile (`adapter/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/adapter.story.exs` | short, long |
 
 `Conductor.StoryPages` (`test/support/story_pages.ex`) saves each story page and each story state as the Storybook
 draws it: `MIX_ENV=test mix run test/visual/stories.exs`. `../shoot.mjs` takes the pictures of the states at 1440 px and
 390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen. The landing
-page's buttons and adapter tiles are daisyUI classes; conductor#46 builds them as the private parts of
-`ConductorWeb.PageHTML`, because they repeat only on the landing page. `../landing.spec.mjs` compares the real page
+page's buttons and adapter tiles are daisyUI classes. Its parts that repeat only on the landing page are the function
+components of `ConductorWeb.LandingComponents` (conductor#46, conductor#396). `../landing.spec.mjs` compares the real page
 with `landing.html` at 1440 px and 390 px, pixel for pixel, in the same run (conductor#46).
+
+## Other components of the pages
+
+Each function component that a page uses has its story page (conductor#396). The story check,
+`test/support/story_check.ex`, fails on one with none and names it (kept by
+`test/architecture/each_used_component_has_a_story_test.exs`). The parts of the table above are on the approved screens. The parts below are not, so they have
+no design to look like: the big cards of the start page, the new-tab buttons of the landing page (the design has no
+span around its buttons), and the notices, icons and layout of the app pages. The visual test compares their story
+pages with their baselines, as for the parts above.
+
+| Part | Module | Story | States |
+|---|---|---|---|
+| Big card (`big_card/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/big_card.story.exs` | progress, controls, docs |
+| New-tab button (`new_tab/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/new_tab.story.exs` | accent, outline, small |
+| Flash notice (`flash/1`) | `ConductorWeb.CoreComponents` | `storybook/screen/flash.story.exs` | info, error, with_title |
+| Flash group (`flash_group/1`) | `ConductorWeb.Layouts` | `storybook/screen/flash_group.story.exs` | empty, both |
+| Icon (`icon/1`) | `ConductorWeb.CoreComponents` | `storybook/screen/icon.story.exs` | default, accent, muted, spinning |
+| App layout (`app/1`) | `ConductorWeb.Layouts` | `storybook/screen/app.story.exs` | progress, controls, menu_open |
 
 ## The visual test
 
