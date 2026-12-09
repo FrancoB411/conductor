@@ -31,8 +31,9 @@ The Owner decided (Fri 2026-12-04): "Do option 1". The graph lives on its own br
 ## Consequences
 
 - Master moves only for real work, so a redraw puts no open Card pull request behind master.
-- A redraw runs no CI: every workflow of `.gitea/workflows` runs on a pull request, never on a push.
-  `test/architecture/roadmap_branch_runs_no_ci_test.exs` fails when a workflow adds a push trigger.
+- A redraw runs no CI: no workflow of `.gitea/workflows` runs on a push to a branch other than master. The full
+  Secret Scan runs on each push to master (conductor#376). `test/architecture/roadmap_branch_runs_no_ci_test.exs` fails
+  when a workflow adds a push trigger for another branch.
 - The Gitea module loses the calls that only the proposal used: the new pull request, the close of a pull request,
   the delete of a branch, and the merge when the checks pass. It gains the make of a branch. The twin answers it.
 - No review guards a redraw. The text is drawn from the Gitea dependencies, and the branch holds its history, so a

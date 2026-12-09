@@ -213,6 +213,15 @@ jobs:
           name: coverage
           path: cover/cobertura.xml
 
+      # The scenario of conductor#376 runs the job history-scan of the Secret Scan with the real gitleaks, which this
+      # step installs with the pin of that workflow: `mix test` leaves the tag gitleaks out.
+      - if: steps.changes.outputs.code == 'true'
+        name: The full Secret Scan finds a secret in an old commit
+        run: |
+          install=$(grep -m1 -o 'scripts/install-gitleaks.sh [0-9.]* [0-9a-f]\{64\}' .gitea/workflows/secret-scan.yml)
+          $install
+          mix test --only gitleaks
+
       # Fails the check if any line the PR changed is left uncovered.
       # --fail-under=100 is diff-cover's way of expressing "no new
       # uncovered lines" (100% coverage on changed lines only, not the
