@@ -18,6 +18,9 @@ defmodule ConductorWeb.PublicSite do
   Writes the landing page to `index.html` of `output`. The template reads the static paths of the endpoint, so the
   endpoint runs, with no server.
   """
+  # `output` is the folder of the site that `mix site.build` writes in the work tree, never a path from a Card or a user,
+  # so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   @spec write_landing(Path.t()) :: :ok
   def write_landing(output) do
     {:ok, _apps} = Application.ensure_all_started(:phoenix)
@@ -36,6 +39,9 @@ defmodule ConductorWeb.PublicSite do
   Copies the static files of the app (`ConductorWeb.static_paths/0`) into `output`: the stylesheet and the scripts, the
   fonts, the pictures and the icons.
   """
+  # `output` is the folder of the site that `mix site.build` writes in the work tree, never a path from a Card or a user,
+  # so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
   @spec copy_statics(Path.t()) :: :ok
   def copy_statics(output) do
     statics = Application.app_dir(:conductor, "priv/static")
