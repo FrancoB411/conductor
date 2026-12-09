@@ -15,3 +15,9 @@ Do not write team-specific names, hosts, people or private repos.
 
 Links to the shared guides above are allowed for now.
 The Owner decides later whether they stay or whether those guides ship with Conductor.
+
+## The README links, the guides explain
+
+The README tells a stranger why Conductor exists, what it does and how to start it. Each detail has one home: a guide or
+AGENTS.md. The README links to the detail and does not repeat it
+(kept by `test/architecture/readme_repeats_no_guide_test.exs`).
