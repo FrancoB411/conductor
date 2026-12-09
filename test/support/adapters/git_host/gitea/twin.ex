@@ -180,6 +180,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def open_pull_request(card, head, files \\ [], options \\ []),
     do: update(&{:ok, Answers.open_pull(&1, card, head, files, options)})
 
+  @doc "Someone pushes the branch `name` of `repo` at `commit` (conductor#390)."
+  @spec put_branch(String.t(), String.t(), String.t()) :: :ok
+  def put_branch(repo, name, commit),
+    do: update(&{:ok, Answers.put_branch(&1, repo, name, commit)})
+
+  @doc "The names of the branches of `repo` that Gitea holds, sorted (conductor#390)."
+  @spec branches(String.t()) :: [String.t()]
+  def branches(repo), do: read(&Answers.branch_names(&1, repo))
+
   @doc "The Engineer closes the Card's newest pull request with no merge."
   @spec close_pull_request(String.t()) :: :ok
   def close_pull_request(card), do: update(&{:ok, Answers.close_newest(&1, card)})

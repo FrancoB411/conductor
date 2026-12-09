@@ -68,6 +68,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
          {%{"GET" => :contents, "POST" => :create_file, "PUT" => :update_file}[method],
           %{"org" => org, "repo" => repo, "path" => Enum.join(path, "/")}}
 
+  defp match(["api", "v1", "repos", org, repo, "branches"], "GET"),
+    do: {:branches, %{"org" => org, "repo" => repo}}
+
+  # A branch name may hold a slash, such as `engineer/390-work` (conductor#390).
+  defp match(["api", "v1", "repos", org, repo, "branches" | [_ | _] = name], "DELETE"),
+    do: {:delete_branch, %{"org" => org, "repo" => repo, "branch" => Enum.join(name, "/")}}
+
   defp match(["api", "v1", "repos", org, repo, "branches"], "POST"),
     do: {:create_branch, %{"org" => org, "repo" => repo}}
 
