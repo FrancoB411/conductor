@@ -3,7 +3,7 @@ defmodule Conductor.StoryPages do
   Saves the pages of the Phoenix Storybook as the test env draws them (conductor#248), with the stylesheets they load,
   so a browser opens them with no server of Conductor: the static server of `test/visual/serve.mjs` serves them.
 
-  For each component of `test/visual/designs/README.md` ("Components") it saves the story page, which holds all the
+  For each component of `test/visual/designs/README.md` ("Components" and "Other components of the pages") it saves the story page, which holds all the
   states of its part, and the page of each state alone. `index.json` lists both: `pages` for the visual test
   (`test/visual/stories.spec.mjs`) and `states` for the pictures of `test/visual/shoot.mjs`.
   """
@@ -19,7 +19,7 @@ defmodule Conductor.StoryPages do
     File.rm_rf!(out())
 
     stories =
-      for %{story: story, states: states} <- DesignValues.components(), do: {name(story), states}
+      for %{story: story, states: states} <- DesignValues.stories(), do: {name(story), states}
 
     pages =
       for {name, _states} <- stories do

@@ -85,23 +85,15 @@ defmodule ConductorWeb.StartLive do
             class="grid w-full gap-3 sm:grid-cols-3 sm:gap-4"
             aria-label={gettext("Pages")}
           >
-            <.link
+            <.big_card
               :for={link <- @links}
               id={link.id}
               href={link.path}
-              target={link[:new_tab] && "_blank"}
-              rel={link[:new_tab] && "noopener"}
-              class="group flex flex-col gap-2 rounded-box border border-line bg-base-100 p-4 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md sm:p-5"
-            >
-              <span class="flex items-center gap-2 text-lg font-semibold sm:text-base">
-                <.icon name={link.icon} class="size-5 text-accent" />{link.title}
-                <.icon
-                  name="hero-arrow-right"
-                  class="ml-auto size-4 text-muted transition-transform group-hover:translate-x-0.5"
-                />
-              </span>
-              <span class="text-base text-muted sm:text-sm">{link.line}</span>
-            </.link>
+              icon={link.icon}
+              title={link.title}
+              line={link.line}
+              new_tab={link[:new_tab] == true}
+            />
           </nav>
         </div>
       </main>
