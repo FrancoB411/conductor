@@ -1,4 +1,4 @@
-Feature parity: 83 of 85 closed, 2 open.
+Feature parity: 83 of 86 closed, 3 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -13,8 +13,9 @@ A Card of a later layer waits on a Card of the layer before it.
 flowchart LR
   conductor_383["conductor#383: Every app page shows the side-panel icon at each width, and the side menu slides in and out smoothly at each width"]
   conductor_385["conductor#385: The coverage step of CI passes on a pull request whose branch is behind master, as nothing in the test job changes the git state that the step reads"]
+  conductor_387["conductor#387: The landing page fades in straight onto the 3D motion, and it loads a still picture only when the motion cannot run"]
   classDef ready stroke-width:4px
-  class conductor_383,conductor_385 ready
+  class conductor_383,conductor_385,conductor_387 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -26,6 +27,7 @@ None.
 
 - conductor#383: Every app page shows the side-panel icon at each width, and the side menu slides in and out smoothly at each width
 - conductor#385: The coverage step of CI passes on a pull request whose branch is behind master, as nothing in the test job changes the git state that the step reads
+- conductor#387: The landing page fades in straight onto the 3D motion, and it loads a still picture only when the motion cannot run
 
 ## The longest chain
 
