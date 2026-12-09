@@ -1,4 +1,4 @@
-Feature parity: 85 of 92 closed, 7 open.
+Feature parity: 86 of 92 closed, 6 open.
 
 <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
@@ -17,9 +17,8 @@ flowchart LR
   conductor_388["conductor#388: The repo keeps Conductor's square avatar, drawn from the favicon, as an SVG source and a 1024 px PNG"]
   conductor_390["conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub"]
   conductor_396["conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story"]
-  conductor_398["conductor#398: GitHub shows only master: CI pushes each new master to GitHub after the history scan passes, and no work-in-progress branch reaches GitHub"]
   classDef ready stroke-width:4px
-  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_390,conductor_396,conductor_398 ready
+  class conductor_383,conductor_385,conductor_387,conductor_388,conductor_390,conductor_396 ready
 ```
 
 ## Waits on Cards outside the milestone
@@ -35,7 +34,6 @@ None.
 - conductor#388: The repo keeps Conductor's square avatar, drawn from the favicon, as an SVG source and a 1024 px PNG
 - conductor#390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub
 - conductor#396: The Storybook shows a story for each component that a page uses, and a test fails when a page uses a component with no story
-- conductor#398: GitHub shows only master: CI pushes each new master to GitHub after the history scan passes, and no work-in-progress branch reaches GitHub
 
 ## The longest chain
 
