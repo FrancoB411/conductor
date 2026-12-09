@@ -42,6 +42,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @behaviour Conductor.Adapters.GitHost
 
+  alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
@@ -980,6 +981,37 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       end
     end
   end
+
+  @impl true
+  @doc "Each branch of `repo`, with its newest commit, page by page (Gitea's `GET /repos/{owner}/{repo}/branches`)."
+  @spec branches(String.t()) :: {:ok, [GitHost.branch()]} | {:error, term()}
+  def branches(repo) do
+    with {:ok, items} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/branches"),
+         do: {:ok, Enum.map(items, &%{name: &1["name"], commit: get_in(&1, ["commit", "id"])})}
+  end
+
+  @impl true
+  @doc "The name of the head branch of each open pull request of `repo`, page by page."
+  @spec open_pull_branches(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def open_pull_branches(repo) do
+    with {:ok, pulls} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls", state: "open"),
+         do: {:ok, Enum.map(pulls, &get_in(&1, ["head", "ref"]))}
+  end
+
+  @impl true
+  @doc """
+  Deletes the branch `name` of `repo` (Gitea's `DELETE /repos/{owner}/{repo}/branches/{branch}`), with the read token
+  (`:read_token`), the same token with which `write_file/5` writes a file on a branch. Gitea answers 204. A name keeps its slashes in the path, as Gitea's route
+  takes them; each other character that a path cannot hold is escaped.
+  """
+  @spec delete_branch(String.t(), String.t()) :: :ok | {:error, term()}
+  def delete_branch(repo, name) do
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/branches/#{URI.encode(name, &path_char?/1)}"
+    response = Req.delete!(req(:read_token), url: path)
+    if response.status == 204, do: :ok, else: {:error, why(response)}
+  end
+
+  defp path_char?(char), do: char == ?/ or URI.char_unreserved?(char)
 
   defp in_project(card) do
     with {:ok, board} <- board(), do: in_board(board, card)

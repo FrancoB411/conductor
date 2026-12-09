@@ -8,8 +8,9 @@ defmodule Conductor.RetiredWords do
   The check reads the files that git tracks, and the new files that git does not ignore, under lib, guides, docs, priv,
   test, config and ROADMAP.md. It skips the places that record words as they were: the decision log
   (`docs/decisions/`, whose README says not to edit an old record), the recorded real Gitea answers
-  (`test/cassettes/`), the list itself, and the feature file of conductor#54, whose Story names a retired word as its
-  example.
+  (`test/cassettes/`), the list itself, the feature file of conductor#54, whose Story names a retired word as its
+  example, and the approved lists of the one-time branch cleanup (`priv/branch_cleanup/`, conductor#390), which name
+  real branches, and a branch keeps its name.
 
   A retired word counts only as a whole word: no letter or digit stands right before or after it. So the check finds a
   retired snake_case word at the end of a longer snake_case name, and a retired module name after a dot, but not a
@@ -21,7 +22,13 @@ defmodule Conductor.RetiredWords do
 
   @list "priv/retired_words.txt"
   @paths ~w(lib guides docs priv test config ROADMAP.md)
-  @skipped ["docs/decisions/", "test/cassettes/", @list, "test/features/conductor-54.feature"]
+  @skipped [
+    "docs/decisions/",
+    "test/cassettes/",
+    @list,
+    "test/features/conductor-54.feature",
+    "priv/branch_cleanup/"
+  ]
 
   @doc """
   The exit code and the lines of the check of the git work tree `dir`, the one function of the module.

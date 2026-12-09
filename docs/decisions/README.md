@@ -52,6 +52,7 @@ read a record for the why.
 | A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
 | A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
+| The branch of a merged pull request | [Gitea deletes it by a repo setting](20261209174936-gitea-deletes-the-branch-at-merge.md) |  |
 | The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
 | The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |
 | The Gitea twin of the tests | [0022](0022-gitea-twin.md) |  |

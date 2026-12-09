@@ -321,11 +321,12 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
   describe "the Deploy job" do
     test "a build that takes too long fails and names its step", %{tmp_dir: tmp} do
-      world = blue(tmp, build: [["sleep", "5"]], build_secs: 1)
+      # The deadline counts whole seconds, so 1 s can leave less than the checkout needs on a slow CI runner.
+      world = blue(tmp, build: [["sleep", "30"]], build_secs: 3)
       b = DeployWorld.commit(world, "b.txt")
 
       assert deploy("green", b) ==
-               {:error, "build", "the build took longer than 1 s (at sleep 5)"}
+               {:error, "build", "the build took longer than 3 s (at sleep 30)"}
     end
 
     test "a migration that fails stops the Deploy before the standby starts, and names its step",

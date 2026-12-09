@@ -40,6 +40,31 @@ defmodule Conductor.Adapters.Shell do
     with {:ok, out} <- git(dir, ~w(rev-parse HEAD)), do: {:ok, String.trim(out)}
   end
 
+  @doc "Fetches each branch of the remote `origin` into the git clone `dir`: `:ok` or `{:error, why}` (conductor#390)."
+  @spec fetch(Path.t()) :: :ok | {:error, String.t()}
+  def fetch(dir) do
+    with {:ok, _out} <- git(dir, ~w(fetch --quiet --prune origin)), do: :ok
+  end
+
+  @doc """
+  Whether `commit` is an ancestor of `master` (or the same commit) in the git clone `dir`, by `git merge-base
+  --is-ancestor` (conductor#390): `{:ok, true}`, `{:ok, false}`, or `{:error, why}` when git cannot tell, such as for
+  a commit that the clone lacks.
+  """
+  @spec ancestor?(Path.t(), String.t(), String.t()) :: {:ok, boolean()} | {:error, String.t()}
+  # The folder comes from the caller's option, and the commits from the Git host, never from a Card.
+  # sobelow_skip ["CI.System"]
+  def ancestor?(dir, commit, master) do
+    args = ["-C", dir, "merge-base", "--is-ancestor", commit, master]
+
+    # git exits 1 when the commit is not an ancestor, and another code when it cannot tell.
+    case System.cmd("git", args, stderr_to_stdout: true) do
+      {_out, 0} -> {:ok, true}
+      {_out, 1} -> {:ok, false}
+      {out, code} -> {:error, "git merge-base #{commit} exited #{code}: #{String.trim(out)}"}
+    end
+  end
+
   # The folder comes from the app's config, never from a Card or a user.
   # sobelow_skip ["CI.System"]
   defp git(dir, args) do

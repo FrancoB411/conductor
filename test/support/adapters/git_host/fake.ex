@@ -405,6 +405,17 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def set_history(card, history),
     do: Agent.update(__MODULE__, &Map.put(&1, {:history, card}, history))
 
+  # A repo of the test GitHost has only master, and no open pull request; a delete of another branch finds none
+  # (conductor#390). The tests of the cleanup use the Gitea twin.
+  @impl true
+  def branches(_repo), do: {:ok, [%{name: "master", commit: "master-0"}]}
+
+  @impl true
+  def open_pull_branches(_repo), do: {:ok, []}
+
+  @impl true
+  def delete_branch(_repo, name), do: {:error, "the test GitHost has no branch #{name}"}
+
   # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
   @impl true
   def required_checks(_repo, _ref), do: {:ok, []}
