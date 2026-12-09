@@ -19,4 +19,17 @@ defmodule ConductorWeb.FaviconTest do
     assert File.read!(Path.join(@static, "icon.svg")) ==
              String.replace(@dark, ~s(viewBox="0 0 37 32">), ~s(viewBox="0 0 37 32">) <> @light)
   end
+
+  # conductor#388: the avatar work leaves the raster favicons of conductor#370 unchanged.
+  test "favicon.ico and apple-touch-icon.png keep their bytes" do
+    assert sha256("favicon.ico") ==
+             "fb9e6d217dd4120190c72243c8726af9e1452675ebce261085470240f2b79b7f"
+
+    assert sha256("apple-touch-icon.png") ==
+             "6d793ba6dae6d6aa1bd37e0279308b373b19fcbb097d96f8741bca51f7bde403"
+  end
+
+  defp sha256(name) do
+    :sha256 |> :crypto.hash(File.read!(Path.join(@static, name))) |> Base.encode16(case: :lower)
+  end
 end
