@@ -114,7 +114,7 @@ defmodule Conductor.Features.Conductor248Test do
 
   defthen ~r/^each part that repeats across the screens has one story page that holds all its states, at 1440 px and 390 px\z/,
           _,
-          %{components: components} do
+          _ do
     # Each component that a page uses has its row, so no part goes without its story page and its baselines. The story
     # check (Conductor.StoryCheck, conductor#396) reads the pages for them; a component that no page uses needs none.
     stories = DesignValues.stories()
@@ -124,14 +124,14 @@ defmodule Conductor.Features.Conductor248Test do
              "#{StoryCheck.label(component)} has a story page"
     end
 
-    for %{story: story, states: states} <- components, state <- states do
+    for %{story: story, states: states} <- stories, state <- states do
       assert File.read!(story) =~ ~s(id: :#{state}), "#{story} holds the state #{state}"
       assert get(iframe_path(story, state)).status == 200, "#{story} draws the state #{state}"
     end
 
     # Each story page has its baseline picture at 1440 px and 390 px, no wider than the window. The visual test
     # (test/conductor_web/storybook_visual_test.exs, tagged e2e) opens each page in a browser and compares it with them.
-    for %{story: story} <- components, width <- @widths do
+    for %{story: story} <- stories, width <- @widths do
       name = story |> Path.basename(".story.exs") |> String.replace("_", "-")
       baseline = design("../baselines/story-#{name}-#{width}.png")
       assert File.exists?(baseline), "#{story} has its baseline at #{width} px"
