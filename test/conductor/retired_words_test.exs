@@ -58,12 +58,14 @@ defmodule Conductor.RetiredWordsTest do
              {1, [@head, "lib/b.ex:1: #{@snake} -> check", "lib/b.ex:2: #{@old} -> Check"]}
   end
 
-  test "skips the decision log, the recorded answers, the list, the Story of conductor#54 and the other paths",
+  test "skips the decision log, the recorded answers, the list, the Story of conductor#54, the branch lists and the other paths",
        %{tmp_dir: tmp} do
     files = %{
       "docs/decisions/0003-x.md" => @old,
       "test/cassettes/a.json" => @old,
       "test/features/conductor-54.feature" => @old,
+      # An approved list of the branch cleanup names real branches (conductor#390).
+      "priv/branch_cleanup/conductor-1.txt" => @old,
       "scripts/a.exs" => @old,
       # A file that is no text holds no word.
       "priv/static/a.png" => <<0xFF, 0xFE>> <> @old,

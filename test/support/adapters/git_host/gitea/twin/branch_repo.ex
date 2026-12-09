@@ -19,8 +19,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.BranchRepo do
   @doc """
   The setup of a test of the cleanup: a new test org of the twin, the Gitea module as the GitHost Adapter, the Mix shell
   that sends each line to the test process (`output/0`), and the repo in `tmp` on the twin's repo `conductor`. Gives
-  `%{clone, all, merged, unmerged}`, where `clone` is the git clone that the cleanup reads. It changes the app's
-  config, so only a test module with `async: false` calls it; it puts the old config back after.
+  `%{clone, all, merged, unmerged, commits}`, where `clone` is the git clone that the cleanup reads, and `commits`
+  holds the commit of each branch by name. It changes the app's config, so only a test module with `async: false`
+  calls it; it puts the old config back after.
   """
   @spec setup!(Path.t()) :: map()
   def setup!(tmp) do
@@ -43,10 +44,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.BranchRepo do
     history!(clone)
     all = ["master" | @merged ++ @unmerged]
 
-    for branch <- all,
-        do: Twin.put_branch("conductor", branch, git!(clone, ["rev-parse", branch]))
+    commits = Map.new(all, &{&1, git!(clone, ["rev-parse", &1])})
+    for {branch, commit} <- commits, do: Twin.put_branch("conductor", branch, commit)
 
-    %{clone: clone, all: all, merged: @merged, unmerged: @unmerged}
+    %{clone: clone, all: all, merged: @merged, unmerged: @unmerged, commits: commits}
   end
 
   # An empty origin repo in `tmp` and its clone.
@@ -77,6 +78,24 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.BranchRepo do
     commit!(clone, "graph")
     git!(clone, ["checkout", "--quiet", "master"])
     git!(clone, ["push", "--quiet", "origin", "--all"])
+  end
+
+  @doc """
+  Writes the approved list of `entries` next to the clone of `repo`, as the Owner approves a dry-run, and gives its
+  path. An entry is a branch name, at its commit of `repo.commits`, or `{name, commit}`.
+  """
+  @spec approve!(map(), [String.t() | {String.t(), String.t()}]) :: Path.t()
+  def approve!(repo, entries) do
+    path = Path.join(Path.dirname(repo.clone), "approved.txt")
+
+    lines =
+      for entry <- entries do
+        {name, commit} = if is_binary(entry), do: {entry, repo.commits[entry]}, else: entry
+        "#{commit} #{name}\n"
+      end
+
+    File.write!(path, ["# The approved list of the test.\n" | lines])
+    path
   end
 
   @doc "The lines that the Mix shell (`Mix.Shell.Process`) printed to the calling process, joined."

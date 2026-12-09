@@ -22,8 +22,12 @@ defmodule Conductor.Features.Conductor390Test do
     {:ok, BranchRepo.setup!(tmp)}
   end
 
-  defwhen ~r/^the one-time cleanup runs\z/, _, %{clone: clone} do
-    assert PruneBranches.run(["--git-dir", clone, "--delete"]) == :ok
+  # The Owner approves the list of the dry-run, and the run deletes that list.
+  defwhen ~r/^the one-time cleanup runs\z/, _, %{clone: clone, merged: merged} = repo do
+    assert PruneBranches.run(["--git-dir", clone]) == :ok
+    BranchRepo.output()
+    approved = BranchRepo.approve!(repo, merged)
+    assert PruneBranches.run(["--git-dir", clone, "--approved", approved, "--delete"]) == :ok
     {:ok, %{output: BranchRepo.output()}}
   end
 
