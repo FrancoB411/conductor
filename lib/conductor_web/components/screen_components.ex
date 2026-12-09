@@ -20,19 +20,29 @@ defmodule ConductorWeb.ScreenComponents do
 
   @states ~w(success warning error idle)a
 
-  # The classes of a closed side menu: it lies left of the screen, hidden. The side-panel icon toggles them, and the
-  # menu's transition slides it in or out; the page loads with them, so nothing moves at load (conductor#363).
-  @menu_closed "-translate-x-full invisible"
+  # The classes of a closed side menu: it lies left of the screen, hidden from the Owner and from focus. The menu's
+  # transition slides only its `translate`; `visibility` switches with no duration, after the slide-out (its delay),
+  # so the slide-out plays in full. The page loads with them, so nothing moves at load (conductor#363, conductor#383).
+  @menu_closed "-translate-x-full invisible [transition-delay:0s,200ms]"
+
+  # The classes of the side menu of an app page at load: closed below 1024 px, open as a column on a wide screen.
+  @menu_auto "max-lg:-translate-x-full max-lg:invisible"
 
   @doc """
   The bar at the top of every page: the wing mark and the name, a badge that says what the page is, the theme switch,
-  and the side-panel icon that opens and closes the side menu (`side_menu/1`). An app page shows the icon on a narrow
-  screen only, where its menu is a drawer (`menu={:narrow}`); the start page shows it at each width (`menu={:always}`,
-  conductor#363). The public board has no side menu (`menu={:none}`).
+  and the side-panel icon that opens and closes the side menu (`side_menu/1`). The icon shows at each width
+  (conductor#383). On an app page the menu loads open as a column on a wide screen and closed below 1024 px
+  (`menu={:column}`); on the start page it loads closed at each width (`menu={:drawer}`). The public board has no side
+  menu (`menu={:none}`).
 
   The icons follow the Owner's guide, the Dendral server monitor: the theme switch shows a sun of 16 px in the dark
   theme and a moon in the light one, and to its right the side-panel icon of 20 px, a rounded box with a line near its
   right edge, whose right strip is filled while the menu is open. Its `aria-expanded` and its label follow the menu.
+
+  The hook `.SideMenuToggle` of the icon opens and closes the menu, at each width. An app page loads with
+  `data-menu-auto`: the icon's look then follows the width, and the hook sets `aria-expanded` and the label for the
+  width at mount, and again when the width crosses 1024 px. The first press drops `data-menu-auto`, and from then on
+  the menu keeps its state at each width, until the next page load.
   """
   attr :badge, :string,
     default: nil,
@@ -43,9 +53,10 @@ defmodule ConductorWeb.ScreenComponents do
     doc: "where the wing mark leads: the start page, the way back from each page"
 
   attr :menu, :atom,
-    values: [:narrow, :always, :none],
-    default: :narrow,
-    doc: "where the side-panel icon shows: on a narrow screen, at each width, or never"
+    values: [:column, :drawer, :none],
+    default: :column,
+    doc:
+      "the side menu of the page: a column on a wide screen (an app page), a drawer at each width, or none"
 
   attr :menu_open, :boolean,
     default: false,
@@ -56,6 +67,8 @@ defmodule ConductorWeb.ScreenComponents do
     assigns =
       assign(assigns,
         menu_closed: @menu_closed,
+        menu_auto: @menu_auto,
+        auto: assigns.menu == :column and not assigns.menu_open,
         open_label: gettext("Open the menu"),
         close_label: gettext("Close the menu")
       )
@@ -80,18 +93,20 @@ defmodule ConductorWeb.ScreenComponents do
         :if={@menu != :none}
         type="button"
         id="nav-toggle"
-        class={["group btn btn-ghost btn-circle", @menu == :narrow && "lg:hidden"]}
-        phx-click={
-          JS.toggle_class(@menu_closed, to: "#side-menu")
-          |> JS.toggle_attribute({"aria-expanded", "true", "false"})
-          |> JS.toggle_attribute({"aria-label", @close_label, @open_label})
-        }
+        class="group btn btn-ghost btn-circle"
+        phx-hook=".SideMenuToggle"
+        data-menu-auto={@auto}
+        data-closed={@menu_closed}
+        data-auto-closed={@menu_auto}
+        data-open-label={@open_label}
+        data-close-label={@close_label}
         aria-controls="side-menu"
         aria-expanded={to_string(@menu_open)}
         aria-label={if(@menu_open, do: @close_label, else: @open_label)}
       >
         <svg
-          class="size-5 group-aria-expanded:hidden"
+          id="nav-icon-closed"
+          class="size-5 group-aria-expanded:hidden lg:group-data-menu-auto:hidden"
           viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"
@@ -101,7 +116,8 @@ defmodule ConductorWeb.ScreenComponents do
           <rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M10 2.5v11" />
         </svg>
         <svg
-          class="hidden size-5 group-aria-expanded:block"
+          id="nav-icon-open"
+          class="hidden size-5 group-aria-expanded:block lg:group-data-menu-auto:block"
           viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"
@@ -113,6 +129,34 @@ defmodule ConductorWeb.ScreenComponents do
         </svg>
       </button>
     </header>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".SideMenuToggle">
+      // The side-panel icon opens and closes the side menu that its aria-controls names (conductor#383). It changes
+      // the menu's classes and its own attributes through this.js(), so a patch of the page keeps them.
+      export default {
+        mounted() {
+          this.menu = document.getElementById(this.el.getAttribute("aria-controls"))
+          this.wide = window.matchMedia("(min-width: 64rem)")
+          this.follow = () => this.el.hasAttribute("data-menu-auto") && this.show(this.wide.matches)
+          this.wide.addEventListener("change", this.follow)
+          this.follow()
+          this.el.addEventListener("click", () => this.toggle())
+        },
+        destroyed() { this.wide.removeEventListener("change", this.follow) },
+        toggle() {
+          const open = this.el.getAttribute("aria-expanded") !== "true"
+          const js = this.js()
+          js.removeAttribute(this.el, "data-menu-auto")
+          js.removeClass(this.menu, this.el.dataset.autoClosed)
+          open ? js.removeClass(this.menu, this.el.dataset.closed) : js.addClass(this.menu, this.el.dataset.closed)
+          this.show(open)
+        },
+        show(open) {
+          const js = this.js()
+          js.setAttribute(this.el, "aria-expanded", String(open))
+          js.setAttribute(this.el, "aria-label", open ? this.el.dataset.closeLabel : this.el.dataset.openLabel)
+        }
+      }
+    </script>
     """
   end
 
@@ -176,10 +220,14 @@ defmodule ConductorWeb.ScreenComponents do
   The side menu: one link for each page that Conductor serves, the current page marked, and the Docs (conductor#363).
   The Card of the public board adds its link back.
 
-  It loads closed wherever it lies over the page, as a drawer at the left edge under the top bar: below 1024 px on an
-  app page, and at each width on the start page (`column={false}`). The side-panel icon of the top bar opens it, and it
-  slides in from the left; at load nothing moves. On a wide screen an app page shows it as an open column. A press on a
-  big card of the start page opens the page with the menu already open (`open`), with no slide-in.
+  It lies at the left edge under the top bar. On an app page it loads open as a column on a wide screen, and closed
+  below 1024 px; on the start page it loads closed at each width (`column={false}`). A press on a big card of the start
+  page opens the page with the menu already open (`open`). At load nothing moves.
+
+  The side-panel icon of the top bar slides it in from the left and out again, at each width (conductor#383). The
+  slide moves only `translate`, for 200 ms, so the browser composites it; under reduced motion it does not move. On a
+  wide app page a spacer of the menu's width holds the page beside the column: it goes at the start of the slide-out
+  and comes back at the start of the slide-in, so the page changes its width once and not in each frame.
   """
   attr :current, :atom, values: [:progress, :controls, nil], default: nil
 
@@ -202,7 +250,7 @@ defmodule ConductorWeb.ScreenComponents do
           {:progress, gettext("Progress"), "/progress", "hero-chart-bar"},
           {:controls, gettext("Controls"), "/controls", "hero-adjustments-horizontal"}
         ],
-        closed: @menu_closed
+        closed: if(assigns.column, do: @menu_auto, else: @menu_closed)
       )
 
     ~H"""
@@ -211,10 +259,9 @@ defmodule ConductorWeb.ScreenComponents do
       class={[
         "flex w-52 shrink-0 flex-col gap-1 border-r border-line bg-base-100 p-3",
         !@inline &&
-          "fixed bottom-0 left-0 top-16 z-30 shadow-lg transition-[translate,visibility] duration-300 ease-out",
+          "peer fixed bottom-0 left-0 top-16 z-30 shadow-lg transition-[translate,visibility] [transition-duration:200ms,0s] ease-out motion-reduce:transition-none",
         !@inline && !@open && @closed,
-        !@inline && @column &&
-          "lg:visible lg:static lg:z-auto lg:translate-x-0 lg:shadow-none lg:transition-none"
+        !@inline && @column && "lg:shadow-none"
       ]}
       aria-label={gettext("Pages")}
     >
@@ -242,6 +289,12 @@ defmodule ConductorWeb.ScreenComponents do
         <.icon name="hero-book-open" class="size-5" />{gettext("Docs")}
       </.link>
     </nav>
+    <div
+      :if={!@inline && @column}
+      class="hidden w-52 shrink-0 lg:block lg:peer-[.invisible]:hidden"
+      aria-hidden="true"
+    >
+    </div>
     """
   end
 
