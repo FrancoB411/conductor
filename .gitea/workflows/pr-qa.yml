@@ -237,12 +237,18 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: mix deps.get
 
-      # The stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
-      # writes; the cache can hold a stale copy. The old job test made it fresh before its browser step, and so does
-      # this job: without it, two story pictures of CI run 19979 differed from their baselines (conductor#416).
+      # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
+      # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
+      # writes; the cache can hold a stale copy.
       - if: steps.changes.outputs.code == 'true'
         name: The colocated parts for the stylesheet
         run: env MIX_ENV=dev mix compile
+      # A Storybook snippet prints the attributes of a variation in the order of its map, which is the order in which
+      # the VM made the atoms. Here `mix test` only loads the compiled app, as on the workstation: when it compiled the
+      # app itself, the snippets of top_bar and big_card differed from their baselines (CI runs 19979 and 19991).
+      - if: steps.changes.outputs.code == 'true'
+        name: The compiled app for the browser step
+        run: mix compile
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
       # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
       # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
@@ -286,41 +292,6 @@ jobs:
         with:
           name: visual-pictures
           path: test/visual/out/pictures/
-      # TEMPORARY diagnosis of conductor#416: print, as text, where each picture differs from its baseline, with the
-      # colors of the first pixels and a map of the differing box, so the Engineer compares it with the workstation.
-      # The Engineer removes this step before the merge.
-      - if: failure() && steps.changes.outputs.code == 'true'
-        name: Diagnosis
-        working-directory: test/visual
-        run: |
-          node -e '
-            const {PNG} = require("playwright-core/lib/utilsBundle"); const fs = require("fs")
-            for (const f of fs.readdirSync("out/pictures").filter((f) => f.includes("-actual-"))) {
-              const a = PNG.sync.read(fs.readFileSync("out/pictures/" + f))
-              const e = PNG.sync.read(fs.readFileSync("out/pictures/" + f.replace("-actual-", "-")))
-              console.log(f, "actual", a.width, a.height, "expected", e.width, e.height)
-              if (a.width !== e.width || a.height !== e.height) continue
-              const off = (x, y) => a.data.readUInt32BE((y * a.width + x) * 4) !== e.data.readUInt32BE((y * a.width + x) * 4)
-              let box = [1e9, 1e9, -1, -1], n = 0
-              for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
-                if (!off(x, y)) continue
-                box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]
-                const i = (y * a.width + x) * 4
-                if (n++ < 8) console.log("  ", x, y, "expected", [...e.data.subarray(i, i + 4)], "actual", [...a.data.subarray(i, i + 4)])
-              }
-              console.log("  box", box, "pixels", n)
-              const s = Math.max(1, Math.ceil((box[2] - box[0] + 1) / 120), Math.ceil((box[3] - box[1] + 1) / 60))
-              for (let y = box[1]; y <= box[3]; y += s) {
-                let line = ""
-                for (let x = box[0]; x <= box[2]; x += s) {
-                  let hit = false
-                  for (let dy = 0; dy < s && !hit; dy++) for (let dx = 0; dx < s && !hit; dx++)
-                    hit = x + dx < a.width && y + dy < a.height && off(x + dx, y + dy)
-                  line += hit ? "#" : "."
-                }
-                console.log("  " + line)
-              }
-            }'
 
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.

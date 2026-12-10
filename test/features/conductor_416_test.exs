@@ -155,17 +155,22 @@ defmodule Conductor.Features.Conductor416Test do
     end
   end
 
-  # assets/css/app.css scans the colocated parts of the dev build for classes, and the cache can hold a stale copy. The
-  # old job test made it fresh in its compile steps, before its browser step. Without it, two story pictures of CI run
-  # 19979 differed from their baselines.
-  test "the job e2e compiles in dev before its browser step, so the stylesheet holds the colocated classes" do
+  # The old job test compiled in dev and in test before its browser step, and the job e2e does the same:
+  # - assets/css/app.css scans the colocated parts of the dev build for classes, and the cache can hold a stale copy.
+  # - A Storybook snippet prints the attributes of a variation in the order of its map, and a map of atoms keeps the
+  #   order in which the VM made the atoms. When `mix test` compiles the app itself, the compiler makes the atoms in
+  #   another order, and the snippets of top_bar and big_card of CI runs 19979 and 19991 differed from their baselines.
+  test "the job e2e compiles in dev and in test before its browser step, as the old job test did" do
     assert File.read!("assets/css/app.css") =~ "_build/dev/phoenix-colocated"
     steps = jobs()["e2e"]["steps"]
-    compile = Enum.find_index(steps, &(&1["run"] == "env MIX_ENV=dev mix compile"))
     browser = Enum.find_index(steps, &(&1["name"] == "End-to-end checks in a real browser"))
-    assert compile, "#{@workflow}: the job e2e does not compile in dev"
     assert browser
-    assert compile < browser, "#{@workflow}: the job e2e compiles in dev after its browser step"
+
+    for run <- ["env MIX_ENV=dev mix compile", "mix compile"] do
+      compile = Enum.find_index(steps, &(&1["run"] == run))
+      assert compile, "#{@workflow}: the job e2e does not run #{run}"
+      assert compile < browser, "#{@workflow}: the job e2e runs #{run} after its browser step"
+    end
   end
 
   test "the gate names each job that did not pass" do
