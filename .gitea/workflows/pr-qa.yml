@@ -286,34 +286,40 @@ jobs:
         with:
           name: visual-pictures
           path: test/visual/out/pictures/
-      # TEMPORARY diagnosis of conductor#416: print, as text, what the browser drew from and where its pictures differ,
-      # so the Engineer compares it with the workstation. The Engineer removes this step before the merge.
+      # TEMPORARY diagnosis of conductor#416: print, as text, where each picture differs from its baseline, with the
+      # colors of the first pixels and a map of the differing box, so the Engineer compares it with the workstation.
+      # The Engineer removes this step before the merge.
       - if: failure() && steps.changes.outputs.code == 'true'
         name: Diagnosis
+        working-directory: test/visual
         run: |
-          ls test/visual/out/pictures
-          ls -laR _build/dev/phoenix-colocated _build/test/phoenix-colocated || true
-          (cd deps/heroicons && git rev-parse HEAD) || true
-          nproc
-          sha256sum priv/static/assets/css/app.css _build/*/phoenix-colocated/conductor/*/* deps/phoenix_storybook/priv/static/css/* || true
-          for f in top_bar big_card; do
-            sed -E 's/content="[^"]*" *>/>/; s/hash=[0-9a-f]+//' test/visual/out/stories/$f.html | sha256sum
-          done
-          cd test/visual && node -e '
+          node -e '
             const {PNG} = require("playwright-core/lib/utilsBundle"); const fs = require("fs")
-            for (const f of fs.readdirSync("out/pictures").filter((f) => f.includes("-actual"))) {
+            for (const f of fs.readdirSync("out/pictures").filter((f) => f.includes("-actual-"))) {
               const a = PNG.sync.read(fs.readFileSync("out/pictures/" + f))
-              const e = PNG.sync.read(fs.readFileSync("out/pictures/" + f.replace("-actual", "-expected")))
+              const e = PNG.sync.read(fs.readFileSync("out/pictures/" + f.replace("-actual-", "-")))
               console.log(f, "actual", a.width, a.height, "expected", e.width, e.height)
               if (a.width !== e.width || a.height !== e.height) continue
-              let box = [1e9, 1e9, -1, -1], shown = 0
+              const off = (x, y) => a.data.readUInt32BE((y * a.width + x) * 4) !== e.data.readUInt32BE((y * a.width + x) * 4)
+              let box = [1e9, 1e9, -1, -1], n = 0
               for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
-                const i = (y * a.width + x) * 4
-                if (a.data.readUInt32BE(i) === e.data.readUInt32BE(i)) continue
+                if (!off(x, y)) continue
                 box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)]
-                if (shown++ < 12) console.log("  ", x, y, "expected", [...e.data.subarray(i, i + 4)], "actual", [...a.data.subarray(i, i + 4)])
+                const i = (y * a.width + x) * 4
+                if (n++ < 8) console.log("  ", x, y, "expected", [...e.data.subarray(i, i + 4)], "actual", [...a.data.subarray(i, i + 4)])
               }
-              console.log("  box", box, "pixels", shown)
+              console.log("  box", box, "pixels", n)
+              const s = Math.max(1, Math.ceil((box[2] - box[0] + 1) / 120), Math.ceil((box[3] - box[1] + 1) / 60))
+              for (let y = box[1]; y <= box[3]; y += s) {
+                let line = ""
+                for (let x = box[0]; x <= box[2]; x += s) {
+                  let hit = false
+                  for (let dy = 0; dy < s && !hit; dy++) for (let dx = 0; dx < s && !hit; dx++)
+                    hit = x + dx < a.width && y + dy < a.height && off(x + dx, y + dy)
+                  line += hit ? "#" : "."
+                }
+                console.log("  " + line)
+              }
             }'
 
   suite:
