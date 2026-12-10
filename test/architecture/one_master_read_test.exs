@@ -91,26 +91,7 @@ defmodule Conductor.Architecture.OneMasterReadTest do
         job
       end
 
-    assert "laws" in jobs and "checks" in jobs and "e2e-part" in jobs
-  end
-
-  # Each run of a matrix (the two parts of the job e2e-part, conductor#438) runs the steps of its job, so it reads
-  # master once too: the lines of `strategy:` belong to the job, and start no job of their own.
-  test "the check reads a job with a matrix as one job" do
-    workflow = """
-    jobs:
-      e2e:
-        strategy:
-          fail-fast: false
-          matrix:
-            part: [1, 2]
-        steps:
-          - name: Code changed?
-            run: git fetch -q origin master
-          - run: git fetch origin master
-    """
-
-    assert reads(workflow) == %{"e2e" => [9, 10]}
+    assert "laws" in jobs and "checks" in jobs and "e2e-1" in jobs and "e2e-2" in jobs
   end
 
   test "the check finds a read of master in the retry line of mix deps.get" do

@@ -183,21 +183,18 @@ jobs:
         run: mix credo --strict
 
 
-  e2e-part:
-    # The browser tests and the visual tests, in two parts at the same time: each run of the matrix runs one part, in its
-    # own container and network, so the parts share no folder, port or database file (conductor#438). Part 1 runs the
-    # slowest e2e test files, part 2 every other test file, so each e2e test runs in exactly one part
-    # (test/support/e2e_parts.ex). fail-fast: false, so a failed part does not cancel the other: both report. The job
-    # e2e below reads one result for both runs, a failure when one of them fails.
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
+  # The browser tests and the visual tests, in two parts at the same time (conductor#438). The jobs e2e-1 and e2e-2 run
+  # the same steps, and differ only in PART: test/features/conductor_438_test.exs fails when they differ in any other
+  # line. Two jobs, not a matrix, so the jobs e2e and test name the part that did not pass. Each part runs in its own
+  # container and network, so the parts share no folder, port or database file. Part 1 runs the slowest e2e test
+  # files, part 2 every other test file, so each e2e test runs in exactly one part (test/support/e2e_parts.ex).
+  e2e-1:
     runs-on: ubuntu-latest
     container:
       image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
     env:
       MIX_ENV: test
+      PART: "1"
     steps:
       # Node runs the JS actions below; git and a compiler build the deps; curl installs Nix.
       - run: |
@@ -272,7 +269,7 @@ jobs:
       # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
       # pins, as `nix develop` on the workstation does, so a baseline made there matches here pixel for pixel
       # (conductor#406). The Elixir of the steps stays the image's. `mix test` leaves the e2e tag out, so this step runs it:
-      # `mix test.e2e` runs the part of this run of the matrix (conductor#438).
+      # `mix test.e2e` runs the part PART of the job (conductor#438).
       # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
       # tools again only when flake.nix or flake.lock changes.
       - if: steps.changes.outputs.code == 'true'
@@ -303,30 +300,155 @@ jobs:
         name: End-to-end checks in a real browser
         run: |
           (cd test/visual && npm ci)
-          mix test.e2e ${{ matrix.part }}
+          mix test.e2e "$PART"
       # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
       # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs). Each part has an
       # artifact of its own, so the pictures of one part never replace those of the other.
       - if: failure() && steps.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v3
         with:
-          name: visual-pictures-${{ matrix.part }}
+          name: visual-pictures-${{ env.PART }}
           path: test/visual/out/pictures/
 
-  # The check of both parts of the browser tests (conductor#438). Gitea names each run of a matrix by its part, as
-  # e2e-part (1), so the matrix job gives no status `PR QA / e2e (pull_request)`, a required check that Conductor reads
-  # from the workflows of master. This job keeps the key e2e: it waits on both parts, runs also when one fails, and
-  # fails and names the result unless both parts passed. The gate job test needs it, as before.
+  e2e-2:
+    runs-on: ubuntu-latest
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: test
+      PART: "2"
+    steps:
+      # Node runs the JS actions below; git and a compiler build the deps; curl installs Nix.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs
+
+      # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+        name: Fill the template names
+        run: scripts/fill-template-names.sh
+
+      # The deps, the build, and Hex and rebar in ~/.mix and ~/.hex, so a job does not compile from cold (2026-09-23:
+      # a run took 10+ minutes on this small server). The key holds the hash of mix.lock: a change of mix.lock gives a
+      # new key, and the job fetches the new deps. On an exact hit, cache-hit is 'true' and the job skips Hex, rebar and
+      # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
+      # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
+      # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
+      - if: steps.changes.outputs.code == 'true'
+        id: deps
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+            ~/.mix
+            ~/.hex
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-
+
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: mix local.hex --force && mix local.rebar --force
+
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
+
+      # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
+      # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
+      # writes; the cache can hold a stale copy.
+      - if: steps.changes.outputs.code == 'true'
+        name: The colocated parts for the stylesheet
+        run: env MIX_ENV=dev mix compile
+      # A Storybook snippet prints the attributes of a variation in the order of its map, which is the order in which
+      # the VM made the atoms. Here `mix test` only loads the compiled app, as on the workstation: when it compiled the
+      # app itself, the snippets of top_bar and big_card differed from their baselines (CI runs 19979 and 19991).
+      - if: steps.changes.outputs.code == 'true'
+        name: The compiled app for the browser step
+        run: mix compile
+      # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
+      # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
+      # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
+      # pins, as `nix develop` on the workstation does, so a baseline made there matches here pixel for pixel
+      # (conductor#406). The Elixir of the steps stays the image's. `mix test` leaves the e2e tag out, so this step runs it:
+      # `mix test.e2e` runs the part PART of the job (conductor#438).
+      # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
+      # tools again only when flake.nix or flake.lock changes.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          mkdir -p "$HOME/nix-cache"
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
+      - if: steps.changes.outputs.code == 'true'
+        name: The browser and the fonts of flake.nix
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command sh -c '
+            echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"
+            echo "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=$PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
+            echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
+          nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
+      - if: steps.changes.outputs.code == 'true'
+        name: End-to-end checks in a real browser
+        run: |
+          (cd test/visual && npm ci)
+          mix test.e2e "$PART"
+      # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
+      # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs). Each part has an
+      # artifact of its own, so the pictures of one part never replace those of the other.
+      - if: failure() && steps.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@v3
+        with:
+          name: visual-pictures-${{ env.PART }}
+          path: test/visual/out/pictures/
+
+  # The check of both parts of the browser tests (conductor#438): the status `PR QA / e2e (pull_request)`, which
+  # Conductor required before the parts. It waits on both parts, runs also when one fails, and fails and names each part
+  # that did not pass.
   e2e:
-    needs: [e2e-part]
+    needs: [e2e-1, e2e-2]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Both parts passed
         run: |
-          result="${{ needs.e2e-part.result }}"
-          if [ "$result" != success ]; then
-            echo "The parts of the browser tests did not pass: e2e-part ($result)."
+          failed=""
+          for part in "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}"; do
+            result=${part#* }
+            [ "$result" = success ] || failed="$failed ${part% *} ($result)"
+          done
+          if [ -n "$failed" ]; then
+            echo "These parts of the browser tests did not pass:$failed"
             exit 1
           fi
           echo "Both parts passed."
@@ -481,18 +603,17 @@ jobs:
 
   # The gate (conductor#416): Gitea's branch protection of master and Conductor's RequiredChecksReported read the check
   # `PR QA / test (pull_request)`, so this job keeps the key test. It waits on every part, runs also when one fails,
-  # and fails and names each part that did not pass: a failure, a cancel or a skip. The job e2e fails when one of the two
-  # runs of the matrix e2e-part fails; the run list of Gitea shows the part, e2e-part (1) or e2e-part (2)
-  # (conductor#438).
+  # and fails and names each part that did not pass: a failure, a cancel or a skip. It needs both parts of the browser
+  # tests, so it names the part that failed, and the job e2e, their check (conductor#438).
   test:
-    needs: [checks, e2e, suite, laws]
+    needs: [checks, e2e-1, e2e-2, e2e, suite, laws]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every part passed
         run: |
           failed=""
-          for part in "checks ${{ needs.checks.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}"; do
+          for part in "checks ${{ needs.checks.result }}" "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}"; do
             result=${part#* }
             [ "$result" = success ] || failed="$failed ${part% *} ($result)"
           done

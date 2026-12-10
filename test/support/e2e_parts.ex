@@ -1,14 +1,14 @@
 defmodule Conductor.E2eParts do
   @moduledoc """
-  The two parts of the end-to-end tests (`mix test --only e2e`), which the job e2e of CI runs at the same time, one
-  part in each run of its matrix (conductor#438, `mix test.e2e`).
+  The two parts of the end-to-end tests (`mix test --only e2e`), which the jobs e2e-1 and e2e-2 of CI run at the same
+  time (conductor#438, `mix test.e2e`).
 
   Part 1 runs the test files of `first/0`, the slowest e2e files. Part 2 runs every other test file of the suite. So
   each e2e test runs in exactly one part, and a new e2e test file goes to part 2 with no edit here. Each part runs
   `mix test --only e2e` on its files, so a test file with no e2e test runs nothing.
 
-  The two parts take about the same time: move a file into or out of `first/0` when the times of the two runs of the
-  job e2e drift apart. `mix test --only e2e --slowest-modules 40` gives the time of each file.
+  The two parts take about the same time: move a file into or out of `first/0` when the times of the jobs e2e-1 and
+  e2e-2 drift apart. `mix test --only e2e --slowest-modules 40` gives the time of each file.
   """
 
   # The three slowest e2e test files. On 2026-12-10 `mix test --only e2e --slowest-modules 40` took 405 s on the
@@ -19,7 +19,7 @@ defmodule Conductor.E2eParts do
     "test/features/conductor_383_test.exs"
   ]
 
-  @doc "The part numbers, in the order of the matrix of the job e2e."
+  @doc "The part numbers: the job e2e-N of CI runs the part N."
   def numbers, do: [1, 2]
 
   @doc "The test files of part 1: the three slowest e2e test files."

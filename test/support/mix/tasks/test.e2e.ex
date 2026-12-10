@@ -1,8 +1,8 @@
 defmodule Mix.Tasks.Test.E2e do
   @shortdoc "Runs one of the two parts of the end-to-end tests"
   @moduledoc """
-  Runs one of the two parts of the end-to-end tests (conductor#438, `Conductor.E2eParts`). Each run of the matrix of
-  the job e2e of CI runs one part, so the two parts run at the same time.
+  Runs one of the two parts of the end-to-end tests (conductor#438, `Conductor.E2eParts`). The jobs e2e-1 and e2e-2
+  of CI each run one part, so the two parts run at the same time.
 
       mix test.e2e PART
 
