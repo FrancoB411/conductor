@@ -22,6 +22,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
     on_exit(fn ->
       Application.put_env(:conductor, ClaudeCode, saved)
       System.delete_env("FAKE_REVIEW_SLEEP")
+      System.delete_env("FAKE_REVIEW_IGNORE_TERM")
       System.delete_env("FAKE_REVIEW_ANSWER")
     end)
 
@@ -63,6 +64,18 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
     {micros, result} = :timer.tc(fn -> ClaudeCode.review("conductor#165", "prompt", "ask") end)
     assert result == {:error, :timeout}
     assert micros < 15_000_000
+  end
+
+  test "a call that `timeout` must KILL after its grace time (exit 137) also gives a timeout" do
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :timeout_secs, 1))
+    System.put_env("FAKE_REVIEW_SLEEP", "30")
+    System.put_env("FAKE_REVIEW_IGNORE_TERM", "1")
+
+    {micros, result} = :timer.tc(fn -> ClaudeCode.review("conductor#416", "prompt", "ask") end)
+    assert result == {:error, :timeout}
+    # The 10 seconds of `--kill-after` passed, so KILL ended the call, not TERM.
+    assert micros > 10_000_000
   end
 
   test "a call that exits with an error gives its exit code and its output" do
