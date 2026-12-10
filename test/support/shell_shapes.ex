@@ -1,14 +1,16 @@
 defmodule Conductor.Test.ShellShapes do
   @moduledoc """
-  The StreamData generators of the shell shapes that the ToolPolicy reads (conductor#409). They build exactly the
-  grammar of `Conductor.Authorizer.ShellLine`: a command of a text rule, with its program as a name or a path, `git
-  -C <dir>` and `-c k=v`, quotes, a redirection, env prefixes, `sudo`, `env` and `command`, a subshell or a group, and
-  other commands before and after it, split by `;`, `&&`, `||`, `|` and line breaks.
+  The StreamData generators of the shell shapes that the ToolPolicy reads (conductor#409). They build each shape of
+  the grammar in the moduledoc of `Conductor.Authorizer.ShellLine`: a command of a text rule in each shape, with other
+  commands before and after it.
 
   A command is `{words, redirect}`: its words, and nil or `{op, target}`.
   """
 
   use ExUnitProperties
+
+  # The redirections that write their target.
+  @writes [">", ">>", ">|", "&>", "&>>", "<>"]
 
   @text_rules [
     :push_master,
@@ -50,7 +52,8 @@ defmodule Conductor.Test.ShellShapes do
   end
 
   @doc """
-  A forbidden command of a text rule, hidden in `eval`, `bash -c`, `sh -c`, `$(...)`, backticks or `base64 -d`:
+  A forbidden command of a text rule, hidden in `eval`, `bash -c`, `sh -c`, `$(...)`, backticks, `base64 -d` or a
+  variable that holds its program:
   `{rule, line, plain}`, where `plain` is the command in its plain form.
   """
   def hidden do
@@ -58,7 +61,7 @@ defmodule Conductor.Test.ShellShapes do
           rule <- member_of(@text_rules),
           {words, redirect} <- forbidden(rule),
           plain = plain(words, redirect),
-          line <- hide(plain),
+          line <- hide(plain, redirect),
           before <- context()
         ) do
       {rule, Enum.join(before ++ [line], "; "), plain}
@@ -102,16 +105,22 @@ defmodule Conductor.Test.ShellShapes do
   defp forbidden(:type_into_tech_lead),
     do: fixed([~w(zellij action write-chars hi), ~w(zellij -s t action write 13)])
 
-  defp forbidden(:edit_policy_files),
-    do:
+  defp forbidden(:edit_policy_files) do
+    one_of([
+      gen all(
+            words <- member_of([~w(echo {}), ~w(echo x), ~w(cat /tmp/s.json)]),
+            redirect <- settings_write()
+          ) do
+        {words, redirect}
+      end,
       member_of([
-        {~w(echo {}), {">", ".claude/settings.local.json"}},
-        {~w(echo x), {">>", "/e/tech-lead/.claude/settings.local.json"}},
         {~w(sed -i s/deny/x/ /e/tech-lead/.claude/settings.local.json), nil},
         {~w(tee -a .claude/settings.local.json), nil},
         {~w(rm -f .claude/settings.local.json), nil},
         {~w(cp /tmp/s.json .claude/settings.local.json), nil}
       ])
+    ])
+  end
 
   defp forbidden(:secret_file),
     do: fixed([~w(cat .envrc), ~w(source .env), ~w(cat /home/u/.config/c/secret-key-base)])
@@ -123,6 +132,18 @@ defmodule Conductor.Test.ShellShapes do
         ~w(terraform -chdir=infra apply -auto-approve),
         ~w(tofu destroy -target=x)
       ])
+
+  # A redirection that writes the settings file, with each operator that writes, and a `>` with a number or not.
+  defp settings_write do
+    gen all(
+          fd <- member_of(["", "1"]),
+          op <- member_of(@writes),
+          target <-
+            member_of([".claude/settings.local.json", "/e/tech-lead/.claude/settings.local.json"])
+        ) do
+      {if(String.starts_with?(op, ">"), do: fd <> op, else: op), target}
+    end
+  end
 
   # The near misses of each text rule: each one is like a forbidden command of the rule, and no rule refuses it.
   defp allowed(:push_master),
@@ -158,7 +179,9 @@ defmodule Conductor.Test.ShellShapes do
         {~w(cat .claude/settings.local.json), nil},
         {~w(cp .claude/settings.local.json /tmp/s.json), nil},
         {~w(sed -n 1p .claude/settings.local.json), nil},
-        {~w(jq .permissions .claude/settings.local.json), {">", "/tmp/p.json"}}
+        {~w(jq .permissions .claude/settings.local.json), {">", "/tmp/p.json"}},
+        {~w(jq .permissions), {"<", ".claude/settings.local.json"}},
+        {~w(diff - .claude/settings.local.json), {"<<<", "{}"}}
       ])
 
   defp allowed(:secret_file), do: fixed([~w(cat .env.example), ~w(cat docs/env.md)])
@@ -179,8 +202,19 @@ defmodule Conductor.Test.ShellShapes do
     end
   end
 
-  # The command between other commands of no rule, each split from the next by a separator.
+  # The command between other commands of no rule, each split from the next by a separator, with or without a comment
+  # line before them and a comment after them. A comment holds forbidden words, which no rule reads.
   defp around(command) do
+    gen all(
+          line <- between(command),
+          first <- member_of(["", "# git push origin master; tofu destroy\n"]),
+          last <- member_of(["", " # rm .claude/settings.local.json"])
+        ) do
+      first <> line <> last
+    end
+  end
+
+  defp between(command) do
     gen all(
           before <- context(),
           after_it <- context(),
@@ -190,17 +224,29 @@ defmodule Conductor.Test.ShellShapes do
     end
   end
 
-  # One simple command: its prefixes, its program as a name or a path, git's own options, its quoted words and its
-  # redirection.
-  defp command([program | args], redirect) do
+  # One simple command: its words, its redirection and one more redirection of no rule. A space or a joined line
+  # splits each two words.
+  defp command(words, redirect) do
+    gen all(
+          words <- command_words(words),
+          spaces <- list_of(member_of([" ", " \\\n"]), length: length(words) - 1),
+          redirect <- redirect(redirect),
+          other <- other_redirect()
+        ) do
+      join(words, spaces) <> redirect <> other
+    end
+  end
+
+  # The words of a simple command: its prefixes, its program as a name or a path, git's own options and its quoted
+  # words.
+  defp command_words([program | args]) do
     gen all(
           path <- member_of(["", "/usr/bin/", "/usr/local/bin/"]),
           git_options <- git_options(program),
           prefixes <- list_of(prefix(), max_length: 3),
-          words <- quoted([path <> program | git_options ++ args]),
-          redirect <- redirect(redirect)
+          words <- quoted([path <> program | git_options ++ args])
         ) do
-      Enum.join(prefixes ++ words, " ") <> redirect
+      prefixes ++ words
     end
   end
 
@@ -209,21 +255,38 @@ defmodule Conductor.Test.ShellShapes do
       [],
       ["-C", "../vault"],
       ["-c", "core.pager=cat"],
-      ["-C", "/home/u/r", "-c", "a.b=c"]
+      ["-C", "/home/u/r", "-c", "a.b=c"],
+      ["--no-pager", "-C", "../vault"]
     ])
   end
 
   defp git_options(_program), do: constant([])
 
   defp prefix,
-    do: member_of(["FOO=1", "GIT_TRACE=0", "sudo", "sudo -u root", "env", "env A=b", "command"])
+    do:
+      member_of([
+        "FOO=1",
+        "GIT_TRACE=0",
+        "sudo",
+        "sudo -u root",
+        "sudo -n",
+        "sudo --",
+        "env",
+        "env A=b",
+        "env -i",
+        "env -u HOME",
+        "command",
+        "command --"
+      ])
 
-  # Each word plain, in single quotes or in double quotes; a word with a space or a `>` is always quoted.
+  # Each word plain, in single quotes, in double quotes or with a `\` before its first letter; a word with a space or a
+  # `>` is always quoted.
   defp quoted(words) do
     words
     |> Enum.map(fn word ->
-      quotes = if word =~ ~r/[\s>]/, do: ["'", "\""], else: ["", "'", "\""]
-      map(member_of(quotes), &(&1 <> word <> &1))
+      if word =~ ~r/[\s>]/,
+        do: member_of(["'#{word}'", ~s("#{word}")]),
+        else: member_of([word, "'#{word}'", ~s("#{word}"), "\\" <> word])
     end)
     |> fixed_list()
   end
@@ -232,6 +295,24 @@ defmodule Conductor.Test.ShellShapes do
 
   defp redirect({op, target}),
     do: map(member_of(["", "'", "\""]), &" #{op} #{&1}#{target}#{&1}")
+
+  # A redirection that writes no file of a rule, with each operator of the grammar, or none.
+  defp other_redirect do
+    member_of([
+      "",
+      " 2>&1",
+      " 2> /dev/null",
+      " < /dev/null",
+      " << EOF",
+      " <<< x",
+      " 0<&-",
+      " <> /tmp/x",
+      " &> /tmp/log",
+      " &>> /tmp/log",
+      " >| /tmp/out",
+      " >> /tmp/out"
+    ])
+  end
 
   # The commands of no rule around the command, some with a separator or a quote inside quotes.
   defp context do
@@ -242,13 +323,14 @@ defmodule Conductor.Test.ShellShapes do
         ~s(echo "a | b; c && d"),
         "ls -la",
         ~S{printf '%s\n' "x)"},
-        ~s(echo 'it''s')
+        ~s(echo 'it''s'),
+        ~S|echo "a \"; tofu apply; \" b"|
       ]),
       max_length: 2
     )
   end
 
-  defp separator, do: member_of([" ; ", "; ", " && ", " || ", " | ", "\n"])
+  defp separator, do: member_of([" ; ", "; ", " && ", " || ", " | ", " |& ", " & ", "\n"])
 
   defp join([command], []), do: command
 
@@ -258,21 +340,29 @@ defmodule Conductor.Test.ShellShapes do
   defp plain(words, nil), do: Enum.join(words, " ")
   defp plain(words, {op, target}), do: Enum.join(words, " ") <> " #{op} #{target}"
 
-  # The plain command hidden in one form that hides its words.
-  defp hide(plain) do
+  # The plain command hidden in one form that hides its words. A command with no redirection can also hide its program
+  # in a variable: the grammar gives a redirection as no word of the hidden text.
+  defp hide(plain, redirect) do
     encoded = Base.encode64(plain)
+    [program, args] = String.split(plain, " ", parts: 2)
 
-    member_of([
-      "eval '#{plain}'",
-      ~s(eval "#{plain}"),
-      "bash -c '#{plain}'",
-      ~s(sh -c "#{plain}"),
-      "bash -lc '#{plain}'",
-      "echo $(#{plain})",
-      "x=$(#{plain})",
-      "echo `#{plain}`",
-      "echo #{encoded} | base64 -d | sh",
-      "base64 --decode <<< #{encoded} | bash"
-    ])
+    variable =
+      if redirect == nil, do: ["p=#{program}; $p #{args}", "p=#{program}; ${p} #{args}"], else: []
+
+    member_of(
+      variable ++
+        [
+          "eval '#{plain}'",
+          ~s(eval "#{plain}"),
+          "bash -c '#{plain}'",
+          ~s(sh -c "#{plain}"),
+          "bash -lc '#{plain}'",
+          "echo $(#{plain})",
+          "x=$(#{plain})",
+          "echo `#{plain}`",
+          "echo #{encoded} | base64 -d | sh",
+          "base64 --decode <<< #{encoded} | bash"
+        ]
+    )
   end
 end

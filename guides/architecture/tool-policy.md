@@ -67,10 +67,9 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   such lock behind them: the rule for the label `change/irreversible`, and each rule of the TechLead, which runs as
   Conductor's own Linux user until conductor#271.
 - **A rule reads a written set of shell shapes.** Seven rules read the command line of a Bash call. A shell line
-  cannot be fully read without running it, so the moduledoc of `Conductor.Authorizer.ShellLine` writes the shapes
-  that the rules read: separators outside quotes, quotes, redirections, `VAR=value`, `sudo`, `env` and `command`
-  before a command, a path to a program, subshells, and `git -C <dir>` and `-c k=v`. A rule refuses its command in each
-  of those shapes, and lets a near miss pass, such as a push to the Card's branch. Property tests build each shape
+  cannot be fully read without running it, so the moduledoc of `Conductor.Authorizer.ShellLine` writes the grammar of
+  the shapes that the rules read. A rule refuses its command in each of those shapes, and lets a near miss pass, such
+  as a push to the Card's branch. Property tests build each shape
   (kept by `test/conductor/authorizer/tool_policy_shapes_test.exs`).
 - **A command that hides its words is refused, and its `use` line names the plain form.** The shapes do not reach
   inside `eval`, `sh -c`, `$(...)`, backticks or `base64 -d`. When a forbidden word of a rule is in such a text, the

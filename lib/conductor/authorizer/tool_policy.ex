@@ -309,7 +309,15 @@ defmodule Conductor.Authorizer.ToolPolicy do
   end
 
   defp plain?(:edit_policy_files, _line, read), do: Enum.any?(read.commands, &writes_settings?/1)
-  defp plain?(id, line, _read), do: names?(id, line)
+
+  # A rule of words reads each simple command as the grammar reads it, with no escape, quote or joined line, and the
+  # whole line too, so a word in a `VAR=value` prefix counts.
+  defp plain?(id, line, read),
+    do: names?(id, line) or Enum.any?(read.commands, &names?(id, text(&1)))
+
+  # The words and the redirections of a simple command, as one text.
+  defp text(%{words: words, redirects: redirects}),
+    do: Enum.join(words ++ Enum.map(redirects, fn {op, target} -> "#{op} #{target}" end), " ")
 
   # True when a text holds the words of rule `id`.
   defp names?(:remove_irreversible, text),

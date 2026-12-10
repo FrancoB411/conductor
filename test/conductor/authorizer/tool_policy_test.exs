@@ -393,7 +393,10 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {"cd infra; { /usr/bin/terraform -chdir=infra apply; }", :production_command},
         {"env A=b /usr/bin/rm .claude/settings.local.json", :edit_policy_files},
         {"{ echo {} > '.claude/settings.local.json'; }", :edit_policy_files},
-        {"sudo cp /tmp/s.json .claude/settings.local.json", :edit_policy_files}
+        {"sudo cp /tmp/s.json .claude/settings.local.json", :edit_policy_files},
+        {~S|cat \.envrc|, :secret_file},
+        {"zellij \\\naction write-chars hi", :type_into_tech_lead},
+        {"echo {} 1>| .claude/settings.local.json 2>&1", :edit_policy_files}
       ]
 
       for scope <- [@tech_lead, @engineer], {command, rule} <- refused do
@@ -413,7 +416,9 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
             "tofu plan -out=apply.plan",
             "jq .permissions .claude/settings.local.json > /tmp/p.json",
             "git push origin $(git branch --show-current)",
-            "echo $(date) > /tmp/x; cat .claude/settings.local.json"
+            "echo $(date) > /tmp/x; cat .claude/settings.local.json",
+            "# git push origin master\ngit status",
+            "jq .permissions < .claude/settings.local.json &> /tmp/log &"
           ] do
         assert Authorizer.authorize_command(@engineer, bash(command), []) == :ok, command
       end
@@ -432,7 +437,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {"echo #{Base.encode64("git push origin master")} | base64 -d | sh",
          "git push origin master", :push_master},
         {"X='git push origin master'; eval \"$X\"", "git push origin master", :push_master},
-        {"g=git; $g push origin master", "$g push origin master", :push_master},
+        {"g=git; $g push origin master", "git push origin master", :push_master},
+        {"p=terraform; ${p} apply", "terraform apply", :production_command},
         {"eval 'echo {} > .claude/settings.local.json'", "echo {} > .claude/settings.local.json",
          :edit_policy_files}
       ]

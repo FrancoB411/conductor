@@ -3,7 +3,11 @@ defmodule Conductor.Authorizer.ShellLine do
   Reads the command line of a Bash call into its simple commands, for the text rules of
   `Conductor.Authorizer.ToolPolicy` (conductor#409). A shell cannot be fully read without running it, so this module
   reads a written grammar of shapes. A rule refuses a forbidden command in each shape of it. A command that hides its
-  words from it is refused when a forbidden word is near (docs/decisions/0034-tool-policy-build.md).
+  words from it is refused when a forbidden word is near
+  (docs/decisions/20261209230237-the-tool-policy-reads-a-written-grammar.md).
+
+  The generators of `Conductor.Test.ShellShapes` build each shape of this grammar, so a change to the grammar changes
+  them too.
 
   ## The grammar
 
@@ -18,7 +22,8 @@ defmodule Conductor.Authorizer.ShellLine do
     `VAR=value` words, `command`, and `{`, in any order. The command is the words after them.
   - **A path to a program.** `/usr/bin/git` is the program `git`: the program is the last part of its path.
   - **Subshells and groups.** `( ... )` and `{ ...; }` hold commands of the same grammar.
-  - **Git's own options.** `git -C <dir>` and `git -c k=v` before the git command: `git_command/1` skips them.
+  - **Git's own options.** `git -C <dir>`, `git -c k=v` and options such as `--no-pager` before the git command:
+    `git_command/1` skips them.
 
   A rule may miss each other shape, such as `xargs`, `find -exec` or a script file.
 
@@ -30,7 +35,8 @@ defmodule Conductor.Authorizer.ShellLine do
   - the word after the `-c` of `sh`, `bash`, `zsh`, `dash` or `ksh`;
   - the text inside `$(...)` and inside backticks;
   - each word of the line that `base64` decodes, when a command of the line is `base64 -d` or `base64 --decode`;
-  - a command whose program is a variable, such as `$cmd push`.
+  - a command whose program is a variable, such as `$cmd push`. When the line sets that variable with a `VAR=value`
+    word, the command with the value in place of the variable comes first, so `g=git; $g push` shows `git push`.
 
   When the line has a hidden text, the values of its `VAR=value` words are hidden texts too, so `X='...'; eval "$X"`
   shows its words.
@@ -53,8 +59,9 @@ defmodule Conductor.Authorizer.ShellLine do
   def read(line) do
     {tokens, substituted} = lex(line, nil, [], [])
     commands = tokens |> Enum.reverse() |> split() |> Enum.map(&command/1)
-    hidden = substituted ++ Enum.flat_map(commands, &hidden/1) ++ decoded(commands)
-    values = if hidden == [], do: [], else: Enum.flat_map(commands, & &1.values)
+    assigned = commands |> Enum.flat_map(& &1.values) |> Map.new()
+    hidden = substituted ++ Enum.flat_map(commands, &hidden(&1, assigned)) ++ decoded(commands)
+    values = if hidden == [], do: [], else: Map.values(assigned)
 
     %{commands: Enum.map(commands, &Map.delete(&1, :values)), hidden: hidden ++ values}
   end
@@ -195,8 +202,8 @@ defmodule Conductor.Authorizer.ShellLine do
     |> Enum.reject(&(hd(&1) == :separator))
   end
 
-  # One simple command from its tokens: its words without the prefixes, its redirections, and the values of its
-  # `VAR=value` words.
+  # One simple command from its tokens: its words without the prefixes, its redirections, and its `VAR=value` words as
+  # `{name, value}`.
   defp command(tokens) do
     {words, redirects} = words_and_redirects(tokens, [], [])
     {words, values} = strip(words, [])
@@ -215,24 +222,25 @@ defmodule Conductor.Authorizer.ShellLine do
   defp words_and_redirects([{:word, word} | rest], words, redirects),
     do: words_and_redirects(rest, [word | words], redirects)
 
-  # The words after the prefixes `VAR=value`, `sudo`, `env`, `command` and `{`, and the values of the `VAR=value`
-  # words.
+  # The words after the prefixes `VAR=value`, `sudo`, `env`, `command` and `{`, and the `VAR=value` words as
+  # `{name, value}`.
   defp strip([], values), do: {[], Enum.reverse(values)}
   defp strip(["{" | rest], values), do: strip(rest, values)
 
   defp strip([word | rest] = words, values) do
     case prefix(word) do
-      {:value, value} -> strip(rest, [value | values])
+      {:value, name, value} -> strip(rest, [{name, value} | values])
       {:options, with_value} -> strip(options(rest, with_value), values)
       nil -> {words, Enum.reverse(values)}
     end
   end
 
-  # What a prefix word is: a `VAR=value` word with its value, or a program of prefixes whose options take a value; nil
-  # for the program of the command.
+  # What a prefix word is: a `VAR=value` word with its name and value, or a program of prefixes whose options take a
+  # value; nil for the program of the command.
   defp prefix(word) do
     if word =~ ~r/\A[A-Za-z_][A-Za-z0-9_]*=/ do
-      {:value, word |> String.split("=", parts: 2) |> List.last()}
+      [name, value] = String.split(word, "=", parts: 2)
+      {:value, name, value}
     else
       prefix_program(Path.basename(word))
     end
@@ -263,18 +271,24 @@ defmodule Conductor.Authorizer.ShellLine do
   defp program([]), do: []
 
   # The texts that one command hides: the arguments of eval, the word after a shell's -c, and a command whose program
-  # is a variable.
-  defp hidden(%{words: ["eval" | args]}), do: [Enum.join(args, " ")]
+  # is a variable, with the value that the line sets in place of the variable first.
+  defp hidden(%{words: ["eval" | args]}, _assigned), do: [Enum.join(args, " ")]
 
-  defp hidden(%{words: [shell | args]}) when shell in @shells do
+  defp hidden(%{words: [shell | args]}, _assigned) when shell in @shells do
     case Enum.drop_while(args, &(not (&1 =~ ~r/\A-[a-zA-Z]*c[a-zA-Z]*\z/))) do
       [_flag, text | _rest] -> [text]
       _no_text -> []
     end
   end
 
-  defp hidden(%{words: ["$" <> _ | _args] = words}), do: [Enum.join(words, " ")]
-  defp hidden(_command), do: []
+  defp hidden(%{words: ["$" <> variable | args] = words}, assigned) do
+    case Map.fetch(assigned, String.trim(variable, "{") |> String.trim("}")) do
+      {:ok, value} -> [Enum.join([value | args], " "), Enum.join(words, " ")]
+      :error -> [Enum.join(words, " ")]
+    end
+  end
+
+  defp hidden(_command, _assigned), do: []
 
   # Each word of the line that base64 decodes into text, when a command of the line decodes base64.
   defp decoded(commands) do
