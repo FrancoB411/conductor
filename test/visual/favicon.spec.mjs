@@ -2,8 +2,12 @@
 // serves at CONDUCTOR_URL, with colorScheme light (the project favicon-light), and draws the SVG icon that the page
 // links, as the browser tab draws it. test/features/conductor_370_test.exs starts Conductor and runs this test by name.
 //
+// The same test keeps the rule of the fonts on each page (conductor#406): the page loads no font from outside the app, and
+// draws its text in the Inter that the app bundles (assets/css/app.css).
+//
 // Run from the repo root: `mix test --only e2e test/features/conductor_370_test.exs`.
 import { test, expect } from "@playwright/test"
+import { assertFontsFromApp, watchFonts } from "./serve.mjs"
 
 const root = process.env.CONDUCTOR_URL
 const pages = ["/", "/progress", "/controls", "/landing"]
@@ -15,8 +19,11 @@ const dark = ["34,39,49", "167,231,145"]
 test.beforeAll(() => expect(root, "CONDUCTOR_URL names the root that Conductor serves").toBeTruthy())
 
 test("each page shows the light icon", async ({ page }) => {
+  const fonts = watchFonts(page)
   for (const path of pages) {
+    fonts.length = 0
     await page.goto(root + path)
+    await assertFontsFromApp(page, fonts, expect)
     expect(await page.evaluate(() => matchMedia("(prefers-color-scheme: light)").matches)).toBe(true)
     const href = await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href")
     expect(href, `${path} links an SVG icon`).toBeTruthy()

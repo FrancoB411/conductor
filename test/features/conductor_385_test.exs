@@ -36,10 +36,9 @@ defmodule Conductor.Features.Conductor385Test do
     File.write!(Path.join(work, "base.py"), "print(1)\n")
     File.mkdir_p!(Path.join(work, "test/visual"))
 
-    File.cp!(
-      Path.join(@visual, "playwright.config.mjs"),
-      Path.join(work, "test/visual/playwright.config.mjs")
-    )
+    # The config and its reporter (conductor#406).
+    for file <- ["playwright.config.mjs", "reporter.mjs"],
+        do: File.cp!(Path.join(@visual, file), Path.join(work, "test/visual/#{file}"))
 
     # A file name that one project of the config matches.
     File.write!(Path.join(work, "test/visual/favicon.spec.mjs"), """

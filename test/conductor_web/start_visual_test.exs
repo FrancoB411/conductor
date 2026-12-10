@@ -1,7 +1,7 @@
 defmodule ConductorWeb.StartVisualTest do
   # The visual test of the start page (conductor#363): a real browser opens the page in each theme at 1440 px and 390 px
   # and compares its picture with the baseline of test/visual/baselines/ (test/visual/start.spec.mjs). The Owner
-  # approves the pictures that CI prints. Tagged e2e: `mix test` leaves it out, and the test job of CI runs it with a
+  # approves the pictures on the Card. Tagged e2e: `mix test` leaves it out, and the test job of CI runs it with a
   # browser (`mix test --only e2e`). Not async: it builds the stylesheet and writes into test/visual/out/stories/.
   use ExUnit.Case, async: false
 
