@@ -4,6 +4,10 @@
 // test/features/conductor_420_test.exs checks the size of the PNG and that it stays under 300 KB, as WhatsApp drops a
 // bigger picture.
 //
+// It makes an asset, not a baseline: `make baselines` does not run it, and no test compares share.png with a saved
+// picture. The Owner approves share.png by eye in the pull request (conductor#420). Run it again after each change to
+// share.svg or to the hero picture, look at the new share.png, and commit both files.
+//
 // It runs only in the Chromium and the fonts that flake.nix pins (conductor#406), so each run draws the same pixels.
 // Run from the repo root: `nix develop --command bash -c 'cd test/visual && node share_image.mjs'`.
 import { join } from "node:path"
