@@ -33,16 +33,24 @@ jobs:
       - name: Fill the template names
         if: github.repository == 'dendral/app-template'
         run: scripts/fill-template-names.sh
-      - uses: actions/cache@v3
+      # The cache of the jobs of PR QA: an exact hit of the key of mix.lock skips Hex, rebar and mix deps.get, and a miss
+      # runs mix deps.get up to 3 times (conductor#428). mix deps.audit and mix hex.audit still read the network.
+      - id: deps
+        uses: actions/cache@v3
         with:
           path: |
             deps
             _build
+            ~/.mix
+            ~/.hex
           key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-
-      - run: mix local.hex --force && mix local.rebar --force
-      - run: mix deps.get
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: mix local.hex --force && mix local.rebar --force
+      - if: steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
       - name: Sobelow (fails on any finding; skips go in .sobelow-conf)
         run: mix sobelow --config
       - name: Dependency audit

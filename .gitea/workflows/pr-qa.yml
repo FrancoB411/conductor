@@ -71,6 +71,14 @@ jobs:
         with:
           entrypoint: elixir
           args: -e ExUnit.start -r test/architecture/one_master_read_test.exs
+      # Each job fetches deps only when its cache misses the key of mix.lock, with retries (conductor#428): the same
+      # image, plain elixir and no deps.
+      - if: steps.changes.outputs.code == 'true'
+        name: Each job fetches deps only on a cache miss
+        uses: docker://hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+        with:
+          entrypoint: elixir
+          args: -e ExUnit.start -r test/architecture/deps_from_cache_test.exs
 
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
@@ -122,30 +130,31 @@ jobs:
         name: Fill the template names
         run: scripts/fill-template-names.sh
 
-      # Every PR run was compiling deps + the whole app from scratch — no
-      # cache existed at all, which is most of why a run could take
-      # 10+ minutes and spike CPU on this small, resource-constrained
-      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
-      # pressure while two PR-QA cards ran concurrently). Keyed on
-      # mix.lock so a dependency bump invalidates it; restore-keys falls
-      # back to the closest prior cache rather than starting fully cold.
-      # v3, matching this repo's existing artifact-action pinning (Gitea's
-      # cache/artifact API doesn't support the v4 protocol).
+      # The deps, the build, and Hex and rebar in ~/.mix and ~/.hex, so a job does not compile from cold (2026-09-23:
+      # a run took 10+ minutes on this small server). The key holds the hash of mix.lock: a change of mix.lock gives a
+      # new key, and the job fetches the new deps. On an exact hit, cache-hit is 'true' and the job skips Hex, rebar and
+      # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
+      # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
+      # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
       - if: steps.changes.outputs.code == 'true'
+        id: deps
         uses: actions/cache@v3
         with:
           path: |
             deps
             _build
+            ~/.mix
+            ~/.hex
           key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-
 
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
 
-      - if: steps.changes.outputs.code == 'true'
-        run: mix deps.get
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # A pending stub never outlives its Card (conductor#138, test/support/pending_stubs.ex): the check reads the
       # state of each Card that a stub of test/features/ names, and fails and names each stub whose Card is closed.
@@ -212,30 +221,31 @@ jobs:
         name: Fill the template names
         run: scripts/fill-template-names.sh
 
-      # Every PR run was compiling deps + the whole app from scratch — no
-      # cache existed at all, which is most of why a run could take
-      # 10+ minutes and spike CPU on this small, resource-constrained
-      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
-      # pressure while two PR-QA cards ran concurrently). Keyed on
-      # mix.lock so a dependency bump invalidates it; restore-keys falls
-      # back to the closest prior cache rather than starting fully cold.
-      # v3, matching this repo's existing artifact-action pinning (Gitea's
-      # cache/artifact API doesn't support the v4 protocol).
+      # The deps, the build, and Hex and rebar in ~/.mix and ~/.hex, so a job does not compile from cold (2026-09-23:
+      # a run took 10+ minutes on this small server). The key holds the hash of mix.lock: a change of mix.lock gives a
+      # new key, and the job fetches the new deps. On an exact hit, cache-hit is 'true' and the job skips Hex, rebar and
+      # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
+      # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
+      # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
       - if: steps.changes.outputs.code == 'true'
+        id: deps
         uses: actions/cache@v3
         with:
           path: |
             deps
             _build
+            ~/.mix
+            ~/.hex
           key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-
 
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
 
-      - if: steps.changes.outputs.code == 'true'
-        run: mix deps.get
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
       # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
@@ -333,30 +343,31 @@ jobs:
         name: Fill the template names
         run: scripts/fill-template-names.sh
 
-      # Every PR run was compiling deps + the whole app from scratch — no
-      # cache existed at all, which is most of why a run could take
-      # 10+ minutes and spike CPU on this small, resource-constrained
-      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
-      # pressure while two PR-QA cards ran concurrently). Keyed on
-      # mix.lock so a dependency bump invalidates it; restore-keys falls
-      # back to the closest prior cache rather than starting fully cold.
-      # v3, matching this repo's existing artifact-action pinning (Gitea's
-      # cache/artifact API doesn't support the v4 protocol).
+      # The deps, the build, and Hex and rebar in ~/.mix and ~/.hex, so a job does not compile from cold (2026-09-23:
+      # a run took 10+ minutes on this small server). The key holds the hash of mix.lock: a change of mix.lock gives a
+      # new key, and the job fetches the new deps. On an exact hit, cache-hit is 'true' and the job skips Hex, rebar and
+      # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
+      # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
+      # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
       - if: steps.changes.outputs.code == 'true'
+        id: deps
         uses: actions/cache@v3
         with:
           path: |
             deps
             _build
+            ~/.mix
+            ~/.hex
           key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-
 
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
 
-      - if: steps.changes.outputs.code == 'true'
-        run: mix deps.get
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # The suite runs the pins test of conductor#406 (test/architecture/pinned_browser_test.exs), which reads the devShell
       # with nix and loads the Playwright config of test/visual with its Node: the same Nix steps as the job e2e, with
@@ -517,19 +528,32 @@ jobs:
           nix develop --profile "$HOME/dev-shell" --command true
           nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
 
-      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, and the Lean of lean-toolchain in ~/.elan.
+      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, Hex and rebar in ~/.mix and ~/.hex, and the
+      # Lean of lean-toolchain in ~/.elan. As in the job checks: an exact hit skips Hex, rebar and mix deps.get, and a
+      # miss runs mix deps.get up to 3 times (conductor#428).
       - if: steps.changes.outputs.code == 'true'
+        id: deps
         uses: actions/cache@v3
         with:
           path: |
             deps
             _build
+            ~/.mix
+            ~/.hex
             ~/.elan
           key: ${{ runner.os }}-laws-${{ hashFiles('mix.lock', 'flake.lock', 'lean-toolchain') }}
           restore-keys: |
             ${{ runner.os }}-laws-
 
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: nix develop --command bash -c "mix local.hex --force && mix local.rebar --force"
+
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
         run: >-
           nix develop --command bash -c
-          "mix local.hex --force && mix local.rebar --force && mix deps.get && mix test --only laws --timeout 600000"
+          "mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }"
+
+      - if: steps.changes.outputs.code == 'true'
+        name: The laws
+        run: nix develop --command bash -c "mix test --only laws --timeout 600000"
