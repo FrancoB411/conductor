@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor370Test do
   # dendral/conductor#370: each page of Conductor shows the Conductor wing in the browser tab, dark or light by the
   # color scheme of the browser. Scenario 1 opens each page through the real Endpoint (Phoenix.ConnTest) and loads each
-  # icon that the page links. Scenario 2 is tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser
+  # icon that the page links. Scenario 2 is tagged e2e (`mix test --only e2e`, the job e2e of CI): only a real browser
   # applies the color scheme inside the SVG icon. It starts Conductor on a free port and runs
   # test/visual/favicon.spec.mjs, which draws the icon of each page as the browser does in light mode.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.

@@ -7,7 +7,7 @@
 # pending` lists what is left, and the Card turns its stubs into real tests.
 # A Scenario of an Epic test that does not pass yet carries the :gap tag (conductor#201,
 # guides/architecture/card-lifecycle.md, "Epic done"): `mix test --only gap` lists what the Epic still lacks.
-# The end-to-end checks open pages in a real browser (Playwright, test/visual/): `mix test --only e2e`; the test job of
+# The end-to-end checks open pages in a real browser (Playwright, test/visual/): `mix test --only e2e`; the job e2e of
 # CI installs the browser and runs them.
 # The scenarios of conductor#368 and conductor#385 run the real diff-cover, which the step "Changed lines are covered"
 # of CI installs and runs them with: `mix test --only diff_cover`. The one of conductor#385 also needs `npm ci` in

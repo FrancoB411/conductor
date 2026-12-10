@@ -61,6 +61,20 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
 
   The API resolves the path of each file call against the clone, with each link followed, and asks `git
   check-ignore` whether git ignores it. The Card's Linux user runs both, since only it can read its home.
+- **The tool policy guides; Gitea and the Card's Linux user enforce.** The policy refuses early and names the right
+  tool, for a session that cooperates. It is not the only lock of each rule. Gitea refuses a push to the protected
+  master, and each Engineer runs as its Card's Linux user, which cannot read the files of Conductor. Two rules have no
+  such lock behind them: the rule for the label `change/irreversible`, and each rule of the TechLead, which runs as
+  Conductor's own Linux user until conductor#271.
+- **A rule reads a written set of shell shapes.** Seven rules read the command line of a Bash call. A shell line
+  cannot be fully read without running it, so the moduledoc of `Conductor.Authorizer.ShellLine` writes the grammar of
+  the shapes that the rules read. A rule refuses its command in each of those shapes, and lets a near miss pass, such
+  as a push to the Card's branch. Property tests build each shape
+  (kept by `test/conductor/authorizer/tool_policy_shapes_test.exs`).
+- **A command that hides its words is refused, and its `use` line names the plain form.** The shapes do not reach
+  inside `eval`, `sh -c`, `$(...)`, backticks or `base64 -d`. When a forbidden word of a rule is in such a text, the
+  policy refuses the call. Its `use` line names the command in its plain form, then the rule's own `use` line, so the
+  session writes the command plainly and the rule decides (kept by `test/conductor/authorizer/tool_policy_test.exs`).
 - **A deny rule can name one role and how the command runs.** The TechLead may not run a long command, such as
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's

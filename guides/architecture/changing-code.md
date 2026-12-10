@@ -50,6 +50,11 @@ is the one list of checks.
 - **The start logic is Elixir.** To change how Conductor starts, edit `Conductor.Start`. Do not edit
   `scripts/start.sh`: it does only the bootstrap (the decision log, "The start command"). [Start Conductor](../start.md)
   gives the steps of a start.
+- **The suite runs in partitions.** `mix precommit` and the job suite of CI run `mix test.partitions`: several
+  `mix test` at the same time, each with its own BEAM and its own SQLite file. Both run the same 4 partitions, from one
+  setting; CI adds `--cover`. The task merges the coverage of all partitions into the one
+  `cover/cobertura.xml` that the changed-line check reads (kept by `test/features/conductor_407_test.exs` and
+  `test/conductor/partition_coverage_gate_test.exs`). `mix test` still runs the suite in one BEAM. The decision log, "How the suite runs", tells why.
 - **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into
   `priv/static/docs`, and the Docs open on the README (kept by `test/architecture/readme_in_docs_test.exs`).
 - **The public site is static.** `mix site.build` builds the public site, the landing page and the Docs, as static

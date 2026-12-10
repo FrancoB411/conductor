@@ -115,7 +115,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
     Fake.set_history("c#1", %{moves: ["the-owner"], merged_by: "the-owner"})
     Mimic.stub(Fake, :history, fn _card -> {:error, :down} end)
 
-    log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 00:00:30Z]) end)
+    log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
     assert log =~ "The Measures Sensor could not read the Cards of 2026-12-02"
 
     # The day waits for the next read; the week before, with no merge, needs no read of the Git host.
@@ -125,7 +125,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
       {:ok, %{moves: ["the-owner"], merged_by: "the-owner"}}
     end)
 
-    MeasuresPass.run(~U[2026-12-03 00:01:00Z])
+    MeasuresPass.run(~U[2026-12-03 05:01:00Z])
     assert {:ok, %{period: "2026-12-02", measures: day}} = StateKeeper.measures("2026-12-02")
     assert %{value: 1, target: 0} = Enum.find(day, &(&1.name == "owner_merges"))
     assert {:ok, %{measures: [_ | _]}} = StateKeeper.measures("2026-W48")
@@ -139,7 +139,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   test "a chat log that cannot be read gives the Owner's messages as not measured" do
     Mimic.stub(Conductor.FakeAISession, :owner_lines, fn _since -> {:error, :eacces} end)
 
-    log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 00:00:30Z]) end)
+    log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
     assert log =~ "could not read the TechLead chat log"
 
     assert {:ok, %{measures: day}} = StateKeeper.measures("2026-12-02")
@@ -147,13 +147,13 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   end
 
   test "a measures table that cannot be read or written saves nothing, and the Measures Sensor logs one line" do
-    StopsPass.run(~U[2026-12-03 00:00:30Z])
+    StopsPass.run(~U[2026-12-03 05:00:30Z])
     # The sandbox rolls the drop back at the end of the test.
     Repo.query!("DROP TABLE measures")
 
     log = capture_log(fn -> :ok = Measures.read() end)
     assert log =~ "The Measures Sensor could not read the due periods"
-    assert PerformanceRecorder.measures_due(~U[2026-12-03 00:00:30Z]) == :error
+    assert PerformanceRecorder.measures_due(~U[2026-12-03 05:00:30Z]) == :error
     assert MeasureTable.save("2026-12-02", @t0, [], @t0) == :error
   end
 

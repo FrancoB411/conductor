@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor387Test do
   # capture of the motion's first frame, only when the motion cannot run. The start page shows the same scene, under the
   # same splash (the Owner, 2026-12-09 12:50 PM).
   #
-  # Each scenario is tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser draws the motion,
+  # Each scenario is tagged e2e (`mix test --only e2e`, the job e2e of CI): only a real browser draws the motion,
   # fetches the picture and fades the page in. Each starts Conductor on a free port and runs the tests of
   # test/visual/landing.spec.mjs that hold its steps, at 1440 px and 390 px. The projects `landing-*` ask for reduced
   # motion; in `landing-motion-*` the motion runs, and the tests of a failed motion make it fail there.

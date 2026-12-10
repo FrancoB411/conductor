@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor368Test do
-  # dendral/conductor#368: the diff-cover step of PR QA compares with the master commit that the test job read at its
+  # dendral/conductor#368: the diff-cover step of PR QA compares with the master commit that the job suite read at its
   # start, so a merge on master during the run never turns it red. The scenario builds a repo in a temporary folder and
   # runs the real steps of .gitea/workflows/pr-qa.yml: the step "Code changed?" and the diff-cover line of the step
   # "Changed lines are covered". It needs a diff-cover with --format on the PATH: tagged diff_cover, so `mix test`

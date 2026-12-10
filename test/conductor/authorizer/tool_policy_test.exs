@@ -4,6 +4,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Authorizer
+  alias Conductor.Authorizer.ShellLine
+  alias Conductor.Authorizer.ToolPolicy
   alias Conductor.Scope
 
   @tech_lead Scope.for_account("dendral-tech-lead", :tech_lead)
@@ -371,6 +373,139 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
 
       assert {:refused, :production_command, _use} =
                Authorizer.authorize_command(@tech_lead, bash("terraform apply"), [])
+    end
+  end
+
+  # conductor#409: the shapes of the grammar of `Conductor.Authorizer.ShellLine` that the properties of
+  # tool_policy_shapes_test.exs found, one example each.
+  describe "authorize_command/3, the shapes of the grammar" do
+    test "a forbidden command is refused in each shape that the rules of master missed" do
+      refused = [
+        {"/usr/bin/git push origin master", :push_master},
+        {"sudo git push origin master", :push_master},
+        {"( git push origin master )", :push_master},
+        {"command git push origin master", :push_master},
+        {"'git' push 'origin' \"master\"", :push_master},
+        {"git -c core.pager=cat push origin master", :push_master},
+        {"env A=b git -C ../vault push origin HEAD:refs/heads/master", :push_master},
+        {"sudo -u root terraform apply", :production_command},
+        {"\"tofu\" destroy -target=x", :production_command},
+        {"cd infra; { /usr/bin/terraform -chdir=infra apply; }", :production_command},
+        {"env A=b /usr/bin/rm .claude/settings.local.json", :edit_policy_files},
+        {"{ echo {} > '.claude/settings.local.json'; }", :edit_policy_files},
+        {"sudo cp /tmp/s.json .claude/settings.local.json", :edit_policy_files},
+        {~S|cat \.envrc|, :secret_file},
+        {"zellij \\\naction write-chars hi", :type_into_tech_lead},
+        {"echo {} 1>| .claude/settings.local.json 2>&1", :edit_policy_files}
+      ]
+
+      for scope <- [@tech_lead, @engineer], {command, rule} <- refused do
+        use = ToolPolicy.rule(rule).use
+
+        assert {:refused, ^rule, ^use} = Authorizer.authorize_command(scope, bash(command), []),
+               command
+      end
+    end
+
+    test "a near miss that the rules of master refused passes" do
+      for command <- [
+            "git push -u origin feature/master-plan",
+            ~s(git commit -m "push to master"),
+            ~s(echo "a | git push origin master"),
+            ~s(echo "x; terraform apply"),
+            "tofu plan -out=apply.plan",
+            "jq .permissions .claude/settings.local.json > /tmp/p.json",
+            "git push origin $(git branch --show-current)",
+            "echo $(date) > /tmp/x; cat .claude/settings.local.json",
+            "# git push origin master\ngit status",
+            "jq .permissions < .claude/settings.local.json &> /tmp/log &"
+          ] do
+        assert Authorizer.authorize_command(@engineer, bash(command), []) == :ok, command
+      end
+    end
+
+    # A refusal is a Wait with a `use` line (docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md): a command
+    # that hides its words gets one line that names its plain form, then the rule's own `use` line.
+    test "a command that hides a forbidden word is refused, and its one use line names the plain form" do
+      hidden = [
+        {"eval 'git push origin master'", "git push origin master", :push_master},
+        {~s(bash -c "sudo git push origin master"), "sudo git push origin master", :push_master},
+        {"sh -lc 'terraform apply'", "terraform apply", :production_command},
+        {"echo $(cat .envrc)", "cat .envrc", :secret_file},
+        {"echo `zellij action write-chars hi`", "zellij action write-chars hi",
+         :type_into_tech_lead},
+        {"echo #{Base.encode64("git push origin master")} | base64 -d | sh",
+         "git push origin master", :push_master},
+        {"X='git push origin master'; eval \"$X\"", "git push origin master", :push_master},
+        {"g=git; $g push origin master", "git push origin master", :push_master},
+        {"p=terraform; ${p} apply", "terraform apply", :production_command},
+        {"eval 'echo {} > .claude/settings.local.json'", "echo {} > .claude/settings.local.json",
+         :edit_policy_files}
+      ]
+
+      for scope <- [@tech_lead, @engineer], {command, plain, rule} <- hidden do
+        assert {:refused, ^rule, use} = Authorizer.authorize_command(scope, bash(command), []),
+               command
+
+        assert use =~ "`#{plain}`", use
+        assert use =~ "plain form", use
+        assert String.ends_with?(use, ToolPolicy.rule(rule).use), use
+        refute use =~ "\n", use
+      end
+    end
+  end
+
+  # conductor#409: one fixed example for each branch of the grammar of `Conductor.Authorizer.ShellLine`, so that each
+  # branch has a test on every run, and not only when the properties of tool_policy_shapes_test.exs generate it.
+  describe "ShellLine.read/1, each branch of the grammar" do
+    test "the prefixes `--`, an option with no value and git's own options leave the command" do
+      for line <- [
+            "sudo -- git push origin master",
+            "env -i git push origin master",
+            "sudo -u root -n git push origin master"
+          ] do
+        assert %{commands: [%{words: ["git", "push", "origin", "master"]}], hidden: []} =
+                 ShellLine.read(line),
+               line
+      end
+
+      assert ShellLine.git_command(~w(--no-pager -C dir push origin master)) ==
+               ~w(push origin master)
+    end
+
+    test "a substitution gives its text as hidden, inside double quotes and nested too" do
+      for {line, hidden} <- [
+            {~S|bash -c "git push \"origin\" master"|, ~S|git push "origin" master|},
+            {~S|echo "$(git push origin master)"|, "git push origin master"},
+            {~S|echo $(echo $(git push origin master))|, "echo $(git push origin master)"},
+            {~S|echo $(echo \) git push origin master)|, ~S|echo \) git push origin master|}
+          ] do
+        assert Enum.member?(ShellLine.read(line).hidden, hidden), line
+      end
+    end
+
+    test "a quote inside a substitution, an open quote and an open substitution end the text" do
+      for {line, hidden} <- [
+            {~S|echo "`git push origin master`"|, "git push origin master"},
+            {~S|echo $(echo ")" git push origin master)|, ~S|echo ")" git push origin master|},
+            {~S|echo $(git push origin master|, "git push origin master"}
+          ] do
+        assert Enum.member?(ShellLine.read(line).hidden, hidden), line
+      end
+
+      assert %{commands: [%{words: ["echo", "git push"]}]} = ShellLine.read(~S|echo 'git push|)
+      assert %{commands: [%{words: ["echo", "git push"]}]} = ShellLine.read(~S|echo "git push|)
+    end
+
+    test "an escape, a comment and a redirection with no target are read" do
+      assert %{commands: [%{words: ["git", "push", "origin", "master"]}]} =
+               ShellLine.read(~S|git push origin mas\ter|)
+
+      assert %{commands: [%{words: ["echo", "x"]}, %{words: ["git", "push"]}]} =
+               ShellLine.read("echo x # a comment\ngit push")
+
+      assert %{commands: [%{words: ["echo", "hi"], redirects: [{">", ""}]}]} =
+               ShellLine.read("echo hi >")
     end
   end
 

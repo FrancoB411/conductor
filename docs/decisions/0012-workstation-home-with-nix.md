@@ -2,7 +2,7 @@
 
 **Date:** Mon 2026-11-30
 
-**Status:** accepted. [0018](0018-start-logic-in-a-mix-task.md) moves the code of item 4 into the Mix task `conductor.start`; the decision stays. It replaces [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). Item 2 of 0007 stays as item 2 below: one copy only runs the Poller.
+**Status:** accepted. [0018](0018-start-logic-in-a-mix-task.md) moves the code of item 4 into the Mix task `conductor.start`; the decision stays. It replaces [0007](0007-temporary-tech-lead-copy-runs-the-poller.md). Item 2 of 0007 stays as item 2 below: one copy only runs the Poller. [Visual baselines come from the Nix-pinned browser](20261210000937-visual-baselines-from-the-nix-pinned-browser.md) changes item 3: the tools of the flake gain Node, Chromium and fonts.
 
 ## Context
 

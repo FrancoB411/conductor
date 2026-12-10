@@ -34,7 +34,7 @@ COPY lib lib
 COPY priv priv
 COPY assets assets
 COPY storybook storybook
-COPY README.md AGENTS.md ./
+COPY README.md AGENTS.md LICENSE ./
 COPY guides guides
 RUN mix site.build --output /site
 

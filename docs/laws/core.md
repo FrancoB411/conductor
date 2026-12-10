@@ -65,15 +65,17 @@ In the laws below, "the fingerprint" of a walk result is the fix fingerprint.
 **Law 1.1.1. The same Facts and saved results always give the same walk.** `walk(card, facts, saved)` called twice
 gives the same result, for any Facts and any saved results.
 - Where: `lifecycle.ex:52-76`.
-- Check: property test. Why: the walk uses `Enum.reduce_while`, which Lynx does not translate; the unit test
-  `lifecycle_test.exs:171` checks one input.
+- Check: property test, `test/conductor/core/lifecycle_laws_test.exs` (conductor#411). Why: the walk uses
+  `Enum.reduce_while`, which Lynx does not translate; the unit test `lifecycle_test.exs:171` checks one input.
 
 **Law 1.1.2. Saved results never change the Stage.** For any Facts: `{result, results} = walk(card, facts, %{})`, then
 `walk(card, facts, results) == {result, results}`. And for any saved results whose fingerprints do not match the
 Facts, the walk gives the same result as with none.
 - Where: `lifecycle.ex:112-128` (`first_fail/3`).
-- Check: property test. Why: the reuse of a saved result is the one place where a stale result could change a Stage; a
-  generated saved map with random fingerprints tries many stale shapes, which no unit test lists.
+- Check: property test, `test/conductor/core/lifecycle_laws_test.exs` (conductor#411): the walk with the saved results
+  of earlier walks, as the StateKeeper holds them, equals the walk with none. Why: the reuse of a saved result is the
+  one place where a stale result could change a Stage; the earlier walks of a generated history leave saved results
+  whose fingerprints match or do not match the newest Facts, which no unit test lists.
 
 **Law 1.1.3. The Stage is the `from` of the first Transition with a Check that does not pass, and `done` when all
 pass.** For any Facts, the result's `stage` is `:draft`, `:build`, `:review` or `:done`, and the Transitions before
@@ -136,6 +138,27 @@ reported; a code review of the head passed; and no blocker is open. A Check that
   Lean proof would need about 850 lines rewritten. The spec is a list written by hand over raw Facts, not
   `ReviewToDone.checks/0`, so a deleted Check fails it. The generator folds earlier walks into the saved results, as
   the StateKeeper does (Law 1.1.2).
+
+**Law 1.1.11. The order of one Fact of each kind does not matter.** For one Fact of each kind that the Checks read
+(blockers, `Card`, column, pull request, required checks, code review, a request to run a Check again), the
+StateKeeper's fold of them with `Facts.put/2`, with a walk after each put, gives the same walk in any order. Two Facts
+of one kind are last-write-wins by design, so the law is about Facts of different kinds.
+- Where: `facts.ex`, `put/2`; `approval.ex`, `approve/1`; `lifecycle.ex`, `walk/3`.
+- Check: property test, `test/conductor/core/lifecycle_laws_test.exs` (conductor#411). Why: the Sensors send their
+  Facts in no fixed order, and `put/2` also updates the failed commits and the approval; a property tries the orders
+  that no unit test lists.
+
+**Law 1.1.12. A better Fact on the same head never lowers the Stage.** For any Facts and any earlier walks, the walk
+after one of these Facts gives the same Stage or a later one: CI of nil or `pending` becomes `success` on the head; a
+passed code review of the head comes; the open blockers close; the `change/irreversible` label goes; the column moves
+from Draft into Build.
+These Facts lower the Stage on purpose, so the law leaves them out:
+- a new head, which resets CI and the code review ([card-lifecycle.md](../../guides/architecture/card-lifecycle.md));
+- a move back to Draft, which withdraws the Owner's approval;
+- a new blocker, red CI, a failed code review, a conflict, a `WIP:` title or a new label, which stop the Card.
+- Where: `lifecycle.ex`, `walk/3`, and each Check.
+- Check: property test, `test/conductor/core/lifecycle_laws_test.exs` (conductor#411). Why: a Check that fails on a
+  better Fact would send a Card back with no cause; a property over any Facts tries each better Fact on every Stage.
 
 ### 1.2 `Conductor.Core.Lifecycle.CheckTemplate` (`lib/conductor/core/lifecycle/check_template.ex`)
 
