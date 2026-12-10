@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Test.Partitions do
   @shortdoc "Runs the test suite in partitions at the same time, one BEAM and one SQLite file each"
   @moduledoc """
   Runs the test suite in partitions at the same time (conductor#407, Conductor.TestPartitions). `mix precommit` and
-  the job test of CI run it.
+  the job suite of CI run it.
 
       mix test.partitions [--partitions N] [--cover] [args of mix test]
 

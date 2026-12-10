@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor364Test do
   # until the visitor chooses one, the subtitle under the headline reads in light mode, and the rows of "Use the Tools
   # You Already Love" show no icon, and a heading under the hero states the promise of Conductor.
   #
-  # Each scenario is tagged e2e (`mix test --only e2e`, the test job of CI): it starts Conductor on a free port and runs
+  # Each scenario is tagged e2e (`mix test --only e2e`, the job e2e of CI): it starts Conductor on a free port and runs
   # the test of test/visual/landing.spec.mjs that holds the scenario, in a real browser, at 1440 px and 390 px.
   # Scenarios 1 and 2 keep the rule of guides/architecture/ui-and-operations.md: each page has the theme switch and
   # starts in the system theme. Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign

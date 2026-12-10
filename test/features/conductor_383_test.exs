@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor383Test do
   # dendral/conductor#383: every app page shows the side-panel icon at each width, and the side menu slides in and out
   # smoothly at each width. Only a real browser runs the icon's hook and shows whether the menu slides, so each
-  # scenario is tagged e2e (`mix test --only e2e`, the test job of CI). A Given step starts Conductor on a free port
+  # scenario is tagged e2e (`mix test --only e2e`, the job e2e of CI). A Given step starts Conductor on a free port
   # (Conductor.MenuBrowser); each Then step runs the test of test/visual/side_menu.spec.mjs that holds its browser
   # step, on Progress and Controls, in the project of each width that the scenario names. The browser test presses the
   # icon itself, so a When step only names the press.

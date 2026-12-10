@@ -1,21 +1,26 @@
 defmodule Conductor.PrQa do
   @moduledoc """
-  The real steps of the job test of `.gitea/workflows/pr-qa.yml`, for the scenarios that run them on a repo in a
-  temporary folder (conductor#368, conductor#385): the run text of a step, the step "Code changed?" and the diff-cover
-  line of the step "Changed lines are covered". The runner of CI runs each step with `sh -e`.
+  The real steps of the jobs of `.gitea/workflows/pr-qa.yml`, for the scenarios that run them (conductor#368,
+  conductor#385, conductor#416): the run text of a step, the step "Code changed?" and the diff-cover line of the step
+  "Changed lines are covered" of the job suite. The runner of CI runs each step with `sh -e`.
   """
 
   import ExUnit.Assertions
 
   @workflow ".gitea/workflows/pr-qa.yml"
 
-  @doc "The run text of the step `name` of the job test."
-  def step!(name) do
-    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "test", "steps"])
+  @doc "The run text of the step `name` of the job `job`."
+  def step!(job, name) do
+    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", job, "steps"])
+    assert steps, "#{@workflow}: no job #{job}"
     step = Enum.find(steps, &(&1["name"] == name))
-    assert step, "#{@workflow}: the job test has no step #{inspect(name)}"
+    assert step, "#{@workflow}: the job #{job} has no step #{inspect(name)}"
     step["run"]
   end
+
+  @doc "Runs the step text `script` as the runner of CI does, with `sh -e`. Returns `{output, code}`."
+  def sh(script, opts \\ []),
+    do: System.cmd("sh", ["-e", "-c", script], [stderr_to_stdout: true] ++ opts)
 
   @doc """
   Runs the step "Code changed?" in the clone `ci`, and returns its outputs as a map. It writes the output file in
@@ -25,7 +30,7 @@ defmodule Conductor.PrQa do
     output = Path.join(tmp, "github_output")
 
     {out, code} =
-      System.cmd("sh", ["-e", "-c", step!("Code changed?")],
+      System.cmd("sh", ["-e", "-c", step!("suite", "Code changed?")],
         cd: ci,
         env: [{"GITHUB_OUTPUT", output}],
         stderr_to_stdout: true
@@ -48,14 +53,14 @@ defmodule Conductor.PrQa do
     File.write!(Path.join(ci, "cover/cobertura.xml"), cobertura(ci, hits))
 
     line =
-      "Changed lines are covered"
-      |> step!()
+      "suite"
+      |> step!("Changed lines are covered")
       |> String.split("\n")
       |> Enum.find(&String.starts_with?(&1, "diff-cover "))
 
     assert line, "the step \"Changed lines are covered\" has no diff-cover line"
     command = String.replace(line, ~r/.\{\{ steps\.changes\.outputs\.base \}\}/, base)
-    System.cmd("sh", ["-e", "-c", command], cd: ci, stderr_to_stdout: true)
+    sh(command, cd: ci)
   end
 
   defp cobertura(source, hits) do

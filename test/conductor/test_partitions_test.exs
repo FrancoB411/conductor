@@ -1,6 +1,6 @@
 defmodule Conductor.TestPartitionsTest do
   # conductor#407: the runner of `mix test.partitions`, with a small script in place of `mix`, and the two callers that
-  # run it: the job test of CI and `mix precommit`.
+  # run it: the job suite of CI and `mix precommit`.
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureIO
@@ -67,8 +67,8 @@ defmodule Conductor.TestPartitionsTest do
   end
 
   # CI and `mix precommit` name no count, so both run the one count of TestPartitions.count/0.
-  test "the job test of CI runs the partitions of the one count, with coverage" do
-    assert PrQa.step!("Test suite in partitions") == "mix test.partitions --cover"
+  test "the job suite of CI runs the partitions of the one count, with coverage" do
+    assert PrQa.step!("suite", "Test suite in partitions") == "mix test.partitions --cover"
     assert TestPartitions.count() == 4
   end
 
