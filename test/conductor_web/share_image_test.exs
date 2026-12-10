@@ -2,8 +2,8 @@ defmodule ConductorWeb.ShareImageTest do
   # conductor#420: priv/static/images/share.svg, the source of the share image, draws the logo lockup of the top bar
   # (ConductorWeb.ScreenComponents.top_bar/1) with its values, zoomed 4 times: the same wing paths as wing_mark/1, the
   # same sizes, gap and padding as its Tailwind classes, and the colors of the dark theme of assets/css/app.css. So the
-  # share image cannot drift from the logo. A last test reads the ink of share.png: the lockup and each tagline line
-  # center on the picture, and all of it stays in the center square that WhatsApp crops to.
+  # share image cannot drift from the logo. A last test reads the ink of share.png, over the hero picture: the lockup
+  # and each tagline line center on the picture, and all of it stays in the center square that WhatsApp crops to.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -83,11 +83,13 @@ defmodule ConductorWeb.ShareImageTest do
   end
 
   # The Owner reads the picture, not its boxes: the italic word overhangs to the right, and the wing has an empty left
-  # edge. So the test reads the ink of share.png, the pixels that are not the black background. Each band of rows with
-  # ink is one line: the lockup, then the two lines of the tagline.
-  test "the ink of the lockup and of each tagline line centers on the picture, in the center square" do
+  # edge. So the test reads the ink of share.png: the pixels in the accent green of the lockup or the muted grey of the
+  # tagline, and not the hero picture behind them. Each band of rows with ink is one line: the lockup, then the two
+  # lines of the tagline.
+  test "the ink of the lockup and of each tagline line centers on the picture, in the center square",
+       %{dark: dark} do
     {1200, 630, pixels} = decode_png(File.read!(@png))
-    bands = ink_bands(pixels, 1200)
+    bands = ink_bands(pixels, 1200, [rgb(dark["--color-accent"]), rgb(dark["--muted"])])
 
     assert length(bands) == 3, "share.png has #{length(bands)} lines of ink, not 3"
 
@@ -108,11 +110,12 @@ defmodule ConductorWeb.ShareImageTest do
   end
 
   # The top, bottom, left and right edges of the ink of each band of rows with ink, from the top. A pixel is ink when
-  # its red, green and blue sum to more than 150: the antialiased edge of a glyph on black stays below it.
-  defp ink_bands(rows, width) do
+  # each of its red, green and blue is within 24 of one of the `colors`, the accent green first: the antialiased edge
+  # of a glyph of the tagline and the lines of the hero behind the overlay stay further off.
+  defp ink_bands(rows, width, colors) do
     rows
     |> Enum.with_index()
-    |> Enum.map(fn {row, y} -> {y, ink_edges(row, width)} end)
+    |> Enum.map(fn {row, y} -> {y, ink_edges(row, width, colors)} end)
     |> Enum.chunk_by(fn {_y, edges} -> edges == nil end)
     |> Enum.reject(fn [{_y, edges} | _] -> edges == nil end)
     |> Enum.map(&band_edges/1)
@@ -124,12 +127,23 @@ defmodule ConductorWeb.ShareImageTest do
     {List.first(ys), List.last(ys), Enum.min(lefts), Enum.max(rights)}
   end
 
-  defp ink_edges(row, width) do
-    ink = for x <- 0..(width - 1), ink?(binary_part(row, x * 3, 3)), do: x
+  defp ink_edges(row, width, colors) do
+    ink = for x <- 0..(width - 1), ink?(binary_part(row, x * 3, 3), colors), do: x
     if ink == [], do: nil, else: {List.first(ink), List.last(ink)}
   end
 
-  defp ink?(<<r, g, b>>), do: r + g + b > 150
+  # The green of the lockup also counts at the thin, antialiased tips of the wing, where it mixes with the dark: a pixel
+  # whose green stands 40 above its blue. The hero behind is grey and blue, and has no such pixel.
+  defp ink?(<<r, g, b>> = pixel, [{_, ag, ab} = accent | colors]) do
+    (g > 100 and g - b >= 40 and ag - ab >= 40) or near?(pixel, accent) or
+      Enum.any?(colors, &near?(<<r, g, b>>, &1))
+  end
+
+  defp near?(<<r, g, b>>, {cr, cg, cb}),
+    do: abs(r - cr) <= 24 and abs(g - cg) <= 24 and abs(b - cb) <= 24
+
+  defp rgb("#" <> <<r::binary-2, g::binary-2, b::binary-2>>),
+    do: {String.to_integer(r, 16), String.to_integer(g, 16), String.to_integer(b, 16)}
 
   # The rows of an 8-bit RGB PNG, each a binary of width * 3 bytes: the PNG of Playwright's screenshot.
   defp decode_png(<<0x89, "PNG", 0x0D, 0x0A, 0x1A, 0x0A, chunks::binary>>) do

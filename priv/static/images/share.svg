@@ -3,17 +3,21 @@
        top bar (ConductorWeb.ScreenComponents.top_bar/1) with the same values: flex items-end gap-1 (4 px), the wing mark
        h-8 w-9 (32 x 36 px), the word pb-0.5 (2 px) text-2xl (24 px) font-semibold italic leading-none tracking-tight,
        both in the accent green. zoom: 4 scales the whole lockup as one unit. Below it, the tagline on two centered lines
-       in the muted grey. The block is centered by its ink, both ways, and stays in the center 630 x 630 square, as
-       WhatsApp crops the preview to a square. The lockup moves left by the space that its boxes hold and its ink does
-       not: the empty left edge of the wing and the overhang of the italic word. The padding below the block moves it up
-       by the space that its line boxes hold below the last line of ink. test/conductor_web/share_image_test.exs checks
-       the lockup against the component, the colors against the theme, and the ink of each line against the center.
+       in the muted grey, 24 px below the lockup. Behind them, on black, the still picture of the landing page's hero
+       (hero-first-frame.webp) at 1200 x 800, under a 45% black overlay, so the text stays easy to read.
+       The block is centered by its ink, both ways, and stays in the center 630 x 630 square, as WhatsApp crops the
+       preview to a square. The lockup moves left by the space that its boxes hold and its ink does not: the empty left
+       edge of the wing and the overhang of the italic word. The padding below the block moves it up by the space that
+       its line boxes hold below the last line of ink. test/conductor_web/share_image_test.exs checks the lockup against
+       the component, the colors against the theme, and the ink of each line against the center.
        test/visual/share_image.mjs renders this file to share.png. -->
   <style>
     @font-face { font-family: Inter; src: url("../fonts/inter.woff2") format("woff2"); font-style: normal; font-weight: 400 700; }
     @font-face { font-family: Inter; src: url("../fonts/inter-italic.woff2") format("woff2"); font-style: italic; font-weight: 400 700; }
   </style>
   <rect width="1200" height="630" fill="#000000"/>
+  <image href="hero-first-frame.webp" x="0" y="-85" width="1200" height="800" preserveAspectRatio="xMidYMid slice"/>
+  <rect width="1200" height="630" fill="#000000" opacity="0.45"/>
   <foreignObject width="1200" height="630">
     <div xmlns="http://www.w3.org/1999/xhtml" style="box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 1200px; height: 630px; padding-bottom: 11px; font-family: Inter, sans-serif">
       <div id="lockup" style="zoom: 4; position: relative; left: -1.625px; display: flex; align-items: flex-end; gap: 4px; color: #a7e791">
