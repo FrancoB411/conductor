@@ -431,9 +431,10 @@ jobs:
       # so the text/HTML report below is the surface: printed to the job
       # log (visible on the failing check) and uploaded as an artifact
       # for a closer look.
+      # scripts/changed-lines-covered.exs holds the one diff-cover line, which `mix precommit` runs too (conductor#415).
       # It compares with the master commit that the step Code changed? read, never with a new read of master, so a
-      # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368 and
-      # conductor#385 run this step's diff-cover line with the diff-cover that it installs; the one of conductor#385 also
+      # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368, conductor#385
+      # and conductor#415 run this step's gate line with the diff-cover that it installs; the one of conductor#385 also
       # runs Playwright with the node modules of test/visual: `mix test` leaves the tag diff_cover out.
       # test/conductor/partition_coverage_gate_test.exs runs the same line on a report that the merge of
       # `mix test.partitions --cover` wrote from two partitions (conductor#407).
@@ -442,7 +443,7 @@ jobs:
         run: |
           pip install --break-system-packages diff-cover
           mix test --only diff_cover
-          diff-cover cover/cobertura.xml --compare-branch="${{ steps.changes.outputs.base }}" --fail-under=100 --format html:diff-cover-report.html
+          elixir scripts/changed-lines-covered.exs --compare-branch="${{ steps.changes.outputs.base }}"
 
       - if: always() && steps.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v3

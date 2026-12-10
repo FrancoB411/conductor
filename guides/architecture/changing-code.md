@@ -45,16 +45,22 @@ Production code in `lib/` holds no test helpers: code that only tests call lives
 
 Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`), made from the app template. It uses Tailwind v4
 and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix phx.server` serves the app on port 4000. `mix precommit`
-is the one list of checks.
+is the one list of checks: a new gate goes in it, and CI runs the same gate (kept by review: no test can tell a new
+gate from another step of CI).
 
 - **The start logic is Elixir.** To change how Conductor starts, edit `Conductor.Start`. Do not edit
   `scripts/start.sh`: it does only the bootstrap (the decision log, "The start command"). [Start Conductor](../start.md)
   gives the steps of a start.
 - **The suite runs in partitions.** `mix precommit` and the job suite of CI run `mix test.partitions`: several
   `mix test` at the same time, each with its own BEAM and its own SQLite file. Both run the same 4 partitions, from one
-  setting; CI adds `--cover`. The task merges the coverage of all partitions into the one
+  setting, with `--cover`. The task merges the coverage of all partitions into the one
   `cover/cobertura.xml` that the changed-line check reads (kept by `test/features/conductor_407_test.exs` and
   `test/conductor/partition_coverage_gate_test.exs`). `mix test` still runs the suite in one BEAM. The decision log, "How the suite runs", tells why.
+- **`mix precommit` fails on a changed line that no test runs, as CI does.** The one script
+  `scripts/changed-lines-covered.exs` holds the diff-cover command line, and both call it with their own base:
+  `mix precommit` gives `origin/master`, and CI gives the master commit that its step "Code changed?" read. The devShell
+  of `flake.nix` holds diff-cover ([conductor#415](http://127.0.0.1:3000/dendral/conductor/issues/415)) (kept by
+  `test/features/conductor_415_test.exs` and `test/conductor/changed_lines_gate_test.exs`).
 - **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into
   `priv/static/docs`, and the Docs open on the README (kept by `test/architecture/readme_in_docs_test.exs`).
 - **The public site is static.** `mix site.build` builds the public site, the landing page and the Docs, as static
