@@ -23,9 +23,12 @@ that write would wait on each other, or fail with busy errors.
 3. **One more run, the whole-suite check, runs at the same time.** It loads every test file in one BEAM and runs only
    `test/features/every_feature_runs_test.exs`, the one test that needs every test module loaded. In a partition, that
    test gives no verdict.
-4. **CI runs 4 partitions; `mix precommit` runs one for each core.** With coverage, 4 partitions ran as fast as 14 on
-   the CI server, with half the memory, and the server runs other jobs too. Each partition runs its part of ExUnit's
-   async cases (`--max-cases`).
+4. **CI and `mix precommit` run the same 4 partitions, from one setting** (`Conductor.TestPartitions.count/0`). The
+   workstation runs CI and up to 6 Engineers at once. Two tests that wait a fixed short time failed at 14 partitions
+   on a full machine, and passed at 4; a flaky `mix precommit` costs more than the 30 s that 14 partitions save. With
+   coverage, 4 partitions ran as fast as 14, with half the memory. Rejected: one partition for each core in
+   `mix precommit`. `mix precommit` can add `--cover` with no other change (card 415). Each partition runs its part of
+   ExUnit's async cases (`--max-cases`).
 
 Rejected: a StateKeeper for each test with async test files, for the SQLite reason above. Card 410 holds the async
 tests inside a partition, for the Owner to decide after these numbers.
@@ -40,10 +43,10 @@ The spike ran on the 14-core workstation that is also the CI server, while CI jo
 | `mix test`, one BEAM | 195 s (267 s in an earlier run) | 1.2 GB |
 | `mix coveralls.cobertura`, one BEAM (CI before) | 200 s (153 s) | 1.1 GB |
 | 2 partitions, `--cover` | 147 s | 1.9 GB |
-| 4 partitions, `--cover` (CI now) | 93 s (91 s, 3 partitions: 88 s) | 2.4 GB |
+| 4 partitions, `--cover` (CI) | 93 s (91 s, 3 partitions: 88 s) | 2.4 GB |
 | 14 partitions, `--cover` | 98 s (90 s) | 5.0 GB |
-| 4 partitions | 87 s (85 s) | 2.3 GB |
-| 14 partitions (`mix precommit` now) | 57 s (66 s, 51 s, 59 s) | 4.6 GB |
+| 4 partitions (`mix precommit`) | 87 s (85 s) | 2.3 GB |
+| 14 partitions | 57 s (66 s, 51 s, 59 s) | 4.6 GB |
 
 - The slowest partition sets the wall time: it holds the most sync tests, and each partition needs 15 to 25 s to
   start. More partitions than 4 gain little with coverage, because each BEAM cover-compiles the app.

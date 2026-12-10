@@ -51,8 +51,8 @@ is the one list of checks.
   `scripts/start.sh`: it does only the bootstrap (the decision log, "The start command"). [Start Conductor](../start.md)
   gives the steps of a start.
 - **The suite runs in partitions.** `mix precommit` and the job test of CI run `mix test.partitions`: several
-  `mix test` at the same time, each with its own BEAM and its own SQLite file. `mix precommit` runs one partition for
-  each core; CI runs 4, with `--cover`. The task merges the coverage of all partitions into the one
+  `mix test` at the same time, each with its own BEAM and its own SQLite file. Both run the same 4 partitions, from one
+  setting; CI adds `--cover`. The task merges the coverage of all partitions into the one
   `cover/cobertura.xml` that the changed-line check reads (kept by `test/features/conductor_407_test.exs`). `mix test`
   still runs the suite in one BEAM. The decision log, "How the suite runs", tells why.
 - **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into

@@ -13,6 +13,13 @@ defmodule Conductor.TestPartitions do
   alias ExCoveralls.ConfServer
   alias ExCoveralls.Cover
 
+  # The one partition count of `mix precommit` and CI: the workstation runs CI and up to 6 Engineers at once, and the
+  # tests that wait a fixed short time failed at 14 partitions on a full machine.
+  @count 4
+
+  @doc "The number of partitions that `mix test.partitions` runs when no `--partitions` names one."
+  def count, do: @count
+
   @doc """
   Runs `count` partitions of `task` with `args` at the same time, and prints the output of each one when it ends.
   Returns the names of the runs that failed, in order: the number of a partition, or `"the whole-suite check"`.

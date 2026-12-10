@@ -6,8 +6,10 @@ defmodule Mix.Tasks.Test.Partitions do
 
       mix test.partitions [--partitions N] [--cover] [args of mix test]
 
-    * `--partitions` - the number of partitions; the number of cores of the machine by default.
-    * `--cover` - each partition exports its coverage, and the task merges it into `cover/cobertura.xml`.
+    * `--partitions` - the number of partitions; `Conductor.TestPartitions.count/0` by default, the one count of
+      `mix precommit` and CI.
+    * `--cover` - each partition exports its coverage, and the task merges it into `cover/cobertura.xml`. CI passes
+      it; `mix precommit` can pass it too, with no other change.
 
   At the same time, the whole-suite check runs the one test that needs every test file in one BEAM
   (`Conductor.TestPartitions.whole_suite_args/0`). The task fails and names each partition that failed, and the
@@ -21,7 +23,7 @@ defmodule Mix.Tasks.Test.Partitions do
   @impl Mix.Task
   def run(args) do
     {opts, rest} = OptionParser.parse!(args, strict: [partitions: :integer, cover: :boolean])
-    count = Keyword.get(opts, :partitions, System.schedulers_online())
+    count = Keyword.get(opts, :partitions, TestPartitions.count())
     Mix.Task.run("compile")
 
     run = &TestPartitions.run(count, &1, max_cases(rest, count), whole_suite_check: true)

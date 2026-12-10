@@ -66,13 +66,14 @@ defmodule Conductor.TestPartitionsTest do
     refute output =~ "COV    FILE"
   end
 
-  test "the job test of CI runs the partitions with coverage" do
-    assert PrQa.step!("Test suite in partitions") == "mix test.partitions --partitions 4 --cover"
+  # CI and `mix precommit` name no count, so both run the one count of TestPartitions.count/0.
+  test "the job test of CI runs the partitions of the one count, with coverage" do
+    assert PrQa.step!("Test suite in partitions") == "mix test.partitions --cover"
+    assert TestPartitions.count() == 4
   end
 
-  test "mix precommit runs the partitions, not the suite in one BEAM" do
+  test "mix precommit runs the partitions of the one count, not the suite in one BEAM" do
     precommit = Mix.Project.config()[:aliases][:precommit]
-    assert "test.partitions" in precommit
-    refute "test" in precommit
+    assert Enum.filter(precommit, &String.starts_with?(&1, "test")) == ["test.partitions"]
   end
 end
