@@ -254,6 +254,8 @@ jobs:
       # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368 and
       # conductor#385 run this step's diff-cover line with the diff-cover that it installs; the one of conductor#385 also
       # runs Playwright with the node modules of the end-to-end step: `mix test` leaves the tag diff_cover out.
+      # test/conductor/partition_coverage_gate_test.exs runs the same line on a report that the merge of
+      # `mix test.partitions --cover` wrote from two partitions (conductor#407).
       - if: steps.changes.outputs.code == 'true'
         name: Changed lines are covered
         run: |

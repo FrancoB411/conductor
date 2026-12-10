@@ -3,13 +3,14 @@ defmodule Conductor.Features.Conductor407Test do
   # (Conductor.TestPartitions, `mix test.partitions`). A full suite inside a test of that suite would write to the
   # SQLite files of the partitions that run it, so the scenarios run the runner with a small script in place of
   # `mix test`.
-  # The coverage scenario exports and merges real coverdata in child `mix run`s: a :cover call in this VM would stop the
-  # coverage of the run itself.
+  # The coverage scenario exports and merges real coverdata in child `mix run`s (Conductor.PartitionCoverage): a :cover
+  # call in this VM would stop the coverage of the run itself.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-407.feature"
 
   import ExUnit.CaptureIO
 
+  alias Conductor.PartitionCoverage
   alias Conductor.TestPartitions
 
   @moduletag :tmp_dir
@@ -51,18 +52,14 @@ defmodule Conductor.Features.Conductor407Test do
   # Partition 1 calls Conductor.Core.BurnDown.due?/2 (line 36), partition 2 calls oldest_kept/1 (line 40).
   defgiven ~r/^the partitions have run\z/, _, %{tmp_dir: tmp} do
     coverdata = Path.join(tmp, "cover")
-    File.mkdir_p!(coverdata)
-    export!(Path.join(coverdata, "1.coverdata"), "BurnDown.due?(nil, DateTime.utc_now())")
-    export!(Path.join(coverdata, "2.coverdata"), "BurnDown.oldest_kept(~D[2026-12-09])")
+    PartitionCoverage.export!(coverdata, 1)
+    PartitionCoverage.export!(coverdata, 2)
     {:ok, %{coverdata: coverdata}}
   end
 
   defwhen ~r/^CI builds the coverage report\z/, _, %{tmp_dir: tmp, coverdata: coverdata} do
-    output = Path.join(tmp, "report")
-
-    mix_run!("Conductor.TestPartitions.merge_coverage(#{inspect(coverdata)}, #{inspect(output)})")
-
-    {:ok, %{report: File.read!(Path.join(output, "cobertura.xml"))}}
+    report = PartitionCoverage.merge!(coverdata, Path.join(tmp, "report"))
+    {:ok, %{report: File.read!(report)}}
   end
 
   defthen ~r/^the report holds the lines of all partitions, and the changed-line check reads it as before\z/,
@@ -78,6 +75,8 @@ defmodule Conductor.Features.Conductor407Test do
     assert hits(class, 36) > 0
     assert hits(class, 40) > 0
     assert hits(class, 32) == 0
+
+    # test/conductor/partition_coverage_gate_test.exs runs the diff-cover line of CI on this report.
   end
 
   # Scenario: The suite is faster
@@ -131,27 +130,6 @@ defmodule Conductor.Features.Conductor407Test do
   defp wall_time(output) do
     [_, seconds] = Regex.run(~r/partitions ran at the same time in ([\d.]+) s/, output)
     String.to_float(seconds)
-  end
-
-  defp export!(path, call) do
-    mix_run!("""
-    alias Conductor.Core.BurnDown
-    {:ok, _} = :cover.start()
-    {:ok, _} = :cover.compile_beam(BurnDown)
-    #{call}
-    :ok = :cover.export(#{inspect(String.to_charlist(path))})
-    """)
-  end
-
-  defp mix_run!(script) do
-    {out, status} =
-      System.cmd("mix", ["run", "--no-start", "--no-compile", "--no-deps-check", "-e", script],
-        env: [{"MIX_ENV", "test"}],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, out
-    out
   end
 
   defp hits(class, line) do
