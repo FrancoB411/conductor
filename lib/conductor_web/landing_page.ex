@@ -30,7 +30,9 @@ defmodule ConductorWeb.LandingPage do
   The assigns of the landing page of the public site: those of `assigns/1`, with its Docs links to `/docs/`, and the
   `preview` card that a chat app such as WhatsApp or Slack shows for a link to the site (conductor#420). A chat app runs
   no script and reads only the meta tags of the head, so the root layout writes them. The card names absolute URLs of
-  `:public_url` of the config, so the app's own pages never carry it: they are not the public site.
+  `:public_url` of the config, so the app's own pages never carry it: they are not the public site. Its image is the
+  repo's square avatar, the wing alone: a chat app shows it as a thumbnail of about 100 px, and prints the title and
+  the tagline as text beside it (conductor#440).
   """
   @spec public_assigns() :: keyword()
   def public_assigns do
@@ -40,10 +42,10 @@ defmodule ConductorWeb.LandingPage do
       title: "Conductor",
       description: "Leave your agents working. Come back to merged code.",
       url: base <> "/",
-      image: base <> ~p"/images/share.png",
-      image_alt: "The Conductor wing, the title Conductor and its tagline",
-      image_width: 1200,
-      image_height: 630
+      image: base <> ~p"/images/avatar.png",
+      image_alt: "The Conductor wing, green on a dark background",
+      image_width: 1024,
+      image_height: 1024
     }
 
     [{:preview, preview} | assigns("/docs/")]
