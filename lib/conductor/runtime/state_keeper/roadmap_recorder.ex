@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   owner of the `burn_downs` table (guides/architecture/boundary.md, rule 11).
 
   - `roadmap/1`: the roadmap graph of the newest `Dependencies` Fact (`Conductor.Core.Roadmap.groups/1`).
-  - `count/3` and `burn_down/0`: at the first Clock Fact of a UTC day that comes after a `Dependencies` Fact, it saves
+  - `count/3` and `burn_down/0`: at the first Clock Fact of a day of the Owner's time zone that comes after a `Dependencies` Fact, it saves
     the row of the day (`Conductor.Core.BurnDown`) through `StateKeeper.BurnDownTable`, which also deletes the rows
     older than 30 days.
   """
@@ -31,7 +31,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
       })
 
   @doc """
-  Saves the row of the burn-down of the UTC day of `now` from the milestone of `dependencies`, the newest
+  Saves the row of the burn-down of the Owner's day of `now` from the milestone of `dependencies`, the newest
   `Dependencies` Fact, when that day has no count yet (`Conductor.Core.BurnDown.due?/2`). Gives the day of the last
   count that worked: `counted_on` when nothing was due, no Fact came yet, or the save failed, so the next Clock Fact
   tries again.
@@ -40,10 +40,11 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   def count(counted_on, _now, nil), do: counted_on
 
   def count(counted_on, now, %{milestone: milestone}) do
-    if BurnDown.due?(counted_on, now) and
-         BurnDownTable.save(BurnDown.row(milestone, now), now) == :ok,
-       do: DateTime.to_date(now),
-       else: counted_on
+    row = BurnDown.row(milestone, now)
+
+    if BurnDown.due?(counted_on, now) and BurnDownTable.save(row, now) == :ok,
+      do: row.day,
+      else: counted_on
   end
 
   @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.BurnDownTable.all/0`)."

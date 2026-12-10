@@ -5,7 +5,7 @@ defmodule Conductor.PartitionCoverage do
   `Conductor.TestPartitions.merge_coverage/2`, the merge of the task. Each step runs in a child `mix run`: a `:cover`
   call in the test BEAM would stop the coverage of the run itself.
 
-  Partition 1 runs line 36 (`due?/2`), partition 2 runs line 40 (`oldest_kept/1`); no partition runs line 32 (`row/2`).
+  Partition 1 runs line 42 (`due?/2`), partition 2 runs line 46 (`oldest_kept/1`); no partition runs line 38 (`row/2`).
   """
 
   import ExUnit.Assertions

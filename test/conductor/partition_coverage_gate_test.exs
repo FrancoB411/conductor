@@ -11,7 +11,7 @@ defmodule Conductor.PartitionCoverageGateTest do
   @moduletag :diff_cover
   @moduletag :tmp_dir
 
-  # Partition 1 runs line 36, partition 2 runs line 40, and no partition runs line 32. The exports and the merges run
+  # Partition 1 runs line 42, partition 2 runs line 46, and no partition runs line 38. The exports and the merges run
   # once for the module, in a folder of its own.
   setup_all do
     tmp =
@@ -44,7 +44,7 @@ defmodule Conductor.PartitionCoverageGateTest do
     merged: merged,
     html: html
   } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [36, 40])
+    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [42, 46])
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
     assert code == 0, out
@@ -58,7 +58,7 @@ defmodule Conductor.PartitionCoverageGateTest do
          partition_1: partition_1,
          html: html
        } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [36, 40])
+    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [42, 46])
     {out, code} = PartitionCoverage.gate(partition_1, diff, html)
 
     assert code != 0, out
@@ -70,10 +70,10 @@ defmodule Conductor.PartitionCoverageGateTest do
     merged: merged,
     html: html
   } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [32, 36])
+    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [38, 42])
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
     assert code != 0, out
-    assert out =~ "Missing lines 32"
+    assert out =~ "Missing lines 38"
   end
 end
