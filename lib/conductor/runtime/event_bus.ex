@@ -30,7 +30,7 @@ defmodule Conductor.Runtime.EventBus do
   session (conductor#275).
 
   From a `CardChanged` it also hands on the update of a branch behind master, which the CommandPicker picks outside
-  `pick/2` (`CommandPicker.update/1`, conductor#49).
+  `pick/1` (`CommandPicker.update/1`, conductor#49).
 
   A `MovedBack` Event goes to the subscribers and to the CommandPicker, which picks the comment that tells the Reason of
   the move back on the Card (`CommandPicker.back/1`, conductor#59).
@@ -87,7 +87,7 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
-    hand_all(CommandPicker.pick(event, merge?: true) ++ CommandPicker.update(event), event)
+    hand_all(CommandPicker.pick(event) ++ CommandPicker.update(event), event)
   end
 
   # The BuildQueue Event, named by its field `waiting`, which no other Event has (conductor#203).

@@ -209,8 +209,17 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end
   end
 
+  # As the Gitea Adapter does, an open pull request names the commit of its CI result (`ci_commit`, the head) and the
+  # newest master (`base`), so the GitHost Sensor gives its `RequiredChecks` Fact; `CommitMatches` and
+  # `RequiredChecksReported` fail closed without them (conductor#408).
   @impl true
-  def pull_request(card), do: {:ok, Agent.get(__MODULE__, &get_in(&1, [card, :pull_request]))}
+  def pull_request(card),
+    do: {:ok, Agent.get(__MODULE__, &as_gitea(get_in(&1, [card, :pull_request])))}
+
+  defp as_gitea(%{number: number, head: head} = pull) when is_integer(number),
+    do: pull |> Map.put_new(:ci_commit, head) |> Map.put_new(:base, "master-0")
+
+  defp as_gitea(pull), do: pull
 
   # One CI check, `test`, failed on the newest commit of the Card's pull request when its CI is red (conductor#274).
   @impl true

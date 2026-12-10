@@ -11,7 +11,9 @@ defmodule Conductor.Core.Events.MovedBackTest do
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
   @card "conductor#1"
@@ -54,6 +56,11 @@ defmodule Conductor.Core.Events.MovedBackTest do
              []
 
     assert MovedBack.of(@card, @facts, @review, %{@failed | check: CIEnded}) == []
+
+    # The waits on the reports of CI on a new commit (conductor#408): the GitHost Sensor sends the required checks
+    # of the new commit just before its pull request, so one walk sees them of a newer commit than the head.
+    assert MovedBack.of(@card, @facts, @review, %{@failed | check: RequiredChecksReported}) == []
+    assert MovedBack.of(@card, @facts, @review, %{@failed | check: CommitMatches}) == []
     assert MovedBack.of(@card, @facts, @review, %{stage: :done, fix: nil, fingerprint: nil}) == []
   end
 

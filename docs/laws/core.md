@@ -25,7 +25,7 @@ Each law gets one check, and one line that says why. The kinds, from cheapest to
 
 The rule: a Lynx proof where the code is in that subset today, with no rewrite, and the law guards a Command that acts
 outside Conductor (a merge, a move, a start, a Fresh Start). A unit test where the input is finite. A property test
-otherwise. Only `Conductor.Core.CommandPicker.pick/2` and the functions it calls are in the subset today, so only
+otherwise. Only `Conductor.Core.CommandPicker.pick/1` and the functions it calls are in the subset today, so only
 CommandPicker laws take a Lynx proof. The 30-day trial of [card 64](http://127.0.0.1:3000/dendral/conductor/issues/64)
 decides whether Lynx stays (about 2027-01-02). Until the Owner decides, card 135 writes each law marked "Lynx" as a
 property test with the same text; if Lynx stays, the Engineer moves it to `command_picker_laws.ex`. The text of a law
@@ -125,6 +125,18 @@ Facts.
 - Check: property test. Why: five clauses over any Facts; a unit test per clause exists in part
   (`lifecycle_test.exs:95-139`), and one property states the whole table.
 
+**Law 1.1.10. The walk names the merge only when the gate holds.** For any Facts and any earlier walks, a fix of
+`:merge_pull_request` implies: the Stage is `review`; the column is Build, Review or Done (the Owner's move into
+Build approved the Card); the `Card` Fact has no `change/irreversible` label; the pull request is open and not merged;
+CI is `success` with `ci_commit` the head; the `:required_checks` Fact is of the head and each required check
+reported; a code review of the head passed; and no blocker is open. A Check that cannot read its Fact fails the gate
+(Law 1.4.7).
+- Where: `lifecycle.ex`, `walk/3`, and the Checks of `BuildToReview` and `ReviewToDone`.
+- Check: property test, `test/conductor/core/merge_gate_test.exs` (conductor#408). Why: the walk uses `Enum`, and a
+  Lean proof would need about 850 lines rewritten. The spec is a list written by hand over raw Facts, not
+  `ReviewToDone.checks/0`, so a deleted Check fails it. The generator folds earlier walks into the saved results, as
+  the StateKeeper does (Law 1.1.2).
+
 ### 1.2 `Conductor.Core.Lifecycle.CheckTemplate` (`lib/conductor/core/lifecycle/check_template.ex`)
 
 **Law 1.2.1. `order/1` is a stable partition.** For any list of Check modules, `order(checks)` holds the same modules,
@@ -217,11 +229,14 @@ moved knows its blockers before `SpecValid` can pass.
 - Where: `no_blockers.ex`, `inputs/sensors/git_host.ex`.
 - Check: unit test over the whole input (`lifecycle_checks_test.exs`). Why: three cases.
 
-**Law 1.4.7. `NotDraft`, `CommitMatches` and `NoConflicts` fail only on a known bad value.** `NotDraft` fails on a
-title that starts with `WIP:`, `CommitMatches` on a `ci_commit` that is not `head`, and `NoConflicts` on `mergeable`
-false; nil passes each, so a row saved before conductor#122 does not stop its Card until the next read.
-- Where: `not_draft.ex`, `commit_matches.ex`, `no_conflicts.ex`.
-- Check: unit test over the whole input (`lifecycle_checks_test.exs`). Why: one field each.
+**Law 1.4.7. `NotDraft` and `NoConflicts` fail only on a known bad value; `CommitMatches` and
+`RequiredChecksReported` fail closed.** `NotDraft` fails on a title that starts with `WIP:`, and `NoConflicts` on
+`mergeable` false; nil passes each. `CommitMatches` passes an open pull request only when `ci_commit` is its `head`,
+and `RequiredChecksReported` only when a `:required_checks` Fact of its `head` exists and each required check
+reported. A missing Fact fails them, so an old saved row never lets CI of an older commit count for the head
+(conductor#408). The GitHost Sensor gives both Facts at each read of an open pull request.
+- Where: `not_draft.ex`, `commit_matches.ex`, `no_conflicts.ex`, `required_checks_reported.ex`.
+- Check: unit test over the whole input (`lifecycle_checks_test.exs`). Why: one field each. `merge_gate_test.exs` checks the fail-closed side of `CommitMatches` and `RequiredChecksReported` for any Facts.
 
 ---
 
@@ -238,12 +253,13 @@ false; nil passes each, so a row saved before conductor#122 does not stop its Ca
 
 ### 2.2 `Conductor.Core.CommandPicker` (`lib/conductor/core/command_picker.ex`)
 
-Three laws of `pick/2` have Lean proofs already (`test/laws/support/command_picker_laws.ex`): no merge without the
-caller's permission; at most three Commands and no two of one kind; a move carries the column of its Stage. The laws
-below add to them. Each law of `pick/2` takes `requires:` as the three do: a Stage of the four, a `fix` atom, a
+Three laws of `pick/1` have Lean proofs already (`test/laws/support/command_picker_laws.ex`): the merge names the
+head and comes only from a Card in Review (Law 2.2.3); at most three Commands and no two of one kind; a move carries
+the column of its Stage. The laws below add to them. `pick/2` lost its option `merge?` in conductor#408, so each law
+states the path that production runs. Each law of `pick/1` takes `requires:` as the three do: a Stage of the four, a `fix` atom, a
 fingerprint, a column and a head of nil or a binary, and failed commits as a list of binaries.
 
-**Law 2.2.1. Every picked Command is well-formed.** For any Event of any kind, each Command that `pick/2`, `report/1`,
+**Law 2.2.1. Every picked Command is well-formed.** For any Event of any kind, each Command that `pick/1`, `report/1`,
 `post/1`, `redraw/1`, `stop/1` or `show/1` gives has a `command` in `CommandNames.all/0`, a `card` binary and a
 `fingerprint` binary that starts with the `card` (or with `roadmap` for the redraw).
 - Where: `command_picker.ex:88-184`.
@@ -251,25 +267,26 @@ fingerprint, a column and a head of nil or a binary, and failed commits as a lis
   property covers them all where a Lynx proof cannot.
 
 **Law 2.2.2. Only a Card in Build gets the start of its Engineer, and every Card in Build gets it.** For any Event,
-`pick/2` gives one `:start_engineer` if and only if `stage == :build`, with the fingerprint `<card>:start_engineer`.
+`pick/1` gives one `:start_engineer` if and only if `stage == :build`, with the fingerprint `<card>:start_engineer`.
 - Where: `command_picker.ex:189-192`.
 - Check: Lynx proof. Why: the start of an Engineer acts outside Conductor, the code is two clauses in the translated
   subset, and the proof joins the three in the same file at the cost of one theorem.
 
-**Law 2.2.3. The merge names the head and comes only from a Card in Review.** For any Event with `merge?: true`,
-`pick/2` gives `:merge_pull_request` if and only if `stage == :review`, `fix == :merge_pull_request` and the
-fingerprint is a binary; the Command's `head` is the Event's `head` and its fingerprint the Event's.
-- Where: `command_picker.ex:196-207`.
-- Check: Lynx proof. Why: the merge is the one Command that cannot be undone; the existing law covers `merge?: false`
-  only, and the `true` side is one more clause of the same translated function.
+**Law 2.2.3. The merge names the head and comes only from a Card in Review.** For any Event, `pick/1` gives
+`:merge_pull_request` if and only if `stage == :review`, `fix == :merge_pull_request` and the fingerprint is a binary;
+the Command's `card`, `head` and fingerprint are the Event's.
+- Where: `command_picker.ex`, the merge clause of `fix/1`.
+- Check: Lynx proof, the law `merge_only_in_review_at_head` (conductor#408). Why: the merge is the one Command that
+  cannot be undone, and the code is in the translated subset with no rewrite. Law 1.1.10 checks the walk that names
+  the merge.
 
-**Law 2.2.4. The code review runs only on a Card in Review, once for each commit.** For any Event, `pick/2` gives
+**Law 2.2.4. The code review runs only on a Card in Review, once for each commit.** For any Event, `pick/1` gives
 `:review_code` if and only if `stage == :review`, `fix == :review_code` and the fingerprint is a binary; then `head`
 and `fingerprint` of the Command are both that fingerprint.
 - Where: `command_picker.ex:210-215`.
 - Check: Lynx proof. Why: the review spends a model call outside Conductor; one clause in the subset.
 
-**Law 2.2.5. At most one Fresh Start, and its fingerprint names its cause.** For any Event, `pick/2` gives at most one
+**Law 2.2.5. At most one Fresh Start, and its fingerprint names its cause.** For any Event, `pick/1` gives at most one
 `:fresh_start`. With `stage == :build`, `fix == :fresh_start` and a binary fingerprint `c`, it is the review's, with
 fingerprint `<card>:review-failed:<c>` and `review: c`. Else with `stage == :build` and two or more failed commits, it
 is the red CI's, with fingerprint `<card>:fresh-start:<newest failed commit>`. Else there is none.
@@ -279,7 +296,7 @@ is the red CI's, with fingerprint `<card>:fresh-start:<newest failed commit>`. E
 - Candidate bug (type-level): `List.last(failed)` is nil when the newest failed commit is nil, and `<>` raises. See
   Law 3.1.3 for the input; the GitHost Sensor gives no nil head today (`sensors/git_host.ex:101`).
 
-**Law 2.2.6. TellEngineer and the Fresh Start of red CI never come together.** For any Event, `pick/2` gives
+**Law 2.2.6. TellEngineer and the Fresh Start of red CI never come together.** For any Event, `pick/1` gives
 `:tell_engineer` only when the fix is `:tell_engineer`, the fingerprint is a binary and fewer than two commits failed;
 so no Event gives both `:tell_engineer` and a `:fresh_start` of red CI.
 - Where: `command_picker.ex:233-243,248-254`.
@@ -287,7 +304,7 @@ so no Event gives both `:tell_engineer` and a `:fresh_start` of red CI.
   proof keeps the two numbers (`< 2`, `[_, _ | _]`) from drifting apart.
 
 **Law 2.2.7. A move goes forward only, to the column of the Stage, and never from or to a column of no Stage.** For any
-Event, `pick/2` gives `:move_card` if and only if the Stage's rank is above the column's rank in `@columns`; the
+Event, `pick/1` gives `:move_card` if and only if the Stage's rank is above the column's rank in `@columns`; the
 Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 - Where: `command_picker.ex:265-302`.
 - Check: unit test over the whole input. Why: four Stages and six columns (the four, nil and one other string) make 24
@@ -346,7 +363,7 @@ change of `number`; the order is the order of first failure; `:failed_commits` i
 - Candidate bug (type-level): a `PullRequest` with a `number`, `ci: "failure"` and `head: nil` puts nil in the list.
   Input: put `%PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}`, then
   `%PullRequest{card: "c#1", number: 1, head: nil, ci: "failure"}`; `failed_commits/1` gives `["abc", nil]`, and
-  `CommandPicker.pick/2` of a Build Event with those failed commits raises `ArgumentError` at
+  `CommandPicker.pick/1` of a Build Event with those failed commits raises `ArgumentError` at
   `command_picker.ex:259`. The type `t:Conductor.Core.Facts.PullRequest.t/0` allows the nil head; the Sensor gives one
   only with `number: nil` today. The law's `requires:` or `record/2` should refuse a nil head.
 
@@ -806,8 +823,8 @@ Each one reproduced on `origin/master` at `9dbe916` with `MIX_ENV=test mix run`.
 | 1 | 7.1.1 | An open Stop with `cause: "pull-request-unlinked"` that lasted 120 seconds | `Stops.label(:shown, open)` raises `KeyError` (`stops.ex:173`); `ToDo.for_role/3` for the TechLead raises the same; `time_left/2` is nil, so it never becomes a Delay | Production: every unlinked pull request that stands 2 minutes |
 | 2 | 6.1.3 | `history = [a review with verdict "pass"]`, then an answer with a verified Fail row | `judge/4` gives `pass`; no later review of the Card can block | Design question for the Owner |
 | 3 | 6.1.4 | `\| DOD 1 \| Maybe \| \| \| \|` then `\| DOD 1 \| Fail \| <quote> \| lib/a.ex:2 \| r \|` | `rows: []`: the valid row goes | Low; the Reviewer's prompt asks for one row per key |
-| 4 | 3.1.3, 2.2.5 | Two `PullRequest` Facts of number 1 with `ci: "failure"`, heads `"abc"` then nil | `failed_commits/1` is `["abc", nil]`; `pick/2` of a Build Event raises `ArgumentError` (`command_picker.ex:259`) | Type-level; the Sensor gives no nil head with a number today |
-| 5 | 4.1.4 | `Events.behind?(%{column: "Build"}, %{stage: :other})` | `FunctionClauseError` (`events.ex:89`), where `CommandPicker.pick/2` gives no move | Type-level; a saved walk holds a Stage of the four |
+| 4 | 3.1.3, 2.2.5 | Two `PullRequest` Facts of number 1 with `ci: "failure"`, heads `"abc"` then nil | `failed_commits/1` is `["abc", nil]`; `pick/1` of a Build Event raises `ArgumentError` (`command_picker.ex:259`) | Type-level; the Sensor gives no nil head with a number today |
+| 5 | 4.1.4 | `Events.behind?(%{column: "Build"}, %{stage: :other})` | `FunctionClauseError` (`events.ex:89`), where `CommandPicker.pick/1` gives no move | Type-level; a saved walk holds a Stage of the four |
 | 6 | 6.3.2 | `section("## A\ntext\n```\n# x\n```\nmore\n## B\n", "a")` | `"## A\ntext\n```"`: the fenced `#` ends the section | Low; no rule section holds such a fence |
 | 7 | 6.5.1 | A hunk with an empty context line `""`, or an added line that starts with `++ ` | Later line numbers are one short; or the rest of the hunk goes | Low; Git writes `" "`, and the form is rare |
 | 8 | 7.1.7 | A prompt whose state line has `from: nil` | The Stop's `ended_by` is nil, not a binary | Low; the hook writes `from` |
