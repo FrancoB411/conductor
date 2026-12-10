@@ -1,13 +1,18 @@
 defmodule Conductor.PrQa do
   @moduledoc """
   The real steps of the jobs of `.gitea/workflows/pr-qa.yml`, for the scenarios that run them (conductor#368,
-  conductor#385, conductor#416): the run text of a step, the step "Code changed?" and the diff-cover line of the step
-  "Changed lines are covered" of the job suite. The runner of CI runs each step with `sh -e`.
+  conductor#385, conductor#415, conductor#416): the run text of a step, the step "Code changed?", and the changed-line
+  gate that the step "Changed lines are covered" of the job suite and `mix precommit` run. The runner of CI runs each
+  step with `sh -e`.
   """
 
   import ExUnit.Assertions
 
   @workflow ".gitea/workflows/pr-qa.yml"
+
+  # The changed-line gate that the CI step "Changed lines are covered" and `mix precommit` run (conductor#415).
+  @gate "scripts/changed-lines-covered.exs"
+  @gate_path Path.expand("../../#{@gate}", __DIR__)
 
   @doc "The run text of the step `name` of the job `job`."
   def step!(job, name) do
@@ -45,32 +50,61 @@ defmodule Conductor.PrQa do
   end
 
   @doc """
-  Runs the diff-cover line of the step "Changed lines are covered" in the clone `ci`, with `base` as the step output
-  base, on a cobertura report that gives `hits` to line 2 of change.py and 1 to its line 1. Returns `{output, code}`.
+  The changed-line gate line of the CI step "Changed lines are covered", with `base` in place of the step output base.
   """
-  def diff_cover(ci, base, hits) do
-    File.mkdir_p!(Path.join(ci, "cover"))
-    File.write!(Path.join(ci, "cover/cobertura.xml"), cobertura(ci, hits))
-
+  def ci_gate(base) do
     line =
       "suite"
       |> step!("Changed lines are covered")
       |> String.split("\n")
-      |> Enum.find(&String.starts_with?(&1, "diff-cover "))
+      |> Enum.find(&String.starts_with?(&1, "elixir #{@gate} "))
 
-    assert line, "the step \"Changed lines are covered\" has no diff-cover line"
-    command = String.replace(line, ~r/.\{\{ steps\.changes\.outputs\.base \}\}/, base)
-    sh(command, cd: ci)
+    assert line, "the step \"Changed lines are covered\" does not run #{@gate}"
+    String.replace(line, ~r/.\{\{ steps\.changes\.outputs\.base \}\}/, base)
   end
 
-  defp cobertura(source, hits) do
+  @doc "The changed-line gate line of `mix precommit` (conductor#415), as `mix cmd` runs it."
+  def precommit_gate do
+    precommit = Mix.Project.config()[:aliases][:precommit]
+    entry = Enum.find(precommit, &String.starts_with?(&1, "cmd elixir #{@gate} "))
+    assert entry, "mix precommit does not run #{@gate}"
+    String.replace_prefix(entry, "cmd ", "")
+  end
+
+  @doc """
+  Runs the gate line `command` with `sh -e`, with the script of this repo, so it runs in a folder outside it too.
+  `opts` go to `System.cmd/3`. Returns `{output, code}`.
+  """
+  def run_gate(command, opts), do: sh(String.replace(command, @gate, @gate_path), opts)
+
+  @doc """
+  Runs the gate line `command` in the clone `dir`, on a cobertura report of `file` that gives `hits[n]` to its line
+  `n`. Returns `{output, code}`.
+  """
+  def run_gate(dir, command, file, hits) do
+    File.mkdir_p!(Path.join(dir, "cover"))
+    File.write!(Path.join(dir, "cover/cobertura.xml"), cobertura(dir, file, hits))
+    run_gate(command, cd: dir)
+  end
+
+  @doc """
+  Runs the gate line of the step "Changed lines are covered" in the clone `ci`, with `base` as the step output base,
+  on a cobertura report that gives `hits` to line 2 of change.py and 1 to its line 1. Returns `{output, code}`.
+  """
+  def diff_cover(ci, base, hits),
+    do: run_gate(ci, ci_gate(base), "change.py", %{1 => 1, 2 => hits})
+
+  defp cobertura(source, file, hits) do
+    lines =
+      for {n, count} <- Enum.sort(hits), into: "", do: ~s(<line number="#{n}" hits="#{count}"/>)
+
     """
     <?xml version="1.0" ?>
     <coverage line-rate="1" branch-rate="0" version="1" timestamp="1">
     <sources><source>#{source}</source></sources>
     <packages><package name="p" line-rate="1" branch-rate="0" complexity="0"><classes>
-    <class name="change.py" filename="change.py" line-rate="1" branch-rate="0" complexity="0"><methods/><lines>
-    <line number="1" hits="1"/><line number="2" hits="#{hits}"/>
+    <class name="#{file}" filename="#{file}" line-rate="1" branch-rate="0" complexity="0"><methods/><lines>
+    #{lines}
     </lines></class></classes></package></packages>
     </coverage>
     """

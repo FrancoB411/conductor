@@ -74,6 +74,6 @@ defmodule Conductor.TestPartitionsTest do
 
   test "mix precommit runs the partitions of the one count, not the suite in one BEAM" do
     precommit = Mix.Project.config()[:aliases][:precommit]
-    assert Enum.filter(precommit, &String.starts_with?(&1, "test")) == ["test.partitions"]
+    assert Enum.filter(precommit, &String.starts_with?(&1, "test")) == ["test.partitions --cover"]
   end
 end

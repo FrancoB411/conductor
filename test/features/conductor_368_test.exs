@@ -1,8 +1,8 @@
 defmodule Conductor.Features.Conductor368Test do
   # dendral/conductor#368: the diff-cover step of PR QA compares with the master commit that the job suite read at its
   # start, so a merge on master during the run never turns it red. The scenario builds a repo in a temporary folder and
-  # runs the real steps of .gitea/workflows/pr-qa.yml: the step "Code changed?" and the diff-cover line of the step
-  # "Changed lines are covered". It needs a diff-cover with --format on the PATH: tagged diff_cover, so `mix test`
+  # runs the real steps of .gitea/workflows/pr-qa.yml: the step "Code changed?" and the gate line of the step
+  # "Changed lines are covered", which runs scripts/changed-lines-covered.exs (conductor#415). It needs a diff-cover with --format on the PATH: tagged diff_cover, so `mix test`
   # leaves it out, and that CI step installs diff-cover and runs `mix test --only diff_cover`.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-368.feature"
@@ -59,6 +59,10 @@ defmodule Conductor.Features.Conductor368Test do
   defthen ~r/^the diff-cover step compares with the master that the run read at its start\z/,
           _,
           %{ci: ci, base: base} do
+    # The gate line of CI gives the gate the base that "Code changed?" read, and no other.
+    assert PrQa.ci_gate(base) ==
+             ~s(elixir scripts/changed-lines-covered.exs --compare-branch="#{base}")
+
     {out, code} = PrQa.diff_cover(ci, base, 1)
     assert code == 0, out
     assert out =~ "Diff: #{base}...HEAD"

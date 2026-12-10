@@ -1,7 +1,7 @@
 defmodule Conductor.PartitionCoverageGateTest do
   # conductor#407, the rule of conductor#368 and conductor#385: the changed-line coverage gate reads the report that
   # `mix test.partitions --cover` merges, as it read the report of one BEAM. Two partitions export real coverage, the
-  # merge of the task joins them, and the diff-cover line of the CI step "Changed lines are covered" reads the result
+  # merge of the task joins them, and the gate line of the CI step "Changed lines are covered" reads the result
   # (Conductor.PartitionCoverage). It needs diff-cover on the PATH: tagged diff_cover, so `mix test` leaves it out, and
   # the CI step runs it with the diff-cover that it installs.
   use ExUnit.Case, async: true
