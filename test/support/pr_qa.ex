@@ -1,9 +1,9 @@
 defmodule Conductor.PrQa do
   @moduledoc """
   The real steps of the jobs of `.gitea/workflows/pr-qa.yml`, for the scenarios that run them (conductor#368,
-  conductor#385, conductor#415, conductor#416): the run text of a step, the step "Code changed?", and the changed-line
-  gate that the step "Changed lines are covered" of the job suite and `mix precommit` run. The runner of CI runs each
-  step with `sh -e`.
+  conductor#385, conductor#415, conductor#416, conductor#438): the run text of a step, the step "Code changed?", the
+  step of the gate job test, and the changed-line gate that the step "Changed lines are covered" of the job suite and
+  `mix precommit` run. The runner of CI runs each step with `sh -e`.
   """
 
   import ExUnit.Assertions
@@ -26,6 +26,19 @@ defmodule Conductor.PrQa do
   @doc "Runs the step text `script` as the runner of CI does, with `sh -e`. Returns `{output, code}`."
   def sh(script, opts \\ []),
     do: System.cmd("sh", ["-e", "-c", script], [stderr_to_stdout: true] ++ opts)
+
+  @doc """
+  Runs the run text `run` of the step of the gate job test as the runner does, with each job it needs at success
+  unless `results` names it, as `%{"e2e" => "failure"}` (conductor#416, conductor#438). Returns `{output, code}`.
+  """
+  def gate(run, results) do
+    script =
+      Regex.replace(~r/.\{\{ needs\.([\w-]+)\.result \}\}/, run, fn _match, part ->
+        Map.get(results, part, "success")
+      end)
+
+    sh(script)
+  end
 
   @doc """
   Runs the step "Code changed?" in the clone `ci`, and returns its outputs as a map. It writes the output file in

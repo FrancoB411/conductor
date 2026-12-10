@@ -26,7 +26,8 @@ defmodule Conductor.Features.Conductor416Test do
       "mix xref graph --format cycles",
       "mix credo --strict"
     ],
-    "e2e" => ["mix test --only e2e"],
+    # Each run of the matrix of the job e2e runs one part of `mix test --only e2e` (conductor#438).
+    "e2e" => ["mix test.e2e"],
     "suite" => [
       "mix test.partitions --cover",
       "mix test --only gitleaks",
@@ -80,11 +81,11 @@ defmodule Conductor.Features.Conductor416Test do
     assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(Map.keys(@parts))
     assert gate["if"] == "always()", "the gate runs also when a job it needs fails"
     [step] = gate["steps"]
-    assert {_out, 0} = gate(step["run"], %{})
+    assert {_out, 0} = PrQa.gate(step["run"], %{})
 
     results =
       for part <- Map.keys(@parts), result <- ["failure", "cancelled", "skipped"] do
-        {part, result, gate(step["run"], %{part => result})}
+        {part, result, PrQa.gate(step["run"], %{part => result})}
       end
 
     {:ok, %{results: results}}
@@ -175,7 +176,7 @@ defmodule Conductor.Features.Conductor416Test do
 
   test "the gate names each job that did not pass" do
     [step] = jobs()[@gate]["steps"]
-    {out, code} = gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
+    {out, code} = PrQa.gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
     assert code != 0
     assert out =~ "e2e (failure)"
     assert out =~ "laws (cancelled)"
@@ -185,14 +186,4 @@ defmodule Conductor.Features.Conductor416Test do
   defp jobs, do: @workflow |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")
 
   defp runs(job), do: Enum.map_join(job["steps"], "\n", &(&1["run"] || ""))
-
-  # Runs the gate step `run` as the runner does, with each job it needs at success unless `results` names it.
-  defp gate(run, results) do
-    script =
-      Regex.replace(~r/.\{\{ needs\.([\w-]+)\.result \}\}/, run, fn _match, part ->
-        Map.get(results, part, "success")
-      end)
-
-    PrQa.sh(script)
-  end
 end
