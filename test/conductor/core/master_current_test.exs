@@ -20,6 +20,7 @@ defmodule Conductor.Core.MasterCurrentTest do
       number: 1,
       head: "abc",
       ci: "success",
+      ci_commit: "abc",
       behind: "m2"
     }
   }
@@ -45,7 +46,7 @@ defmodule Conductor.Core.MasterCurrentTest do
     assert {%{fix: :tell_engineer}, _results} = ValidSpec.walk("c#1", red, %{})
   end
 
-  test "the CommandPicker picks the update of the branch at the newest commit, and pick/2 does not" do
+  test "the CommandPicker picks the update of the branch at the newest commit, and pick/1 does not" do
     event = %CardChanged{
       card: "c#1",
       stage: :build,
@@ -59,7 +60,7 @@ defmodule Conductor.Core.MasterCurrentTest do
              %{command: :update_branch, card: "c#1", fingerprint: "abc", head: "abc"}
            ]
 
-    refute Enum.any?(CommandPicker.pick(event, merge?: true), &(&1.command == :update_branch))
+    refute Enum.any?(CommandPicker.pick(event), &(&1.command == :update_branch))
     assert CommandPicker.update(%{event | fix: :tell_engineer}) == []
   end
 end

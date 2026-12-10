@@ -8,13 +8,17 @@ defmodule Conductor.Core.Events.MovedBack do
   is: the Board moves forward only (guides/architecture/card-lifecycle.md, "Board sync").
 
   `of/4` makes it. Two drops are no failure, so they give none: the Owner's own move out of Build (`MovedIntoBuild`),
-  and a new commit of a Card in Review, which only waits for CI (`CIEnded`). A restart gives none either: the walk
-  before it is unknown.
+  and a new commit of a Card in Review, which only waits for CI (`CIEnded`, and `CommitMatches` and
+  `RequiredChecksReported`, which wait on the reports of CI on the newest commit and have no fix). The GitHost Sensor
+  sends the required checks of a new commit just before its pull request, so for one walk they name a newer commit than
+  the head; that walk gives no comment either (conductor#408). A restart gives none: the walk before it is unknown.
   """
 
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Reasons
 
   @type t :: %__MODULE__{
@@ -28,6 +32,9 @@ defmodule Conductor.Core.Events.MovedBack do
   @enforce_keys [:card, :from, :to, :reason]
   defstruct [:card, :from, :to, :head, :reason]
 
+  # The Checks whose fail is no failure: the Owner's move, and the waits on CI of a new commit.
+  @no_failure [MovedIntoBuild, CIEnded, CommitMatches, RequiredChecksReported]
+
   # The place of each Stage in the order of the Stages.
   @ranks %{draft: 0, build: 1, review: 2, done: 3}
 
@@ -39,7 +46,7 @@ defmodule Conductor.Core.Events.MovedBack do
   def of(_card, _facts, nil, _walk), do: []
 
   def of(card, facts, %{stage: from}, %{stage: to, check: check} = walk)
-      when check not in [MovedIntoBuild, CIEnded] do
+      when check not in @no_failure do
     if @ranks[to] < @ranks[from],
       do: [
         %__MODULE__{

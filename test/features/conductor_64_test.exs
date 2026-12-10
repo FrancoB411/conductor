@@ -47,23 +47,48 @@ defmodule Conductor.Features.Conductor64Test do
              "#{state.card}:start_engineer",
              "Draft",
              nil,
-             ["c0ffee1", "c0ffee2"],
-             false
+             ["c0ffee1", "c0ffee2"]
            ])
 
     {:ok, state}
   end
 
-  defwhen ~r/^the CommandPicker picks with merge\? false\z/, _vars, state do
-    {:ok, Map.put(state, :law, :no_merge_without_permission)}
+  # docs/laws/core.md, Law 2.2.3 (conductor#408): both callers of the EventBus pick with `pick/1`, so the law states
+  # the path that production runs.
+  defwhen ~r/^the CommandPicker picks its Commands\z/, _vars, state do
+    {:ok, Map.put(state, :law, :merge_only_in_review_at_head)}
   end
 
   defwhen ~r/^the CommandPicker picks\z/, _vars, state do
     {:ok, Map.put(state, :law, :at_most_one_command_of_each_kind)}
   end
 
-  defthen ~r/^no picked Command is merge_pull_request\z/, _vars, state do
-    assert state.law == :no_merge_without_permission
+  defthen ~r/^it picks merge_pull_request if and only if the stage is review, .+ the Command names the event's head\z/,
+          _vars,
+          state do
+    assert state.law == :merge_only_in_review_at_head
+
+    # The law as a function, on the Event of a Card in Review whose fix is the merge, and on the same Event in Build.
+    assert Laws.holds?(:merge_only_in_review_at_head, [
+             state.card,
+             :review,
+             :merge_pull_request,
+             "v1:abc",
+             "Review",
+             "c0ffee1",
+             []
+           ])
+
+    assert Laws.holds?(:merge_only_in_review_at_head, [
+             state.card,
+             :build,
+             :merge_pull_request,
+             "v1:abc",
+             "Build",
+             "c0ffee1",
+             []
+           ])
+
     assert Laws.verify() == :ok
   end
 
@@ -119,17 +144,14 @@ defmodule Conductor.Features.Conductor64Test do
           fix: :start_engineer,
           fingerprint: "#{card}:start"
         }) ++
-        CommandPicker.pick(
-          %CardChanged{
-            card: card,
-            stage: :review,
-            fix: :merge_pull_request,
-            fingerprint: "abc",
-            head: "abc",
-            column: "Review"
-          },
-          merge?: true
-        ) ++
+        CommandPicker.pick(%CardChanged{
+          card: card,
+          stage: :review,
+          fix: :merge_pull_request,
+          fingerprint: "abc",
+          head: "abc",
+          column: "Review"
+        }) ++
         CommandPicker.pick(%CardChanged{
           card: card,
           stage: :build,
@@ -301,13 +323,14 @@ defmodule Conductor.Features.Conductor64Test do
   end
 
   defgiven ~r/^a change to the CommandPicker that breaks one law\z/, _vars, state do
-    # The merge clause matches any `merge?`, so the CommandPicker merges without the caller's permission.
+    # The merge names its fingerprint as the commit to merge, not the Event's head, so Gitea would merge a commit
+    # that CI did not check.
     {:ok,
      Map.put(
        state,
        :change,
-       {"head: head\n         },\n         true\n       )",
-        "head: head\n         },\n         _merge?\n       )"}
+       {"command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}",
+        "command: @merge_pull_request, card: card, fingerprint: fingerprint, head: fingerprint}"}
      )}
   end
 
@@ -318,8 +341,8 @@ defmodule Conductor.Features.Conductor64Test do
 
   defthen ~r/^the laws job fails and names the law\z/, _vars, state do
     assert {:error, failed} = state.result
-    assert Map.keys(failed) == [:no_merge_without_permission]
-    assert Laws.message(failed) =~ "law no_merge_without_permission failed"
+    assert Map.keys(failed) == [:merge_only_in_review_at_head]
+    assert Laws.message(failed) =~ "law merge_only_in_review_at_head failed"
   end
 
   # A change of the open Stop of `card` that the Owner sees (conductor#83).
