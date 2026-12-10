@@ -162,7 +162,7 @@ defmodule Conductor.Features.Conductor406Test do
   # The step of the job e2e that uploads the pictures of a failed visual test, in one artifact for each of its two
   # parts, so the pictures of one part never replace those of the other (conductor#438).
   defp artifact_step! do
-    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "e2e", "steps"])
+    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "e2e-part", "steps"])
 
     step =
       Enum.find(steps, fn step ->

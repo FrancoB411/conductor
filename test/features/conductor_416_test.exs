@@ -26,8 +26,8 @@ defmodule Conductor.Features.Conductor416Test do
       "mix xref graph --format cycles",
       "mix credo --strict"
     ],
-    # Each run of the matrix of the job e2e runs one part of `mix test --only e2e` (conductor#438).
-    "e2e" => ["mix test.e2e"],
+    # Each run of the matrix of the job e2e-part runs one part of `mix test --only e2e` (conductor#438).
+    "e2e-part" => ["mix test.e2e"],
     "suite" => [
       "mix test.partitions --cover",
       "mix test --only gitleaks",
@@ -38,7 +38,10 @@ defmodule Conductor.Features.Conductor416Test do
 
   # The part jobs that run Elixir on the deps and _build of the image's Elixir. The job laws keeps its own cache, as
   # it builds Lean in deps.
-  @mix_parts ["checks", "e2e", "suite"]
+  @mix_parts ["checks", "e2e-part", "suite"]
+
+  # The jobs that the gate needs. The job e2e reports one result for both runs of the matrix e2e-part (conductor#438).
+  @gate_needs ["checks", "e2e", "suite", "laws"]
 
   # Scenario: The parts run in parallel
 
@@ -78,13 +81,13 @@ defmodule Conductor.Features.Conductor416Test do
   defwhen ~r/^one of them fails\z/, _, %{jobs: jobs} do
     gate = jobs[@gate]
     assert gate, "#{@workflow}: no gate job #{@gate}"
-    assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(Map.keys(@parts))
+    assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(@gate_needs)
     assert gate["if"] == "always()", "the gate runs also when a job it needs fails"
     [step] = gate["steps"]
     assert {_out, 0} = PrQa.gate(step["run"], %{})
 
     results =
-      for part <- Map.keys(@parts), result <- ["failure", "cancelled", "skipped"] do
+      for part <- @gate_needs, result <- ["failure", "cancelled", "skipped"] do
         {part, result, PrQa.gate(step["run"], %{part => result})}
       end
 
@@ -156,21 +159,23 @@ defmodule Conductor.Features.Conductor416Test do
     end
   end
 
-  # The old job test compiled in dev and in test before its browser step, and the job e2e does the same:
+  # The old job test compiled in dev and in test before its browser step, and the job e2e-part does the same:
   # - assets/css/app.css scans the colocated parts of the dev build for classes, and the cache can hold a stale copy.
   # - A Storybook snippet prints the attributes of a variation in the order of its map, and a map of atoms keeps the
   #   order in which the VM made the atoms. When `mix test` compiles the app itself, the compiler makes the atoms in
   #   another order, and the snippets of top_bar and big_card of CI runs 19979 and 19991 differed from their baselines.
-  test "the job e2e compiles in dev and in test before its browser step, as the old job test did" do
+  test "the job e2e-part compiles in dev and in test before its browser step, as the old job test did" do
     assert File.read!("assets/css/app.css") =~ "_build/dev/phoenix-colocated"
-    steps = jobs()["e2e"]["steps"]
+    steps = jobs()["e2e-part"]["steps"]
     browser = Enum.find_index(steps, &(&1["name"] == "End-to-end checks in a real browser"))
     assert browser
 
     for run <- ["env MIX_ENV=dev mix compile", "mix compile"] do
       compile = Enum.find_index(steps, &(&1["run"] == run))
-      assert compile, "#{@workflow}: the job e2e does not run #{run}"
-      assert compile < browser, "#{@workflow}: the job e2e runs #{run} after its browser step"
+      assert compile, "#{@workflow}: the job e2e-part does not run #{run}"
+
+      assert compile < browser,
+             "#{@workflow}: the job e2e-part runs #{run} after its browser step"
     end
   end
 

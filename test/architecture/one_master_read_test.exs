@@ -91,11 +91,11 @@ defmodule Conductor.Architecture.OneMasterReadTest do
         job
       end
 
-    assert "laws" in jobs and "checks" in jobs and "e2e" in jobs
+    assert "laws" in jobs and "checks" in jobs and "e2e-part" in jobs
   end
 
-  # Each run of a matrix (the two parts of the job e2e, conductor#438) runs the steps of its job, so it reads master
-  # once too: the lines of `strategy:` belong to the job, and start no job of their own.
+  # Each run of a matrix (the two parts of the job e2e-part, conductor#438) runs the steps of its job, so it reads
+  # master once too: the lines of `strategy:` belong to the job, and start no job of their own.
   test "the check reads a job with a matrix as one job" do
     workflow = """
     jobs:

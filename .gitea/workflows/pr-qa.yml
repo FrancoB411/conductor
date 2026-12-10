@@ -183,12 +183,12 @@ jobs:
         run: mix credo --strict
 
 
-  e2e:
+  e2e-part:
     # The browser tests and the visual tests, in two parts at the same time: each run of the matrix runs one part, in its
     # own container and network, so the parts share no folder, port or database file (conductor#438). Part 1 runs the
     # slowest e2e test files, part 2 every other test file, so each e2e test runs in exactly one part
-    # (test/support/e2e_parts.ex). fail-fast: false, so a failed part does not cancel the other: both report. The gate
-    # job test reads one result for both runs, a failure when one of them fails.
+    # (test/support/e2e_parts.ex). fail-fast: false, so a failed part does not cancel the other: both report. The job
+    # e2e below reads one result for both runs, a failure when one of them fails.
     strategy:
       fail-fast: false
       matrix:
@@ -312,6 +312,24 @@ jobs:
         with:
           name: visual-pictures-${{ matrix.part }}
           path: test/visual/out/pictures/
+
+  # The check of both parts of the browser tests (conductor#438). Gitea names each run of a matrix by its part, as
+  # e2e-part (1), so the matrix job gives no status `PR QA / e2e (pull_request)`, a required check that Conductor reads
+  # from the workflows of master. This job keeps the key e2e: it waits on both parts, runs also when one fails, and
+  # fails and names the result unless both parts passed. The gate job test needs it, as before.
+  e2e:
+    needs: [e2e-part]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both parts passed
+        run: |
+          result="${{ needs.e2e-part.result }}"
+          if [ "$result" != success ]; then
+            echo "The parts of the browser tests did not pass: e2e-part ($result)."
+            exit 1
+          fi
+          echo "Both parts passed."
 
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.
@@ -463,9 +481,9 @@ jobs:
 
   # The gate (conductor#416): Gitea's branch protection of master and Conductor's RequiredChecksReported read the check
   # `PR QA / test (pull_request)`, so this job keeps the key test. It waits on every part, runs also when one fails,
-  # and fails and names each part that did not pass: a failure, a cancel or a skip. It waits on both runs of the matrix
-  # of the job e2e, and reads e2e as failed when one of them fails; the run list of Gitea shows the part, e2e (1) or
-  # e2e (2) (conductor#438).
+  # and fails and names each part that did not pass: a failure, a cancel or a skip. The job e2e fails when one of the two
+  # runs of the matrix e2e-part fails; the run list of Gitea shows the part, e2e-part (1) or e2e-part (2)
+  # (conductor#438).
   test:
     needs: [checks, e2e, suite, laws]
     if: always()

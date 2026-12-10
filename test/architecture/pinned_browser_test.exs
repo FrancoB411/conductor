@@ -7,8 +7,8 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
     package and the browser must be the same release.
   - The devShell gives Node, the browser and the fonts, and one `fonts.conf` that lists only those fonts.
   - `test/visual/playwright.config.mjs` draws one way on each host.
-  - The jobs e2e and suite of `.gitea/workflows/pr-qa.yml` run the browser of the devShell and write no picture into
-    their log; the job e2e keeps the pictures of a failed visual test as an artifact (conductor#416).
+  - The jobs e2e-part and suite of `.gitea/workflows/pr-qa.yml` run the browser of the devShell and write no picture
+    into their log; the job e2e-part keeps the pictures of a failed visual test as an artifact (conductor#416).
 
   It runs `nix eval` on the flake, and node on the config, which needs `npm ci` in `test/visual`.
   """
@@ -118,10 +118,10 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
     assert config["expect"]["toHaveScreenshot"]["maxDiffPixels"] == 0
   end
 
-  test "the jobs e2e and suite run the browser of the devShell, and write no picture into their log" do
+  test "the jobs e2e-part and suite run the browser of the devShell, and write no picture into their log" do
     workflow = YamlElixir.read_from_file!(@workflow)
 
-    for job <- ["e2e", "suite"] do
+    for job <- ["e2e-part", "suite"] do
       steps = get_in(workflow, ["jobs", job, "steps"])
       runs = Enum.map_join(steps, "\n", &(&1["run"] || ""))
 
@@ -154,11 +154,11 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
              "#{@workflow}: the job #{job} caches Playwright's own browser"
     end
 
-    assert Enum.any?(get_in(workflow, ["jobs", "e2e", "steps"]), fn step ->
+    assert Enum.any?(get_in(workflow, ["jobs", "e2e-part", "steps"]), fn step ->
              step["uses"] == "actions/upload-artifact@v3" and step["if"] =~ "failure()" and
                step["with"]["path"] == "test/visual/out/pictures/"
            end),
-           "the job e2e keeps the pictures of a failed visual test as an artifact"
+           "the job e2e-part keeps the pictures of a failed visual test as an artifact"
   end
 
   defp nix_eval!(args) do
