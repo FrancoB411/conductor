@@ -31,9 +31,10 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   It holds the `:required_checks` Fact too (conductor#408), inside the saved Card text under `required_checks`, for
   the same RollBack. `RequiredChecksReported` fails an open pull request with no such Fact, so without it a restart
-  would show each Card in Review as in Build until the next read. A row saved before conductor#408 has no such key: an
-  open pull request of it reads as before conductor#408, with the required checks of its head and none required, until
-  the next read replaces them (`Conductor.Runtime.Storage.SavedCardText`).
+  would show each Card in Review as in Build until the next read. A row saved before conductor#408 holds none: the
+  Check fails closed for it, so its Card names no merge and shows in Build until the next read gives the Fact. The
+  Build queue lists only the Cards of the Build column, so no Engineer starts on a Card in Review then
+  (`Conductor.Runtime.StateKeeper.EngineerQueue`), and a restart gives no comment of a move back.
 
   It holds the ids of the `:comments` Fact only (conductor#57), not their text: a notice needs only the text of a new
   Comment, which the Sensor reads. The ids go inside the saved Card text, under `comment_ids`, not under a key of

@@ -268,7 +268,6 @@ defmodule Conductor.Core.CommandPickerTest do
 
       review = %{command: :review_code, card: "c#1", fingerprint: "abc", head: "abc"}
       assert CommandPicker.pick(event) == [review]
-      assert CommandPicker.pick(event) == [review]
 
       # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
       assert CommandPicker.pick(%{event | fingerprint: nil}) == []

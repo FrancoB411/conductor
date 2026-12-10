@@ -20,6 +20,8 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -164,32 +166,28 @@ defmodule Conductor.Runtime.StateKeeperTest do
       assert CardState.facts(Repo.get!(CardState, card)).required_checks == checks
     end
 
-    test "a new row of a Card with no required checks holds the key as nil, and reads no Fact" do
-      row = stored(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: @open}))
+    # The first start after the Deploy of conductor#408 reads rows with no such key. Scenario 2 of the Card: the Check
+    # fails closed for them, so the walk names no merge until the GitHost Sensor reads the required checks again.
+    test "a row saved before conductor#408 reads no required checks, and its walk names no merge" do
+      facts = %{
+        column: "Review",
+        card: %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]},
+        pull_request: @open
+      }
 
-      assert Map.fetch!(row.facts["card"], "required_checks") == nil
-      refute Map.has_key?(CardState.facts(row), :required_checks)
-    end
+      old = stored(CardState.new("c#1", facts))
+      refute Map.has_key?(old.facts["card"], "required_checks")
 
-    # The first start after the Deploy of conductor#408 reads rows with no key: a Card in Review stays in Review, and no
-    # Engineer starts on it, until the GitHost Sensor reads the required checks again.
-    test "a row saved before conductor#408 reads the required checks of its head, with none required" do
-      old = before_408(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: @open}))
-      assert CardState.facts(old).required_checks == %RequiredChecks{card: "c#1", commit: "a"}
+      read = CardState.facts(old)
+      refute Map.has_key?(read, :required_checks)
+      assert RequiredChecksReported.check(read) == :fail
 
-      merged = %{@open | merged: true}
-      old = before_408(CardState.new("c#1", %{card: %Card{card: "c#1"}, pull_request: merged}))
-      refute Map.has_key?(CardState.facts(old), :required_checks)
+      {walk, _results} = Lifecycle.walk("c#1", read, %{})
+      assert %{stage: :build, fix: nil, check: RequiredChecksReported} = walk
     end
 
     # The row as the table gives it back: its Facts as JSON.
     defp stored(row), do: %{row | facts: row.facts |> Jason.encode!() |> Jason.decode!()}
-
-    # The row as a release before conductor#408 saved it: no `required_checks` key in the Card text.
-    defp before_408(row) do
-      row = stored(row)
-      %{row | facts: Map.update!(row.facts, "card", &Map.delete(&1, "required_checks"))}
-    end
   end
 
   test "a row saved before conductor#84 reads a pull request with no files" do

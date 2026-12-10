@@ -6,13 +6,9 @@ defmodule Conductor.Runtime.Storage.SavedCardText do
   others, but cannot read a key of the row that it does not know. The moduledoc of the row's schema says why each Fact
   is kept. It stores nothing: the StateKeeper's helper of the row calls it.
 
-  A row saved before conductor#57 or conductor#122 holds no comment ids or blockers, and its Card gets the Fact at the
-  next read of the GitHost Sensor. A row saved before conductor#408 holds no `required_checks` key; this module writes
-  the key in each new row, as nil for a Card with no such Fact. An old row of an open pull request reads as the code
-  before conductor#408 read it: the required checks of its head, with none required. `RequiredChecksReported` fails an
-  open pull request with no such Fact, so without it the first start after the Deploy of conductor#408 would show each
-  Card in Review in Build, and start its Engineer, until the next read. That read replaces the Fact, and saves the
-  key.
+  A row saved before the Card that added a Fact holds none of it, and its Card gets the Fact at the next read of the
+  GitHost Sensor. For the `:required_checks` Fact (conductor#408) that read ends a wait: `RequiredChecksReported` fails
+  an open pull request with no such Fact, so it names no merge until the Sensor reads the checks again.
   """
 
   alias Conductor.Core.Facts.Comments
@@ -72,10 +68,6 @@ defmodule Conductor.Runtime.Storage.SavedCardText do
              })
        }
 
-  # The key is written also for a Card with no such Fact, so a row with no key is a row saved before conductor#408.
-  defp put_required_checks(%{"card" => saved} = row, nil),
-    do: %{row | "card" => Map.put(saved, "required_checks", nil)}
-
   defp put_required_checks(row, _checks), do: row
 
   # A row saved before conductor#122 holds no `blockers`: its Card gets its `:blockers` Fact at the next read.
@@ -98,8 +90,6 @@ defmodule Conductor.Runtime.Storage.SavedCardText do
   defp read_blockers(facts, _saved), do: facts
 
   # A row saved before conductor#408 holds no `required_checks`: its Card gets the Fact at the next read.
-  defp read_required_checks(facts, _card, %{"card" => %{"required_checks" => nil}}), do: facts
-
   defp read_required_checks(facts, card, %{"card" => %{"required_checks" => checks}}),
     do:
       Map.put(facts, :required_checks, %RequiredChecks{
@@ -108,15 +98,6 @@ defmodule Conductor.Runtime.Storage.SavedCardText do
         required: checks["required"],
         reported: checks["reported"]
       })
-
-  # A row saved before conductor#408, of an open pull request: the required checks of its head, with none required.
-  defp read_required_checks(
-         %{pull_request: %{number: number, head: head, merged: false}} = facts,
-         card,
-         %{"card" => %{}}
-       )
-       when is_integer(number) and is_binary(head),
-       do: Map.put(facts, :required_checks, %RequiredChecks{card: card, commit: head})
 
   defp read_required_checks(facts, _card, _saved), do: facts
 
