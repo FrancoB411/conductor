@@ -237,6 +237,12 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: mix deps.get
 
+      # The stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
+      # writes; the cache can hold a stale copy. The old job test made it fresh before its browser step, and so does
+      # this job: without it, two story pictures of CI run 19979 differed from their baselines (conductor#416).
+      - if: steps.changes.outputs.code == 'true'
+        name: The colocated parts for the stylesheet
+        run: env MIX_ENV=dev mix compile
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
       # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
       # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix

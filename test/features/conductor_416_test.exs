@@ -155,6 +155,19 @@ defmodule Conductor.Features.Conductor416Test do
     end
   end
 
+  # assets/css/app.css scans the colocated parts of the dev build for classes, and the cache can hold a stale copy. The
+  # old job test made it fresh in its compile steps, before its browser step. Without it, two story pictures of CI run
+  # 19979 differed from their baselines.
+  test "the job e2e compiles in dev before its browser step, so the stylesheet holds the colocated classes" do
+    assert File.read!("assets/css/app.css") =~ "_build/dev/phoenix-colocated"
+    steps = jobs()["e2e"]["steps"]
+    compile = Enum.find_index(steps, &(&1["run"] == "env MIX_ENV=dev mix compile"))
+    browser = Enum.find_index(steps, &(&1["name"] == "End-to-end checks in a real browser"))
+    assert compile, "#{@workflow}: the job e2e does not compile in dev"
+    assert browser
+    assert compile < browser, "#{@workflow}: the job e2e compiles in dev after its browser step"
+  end
+
   test "the gate names each job that did not pass" do
     [step] = jobs()[@gate]["steps"]
     {out, code} = gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
