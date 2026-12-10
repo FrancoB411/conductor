@@ -26,7 +26,8 @@ defmodule Conductor.Features.Conductor416Test do
       "mix xref graph --format cycles",
       "mix credo --strict"
     ],
-    "e2e" => ["mix test --only e2e"],
+    # The jobs e2e-1 and e2e-2 each run one part of `mix test --only e2e` (conductor#438).
+    "e2e-1" => ["mix test.e2e"],
     "suite" => [
       "mix test.partitions --cover",
       "mix test --only gitleaks",
@@ -37,7 +38,13 @@ defmodule Conductor.Features.Conductor416Test do
 
   # The part jobs that run Elixir on the deps and _build of the image's Elixir. The job laws keeps its own cache, as
   # it builds Lean in deps.
-  @mix_parts ["checks", "e2e", "suite"]
+  @mix_parts ["checks", "e2e-1", "e2e-2", "suite"]
+
+  # The jobs that the gate needs: both parts of the browser tests, and the job e2e, their check (conductor#438).
+  @gate_needs ["checks", "e2e-1", "e2e-2", "e2e", "suite", "laws"]
+
+  # e2e-2 runs the steps of e2e-1 with another PART (test/features/conductor_438_test.exs), so it runs its commands too.
+  @twins %{"e2e-2" => "e2e-1"}
 
   # Scenario: The parts run in parallel
 
@@ -60,7 +67,7 @@ defmodule Conductor.Features.Conductor416Test do
         assert runs(jobs[part]) =~ command,
                "#{@workflow}: the job #{part} does not run #{command}"
 
-        for {other, job} <- jobs, other != part do
+        for {other, job} <- jobs, other != part, @twins[other] != part do
           refute runs(job) =~ command,
                  "#{@workflow}: the job #{other} runs #{command}, a command of #{part}"
         end
@@ -77,14 +84,14 @@ defmodule Conductor.Features.Conductor416Test do
   defwhen ~r/^one of them fails\z/, _, %{jobs: jobs} do
     gate = jobs[@gate]
     assert gate, "#{@workflow}: no gate job #{@gate}"
-    assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(Map.keys(@parts))
+    assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(@gate_needs)
     assert gate["if"] == "always()", "the gate runs also when a job it needs fails"
     [step] = gate["steps"]
-    assert {_out, 0} = gate(step["run"], %{})
+    assert {_out, 0} = PrQa.gate(step["run"], %{})
 
     results =
-      for part <- Map.keys(@parts), result <- ["failure", "cancelled", "skipped"] do
-        {part, result, gate(step["run"], %{part => result})}
+      for part <- @gate_needs, result <- ["failure", "cancelled", "skipped"] do
+        {part, result, PrQa.gate(step["run"], %{part => result})}
       end
 
     {:ok, %{results: results}}
@@ -155,27 +162,27 @@ defmodule Conductor.Features.Conductor416Test do
     end
   end
 
-  # The old job test compiled in dev and in test before its browser step, and the job e2e does the same:
+  # The old job test compiled in dev and in test before its browser step, and the jobs e2e-1 and e2e-2 do the same:
   # - assets/css/app.css scans the colocated parts of the dev build for classes, and the cache can hold a stale copy.
   # - A Storybook snippet prints the attributes of a variation in the order of its map, and a map of atoms keeps the
   #   order in which the VM made the atoms. When `mix test` compiles the app itself, the compiler makes the atoms in
   #   another order, and the snippets of top_bar and big_card of CI runs 19979 and 19991 differed from their baselines.
-  test "the job e2e compiles in dev and in test before its browser step, as the old job test did" do
+  test "the jobs e2e-1 and e2e-2 compile in dev and in test before their browser step, as the old job test did" do
     assert File.read!("assets/css/app.css") =~ "_build/dev/phoenix-colocated"
-    steps = jobs()["e2e"]["steps"]
-    browser = Enum.find_index(steps, &(&1["name"] == "End-to-end checks in a real browser"))
-    assert browser
 
-    for run <- ["env MIX_ENV=dev mix compile", "mix compile"] do
+    for job <- ["e2e-1", "e2e-2"], run <- ["env MIX_ENV=dev mix compile", "mix compile"] do
+      steps = jobs()[job]["steps"]
+      browser = Enum.find_index(steps, &(&1["name"] == "End-to-end checks in a real browser"))
+      assert browser, "#{@workflow}: the job #{job} has no browser step"
       compile = Enum.find_index(steps, &(&1["run"] == run))
-      assert compile, "#{@workflow}: the job e2e does not run #{run}"
-      assert compile < browser, "#{@workflow}: the job e2e runs #{run} after its browser step"
+      assert compile, "#{@workflow}: the job #{job} does not run #{run}"
+      assert compile < browser, "#{@workflow}: the job #{job} runs #{run} after its browser step"
     end
   end
 
   test "the gate names each job that did not pass" do
     [step] = jobs()[@gate]["steps"]
-    {out, code} = gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
+    {out, code} = PrQa.gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
     assert code != 0
     assert out =~ "e2e (failure)"
     assert out =~ "laws (cancelled)"
@@ -185,14 +192,4 @@ defmodule Conductor.Features.Conductor416Test do
   defp jobs, do: @workflow |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")
 
   defp runs(job), do: Enum.map_join(job["steps"], "\n", &(&1["run"] || ""))
-
-  # Runs the gate step `run` as the runner does, with each job it needs at success unless `results` names it.
-  defp gate(run, results) do
-    script =
-      Regex.replace(~r/.\{\{ needs\.([\w-]+)\.result \}\}/, run, fn _match, part ->
-        Map.get(results, part, "success")
-      end)
-
-    PrQa.sh(script)
-  end
 end

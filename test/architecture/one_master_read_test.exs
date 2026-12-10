@@ -91,7 +91,7 @@ defmodule Conductor.Architecture.OneMasterReadTest do
         job
       end
 
-    assert "laws" in jobs and "checks" in jobs
+    assert "laws" in jobs and "checks" in jobs and "e2e-1" in jobs and "e2e-2" in jobs
   end
 
   test "the check finds a read of master in the retry line of mix deps.get" do
