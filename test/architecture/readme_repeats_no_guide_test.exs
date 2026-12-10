@@ -17,14 +17,14 @@ defmodule Conductor.Architecture.ReadmeRepeatsNoGuideTest do
 
     File.write!(
       guide,
-      "Intro.\nConductor makes AI coding agents finish\nthe job the way you asked. More.\n"
+      "Intro.\nConductor is a tool for people\nwho direct AI agents. More.\n"
     )
 
     readme =
-      "# Conductor\n\nConductor makes AI coding agents finish the job the way you asked.\n\nShort one.\n"
+      "# Conductor\n\nConductor is a tool for people who direct AI agents.\n\nShort one.\n"
 
     assert repeats(readme, [guide]) == [
-             "#{guide} repeats: Conductor makes AI coding agents finish the job the way you asked."
+             "#{guide} repeats: Conductor is a tool for people who direct AI agents."
            ]
   end
 

@@ -95,7 +95,7 @@ defmodule Conductor.Features.Conductor364Test do
     {:ok, %{output: LandingBrowser.run("a heading under the hero states the promise")}}
   end
 
-  defthen ~r/^a heading reads "Conductor makes your AI agents finish the job the way you asked\."\z/,
+  defthen ~r/^a heading reads "Conductor helps your agents finish the job\."\z/,
           _,
           %{output: output} do
     assert_passed(output, "a heading under the hero states the promise", @all)
