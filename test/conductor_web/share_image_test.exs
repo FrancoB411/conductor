@@ -1,7 +1,9 @@
 defmodule ConductorWeb.ShareImageTest do
-  # conductor#420: priv/static/images/share.svg, the source of the share image, draws the logo of the top bar
-  # (ConductorWeb.ScreenComponents.top_bar/1): the same wing paths as wing_mark/1, and the word in the logo style, in
-  # the colors of the dark theme of assets/css/app.css. So the share image cannot drift from the logo.
+  # conductor#420: priv/static/images/share.svg, the source of the share image, draws the logo lockup of the top bar
+  # (ConductorWeb.ScreenComponents.top_bar/1) with its values, zoomed 4 times: the same wing paths as wing_mark/1, the
+  # same sizes, gap and padding as its Tailwind classes, and the colors of the dark theme of assets/css/app.css. So the
+  # share image cannot drift from the logo. A last test reads the ink of share.png: the lockup and each tagline line
+  # center on the picture, and all of it stays in the center square that WhatsApp crops to.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -12,6 +14,15 @@ defmodule ConductorWeb.ShareImageTest do
   @share Path.expand("../../priv/static/images/share.svg", __DIR__)
   @css Path.expand("../../assets/css/app.css", __DIR__)
   @png Path.expand("../../priv/static/images/share.png", __DIR__)
+
+  # The Tailwind v4 classes of the lockup, in CSS pixels: --spacing is 0.25rem, and text-2xl is 1.5rem.
+  @px %{
+    "gap-1" => "4px",
+    "h-8" => "32px",
+    "w-9" => "36px",
+    "pb-0.5" => "2px",
+    "text-2xl" => "24px"
+  }
 
   setup_all do
     assigns = %{}
@@ -33,52 +44,84 @@ defmodule ConductorWeb.ShareImageTest do
     assert length(paths(share, "#mark path")) == 5
   end
 
-  test "the word has the logo style of the top bar, in the accent green of the wing", %{
-    share: share,
-    top_bar: top_bar,
-    dark: dark
-  } do
-    [logo_word] = top_bar |> LazyHTML.query("#top-bar a span") |> LazyHTML.attribute("class")
-    logo = String.split(logo_word)
+  test "the lockup has the sizes, the gap, the padding and the style of the top bar, zoomed 4 times",
+       %{
+         share: share,
+         top_bar: top_bar,
+         dark: dark
+       } do
+    link = classes(top_bar, "#top-bar a")
+    mark = classes(top_bar, "#top-bar a svg")
+    word = classes(top_bar, "#top-bar a span")
 
-    for class <- ~w(font-semibold italic tracking-tight text-accent leading-none),
-        do: assert(class in logo)
+    for class <- ~w(flex items-end gap-1), do: assert(class in link)
+    for class <- ~w(h-8 w-9 text-accent), do: assert(class in mark)
 
-    word = style(share, "#word")
-    assert word["font-weight"] == "600"
-    assert word["font-style"] == "italic"
+    for class <- ~w(pb-0.5 text-2xl font-semibold italic leading-none tracking-tight text-accent),
+        do: assert(class in word)
+
+    lockup = style(share, "#lockup")
+    assert lockup["zoom"] == "4"
+    assert lockup["display"] == "flex"
+    assert lockup["align-items"] == "flex-end"
+    assert lockup["gap"] == @px["gap-1"]
+    assert lockup["color"] == dark["--color-accent"]
+
+    assert style(share, "#mark")["height"] == @px["h-8"]
+    assert style(share, "#mark")["width"] == @px["w-9"]
+
+    shared = style(share, "#word")
+    assert shared["padding-bottom"] == @px["pb-0.5"]
+    assert shared["font-size"] == @px["text-2xl"]
+    assert shared["font-weight"] == "600"
+    assert shared["font-style"] == "italic"
+    assert shared["line-height"] == "1"
     # tracking-tight of Tailwind v4.
-    assert word["letter-spacing"] == "-0.025em"
-    assert word["line-height"] == "1"
-    assert style(share, "#lockup")["color"] == dark["--color-accent"]
+    assert shared["letter-spacing"] == "-0.025em"
+
     assert style(share, "#tagline")["color"] == dark["--muted"]
   end
 
-  # The Owner reads the picture, not its boxes: the italic word overhangs to the right, and the wing leans right. So
-  # the test reads the ink of share.png, the pixels that are not the black background. Each band of rows with ink is
-  # one line: the wing, the word and the tagline. The ink of each line centers on the middle of the frame, x = 600.
-  test "the ink of the wing, the word and the tagline centers on the frame" do
+  # The Owner reads the picture, not its boxes: the italic word overhangs to the right, and the wing has an empty left
+  # edge. So the test reads the ink of share.png, the pixels that are not the black background. Each band of rows with
+  # ink is one line: the lockup, then the two lines of the tagline.
+  test "the ink of the lockup and of each tagline line centers on the picture, in the center square" do
     {1200, 630, pixels} = decode_png(File.read!(@png))
     bands = ink_bands(pixels, 1200)
 
     assert length(bands) == 3, "share.png has #{length(bands)} lines of ink, not 3"
 
-    for {name, {left, right}} <- Enum.zip(~w(wing word tagline), bands) do
+    for {name, {_top, _bottom, left, right}} <-
+          Enum.zip(["the lockup", "tagline line 1", "tagline line 2"], bands) do
       center = (left + right) / 2
-      assert abs(center - 600) <= 1, "the ink of the #{name} centers on x = #{center}, not 600"
+      assert abs(center - 600) <= 1, "the ink of #{name} centers on x = #{center}, not 600"
+      # WhatsApp crops the preview to the center 630 x 630 square: x from 285 to 915.
+      assert left >= 285 and right <= 915,
+             "the ink of #{name} leaves the center square: #{left} to #{right}"
     end
+
+    {top, _, _, _} = List.first(bands)
+    {_, bottom, _, _} = List.last(bands)
+
+    assert abs((top + bottom) / 2 - 315) <= 1,
+           "the ink centers on y = #{(top + bottom) / 2}, not 315"
   end
 
-  # The left and right edges of the ink of each band of rows with ink, from the top. A pixel is ink when its red, green
-  # and blue sum to more than 150: the antialiased edge of a glyph on black stays below it.
+  # The top, bottom, left and right edges of the ink of each band of rows with ink, from the top. A pixel is ink when
+  # its red, green and blue sum to more than 150: the antialiased edge of a glyph on black stays below it.
   defp ink_bands(rows, width) do
     rows
-    |> Enum.map(fn row -> ink_edges(row, width) end)
-    |> Enum.chunk_by(&is_nil/1)
-    |> Enum.reject(&(hd(&1) == nil))
-    |> Enum.map(fn band ->
-      {band |> Enum.map(&elem(&1, 0)) |> Enum.min(), band |> Enum.map(&elem(&1, 1)) |> Enum.max()}
-    end)
+    |> Enum.with_index()
+    |> Enum.map(fn {row, y} -> {y, ink_edges(row, width)} end)
+    |> Enum.chunk_by(fn {_y, edges} -> edges == nil end)
+    |> Enum.reject(fn [{_y, edges} | _] -> edges == nil end)
+    |> Enum.map(&band_edges/1)
+  end
+
+  defp band_edges(band) do
+    {ys, edges} = Enum.unzip(band)
+    {lefts, rights} = Enum.unzip(edges)
+    {List.first(ys), List.last(ys), Enum.min(lefts), Enum.max(rights)}
   end
 
   defp ink_edges(row, width) do
@@ -149,6 +192,11 @@ defmodule ConductorWeb.ShareImageTest do
       pb <= pc -> b
       true -> c
     end
+  end
+
+  defp classes(html, selector) do
+    [class] = html |> LazyHTML.query(selector) |> LazyHTML.attribute("class")
+    String.split(class)
   end
 
   defp paths(html, selector) do
