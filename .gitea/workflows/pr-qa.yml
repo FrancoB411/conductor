@@ -219,10 +219,12 @@ jobs:
           name: visual-pictures
           path: test/visual/out/pictures/
 
-      # Runs the full test suite (fails the job on any test failure) and
-      # writes cover/cobertura.xml for the coverage-diff gate.
+      # Runs the full test suite in partitions at the same time, one BEAM and one SQLite file each (conductor#407), and
+      # fails the job on any test failure. It merges the coverage of all partitions into cover/cobertura.xml for the
+      # coverage-diff gate. The partition count is the one of `mix precommit`: Conductor.TestPartitions.count/0.
       - if: steps.changes.outputs.code == 'true'
-        run: mix coveralls.cobertura
+        name: Test suite in partitions
+        run: mix test.partitions --cover
 
       # v3, not v4: Gitea's artifact API does not support upload-artifact v4.
       - if: always() && steps.changes.outputs.code == 'true'
@@ -252,6 +254,8 @@ jobs:
       # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368 and
       # conductor#385 run this step's diff-cover line with the diff-cover that it installs; the one of conductor#385 also
       # runs Playwright with the node modules of the end-to-end step: `mix test` leaves the tag diff_cover out.
+      # test/conductor/partition_coverage_gate_test.exs runs the same line on a report that the merge of
+      # `mix test.partitions --cover` wrote from two partitions (conductor#407).
       - if: steps.changes.outputs.code == 'true'
         name: Changed lines are covered
         run: |

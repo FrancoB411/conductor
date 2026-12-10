@@ -1,4 +1,4 @@
-# Same targets in every app repo. CI runs `mix coveralls.cobertura` directly.
+# Same targets in every app repo. CI runs `mix test.partitions --cover` directly.
 # `start` is Conductor's own: it starts or restarts Conductor in the tmux session conductor (scripts/start.sh).
 # `boot-off` and `boot-on` turn the start at boot off and on (mix conductor.boot, conductor#293), in the devShell of this
 # copy, as start.sh runs mix. `status` names the copy that works, its port and its commit (mix conductor.status,

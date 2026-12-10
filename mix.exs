@@ -24,7 +24,14 @@ defmodule Conductor.MixProject do
   end
 
   def cli do
-    [preferred_envs: [precommit: :test, coveralls: :test, "coveralls.cobertura": :test]]
+    [
+      preferred_envs: [
+        precommit: :test,
+        coveralls: :test,
+        "coveralls.cobertura": :test,
+        "test.partitions": :test
+      ]
+    ]
   end
 
   def application do
@@ -281,7 +288,8 @@ defmodule Conductor.MixProject do
         "format --check-formatted",
         "deps.unlock --check-unused",
         "credo --strict",
-        "test"
+        # The suite in partitions at the same time, as CI runs it (conductor#407).
+        "test.partitions"
       ]
     ]
   end
