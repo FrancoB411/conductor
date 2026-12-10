@@ -1,7 +1,8 @@
 // The end-to-end checks of the landing page, /landing (conductor#46; / until conductor#363): a real browser opens the page that Conductor serves at
 // LANDING_URL, at 1440 px and 390 px wide. test/features/conductor_46_test.exs starts Conductor on a free port, sets
 // LANDING_URL and runs each test by its name (--grep), one test for each browser scenario of the Card:
-//   "the page shows no console error"              The page shows no browser console error
+//   "the page shows no console error"              The page shows no browser console error, and loads no font from
+//                                                  outside the app (conductor#406)
 //   "the page matches its design"                  The page matches the design at desktop and phone width
 //   "the motion stops under reduced motion"        The Card's rule: the motion stops under reduced motion
 //   "nothing flashes while the page loads"         Nothing flashes while the page loads
@@ -31,12 +32,14 @@
 import { test, expect } from "@playwright/test"
 import { writeFile, mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
-import { serve } from "./serve.mjs"
+import { assertFontsFromApp, pinned, serve, watchFonts } from "./serve.mjs"
 
 const landing = process.env.LANDING_URL
 const dark = "rgb(0, 0, 0)" // --color-base-200 of the dark theme (assets/css/app.css)
 
 test.beforeAll(() => expect(landing, "LANDING_URL names the page that Conductor serves").toBeTruthy())
+// The page's pictures and its baselines come from the browser and the fonts of flake.nix (conductor#406).
+test.beforeAll(pinned)
 
 // "reduce" in the projects landing-*, "no-preference" in landing-motion-* (playwright.config.mjs).
 const reduced = () => test.info().project.use.contextOptions?.reducedMotion
@@ -60,7 +63,9 @@ async function open(page, url = landing) {
 
 test("the page shows no console error", async ({ page }) => {
   const errors = watchErrors(page)
+  const fonts = watchFonts(page)
   await open(page)
+  await assertFontsFromApp(page, fonts, expect)
   // The whole page: each section and the foot.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await page.waitForTimeout(1000)
@@ -492,7 +497,7 @@ test("the theme switch changes the theme", async ({ page }) => {
 })
 
 // conductor#364, scenario 1: the Owner approves the landing page in light and dark by these pictures, the baselines
-// baselines/landing-<theme>-<width>.png. Each comes from the browser and the fonts of CI only (designs/README.md, "The
+// baselines/landing-<theme>-<width>.png. Each comes from the browser and the fonts of flake.nix (designs/README.md, "The
 // visual test"). A visitor who chose no theme gets the system's, so each picture comes from a system of that theme.
 test("the page matches its baseline", async ({ page, browser }) => {
   test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
