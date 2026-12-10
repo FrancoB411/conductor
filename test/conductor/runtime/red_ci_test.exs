@@ -33,12 +33,19 @@ defmodule Conductor.Runtime.RedCITest do
       card: card,
       number: 1,
       head: "c0ffee1",
-      ci: "failure"
+      ci: "failure",
+      ci_commit: "c0ffee1"
     }
 
-    # `spec: []`: the Card's text passes SpecValid (conductor#199).
+    # `spec: []`: the Card's text passes SpecValid (conductor#199). The repo requires no check (conductor#408).
+    required = %Conductor.Core.Facts.RequiredChecks{card: card, commit: "c0ffee1"}
+
     {walk, _results} =
-      Lifecycle.walk(card, %{column: "Build", spec: [], pull_request: pull_request}, %{})
+      Lifecycle.walk(
+        card,
+        %{column: "Build", spec: [], pull_request: pull_request, required_checks: required},
+        %{}
+      )
 
     event =
       struct!(

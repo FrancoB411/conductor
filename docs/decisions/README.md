@@ -43,7 +43,7 @@ read a record for the why.
 | The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
 | The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
-| The laws of the CommandPicker | [0023](0023-commandpicker-laws-with-lynx.md) |  |
+| The laws of the CommandPicker | [The merge gate has proofs](20261209231423-merge-gate-proofs-lean-and-streamdata.md) | [0023](0023-commandpicker-laws-with-lynx.md), [0024](0024-two-owner-approvals.md) |
 | The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
 | The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
 | The component gallery | [Phoenix Storybook](20261205213842-component-gallery-phoenix-storybook.md) |  |
