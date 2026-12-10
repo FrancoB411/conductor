@@ -23,7 +23,12 @@ defmodule Conductor.Core.LifecycleLawsTest do
   # The Facts that make a Card better on the same head (`improve/2`).
   @better [:ci_success, :review_passed, :blocker_closed, :reversible, :build]
 
-  # Scenario: History never changes the result. Laws 1.1.1 and 1.1.2 of docs/laws/core.md.
+  # Laws 1.1.1 and 1.1.2 of docs/laws/core.md.
+  #
+  #   Scenario: History never changes the result
+  #     Given any Facts, and any saved results of earlier walks
+  #     When the Lifecycle walks the Facts with those results, and again with no saved results
+  #     Then both walks give the same Stage and fix
   property "Laws 1.1.1 and 1.1.2: the walk with the saved results of earlier walks equals the walk with none" do
     check all({card, facts, saved} <- CoreGenerators.history(), max_runs: 1_000) do
       {fresh, results} = Lifecycle.walk(card, facts, %{})
@@ -39,7 +44,10 @@ defmodule Conductor.Core.LifecycleLawsTest do
     end
   end
 
-  # Scenario: The order of different Facts does not matter.
+  #   Scenario: The order of different Facts does not matter
+  #     Given one Fact of each kind
+  #     When Facts.put/2 folds them in any order
+  #     Then the walk gives the same result
   property "Facts.put/2 folds one Fact of each kind in any order to the same walk" do
     check all(
             kinds <- one_of_each_kind(),
@@ -52,7 +60,12 @@ defmodule Conductor.Core.LifecycleLawsTest do
     end
   end
 
-  # Scenario: A better Fact on the same head never lowers the Stage.
+  #   Scenario: A better Fact on the same head never lowers the Stage
+  #     Given any Facts, and the same Facts improved on the same head: CI nil or pending becomes success, a passed
+  #       review of the head is added, a blocker closes, the Irreversible label goes, or the column moves from Draft
+  #       into Build
+  #     When the Lifecycle walks both
+  #     Then the Stage of the improved Facts ranks the same or later
   property "a better Fact on the same head gives the same Stage or a later one" do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
@@ -116,8 +129,9 @@ defmodule Conductor.Core.LifecycleLawsTest do
        when is_binary(head),
        do: %CodeReview{card: CoreGenerators.card(), commit: head, round: 1, verdict: "pass"}
 
-  defp improve(:blocker_closed, %{blockers: [_blocker | _more]}),
-    do: %Blockers{card: CoreGenerators.card(), open: []}
+  # One blocker closes, and the others stay open.
+  defp improve(:blocker_closed, %{blockers: [_closed | open]}),
+    do: %Blockers{card: CoreGenerators.card(), open: open}
 
   defp improve(:reversible, %{card: %Card{labels: labels} = card}) do
     if Card.irreversible?(labels),
