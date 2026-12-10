@@ -177,29 +177,47 @@ jobs:
 
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
       # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
-      # its baseline (test/visual/stories.spec.mjs). Debian's nodejs comes without npm; Playwright installs its Chromium
-      # and the system libraries it needs. `mix test` leaves the e2e tag out, so this step runs it.
+      # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
+      # pins, as `nix develop` on the workstation does, so a baseline made there matches here pixel for pixel
+      # (conductor#406). The Elixir of the steps stays the image's. `mix test` leaves the e2e tag out, so this step runs it.
+      # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
+      # tools again only when flake.nix or flake.lock changes.
       - if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v3
         with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('test/visual/package-lock.json') }}
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          mkdir -p "$HOME/nix-cache"
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
+      - if: steps.changes.outputs.code == 'true'
+        name: The browser and the fonts of flake.nix
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command sh -c '
+            echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"
+            echo "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=$PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
+            echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
+          nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
       - if: steps.changes.outputs.code == 'true'
         name: End-to-end checks in a real browser
         run: |
-          apt-get install -y --no-install-recommends npm
-          (cd test/visual && npm ci && npx playwright install --with-deps chromium)
+          (cd test/visual && npm ci)
           mix test --only e2e
-      # A baseline that is missing is written by the visual test, which then fails. This step prints each new picture as
-      # lines `BASELINE-B64 <file> <base64 part>` of 60,000 characters, because the runner cuts a log line at 64 KiB: the
-      # Engineer joins the parts of each file in order, decodes them and commits the pictures, so every baseline comes
-      # from this browser and its fonts (test/visual/designs/README.md, "The visual test").
+      # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
+      # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs).
       - if: failure() && steps.changes.outputs.code == 'true'
-        name: Print the new baselines of the visual test
-        run: |
-          git ls-files --others --exclude-standard test/visual/baselines | while read -r file; do
-            base64 -w 60000 "$file" | while read -r part; do echo "BASELINE-B64 $file $part"; done
-          done
+        uses: actions/upload-artifact@v3
+        with:
+          name: visual-pictures
+          path: test/visual/out/pictures/
 
       # Runs the full test suite (fails the job on any test failure) and
       # writes cover/cobertura.xml for the coverage-diff gate.
@@ -283,13 +301,26 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The Nix store as a binary cache, with the key of the job test: both jobs fill it with the same devShell.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container: no init system and no sandbox; root uses the store directly.
       - if: steps.changes.outputs.code == 'true'
         name: Install Nix
         run: |
+          mkdir -p "$HOME/nix-cache"
           curl -sSfL https://install.determinate.systems/nix | \
-            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false"
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - if: steps.changes.outputs.code == 'true'
+        name: The devShell into the cache
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command true
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
 
       # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, and the Lean of lean-toolchain in ~/.elan.
       - if: steps.changes.outputs.code == 'true'

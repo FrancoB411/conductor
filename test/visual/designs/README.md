@@ -114,21 +114,28 @@ today: the error notice covers the info notice.
 A story page holds all the states of its part, so one picture of the page at a width covers the part (the Owner: "The
 good news is storybook means one image per page."). `../stories.spec.mjs` (Playwright, as `dendral-dashboard/e2e`)
 opens each story page at 1440 px and 390 px in a real browser and compares the picture of its states with
-`../baselines/story-<part>-<width>.png`. No pixel may change. `test/conductor_web/storybook_visual_test.exs` saves the
-pages and runs it: `mix test --only e2e`, which the test job of CI runs.
+`../baselines/story-<part>-<width>.png`. No pixel may change (`maxDiffPixels: 0`; kept by
+`test/visual/stories.spec.mjs`). `test/conductor_web/storybook_visual_test.exs` saves the pages and runs it: `mix test
+--only e2e`, which the test job of CI runs.
 
-The baselines come from the browser and the fonts of CI only, as the Dashboard's rule says; a picture made on another
-host does not match. To add or change a baseline, delete its picture (or add the story) and push. The visual test
-writes the missing picture and fails, and the next step of the job prints it as lines `BASELINE-B64 <file> <base64
-part>`. The runner cuts a log line at 64 KiB, so each line holds 60,000 characters at most. Join the parts of each file
-in order, decode them into the file, look at the picture, and commit it. On a workstation, `BASELINES=<folder>` compares with
-pictures of the local browser in that folder, which are never committed.
+Each run draws with the Chromium and the fonts that `flake.nix` pins, on the workstation and in CI, so a baseline made
+on the workstation matches CI pixel for pixel ([the decision](../../../docs/decisions/20261210000937-visual-baselines-from-the-nix-pinned-browser.md)).
+A spec that takes pictures fails outside `nix develop`. The pages load no font from outside the app, and draw their
+text in the Inter that the app bundles (`assets/css/app.css`; kept by `test/visual/landing.spec.mjs` and
+`test/visual/favicon.spec.mjs`).
+
+To add or change a baseline, run `make baselines`. It writes each missing or changed picture into `../baselines/`.
+Look at each changed picture, and commit it. CI only compares. A picture that differs from its baseline, or has no
+baseline, fails the run with one log line that names the baseline file and the count of pixels that differ
+(`../reporter.mjs`). CI keeps the pictures of the failed run (the new picture, its baseline and their diff) as the
+artifact `visual-pictures`; no picture goes into the log. `BASELINES=<folder>` compares with the pictures of another
+folder.
 
 The start page (conductor#363) has no design file: its plan was a plain page from the parts above, and the Owner's
 design changes of 2026-12-08 on the Card added the landing hero's motion as its background (`hero_scene/1`). The
 pictures show the still hero picture, as the saved page runs no script. `../start.spec.mjs` compares the page in each
 theme with `../baselines/start-<theme>-<width>.png`, as `../controls.spec.mjs` does. The Owner approves the pictures
-that CI prints, on the Card, before the merge. `../start_menu.spec.mjs` takes no picture: it opens the page that
+on the Card, before the merge. `../start_menu.spec.mjs` takes no picture: it opens the page that
 Conductor serves and checks that the side menu loads closed and slides in on the icon.
 
 ## Where the design comes from
@@ -150,12 +157,11 @@ Conductor serves and checks that the side menu loads closed and slides in on the
   (`assets/css/landing.css`, which `app.css` imports).
   `mix tailwind designs` builds it into `out/designs.css` (not in git).
 - `../shoot.mjs`: the pictures of each screen, state and width, into `test/visual/out/` (not in git):
-  `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`; on a host without the libraries of
-  Playwright's own browser (NixOS), `CHROMIUM=<path to chromium>` uses another.
+  `mix tailwind designs && (cd test/visual && npm ci && node shoot.mjs)`, in `nix develop`.
 
 - `../open_designs.mjs`: the end-to-end check. A real browser opens each screen of the table in each state at 1440 px
   and 390 px, and reports the state it shows, its width and its errors. The first scenario of
-  `test/features/conductor_248_test.exs` runs it: `mix test --only e2e` (CI runs it; `CHROMIUM` as above).
+  `test/features/conductor_248_test.exs` runs it: `mix test --only e2e` (CI runs it).
   `../serve.mjs` holds what it shares with `../shoot.mjs` and `../stories.spec.mjs`: the table, the small server and
   the browser page.
 
