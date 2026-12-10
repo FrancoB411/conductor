@@ -2,7 +2,7 @@
 
 Leave your agents working. Come back to merged code.
 
-Conductor makes AI coding agents finish the job the way you asked.
+Conductor helps your agents finish the job.
 
 ## Why Conductor exists
 

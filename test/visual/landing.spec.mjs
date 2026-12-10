@@ -93,7 +93,7 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   // The sections of the design, in its order.
   await expect(page.locator("main h1, main h2")).toHaveText([
     /That thing you wanted built\?/,
-    /Conductor makes your AI agents finish the job the way you asked\./,
+    /Conductor helps your agents finish the job\./,
     /The Agent Stopped/,
     /I made a mistake/,
     /You did tell me that/,
@@ -661,12 +661,12 @@ test("the tools section shows no icons", async ({ page }) => {
 // hero's headline, and the section "The Agent Stopped at 12:56 AM..." comes after it.
 test("a heading under the hero states the promise", async ({ page }) => {
   await open(page)
-  const promise = page.locator("main h2", { hasText: "Conductor makes your AI agents finish the job the way you asked." })
+  const promise = page.locator("main h2", { hasText: "Conductor helps your agents finish the job." })
   await promise.scrollIntoViewIfNeeded()
   await expect(promise).toBeVisible()
-  await expect(promise).toHaveText("Conductor makes your AI agents finish the job the way you asked.")
+  await expect(promise).toHaveText("Conductor helps your agents finish the job.")
   const headings = (await page.locator("main h1, main h2").allTextContents()).map((text) => text.trim())
-  const at = headings.indexOf("Conductor makes your AI agents finish the job the way you asked.")
+  const at = headings.indexOf("Conductor helps your agents finish the job.")
   expect(at, "the promise follows the hero's headline").toBe(1)
   expect(headings[0]).toMatch(/That thing you wanted built\?/)
   expect(headings[at + 1]).toMatch(/^“The Agent Stopped at 12:56 AM\.\.\.”/)

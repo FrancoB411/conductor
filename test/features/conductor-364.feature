@@ -33,5 +33,5 @@ Feature: The landing page is legible and themed like the other pages
   Scenario: A heading under the hero states the promise
     Given a visitor on the landing page
     When the visitor scrolls past the hero
-    Then a heading reads "Conductor makes your AI agents finish the job the way you asked."
+    Then a heading reads "Conductor helps your agents finish the job."
     And it comes before the section "The Agent Stopped at 12:56 AM..."
