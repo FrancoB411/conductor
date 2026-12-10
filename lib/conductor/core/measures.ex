@@ -23,9 +23,12 @@ defmodule Conductor.Core.Measures do
   period with no merge has 0 Owner moves.
 
   A revert or a fix follows a merge when a later merge has a title that starts with `Revert` or `Fix` and names the
-  merged Card, such as `Revert "Feature A (conductor#12)"`. A period is a UTC day or an ISO week in UTC, as the
-  refactor list of `Conductor.Core.RefactorList` counts weeks.
+  merged Card, such as `Revert "Feature A (conductor#12)"`. A period is a day or an ISO week of the Owner's time zone
+  (conductor#417): it starts at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and
+  `to` stay UTC times. A day at a summer-time switch lasts 23 or 25 hours.
   """
+
+  alias Conductor.Core.OwnerTime
 
   @typedoc "One merge of the period: its Card, its title, its times, whether it is reversible, and whether its Deploy failed."
   @type merge :: %{
@@ -65,18 +68,27 @@ defmodule Conductor.Core.Measures do
   @type period :: %{period: String.t(), from: DateTime.t(), to: DateTime.t()}
 
   @doc """
-  The periods whose measures the first Clock Fact after their end saves: the UTC day before `now`, and the ISO week
-  before the week of `now`.
+  The periods whose measures the first Clock Fact after their end saves: the Owner's day before the Owner's day of
+  `now`, and the ISO week before the week of that day. Each period starts at the Owner's midnight, 05:00 UTC in
+  winter and 04:00 UTC in summer for America/New_York.
+
+      iex> Conductor.Core.Measures.due(~U[2026-12-07 06:00:00Z])
+      [
+        %{period: "2026-12-06", from: ~U[2026-12-06 05:00:00Z], to: ~U[2026-12-07 05:00:00Z]},
+        %{period: "2026-W49", from: ~U[2026-11-30 05:00:00Z], to: ~U[2026-12-07 05:00:00Z]}
+      ]
+
+  At 01:00 UTC on Monday, the Owner's Sunday evening, the day of `now` is still Sunday:
 
       iex> Conductor.Core.Measures.due(~U[2026-12-07 01:00:00Z])
       [
-        %{period: "2026-12-06", from: ~U[2026-12-06 00:00:00Z], to: ~U[2026-12-07 00:00:00Z]},
-        %{period: "2026-W49", from: ~U[2026-11-30 00:00:00Z], to: ~U[2026-12-07 00:00:00Z]}
+        %{period: "2026-12-05", from: ~U[2026-12-05 05:00:00Z], to: ~U[2026-12-06 05:00:00Z]},
+        %{period: "2026-W48", from: ~U[2026-11-23 05:00:00Z], to: ~U[2026-11-30 05:00:00Z]}
       ]
   """
   @spec due(DateTime.t()) :: [period()]
   def due(now) do
-    today = DateTime.to_date(now)
+    today = OwnerTime.today(now)
     yesterday = Date.add(today, -1)
     monday = Date.add(Date.beginning_of_week(today), -7)
     {year, week} = :calendar.iso_week_number(Date.to_erl(monday))
@@ -91,7 +103,7 @@ defmodule Conductor.Core.Measures do
     ]
   end
 
-  defp start(date), do: DateTime.new!(date, ~T[00:00:00])
+  defp start(date), do: OwnerTime.start_of_day(date)
 
   @doc """
   The ISO week `week`, such as `2026-W49`, and the `count - 1` weeks before it, the oldest first: the weeks of the
@@ -181,7 +193,8 @@ defmodule Conductor.Core.Measures do
   end
 
   defp deploy_frequency(merges, %{from: from, to: to}) do
-    days = max(DateTime.diff(to, from, :day), 1)
+    # A day at a summer-time switch lasts 23 or 25 hours: it counts as one day.
+    days = max(round(DateTime.diff(to, from) / 86_400), 1)
     ratio(Enum.count(merges, &(not &1.deploy_failed)), days)
   end
 

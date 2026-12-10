@@ -49,7 +49,7 @@ defmodule Conductor.Features.Conductor407Test do
 
   # Scenario: Coverage covers every partition
 
-  # Partition 1 calls Conductor.Core.BurnDown.due?/2 (line 36), partition 2 calls oldest_kept/1 (line 40).
+  # Partition 1 calls Conductor.Core.BurnDown.due?/2, partition 2 calls oldest_kept/1 (PartitionCoverage.line/1).
   defgiven ~r/^the partitions have run\z/, _, %{tmp_dir: tmp} do
     coverdata = Path.join(tmp, "cover")
     PartitionCoverage.export!(coverdata, 1)
@@ -72,9 +72,9 @@ defmodule Conductor.Features.Conductor407Test do
     [class] =
       Regex.run(~r/<class [^>]*filename="conductor\/core\/burn_down.ex".*?<\/class>/s, report)
 
-    assert hits(class, 36) > 0
-    assert hits(class, 40) > 0
-    assert hits(class, 32) == 0
+    assert hits(class, PartitionCoverage.line(:due?)) > 0
+    assert hits(class, PartitionCoverage.line(:oldest_kept)) > 0
+    assert hits(class, PartitionCoverage.line(:row)) == 0
 
     # test/conductor/partition_coverage_gate_test.exs runs the diff-cover line of CI on this report.
   end
