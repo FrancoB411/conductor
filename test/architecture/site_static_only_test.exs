@@ -35,6 +35,17 @@ defmodule Conductor.Architecture.SiteStaticOnlyTest do
     assert @nginx =~ ~r/add_header Content-Security-Policy "default-src 'self';[^"]*" always;/
   end
 
+  # conductor#420: the preview card of a chat app reads meta tags and fetches the share image itself, so the site needs
+  # no image of another site: a page of the site loads an image only from the site or a data URL.
+  test "the policy of the site lets a page load an image only from the site or a data URL" do
+    assert [[sources]] =
+             Regex.scan(~r/add_header Content-Security-Policy "[^"]*img-src ([^;"]*)/, @nginx,
+               capture: :all_but_first
+             )
+
+    assert sources == "'self' data:"
+  end
+
   test "the image is nginx with the built folder only" do
     final_stage = @dockerfile |> String.split(~r/^FROM /m) |> List.last()
     assert final_stage =~ ~r/^nginx:\S+-alpine/

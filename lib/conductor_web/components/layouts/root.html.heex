@@ -14,6 +14,24 @@
     <meta name="csrf-token" content={get_csrf_token()} />
     <.live_title default="Conductor">{assigns[:page_title]}</.live_title>
     <%!--
+      The preview card of a link in a chat app (conductor#420): only the public landing page assigns `preview`
+      (ConductorWeb.LandingPage.public_assigns/0), as its URLs name the public site.
+    --%>
+    <%= if preview = assigns[:preview] do %>
+      <meta name="description" content={preview.description} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content={preview.title} />
+      <meta property="og:title" content={preview.title} />
+      <meta property="og:description" content={preview.description} />
+      <meta property="og:url" content={preview.url} />
+      <meta property="og:image" content={preview.image} />
+      <meta property="og:image:type" content="image/png" />
+      <meta property="og:image:width" content={preview.image_width} />
+      <meta property="og:image:height" content={preview.image_height} />
+      <meta property="og:image:alt" content={preview.image_alt} />
+      <meta name="twitter:card" content="summary_large_image" />
+    <% end %>
+    <%!--
       The Conductor wing of conductor.dendral.net (conductor#370). icon.svg switches to its light version inside the file,
       as Firefox ignores the media attribute of an icon link. favicon.ico is for a browser with no SVG icons; its sizes
       keep Chrome on the SVG.
