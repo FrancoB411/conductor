@@ -5,7 +5,8 @@ defmodule Conductor.PartitionCoverage do
   `Conductor.TestPartitions.merge_coverage/2`, the merge of the task. Each step runs in a child `mix run`: a `:cover`
   call in the test BEAM would stop the coverage of the run itself.
 
-  Partition 1 runs line 42 (`due?/2`), partition 2 runs line 46 (`oldest_kept/1`); no partition runs line 38 (`row/2`).
+  Partition 1 runs `due?/2`, partition 2 runs `oldest_kept/1`, and no partition runs `row/2`. `line/1` finds the line
+  that each one runs in the file, so an edit of `Conductor.Core.BurnDown` breaks no check here.
   """
 
   import ExUnit.Assertions
@@ -18,8 +19,30 @@ defmodule Conductor.PartitionCoverage do
     2 => "BurnDown.oldest_kept(~D[2026-12-09])"
   }
 
+  # The first line of each function's body that `:cover` counts: the `do:` line at or after its `def`.
+  @defs %{due?: "def due?(", oldest_kept: "def oldest_kept(", row: "def row("}
+
   @doc "The file of the module that the partitions run, from the root of the repo."
   def file, do: @file_path
+
+  @doc """
+  The number of the line of `file/0` that `function` runs, `:due?` (partition 1), `:oldest_kept` (partition 2) or
+  `:row` (no partition): the first line with `do:` at or after the `def` of the function.
+  """
+  def line(function) do
+    lines = @file_path |> File.read!() |> String.split("\n") |> Enum.with_index(1)
+    def = Map.fetch!(@defs, function)
+
+    {_text, start} =
+      Enum.find(lines, &String.contains?(elem(&1, 0), def)) ||
+        flunk("#{@file_path} has no #{def}")
+
+    {_text, n} =
+      Enum.find(lines, fn {text, n} -> n >= start and String.contains?(text, "do:") end) ||
+        flunk("#{@file_path} has no do: after #{def}")
+
+    n
+  end
 
   @doc "Writes the coverage of `partition` (1 or 2) to `<dir>/<partition>.coverdata`, as `mix test --partitions` does."
   def export!(dir, partition) do
