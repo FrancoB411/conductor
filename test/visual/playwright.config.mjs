@@ -1,7 +1,8 @@
 // The browser tests of test/visual/, as dendral-dashboard/e2e:
 // - stories.spec.mjs, the visual test of the Storybook (conductor#248, Step 5): it opens each story page at 1440 px and
-//   390 px and compares one picture of it with its baseline in baselines/. Baselines come from the browser and the fonts
-//   of CI only (README.md of designs/, "The visual test").
+//   390 px and compares one picture of it with its baseline in baselines/. Each run, on the workstation and in CI, uses
+//   the Chromium and the fonts that flake.nix pins, so a baseline made in `nix develop` matches CI pixel for pixel
+//   (README.md of designs/, "The visual test").
 // - progress.spec.mjs, the visual test of the Progress page (conductor#182): the same, for the page in each data state.
 //   Its own projects, so a run of the Storybook's projects never needs the saved Progress pages.
 // - controls.spec.mjs, the visual test of the Controls page (conductor#203): the same, for the read-only page in each of
@@ -17,6 +18,10 @@
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
 //   taken in the same run; its only baselines are the pictures of the page in light and dark (conductor#364).
 import { defineConfig } from "@playwright/test"
+
+// One way to draw a page: no GPU, no font hinting, one device pixel for each CSS pixel. With the Chromium and the fonts
+// of flake.nix, these make the same pixels on each host (conductor#406). serve.mjs launches its browser with them too.
+export const launchOptions = { args: ["--font-render-hinting=none", "--disable-gpu"] }
 
 const stories = { testMatch: ["stories.spec.mjs"] }
 const base = process.env.BASELINES ?? "{testDir}/baselines"
@@ -49,12 +54,13 @@ export default defineConfig({
   captureGitInfo: { commit: false, diff: false },
   fullyParallel: false,
   retries: 0,
-  reporter: [["list"]],
+  // One line for each test, and no picture in the log; the pictures of a failed test go to out/pictures/ (reporter.mjs).
+  reporter: [["./reporter.mjs"]],
   outputDir: "out/results",
   // BASELINES=<folder> compares with other baselines, such as pictures of a local browser that are not committed.
   snapshotPathTemplate: `${base}/{arg}-{projectName}{ext}`,
-  // A missing baseline is written and its test fails; UPDATE_BASELINES=1 writes them all again.
-  updateSnapshots: process.env.UPDATE_BASELINES ? "all" : "missing",
+  // A missing baseline is written and its test fails; UPDATE_BASELINES=1 writes each missing or changed one and passes.
+  updateSnapshots: process.env.UPDATE_BASELINES ? "changed" : "missing",
   // No pixel may change: the baselines come from the same browser and fonts as the run, and a story page is large, so
   // a ratio such as the Dashboard's 0.2 % lets a changed word through. `threshold` still allows a small shift of color.
   expect: {
@@ -87,7 +93,7 @@ export default defineConfig({
     colorScheme: "dark",
     locale: "en-US",
     timezoneId: "UTC",
-    // CHROMIUM=<path> uses that browser, as on a host without the libraries of Playwright's own (NixOS).
-    launchOptions: { executablePath: process.env.CHROMIUM || undefined },
+    deviceScaleFactor: 1,
+    launchOptions,
   },
 })
