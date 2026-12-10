@@ -73,7 +73,7 @@ defmodule Conductor.Authorizer.ToolCalls do
       {:ok, :ok} when lifted == [] -> :ok
       {:ok, :ok} -> {:granted, hd(lifted)}
       # The policy allows the Role, so a deny rule refused the call.
-      {{:error, :unauthorized}, :ok} -> refused(hd(matching -- lifted))
+      {{:error, :unauthorized}, :ok} -> refused(hd(matching -- lifted), call)
       {_answer, {:error, :unauthorized}} -> {:error, :unauthorized}
     end
   end
@@ -95,7 +95,7 @@ defmodule Conductor.Authorizer.ToolCalls do
       Enum.any?(grants, &(&1.rule == name and &1.card in [nil, call.card]))
   end
 
-  defp refused(rule), do: {:refused, rule, ToolPolicy.rule(rule).use}
+  defp refused(rule, call), do: {:refused, rule, ToolPolicy.use(rule, call)}
 
   @doc "The deny rules of the sessions of `role`, in order; a Role that runs no session has none."
   @spec deny_rules(Scope.role()) :: [ToolPolicy.rule()]

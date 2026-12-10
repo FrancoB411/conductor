@@ -23,7 +23,15 @@ defmodule Conductor.Authorizer.ToolPolicy do
   An Engineer's file rules follow git (guides/architecture/tool-policy.md, section 1): an edit outside its clone or of
   a file that git ignores is refused, a read of a secret file is refused, a locked file is refused unless the Card's
   Implementation Plan names it, and a production command is refused. No grant lifts them.
+
+  Seven rules read the command line of a Bash call: the text rules. Each one reads the line in the written grammar of
+  `Conductor.Authorizer.ShellLine`, so it refuses its command in each shape of that grammar, and it refuses a command
+  that hides a forbidden word in eval, sh -c, `$(...)`, backticks or base64 -d (conductor#409). The rules guide a
+  cooperative session; Gitea's protected master and the Card's Linux user enforce (guides/architecture/tool-policy.md,
+  section 1).
   """
+
+  alias Conductor.Authorizer.ShellLine
 
   @typedoc "The file facts of one file tool's call of an Engineer."
   @type file :: %{inside: boolean(), ignored: boolean(), locked: boolean()}
@@ -41,6 +49,16 @@ defmodule Conductor.Authorizer.ToolPolicy do
   @typedoc "One deny rule."
   @type rule :: %{id: atom(), use: String.t(), settings: [String.t()], grant: Regex.t() | nil}
 
+  # The rules that read the command line of a Bash call (conductor#409).
+  @text_rules [
+    :push_master,
+    :remove_irreversible,
+    :forge_owner_line,
+    :type_into_tech_lead,
+    :edit_policy_files,
+    :secret_file,
+    :production_command
+  ]
   @label_removals ["remove_label", "replace_labels", "clear_labels"]
   # The Irreversible label by its full scoped name, as `Conductor.Core.Facts.Card.irreversible/0` names it
   # (conductor#216). The Authorizer calls no module of Core, so it names the label here, and a test keeps the two equal.
@@ -189,9 +207,6 @@ defmodule Conductor.Authorizer.ToolPolicy do
 
   @doc "True when the deny rule `id` matches `call`."
   @spec refuses?(atom(), call()) :: boolean()
-  def refuses?(:push_master, call),
-    do: Enum.any?(commands(call), &(&1 =~ ~r/\Agit\b.*\bpush\b.*\bmaster\b/))
-
   # The Gitea tool names a label by its id, so the rule reads the ids of the Irreversible label from the Card's labels
   # (conductor#126): it refuses a call that takes off one of those ids, and lets every other label change pass. A Card
   # whose ids it does not know yet, such as one saved before conductor#126, gets the old answer: each removal is
@@ -203,38 +218,22 @@ defmodule Conductor.Authorizer.ToolPolicy do
       takes_off?(input, Map.get(call.label_ids, @irreversible, []))
   end
 
-  def refuses?(:remove_irreversible, call) do
-    command = bash(call)
-
-    String.contains?(command, @irreversible) and
-      command =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
-  end
-
   def refuses?(:forge_owner_line, %{tool: "Read", input: input}),
     do: path(input) =~ ~r{(^|/)\.tokens/}
-
-  def refuses?(:forge_owner_line, call),
-    do: bash(call) =~ ~r{api/hooks/|api/commands/grant|\.hooks/|\.tokens/|user_prompt_submit}
-
-  def refuses?(:type_into_tech_lead, call),
-    do: bash(call) =~ ~r/\bzellij\b.*\baction\b/
 
   def refuses?(:edit_policy_files, %{tool: tool, input: input}) when tool in @file_tools do
     path = path(input)
     path =~ @settings_file or path =~ ~r{(^|/)\.hooks/}
   end
 
-  def refuses?(:edit_policy_files, call),
-    do:
-      writes?(
-        call,
-        ~r{(>>?|\btee\b(\s+-a)?)\s*\S*\.claude/settings\.local\.json(\s|\z)},
-        ~r{\s\S*\.claude/settings\.local\.json\z}
-      )
-
   # The Bash tool's `run_in_background` field is true for a call in the background; any other value is the foreground.
   def refuses?(:long_command_in_foreground, %{tool: "Bash", input: input} = call),
-    do: input["run_in_background"] != true and Enum.any?(commands(call), &(&1 =~ @long_commands))
+    do:
+      input["run_in_background"] != true and
+        Enum.any?(
+          ShellLine.read(bash(call)).commands,
+          &(Enum.join(&1.words, " ") =~ @long_commands)
+        )
 
   def refuses?(:long_command_in_foreground, _call), do: false
 
@@ -242,8 +241,6 @@ defmodule Conductor.Authorizer.ToolPolicy do
   # that names `.envrc` or `.env` as a file (conductor#126). `.env.example` is no secret: git tracks it.
   def refuses?(:secret_file, %{tool: tool, input: input}) when tool in @read_tools,
     do: path(input) =~ @secret_path
-
-  def refuses?(:secret_file, call), do: bash(call) =~ @secret_word or bash(call) =~ @key_file
 
   # An edit of a file outside the Card's clone, or of a file that git ignores there: the file facts of the call
   # (conductor#126). A call with no file facts, such as one of the TechLead, names no clone.
@@ -259,8 +256,114 @@ defmodule Conductor.Authorizer.ToolPolicy do
 
   def refuses?(:locked_file, _call), do: false
 
-  def refuses?(:production_command, call),
-    do: Enum.any?(commands(call), &(&1 =~ ~r/\A(terraform|tofu)\b.*\b(apply|destroy)\b/))
+  # A text rule reads the command line of a Bash call (conductor#409): it refuses a forbidden command in each shape of
+  # the grammar of `ShellLine`, and a command that hides a forbidden word from that grammar.
+  def refuses?(id, call) when id in @text_rules do
+    line = bash(call)
+    read = ShellLine.read(line)
+    plain?(id, line, read) or hidden_text(id, read) != nil
+  end
+
+  @doc """
+  The `use` line of the deny rule `id` for `call`. A call that hides the forbidden command in eval, sh -c, `$(...)`,
+  backticks or base64 -d gets a line that names its plain form first (conductor#409).
+  """
+  @spec use(atom(), call()) :: String.t()
+  def use(id, call) do
+    text = if Enum.member?(@text_rules, id), do: hidden_text(id, ShellLine.read(bash(call)))
+
+    case text do
+      nil ->
+        rule(id).use
+
+      text ->
+        "this call hides `#{String.replace(String.trim(text), ~r/\s+/, " ")}` in eval, sh -c, $(...), backticks or " <>
+          "base64 -d, which the tool policy does not read: write the command in its plain form. " <>
+          rule(id).use
+    end
+  end
+
+  # True when a simple command of the line is the forbidden command of rule `id`. A rule of words reads the whole
+  # line, so it matches in each shape.
+  defp plain?(:push_master, _line, read) do
+    Enum.any?(read.commands, fn
+      %{words: ["git" | words]} ->
+        case ShellLine.git_command(words) do
+          ["push" | args] -> Enum.any?(args, &(&1 =~ ~r{\A\+?([^:]*:)?(refs/heads/)?master\z}))
+          _other -> false
+        end
+
+      _command ->
+        false
+    end)
+  end
+
+  defp plain?(:production_command, _line, read) do
+    Enum.any?(read.commands, fn
+      %{words: [program | args]} when program in ["terraform", "tofu"] ->
+        Enum.any?(args, &Enum.member?(["apply", "destroy"], &1))
+
+      _command ->
+        false
+    end)
+  end
+
+  defp plain?(:edit_policy_files, _line, read), do: Enum.any?(read.commands, &writes_settings?/1)
+
+  # A rule of words reads each simple command as the grammar reads it, with no escape, quote or joined line, and the
+  # whole line too, so a word in a `VAR=value` prefix counts.
+  defp plain?(id, line, read),
+    do: names?(id, line) or Enum.any?(read.commands, &names?(id, text(&1)))
+
+  # The words and the redirections of a simple command, as one text.
+  defp text(%{words: words, redirects: redirects}),
+    do: Enum.join(words ++ Enum.map(redirects, fn {op, target} -> "#{op} #{target}" end), " ")
+
+  # True when a text holds the words of rule `id`.
+  defp names?(:remove_irreversible, text),
+    do:
+      String.contains?(text, @irreversible) and
+        text =~ ~r/\b(DELETE|remove|remove-labels?|labels)\b/i
+
+  defp names?(:forge_owner_line, text),
+    do: text =~ ~r{api/hooks/|api/commands/grant|\.hooks/|\.tokens/|user_prompt_submit}
+
+  defp names?(:type_into_tech_lead, text), do: text =~ ~r/\bzellij\b.*\baction\b/s
+  defp names?(:secret_file, text), do: text =~ @secret_word or text =~ @key_file
+
+  # The first text that the line hides from the grammar with a forbidden word of rule `id` near, or nil.
+  defp hidden_text(id, read), do: Enum.find(read.hidden, &near?(id, &1))
+
+  defp near?(:push_master, text), do: text =~ ~r/\bpush\b.*\bmaster\b/s
+
+  defp near?(:production_command, text),
+    do: text =~ ~r/\b(terraform|tofu)\b.*\b(apply|destroy)\b/s
+
+  defp near?(:edit_policy_files, text),
+    do: text =~ ~r{\.claude/settings\.local\.json} and text =~ ~r/>|\b(tee|sed|mv|cp|rm)\b/
+
+  defp near?(id, text), do: names?(id, text)
+
+  # True when a simple command writes the settings file: a redirection or a `tee` into it, a `sed -i`, `mv` or `cp`
+  # whose last argument it is, or an `rm` of it. A command that only reads the file writes nothing.
+  defp writes_settings?(%{words: words, redirects: redirects}) do
+    Enum.any?(redirects, fn {op, target} ->
+      Enum.member?([">", ">>", ">|", "&>", "&>>", "<>"], op) and target =~ @settings_file
+    end) or writes_file?(words)
+  end
+
+  defp writes_file?(["tee" | args]), do: Enum.any?(args, &(&1 =~ @settings_file))
+  defp writes_file?(["rm" | args]), do: Enum.any?(args, &(&1 =~ @settings_file))
+
+  defp writes_file?(["sed" | args]),
+    do:
+      Enum.any?(args, &(&1 =~ ~r/\A(-[a-zA-Z]*i|--in-place)/)) and
+        List.last(args) =~ @settings_file
+
+  defp writes_file?([program | [_ | _] = args]) when program in ["mv", "cp"],
+    do: List.last(args) =~ @settings_file
+
+  defp writes_file?(_words), do: false
 
   # True when the label call of `input` takes off one of `ids`, the ids of the Irreversible label; with no known id,
   # each removal takes it off.
@@ -274,22 +377,6 @@ defmodule Conductor.Authorizer.ToolPolicy do
 
   # The path of a file tool's call; "" when it names none.
   defp path(input), do: to_string(input["file_path"] || input["notebook_path"])
-
-  # Each simple command of a Bash call's line, split at `&&`, `||`, `;`, `|` and new lines, without its leading
-  # `VAR=value` words: so a rule matches the arguments of one command, not the words of the next one.
-  defp commands(call) do
-    call
-    |> bash()
-    |> String.split(~r/&&|\|\||[;|\n]/)
-    |> Enum.map(&(&1 |> String.trim() |> String.replace(~r/\A(\w+=\S*\s+)+/, "")))
-  end
-
-  # True when the Bash call writes a file: `into` matches a redirection or a `tee` into it, and `last` matches it as
-  # the last argument of a `sed -i`, `mv`, `cp` or `rm`. A command that only reads the file, or whose output names it,
-  # writes nothing.
-  defp writes?(call, into, last) do
-    Enum.any?(commands(call), &(&1 =~ into or (&1 =~ ~r/\A(sed\s+-i|mv|cp|rm)\b/ and &1 =~ last)))
-  end
 
   # The command line of a Bash call; "" for any other tool.
   defp bash(%{tool: "Bash", input: %{"command" => command}}) when is_binary(command), do: command
