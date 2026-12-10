@@ -46,6 +46,28 @@ defmodule Conductor.BuiltSite do
     "http://127.0.0.1:#{port}"
   end
 
+  @doc "Fetches the page at `url`, as a chat app does with no script, and returns its document (conductor#420)."
+  @spec head(String.t()) :: LazyHTML.t()
+  def head(url) do
+    response = Req.get!(url, retry: false)
+    200 = response.status
+    LazyHTML.from_document(response.body)
+  end
+
+  @doc """
+  The `content` of the one meta tag of the head of `document` whose `key` attribute is `name`, such as
+  `meta(document, "property", "og:image")`, or nil when the head has none.
+  """
+  @spec meta(LazyHTML.t(), String.t(), String.t()) :: String.t() | nil
+  def meta(document, key, name) do
+    case document
+         |> LazyHTML.query(~s(head meta[#{key}="#{name}"]))
+         |> LazyHTML.attribute("content") do
+      [value] -> value
+      [] -> nil
+    end
+  end
+
   @doc "The headers that `site/nginx.conf` adds to each answer: `add_header <name> \"<value>\" always;`."
   @spec headers() :: [{String.t(), String.t()}]
   def headers do
