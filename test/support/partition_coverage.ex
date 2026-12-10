@@ -86,27 +86,18 @@ defmodule Conductor.PartitionCoverage do
   end
 
   @doc """
-  Runs the diff-cover line of the CI step "Changed lines are covered" on `report` in the root of this repo. A diff
-  file stands in for the base of the step, since a test never commits in the workspace repo, and the HTML report goes
-  to `html`. Returns `{output, exit code}`.
+  Runs the gate line of the CI step "Changed lines are covered" on `report` in the root of this repo. A diff file
+  stands in for the base of the step, since a test never commits in the workspace repo, and the HTML report goes to
+  `html`. Returns `{output, exit code}`.
   """
   def gate(report, diff_file, html) do
-    line =
-      "suite"
-      |> PrQa.step!("Changed lines are covered")
-      |> String.split("\n")
-      |> Enum.find(&String.starts_with?(&1, "diff-cover "))
-
-    assert line, "the step \"Changed lines are covered\" has no diff-cover line"
-
     command =
-      line
-      |> String.replace("diff-cover cover/cobertura.xml ", "diff-cover #{report} ")
-      |> String.replace(~r/--compare-branch=("[^"]*"|\S+)/, "--diff-file=#{diff_file}")
-      |> String.replace("html:diff-cover-report.html", "html:#{html}")
+      "<base>"
+      |> PrQa.ci_gate()
+      |> String.replace(~s(--compare-branch="<base>"), "--diff-file=#{diff_file}")
 
-    assert command =~ report and command =~ diff_file and command =~ html, command
-    System.cmd("sh", ["-e", "-c", command], stderr_to_stdout: true)
+    assert command =~ diff_file, command
+    PrQa.run_gate(command, env: [{"DIFF_COVER_REPORT", report}, {"DIFF_COVER_HTML", html}])
   end
 
   defp mix_run!(script) do

@@ -1,5 +1,7 @@
 /_build/
 /cover/
+# The HTML report of the changed-line gate, which `mix precommit` writes (scripts/changed-lines-covered.exs).
+/diff-cover-report.html
 /deps/
 erl_crash.dump
 *.ez

@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor407Test do
     assert hits(class, PartitionCoverage.line(:oldest_kept)) > 0
     assert hits(class, PartitionCoverage.line(:row)) == 0
 
-    # test/conductor/partition_coverage_gate_test.exs runs the diff-cover line of CI on this report.
+    # test/conductor/partition_coverage_gate_test.exs runs the gate line of CI on this report.
   end
 
   # Scenario: The suite is faster
