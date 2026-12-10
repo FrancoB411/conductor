@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor46Test do
   # "the page matches its design" below, snapshots the real /landing next to test/visual/designs/landing.html at 1440 px and
   # 390 px.
   #
-  # The other scenarios are tagged e2e (`mix test --only e2e`, the test job of CI): they start Conductor on a free port
+  # The other scenarios are tagged e2e (`mix test --only e2e`, the job e2e of CI): they start Conductor on a free port
   # and run the test of test/visual/landing.spec.mjs that holds the scenario, in a real browser, at 1440 px and 390 px.
   # The Playwright projects landing-* stop motion, as a browser that asks for reduced motion; landing-motion-* allow it.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.

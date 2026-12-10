@@ -4,7 +4,12 @@ defmodule Conductor.Architecture.SiteStaticOnlyTest do
   # passes no request to another server and runs no code, an unknown path answers 404 and never falls back to a page,
   # and the image that Coolify runs is nginx with the built folder. test/features/conductor_375_test.exs serves the
   # built site with these headers and proves that /progress and /controls answer 404.
+  # The builder stage of the image holds each file that the Docs read (conductor#421): ExDoc reads each Docs extra of
+  # mix.exs, so `mix site.build` fails in the image on an extra that no COPY line names, and the old site stays up.
+  # CI builds the site outside the image, so this test reads both files as text.
   use ExUnit.Case, async: true
+
+  alias Conductor.SiteImage
 
   @nginx File.read!(Path.expand("../../site/nginx.conf", __DIR__))
   @dockerfile File.read!(Path.expand("../../site/Dockerfile", __DIR__))
@@ -50,6 +55,10 @@ defmodule Conductor.Architecture.SiteStaticOnlyTest do
     final_stage = @dockerfile |> String.split(~r/^FROM /m) |> List.last()
     assert final_stage =~ ~r/^nginx:\S+-alpine/
     refute final_stage =~ ~r/^(CMD|ENTRYPOINT|RUN (?!rm -rf))/m
+  end
+
+  test "the builder stage copies each Docs extra" do
+    SiteImage.assert_copies_extras(SiteImage.extras(), @dockerfile)
   end
 
   defp strip_comments(conf), do: Regex.replace(~r/#.*$/m, conf, "")

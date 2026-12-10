@@ -32,7 +32,7 @@ defmodule Conductor.Features.Conductor248Test do
 
   # The side doc is a private claude.ai page that CI cannot open; it shows the pages of test/visual/designs/. So a real
   # browser opens those pages, each screen in each state at both widths (test/visual/open_designs.mjs). The scenario is
-  # tagged e2e: `mix test` leaves it out, and the test job of CI runs it with a browser (`mix test --only e2e`).
+  # tagged e2e: `mix test` leaves it out, and the job e2e of CI runs it with a browser (`mix test --only e2e`).
   defwhen ~r/^the Owner opens the design side doc\z/, _, %{doc: doc} do
     assert doc =~ ~r{\Ahttps://claude\.ai/(code/)?artifact/[\w-]+\z},
            "the README names the side doc"

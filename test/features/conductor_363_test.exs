@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor363Test do
   # runs the real start.sh with the stand-ins of Conductor.StartCommand, then the start logic with a browser step whose
   # opener records the URL it opens. The Owner then opens that URL through the real Endpoint (Phoenix.ConnTest), and
   # each Then step finds its value by its element id. The Docs are the stand-in folder of config/test.exs.
-  # Scenarios 5 and 6 are tagged e2e (`mix test --only e2e`, the test job of CI): only a real browser runs the JS
+  # Scenarios 5 and 6 are tagged e2e (`mix test --only e2e`, the job e2e of CI): only a real browser runs the JS
   # command of the side-panel icon and shows whether something moves. Each starts Conductor on a free port and runs
   # the test of test/visual/start_menu.spec.mjs that holds its browser step, at 1440 px and 390 px.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.

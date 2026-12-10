@@ -56,6 +56,7 @@ read a record for the why.
 | The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
 | The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |
 | The Gitea twin of the tests | [0022](0022-gitea-twin.md) |  |
+| How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
@@ -90,6 +91,7 @@ read a record for the why.
 | Prompts | [0008](0008-prompts-in-one-folder.md) |  |
 | The tool policy | [0020](0020-tool-policy.md) |  |
 | The build of the tool policy | [File rules follow git](20261206013328-file-rules-follow-git.md) | [0034](0034-tool-policy-build.md), [0020](0020-tool-policy.md) |
+| The shell shapes that the tool policy reads, and a command that hides its words | [A written grammar](20261209230237-the-tool-policy-reads-a-written-grammar.md) | [0034](0034-tool-policy-build.md) |
 | A refusal by the AI Coding Tool's own guard | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |  |
 | The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
@@ -101,6 +103,7 @@ read a record for the why.
 | Code that nothing calls | [0019](0019-unused-code-fails-the-build.md) | [0006](0006-code-simple-checks.md), [0016](0016-no-test-helpers-in-lib.md) |
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
+| The browser and the fonts of the visual test | [Visual baselines come from the Nix-pinned browser](20261210000937-visual-baselines-from-the-nix-pinned-browser.md) | [0012](0012-workstation-home-with-nix.md) |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md) | [0009](0009-start-command.md) |

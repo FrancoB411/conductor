@@ -1,12 +1,13 @@
 defmodule Conductor.Features.Conductor385Test do
   # dendral/conductor#385: the coverage step of PR QA passes on a pull request whose branch is behind master. The
   # scenario builds a repo in a temporary folder, with master one commit past the branch of the pull request, and runs
-  # the real steps of the job test that touch git: the step "Code changed?", a Playwright run of the end-to-end step
+  # the real steps of PR QA that touch git: the step "Code changed?", a Playwright run of the end-to-end step
   # with the real test/visual/playwright.config.mjs, as on the runner of CI (GITHUB_ACTIONS and the event of a pull
   # request), and then the diff-cover line of the step "Changed lines are covered". Playwright in CI reads git in the
   # folder of its config; a shallow fetch of master there cut the history, and diff-cover found no merge base.
   # It needs diff-cover on the PATH and the node modules of test/visual (`npm ci` in test/visual): tagged diff_cover,
-  # so `mix test` leaves it out, and the CI step "Changed lines are covered" runs it after the end-to-end step.
+  # so `mix test` leaves it out, and the CI step "Changed lines are covered" of the job suite runs it after the step
+  # "The node modules of test/visual".
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-385.feature"
 
@@ -36,10 +37,9 @@ defmodule Conductor.Features.Conductor385Test do
     File.write!(Path.join(work, "base.py"), "print(1)\n")
     File.mkdir_p!(Path.join(work, "test/visual"))
 
-    File.cp!(
-      Path.join(@visual, "playwright.config.mjs"),
-      Path.join(work, "test/visual/playwright.config.mjs")
-    )
+    # The config and its reporter (conductor#406).
+    for file <- ["playwright.config.mjs", "reporter.mjs"],
+        do: File.cp!(Path.join(@visual, file), Path.join(work, "test/visual/#{file}"))
 
     # A file name that one project of the config matches.
     File.write!(Path.join(work, "test/visual/favicon.spec.mjs"), """

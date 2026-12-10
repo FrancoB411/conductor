@@ -64,7 +64,7 @@ jobs:
         name: Start command check script
         run: scripts/test-start.sh
       # Each job reads master once, and each later step compares with the commit that it saved (conductor#368). This job
-      # has no Elixir, so the step runs the check in the Elixir image of the job test, with plain elixir and no deps.
+      # has no Elixir, so the step runs the check in the Elixir image of the job suite, with plain elixir and no deps.
       - if: steps.changes.outputs.code == 'true'
         name: Each job reads master once
         uses: docker://hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
@@ -72,26 +72,24 @@ jobs:
           entrypoint: elixir
           args: -e ExUnit.start -r test/architecture/one_master_read_test.exs
 
-  test:
+  checks:
+    # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
+    # suite and laws run at the same time, and the gate job test passes only when all of them pass (conductor#416).
+    # Each runs in the builder image of the Dockerfile, so CI and prod use identical Elixir/OTP. (erlef/setup-beam does
+    # not work on this runner: it reports ImageOS=ubuntu20 for the ubuntu-latest label and installs an OTP build that
+    # needs libcrypto.so.1.1.)
     runs-on: ubuntu-latest
-    # Same builder image as the Dockerfile, so CI and prod use identical
-    # Elixir/OTP. (erlef/setup-beam does not work on this runner: it reports
-    # ImageOS=ubuntu20 for the ubuntu-latest label and installs an OTP build
-    # that needs libcrypto.so.1.1.)
     container:
       image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
     env:
       MIX_ENV: test
     steps:
-      # Node is needed by the JS actions below; git and a compiler by deps;
-      # python3-pip by diff-cover (pure Python CLI, no server component); curl by the hook of the tool policy
-      # (priv/adapters/claude_code/api_hook.sh), which the scenarios of conductor#72 run.
+      # Node runs the JS actions below; git and a compiler build the deps.
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip
+          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs
 
-      # fetch-depth: 0 so the diff-cover step below can diff the PR's
-      # changed lines against origin/master.
+      # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -175,36 +173,228 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: mix credo --strict
 
-      # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
-      # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
-      # its baseline (test/visual/stories.spec.mjs). Debian's nodejs comes without npm; Playwright installs its Chromium
-      # and the system libraries it needs. `mix test` leaves the e2e tag out, so this step runs it.
+
+  e2e:
+    # The browser tests and the visual tests.
+    runs-on: ubuntu-latest
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: test
+    steps:
+      # Node runs the JS actions below; git and a compiler build the deps; curl installs Nix.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs
+
+      # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+        name: Fill the template names
+        run: scripts/fill-template-names.sh
+
+      # Every PR run was compiling deps + the whole app from scratch — no
+      # cache existed at all, which is most of why a run could take
+      # 10+ minutes and spike CPU on this small, resource-constrained
+      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
+      # pressure while two PR-QA cards ran concurrently). Keyed on
+      # mix.lock so a dependency bump invalidates it; restore-keys falls
+      # back to the closest prior cache rather than starting fully cold.
+      # v3, matching this repo's existing artifact-action pinning (Gitea's
+      # cache/artifact API doesn't support the v4 protocol).
       - if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v3
         with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('test/visual/package-lock.json') }}
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix local.hex --force && mix local.rebar --force
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix deps.get
+
+      # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
+      # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
+      # writes; the cache can hold a stale copy.
+      - if: steps.changes.outputs.code == 'true'
+        name: The colocated parts for the stylesheet
+        run: env MIX_ENV=dev mix compile
+      # A Storybook snippet prints the attributes of a variation in the order of its map, which is the order in which
+      # the VM made the atoms. Here `mix test` only loads the compiled app, as on the workstation: when it compiled the
+      # app itself, the snippets of top_bar and big_card differed from their baselines (CI runs 19979 and 19991).
+      - if: steps.changes.outputs.code == 'true'
+        name: The compiled app for the browser step
+        run: mix compile
+      # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
+      # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
+      # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
+      # pins, as `nix develop` on the workstation does, so a baseline made there matches here pixel for pixel
+      # (conductor#406). The Elixir of the steps stays the image's. `mix test` leaves the e2e tag out, so this step runs it.
+      # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
+      # tools again only when flake.nix or flake.lock changes.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          mkdir -p "$HOME/nix-cache"
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
+      - if: steps.changes.outputs.code == 'true'
+        name: The browser and the fonts of flake.nix
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command sh -c '
+            echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"
+            echo "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=$PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
+            echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
+          nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
       - if: steps.changes.outputs.code == 'true'
         name: End-to-end checks in a real browser
         run: |
-          apt-get install -y --no-install-recommends npm
-          (cd test/visual && npm ci && npx playwright install --with-deps chromium)
+          (cd test/visual && npm ci)
           mix test --only e2e
-      # A baseline that is missing is written by the visual test, which then fails. This step prints each new picture as
-      # lines `BASELINE-B64 <file> <base64 part>` of 60,000 characters, because the runner cuts a log line at 64 KiB: the
-      # Engineer joins the parts of each file in order, decodes them and commits the pictures, so every baseline comes
-      # from this browser and its fonts (test/visual/designs/README.md, "The visual test").
+      # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
+      # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs).
       - if: failure() && steps.changes.outputs.code == 'true'
-        name: Print the new baselines of the visual test
-        run: |
-          git ls-files --others --exclude-standard test/visual/baselines | while read -r file; do
-            base64 -w 60000 "$file" | while read -r part; do echo "BASELINE-B64 $file $part"; done
-          done
+        uses: actions/upload-artifact@v3
+        with:
+          name: visual-pictures
+          path: test/visual/out/pictures/
 
-      # Runs the full test suite (fails the job on any test failure) and
-      # writes cover/cobertura.xml for the coverage-diff gate.
+  suite:
+    # The test suite with its coverage, the full Secret Scan test and the changed-lines step.
+    runs-on: ubuntu-latest
+    container:
+      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+    env:
+      MIX_ENV: test
+    steps:
+      # Node runs the JS actions below; git and a compiler build the deps; python3-pip installs diff-cover; curl installs
+      # Nix and runs the hook of the tool policy (priv/adapters/claude_code/api_hook.sh), which the scenarios of
+      # conductor#72 run.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip
+
+      # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+        name: Fill the template names
+        run: scripts/fill-template-names.sh
+
+      # Every PR run was compiling deps + the whole app from scratch — no
+      # cache existed at all, which is most of why a run could take
+      # 10+ minutes and spike CPU on this small, resource-constrained
+      # server (confirmed live, 2026-09-23: 3 vCPU/3.7GB box under swap
+      # pressure while two PR-QA cards ran concurrently). Keyed on
+      # mix.lock so a dependency bump invalidates it; restore-keys falls
+      # back to the closest prior cache rather than starting fully cold.
+      # v3, matching this repo's existing artifact-action pinning (Gitea's
+      # cache/artifact API doesn't support the v4 protocol).
       - if: steps.changes.outputs.code == 'true'
-        run: mix coveralls.cobertura
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix local.hex --force && mix local.rebar --force
+
+      - if: steps.changes.outputs.code == 'true'
+        run: mix deps.get
+
+      # The suite runs the pins test of conductor#406 (test/architecture/pinned_browser_test.exs), which reads the devShell
+      # with nix and loads the Playwright config of test/visual with its Node: the same Nix steps as the job e2e, with
+      # the same cache, and the node modules of test/visual below.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          mkdir -p "$HOME/nix-cache"
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
+      - if: steps.changes.outputs.code == 'true'
+        name: The browser and the fonts of flake.nix
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command sh -c '
+            echo "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH"
+            echo "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=$PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS"
+            echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
+          nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
+      - if: steps.changes.outputs.code == 'true'
+        name: The node modules of test/visual
+        run: cd test/visual && npm ci
+
+      # Runs the full test suite in partitions at the same time, one BEAM and one SQLite file each (conductor#407), and
+      # fails the job on any test failure. It merges the coverage of all partitions into cover/cobertura.xml for the
+      # coverage-diff gate. The partition count is the one of `mix precommit`: Conductor.TestPartitions.count/0.
+      - if: steps.changes.outputs.code == 'true'
+        name: Test suite in partitions
+        run: mix test.partitions --cover
 
       # v3, not v4: Gitea's artifact API does not support upload-artifact v4.
       - if: always() && steps.changes.outputs.code == 'true'
@@ -233,7 +423,9 @@ jobs:
       # It compares with the master commit that the step Code changed? read, never with a new read of master, so a
       # merge on master during the run never turns it red (conductor#368). The scenarios of conductor#368 and
       # conductor#385 run this step's diff-cover line with the diff-cover that it installs; the one of conductor#385 also
-      # runs Playwright with the node modules of the end-to-end step: `mix test` leaves the tag diff_cover out.
+      # runs Playwright with the node modules of test/visual: `mix test` leaves the tag diff_cover out.
+      # test/conductor/partition_coverage_gate_test.exs runs the same line on a report that the merge of
+      # `mix test.partitions --cover` wrote from two partitions (conductor#407).
       - if: steps.changes.outputs.code == 'true'
         name: Changed lines are covered
         run: |
@@ -247,13 +439,34 @@ jobs:
           name: diff-cover-report
           path: diff-cover-report.html
 
+  # The gate (conductor#416): Gitea's branch protection of master and Conductor's RequiredChecksReported read the check
+  # `PR QA / test (pull_request)`, so this job keeps the key test. It waits on every part, runs also when one fails,
+  # and fails and names each part that did not pass: a failure, a cancel or a skip.
+  test:
+    needs: [checks, e2e, suite, laws]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        run: |
+          failed=""
+          for part in "checks ${{ needs.checks.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}"; do
+            result=${part#* }
+            [ "$result" = success ] || failed="$failed ${part% *} ($result)"
+          done
+          if [ -n "$failed" ]; then
+            echo "These jobs did not pass:$failed"
+            exit 1
+          fi
+          echo "Every part passed."
+
   # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
   # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
   # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
   laws:
     runs-on: ubuntu-latest
-    # The image of the job test, with Nix installed in it: the runner starts a container with /bin/sleep, which the
-    # nixos/nix image lacks.
+    # The image of the jobs checks, e2e and suite, with Nix installed in it: the runner starts a container with
+    # /bin/sleep, which the nixos/nix image lacks.
     container:
       image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
     env:
@@ -283,13 +496,26 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container: no init system and no sandbox; root uses the store directly.
       - if: steps.changes.outputs.code == 'true'
         name: Install Nix
         run: |
+          mkdir -p "$HOME/nix-cache"
           curl -sSfL https://install.determinate.systems/nix | \
-            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false"
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - if: steps.changes.outputs.code == 'true'
+        name: The devShell into the cache
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command true
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
 
       # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, and the Lean of lean-toolchain in ~/.elan.
       - if: steps.changes.outputs.code == 'true'
