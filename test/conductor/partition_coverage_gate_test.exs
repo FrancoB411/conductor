@@ -6,13 +6,15 @@ defmodule Conductor.PartitionCoverageGateTest do
   # the CI step runs it with the diff-cover that it installs.
   use ExUnit.Case, async: true
 
+  import Conductor.PartitionCoverage, only: [line: 1]
+
   alias Conductor.PartitionCoverage
 
   @moduletag :diff_cover
   @moduletag :tmp_dir
 
-  # Partition 1 runs line 36, partition 2 runs line 40, and no partition runs line 32. The exports and the merges run
-  # once for the module, in a folder of its own.
+  # Partition 1 runs due?/2, partition 2 runs oldest_kept/1, and no partition runs row/2 (PartitionCoverage.line/1
+  # finds each line). The exports and the merges run once for the module, in a folder of its own.
   setup_all do
     tmp =
       Path.join(
@@ -44,7 +46,9 @@ defmodule Conductor.PartitionCoverageGateTest do
     merged: merged,
     html: html
   } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [36, 40])
+    diff =
+      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:due?), line(:oldest_kept)])
+
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
     assert code == 0, out
@@ -58,11 +62,15 @@ defmodule Conductor.PartitionCoverageGateTest do
          partition_1: partition_1,
          html: html
        } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [36, 40])
+    diff =
+      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:due?), line(:oldest_kept)])
+
     {out, code} = PartitionCoverage.gate(partition_1, diff, html)
 
     assert code != 0, out
-    assert out =~ ~r/#{Regex.escape(PartitionCoverage.file())} \(50(\.0)?%\): Missing lines 40/
+
+    assert out =~
+             ~r/#{Regex.escape(PartitionCoverage.file())} \(50(\.0)?%\): Missing lines #{line(:oldest_kept)}\b/
   end
 
   test "the gate fails on the merged report for a changed line that no partition ran", %{
@@ -70,10 +78,10 @@ defmodule Conductor.PartitionCoverageGateTest do
     merged: merged,
     html: html
   } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [32, 36])
+    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:row), line(:due?)])
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
     assert code != 0, out
-    assert out =~ "Missing lines 32"
+    assert out =~ ~r/Missing lines #{line(:row)}\b/
   end
 end

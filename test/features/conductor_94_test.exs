@@ -32,11 +32,12 @@ defmodule Conductor.Features.Conductor94Test do
 
   @endpoint ConductorWeb.Endpoint
 
-  # The ISO week 2026-W49: Monday 2026-11-30 to Monday 2026-12-07, in UTC.
+  # The ISO week 2026-W49: Monday 2026-11-30 to Monday 2026-12-07, in the Owner's time zone (conductor#417): each
+  # day starts at midnight EST, 05:00 UTC.
   @week "2026-W49"
-  @monday ~U[2026-11-30 00:00:00Z]
-  # The first Clock Fact of the next week: the Measures Sensor saves the week before.
-  @next_week ~U[2026-12-07 01:00:00Z]
+  @monday ~U[2026-11-30 05:00:00Z]
+  # The first Clock Fact of the next week, 1:00 AM EST: the Measures Sensor saves the week before.
+  @next_week ~U[2026-12-07 06:00:00Z]
   # The Owner's Gitea login in config/test.exs, and the account that merges for Conductor.
   @owner "the-owner"
   @merger "dendral-conductor"
@@ -132,7 +133,7 @@ defmodule Conductor.Features.Conductor94Test do
   end
 
   defwhen ~r/^the day's measures run\z/, _, _context do
-    MeasuresPass.run(~U[2026-12-07 01:00:00Z])
+    MeasuresPass.run(@next_week)
     :ok
   end
 
@@ -329,7 +330,7 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  # The time `hour`:`minute` UTC on the day `day` days after Monday of the week.
+  # The time `hour`:`minute` EST on the day `day` days after Monday of the week.
   defp at(day, hour, minute),
     do: @monday |> DateTime.add(day, :day) |> DateTime.add(hour * 3600 + minute * 60)
 

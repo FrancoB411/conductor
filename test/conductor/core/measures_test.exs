@@ -141,8 +141,21 @@ defmodule Conductor.Core.MeasuresTest do
     assert values["lead_time"] == %{median: 1800, slowest: %{card: "c#1", seconds: 1800}}
   end
 
-  test "the periods of a Monday are the Sunday before and the week before, in UTC" do
+  test "the periods of a Monday are the Sunday before and the week before, in the Owner's time zone" do
+    # 00:00:05 EST on Monday 2027-01-04.
     assert [%{period: "2027-01-03"}, %{period: "2026-W53"}] =
-             Measures.due(~U[2027-01-04 00:00:05Z])
+             Measures.due(~U[2027-01-04 05:00:05Z])
+  end
+
+  test "a day at a summer-time switch lasts 23 or 25 hours, and counts its merges per one day" do
+    # Sun 2026-03-08 springs forward; Sun 2026-11-01 falls back.
+    [spring, _week] = Measures.due(~U[2026-03-09 12:00:00Z])
+    assert DateTime.diff(spring.to, spring.from, :hour) == 23
+    [fall, _week] = Measures.due(~U[2026-11-02 12:00:00Z])
+    assert DateTime.diff(fall.to, fall.from, :hour) == 25
+
+    merge = merge("c#1", DateTime.add(spring.from, 3600), DateTime.add(spring.from, 7200))
+    values = values(inputs(%{from: spring.from, to: spring.to, merges: [merge]}))
+    assert values["deploy_frequency"] == 1.0
   end
 end
