@@ -67,8 +67,11 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
   end
 
   test "a call that `timeout` must KILL after its grace time (exit 137) also gives a timeout" do
+    # The stand-in is an Elixir script: its VM must start and ignore TERM before `timeout` sends TERM. On a loaded CI
+    # runner the VM can take more than 1 s to start, and then TERM ends the call (exit 124), so the limit is 5 s. A call
+    # that TERM ends still takes about 5 s, under the 10 s that the test asserts.
     config = Application.fetch_env!(:conductor, ClaudeCode)
-    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :timeout_secs, 1))
+    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :timeout_secs, 5))
     System.put_env("FAKE_REVIEW_SLEEP", "30")
     System.put_env("FAKE_REVIEW_IGNORE_TERM", "1")
 
