@@ -7,11 +7,13 @@
 import { test, expect } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { serve, stories } from "./serve.mjs"
+import { pinned, serve, stories } from "./serve.mjs"
 
 const { pages } = JSON.parse(readFileSync(join(stories, "index.json"), "utf8"))
 let server
 
+// The pictures and their baselines come from the browser and the fonts of flake.nix (conductor#406).
+test.beforeAll(pinned)
 test.beforeAll(async () => { server = await serve() })
 test.afterAll(() => server.close())
 
