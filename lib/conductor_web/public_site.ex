@@ -2,7 +2,8 @@ defmodule ConductorWeb.PublicSite do
   @moduledoc """
   The landing page and the static files of the public site of conductor.dendral.net (conductor#375), which
   `mix site.build` writes into one folder. The page is the one that the app shows at `/landing`: the same template, the
-  same root layout and the same assigns (`ConductorWeb.LandingPage.assigns/1`), with its Docs links to `/docs/`.
+  same root layout and the same assigns (`ConductorWeb.LandingPage.public_assigns/0`), with its Docs links to `/docs/`
+  and its preview card (conductor#420).
   `ConductorWeb.PublicSite.Docs` fits the Docs of the site to its content security policy.
 
   **Bound:** one folder, about 8 MB: the static files of the app and the Docs, after any number of builds
@@ -27,7 +28,7 @@ defmodule ConductorWeb.PublicSite do
 
     unless Process.whereis(Endpoint), do: {:ok, _pid} = Endpoint.start_link()
 
-    assigns = [{:layout, {Layouts, "root"}} | LandingPage.assigns("/docs/")]
+    assigns = [{:layout, {Layouts, "root"}} | LandingPage.public_assigns()]
 
     File.write!(
       Path.join(output, "index.html"),

@@ -2,7 +2,7 @@ defmodule ConductorWeb.LandingPage do
   @moduledoc """
   The assigns of the landing page (conductor#46), which the app shows at `/landing` (`ConductorWeb.PageController`) and
   the public site at its root (`ConductorWeb.PublicSite`, conductor#375). One function gives both, so the two pages
-  never drift apart.
+  never drift apart. Only the public page adds the preview card (`public_assigns/0`).
   """
 
   use ConductorWeb, :verified_routes
@@ -24,5 +24,28 @@ defmodule ConductorWeb.LandingPage do
       body_class:
         "graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased"
     ]
+  end
+
+  @doc """
+  The assigns of the landing page of the public site: those of `assigns/1`, with its Docs links to `/docs/`, and the
+  `preview` card that a chat app such as WhatsApp or Slack shows for a link to the site (conductor#420). A chat app runs
+  no script and reads only the meta tags of the head, so the root layout writes them. The card names absolute URLs of
+  `:public_url` of the config, so the app's own pages never carry it: they are not the public site.
+  """
+  @spec public_assigns() :: keyword()
+  def public_assigns do
+    base = Application.fetch_env!(:conductor, :public_url)
+
+    preview = %{
+      title: "Conductor",
+      description: "Leave your agents working. Come back to merged code.",
+      url: base <> "/",
+      image: base <> ~p"/images/share.png",
+      image_alt: "The Conductor wing, the title Conductor and its tagline",
+      image_width: 1200,
+      image_height: 630
+    }
+
+    [{:preview, preview} | assigns("/docs/")]
   end
 end
