@@ -25,8 +25,9 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
 
   @behaviour Conductor.Adapters.Reviewer
 
-  # The exit code of `timeout` when the time ran out.
-  @timed_out 124
+  # The exit codes of `timeout` when the time ran out: 124 when TERM ended the call, 137 (128 + 9) when `timeout` had to
+  # send KILL after `--kill-after`.
+  @timed_out [124, 137]
 
   @impl true
   @doc "Runs one review with `prompt` as the system prompt and `ask` as the message; one turn, no tools, a time limit."
@@ -38,7 +39,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
     try do
       case System.cmd("timeout", arguments(file, ask), cd: folder) do
         {out, 0} -> answer(out)
-        {_out, @timed_out} -> {:error, :timeout}
+        {_out, code} when code in @timed_out -> {:error, :timeout}
         {out, code} -> {:error, {:claude, code, String.trim(out)}}
       end
     after

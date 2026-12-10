@@ -1,7 +1,7 @@
 defmodule ConductorWeb.StorybookVisualTest do
   # The visual test of the Storybook (conductor#248, Step 5): a real browser opens each story page at 1440 px and 390 px
   # and compares one picture of its states with the baseline of test/visual/baselines/ (test/visual/stories.spec.mjs).
-  # Tagged e2e: `mix test` leaves it out, and the test job of CI runs it with a browser (`mix test --only e2e`).
+  # Tagged e2e: `mix test` leaves it out, and the job e2e of CI runs it with a browser (`mix test --only e2e`).
   # Not async: it builds the stylesheet and rewrites test/visual/out/stories/.
   use ExUnit.Case, async: false
 

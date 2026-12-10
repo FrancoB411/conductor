@@ -4,7 +4,7 @@ defmodule Conductor.Features.Conductor375Test do
   #
   # Each scenario builds the site once (Conductor.BuiltSite.build/0) and serves the built folder with a plain static
   # server that sets the headers of site/nginx.conf, its content security policy too. Scenario 1 is tagged e2e
-  # (`mix test --only e2e`, the test job of CI): a real browser opens the built landing page at 1440 px and 390 px,
+  # (`mix test --only e2e`, the job e2e of CI): a real browser opens the built landing page at 1440 px and 390 px,
   # presses each Docs link, sees no console error (so no file of another site and no inline script or style), and
   # compares the page with the approved baselines of the landing page. Scenario 1 keeps the rule of
   # guides/architecture/ui-and-operations.md "Each link of a page loads a page" for the site: each link of the built

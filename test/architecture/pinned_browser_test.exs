@@ -7,8 +7,8 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
     package and the browser must be the same release.
   - The devShell gives Node, the browser and the fonts, and one `fonts.conf` that lists only those fonts.
   - `test/visual/playwright.config.mjs` draws one way on each host.
-  - The job test of `.gitea/workflows/pr-qa.yml` runs the browser of the devShell, writes no picture into its log, and
-    keeps the pictures of a failed visual test as an artifact.
+  - The jobs e2e and suite of `.gitea/workflows/pr-qa.yml` run the browser of the devShell and write no picture into
+    their log; the job e2e keeps the pictures of a failed visual test as an artifact (conductor#416).
 
   It runs `nix eval` on the flake, and node on the config, which needs `npm ci` in `test/visual`.
   """
@@ -118,28 +118,33 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
     assert config["expect"]["toHaveScreenshot"]["maxDiffPixels"] == 0
   end
 
-  test "the job test runs the browser of the devShell, and writes no picture into its log" do
+  test "the jobs e2e and suite run the browser of the devShell, and write no picture into their log" do
     workflow = YamlElixir.read_from_file!(@workflow)
-    steps = get_in(workflow, ["jobs", "test", "steps"])
-    runs = Enum.map_join(steps, "\n", &(&1["run"] || ""))
 
-    assert Enum.any?(
-             steps,
-             &(&1["name"] == "Install Nix" and &1["run"] =~ "install.determinate.systems")
-           ),
-           "the job test installs Nix"
+    for job <- ["e2e", "suite"] do
+      steps = get_in(workflow, ["jobs", job, "steps"])
+      runs = Enum.map_join(steps, "\n", &(&1["run"] || ""))
 
-    assert Enum.any?(
-             steps,
-             &(&1["uses"] == "actions/cache@v3" and &1["with"]["path"] == "~/nix-cache")
-           ),
-           "the job test caches the Nix store"
+      assert Enum.any?(
+               steps,
+               &(&1["name"] == "Install Nix" and &1["run"] =~ "install.determinate.systems")
+             ),
+             "the job #{job} installs Nix"
 
-    assert runs =~ ~s(echo "PLAYWRIGHT_BROWSERS_PATH=),
-           "the steps get the browser of the devShell"
+      assert Enum.any?(
+               steps,
+               &(&1["uses"] == "actions/cache@v3" and &1["with"]["path"] == "~/nix-cache")
+             ),
+             "the job #{job} caches the Nix store"
 
-    assert runs =~ ~s(echo "FONTCONFIG_FILE=), "the steps get the fonts of the devShell"
-    refute runs =~ "playwright install", "Playwright downloads no browser of its own"
+      assert runs =~ ~s(echo "PLAYWRIGHT_BROWSERS_PATH=),
+             "the steps of the job #{job} get the browser of the devShell"
+
+      assert runs =~ ~s(echo "FONTCONFIG_FILE=),
+             "the steps of the job #{job} get the fonts of the devShell"
+
+      refute runs =~ "playwright install", "Playwright downloads no browser of its own"
+    end
 
     for {job, %{"steps" => steps}} <- workflow["jobs"], step <- steps do
       refute (step["run"] || "") =~ "base64",
@@ -149,11 +154,11 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
              "#{@workflow}: the job #{job} caches Playwright's own browser"
     end
 
-    assert Enum.any?(steps, fn step ->
+    assert Enum.any?(get_in(workflow, ["jobs", "e2e", "steps"]), fn step ->
              step["uses"] == "actions/upload-artifact@v3" and step["if"] =~ "failure()" and
                step["with"]["path"] == "test/visual/out/pictures/"
            end),
-           "the job test keeps the pictures of a failed visual test as an artifact"
+           "the job e2e keeps the pictures of a failed visual test as an artifact"
   end
 
   defp nix_eval!(args) do

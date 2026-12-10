@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor406Test do
   # dendral/conductor#406: the visual test makes the same pictures on the workstation and in CI, because both run
   # Playwright with the Chromium and the fonts of flake.nix. The scenarios run the real visual test of the Storybook
   # (test/visual/stories.spec.mjs) on the story page of the icon, at 1440 px, with the baselines in a temporary folder
-  # (BASELINES), so they never touch test/visual/baselines/. Scenario 3 reads the artifact step of the job test of
+  # (BASELINES), so they never touch test/visual/baselines/. Scenario 3 reads the artifact step of the job e2e of
   # .gitea/workflows/pr-qa.yml, and checks that the folder it uploads holds the pictures of the failed run.
   # Tagged e2e: it needs the shell of flake.nix and `npm ci` in test/visual, as the end-to-end step of CI gives it.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -159,9 +159,9 @@ defmodule Conductor.Features.Conductor406Test do
     )
   end
 
-  # The step of the job test that uploads the pictures of a failed visual test.
+  # The step of the job e2e that uploads the pictures of a failed visual test.
   defp artifact_step! do
-    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "test", "steps"])
+    steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", "e2e", "steps"])
 
     step =
       Enum.find(steps, fn step ->
@@ -169,7 +169,7 @@ defmodule Conductor.Features.Conductor406Test do
           step["with"]["name"] == "visual-pictures"
       end)
 
-    assert step, "#{@workflow}: the job test uploads the pictures of a failed visual test"
+    assert step, "#{@workflow}: the job e2e uploads the pictures of a failed visual test"
     step
   end
 end

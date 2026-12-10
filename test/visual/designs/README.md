@@ -116,7 +116,7 @@ good news is storybook means one image per page."). `../stories.spec.mjs` (Playw
 opens each story page at 1440 px and 390 px in a real browser and compares the picture of its states with
 `../baselines/story-<part>-<width>.png`. No pixel may change (`maxDiffPixels: 0`; kept by
 `test/visual/stories.spec.mjs`). `test/conductor_web/storybook_visual_test.exs` saves the pages and runs it: `mix test
---only e2e`, which the test job of CI runs.
+--only e2e`, which the job e2e of CI runs.
 
 Each run draws with the Chromium and the fonts that `flake.nix` pins, on the workstation and in CI, so a baseline made
 on the workstation matches CI pixel for pixel ([the decision](../../../docs/decisions/20261210000937-visual-baselines-from-the-nix-pinned-browser.md)).

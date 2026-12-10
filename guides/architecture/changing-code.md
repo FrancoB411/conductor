@@ -50,7 +50,7 @@ is the one list of checks.
 - **The start logic is Elixir.** To change how Conductor starts, edit `Conductor.Start`. Do not edit
   `scripts/start.sh`: it does only the bootstrap (the decision log, "The start command"). [Start Conductor](../start.md)
   gives the steps of a start.
-- **The suite runs in partitions.** `mix precommit` and the job test of CI run `mix test.partitions`: several
+- **The suite runs in partitions.** `mix precommit` and the job suite of CI run `mix test.partitions`: several
   `mix test` at the same time, each with its own BEAM and its own SQLite file. Both run the same 4 partitions, from one
   setting; CI adds `--cover`. The task merges the coverage of all partitions into the one
   `cover/cobertura.xml` that the changed-line check reads (kept by `test/features/conductor_407_test.exs` and

@@ -92,8 +92,8 @@ defmodule Conductor.PartitionCoverage do
   """
   def gate(report, diff_file, html) do
     line =
-      "Changed lines are covered"
-      |> PrQa.step!()
+      "suite"
+      |> PrQa.step!("Changed lines are covered")
       |> String.split("\n")
       |> Enum.find(&String.starts_with?(&1, "diff-cover "))
 
