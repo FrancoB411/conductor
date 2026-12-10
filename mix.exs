@@ -29,7 +29,8 @@ defmodule Conductor.MixProject do
         precommit: :test,
         coveralls: :test,
         "coveralls.cobertura": :test,
-        "test.partitions": :test
+        "test.partitions": :test,
+        "test.e2e": :test
       ]
     ]
   end

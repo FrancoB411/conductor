@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor428Test do
   @workflow ".gitea/workflows/pr-qa.yml"
 
   # The parts of the gate job test (conductor#416) that fetch deps, and the job laws.
-  @test_parts ["checks", "e2e", "suite"]
+  @test_parts ["checks", "e2e-1", "e2e-2", "suite"]
   @jobs @test_parts ++ ["laws"]
 
   # Each command that connects to hex.pm.
