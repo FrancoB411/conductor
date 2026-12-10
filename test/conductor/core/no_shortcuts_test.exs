@@ -17,7 +17,13 @@ defmodule Conductor.Core.NoShortcutsTest do
   alias Conductor.Core.Lifecycle.ValidSpec
 
   @tag_ "conductor/sc-0f9566ea"
-  @green %PullRequest{card: "c#1", number: 1, head: "c0ffee1", ci: "success"}
+  @green %PullRequest{
+    card: "c#1",
+    number: 1,
+    head: "c0ffee1",
+    ci: "success",
+    ci_commit: "c0ffee1"
+  }
   @listed %Shortcuts{card: "c#1", listed: [@tag_]}
 
   # The Facts of a reversible Card in Review, with green CI on c0ffee1, and `shortcuts`.
@@ -104,7 +110,7 @@ defmodule Conductor.Core.NoShortcutsTest do
       assert CommandPicker.pick(event) == []
 
       # A new commit, or a new list, gives a new fingerprint, so its search runs.
-      newer = %{stays | pull_request: %{@green | head: "c0ffee2"}}
+      newer = %{stays | pull_request: %{@green | head: "c0ffee2", ci_commit: "c0ffee2"}}
       assert walk(newer).fingerprint == "c0ffee2:" <> @tag_
 
       more = %{stays | shortcuts: %{stays.shortcuts | listed: [@tag_, "harness/sc-0000000a"]}}

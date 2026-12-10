@@ -19,6 +19,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -144,6 +147,47 @@ defmodule Conductor.Runtime.StateKeeperTest do
     saved = Repo.get!(CardState, card).facts
     refute Map.has_key?(saved, "blockers")
     assert CardState.facts(Repo.get!(CardState, card)).blockers == [blocker]
+  end
+
+  describe "the required checks in the row (conductor#408)" do
+    @open %PullRequest{card: "c#1", number: 7, head: "a", ci: "success", ci_commit: "a"}
+
+    test "the row saves the required checks inside the Card text, and reads them back", %{
+      card: card
+    } do
+      checks = %RequiredChecks{card: card, commit: "a", required: ["ci"], reported: ["ci"]}
+
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+      :ok = StateKeeper.update(checks)
+
+      saved = Repo.get!(CardState, card).facts
+      refute Map.has_key?(saved, "required_checks")
+      assert CardState.facts(Repo.get!(CardState, card)).required_checks == checks
+    end
+
+    # The first start after the Deploy of conductor#408 reads rows with no such key. Scenario 2 of the Card: the Check
+    # fails closed for them, so the walk names no merge until the GitHost Sensor reads the required checks again.
+    test "a row saved before conductor#408 reads no required checks, and its walk names no merge" do
+      facts = %{
+        column: "Review",
+        card: %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]},
+        pull_request: @open
+      }
+
+      old = stored(CardState.new("c#1", facts))
+      refute Map.has_key?(old.facts["card"], "required_checks")
+
+      read = CardState.facts(old)
+      refute Map.has_key?(read, :required_checks)
+      assert RequiredChecksReported.check(read) == :fail
+
+      {walk, _results} = Lifecycle.walk("c#1", read, %{})
+      assert %{stage: :build, fix: nil, check: RequiredChecksReported} = walk
+    end
+
+    # The row as the table gives it back: its Facts as JSON.
+    defp stored(row), do: %{row | facts: row.facts |> Jason.encode!() |> Jason.decode!()}
   end
 
   test "a row saved before conductor#84 reads a pull request with no files" do
@@ -279,17 +323,46 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
       # A text that passes SpecValid (conductor#199), so the walk reaches the Checks of the pull request.
       :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "a", ci: "failure"})
+
+      # As the GitHost Sensor does, the required checks of each newest commit come before its pull request
+      # (conductor#408).
+      :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "a"})
+
+      :ok =
+        StateKeeper.update(%PullRequest{
+          card: card,
+          number: 7,
+          head: "a",
+          ci: "failure",
+          ci_commit: "a"
+        })
+
       StateKeeperReads.subscribe_to_events()
 
-      # A new commit while CI runs changes the walk: it stops at CIEnded, with no fix (conductor#66).
-      :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "pending"})
+      # A new commit while CI runs changes the walk: it stops with no fix (conductor#66).
+      :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "b"})
+
+      :ok =
+        StateKeeper.update(%PullRequest{
+          card: card,
+          number: 7,
+          head: "b",
+          ci: "pending",
+          ci_commit: "b"
+        })
+
       assert_received {:event, %{card: ^card, fix: nil, failed_commits: ["a"]}}
 
       for _tick <- 1..3,
           do:
             :ok =
-              StateKeeper.update(%PullRequest{card: card, number: 7, head: "b", ci: "failure"})
+              StateKeeper.update(%PullRequest{
+                card: card,
+                number: 7,
+                head: "b",
+                ci: "failure",
+                ci_commit: "b"
+              })
 
       assert_received {:event, %{card: ^card, failed_commits: ["a", "b"]}}
       refute_received {:event, %{card: ^card}}

@@ -23,7 +23,7 @@ defmodule Conductor.Laws do
   @compile {:no_warn_undefined, [Lynx.Laws, Conductor.Laws.CommandPicker]}
 
   @laws [
-    :no_merge_without_permission,
+    :merge_only_in_review_at_head,
     :at_most_one_command_of_each_kind,
     :move_carries_its_column
   ]
@@ -32,7 +32,7 @@ defmodule Conductor.Laws do
   @namespaces %{
     "Common" => @laws,
     "Picker" => @laws,
-    "NoMergeWithoutPermission" => [:no_merge_without_permission],
+    "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
     "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
     "MoveCarriesItsColumn" => [:move_carries_its_column]
   }

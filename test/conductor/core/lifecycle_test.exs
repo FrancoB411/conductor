@@ -18,7 +18,7 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
 
-  @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending"}
+  @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending", ci_commit: "abc"}
   # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
   @reversible %Card{card: "c#1", labels: ["Building"]}
   # Conductor's code review passed the newest commit, abc (conductor#165).
@@ -119,7 +119,7 @@ defmodule Conductor.Core.LifecycleTest do
              %{stage: :review, fix: :review_code, fingerprint: nil, check: CodeReviewPassed}
 
     # A review of an older commit counts for nothing: the Engineer pushed, so the new commit gets its own review.
-    pushed = %{facts | pull_request: %{green | head: "def"}}
+    pushed = %{facts | pull_request: %{green | head: "def", ci_commit: "def"}}
 
     for review <- [failed, stopped, @passed] do
       assert walk(Map.put(pushed, :code_review, review)) ==
@@ -139,10 +139,17 @@ defmodule Conductor.Core.LifecycleTest do
   test "a new head in Review gives Build while its CI runs or after it fails" do
     reviewed = %{column: "Review", card: @reversible, code_review: @passed}
 
-    assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def"})) ==
+    assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def", ci_commit: "def"})) ==
              %{stage: :build, fix: nil, fingerprint: nil, check: CIEnded}
 
-    assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def", ci: "failure"})) ==
+    assert walk(
+             Map.put(reviewed, :pull_request, %{
+               @open
+               | head: "def",
+                 ci: "failure",
+                 ci_commit: "def"
+             })
+           ) ==
              %{stage: :build, fix: :tell_engineer, fingerprint: "def", check: CIGreen}
   end
 
@@ -185,7 +192,7 @@ defmodule Conductor.Core.LifecycleTest do
 
   describe "the saved results (conductor#71)" do
     # CI ended red: the walk passes CIEnded and stops at CIGreen.
-    @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+    @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure", ci_commit: "abc"}
 
     test "Zero: with no saved result, the walk runs each Check it reaches and saves its result" do
       facts = %{column: "Build", pull_request: @red}

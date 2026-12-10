@@ -24,7 +24,7 @@ defmodule Conductor.Core.Events.CheckRanAgain do
   def of([%CardChanged{card: card, fix: fix} = changed], %{again: at}) do
     commands =
       for %{command: ^fix, fingerprint: fingerprint} = command <-
-            CommandPicker.pick(changed, merge?: true) ++ CommandPicker.update(changed),
+            CommandPicker.pick(changed) ++ CommandPicker.update(changed),
           do: Map.merge(command, %{fingerprint: Fingerprinter.again(fingerprint, at), again: at})
 
     [%__MODULE__{card: card, again: at, commands: commands}]

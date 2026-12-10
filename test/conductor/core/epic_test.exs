@@ -117,7 +117,13 @@ defmodule Conductor.Core.EpicTest do
           scenarios: scenarios(@feature),
           test: test
         },
-        pull_request: %PullRequest{card: "conductor#7", number: 1, head: "c0ffee1", merged: false}
+        pull_request: %PullRequest{
+          card: "conductor#7",
+          number: 1,
+          head: "c0ffee1",
+          merged: false,
+          ci_commit: "c0ffee1"
+        }
       }
     end
 
@@ -155,12 +161,16 @@ defmodule Conductor.Core.EpicTest do
         base
         |> put_in([:epic, Access.key(:test)], %{stale | commit: "c0ffee2"})
         |> put_in([:pull_request, Access.key(:head)], "c0ffee2")
+        |> put_in([:pull_request, Access.key(:ci_commit)], "c0ffee2")
 
       assert {%{fingerprint: same}, _} = Lifecycle.walk("conductor#7", pushed, %{})
       assert same == walk.fingerprint
 
       # An Epic test of an older commit gives no fix until the Sensor reads the newest.
-      behind = put_in(base, [:pull_request, Access.key(:head)], "c0ffee3")
+      behind =
+        base
+        |> put_in([:pull_request, Access.key(:head)], "c0ffee3")
+        |> put_in([:pull_request, Access.key(:ci_commit)], "c0ffee3")
 
       assert {%{fix: :notify_engineer, fingerprint: nil}, _} =
                Lifecycle.walk("conductor#7", behind, %{})

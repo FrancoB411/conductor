@@ -9,6 +9,7 @@ defmodule Conductor.Features.Conductor71Test do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.FingerprintLists
@@ -55,14 +56,33 @@ defmodule Conductor.Features.Conductor71Test do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     # A text that passes SpecValid (conductor#199), so the walk reaches CIGreen.
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-    :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: "failure"})
+
+    # As the GitHost Sensor does, the required checks of the newest commit come before the pull request (conductor#408).
+    :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "c1"})
+
+    :ok =
+      StateKeeper.update(%PullRequest{
+        card: card,
+        number: 7,
+        head: "c1",
+        ci: "failure",
+        ci_commit: "c1"
+      })
+
     assert %{result: :fail} = saved = StateKeeperReads.results(card)[CIGreen]
     {:ok, %{saved: saved}}
   end
 
   # CI runs again on the same commit and passes: the pull request changes, and its newest commit does not.
   defwhen ~r/^one Fact it reads changes and the newest commit stays the same\z/, _, %{card: card} do
-    :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: "success"})
+    :ok =
+      StateKeeper.update(%PullRequest{
+        card: card,
+        number: 7,
+        head: "c1",
+        ci: "success",
+        ci_commit: "c1"
+      })
   end
 
   defthen ~r/^the StateKeeper runs the Check again\z/, _, %{card: card, saved: saved} do

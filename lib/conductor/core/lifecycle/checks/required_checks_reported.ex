@@ -7,8 +7,12 @@ defmodule Conductor.Core.Lifecycle.Checks.RequiredChecksReported do
   the green result of the others.
 
   No Command fixes it: Conductor waits on CI. Past the time "No CI started after", the Card's `ci-running` Stop names
-  each check with no status (`Conductor.Core.Stops`). A merged pull request passes it, and so does a Card with no
-  `:required_checks` Fact (a row saved before conductor#122, or a Card with no open pull request).
+  each check with no status (`Conductor.Core.Stops`). A merged pull request passes it.
+
+  It fails closed (conductor#408): an open pull request with no `:required_checks` Fact, or with a Fact of no commit,
+  fails it, so a row saved before conductor#122 never skips the required checks before the merge. The GitHost Sensor
+  gives the Fact with each read of an open pull request, so its next read ends that wait. A Card with no open pull
+  request and no Fact passes it: `PullRequestOpen` stops the walk then.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
@@ -20,9 +24,13 @@ defmodule Conductor.Core.Lifecycle.Checks.RequiredChecksReported do
   @impl true
   def check(%{pull_request: %{merged: true}}), do: :pass
 
-  def check(%{required_checks: %{commit: commit} = checks, pull_request: %{head: head}}) do
-    if commit == head and checks.required -- checks.reported == [], do: :pass, else: :fail
-  end
+  def check(%{required_checks: %{commit: head} = checks, pull_request: %{head: head}})
+      when is_binary(head),
+      do: if(checks.required -- checks.reported == [], do: :pass, else: :fail)
+
+  def check(%{required_checks: _checks}), do: :fail
+
+  def check(%{pull_request: %{number: number}}) when is_integer(number), do: :fail
 
   def check(_facts), do: :pass
 
