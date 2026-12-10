@@ -3,7 +3,8 @@ defmodule Conductor.Architecture.OneMasterReadTest do
   CI compares each pull request with the master commit that the run read at its start (conductor#368). So no job of
   `.gitea/workflows` reads master twice: a second read can find a newer master, and a compare with it failed five runs
   on 2026-12-08 with "no merge base". A job reads master once, in its step "Code changed?", and each later step uses
-  the output base of that step. A read is a `git fetch` that names master.
+  the output base of that step. A read is a `git fetch` that names master. The deps steps of a job (conductor#428)
+  come after that read and read master no second time.
 
   `mix test` runs this check, and the `lint-workflows` job of PR QA runs it with plain elixir, with no deps:
   `elixir -e ExUnit.start -r test/architecture/one_master_read_test.exs`. So it reads each workflow as lines, not
@@ -67,46 +68,95 @@ defmodule Conductor.Architecture.OneMasterReadTest do
     assert reads(workflow) == %{"test" => [7, 9], "laws" => [14], "other" => [18]}
   end
 
+  # The deps steps of conductor#428 (the cache step `id: deps`, Hex, rebar and `mix deps.get` with its retry, and the
+  # step of its own that `laws` now has) read no master: the one read of the job is in "Code changed?", before them.
+  test "each job that fetches deps reads master at most once, and before its deps steps" do
+    workflows = Path.wildcard(".gitea/workflows/*.{yml,yaml}")
+
+    jobs =
+      for path <- workflows,
+          text = File.read!(path),
+          reads = reads(text),
+          {job, [first_fetch | _fetches]} <- fetches(text) do
+        job_reads = Map.get(reads, job, [])
+
+        assert length(job_reads) <= 1,
+               "#{path}: the job #{job} reads master at lines #{Enum.join(job_reads, ", ")}. Read it once, in the " <>
+                 "step \"Code changed?\"."
+
+        assert Enum.all?(job_reads, &(&1 < first_fetch)),
+               "#{path}: the job #{job} reads master at line #{Enum.join(job_reads, ", ")}, after its deps steps at " <>
+                 "line #{first_fetch}. Read it in the step \"Code changed?\", before the deps steps."
+
+        job
+      end
+
+    assert "laws" in jobs and "checks" in jobs
+  end
+
+  test "the check finds a read of master in the retry line of mix deps.get" do
+    workflow = """
+    jobs:
+      laws:
+        steps:
+          - name: Code changed?
+            run: git fetch -q origin master
+          - id: deps
+            uses: actions/cache@v3
+          - name: mix deps.get
+            run: mix deps.get || { sleep 15; git fetch origin master; mix deps.get; }
+    """
+
+    assert reads(workflow) == %{"laws" => [5, 9]}
+    assert fetches(workflow) == %{"laws" => [8, 9]}
+  end
+
   # Each job of the workflow `text`, with the number of each line of it that reads master. A comment does not count.
-  defp reads(text) do
+  defp reads(text), do: lines(text, &read?/1)
+
+  # Each job of the workflow `text`, with the number of each line of it that runs `mix deps.get`.
+  defp fetches(text), do: lines(text, &fetch?/1)
+
+  defp lines(text, match?) do
     text
     |> String.split("\n")
     |> Enum.with_index(1)
-    |> Enum.reduce({nil, %{}}, &read/2)
+    |> Enum.reduce({nil, %{}}, &line(&1, &2, match?))
     |> elem(1)
   end
 
   # One line: `where` is nil outside `jobs:`, :jobs before its first job, or the name of the job of the line.
-  defp read({line, n}, {where, acc}) do
-    case kind(line, where) do
+  defp line({line, n}, {where, acc}, match?) do
+    case kind(line, where, match?) do
       :jobs -> {:jobs, acc}
       :top -> {nil, acc}
       {:job, name} -> {name, acc}
-      :read -> {where, Map.update(acc, where, [n], &(&1 ++ [n]))}
+      :match -> {where, Map.update(acc, where, [n], &(&1 ++ [n]))}
       :other -> {where, acc}
     end
   end
 
-  defp kind(line, where) do
+  defp kind(line, where, match?) do
     cond do
       line =~ ~r/^jobs:\s*\z/ -> :jobs
       line =~ ~r/^\S/ -> :top
-      true -> in_jobs(line, where)
+      true -> in_jobs(line, where, match?)
     end
   end
 
   # A line inside `jobs:`: the start of a job, or a line of a job.
-  defp in_jobs(_line, nil), do: :other
+  defp in_jobs(_line, nil, _match?), do: :other
 
-  defp in_jobs(line, where) do
+  defp in_jobs(line, where, match?) do
     case Regex.run(~r/^  ([\w-]+):\s*\z/, line) do
       [_line, name] -> {:job, name}
-      nil -> if is_binary(where) and read?(line), do: :read, else: :other
+      nil -> if is_binary(where) and code?(line) and match?.(line), do: :match, else: :other
     end
   end
 
-  defp read?(line),
-    do:
-      not String.starts_with?(String.trim_leading(line), "#") and
-        line =~ ~r/\bgit\s+fetch\b.*\bmaster\b/
+  defp code?(line), do: not String.starts_with?(String.trim_leading(line), "#")
+
+  defp read?(line), do: line =~ ~r/\bgit\s+fetch\b.*\bmaster\b/
+
+  defp fetch?(line), do: line =~ ~r/\bmix deps\.get\b/
 end
