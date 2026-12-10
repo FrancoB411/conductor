@@ -20,44 +20,42 @@ defmodule Conductor.Laws.CommandPicker do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
-  law(no_merge_without_permission(card, stage, fix, fingerprint, column, head, failed_commits),
+  # docs/laws/core.md, Law 2.2.3 (conductor#408): the picker gives the merge if and only if the Card is in Review, the
+  # fix is the merge and the fingerprint is a binary; the merge names the Event's Card, fingerprint and head.
+  law(merge_only_in_review_at_head(card, stage, fix, fingerprint, column, head, failed_commits),
     requires:
       event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits),
     expects:
-      no_merge?(
+      merges_right?(
         CommandPicker.pick(
-          card |> event(stage, fix, fingerprint) |> pull_request(column, head, failed_commits),
-          merge?: false
-        )
+          card
+          |> event(stage, fix, fingerprint)
+          |> pull_request(column, head, failed_commits)
+        ),
+        merge?(stage, fix, fingerprint),
+        card,
+        fingerprint,
+        head
       ),
     proof: ~LEAN"""
-    exact NoMergeWithoutPermission.proof card stage fix fingerprint column head failed_commits requires
+    exact MergeOnlyInReviewAtHead.proof card stage fix fingerprint column head failed_commits requires
     """
   )
 
   law(
-    at_most_one_command_of_each_kind(
-      card,
-      stage,
-      fix,
-      fingerprint,
-      column,
-      head,
-      failed_commits,
-      merge
-    ),
+    at_most_one_command_of_each_kind(card, stage, fix, fingerprint, column, head, failed_commits),
     requires:
-      event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits) and
-        is_boolean(merge),
+      event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits),
     expects:
       one_of_each_kind?(
         CommandPicker.pick(
-          card |> event(stage, fix, fingerprint) |> pull_request(column, head, failed_commits),
-          merge?: merge
+          card
+          |> event(stage, fix, fingerprint)
+          |> pull_request(column, head, failed_commits)
         )
       ),
     proof: ~LEAN"""
-    exact AtMostOneCommandOfEachKind.proof card stage fix fingerprint column head failed_commits merge requires
+    exact AtMostOneCommandOfEachKind.proof card stage fix fingerprint column head failed_commits requires
     """
   )
 
@@ -95,6 +93,32 @@ defmodule Conductor.Laws.CommandPicker do
   defp binaries?([]), do: true
   defp binaries?([head | tail]), do: is_binary(head) and binaries?(tail)
   defp binaries?(_other), do: false
+
+  # True when the Event of `stage`, `fix` and `fingerprint` names the merge: a Card in Review whose fix is the merge,
+  # with a fingerprint.
+  defp merge?(:review, :merge_pull_request, fingerprint), do: is_binary(fingerprint)
+  defp merge?(_stage, _fix, _fingerprint), do: false
+
+  # True when `commands` holds one merge that names `card`, `fingerprint` and `head` if `merge` is true, and no merge
+  # if it is false.
+  defp merges_right?([], merge, _card, _fingerprint, _head), do: not merge
+
+  defp merges_right?(
+         [%{command: :merge_pull_request} = command | rest],
+         merge,
+         card,
+         fingerprint,
+         head
+       ),
+       do: merge and names?(command, card, fingerprint, head) and no_merge?(rest)
+
+  defp merges_right?([_command | rest], merge, card, fingerprint, head),
+    do: merges_right?(rest, merge, card, fingerprint, head)
+
+  defp names?(%{card: card, fingerprint: fingerprint, head: head}, card, fingerprint, head),
+    do: true
+
+  defp names?(_command, _card, _fingerprint, _head), do: false
 
   # True when no Command of `commands` is the merge.
   defp no_merge?([]), do: true

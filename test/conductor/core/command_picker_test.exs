@@ -14,7 +14,7 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
 
-  test "an Event that names the merge as its fix gives one merge Command of its newest commit, only when the merge is on" do
+  test "an Event that names the merge as its fix gives one merge Command of its newest commit" do
     event = %CardChanged{
       card: "c#1",
       stage: :review,
@@ -23,22 +23,23 @@ defmodule Conductor.Core.CommandPickerTest do
       head: "c0ffee1"
     }
 
-    assert CommandPicker.pick(event, merge?: true) == [
+    assert CommandPicker.pick(event) == [
              %{command: :merge_pull_request, card: "c#1", fingerprint: "v1:abc", head: "c0ffee1"}
            ]
 
-    assert CommandPicker.pick(event, merge?: true) == CommandPicker.pick(event, merge?: true)
+    assert CommandPicker.pick(event) == CommandPicker.pick(event)
 
-    # The Owner merges by hand until card 6b: by default no merge is picked.
-    assert CommandPicker.pick(event) == []
+    # The same Event of a Card in Build gives no merge: only ReviewToDone names the merge (conductor#408).
+    refute Enum.any?(
+             CommandPicker.pick(%{event | stage: :build}),
+             &(&1.command == :merge_pull_request)
+           )
   end
 
   test "an Event with no fix, or with no fingerprint, gives no fix Command" do
     assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :build}) == []
 
-    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, fix: :merge_pull_request},
-             merge?: true
-           ) ==
+    assert CommandPicker.pick(%CardChanged{card: "c#1", stage: :review, fix: :merge_pull_request}) ==
              []
   end
 
@@ -123,23 +124,27 @@ defmodule Conductor.Core.CommandPickerTest do
           })
         )
 
-      assert CommandPicker.pick(event, merge?: true) == [
+      assert CommandPicker.pick(event) == [
                %{command: :move_card, card: "c#1", fingerprint: "c#1:done", column: "Done"}
              ],
              column
     end
   end
 
-  test "a green pull request in Build gives the move to Review and no merge" do
+  # Before conductor#408 this Event gave no merge, as `pick/2` turned the merge off unless the caller passed
+  # `merge?: true`. Both callers did, so the merge of a Card in Review comes with its move now, as in production.
+  test "a green pull request of a Card in Review whose column is Build gives the merge and the move to Review" do
     event = %CardChanged{
       card: "c#1",
       stage: :review,
       fix: :merge_pull_request,
       fingerprint: "abc",
+      head: "c0ffee1",
       column: "Build"
     }
 
     assert CommandPicker.pick(event) == [
+             %{command: :merge_pull_request, card: "c#1", fingerprint: "abc", head: "c0ffee1"},
              %{command: :move_card, card: "c#1", fingerprint: "c#1:review", column: "Review"}
            ]
   end
@@ -157,7 +162,8 @@ defmodule Conductor.Core.CommandPickerTest do
         card: "c#1",
         number: 1,
         head: "abc",
-        ci: ci
+        ci: ci,
+        ci_commit: "abc"
       }
 
       {walk, _results} =
@@ -262,7 +268,6 @@ defmodule Conductor.Core.CommandPickerTest do
 
       review = %{command: :review_code, card: "c#1", fingerprint: "abc", head: "abc"}
       assert CommandPicker.pick(event) == [review]
-      assert CommandPicker.pick(event, merge?: true) == [review]
 
       # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
       assert CommandPicker.pick(%{event | fingerprint: nil}) == []

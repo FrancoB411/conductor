@@ -4,10 +4,10 @@ Feature: CI proves the CommandPicker's laws
   I want each law of the CommandPicker proved in CI for every Event
 
   @laws
-  Scenario: No merge without the caller's permission
+  Scenario: The picker merges only the head of a Card in Review
     Given any CardChanged Event
-    When the CommandPicker picks with merge? false
-    Then no picked Command is merge_pull_request
+    When the CommandPicker picks its Commands
+    Then it picks merge_pull_request if and only if the stage is review, the fix is merge_pull_request and the fingerprint is a binary, and the Command names the event's head
 
   @laws
   Scenario: At most three Commands, no two of the same kind

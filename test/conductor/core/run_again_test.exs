@@ -20,7 +20,7 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.ValidSpec
 
-  @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+  @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure", ci_commit: "abc"}
 
   describe "the Fact finds its Check by name" do
     test "a Check's name gives its module and the time as text" do

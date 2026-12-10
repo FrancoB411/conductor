@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor79Test do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -33,7 +34,14 @@ defmodule Conductor.Features.Conductor79Test do
     # Before the deploy: the Card is in Build, its pull request is green, so its Stage is Review. The StateKeeper saved
     # these Facts, and ObanUniqueJob kept the move to Review in the old form, with the column only in the fingerprint.
     # CI failed on an earlier commit of the pull request, so the Card has FailedCommits too.
-    pull_request = %PullRequest{card: card, number: 7, head: "c0ffee1", ci: "success"}
+    pull_request = %PullRequest{
+      card: card,
+      number: 7,
+      head: "c0ffee1",
+      ci: "success",
+      ci_commit: "c0ffee1"
+    }
+
     failed = %FailedCommits{number: 7, heads: ["bad0001"]}
 
     # Its text passes SpecValid (conductor#199); the row keeps no `:spec` Fact, and the read computes it again. The
@@ -46,7 +54,9 @@ defmodule Conductor.Features.Conductor79Test do
       approved: text,
       spec: [],
       pull_request: pull_request,
-      failed_commits: failed
+      failed_commits: failed,
+      # The repo requires no check, and the row keeps the Fact (conductor#408).
+      required_checks: %RequiredChecks{card: card, commit: "c0ffee1"}
     }
 
     Repo.insert!(CardState.new(card, facts))

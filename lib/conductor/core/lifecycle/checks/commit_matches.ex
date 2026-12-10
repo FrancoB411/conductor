@@ -3,8 +3,12 @@ defmodule Conductor.Core.Lifecycle.Checks.CommitMatches do
   Passes when the GitHost reported the check results of the newest commit of the Card's pull request (conductor#122):
   the commit whose statuses gave the CI result (`ci_commit`) is `head`. So the CI Checks after it never read the result
   of an older commit. No Command fixes it: the GitHost Sensor reads the newest commit at its next pass. A merged pull
-  request passes it, and so does a Fact with no `ci_commit` (a row saved before conductor#122): `CIEnded` then waits
-  for a result.
+  request passes it.
+
+  It fails closed (conductor#408): an open pull request with no `ci_commit`, or with no `head`, fails it, so a row saved
+  before conductor#122 never lets the CI result of an older commit count for the newest. The Gitea Adapter always gives
+  `ci_commit`, so the next read of the Sensor ends that wait. With no open pull request it passes: `PullRequestOpen`
+  stops the walk then.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
@@ -16,9 +20,9 @@ defmodule Conductor.Core.Lifecycle.Checks.CommitMatches do
   @impl true
   def check(%{pull_request: %{merged: true}}), do: :pass
 
-  def check(%{pull_request: %{ci_commit: commit, head: head}})
-      when is_binary(commit) and commit != head,
-      do: :fail
+  def check(%{pull_request: %{ci_commit: head, head: head}}) when is_binary(head), do: :pass
+
+  def check(%{pull_request: %{number: number}}) when is_integer(number), do: :fail
 
   def check(_facts), do: :pass
 

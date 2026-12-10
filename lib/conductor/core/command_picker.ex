@@ -6,7 +6,7 @@ defmodule Conductor.Core.CommandPicker do
   One Event gives up to three Commands:
   - the fix Command that the Event names, when it has a fingerprint (`:tell_engineer` only when CI failed on fewer
     than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
-    `:merge_pull_request` only for a Card in Review, and only when the caller passes `merge?: true`).
+    `:merge_pull_request` only for a Card in Review, whose walk passed every Check before the merge; conductor#408).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
     checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
     fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
@@ -24,7 +24,7 @@ defmodule Conductor.Core.CommandPicker do
     (`:column`). Its fingerprint is `<card>:<stage>`, so a Card moves into the column of each Stage once. The move goes
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
-  `pick/2` starts no Engineer: `admit/1` picks the start of each Engineer from the `BuildQueue` Event of each
+  `pick/1` starts no Engineer: `admit/1` picks the start of each Engineer from the `BuildQueue` Event of each
   `Engineers` Fact, while fewer Engineers than the limit run (conductor#203). `update/1` picks the update of a branch
   behind master (conductor#49). `back/1` picks the comment of a move back
   (conductor#59). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the
@@ -36,7 +36,7 @@ defmodule Conductor.Core.CommandPicker do
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
-  (conductor#64). Lynx translates each function that `pick/2` calls into Lean, so the code avoids three things: a dot
+  (conductor#64). Lynx translates each function that `pick/1` calls into Lean, so the code avoids three things: a dot
   access such as `event.card`, which Elixir compiles to a call into its compiler; an interpolation such as `"\#{card}"`,
   which calls the String.Chars protocol; and `Enum`, whose clause for any Enumerable brings every Enumerable of the app.
   """
@@ -103,9 +103,8 @@ defmodule Conductor.Core.CommandPicker do
   The Commands for `event`: its fix Command when it has a fingerprint, the Fresh Start, and the move to the column of
   its Stage.
   """
-  @spec pick(CardChanged.t(), keyword()) :: [command()]
-  def pick(%CardChanged{} = event, opts \\ []),
-    do: fix(event, Keyword.get(opts, :merge?, false)) ++ fresh_start(event) ++ move(event)
+  @spec pick(CardChanged.t()) :: [command()]
+  def pick(%CardChanged{} = event), do: fix(event) ++ fresh_start(event) ++ move(event)
 
   @doc """
   The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact (conductor#203; guides/architecture/
@@ -113,7 +112,7 @@ defmodule Conductor.Core.CommandPicker do
   of the Build column first, while fewer Engineers than the limit run. So the Commands never start more Engineers than
   the limit. The fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a Card once, and a
   pass that picks the same top Card again before its Engineer runs adds no second start. StartEngineer starts nothing
-  when an Engineer runs already. `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes
+  when an Engineer runs already. `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes
   by its fields here, so the module stays within the limit of its dependencies.
   """
   @spec admit(%{waiting: [binary()], running: non_neg_integer(), limit: pos_integer()}) :: [
@@ -136,7 +135,7 @@ defmodule Conductor.Core.CommandPicker do
   updates the branch of the Card's pull request from master, or tells the Engineer of a conflict. It names the newest
   commit of the pull request (`:head`), and its fingerprint is that commit, so ObanUniqueJob runs it once for each
   commit. It comes in any Stage: a branch of a Card in Review that falls behind master shows the Card in Build until
-  the update. `pick/2` does not call it, so the laws of `pick/2` stay as they are; the EventBus calls both.
+  the update. `pick/1` does not call it, so the laws of `pick/1` stay as they are; the EventBus calls both.
   """
   @spec update(CardChanged.t()) :: [command()]
   def update(%CardChanged{card: card, fix: :update_branch, fingerprint: fingerprint, head: head})
@@ -148,7 +147,7 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a change of an input the Owner approved (conductor#84): `:report_change`, which writes the
   event's text on the Card. Its fingerprint is `<card>:changed:<key>`, so each change gets one comment.
-  `pick/2` does not call it, so the laws of `pick/2` stay as they are.
+  `pick/1` does not call it, so the laws of `pick/1` stay as they are.
   """
   @spec report(InputChanged.t()) :: [command()]
   def report(%InputChanged{card: card, key: key, text: text}),
@@ -159,8 +158,8 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a `MovedBack` Event: a Check that failed moved the Card back to an earlier Stage
   (conductor#59). `:report_change` writes the Reason of the move back on the Card (`:text`). Its fingerprint is
-  `<card>:moved-back:<stage>:<commit>`, so each move back to a Stage gets one comment for each commit. `pick/2` does not
-  call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within the
+  `<card>:moved-back:<stage>:<commit>`, so each move back to a Stage gets one comment for each commit. `pick/1` does not
+  call it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module stays within the
   limit of its dependencies.
   """
   @spec back(%{card: binary(), to: atom(), head: binary() | nil, reason: binary()}) :: [command()]
@@ -178,7 +177,7 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, an `InputArrived` Event: a new Input of a Card in Build (conductor#57). `:notify_engineer`
   types the notice of the event's kind of Input (`:input`) with its detail (`:text`) into the session of the Card's
   Engineer, between its turns. Its fingerprint is
-  `<card>:input:<key>`, so the Engineer hears of each Input once. `pick/2` does not call it, so the laws of `pick/2`
+  `<card>:input:<key>`, so the Engineer hears of each Input once. `pick/1` does not call it, so the laws of `pick/1`
   stay as they are. The Event goes by its fields here, so the module stays within the limit of its dependencies.
   """
   @spec notify(%{card: binary(), key: binary(), input: binary(), detail: binary()}) :: [
@@ -199,7 +198,7 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, a `ChecksRan` Event: the Checks that a walk ran on a Card's pull request (conductor#54).
   `:post_checks` posts each result on the newest commit (`:head`) as one commit status, and carries each Check by name
   with its result (`:checks`). Its fingerprint is `<card>:checks:<commit>:<hash of the results>`, so ObanUniqueJob
-  posts each set of results once for each commit. `pick/2` does not call it, so the laws of `pick/2` stay as they are.
+  posts each set of results once for each commit. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
   The Event goes by its fields here, so the module stays within the limit of its dependencies.
   """
   @spec post(%{card: binary(), head: binary(), checks: [map()], hash: binary()}) :: [command()]
@@ -219,7 +218,7 @@ defmodule Conductor.Core.CommandPicker do
   writes the newly drawn graph to the roadmap graph file, or none when its branch holds that text already. Its Card is
   `roadmap`, and its fingerprint is the hash of the new text and of the commit that last changed the file on its branch.
   So ObanUniqueJob drops a repeat while that commit stays, and the same graph drawn again after a later write, such as
-  an arrow that comes, goes and comes back, still gets its Command. `pick/2` does not call it, so the laws of `pick/2`
+  an arrow that comes, goes and comes back, still gets its Command. `pick/1` does not call it, so the laws of `pick/1`
   stay as they are.
   """
   @spec redraw(DependenciesChanged.t()) :: [command()]
@@ -236,7 +235,7 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, the end of a Card's work (conductor#58): `:stop_engineer`, which ends the Card's Engineer,
   when the Engineer runs, and none when it does not. Its fingerprint is `<card>:stop_engineer`, so ObanUniqueJob ends
-  the Engineer of a Card once, however many Events of the Card come. `pick/2` does not call it, so the laws of `pick/2`
+  the Engineer of a Card once, however many Events of the Card come. `pick/1` does not call it, so the laws of `pick/1`
   stay as they are.
   """
   @spec stop(WorkEnded.t()) :: [command()]
@@ -249,7 +248,7 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, the end of the Engineer of a Card whose work goes on (conductor#202):
   `:stop_engineer` with `label_only: true`, which ends no Engineer and only removes the Card's `Building` label. Its
   fingerprint is `<card>:engineer-ended:<end>`, with the end that the Event names, so ObanUniqueJob removes the label
-  once for each end of an Engineer. `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes by its
+  once for each end of an Engineer. `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its
   fields here, so the module stays within the limit of its dependencies.
   """
   @spec unlabel(%{card: binary(), ended: binary()}) :: [command()]
@@ -266,8 +265,8 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a `TechLeadMissing` Event (conductor#291): `:start_tech_lead`, which starts the TechLead when
   no session of it runs. Its key is `tech-lead`, which is no Card, and its fingerprint is `tech-lead:start:<since>`,
-  with the time the TechLead went missing, so ObanUniqueJob starts it once for each absence. `pick/2` does not call
-  it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within the
+  with the time the TechLead went missing, so ObanUniqueJob starts it once for each absence. `pick/1` does not call
+  it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module stays within the
   limit of its dependencies.
   """
   @spec start_tech_lead(%{since: binary()}) :: [command()]
@@ -280,7 +279,7 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, a `ToDoChanged` Event (conductor#275): `:tell_tech_lead`, which types the TechLead's whole
   to-do list (`:text`, with `:count` items, as it was at `:at`) into the TechLead's session between turns. Its key is `tech-lead`, which is
   no Card, and its fingerprint is the list's fingerprint, so ObanUniqueJob types each list once, also after a restart.
-  `pick/2` does not call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module
+  `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module
   stays within the limit of its dependencies.
   """
   @spec tell_tech_lead(%{
@@ -305,8 +304,8 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, an `EpicMet` Event: the merge of a Card of an open Epic whose Epic test passes on the merged
   commit (conductor#201). `:close_epic` closes the Epic (`:epic`) with one comment that names the Card and the merged
-  commit (`:head`). Its fingerprint is `<card>:close-epic:<epic>`, so each merge closes its Epic once. `pick/2` does
-  not call it, so the laws of `pick/2` stay as they are. The Event goes by its fields here, so the module stays within
+  commit (`:head`). Its fingerprint is `<card>:close-epic:<epic>`, so each merge closes its Epic once. `pick/1` does
+  not call it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module stays within
   the limit of its dependencies.
   """
   @spec close(%{card: binary(), epic: binary(), head: binary()}) :: [command()]
@@ -332,8 +331,8 @@ defmodule Conductor.Core.CommandPicker do
   - `:shown` and `:ended`: no Command. The Progress page shows the state of each Card (conductor#182), so Conductor
     writes no label on the Board.
 
-  ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/2` does not call it, so
-  the laws of `pick/2` stay as they are.
+  ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/1` does not call it, so
+  the laws of `pick/1` stay as they are.
   """
   @spec show(StopChanged.t()) :: [command()]
   def show(%StopChanged{card: card, stop: stop, change: :delayed, comment: comment}),
@@ -354,55 +353,43 @@ defmodule Conductor.Core.CommandPicker do
   def show(%StopChanged{}), do: []
 
   # Only ReviewToDone's PullRequestMerged names the merge, so only a Card in Review gets it (conductor#103).
-  defp fix(
-         %CardChanged{
-           card: card,
-           stage: :review,
-           fix: :merge_pull_request,
-           fingerprint: fingerprint,
-           head: head
-         },
-         true
-       )
+  defp fix(%CardChanged{
+         card: card,
+         stage: :review,
+         fix: :merge_pull_request,
+         fingerprint: fingerprint,
+         head: head
+       })
        when is_binary(fingerprint),
        do: [%{command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}]
 
   # The code review of the newest commit, for a Card in Review only (conductor#165).
-  defp fix(
-         %CardChanged{card: card, stage: :review, fix: :review_code, fingerprint: head},
-         _merge?
-       )
+  defp fix(%CardChanged{card: card, stage: :review, fix: :review_code, fingerprint: head})
        when is_binary(head),
        do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
 
   # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198). Its fingerprint
   # names the commit and the listed tags; the search reads the newest commit of the pull request (`:head`).
-  defp fix(
-         %CardChanged{
-           card: card,
-           stage: :review,
-           fix: :find_shortcuts,
-           fingerprint: fingerprint,
-           head: head
-         },
-         _merge?
-       )
+  defp fix(%CardChanged{
+         card: card,
+         stage: :review,
+         fix: :find_shortcuts,
+         fingerprint: fingerprint,
+         head: head
+       })
        when is_binary(fingerprint),
        do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
 
   # The notice of a stale Epic test, for a Card in Build only (conductor#201): the Engineer updates the Epic test. As
   # the tell of a red CI, it comes only while CI failed on fewer than two commits: from the second, the Fresh Start
   # gives the first prompt again, which holds the Epic's Feature, so an Event never gives more than three Commands.
-  defp fix(
-         %CardChanged{
-           card: card,
-           stage: :build,
-           fix: :notify_engineer,
-           fingerprint: fingerprint,
-           failed_commits: failed
-         },
-         _merge?
-       )
+  defp fix(%CardChanged{
+         card: card,
+         stage: :build,
+         fix: :notify_engineer,
+         fingerprint: fingerprint,
+         failed_commits: failed
+       })
        when is_binary(fingerprint) and length(failed) < 2,
        do: [
          %{
@@ -415,10 +402,7 @@ defmodule Conductor.Core.CommandPicker do
        ]
 
   # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
-  defp fix(
-         %CardChanged{card: card, stage: :build, fix: :fresh_start, fingerprint: commit},
-         _merge?
-       )
+  defp fix(%CardChanged{card: card, stage: :build, fix: :fresh_start, fingerprint: commit})
        when is_binary(commit),
        do: [
          %{
@@ -430,19 +414,16 @@ defmodule Conductor.Core.CommandPicker do
        ]
 
   # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
-  defp fix(
-         %CardChanged{
-           card: card,
-           fix: :tell_engineer,
-           fingerprint: commit,
-           failed_commits: failed
-         },
-         _merge?
-       )
+  defp fix(%CardChanged{
+         card: card,
+         fix: :tell_engineer,
+         fingerprint: commit,
+         failed_commits: failed
+       })
        when is_binary(commit) and length(failed) < 2,
        do: [%{command: @tell_engineer, card: card, fingerprint: commit}]
 
-  defp fix(%CardChanged{}, _merge?), do: []
+  defp fix(%CardChanged{}), do: []
 
   # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only.
   defp fresh_start(%CardChanged{

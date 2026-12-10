@@ -34,7 +34,13 @@ defmodule Conductor.Core.LifecycleChecksTest do
 
   @red %{
     column: "Build",
-    pull_request: %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure"}
+    pull_request: %PullRequest{
+      card: "c#1",
+      number: 1,
+      head: "abc",
+      ci: "failure",
+      ci_commit: "abc"
+    }
   }
 
   defp results(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(1)
@@ -120,7 +126,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
     assert List.last(checks) == %{"check" => "CIGreen", "result" => "fail"}
     assert Events.of_checks("c#1", now, now) == []
 
-    pushed = put_in(@red.pull_request.head, "def")
+    pushed = %{@red | pull_request: %{@red.pull_request | head: "def", ci_commit: "def"}}
     assert [%ChecksRan{head: "def"}] = Events.of_checks("c#1", now, {pushed, results(pushed)})
 
     # No commit, no Event.
@@ -156,7 +162,12 @@ defmodule Conductor.Core.LifecycleChecksTest do
     test "CommitMatches fails when the CI result is of another commit than the newest" do
       assert CommitMatches.check(%{pull_request: %{@open | ci_commit: "old"}}) == :fail
       assert CommitMatches.check(%{pull_request: %{@open | ci_commit: "abc"}}) == :pass
-      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil}}) == :pass
+
+      # A pull request with no reported commit fails it: the Check fails closed (conductor#408). With no open pull
+      # request it passes, as PullRequestOpen stops the walk first.
+      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil}}) == :fail
+      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil, head: nil}}) == :fail
+      assert CommitMatches.check(%{pull_request: %PullRequest{card: "c#1"}}) == :pass
       assert CommitMatches.check(%{pull_request: %{@merged | ci_commit: "old"}}) == :pass
       assert CommitMatches.fix() == nil
     end
@@ -193,7 +204,14 @@ defmodule Conductor.Core.LifecycleChecksTest do
                :pass
 
       assert RequiredChecksReported.check(%{facts | pull_request: @merged}) == :pass
-      assert RequiredChecksReported.check(%{pull_request: @open}) == :pass
+
+      # An open pull request with no read of its required checks fails it: the Check fails closed (conductor#408).
+      assert RequiredChecksReported.check(%{pull_request: @open}) == :fail
+
+      assert RequiredChecksReported.check(%{facts | required_checks: %{reported | commit: nil}}) ==
+               :fail
+
+      assert RequiredChecksReported.check(%{pull_request: %PullRequest{card: "c#1"}}) == :pass
       assert RequiredChecksReported.fix() == nil
     end
   end
