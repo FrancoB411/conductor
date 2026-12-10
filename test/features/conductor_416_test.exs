@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor416Test do
     "suite" => [
       "mix test.partitions --cover",
       "mix test --only gitleaks",
-      "diff-cover cover/cobertura.xml"
+      "elixir scripts/changed-lines-covered.exs"
     ],
     "laws" => ["mix test --only laws"]
   }

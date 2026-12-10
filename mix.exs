@@ -288,8 +288,12 @@ defmodule Conductor.MixProject do
         "format --check-formatted",
         "deps.unlock --check-unused",
         "credo --strict",
-        # The suite in partitions at the same time, as CI runs it (conductor#407).
-        "test.partitions"
+        # The suite in partitions at the same time, as CI runs it (conductor#407), with coverage: it runs once and
+        # writes cover/cobertura.xml for the next step.
+        "test.partitions --cover",
+        # Fails on a changed line that no test runs, and names it: the gate of CI, with its base origin/master. The
+        # merge base is the base, as diff-cover takes it, and the step reads no master (conductor#415).
+        "cmd elixir scripts/changed-lines-covered.exs --compare-branch=origin/master"
       ]
     ]
   end
