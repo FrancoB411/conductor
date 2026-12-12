@@ -51,7 +51,9 @@ defmodule Conductor.Adapters.GitHost.Fake do
       state: "open",
       comments: [],
       posts: [],
-      files: []
+      files: [],
+      # The id of the milestone that holds the Card, nil for none (conductor#425).
+      milestone: nil
     }
 
   @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
@@ -131,7 +133,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
            labels: Enum.reverse(held.labels),
            label_ids: Map.new(held.labels, &{&1, [label_id(&1)]}),
            updated_at: nil,
-           state: held.state
+           state: held.state,
+           milestone: held.milestone
          }}
     end
   end
@@ -350,8 +353,81 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def open_cards(_repo, _milestone), do: {:ok, []}
 
+  # A milestone that a test made (`add_milestone/3`) answers as it is, by its id or its title; a read of milestones
+  # fails when a test made it fail (`fail_milestones/1`). Any other milestone is a plain open milestone with no Card,
+  # as the roadmap Sensor reads it (conductor#302).
   @impl true
-  def milestone(_repo, title), do: {:ok, %{title: title, open: 0, closed: 0}}
+  def milestone(repo, title) do
+    Agent.get(__MODULE__, fn state ->
+      held = Map.get(state, :milestones, %{})
+
+      case {Map.get(state, :milestone_error), held_milestone(held, repo, title)} do
+        {nil, nil} -> {:ok, plain_milestone(repo, title)}
+        {nil, milestone} -> {:ok, milestone}
+        {reason, _milestone} -> {:error, reason}
+      end
+    end)
+  end
+
+  defp held_milestone(held, repo, title),
+    do:
+      Enum.find_value(held, fn {{^repo, id}, m} ->
+        if "#{id}" == title or m.title == title, do: m
+      end)
+
+  defp plain_milestone(repo, title),
+    do: %{
+      id: 0,
+      title: title,
+      description: "",
+      state: "open",
+      url: "/#{repo}/milestone/0",
+      open: 0,
+      closed: 0
+    }
+
+  @doc """
+  The TechLead makes the open milestone `id` of `repo`, with `description`, and puts each Card of `cards` in it
+  (conductor#425).
+  """
+  @spec add_milestone(String.t(), pos_integer(), String.t(), [String.t()]) :: :ok
+  def add_milestone(repo, id, description, cards \\ []) do
+    milestone = %{
+      plain_milestone(repo, "Milestone #{id}")
+      | id: id,
+        description: description,
+        url: "/#{repo}/milestone/#{id}"
+    }
+
+    Agent.update(
+      __MODULE__,
+      &Map.update(&1, :milestones, %{{repo, id} => milestone}, fn held ->
+        Map.put(held, {repo, id}, milestone)
+      end)
+    )
+
+    Enum.each(cards, &put_milestone(&1, id))
+  end
+
+  @doc "The TechLead puts the Card in the milestone with the id `id`, or takes it out of its milestone for nil."
+  @spec put_milestone(String.t(), pos_integer() | nil) :: :ok
+  def put_milestone(card, id), do: change(card, &%{&1 | milestone: id})
+
+  @doc "Each later read of a milestone answers `{:error, reason}`, as Gitea answers when it cannot give it."
+  @spec fail_milestones(term()) :: :ok
+  def fail_milestones(reason),
+    do: Agent.update(__MODULE__, &Map.put(&1, :milestone_error, reason))
+
+  # The close of a milestone that the test GitHost does not hold answers an error, as Gitea answers 404.
+  @impl true
+  def close_milestone(repo, id) do
+    Agent.get_and_update(__MODULE__, fn state ->
+      case get_in(state, [Access.key(:milestones, %{}), {repo, id}]) do
+        nil -> {{:error, :not_found}, state}
+        _held -> {:ok, put_in(state, [:milestones, {repo, id}, :state], "closed")}
+      end
+    end)
+  end
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.

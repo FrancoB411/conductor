@@ -86,7 +86,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         &Map.put_new(&1, repo, %{
           next: 0,
           issues: %{},
-          # The id of each milestone of the repo, by its title (conductor#302).
+          # Each milestone of the repo by its title: its id, its description and its state (conductor#302,
+          # conductor#425).
           milestones: %{},
           pulls: %{},
           statuses: %{},
@@ -342,17 +343,43 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   @doc """
-  The state with the Card in the milestone titled `title` of its repo. The first Card of a milestone makes it, with the
-  next id of the repo's milestones (conductor#302).
+  The state with the milestone titled `title` of `repo`. When the repo lacks it, it makes it, open and with no
+  description, with the next id of the repo's milestones (conductor#302, conductor#425).
+  """
+  @spec add_milestone(map(), String.t(), String.t()) :: map()
+  def add_milestone(state, repo, title),
+    do:
+      state
+      |> put_repo(repo)
+      |> update_in(
+        [:repos, repo, :milestones],
+        &Map.put_new(&1, title, %{id: map_size(&1) + 1, description: "", state: "open"})
+      )
+
+  @doc """
+  The state with the Card in the milestone titled `title` of its repo. The first Card of a milestone makes it
+  (conductor#302).
   """
   @spec put_milestone(map(), String.t(), String.t()) :: map()
   def put_milestone(state, card, title) do
     {repo, number} = parse(card)
 
     state
-    |> update_in([:repos, repo, :milestones], &Map.put_new(&1, title, map_size(&1) + 1))
+    |> add_milestone(repo, title)
     |> put_in([:repos, repo, :issues, number, :milestone], title)
   end
+
+  @doc "The state with `description` as the description of the milestone titled `title` of `repo` (conductor#425)."
+  @spec describe_milestone(map(), String.t(), String.t(), String.t()) :: map()
+  def describe_milestone(state, repo, title, description),
+    do:
+      state
+      |> add_milestone(repo, title)
+      |> put_in([:repos, repo, :milestones, title, :description], description)
+
+  @doc "The milestone titled `title` of `repo`: its id, its description and its state; nil for none."
+  @spec milestone(map(), String.t(), String.t()) :: map() | nil
+  def milestone(state, repo, title), do: get_in(state, [:repos, repo, :milestones, title])
 
   @doc "The state with the Card's issue closed."
   @spec close(map(), String.t()) :: map()
@@ -610,27 +637,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   # Gitea finds the milestone by its id, and else by its title, and counts its open and its closed issues
   # (conductor#302).
-  defp repo_answer(state, :milestone, _repo, r, %{"id" => id}) do
-    title = Enum.find_value(r.milestones, fn {title, n} -> "#{n}" == id && title end) || id
+  defp repo_answer(state, :milestone, _repo, r, %{"id" => id}),
+    do: with_milestone(state, r, id, &{{200, milestone_json(r, &1)}, state})
 
-    case r.milestones[title] do
-      nil ->
-        {@not_found, state}
+  # Gitea's edit of a milestone sets its state, and answers 200 with the milestone (conductor#425).
+  defp repo_answer(state, :edit_milestone, repo, r, %{"id" => id} = params) do
+    with_milestone(state, r, id, fn title ->
+      state =
+        update_in(
+          state,
+          [:repos, repo, :milestones, title, :state],
+          &Map.get(params, "state", &1)
+        )
 
-      number ->
-        held = for issue <- Map.values(r.issues), issue.milestone == title, do: issue.state
-
-        {{200,
-          %{
-            "id" => number,
-            "title" => title,
-            "description" => "",
-            "state" => "open",
-            "open_issues" => Enum.count(held, &(&1 == "open")),
-            "closed_issues" => Enum.count(held, &(&1 == "closed")),
-            "due_on" => nil
-          }}, state}
-    end
+      {{200, milestone_json(state.repos[repo], title)}, state}
+    end)
   end
 
   defp repo_answer(state, :dependencies, _repo, r, %{"number" => n} = params) do
@@ -1110,6 +1131,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
+  # The milestone that `id` names by its id, and else by its title: `fun` gets its title. Not found for none.
+  defp with_milestone(state, r, id, fun) do
+    title = Enum.find_value(r.milestones, fn {title, m} -> "#{m.id}" == id && title end) || id
+    if Map.has_key?(r.milestones, title), do: fun.(title), else: {@not_found, state}
+  end
+
+  defp milestone_json(r, title) do
+    m = r.milestones[title]
+    held = for issue <- Map.values(r.issues), issue.milestone == title, do: issue.state
+
+    %{
+      "id" => m.id,
+      "title" => title,
+      "description" => m.description,
+      "state" => m.state,
+      "open_issues" => Enum.count(held, &(&1 == "open")),
+      "closed_issues" => Enum.count(held, &(&1 == "closed")),
+      "due_on" => nil
+    }
+  end
+
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
 
   # Whether the issue is in one of the milestones that `names` gives by title or by id, split by commas; every issue is
@@ -1120,7 +1162,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     issue.milestone != nil and
       Enum.any?(
         String.split(names, ","),
-        &(&1 in [issue.milestone, "#{r.milestones[issue.milestone]}"])
+        &(&1 in [issue.milestone, "#{r.milestones[issue.milestone].id}"])
       )
   end
 
@@ -1163,6 +1205,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "projects" => projects_json(state, issue),
       # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
       "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
+      # The milestone that holds the issue, or null for none, as Gitea gives it (conductor#425).
+      "milestone" => issue.milestone && milestone_json(state.repos[repo], issue.milestone),
       "repository" => repository_json(state, repo)
     }
 

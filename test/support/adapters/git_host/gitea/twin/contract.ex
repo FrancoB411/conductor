@@ -47,10 +47,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     edit_issue: [],
     status: [["state"], ["sha"], ["statuses"]],
     post_status: [],
-    issue: [["id"], ["body"], ["labels"], ["updated_at"], ["state"], ["projects"]],
+    issue: [
+      ["id"],
+      ["body"],
+      ["labels"],
+      ["updated_at"],
+      ["state"],
+      ["projects"],
+      ["milestone", "id"]
+    ],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"]],
-    milestone: [["title"], ["open_issues"], ["closed_issues"]],
+    milestone: [
+      ["id"],
+      ["title"],
+      ["description"],
+      ["state"],
+      ["open_issues"],
+      ["closed_issues"]
+    ],
+    edit_milestone: [],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
     contents: [["name"], ["path"], ["type"], ["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
@@ -182,6 +198,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     get(repo_path(seed.repo, "/issues/1"), %{})
   end
 
+  # An issue in a milestone (conductor#425): the twin's Card is in a milestone of the same title.
+  defp send_call(:issue, %{body: %{"milestone" => %{"title" => title}}}, seed) do
+    Twin.put_milestone(seed.card, title)
+    get(repo_path(seed.repo, "/issues/1"), %{})
+  end
+
   defp send_call(:issue, _recorded, seed), do: get(repo_path(seed.repo, "/issues/1"), %{})
 
   # The recorded 404 is the timeline of an issue of a repository that does not exist.
@@ -256,6 +278,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       repo_path(seed.repo, "/milestones/#{URI.encode(title, &URI.char_unreserved?/1)}"),
       recorded.query
     )
+  end
+
+  # The close of a milestone (conductor#425) that holds the seeded Card.
+  defp send_call(:edit_milestone, _recorded, seed) do
+    Twin.put_milestone(seed.card, "Usability")
+    patch(repo_path(seed.repo, "/milestones/1"), %{state: "closed"})
   end
 
   # The seeded Card waits on a second Card, which is closed, as the recorded blockers are.

@@ -4,7 +4,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   (guides/architecture/modules.md, section 1). The pull request, its CI result and the files it changes give the
   Card's `PullRequest` Fact; every comment on the Card and on that pull request gives its `Comments` Fact, which keeps
   those of the Owner and the TechLead (conductor#57). With the newest commit of the pull request, `EpicReader` reads the
-  Card's `Epic` Fact (conductor#201). With the newest commit of master, it reads the checks that the repo's CI files
+  Card's `Epic` Fact from the Card's milestone (conductor#201, conductor#425). With the newest commit of master, it reads the checks that the repo's CI files
   require, for the Card's `RequiredChecks` Fact (conductor#122). It reads through the GitHost Adapter and changes nothing.
   """
 
@@ -15,17 +15,18 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   alias Conductor.Inputs.Sensors.GitHost.EpicReader
 
   @doc """
-  The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, whose text is
-  `body`. The `RequiredChecks` Fact is nil for a Card with no open pull request.
+  The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, which is in the
+  milestone with the id `milestone`, or in none for nil. The `RequiredChecks` Fact is nil for a Card with no open pull
+  request.
   """
-  @spec read(String.t(), String.t()) ::
+  @spec read(String.t(), pos_integer() | nil) ::
           {PullRequest.t(), Conductor.Core.Facts.Epic.t(), Comments.t(), RequiredChecks.t() | nil}
-  def read(card, body) do
+  def read(card, milestone) do
     {:ok, pull_request} = GitHost.pull_request(card)
     fact = fact(card, pull_request)
     {:ok, comments} = GitHost.discussion(card, fact.number)
 
-    {fact, EpicReader.read(card, body, fact.head), Comments.of(card, comments),
+    {fact, EpicReader.read(card, milestone, fact.head), Comments.of(card, comments),
      required_checks(card, pull_request)}
   end
 

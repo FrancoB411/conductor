@@ -106,14 +106,6 @@ defmodule Conductor.Core.CardSpec do
 
   defp story(_headings), do: []
 
-  @doc """
-  The text of the `### <heading>` section of `body`, or nil when `body` has no such section. A heading inside a code
-  fence is no section.
-  """
-  @spec section(String.t(), String.t()) :: String.t() | nil
-  def section(body, heading),
-    do: body |> String.replace("\r\n", "\n") |> sections() |> Map.get(heading)
-
   @doc "The text of the first `gherkin` code block of `text`, or nil when it has none."
   @spec gherkin(String.t()) :: String.t() | nil
   def gherkin(text) do

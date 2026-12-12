@@ -189,7 +189,7 @@ Moves a Card from `Build` to `Review`.
 | 4 | `CommitMatches` | The GitHost reported the check results for the newest commit of the pull request. A pull request with no reported commit fails it, so an old saved row never lets CI of an older commit count for the newest ([conductor#408](http://127.0.0.1:3000/dendral/conductor/issues/408)). |
 | 5 | `NoConflicts` | The GitHost reports no merge conflict between the pull request and master. Its fix is UpdateBranch, as for `MasterCurrent`: the GitHost refuses the update, and the conflict goes to the Engineer as one line for each commit. |
 | 6 | `ReviewNotFailed` | The Conductor's code review did not fail the newest commit while fix tries are left. On a failed review, the Card shows in `Build`, and its fix is a [Fresh Start](#the-fresh-start) that names the review comment. |
-| 7 | `EpicTestMatchesFeature` | The Card is of no open Epic of its repo, or the Epic test on its branch holds the Scenarios of the newest Epic Feature. |
+| 7 | `EpicTestMatchesFeature` | The Card is in no open Epic, the milestone of its repo whose description holds a Feature, or the Epic test on its branch holds the Scenarios of the newest Epic Feature ([Epic done](#epic-done)). |
 | 8 | `RequiredChecksReported` | Every check that master requires reported a status on the newest commit. The required checks are the jobs of the repo's CI files (`.gitea/workflows/`) on master that run on a pull request, with no hand-kept list. No job of such a file needs a job that each pull request skips, as that job never reports ([conductor#402](http://127.0.0.1:3000/dendral/conductor/issues/402)) (kept by `test/features/conductor_402_test.exs`). Until each one reports, the Card waits. An open pull request with no read of its required checks waits too ([conductor#408](http://127.0.0.1:3000/dendral/conductor/issues/408)). When the time "No CI started after" passes first, the Card's `ci-running` Stop names each check with no status. |
 | 9 | `CIEnded` | CI ended on the newest commit: the GitHost reports it green or red. While CI runs, or before it starts, no Command fixes it, and the Conductor waits. |
 | 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
@@ -211,25 +211,37 @@ When the Engineer pushes a new commit to a pull request in `Review`, or its CI f
 
 ### Epic done
 
-> An Epic is a Card that the Conductor does not move through the Stages. The Epic states its goal as a Feature, and
-> the Scenarios of that Feature are its definition of done. When a Card of the Epic merges, the Conductor reads the
-> Epic's Feature, and when every Scenario passes, the Conductor closes the Epic.
+> An Epic is a milestone of the GitHost that the Conductor does not move through the Stages. The Epic states its goal
+> as a Feature, and the Scenarios of that Feature are its definition of done. When a Card of the Epic merges, the
+> Conductor reads the Epic's Feature, and when every Scenario passes, the Conductor closes the milestone.
 
-The Feature is the `gherkin` fence under the Epic card's `### Epic` heading. A Card of the Epic names the Epic on one
-line of its text, such as `Epic: conductor#300`. Syntactic validation fails each Card of an Epic whose Feature is not
-well formed, by the rule of a Card's Story. Every Engineer of a Card of the Epic gets the Feature in its first
+The Owner groups Cards in a milestone. A milestone whose description holds a `gherkin` fence is an Epic, and that
+fence is its Feature; each Card in the milestone is a Card of the Epic ([conductor#425](http://127.0.0.1:3000/dendral/conductor/issues/425)).
+No Card names its Epic in its text, so the milestone is the one list of the Epic's Cards, and the GitHost counts it.
+A milestone with no `gherkin` fence is a plain milestone, and no Check reads it. A Card is in one milestone or none.
+The Conductor names an Epic `<repo>#m<id>`, such as `conductor#m7`.
+
+At each read of a Card, the GitHost Sensor reads its milestone and, for an Epic, the Epic test on the newest commit of
+its pull request. A milestone that the Sensor cannot read gives one problem, and `SpecValid` fails the Card, so a Card
+of an Epic never builds against a Feature that the Conductor has not read (kept by `test/conductor/inputs/sensors/git_host/epic_reader_test.exs`).
+Syntactic validation fails each Card of an Epic whose Feature is not well formed, by the rule of a Card's Story
+(kept by `test/conductor/core/epic_test.exs`). Every Engineer of a Card of the Epic gets the Feature in its first
 instructions.
 
-The Scenarios run as the Epic test: the feature file `test/features/epic-<repo>-<number>.feature` and its runner
-`test/features/epic_<repo>_<number>_test.exs`, in the repo of the Card. A Scenario that does not pass yet carries the
-`:gap` tag in the runner, and `mix test` leaves it out, so CI passes while the Epic is open. The first Card of the Epic
-writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature changed updates it: the
-Check gives Fail, and its fix, NotifyEngineer, tells the Engineer once for each Feature and Epic test. At each read of
-a Card, the GitHost Sensor reads its Epic and the Epic test on the newest commit of its pull request.
+The Scenarios run as the Epic test, named after the milestone: the feature file `test/features/epic-<repo>-m<id>.feature`
+and its runner `test/features/epic_<repo>_m<id>_test.exs`, in the repo of the Card. A Scenario that does not pass yet
+carries the `:gap` tag in the runner, and `mix test` leaves it out, so CI passes while the Epic is open. A `:gap` tag
+never fails `EpicTestMatchesFeature`, and only an Epic test with no `:gap` tag closes the Epic (kept by `test/conductor/core/lifecycle_checks_test.exs`).
+The first Card of the Epic writes the Epic test, and the next Card to reach `EpicTestMatchesFeature` after the Feature
+changed updates it: the Check gives Fail, and its fix, NotifyEngineer, tells the Engineer once for each Feature and
+Epic test.
 
 When a Card of the Epic merges, and the Epic test on its merged commit holds the newest Feature and carries no `:gap`
-tag, the CommandPicker picks `close_epic`. CloseEpic closes the Epic with one comment that names the Card and the
-commit. It does nothing to an Epic that is closed already.
+tag, the CommandPicker picks `close_epic`. CloseEpic writes one comment on the merged Card that names the commit and
+links the milestone, then closes the milestone. It does nothing to a milestone that is closed already. Only Conductor itself and the Owner may close an Epic: the
+Authorizer refuses an Engineer (kept by `test/conductor/commands/close_epic_test.exs`). The Sensor and CloseEpic
+read and close the milestone through GitHost callbacks that name no Gitea term, and an Adapter calls no Core module, so
+a second Git host, such as GitHub, needs only a new Adapter module (kept by `test/architecture/roadmap_names_no_git_host_test.exs`).
 
 ---
 

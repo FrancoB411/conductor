@@ -21,7 +21,7 @@ defmodule Conductor.Commands.FreshStart do
   30 seconds, until its Engineer ends a turn or ends; ObanUniqueJob keeps one job for each fingerprint.
 
   It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
-  holds the Feature of the Card's Epic (`StartEngineer.epic/2`, conductor#201).
+  holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
   """
 
   use Conductor.Command,
@@ -64,13 +64,13 @@ defmodule Conductor.Commands.FreshStart do
 
   defp fresh_start(scope, card, params) do
     with {:ok, reason} <- reason(card, params),
-         {:ok, %{body: body}} <- GitHost.card(card),
+         {:ok, %{body: body} = text} <- GitHost.card(card),
          do:
            AISession.fresh_start(
              card,
              reason,
              CardSpec.keeps(body),
-             StartEngineer.epic(scope, body)
+             StartEngineer.epic(scope, card, text.milestone)
            )
   end
 

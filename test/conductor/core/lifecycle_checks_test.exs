@@ -7,9 +7,12 @@ defmodule Conductor.Core.LifecycleChecksTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Epic
   alias Conductor.Core.Events
   alias Conductor.Core.Events.ChecksRan
+  alias Conductor.Core.Events.EpicMet
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Epic, as: EpicFact
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Lifecycle
@@ -213,6 +216,34 @@ defmodule Conductor.Core.LifecycleChecksTest do
 
       assert RequiredChecksReported.check(%{pull_request: %PullRequest{card: "c#1"}}) == :pass
       assert RequiredChecksReported.fix() == nil
+    end
+  end
+
+  # dendral/conductor#425: a Scenario that does not pass yet carries the :gap tag in the Epic test's runner, so CI
+  # passes while the Epic is open. The tag never fails the Check; only an Epic test with no :gap tag closes the Epic.
+  test "a :gap tag never fails EpicTestMatchesFeature, and only an Epic test with no :gap closes the Epic" do
+    feature = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n"
+    {scenarios, []} = Epic.feature("conductor#m3", feature)
+
+    for runner <- ["", "  @tag :gap\n", "  @moduletag :gap\n", "  @tag(:gap)\n"] do
+      gap? = runner != ""
+
+      epic = %EpicFact{
+        card: "c#1",
+        epic: "conductor#m3",
+        open?: true,
+        scenarios: scenarios,
+        test: Epic.test("abc", feature, runner)
+      }
+
+      open = %{epic: epic, pull_request: %PullRequest{card: "c#1", head: "abc", merged: false}}
+      assert EpicTestMatchesFeature.check(open) == :pass
+
+      merged = put_in(open.pull_request.merged, true)
+      met = EpicMet.of("c#1", {%{}, nil}, {merged, :done})
+
+      assert met ==
+               if(gap?, do: [], else: [%EpicMet{card: "c#1", epic: "conductor#m3", head: "abc"}])
     end
   end
 end
