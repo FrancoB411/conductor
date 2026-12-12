@@ -17,7 +17,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUser do
   mode (`SESSION_USER_TEST=1`), so a test makes no Linux user.
 
   Config (`config :conductor, Conductor.Adapters.AISession.ClaudeCode`): `homes`, the folder of the homes (`/home`),
-  `user_helper`, the root helper, and `user_env`, the PATH and the locale of Conductor (config/runtime.exs).
+  `user_helper`, the root helper, and `user_env`, the PATH and the locale of Conductor and the ERL_FLAGS of the
+  Engineer (config/runtime.exs).
+
+  **Each Engineer's runtime takes its share of the workstation** (conductor#456; guides/architecture/capacity.md,
+  "The Engineers and CI Share the Cores"). config/runtime.exs puts ERL_FLAGS of the config value
+  `schedulers_per_runtime` (env `CONDUCTOR_ENGINEER_SCHEDULERS`, 4 when it is not set) into `user_env`. So each BEAM
+  that the Engineer starts runs that many schedulers, not one for each thread of the machine, and no idle scheduler
+  spins.
+  No program runs in front of the Engineer's commands: the limit is one environment variable.
 
   **Bound:** one Linux user and one home for each Card whose Engineer runs, and for each Card whose clone holds work
   that is not pushed. A home holds the clone (about 250 MB with its `deps` and `_build`), the `claude` program (about

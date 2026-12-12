@@ -12,9 +12,10 @@ concurrency:
   cancel-in-progress: true
 
 # Each job takes a fixed share of the workstation (conductor#456, guides/architecture/capacity.md): the CI runner runs 4
-# jobs at once, so 3 BEAM schedulers each keep them inside the 14 threads, beside the Engineers.
+# jobs at once, so 3 BEAM schedulers each keep them inside the 14 threads, beside the Engineers, and no idle scheduler
+# spins.
 env:
-  ERL_FLAGS: "+S 3:3 +SDcpu 3:3"
+  ERL_FLAGS: "+S 3:3 +SDcpu 3:3 +sbwt none +sbwtdcpu none +sbwtdio none"
 
 jobs:
   pr-current:

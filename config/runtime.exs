@@ -34,9 +34,31 @@ end
 setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: value end
 
 # Each Engineer runs as its Card's Linux user through sudo, which resets the environment (conductor#107). So the user
-# gets the PATH and the locale of Conductor, and finds the same tools.
+# gets the PATH and the locale of Conductor, and finds the same tools. Each Engineer's BEAM also takes a fixed share
+# of the workstation's cores (conductor#456; guides/architecture/capacity.md, "The Engineers and CI Share the Cores"):
+# `schedulers_per_runtime` schedulers and dirty CPU schedulers, 4 when CONDUCTOR_ENGINEER_SCHEDULERS is not set, and
+# no busy-wait of an idle scheduler. A value that is not a whole number from 1 to 64 gets a warning, and 4.
+schedulers_per_runtime =
+  case Integer.parse(setting.("CONDUCTOR_ENGINEER_SCHEDULERS") || "4") do
+    {n, ""} when n in 1..64 ->
+      n
+
+    _other ->
+      IO.warn(
+        "CONDUCTOR_ENGINEER_SCHEDULERS is not a whole number from 1 to 64: each Engineer's runtime takes 4 schedulers",
+        []
+      )
+
+      4
+  end
+
+n = schedulers_per_runtime
+
 config :conductor, Conductor.Adapters.AISession.ClaudeCode,
-  user_env: for(name <- ["PATH", "LANG", "LC_ALL"], value = setting.(name), do: {name, value})
+  schedulers_per_runtime: schedulers_per_runtime,
+  user_env:
+    for(name <- ["PATH", "LANG", "LC_ALL"], value = setting.(name), do: {name, value}) ++
+      [{"ERL_FLAGS", "+S #{n}:#{n} +SDcpu #{n}:#{n} +sbwt none +sbwtdcpu none +sbwtdio none"}]
 
 # The Gitea module of the GitHost Adapter: it reads with the role token of the reads, and merges with the
 # reviewer's token, since only the reviewer and the Owner may merge (docs/decisions/0004-gitea-adapter.md). Every name

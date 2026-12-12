@@ -25,29 +25,6 @@ defmodule Conductor.Core.EngineerLimitTest do
     end
   end
 
-  describe "the share of the workstation (conductor#456)" do
-    test "each Engineer starts with 4 schedulers, and 3 heavy runs go at once" do
-      assert @start["schedulers_per_engineer"] == 4
-      assert @start["heavy_runs_at_once"] == 3
-    end
-
-    test "the Owner changes each one within its range" do
-      assert {:ok, %{"schedulers_per_engineer" => 2, "heavy_runs_at_once" => 5}} =
-               EngineerLimit.check(@start, %{
-                 "schedulers_per_engineer" => 2,
-                 "heavy_runs_at_once" => 5
-               })
-
-      assert {:error, reasons} =
-               EngineerLimit.check(@start, %{
-                 "schedulers_per_engineer" => 0,
-                 "heavy_runs_at_once" => 21
-               })
-
-      assert Map.keys(reasons) == ["heavy_runs_at_once", "schedulers_per_engineer"]
-    end
-  end
-
   describe "check/2" do
     test "a change in range gives all the Settings with the change" do
       assert EngineerLimit.check(@start, %{"max_engineers" => 4, "max_running_cards" => 4}) ==

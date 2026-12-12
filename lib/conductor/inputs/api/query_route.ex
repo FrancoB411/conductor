@@ -1,11 +1,9 @@
 defmodule Conductor.Inputs.API.QueryRoute do
   @moduledoc """
   The route of each Query of the API: `GET /api/queries/<name>`. Each name has its own clause, which names its Query
-  module, so no text of a request becomes a module or an atom; the Queries of the caller's own session have theirs in
-  `API.OwnQueries`. A name with no Query answers 404 and names it.
+  module, so no text of a request becomes a module or an atom. A name with no Query answers 404 and names it.
   """
 
-  alias Conductor.Inputs.API.OwnQueries
   alias Conductor.Inputs.API.Queries
   alias Conductor.Inputs.API.Queries.Card
   alias Conductor.Inputs.API.Queries.Performance
@@ -25,6 +23,13 @@ defmodule Conductor.Inputs.API.QueryRoute do
   result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
   """
   @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
+  def run(scope, "who_am_i", _params), do: answer(scope, Queries.WhoAmI.run(scope), "who_am_i")
+
+  def run(scope, "tech_lead_token", _params),
+    do: answer(scope, Queries.TechLeadToken.run(scope), "read_tech_lead_token")
+
+  def run(scope, "to_do", _params), do: answer(scope, Queries.ToDo.run(scope), "read_to_do")
+
   def run(scope, "refactor_list", _params),
     do: answer(scope, Performance.refactor_list(scope), "read_refactor_list")
 
@@ -54,13 +59,7 @@ defmodule Conductor.Inputs.API.QueryRoute do
   def run(_scope, "ci_log", _params),
     do: Reply.refusal(422, "the Query ci_log needs the parameter card, as <repo>#<n>")
 
-  # The Queries of the caller's own session, which take no parameter (`API.OwnQueries`), then 404.
-  def run(scope, name, _params) do
-    case OwnQueries.run(scope, name) do
-      {result, action} -> answer(scope, result, action)
-      :none -> Reply.refusal(404, "no Query named #{name}")
-    end
-  end
+  def run(_scope, name, _params), do: Reply.refusal(404, "no Query named #{name}")
 
   defp answer(_scope, {:ok, result}, _action), do: {200, result}
 

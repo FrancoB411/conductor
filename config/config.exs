@@ -180,9 +180,6 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   # refresh token), and the files `home_files` of Conductor's home (ENGINEER_HOME_FILES, config/runtime.exs): what the
   # Engineer needs to push to the Git host and to reach the Gitea MCP server.
   homes: "/home",
-  # The slot folder of the heavy runs of all Engineers (conductor#456, ClaudeCode.HeavyRun): one lock file for each
-  # slot. Each Card's user opens it, so it is outside each home; the first heavy run after a boot makes it again.
-  heavy_dir: "/tmp/conductor-heavy-runs",
   user_helper: "/opt/dendral-session-helper/session-user-root.sh",
   claude_login: "~/.claude/.credentials.json",
   home_files: [

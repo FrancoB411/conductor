@@ -240,4 +240,44 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUserTest do
     assert {:error, {:sh, _code, _out}} =
              CardFiles.put("conductor#5", Path.join(home, "folder/file"), {:file, source}, 0o600)
   end
+
+  # The share of each Engineer's runtime (conductor#456): config/runtime.exs builds it into `user_env`.
+  describe "the ERL_FLAGS of each Engineer, from config/runtime.exs" do
+    setup do
+      previous = System.get_env("CONDUCTOR_ENGINEER_SCHEDULERS")
+
+      on_exit(fn ->
+        if previous,
+          do: System.put_env("CONDUCTOR_ENGINEER_SCHEDULERS", previous),
+          else: System.delete_env("CONDUCTOR_ENGINEER_SCHEDULERS")
+      end)
+    end
+
+    test "4 schedulers when no value is set, and the value of CONDUCTOR_ENGINEER_SCHEDULERS when it is set" do
+      System.delete_env("CONDUCTOR_ENGINEER_SCHEDULERS")
+      assert runtime() == {4, "+S 4:4 +SDcpu 4:4 +sbwt none +sbwtdcpu none +sbwtdio none"}
+      System.put_env("CONDUCTOR_ENGINEER_SCHEDULERS", "")
+      assert {4, _flags} = runtime()
+      System.put_env("CONDUCTOR_ENGINEER_SCHEDULERS", "6")
+      assert runtime() == {6, "+S 6:6 +SDcpu 6:6 +sbwt none +sbwtdcpu none +sbwtdio none"}
+      System.put_env("CONDUCTOR_ENGINEER_SCHEDULERS", "64")
+      assert {64, _flags} = runtime()
+    end
+
+    test "a value that is not a whole number from 1 to 64 gets a warning that names the variable, and 4" do
+      for text <- ["0", "65", "four", "4.5", " 4"] do
+        System.put_env("CONDUCTOR_ENGINEER_SCHEDULERS", text)
+
+        assert ExUnit.CaptureIO.capture_io(:stderr, fn -> assert {4, _flags} = runtime() end) =~
+                 "CONDUCTOR_ENGINEER_SCHEDULERS"
+      end
+    end
+  end
+
+  # The schedulers and the ERL_FLAGS of `user_env`, as a start of Conductor reads config/runtime.exs.
+  defp runtime do
+    config = Config.Reader.read!("config/runtime.exs", env: :test)[:conductor][ClaudeCode]
+    [flags] = for {"ERL_FLAGS", flags} <- config[:user_env], do: flags
+    {config[:schedulers_per_runtime], flags}
+  end
 end

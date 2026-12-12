@@ -143,14 +143,6 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :engineer
     end
 
-    # The Query of the share of the workstation that each Engineer takes: the shims of each Engineer read it at each
-    # run (conductor#456).
-    action :read_workstation_share do
-      allow role: :owner
-      allow role: :tech_lead
-      allow role: :engineer
-    end
-
     # The Query of one Card through the API: an Engineer reads only its own Card (conductor#97).
     action :read_card do
       allow role: :owner

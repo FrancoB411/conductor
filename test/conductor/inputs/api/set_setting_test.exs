@@ -42,9 +42,7 @@ defmodule Conductor.Inputs.API.SetSettingTest do
              "max_running_cards" => 4,
              "max_engineers" => 8,
              "rate_up_below" => 10,
-             "rate_down_above" => 25,
-             "schedulers_per_engineer" => 4,
-             "heavy_runs_at_once" => 3
+             "rate_down_above" => 25
            }
 
     assert {:ok, %{settings: ^saved}} = StateKeeper.controls()
