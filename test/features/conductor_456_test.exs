@@ -166,7 +166,8 @@ defmodule Conductor.Features.Conductor456Test do
 
   defwhen ~r/^its run is killed\z/, _, %{holder: holder} do
     {:os_pid, pid} = Port.info(holder, :os_pid)
-    {_out, 0} = System.cmd("kill", ["-KILL", to_string(pid)])
+    # The shell's own `kill`: the CI image has no `kill` program.
+    {_out, 0} = System.cmd("sh", ["-c", ~S(kill -KILL "$1"), "sh", to_string(pid)])
     assert_receive {^holder, {:exit_status, 137}}, @wait
     :ok
   end

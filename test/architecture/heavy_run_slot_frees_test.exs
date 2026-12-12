@@ -71,9 +71,10 @@ defmodule Conductor.Architecture.HeavyRunSlotFreesTest do
     ])
   end
 
+  # The shell's own `kill`: the CI image has no `kill` program.
   defp kill(port) do
     {:os_pid, pid} = Port.info(port, :os_pid)
-    System.cmd("kill", ["-KILL", to_string(pid)])
+    System.cmd("sh", ["-c", ~S(kill -KILL "$1"), "sh", to_string(pid)])
   end
 
   # The slot that the run of `port` holds, from its line "started <slot>".
