@@ -5,6 +5,8 @@ defmodule ConductorWeb.StorybookVisualTest do
   # Not async: it builds the stylesheet and rewrites test/visual/out/stories/.
   use ExUnit.Case, async: false
 
+  alias Conductor.StoryPages
+
   @moduletag :e2e
   @moduletag timeout: :timer.minutes(10)
 
@@ -13,7 +15,7 @@ defmodule ConductorWeb.StorybookVisualTest do
   test "each story page looks as its baseline at 1440 px and 390 px" do
     # The story pages load the app's stylesheet, which `mix tailwind conductor` builds into priv/static.
     Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: pages} = Conductor.StoryPages.save()
+    %{pages: pages} = StoryPages.save()
     assert pages != []
 
     # Only stories.spec.mjs: progress.spec.mjs reads the pages that conductor_182_test.exs saves.
@@ -27,8 +29,6 @@ defmodule ConductorWeb.StorybookVisualTest do
 
     assert status == 0, output
 
-    # One test per page and theme at each width: the parts of the Engineers panel run in the light theme too.
-    tests = pages |> Enum.map(&length(&1.themes)) |> Enum.sum()
-    assert output =~ "#{tests * 2} passed", output
+    assert output =~ "#{StoryPages.tests(pages) * 2} passed", output
   end
 end

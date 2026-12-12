@@ -52,6 +52,12 @@ defmodule Conductor.StoryPages do
     }
   end
 
+  @doc """
+  The count of the tests of `stories.spec.mjs` at one width, for the `pages` of the index: one for each page and theme
+  (the parts of the Engineers panel take the light theme too, conductor#453).
+  """
+  def tests(pages), do: pages |> Enum.map(&length(&1.themes)) |> Enum.sum()
+
   # storybook/screen/lane.story.exs is the story "lane".
   defp name(story), do: Path.basename(story, ".story.exs")
 
