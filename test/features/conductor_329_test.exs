@@ -49,8 +49,10 @@ defmodule Conductor.Features.Conductor329Test do
 
   # Scenario: A list of two items
 
-  defgiven ~r/^one Stop of conductor#322 on ci-running with 25 min left, read before\z/, _, _ do
-    ci_running_read()
+  defgiven ~r/^one Stop of conductor#322 on ci-running with 25 min left, which Conductor does not type alone\z/,
+           _,
+           _ do
+    ci_running()
     :ok
   end
 
@@ -64,7 +66,7 @@ defmodule Conductor.Features.Conductor329Test do
   defwhen ~r/^Conductor types the to-do list into the TechLead's session\z/, _, _ do
     # 5 minutes after the start of the ci-running Stop: 25 of its 30 minutes are left.
     pass(later(@t0, 5 * 60))
-    assert [_first, list] = typed()
+    assert [list] = typed()
     {:ok, %{list: list}}
   end
 
@@ -77,11 +79,11 @@ defmodule Conductor.Features.Conductor329Test do
     assert fingerprint =~ ~r/\Av1:[0-9a-f]{64}\z/
   end
 
-  defthen ~r/^item "1." starts with "conductor#322 waiting on CI \(ci-running\), 25 min left:" and its text is on the next line\z/,
+  defthen ~r/^item "1." starts with "NEW conductor#322 waiting on CI \(ci-running\), 25 min left:" and its text is on the next line\z/,
           _,
           %{list: list} do
     assert [heading, text] = item(list, 1)
-    assert heading == "1. conductor#322 waiting on CI (ci-running), 25 min left:"
+    assert heading == "1. NEW conductor#322 waiting on CI (ci-running), 25 min left:"
     assert text != ""
   end
 
@@ -116,10 +118,10 @@ defmodule Conductor.Features.Conductor329Test do
   # Scenario: Conductor still reads the fingerprint of a list
 
   defgiven ~r/^the TechLead's session got a list in the new form\z/, _, _ do
-    ci_running_read()
+    ci_running()
     conductor_error()
     pass(later(@t0, 5 * 60))
-    assert [_first, list] = typed()
+    assert [list] = typed()
     assert list =~ "\n\n1. "
     [fingerprint] = Regex.run(@fingerprint, list)
     {:ok, %{list: list, fingerprint: fingerprint}}
@@ -139,8 +141,9 @@ defmodule Conductor.Features.Conductor329Test do
     assert Enum.any?(reads, &(&1 =~ fingerprint))
   end
 
-  # The TechLead is between turns. conductor#322 waits on CI from t0, and the TechLead reads the list of that one item.
-  defp ci_running_read do
+  # The TechLead is between turns. conductor#322 waits on CI from t0: a quiet item, so Conductor types no list for it
+  # alone (conductor#446).
+  defp ci_running do
     tech_lead_line("Stop", later(@t0, -600))
     drag_into_build(@ci_card)
     Fake.open_pull_request(@ci_card, "commit-1")
@@ -148,13 +151,7 @@ defmodule Conductor.Features.Conductor329Test do
     reconcile()
     HookPass.send(@ci_card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
     pass(later(@t0, 10))
-    assert [list] = typed()
-
-    tech_lead_line("UserPromptSubmit", later(@t0, 20), list)
-    pass(later(@t0, 20))
-    tech_lead_line("Stop", later(@t0, 30))
-    pass(later(@t0, 30))
-    assert [_list] = typed()
+    assert typed() == []
   end
 
   # A Command of Dendral-Platform#716 fails once, and Oban runs it again later: its conductor-error Stop starts at the
