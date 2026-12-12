@@ -1,6 +1,6 @@
 defmodule Conductor.Authorizer.GrantLineTest do
   # conductor#349: the line starts with the grant, and the words after it do not count. conductor#336 adds the form
-  # "set <setting> to <value>".
+  # "set <setting> to <value>". conductor#447 adds "yes" to the TechLead's offer and the short form "build <n>".
   use ExUnit.Case, async: true
   use ExUnitProperties
 
@@ -66,5 +66,91 @@ defmodule Conductor.Authorizer.GrantLineTest do
     assert {:error, why} = GrantLine.read("set max_running_cards to five, thanks")
     assert why =~ "no whole number"
     assert {:error, _why} = GrantLine.read("please set max_running_cards to 5")
+  end
+
+  describe "the short grants (conductor#447)" do
+    @held ["conductor#446", "conductor#447", "Dendral-Platform#759", "Dendral-Platform#447"]
+
+    defp move(card),
+      do: %{
+        account: Conductor.Scope.tech_lead_account(),
+        rule: "move_into_build",
+        card: card,
+        count: 1
+      }
+
+    test "yes, go and do it grant each Card of the open offer once" do
+      offer = %{offer: ["conductor#446", "conductor#9", "conductor#446"], cards: []}
+
+      for line <- ["yes", "Yes.", "go", "GO!", "do it", "Do it."] do
+        assert GrantLine.read(line, offer) ==
+                 {:grants, [move("conductor#446"), move("conductor#9")]}
+      end
+    end
+
+    test "yes with no open offer grants nothing" do
+      assert {:error, why} = GrantLine.read("yes", %{offer: nil, cards: @held})
+      assert why =~ "no move is offered"
+      assert {:error, _why} = GrantLine.read("yes")
+    end
+
+    test "only the fixed words grant an offer: no other word, before or after" do
+      offer = %{offer: ["conductor#446"], cards: @held}
+
+      for line <- [
+            "yes please",
+            "yes, but not 446",
+            "sure",
+            "ok",
+            "let's do card 446",
+            "go away",
+            "do it later"
+          ] do
+        assert {:error, _why} = GrantLine.read(line, offer), line
+      end
+    end
+
+    test "build and start name each Card by <repo>#<n>, or by a bare number that one held Card has" do
+      context = %{offer: nil, cards: @held}
+
+      assert GrantLine.read("build 446", context) == {:grants, [move("conductor#446")]}
+      assert GrantLine.read("Start 446.", context) == {:grants, [move("conductor#446")]}
+      assert GrantLine.read("build 759", context) == {:grants, [move("Dendral-Platform#759")]}
+
+      assert GrantLine.read("build conductor#446 and Dendral-Platform#759", context) ==
+               {:grants, [move("conductor#446"), move("Dendral-Platform#759")]}
+
+      assert GrantLine.read("build 446, 759 and 446", context) ==
+               {:grants, [move("conductor#446"), move("Dendral-Platform#759")]}
+
+      # A `<repo>#<n>` needs no held Card, as in the long form.
+      assert GrantLine.read("build harness#5", context) == {:grants, [move("harness#5")]}
+    end
+
+    test "a bare number of no held Card, or of Cards in two repos, grants nothing and says why" do
+      context = %{offer: nil, cards: @held}
+
+      assert {:error, why} = GrantLine.read("build 12", context)
+      assert why =~ "no Card #12"
+
+      assert {:error, why} = GrantLine.read("build 446 and 447", context)
+      assert why =~ "conductor#447"
+      assert why =~ "Dendral-Platform#447"
+      assert why =~ "build <repo>#447"
+    end
+
+    test "after the Cards of a short form, words count unless a comma or a full stop splits them" do
+      context = %{offer: nil, cards: @held}
+
+      assert GrantLine.read("build 446, then stop", context) == {:grants, [move("conductor#446")]}
+      assert {:error, _why} = GrantLine.read("build 446 failed again", context)
+      assert {:error, _why} = GrantLine.read("the build 446 failed", context)
+      assert {:error, _why} = GrantLine.read("build the tests", context)
+    end
+
+    test "the long form still grants" do
+      assert GrantLine.read("move conductor#446 into Build", %{offer: ["conductor#9"], cards: []}) ==
+               {:grants, [move("conductor#446")]}
+    end
   end
 end
