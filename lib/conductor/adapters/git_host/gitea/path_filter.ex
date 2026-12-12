@@ -4,17 +4,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilter do
   of the event and the files that the pull request changes (conductor#449). It applies the rules of Gitea Actions
   (the `workflowpattern` package of nektos/act):
 
-  - `*` matches any signs but `/`; `**` matches any signs; `**/` matches any folders, or none.
-  - `?` and `+` after a sign repeat it, as in a regular expression; `[...]` matches one sign of the set; `\\` takes the
-    next sign as it is.
+  - `*` matches any signs but `/`; `**` matches any signs; `**/` matches any folders, or none. `\\` takes the next sign
+    as it is.
   - A pattern that starts with `!` takes back the match of the patterns before it. The last pattern that matches a
     file decides.
   - `paths:` starts the workflow when at least one changed file matches. `paths-ignore:` starts it when at least one
     changed file does not match. So a pull request that changes no file starts neither.
 
   It fails closed: when the changed files are not known (`:unknown`), or a filter is no list of texts or holds a
-  pattern that is no valid expression, the workflow counts as started. Then Conductor keeps its jobs required, and a
-  pull request never merges past a job that it did not wait for.
+  pattern with `?`, `+` or `[`, the workflow counts as started. Gitea Actions reads those signs as parts of a regular
+  expression, which this matcher does not build. Then Conductor keeps its jobs required, and a pull request never
+  merges past a job that it did not wait for.
+
+  It compiles no regular expression from a workflow's text. It walks each file once, with the set of places in the
+  file that the pattern so far can reach, so no pattern makes it try paths without bound.
   """
 
   @typedoc "The files that the pull request changes, or `:unknown` when Conductor could not read them."
@@ -52,8 +55,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilter do
 
   # The last pattern that matches the file decides: a match of a `!` pattern takes the match back.
   defp matches?(compiled, file) do
-    Enum.reduce(compiled, false, fn {negative?, regex}, matched ->
-      if Regex.match?(regex, file), do: not negative?, else: matched
+    signs = file |> String.to_charlist() |> List.to_tuple()
+
+    Enum.reduce(compiled, false, fn {negative?, tokens}, matched ->
+      if glob?(tokens, signs), do: not negative?, else: matched
     end)
   end
 
@@ -69,40 +74,60 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilter do
   defp compile(_patterns), do: :error
 
   defp compile_one("!" <> pattern) when pattern != "",
-    do: with({:ok, regex} <- regex(pattern), do: {:ok, {true, regex}})
+    do: with({:ok, tokens} <- tokens(pattern, []), do: {:ok, {true, tokens}})
 
   defp compile_one(pattern) when is_binary(pattern) and pattern != "",
-    do: with({:ok, regex} <- regex(pattern), do: {:ok, {false, regex}})
+    do: with({:ok, tokens} <- tokens(pattern, []), do: {:ok, {false, tokens}})
 
   defp compile_one(_pattern), do: :error
 
-  # The regular expression of one glob `pattern`, by the rules of Gitea Actions; `:error` when it gives none.
-  defp regex(pattern) do
-    case Regex.compile("^" <> translate(pattern, "") <> "$") do
-      {:ok, regex} -> {:ok, regex}
-      {:error, _reason} -> :error
-    end
+  # The tokens of one glob, in order; `:error` for a sign that Gitea Actions reads as part of a regular expression.
+  defp tokens("", acc), do: {:ok, Enum.reverse(acc)}
+  defp tokens("**/" <> rest, acc), do: tokens(rest, [:folders | acc])
+  defp tokens("**" <> rest, acc), do: tokens(rest, [:any | acc])
+  defp tokens("*" <> rest, acc), do: tokens(rest, [:name | acc])
+  defp tokens("\\" <> <<sign::utf8, rest::binary>>, acc), do: tokens(rest, [sign | acc])
+  defp tokens(<<sign, _rest::binary>>, _acc) when sign in [??, ?+, ?[], do: :error
+  defp tokens(<<sign::utf8, rest::binary>>, acc), do: tokens(rest, [sign | acc])
+
+  # True when the tokens match all the signs of the file, a tuple of its characters.
+  defp glob?(tokens, signs) do
+    size = tuple_size(signs)
+    reached = Enum.reduce(tokens, MapSet.new([0]), &step(&1, &2, signs, size))
+    MapSet.member?(reached, size)
   end
 
-  defp translate("", acc), do: acc
-  defp translate("**/" <> rest, acc), do: translate(rest, acc <> "(.+/)?")
-  defp translate("**" <> rest, acc), do: translate(rest, acc <> ".*")
-  defp translate("*" <> rest, acc), do: translate(rest, acc <> "[^/]*")
+  # The places in the file after one more token, from the places that the tokens before it reached. Each step reads
+  # the file at most once.
+  defp step(_token, places, _signs, _size) when places == %MapSet{}, do: places
 
-  defp translate("\\" <> <<sign::utf8, rest::binary>>, acc),
-    do: translate(rest, acc <> escape(sign))
+  # `**` reaches each place from the first reached place to the end.
+  defp step(:any, places, _signs, size), do: MapSet.new(Enum.min(places)..size//1)
 
-  defp translate(<<sign, rest::binary>>, acc) when sign in [?+, ??] and acc != "",
-    do: translate(rest, acc <> <<sign>>)
+  # `*` reaches each place that a reached place leads to with no `/` between them.
+  defp step(:name, places, signs, size) do
+    {reached, _open?} =
+      Enum.reduce(0..size//1, {[], false}, fn at, {reached, open?} ->
+        open? = MapSet.member?(places, at) or (open? and elem(signs, at - 1) != ?/)
+        {if(open?, do: [at | reached], else: reached), open?}
+      end)
 
-  defp translate("[" <> rest, acc) do
-    case String.split(rest, "]", parts: 2) do
-      [set, after_set] -> translate(after_set, acc <> "[" <> set <> "]")
-      [_no_end] -> translate(rest, acc <> "\\[")
-    end
+    MapSet.new(reached)
   end
 
-  defp translate(<<sign::utf8, rest::binary>>, acc), do: translate(rest, acc <> escape(sign))
+  # `**/` keeps each reached place, and reaches the place after each `/` with at least one sign after a reached place
+  # before it.
+  defp step(:folders, places, signs, size) do
+    first = Enum.min(places)
 
-  defp escape(sign), do: Regex.escape(<<sign::utf8>>)
+    for at <- (first + 1)..(size - 1)//1, elem(signs, at) == ?/, into: places, do: at + 1
+  end
+
+  defp step(sign, places, signs, size) do
+    for place <- places,
+        place < size,
+        elem(signs, place) == sign,
+        into: MapSet.new(),
+        do: place + 1
+  end
 end

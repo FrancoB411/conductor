@@ -19,15 +19,24 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilterTest do
     refute glob?("*.ex", "lib/a.ex")
   end
 
-  test "?, + and a set act as in a regular expression; other signs match only themselves" do
-    assert glob?("a.jsx?", "a.js")
-    assert glob?("a.jsx?", "a.jsx")
-    assert glob?("v[0-9]+.txt", "v12.txt")
+  test "a sign matches only itself, and \\ takes the next sign as it is" do
     refute glob?("a.md", "abmd")
-    assert glob?("a[b", "a[b")
     assert glob?("a\\*b", "a*b")
     refute glob?("a\\*b", "axb")
     assert glob?("scripts/visual-landing.sh", "scripts/visual-landing.sh")
+    refute glob?("scripts/visual-landing.sh", "scripts/visual-landing.shx")
+  end
+
+  # Gitea Actions reads ?, + and [ as parts of a regular expression; this matcher builds none, so it keeps the job.
+  test "a pattern with ?, + or [ starts the event on any file" do
+    for pattern <- ["a.jsx?", "v[0-9]+.txt", "a[b"],
+        do: assert(glob?(pattern, "Makefile"), pattern)
+  end
+
+  test "a long run of stars on a long path ends at once" do
+    pattern = String.duplicate("*", 40) <> "x"
+    refute glob?(pattern, String.duplicate("a", 5_000))
+    refute glob?(String.duplicate("**/", 40) <> "x", String.duplicate("a/", 2_000))
   end
 
   test "paths starts the event when one changed file matches" do
