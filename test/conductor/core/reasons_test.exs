@@ -5,6 +5,7 @@ defmodule Conductor.Core.ReasonsTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.CommandNames
   alias Conductor.Core.Events.BuildQueue
@@ -163,6 +164,37 @@ defmodule Conductor.Core.ReasonsTest do
     detail = String.duplicate("word ", 100) <> "\nsecond line"
     reason = Reasons.of(%{command: :notify_engineer, input: "comment"}, %{detail: detail})
     assert sentence?(reason)
+  end
+
+  # Text with words, newlines, blank lines and HTML comments, closed or not, such as the marker of Conductor's comments.
+  defp text_with_comments do
+    piece =
+      one_of([
+        string(:printable, max_length: 30),
+        member_of(["<!-- from=conductor -->", "<!--", "-->", "<!", "--", "\n", "\n\n", ". "])
+      ])
+
+    map(list_of(piece, max_length: 12), &Enum.join/1)
+  end
+
+  # Each field of an Event that holds text from outside Conductor.
+  @text_fields [:comment, :detail, :reason, :line, :event]
+
+  property "no Reason holds an HTML comment, and each Reason is one line that ends with a period" do
+    check all(text <- text_with_comments(), max_runs: 300) do
+      for {name, {command, event}} <- @samples do
+        event =
+          Enum.reduce(@text_fields, event, fn field, event ->
+            if Map.has_key?(event, field), do: Map.put(event, field, text), else: event
+          end)
+
+        reason = Reasons.of(command, event)
+        refute reason =~ "<!--", "#{name}: #{inspect(reason)}"
+        refute reason =~ "\n", "#{name}: #{inspect(reason)}"
+        assert String.length(reason) <= 200, "#{name}: #{inspect(reason)}"
+        assert String.ends_with?(reason, "."), "#{name}: #{inspect(reason)}"
+      end
+    end
   end
 
   describe "the Reason of a move back" do
