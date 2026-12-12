@@ -234,6 +234,7 @@ defmodule Conductor.Features.Conductor453Test do
       name = Path.basename(story, ".story.exs")
       assert get("/storybook/screen/#{name}").status == 200, "the Storybook shows #{name}"
     end
+
     {:ok, %{doc: iframe("engineers_panel", "empty")}}
   end
 
