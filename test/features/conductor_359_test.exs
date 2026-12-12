@@ -4,9 +4,9 @@ defmodule Conductor.Features.Conductor359Test do
   # The scenarios run as the tests of conductor#203 do: the Owner drags each Card into Build on the test GitHost
   # (test/support/adapters/git_host/fake.ex), each drag runs one board reconcile, and each Poller pass runs the Engineers
   # Sensor and the Clock at a fixed time, then each Command they picked. The Owner saves the Engineer limit through the
-  # API, with the Owner's proof (`Conductor.Test.APIRequests.save_settings/2`). The TechLead runs and reads its to-do
-  # list, as in production: a Wait that it did not read in time reaches the Owner as `not-acknowledged`
-  # (conductor#275), which is not the Delay of the Stop.
+  # API, with the Owner's proof (`Conductor.Test.APIRequests.save_settings/2`). The TechLead runs, as in production:
+  # `engineer-waiting` is a quiet Cause, so Conductor types no list for it and the Wait waits for no read
+  # (conductor#446).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-359.feature"
@@ -79,13 +79,9 @@ defmodule Conductor.Features.Conductor359Test do
     refute second in FakeAISession.starts()
     assert [%Stop{cause: "engineer-waiting", ended_at: nil}] = stops(second)
 
-    # The TechLead's list in its session names the Stop, and the TechLead reads it in its next turn.
-    assert [list] = typed()
-    assert list =~ "#{second} waiting for an Engineer (engineer-waiting)"
-    tech_lead_line("UserPromptSubmit", DateTime.add(@t0, 70), list)
+    # The Stop needs no action of the TechLead, so Conductor types no list into its session (conductor#446).
     pass(70)
-    tech_lead_line("Stop", DateTime.add(@t0, 80))
-    pass(80)
+    assert typed() == []
 
     # The TechLead's to-do list on the Progress page shows the words of the Stop.
     pass(3 * 60)
@@ -163,10 +159,7 @@ defmodule Conductor.Features.Conductor359Test do
     :ok
   end
 
-  # The state line of the TechLead's session: `prompt` is the text that started a turn.
-  defp tech_lead_line("UserPromptSubmit", at, prompt),
-    do: HookPass.send(:tech_lead, "UserPromptSubmit", at, %{"prompt" => prompt})
-
+  # The state line of the TechLead's session: the end of a turn.
   defp tech_lead_line("Stop", at),
     do: HookPass.send(:tech_lead, "Stop", at, %{"last_assistant_message" => "Done."})
 

@@ -80,7 +80,7 @@ defmodule Conductor.Features.Conductor275Test do
     assert list =~ card
     assert list =~ other
     assert list =~ @fingerprint
-    assert list =~ "Read it and act on each new item."
+    assert list =~ "Act on each new item that needs you."
     {:ok, %{list: list}}
   end
 

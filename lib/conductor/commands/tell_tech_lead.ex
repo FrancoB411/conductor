@@ -1,8 +1,9 @@
 defmodule Conductor.Commands.TellTechLead do
   @moduledoc """
   Types the TechLead's whole to-do list into the TechLead's session, as Conductor tells an Engineer (conductor#275).
-  The CommandPicker picks it once for each list, by the list's fingerprint, when the list changed while the TechLead's
-  session was between turns (`Conductor.Core.ToDoReads`). The AI Session Adapter fills the prompt
+  The CommandPicker picks it once for each list, by the list's fingerprint, when the list got a new item that needs the
+  TechLead to act while the TechLead's session was between turns (`Conductor.Core.ToDoReads`). A quiet item, such as
+  `ci-running`, types nothing (`Conductor.Core.Stops.needs_action?/1`, conductor#446). The AI Session Adapter fills the prompt
   `priv/prompts/tech_lead/to_do.md` with the fingerprint, the time, the count and the items, and types it.
 
   It never types during a turn: while the TechLead works on a turn, the Command waits 30 seconds and asks again (Oban's
