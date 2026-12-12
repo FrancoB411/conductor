@@ -76,6 +76,42 @@ defmodule Conductor.Core.ToDoReadsTest do
     end
   end
 
+  # conductor#446: only a new item that needs the TechLead to act types the list.
+  describe "the quiet item" do
+    test "Zero: a list of quiet items goes on to nobody, and waits for no read" do
+      items = [item("conductor#1", "ci-running"), item("conductor#2", "engineer-waiting")]
+      {reads, [], []} = ToDoReads.clock(ToDoReads.new(), items, stop(-10), {@t0, @within})
+
+      assert reads.waiting == %{}
+      assert {_r, [], []} = ToDoReads.clock(reads, items, stop(-10), {at(2 * @within), @within})
+      assert ToDoReads.owner_items(reads, at(2 * @within), @within) == []
+    end
+
+    test "One: a quiet item that turns into one that needs action goes on once, with the whole list" do
+      quiet = [item("conductor#1", "ci-running"), item("conductor#2", "ci-running")]
+      {reads, [], []} = ToDoReads.clock(ToDoReads.new(), quiet, stop(-10), {@t0, @within})
+
+      red = [%{item("conductor#1") | since: at(60)}, item("conductor#2", "ci-running")]
+      assert {reads, [event], []} = ToDoReads.clock(reads, red, stop(-10), {at(60), @within})
+      assert event.count == 2
+      assert event.text =~ "NEW conductor#1 "
+      assert event.text =~ "NEW conductor#2 "
+
+      assert {_reads, [], []} = ToDoReads.clock(reads, red, stop(-10), {at(70), @within})
+    end
+
+    test "Many: a quiet item that joins, or an item that leaves, after a read types nothing" do
+      {reads, _event} = typed([item("conductor#1"), item("conductor#2")])
+      {reads, [_read]} = ToDoReads.line(reads, stop(30))
+
+      joined = [item("conductor#1"), item("conductor#2"), item("conductor#3", "ci-running")]
+      assert {reads, [], []} = ToDoReads.clock(reads, joined, stop(30), {at(40), @within})
+
+      left = [item("conductor#1"), item("conductor#3", "ci-running")]
+      assert {_reads, [], []} = ToDoReads.clock(reads, left, stop(30), {at(50), @within})
+    end
+  end
+
   describe "the read" do
     test "The prompt of the typed list, then the Stop of its turn, read the list" do
       {reads, event} = typed([item("conductor#1")])
