@@ -43,7 +43,7 @@ defmodule ConductorWeb.LaneComponents do
   def status_pill(assigns) do
     ~H"""
     <span class={[
-      "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-[1.4]",
+      "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-label",
       @fixed && "w-25",
       kind_class(@kind)
     ]}>
@@ -156,7 +156,7 @@ defmodule ConductorWeb.LaneComponents do
       >
         <.lane_strip lane={lane} stack={@id} pick={@pick} />
         <div class="hidden gap-2.5 px-4 pt-1.5 pb-4.5 group-data-top:grid @max-lanes:px-3 @max-lanes:pt-1 @max-lanes:pb-3.5">
-          <h3 class="m-0 text-lg font-semibold leading-[1.4] text-pretty @max-lanes:text-base">
+          <h3 class="m-0 text-lg font-semibold leading-label text-pretty @max-lanes:text-base">
             <a
               class="text-inherit no-underline decoration-accent underline-offset-3 hover:underline"
               href={lane.href}
@@ -169,7 +169,7 @@ defmodule ConductorWeb.LaneComponents do
             {lane.now}
             <span class="font-normal text-muted">· {gettext("for %{time}", time: lane.since)}</span>
           </p>
-          <p class="m-0 max-w-[75ch] text-sm leading-[1.55] text-muted">{lane.description}</p>
+          <p class="m-0 max-w-measure text-sm leading-prose text-muted">{lane.description}</p>
           <div :if={lane[:pr]} class="flex flex-wrap gap-4 text-sm">
             <a
               class="text-accent no-underline hover:underline"
@@ -189,7 +189,7 @@ defmodule ConductorWeb.LaneComponents do
   defp out_arrow(assigns) do
     ~H"""
     <svg
-      class="ml-1 inline size-2.5 fill-none stroke-current stroke-[1.6] opacity-70 [stroke-linecap:round] [stroke-linejoin:round]"
+      class="ml-1 inline size-2.5 fill-none stroke-current stroke-icon opacity-70 [stroke-linecap:round] [stroke-linejoin:round]"
       viewBox="0 0 12 12"
       aria-hidden="true"
     >
@@ -220,7 +220,7 @@ defmodule ConductorWeb.LaneComponents do
         <.status_pill word={elem(@card.pill, 0)} kind={elem(@card.pill, 1)} fixed={false} />
       </div>
       <p class={[
-        "m-0 text-note leading-[1.35]",
+        "m-0 text-note leading-card",
         if(@compact, do: "mt-0.5 line-clamp-1", else: "mt-1 line-clamp-2")
       ]}>
         {@card.title}
@@ -277,7 +277,7 @@ defmodule ConductorWeb.LaneComponents do
 
     ~H"""
     <div class={[
-      "@container relative z-21 border border-accent bg-[color-mix(in_srgb,var(--color-base-300)_55%,var(--color-base-100))] px-4 pt-3.5 pb-4 @max-lanes:p-3",
+      "@container relative z-21 border border-accent bg-tray px-4 pt-3.5 pb-4 @max-lanes:p-3",
       if(@alone,
         do: "mt-2.5 rounded-box",
         else: "rounded-b-box [border-top-style:dashed] border-t-line"
@@ -416,7 +416,7 @@ defmodule ConductorWeb.LaneComponents do
   defp down_arrow(assigns) do
     ~H"""
     <svg class="mx-auto hidden h-6.5 w-3 @max-lanes:block" viewBox="0 0 12 26" aria-hidden="true">
-      <path d="M6,0 V19" class="fill-none stroke-muted stroke-[1.5]" />
+      <path d="M6,0 V19" class="fill-none stroke-muted stroke-thin" />
       <path d="M1.5,18 L6,26 L10.5,18 Z" class="fill-muted" />
     </svg>
     """

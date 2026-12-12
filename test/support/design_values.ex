@@ -9,7 +9,12 @@ defmodule Conductor.DesignValues do
   - `literals/1` finds a literal color (`#1d232a`, `rgb(`, `oklch(` and the other color functions) or a literal length
     (`12px`, `.5rem`) in a stylesheet, and a Tailwind arbitrary value with a hex color, a color function or a length
     (`p-[13px]`; not a grid fraction such as `grid-cols-[auto_1fr]`) or a color
-    of Tailwind's palette (`text-zinc-500`) in a template. In a template it reads only the `class`, `style`, `fill`,
+    of Tailwind's palette (`text-zinc-500`) in a template. It also finds a literal type or line value: a length in
+    `ch` (`75ch`), a unitless `line-height` or `stroke-width` (`line-height: 1.4`, `leading-[1.4]`, `stroke-[1.6]`), and
+    a `color-mix(` of two colors at a literal share (`color-mix(in srgb, var(--a) 55%, var(--b))`): that mix is a new
+    color, so it goes into the theme. A mix with `transparent` is an opacity, as Tailwind's `bg-base-300/50`, and no
+    literal. An SVG `stroke-width` attribute draws an icon in the units of its `viewBox`, as its path does, and is no
+    theme value. In a template it reads only the `class`, `style`, `fill`,
     `stroke` and `stop-color` attributes and the `<style>` elements, so a Card number such as `#182` in a comment is no
     color.
   - A file whose first lines hold a `shortcut:` tag (`guides/architecture/validation-and-review.md`, section 6) is
@@ -23,8 +28,12 @@ defmodule Conductor.DesignValues do
 
   @hex ~r/(?<![\w&#\/-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/
   @color_fn ~r/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/
-  @length ~r/(?<![\w-])-?\d*\.?\d+(?:px|rem|em)\b/
-  @arbitrary ~r/[\w:-]+-\[[^\]]*(?:#[0-9a-fA-F]|\d(?:px|rem|em)\b|\b(?:rgba?|hsla?|oklch|oklab)\()[^\]]*\]/
+  @length ~r/(?<![\w-])-?\d*\.?\d+(?:px|rem|em|ch)\b/
+  @unitless ~r/\b(?:line-height|stroke-width)\s*:\s*-?\d*\.?\d+(?![\w%.(])/
+  @color_mix ~r/color-mix\((?:[^()]|\([^()]*\))*\)/
+  @arbitrary ~r/[\w:-]+-\[[^\]]*(?:#[0-9a-fA-F]|\d(?:px|rem|em|ch)\b|\b(?:rgba?|hsla?|oklch|oklab)\()[^\]]*\]/
+  @arbitrary_type ~r/(?<![\w-])(?:[\w-]+:)*(?:leading-\[[^\]]*\]|stroke-\[-?\d*\.?\d+\])/
+  @arbitrary_mix ~r/(?<![\w-])(?:[\w-]+:)*[\w-]+-\[color-mix\([^\]]*\]/
   @palette ~r/(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|fill|stroke|ring|outline|divide|from|via|to|decoration|accent|caret|shadow|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
   @attribute ~r/\b(class|style|fill|stroke|stop-color)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/s
   @style_element ~r/<style[^>]*>(.*?)<\/style>/s
@@ -325,12 +334,29 @@ defmodule Conductor.DesignValues do
   defp attribute_literals(_style, value), do: style_literals(value)
 
   defp class_literals(value) do
-    for regex <- [@arbitrary, @palette], [match | _] <- Regex.scan(regex, value), do: match
+    mixes = for [match] <- Regex.scan(@arbitrary_mix, value), color_mix?(match), do: match
+
+    for(
+      regex <- [@arbitrary, @palette, @arbitrary_type],
+      [match | _] <- Regex.scan(regex, value),
+      do: match
+    ) ++
+      mixes
   end
 
   defp style_literals(value) do
-    for regex <- [@hex, @color_fn, @length], [match | _] <- Regex.scan(regex, value), do: match
+    mixes = for [match] <- Regex.scan(@color_mix, value), color_mix?(match), do: match
+
+    for(
+      regex <- [@hex, @color_fn, @length, @unitless],
+      [match | _] <- Regex.scan(regex, value),
+      do: match
+    ) ++
+      mixes
   end
+
+  # A mix of two colors at a literal share; a mix with transparent is an opacity.
+  defp color_mix?(mix), do: mix =~ ~r/\d%/ and not (mix =~ ~r/\btransparent\b/)
 
   defp line_starts(text) do
     [0 | for({pos, _} <- Regex.scan(~r/\n/, text, return: :index) |> List.flatten(), do: pos + 1)]

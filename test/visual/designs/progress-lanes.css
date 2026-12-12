@@ -51,24 +51,24 @@
   .timer { white-space: nowrap; font-size: --theme(--text-note); color: var(--muted); font-variant-numeric: tabular-nums; }
   .timer b { color: var(--color-base-content); font-weight: 600; }
   .pill { justify-self: end; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); white-space: nowrap; border: calc(var(--spacing) * 0.25) solid currentColor; border-radius: var(--radius-field);
-    padding: calc(var(--spacing) * 0.25) calc(var(--spacing) * 2.25); font-size: --theme(--text-xs); font-weight: 500; line-height: 1.4; }
+    padding: calc(var(--spacing) * 0.25) calc(var(--spacing) * 2.25); font-size: --theme(--text-xs); font-weight: 500; line-height: --theme(--leading-label); }
   /* Every status pill in a strip has the same width. */
   .strip .pill { width: var(--pill-w, auto); justify-content: flex-start; }
   .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: currentColor; flex: none; }
   .s-working { color: var(--color-success); } .s-ci { color: var(--color-info); } .s-stopped { color: var(--color-error); } .s-blocked { color: var(--color-warning); }
   .s-draft, .s-done { color: var(--idle); }
-  .lane-title { margin: 0; font-size: --theme(--text-lg); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+  .lane-title { margin: 0; font-size: --theme(--text-lg); font-weight: 600; line-height: --theme(--leading-label); text-wrap: pretty; }
   .title-link { color: inherit; text-decoration: none; }
   .title-link:hover { text-decoration: underline; text-underline-offset: calc(var(--spacing) * 0.75); text-decoration-color: var(--color-accent); }
   .title-link:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); border-radius: calc(var(--spacing) * 1); }
-  .desc { margin: 0; font-size: --theme(--text-sm); line-height: 1.55; color: var(--muted); max-width: 75ch; }
+  .desc { margin: 0; font-size: --theme(--text-sm); line-height: --theme(--leading-prose); color: var(--muted); max-width: --theme(--container-measure); }
   .links { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 4); font-size: --theme(--text-sm); }
   .links a { color: var(--color-accent); text-decoration: none; } .links a:hover { text-decoration: underline; }
 
   /* The tray: the top card's dependencies, in the same outline */
   .tray { position: relative; z-index: 21; border: calc(var(--spacing) * 0.25) solid var(--color-accent); border-top: calc(var(--spacing) * 0.25) dashed var(--line);
     border-radius: 0 0 var(--radius-box) var(--radius-box); padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4) calc(var(--spacing) * 4);
-    background: color-mix(in srgb, var(--color-base-300) 55%, var(--color-base-100)); }
+    background: --theme(--color-tray); }
   .tray-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 3.5); }
   .tray-label { font-size: --theme(--text-xs); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.18); text-transform: uppercase; color: var(--muted); }
   .graph { position: relative; display: grid; grid-template-columns: var(--cols); gap: calc(var(--spacing) * 4) calc(var(--spacing) * 14); align-items: center; }
@@ -77,11 +77,11 @@
   .gcard { position: relative; z-index: 1; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: --theme(--radius-card); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); min-width: 0; }
   .gcard .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2); }
   .gcard .num { font-size: --theme(--text-note); }
-  .gcard p { margin: calc(var(--spacing) * 1) 0 0; font-size: --theme(--text-note); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gcard p { margin: calc(var(--spacing) * 1) 0 0; font-size: --theme(--text-note); line-height: --theme(--leading-card); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .gcard.center { border-color: var(--color-accent); border-width: calc(var(--spacing) * 0.5); max-width: calc(var(--spacing) * 70); }
   .empty { font-size: --theme(--text-note); color: var(--muted); font-style: italic; }
   svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  svg.wires path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  svg.wires path { fill: none; stroke: var(--muted); stroke-width: --theme(--stroke-width-thin); }
   svg.wires path.head { fill: var(--muted); stroke: none; }
   .legend { font-size: --theme(--text-xs); color: var(--muted); margin-top: calc(var(--spacing) * 3.5); }
 
@@ -129,7 +129,7 @@
 
 
   /* Links that leave Conductor for Gitea carry a small arrow. The "now" line, from the original design: what the Engineer does right now. */
-  .ext { width: calc(var(--spacing) * 2.45); height: calc(var(--spacing) * 2.45); margin-left: calc(var(--spacing) * 1.05); vertical-align: calc(var(--spacing) * 0.175); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
+  .ext { width: calc(var(--spacing) * 2.45); height: calc(var(--spacing) * 2.45); margin-left: calc(var(--spacing) * 1.05); vertical-align: calc(var(--spacing) * 0.175); fill: none; stroke: currentColor; stroke-width: --theme(--stroke-width-icon); stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
   .now { margin: 0; font-size: --theme(--text-sm); font-weight: 600; color: var(--color-base-content); }
 
   /* From the old harness designs: the time in the current state; why a waiting Card is not ready; a Card of another milestone. */
