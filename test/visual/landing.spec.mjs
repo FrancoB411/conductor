@@ -255,9 +255,12 @@ test("the still picture is the first frame of the motion in each look", async ({
       const scene = document.querySelector(".study-scene")
       scene.style.cssText = `position: fixed; inset: 0; width: ${width}px; height: ${height}px`
       const [sculpture, lens] = scene.querySelectorAll("canvas")
-      // The resize draws the first frame again at the picture's size.
+      // The resize draws the first frame again at the picture's size. The canvases are already 1536 px wide before it
+      // (only their height changes), so the wait checks the width and the height of each canvas that draws: a busy CI
+      // runner can draw the resize later than the pause below.
+      const atSize = (canvas) => canvas.width === width && canvas.height === height
       await new Promise((done) => {
-        const sized = () => (sculpture.width === width ? done() : setTimeout(sized, 20))
+        const sized = () => (atSize(sculpture) && (lens.width === 0 || atSize(lens)) ? done() : setTimeout(sized, 20))
         sized()
       })
       await new Promise((done) => setTimeout(done, 200))
