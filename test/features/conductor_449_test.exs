@@ -85,22 +85,24 @@ defmodule Conductor.Features.Conductor449Test do
   end
 
   defp answer(request, number, files) do
-    cond do
-      String.ends_with?(request, "/contents/.gitea/workflows") ->
-        {200, for(path <- [@path, @qa_path], do: entry(path))}
+    ci_files = %{@path => @workflow, @qa_path => @qa}
 
-      String.ends_with?(request, "/contents/" <> @path) ->
-        {200, %{"content" => Base.encode64(@workflow)}}
+    case String.split(request, "/contents/", parts: 2) do
+      [_repo, ".gitea/workflows"] ->
+        {200, Enum.map(Map.keys(ci_files), &entry/1)}
 
-      String.ends_with?(request, "/contents/" <> @qa_path) ->
-        {200, %{"content" => Base.encode64(@qa)}}
+      [_repo, path] when is_map_key(ci_files, path) ->
+        {200, %{"content" => Base.encode64(ci_files[path])}}
 
-      String.ends_with?(request, "/pulls/#{number}/files") ->
-        {200, for(file <- files, do: %{"filename" => file})}
-
-      true ->
-        {404, %{"message" => "not found"}}
+      _other ->
+        pull_files(request, number, files)
     end
+  end
+
+  defp pull_files(request, number, files) do
+    if String.ends_with?(request, "/pulls/#{number}/files"),
+      do: {200, Enum.map(files, &%{"filename" => &1})},
+      else: {404, %{"message" => "not found"}}
   end
 
   defp entry(path), do: %{"type" => "file", "name" => Path.basename(path), "path" => path}

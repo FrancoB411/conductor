@@ -243,7 +243,8 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
         {404, %{"message" => "object does not exist"}}
     end)
 
-    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end) == {:ok, []}
+    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end) ==
+             {:ok, []}
   end
 
   test "a failed read of a CI file is an error" do

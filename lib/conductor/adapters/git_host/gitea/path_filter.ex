@@ -76,16 +76,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilter do
 
   defp compile_one(_pattern), do: :error
 
-  @doc """
-  The regular expression of one glob `pattern`, by the rules of Gitea Actions; `:error` when the pattern gives no valid
-  expression.
-
-      iex> {:ok, regex} = Conductor.Adapters.GitHost.Gitea.PathFilter.regex("test/visual/**")
-      iex> Regex.match?(regex, "test/visual/landing.spec.mjs")
-      true
-  """
-  @spec regex(String.t()) :: {:ok, Regex.t()} | :error
-  def regex(pattern) do
+  # The regular expression of one glob `pattern`, by the rules of Gitea Actions; `:error` when it gives none.
+  defp regex(pattern) do
     case Regex.compile("^" <> translate(pattern, "") <> "$") do
       {:ok, regex} -> {:ok, regex}
       {:error, _reason} -> :error
@@ -96,7 +88,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.PathFilter do
   defp translate("**/" <> rest, acc), do: translate(rest, acc <> "(.+/)?")
   defp translate("**" <> rest, acc), do: translate(rest, acc <> ".*")
   defp translate("*" <> rest, acc), do: translate(rest, acc <> "[^/]*")
-  defp translate("\\" <> <<sign::utf8, rest::binary>>, acc), do: translate(rest, acc <> escape(sign))
+
+  defp translate("\\" <> <<sign::utf8, rest::binary>>, acc),
+    do: translate(rest, acc <> escape(sign))
 
   defp translate(<<sign, rest::binary>>, acc) when sign in [?+, ??] and acc != "",
     do: translate(rest, acc <> <<sign>>)
