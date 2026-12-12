@@ -22,25 +22,25 @@ defmodule Conductor.StoryPages do
     stories =
       for %{story: story, states: states} <- DesignValues.stories(), do: {name(story), states}
 
-    # The parts of the Engineers panel take a picture in the light theme too, and their pages must not scroll sideways
-    # (conductor#453).
-    themed = for %{story: story} <- DesignValues.lane_components(), do: name(story)
+    pages = for {name, _states} <- stories, do: save_story(name)
 
-    pages = for {name, _states} <- stories, do: save_story(name, name in themed)
-
-    states =
-      for {name, states} <- stories, state <- states do
-        file = "#{name}-#{state}.html"
-        save_page("/storybook/iframe/screen/#{name}?variation_id=#{state}", file)
-        %{story: name, state: state, file: file}
-      end
+    states = for {name, states} <- stories, state <- states, do: save_state(name, state)
 
     index = %{pages: pages, states: states}
     File.write!(Path.join(out(), "index.json"), Jason.encode!(index))
     index
   end
 
-  defp save_story(name, themed?) do
+  defp save_state(name, state) do
+    file = "#{name}-#{state}.html"
+    save_page("/storybook/iframe/screen/#{name}?variation_id=#{state}", file)
+    %{story: name, state: state, file: file}
+  end
+
+  # The parts of the Engineers panel take a picture in the light theme too, and their pages must not scroll sideways
+  # (conductor#453).
+  defp save_story(name) do
+    themed? = Enum.any?(DesignValues.lane_components(), &(name(&1.story) == name))
     save_page("/storybook/screen/#{name}", "#{name}.html")
 
     %{

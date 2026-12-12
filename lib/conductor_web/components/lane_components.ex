@@ -380,8 +380,8 @@ defmodule ConductorWeb.LaneComponents do
   defp percent(part, total), do: Float.round(100 * part / total, 3)
 
   # One Card of a side of the tray: its short line into the gap, its piece of the vertical line there (`LaneLayout`),
-  # and on the right side the head of its arrow. On a phone the sides stand above and below the picked Card, and one arrow
-  # down joins them.
+  # and on the right side the head of its arrow. On a phone the sides stand above and below the picked Card, and one
+  # arrow down joins them.
   defp graph_slot(assigns) do
     assigns = assign(assigns, stub: @stub)
 
