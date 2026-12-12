@@ -8,8 +8,9 @@ defmodule Conductor.Authorizer do
 
   The tool policy (guides/architecture/tool-policy.md, conductor#72) is the action `:run_command`.
   `authorize_command/3` answers for one tool call of a session, and names the deny rule and its `use` line on a refusal.
-  `deny_rules/1` gives the rules of a Role for the settings of its AI coding tool, and `read_grant/1` reads the Owner's
-  grant line into its fields (`Conductor.Authorizer.GrantLine`).
+  `deny_rules/1` gives the rules of a Role for the settings of its AI coding tool, `read_grant/2` reads the Owner's
+  grant line into its fields, and `read_offer/1` reads the Cards of the TechLead's offer
+  (`Conductor.Authorizer.GrantLine`).
 
   The Authorizer calls nothing in Conductor but the Scope.
   """
@@ -61,8 +62,15 @@ defmodule Conductor.Authorizer do
 
   @doc """
   The fields of the Owner's grant line `line` (`Conductor.Authorizer.GrantLine`): a grant, a withdraw, or why the line
-  is neither.
+  is neither. `context` holds the TechLead's open offer and the Cards that Conductor holds (conductor#447).
   """
-  @spec read_grant(String.t()) :: GrantLine.result()
-  defdelegate read_grant(line), to: GrantLine, as: :read
+  @spec read_grant(String.t(), GrantLine.context()) :: GrantLine.result()
+  defdelegate read_grant(line, context \\ %{offer: nil, cards: []}), to: GrantLine, as: :read
+
+  @doc """
+  The Cards that `cards`, the text of the TechLead's Command `offer_move`, names (`Conductor.Authorizer.GrantLine`,
+  conductor#447), or `{:error, :no_cards}`.
+  """
+  @spec read_offer(term()) :: {:ok, [String.t(), ...]} | {:error, :no_cards}
+  defdelegate read_offer(cards), to: GrantLine, as: :offer
 end

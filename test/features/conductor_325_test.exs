@@ -11,11 +11,11 @@ defmodule Conductor.Features.Conductor325Test do
 
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1, call_tool: 3, chat_line: 2, mcp: 3]
+
+  import Conductor.Test.APIRequests,
+    only: [as: 3, card_in: 1, call_tool: 3, chat_line: 2, mcp: 3, move_grants: 0]
 
   alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.Runtime.StateKeeper
-  alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -24,10 +24,9 @@ defmodule Conductor.Features.Conductor325Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    # The API reads the time from the StateKeeper (conductor#126).
-    :ok = Conductor.Test.APIRequests.clock_fact()
+    tech_lead = Conductor.Test.APIRequests.tech_lead_chat()
     start_supervised!(Fake)
-    {:ok, %{tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())}}
+    {:ok, %{tech_lead: tech_lead}}
   end
 
   # Scenario: The TechLead moves a granted Card into Build
@@ -177,10 +176,4 @@ defmodule Conductor.Features.Conductor325Test do
   # A new test Card for each name of a scenario.
   defp test_cards(names),
     do: Map.new(names, &{&1, "conductor##{System.unique_integer([:positive])}"})
-
-  # The live grants of the TechLead that move a Card into Build.
-  defp move_grants do
-    {live, _late} = StateKeeper.live_grants(Scope.tech_lead_account(), StateKeeper.now())
-    Enum.filter(live, &(&1.rule == "move_into_build"))
-  end
 end
