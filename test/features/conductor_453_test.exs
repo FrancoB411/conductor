@@ -229,7 +229,11 @@ defmodule Conductor.Features.Conductor453Test do
   end
 
   defwhen ~r/^the Owner opens the story of the empty panel\z/, _, _ do
-    assert get("/storybook/screen/engineers_panel").status == 200
+    # Each part of the panel has its story page, drawn in one column.
+    for %{story: story} <- DesignValues.lane_components() do
+      name = Path.basename(story, ".story.exs")
+      assert get("/storybook/screen/#{name}").status == 200, "the Storybook shows #{name}"
+    end
     {:ok, %{doc: iframe("engineers_panel", "empty")}}
   end
 
