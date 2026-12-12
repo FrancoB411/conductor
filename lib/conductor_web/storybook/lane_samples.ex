@@ -800,7 +800,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           },
           "conductor#204" => %{
             t:
-              "The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command",
+              "The Owner or the TechLead runs any Check of a Card again with one Command, and each TechLead session knows the Command",
             s: "blocked",
             why: "Waits on #219"
           },
@@ -836,7 +836,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           },
           "conductor#198" => %{
             t:
-              "Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts CheckStep)",
+              "Conductor holds the merge of a Card while a shortcut tag that the Card fixes stays in the code (the NoShortcuts Check)",
             s: "blocked",
             why: "Waits on #219"
           },
@@ -863,7 +863,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           },
           "conductor#193" => %{
             t:
-              "An agent reads ReviewToDone as the five CheckSteps that are new in Review, with no copies of BuildToReview",
+              "An agent reads ReviewToDone as the five Checks that are new in Review, with no copies of BuildToReview",
             s: "done"
           },
           "conductor#182" => %{
@@ -911,7 +911,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           },
           "conductor#122" => %{
             t:
-              "Each Transition runs every CheckStep of card-lifecycle.md, so a Card moves only when the design says it may",
+              "Each Transition runs every Check of card-lifecycle.md, so a Card moves only when the design says it may",
             s: "blocked",
             why: "Waits on #49"
           },
