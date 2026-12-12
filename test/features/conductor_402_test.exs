@@ -24,7 +24,10 @@ defmodule Conductor.Features.Conductor402Test do
 
   defwhen ~r/^Conductor reads the required checks\z/, _, %{files: files} do
     {:ok,
-     %{required: Enum.flat_map(files, fn {path, text} -> Workflows.required(path, text) end)}}
+     %{
+       required:
+         Enum.flat_map(files, fn {path, text} -> Workflows.required(path, text, :unknown) end)
+     }}
   end
 
   defthen ~r/^the list does not hold a publish-github check\z/, _, %{required: required} do

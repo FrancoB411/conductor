@@ -24,7 +24,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
   `files`; `:unknown` files keep every job.
   """
   @spec required(String.t(), String.t(), PathFilter.files()) :: [String.t()]
-  def required(path, text, files \\ :unknown) do
+  def required(path, text, files) do
     case YamlElixir.read_from_string(text) do
       {:ok, %{"jobs" => jobs} = workflow} when is_map(jobs) ->
         if on_pull_request?(workflow, files), do: names(workflow, path, jobs), else: []

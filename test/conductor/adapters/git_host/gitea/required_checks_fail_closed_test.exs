@@ -28,7 +28,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.RequiredChecksFailClosedTest do
   test "unknown changed files keep a job with a paths or paths-ignore filter" do
     assert Workflows.required(@path, workflow("paths: ['test/visual/**']"), :unknown) == [@job]
     assert Workflows.required(@path, workflow("paths-ignore: ['**']"), :unknown) == [@job]
-    assert Workflows.required(@path, workflow("paths: ['test/visual/**']")) == [@job]
   end
 
   test "a filter that is no list of patterns, or a pattern that is no valid expression, keeps the job" do
