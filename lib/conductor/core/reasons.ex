@@ -1,7 +1,8 @@
 defmodule Conductor.Core.Reasons do
   @moduledoc """
   The Reason of each Command that Conductor runs (conductor#59): one plain sentence that says why Conductor ran it, for
-  the Action log of its Card. The sentence has at most 200 characters and no newline, and ends with a period.
+  the Action log of its Card. The sentence has at most 200 characters, no newline and no HTML comment, and ends with a
+  period (`fit/1`).
 
   - `of/2` gives the Reason of a picked Command from the Event that picked it. The EventBus calls it for each Command
     that it hands to ObanUniqueJob. A Command that a person sends through the API has a Reason from the person's Role
@@ -201,18 +202,42 @@ defmodule Conductor.Core.Reasons do
   defp words([one]), do: one
   defp words(rows), do: Enum.join(Enum.drop(rows, -1), ", ") <> " and " <> List.last(rows)
 
-  defp first_line(text),
-    do: text |> String.split("\n", parts: 2) |> hd() |> String.trim_trailing(".")
+  # The first line of `text` that holds words: an HTML comment, such as the marker `<!-- from=conductor -->` that
+  # starts each comment of Conductor, and a blank line hold none (conductor#454).
+  defp first_line(text) do
+    text
+    |> no_html_comments()
+    |> String.split("\n")
+    |> Enum.find("", &(String.trim(&1) != ""))
+    |> String.trim()
+    |> String.trim_trailing(".")
+  end
 
   defp first_sentence(text),
     do: text |> first_line() |> String.split(". ", parts: 2) |> hd() |> String.trim_trailing(".")
 
-  # One line of at most @max characters, which ends with a period.
+  # One line of at most @max characters, with no HTML comment, which ends with a period.
   defp fit(sentence) do
-    line = sentence |> String.replace(~r/\s*\n\s*/, " ") |> String.trim()
+    line =
+      sentence
+      |> no_html_comments()
+      |> String.replace(~r/\s*\n\s*/, " ")
+      |> String.trim()
+      |> with_period()
 
     if String.length(line) > @max,
       do: String.slice(line, 0, @max - 4) <> "...",
       else: line
+  end
+
+  defp with_period(line), do: if(String.ends_with?(line, "."), do: line, else: line <> ".")
+
+  # `text` without its HTML comments. A comment with no end runs to the end of `text`. It removes again until no
+  # `<!--` is left, since a removal can join two halves of a new `<!--`.
+  defp no_html_comments(text) do
+    case Regex.replace(~r/<!--.*?(-->|\z)/s, text, "") do
+      ^text -> text
+      fewer -> no_html_comments(fewer)
+    end
   end
 end
