@@ -26,6 +26,9 @@ defmodule ConductorWeb.StorybookVisualTest do
       )
 
     assert status == 0, output
-    assert output =~ "#{length(pages) * 2} passed", output
+
+    # One test per page and theme at each width: the parts of the Engineers panel run in the light theme too.
+    tests = pages |> Enum.map(&length(&1.themes)) |> Enum.sum()
+    assert output =~ "#{tests * 2} passed", output
   end
 end

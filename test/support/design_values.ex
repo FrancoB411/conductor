@@ -146,9 +146,17 @@ defmodule Conductor.DesignValues do
   def page_components(readme \\ Path.join(@designs, "README.md")),
     do: table(readme, "## Other components of the pages")
 
-  @doc "Every story of `test/visual/designs/README.md`: `components/1`, then `page_components/1`."
+  @doc """
+  The parts of the Engineers panel (conductor#453): the rows of the table "Components of the Engineers panel" of
+  `test/visual/designs/README.md`, as `components/1` gives them. Their design is the approved mockup
+  `progress-lanes.html`, which the Owner compares with their story pages.
+  """
+  def lane_components(readme \\ Path.join(@designs, "README.md")),
+    do: table(readme, "## Components of the Engineers panel")
+
+  @doc "Every story of `test/visual/designs/README.md`: `components/1`, `page_components/1`, then `lane_components/1`."
   def stories(readme \\ Path.join(@designs, "README.md")),
-    do: components(readme) ++ page_components(readme)
+    do: components(readme) ++ page_components(readme) ++ lane_components(readme)
 
   defp table(readme, heading) do
     case readme |> File.read!() |> String.split(heading <> "\n", parts: 2) do

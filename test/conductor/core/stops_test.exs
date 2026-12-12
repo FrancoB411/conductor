@@ -653,4 +653,28 @@ defmodule Conductor.Core.StopsTest do
       assert alert =~ "not seen by the TechLead"
     end
   end
+
+  describe "pill/1 (conductor#453)" do
+    test "gives each Cause a short word and a kind, in the order of the mockup's status table" do
+      assert Stops.pill("ci-running") == {"CI", :machine}
+      assert Stops.pill("ci-failed") == {"CI red", :broke}
+      assert Stops.pill(:working) == {"Working", :moving}
+      assert Stops.pill("no-reason") == {"Stopped", :not_running}
+      assert Stops.pill(:logged_out) == {"Logged out", :broke}
+    end
+
+    test "has a pill for each Cause that has words" do
+      for cause <-
+            ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run
+                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged) do
+        assert {word, kind} = Stops.pill(cause)
+        assert String.length(word) <= 10
+        assert kind in [:moving, :machine, :person, :broke, :not_running]
+      end
+    end
+
+    test "raises on a state with no pill" do
+      assert_raise KeyError, fn -> Stops.pill("no-such-cause") end
+    end
+  end
 end

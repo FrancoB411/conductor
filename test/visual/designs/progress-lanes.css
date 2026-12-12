@@ -1,0 +1,169 @@
+/* The approved mockup of the Engineers panel (conductor#453, progress-lanes.html): its rules as the Owner approved
+   them on 2026-12-12, moved onto the one theme with their look kept. Each color is a variable of the theme, each length
+   a step of the Tailwind spacing, and each type size, radius and shadow a value of the theme in assets/css/app.css.
+   The rules hold only inside the mockup's page, so its plain class names reach no other design. designs.css imports
+   this file. */
+
+.lanes-mockup {
+  & * { box-sizing: border-box }
+  & { background: var(--color-base-200); color: var(--color-base-content); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .page { max-width: calc(var(--spacing) * 390); margin: 0 auto; padding-block: calc(var(--spacing) * 6) calc(var(--spacing) * 12);
+    padding-left: max(calc(var(--spacing) * 4), env(safe-area-inset-left, calc(var(--spacing) * 0))); padding-right: max(calc(var(--spacing) * 4), env(safe-area-inset-right, calc(var(--spacing) * 0)));
+    display: grid; gap: calc(var(--spacing) * 4); }
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(var(--spacing) * 2) calc(var(--spacing) * 4); }
+  h1 { margin: 0; font-size: calc(var(--spacing) * 7); font-weight: 700; letter-spacing: calc(var(--spacing) * -0.07); }
+  .note { margin: 0; font-size: --theme(--text-note); color: var(--muted); }
+  .views { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--spacing) * 105); gap: calc(var(--spacing) * 6); align-items: start; }
+  @media (width < --theme(--breakpoint-xl)) { .views { grid-template-columns: minmax(0, 1fr); } }
+  .view-label { margin: 0 0 calc(var(--spacing) * 2); font-size: --theme(--text-xs); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.18); text-transform: uppercase; color: var(--muted); }
+  .phone { width: 100%; max-width: calc(var(--spacing) * 105); justify-self: center; border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: calc(var(--spacing) * 9); padding: calc(var(--spacing) * 3.5); background: var(--color-base-200); }
+  .phone .screen { width: 100%; max-width: calc(var(--spacing) * 97.5); margin: 0 auto; border-radius: calc(var(--spacing) * 6); overflow: hidden; background: var(--color-base-200); }
+
+  .panel { container-type: inline-size; min-width: 0; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); padding: calc(var(--spacing) * 4); }
+  @container (width >= --theme(--container-lanes)) { .panel-inner { padding: calc(var(--spacing) * 2); } }
+  .panel header { display: grid; gap: calc(var(--spacing) * 2.5); border-bottom: calc(var(--spacing) * 0.25) solid var(--line); padding-bottom: calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 4); }
+  .head-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 4); }
+  h2 { margin: 0; font-size: --theme(--text-lg); font-weight: 700; }
+  .muted { color: var(--muted); }
+  .sm { font-size: --theme(--text-sm); }
+  .ms { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(var(--spacing) * 2.5); font-size: --theme(--text-note); color: var(--muted); }
+  .ms a, .ms [data-ms] { white-space: nowrap; }
+  .ms a { color: var(--color-base-content); font-weight: 600; text-decoration: none; } .ms a:hover { text-decoration: underline; }
+  .bar { flex: 1; height: calc(var(--spacing) * 1.5); border-radius: calc(var(--spacing) * 0.75); background: var(--color-base-300); overflow: hidden; display: flex; max-width: calc(var(--spacing) * 70); }
+  .bar i { display: block; height: 100%; }
+  .bar .b-done { background: var(--color-accent); } .bar .b-run { background: var(--color-info); }
+
+  /* The stack */
+  .lane { position: relative; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); box-shadow: 0 calc(var(--spacing) * -0.25) 0 var(--color-base-200); }
+  .lane + .lane { margin-top: calc(-1 * var(--radius-box)); }
+  .strip { all: unset; box-sizing: border-box; width: 100%; height: calc(var(--spacing) * 11.5); padding: 0 calc(var(--spacing) * 4) calc(var(--radius-box) - calc(var(--spacing) * 1));
+    display: grid; grid-template-columns: calc(var(--spacing) * 27) minmax(0, 1fr) calc(var(--spacing) * 37) var(--pill-w, calc(var(--spacing) * 25)); column-gap: calc(var(--spacing) * 3); align-items: center;
+    cursor: pointer; border-radius: var(--radius-box) var(--radius-box) 0 0; }
+  .strip:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
+  .lane:not(.top) .strip:hover { background: var(--color-base-300); }
+  .peek { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: --theme(--text-note); color: var(--muted); }
+  .lane.top { z-index: 20; border-color: var(--color-accent); border-bottom: 0; border-radius: var(--radius-box) var(--radius-box) 0 0; box-shadow: --theme(--shadow-lift); }
+  .lane.top .strip { cursor: default; height: calc(var(--spacing) * 11); padding-bottom: 0; }
+  .body { display: none; padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 4) calc(var(--spacing) * 4.5); gap: calc(var(--spacing) * 2.5); }
+  .lane.top .body { display: grid; }
+  .num { font-family: --theme(--font-mono); font-size: --theme(--text-sm); color: var(--muted); white-space: nowrap; }
+  .lane.top .num { color: var(--color-base-content); }
+  .timer { white-space: nowrap; font-size: --theme(--text-note); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .timer b { color: var(--color-base-content); font-weight: 600; }
+  .pill { justify-self: end; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); white-space: nowrap; border: calc(var(--spacing) * 0.25) solid currentColor; border-radius: var(--radius-field);
+    padding: calc(var(--spacing) * 0.25) calc(var(--spacing) * 2.25); font-size: --theme(--text-xs); font-weight: 500; line-height: 1.4; }
+  /* Every status pill in a strip has the same width. */
+  .strip .pill { width: var(--pill-w, auto); justify-content: flex-start; }
+  .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: currentColor; flex: none; }
+  .s-working { color: var(--color-success); } .s-ci { color: var(--color-info); } .s-stopped { color: var(--color-error); } .s-blocked { color: var(--color-warning); }
+  .s-draft, .s-done { color: var(--idle); }
+  .lane-title { margin: 0; font-size: --theme(--text-lg); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+  .title-link { color: inherit; text-decoration: none; }
+  .title-link:hover { text-decoration: underline; text-underline-offset: calc(var(--spacing) * 0.75); text-decoration-color: var(--color-accent); }
+  .title-link:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); border-radius: calc(var(--spacing) * 1); }
+  .desc { margin: 0; font-size: --theme(--text-sm); line-height: 1.55; color: var(--muted); max-width: 75ch; }
+  .links { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 4); font-size: --theme(--text-sm); }
+  .links a { color: var(--color-accent); text-decoration: none; } .links a:hover { text-decoration: underline; }
+
+  /* The tray: the top card's dependencies, in the same outline */
+  .tray { position: relative; z-index: 21; border: calc(var(--spacing) * 0.25) solid var(--color-accent); border-top: calc(var(--spacing) * 0.25) dashed var(--line);
+    border-radius: 0 0 var(--radius-box) var(--radius-box); padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4) calc(var(--spacing) * 4);
+    background: color-mix(in srgb, var(--color-base-300) 55%, var(--color-base-100)); }
+  .tray-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 3.5); }
+  .tray-label { font-size: --theme(--text-xs); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.18); text-transform: uppercase; color: var(--muted); }
+  .graph { position: relative; display: grid; grid-template-columns: var(--cols); gap: calc(var(--spacing) * 4) calc(var(--spacing) * 14); align-items: center; }
+  .col { display: grid; gap: calc(var(--spacing) * 2.5); align-content: center; min-width: 0; }
+  .col[hidden] { display: none !important; }
+  .gcard { position: relative; z-index: 1; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: --theme(--radius-card); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); min-width: 0; }
+  .gcard .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2); }
+  .gcard .num { font-size: --theme(--text-note); }
+  .gcard p { margin: calc(var(--spacing) * 1) 0 0; font-size: --theme(--text-note); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gcard.center { border-color: var(--color-accent); border-width: calc(var(--spacing) * 0.5); max-width: calc(var(--spacing) * 70); }
+  .empty { font-size: --theme(--text-note); color: var(--muted); font-style: italic; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  svg.wires path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  svg.wires path.head { fill: var(--muted); stroke: none; }
+  .legend { font-size: --theme(--text-xs); color: var(--muted); margin-top: calc(var(--spacing) * 3.5); }
+
+  /* Draft: the milestone's Cards that no Engineer works on yet */
+  .queue { margin-top: calc(var(--spacing) * 4); padding-top: calc(var(--spacing) * 3); border-top: calc(var(--spacing) * 0.25) dashed var(--line); display: grid; gap: calc(var(--spacing) * 2); }
+  .chips { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 1.5); }
+  .chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-field);
+    padding: calc(var(--spacing) * 0.75) calc(var(--spacing) * 2.5); font-family: --theme(--font-mono); font-size: --theme(--text-xs); color: var(--muted); }
+  .chip:hover { color: var(--color-base-content); border-color: var(--muted); }
+  .chip:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
+  .chip.on { color: var(--color-base-content); border-color: var(--color-accent); }
+  .chip .dot { width: calc(var(--spacing) * 1.5); height: calc(var(--spacing) * 1.5); }
+
+  /* Narrow: the phone frame, or a narrow window */
+  @container (width < --theme(--container-lanes)) {
+    .panel { padding: calc(var(--spacing) * 3); }
+    /* Fixed widths for the timer and the badge, so both line up down the stack on a phone too. */
+    .strip { grid-template-columns: auto minmax(0, 1fr) calc(var(--spacing) * 17) var(--pill-w, calc(var(--spacing) * 25)); padding: 0 calc(var(--spacing) * 3) calc(var(--radius-box) - calc(var(--spacing) * 1)); column-gap: calc(var(--spacing) * 2); }
+    .lane.top .strip { padding-bottom: 0; }
+    .peek { visibility: hidden; }
+    .timer { justify-self: end; }
+    .timer .eta { display: none; }
+    .body { padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3) calc(var(--spacing) * 3.5); }
+    .lane-title { font-size: --theme(--text-base); }
+    .tray { padding: calc(var(--spacing) * 3); }
+    .graph { grid-template-columns: minmax(0, 1fr) !important; gap: calc(var(--spacing) * 6.5); }
+    .gcard.center { max-width: none; }
+  }
+
+  /* The status pill reference */
+  .states .keys { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) calc(var(--spacing) * 4.5); margin-bottom: calc(var(--spacing) * 3.5); font-size: --theme(--text-note); }
+  .key { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); }
+  .table-wrap { overflow-x: auto; }
+  .states table { width: 100%; border-collapse: collapse; font-size: --theme(--text-sm); }
+  .states th { text-align: left; font-size: --theme(--text-xs); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.18); text-transform: uppercase; color: var(--muted); padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3) calc(var(--spacing) * 2) 0; border-bottom: calc(var(--spacing) * 0.25) solid var(--line); }
+  .states td { padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3) calc(var(--spacing) * 2) 0; border-bottom: calc(var(--spacing) * 0.25) solid color-mix(in srgb, var(--line) 50%, transparent); vertical-align: middle; }
+  .states td.mono { font-family: --theme(--font-mono); font-size: --theme(--text-note); color: var(--muted); white-space: nowrap; }
+  .states .pill { justify-content: flex-start; }
+
+  /* The tray head: the milestone's progress bar runs along the tray's top edge; the name sits left and the count right; the dependency count below. */
+  .tray-head { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: calc(var(--spacing) * 1.5); }
+  .tray-head .ms { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; width: 100%; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3); }
+  .tray-head .ms [data-ms] { justify-self: end; text-align: right; }
+  .tray-head .bar { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--spacing) * 1); max-width: none; border-radius: 0; background: var(--color-base-300); }
+
+
+  /* Links that leave Conductor for Gitea carry a small arrow. The "now" line, from the original design: what the Engineer does right now. */
+  .ext { width: calc(var(--spacing) * 2.45); height: calc(var(--spacing) * 2.45); margin-left: calc(var(--spacing) * 1.05); vertical-align: calc(var(--spacing) * 0.175); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
+  .now { margin: 0; font-size: --theme(--text-sm); font-weight: 600; color: var(--color-base-content); }
+
+  /* From the old harness designs: the time in the current state; why a waiting Card is not ready; a Card of another milestone. */
+  .since { font-weight: 400; color: var(--muted); }
+  .gcard .why { margin-top: calc(var(--spacing) * 1.5); font-size: --theme(--text-xs); font-weight: 600; color: var(--muted); -webkit-line-clamp: 1; }
+  .gcard .other { display: inline-block; margin-top: calc(var(--spacing) * 1.5); font-size: --theme(--text-tag); letter-spacing: calc(var(--spacing) * 0.06); color: var(--muted); border: calc(var(--spacing) * 0.25) dashed var(--line); border-radius: var(--radius-field); padding: 0 calc(var(--spacing) * 2); }
+
+  /* The data switch, the grouped Draft chips, and compact columns for a Card with many dependencies. */
+  .switch { display: inline-flex; border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
+  .switch button { all: unset; cursor: pointer; padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 3.5); font-size: --theme(--text-note); color: var(--muted); }
+  .switch button[aria-pressed="true"] { background: var(--color-base-300); color: var(--color-base-content); font-weight: 600; }
+  .switch button:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * -0.5); }
+  .top .note { flex-basis: 100%; }
+  .chips { display: grid; gap: calc(var(--spacing) * 2.5); }
+  .chipgroup { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--spacing) * 1.5); }
+  .sublabel { font-size: --theme(--text-xs); color: var(--muted); margin-right: calc(var(--spacing) * 1); min-width: calc(var(--spacing) * 22); }
+  .chip.wait { border-style: dashed; }
+  .col.compact { gap: calc(var(--spacing) * 1.5); }
+  .col.compact .gcard { padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5); }
+  .col.compact .gcard p { -webkit-line-clamp: 1; margin-top: calc(var(--spacing) * 0.5); }
+  .col.compact .gcard .why { display: none; }
+
+  .timer.late .eta { color: var(--color-warning); }
+  .timer.delayed .eta { color: var(--color-error); font-weight: 600; }
+  @container (width < --theme(--container-lanes)) { .timer.late b { color: var(--color-warning); } .timer.delayed b { color: var(--color-error); } }
+  .themes { display: inline-flex; border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-field); overflow: hidden; margin-left: calc(var(--spacing) * 2); }
+  .themes button { all: unset; cursor: pointer; padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 3); font-size: --theme(--text-note); color: var(--muted); }
+  .themes button[aria-pressed="true"] { background: var(--color-base-300); color: var(--color-base-content); font-weight: 600; }
+  .themes button:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * -0.5); }
+
+  /* Times are numbers: the total time sits right-aligned in its own slot, so every strip's time lines up on the right. */
+  .strip .timer { display: grid; grid-template-columns: calc(var(--spacing) * 14.4) auto; align-items: baseline; }
+  .strip .timer b { text-align: right; }
+  @container (width < --theme(--container-lanes)) { .strip .timer { grid-template-columns: auto; justify-self: end; } }
+  /* The page loads the reset of Tailwind, which draws an svg as a block: the arrow of a link stays in its line. */
+  .ext { display: inline-block; }
+}

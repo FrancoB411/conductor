@@ -109,6 +109,27 @@ today: the error notice covers the info notice.
 | Icon (`icon/1`) | `ConductorWeb.CoreComponents` | `storybook/screen/icon.story.exs` | default, accent, muted, spinning |
 | App layout (`app/1`) | `ConductorWeb.Layouts` | `storybook/screen/app.story.exs` | progress, controls, menu_open |
 
+## Components of the Engineers panel
+
+The Owner approved the mockup of the Engineers panel of the Progress page, `progress-lanes.html`, on 2026-12-12 in chat
+with the TechLead: "This looks really good", "Ok this works" (also the side doc
+https://claude.ai/artifact/CNWCWtckmbUBg1QeH8y5rZ, version 39). Its rules are in `progress-lanes.css`, on the one theme,
+with the look of the approved page; `designs.css` imports them. The parts of the panel are the function components of
+`ConductorWeb.LaneComponents` (conductor#453), each with its story page in the states below, drawn with the mockup's two
+data sets (`ConductorWeb.Storybook.LaneSamples`). The Owner compares each story page with the mockup. The arrows of the tray are a
+pure function of the Cards and their edges (`ConductorWeb.LaneLayout`), so the server draws them. Card 427 builds the
+Progress page from these parts.
+
+| Part | Module | Story | States |
+|---|---|---|---|
+| Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | working, ci_running, merge_not_run, engineer_waiting, owner_decision, blocked, pull_request_unlinked, not_acknowledged, ci_failed, guard_refused, spec_invalid, asking, idle, logged_out, conductor_error, no_reason, session_not_ended, draft, done |
+| Lane strip (`lane_strip/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_strip.story.exs` | on_time, late, delayed |
+| Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | usability, parity |
+| Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | waits, center, compact, other |
+| Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | many, few, none |
+| Draft chips (`draft_chips/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/draft_chips.story.exs` | few, many |
+| Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
+
 ## The visual test
 
 A story page holds all the states of its part, so one picture of the page at a width covers the part (the Owner: "The

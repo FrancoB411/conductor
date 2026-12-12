@@ -3,7 +3,8 @@ defmodule Conductor.StoryPages do
   Saves the pages of the Phoenix Storybook as the test env draws them (conductor#248), with the stylesheets they load,
   so a browser opens them with no server of Conductor: the static server of `test/visual/serve.mjs` serves them.
 
-  For each component of `test/visual/designs/README.md` ("Components" and "Other components of the pages") it saves the story page, which holds all the
+  For each component of `test/visual/designs/README.md` ("Components", "Other components of the pages" and
+  "Components of the Engineers panel") it saves the story page, which holds all the
   states of its part, and the page of each state alone. `index.json` lists both: `pages` for the visual test
   (`test/visual/stories.spec.mjs`) and `states` for the pictures of `test/visual/shoot.mjs`.
   """
@@ -21,6 +22,10 @@ defmodule Conductor.StoryPages do
     stories =
       for %{story: story, states: states} <- DesignValues.stories(), do: {name(story), states}
 
+    # The parts of the Engineers panel take a picture in the light theme too, and their pages must not scroll sideways
+    # (conductor#453).
+    themed = for %{story: story} <- DesignValues.lane_components(), do: name(story)
+
     pages =
       for {name, _states} <- stories do
         save_page("/storybook/screen/#{name}", "#{name}.html")
@@ -28,7 +33,9 @@ defmodule Conductor.StoryPages do
         %{
           story: name,
           file: "#{name}.html",
-          target: "#story-variations-storybook_screen_#{name}"
+          target: "#story-variations-storybook_screen_#{name}",
+          themes: if(name in themed, do: ["dark", "light"], else: ["dark"]),
+          no_side_scroll: name in themed
         }
       end
 
