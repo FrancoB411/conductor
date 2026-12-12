@@ -4,6 +4,7 @@ defmodule Conductor.Core.ToDoReadsTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Events.ToDoChanged
+  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
   alias Conductor.Core.ToDoReads
 
@@ -98,6 +99,38 @@ defmodule Conductor.Core.ToDoReadsTest do
       assert event.text =~ "NEW conductor#2 "
 
       assert {_reads, [], []} = ToDoReads.clock(reads, red, stop(-10), {at(70), @within})
+    end
+
+    test "Boundaries: a quiet Wait past its time budget reaches the Owner as a Delay, and never as not-acknowledged" do
+      wait = %{card: "conductor#1", id: 1, cause: "ci-running", text: "CI runs.", began_at: @t0}
+      budget = Stops.time_left(wait, @t0)
+      tech_lead = fn at -> ToDo.for_role([wait], :tech_lead, at) end
+
+      # Under its budget, the Wait is on the TechLead's list only, and waits for no read.
+      {reads, [], []} =
+        ToDoReads.clock(ToDoReads.new(), tech_lead.(@t0), stop(-10), {@t0, @within})
+
+      before = at(budget - 1)
+
+      assert {reads, [], []} =
+               ToDoReads.clock(reads, tech_lead.(before), stop(-10), {before, @within})
+
+      assert ToDoReads.owner_items(reads, before, @within) == []
+      refute :delayed in Stops.notices(wait, [], before)
+      assert ToDo.for_role([wait], :owner, before) == []
+
+      # At its budget, the StateKeeper saves the Delay: the Wait leaves the TechLead's list for the Owner's.
+      assert :delayed in Stops.notices(wait, [], at(budget))
+      delayed = Map.put(wait, :delayed_at, at(budget))
+
+      assert [%{card: "conductor#1", cause: "ci-running"}] =
+               ToDo.for_role([delayed], :owner, at(budget))
+
+      assert ToDo.for_role([delayed], :tech_lead, at(budget)) == []
+      assert Stops.alert(delayed) =~ "The TechLead must act"
+
+      assert {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {at(budget), @within})
+      assert ToDoReads.owner_items(reads, at(budget), @within) == []
     end
 
     test "Many: a quiet item that joins, or an item that leaves, after a read types nothing" do
