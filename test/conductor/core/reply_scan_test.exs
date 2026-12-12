@@ -122,6 +122,28 @@ defmodule Conductor.Core.ReplyScanTest do
           do: assert(ReplyScan.stop(reply, :engineer, @paths, @allowed) == nil)
     end
 
+    test "a Card named with its title makes each later short name of the same number pass (conductor#448)" do
+      for reply <- [
+            "card 447: The Owner grants the move is ready. Card 447 needs one review. Then card 447 merges.",
+            "card conductor#447: The Owner grants the move is ready. To start card 447, move it into Build.",
+            "card 447: The Owner grants the move is ready. To start card conductor#447, move it into Build."
+          ] do
+        assert ReplyScan.stop(reply, :tech_lead, @paths, []) == nil, reply
+      end
+    end
+
+    test "a short name passes only after a full name of the same number (conductor#448)" do
+      for {reply, found} <- [
+            {"Card 447 is next. card 447: The Owner grants the move is ready.", "Card 447"},
+            {"card 446: The board shows each Stop is done. To start card 447, move it in.",
+             "card 447"}
+          ] do
+        reason = ReplyScan.stop(reply, :tech_lead, @paths, [])
+        assert reason =~ "- card-title: ", reply
+        assert reason =~ ~s(Found: "#{found}"), reply
+      end
+    end
+
     test "the words found show no secret" do
       reply = "Please delete the user sessions of TOKEN=ab12cd34."
       reason = ReplyScan.stop(reply, :tech_lead, @paths, [])

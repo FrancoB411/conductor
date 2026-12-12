@@ -13,6 +13,12 @@ defmodule Conductor.Authorizer.GrantLine do
     the Command `set_setting` (conductor#336). The line does not check the name or the range: the Command checks both
     at the save, as it does for the Owner (`Conductor.Core.EngineerLimit.check/2`).
   - `withdraw the grants of <who>`: every live grant of that Account ends.
+  - `yes`, `go` or `do it`, alone on the line (conductor#447): the TechLead may move each Card of the open offer into
+    Build once. The TechLead made the offer with the Command `offer_move`; the caller hands it in, so the line grants
+    only what the TechLead registered, never what a model reads into the chat. With no open offer, it grants nothing.
+  - `build <card>[, <card> ...][ and <card>]`, or `start` in place of `build` (conductor#447): as the `move` form. A
+    `<card>` is `<repo>#<n>`, or a bare `<n>` when exactly one Card that the caller hands in has that number. After the
+    Cards, more words may follow only a comma or a full stop, so "build 446 failed again" grants nothing.
 
   `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
   The line starts with the grant. After the `remove Irreversible`, the `move` and the `set` forms, more words may follow
@@ -42,7 +48,15 @@ defmodule Conductor.Authorizer.GrantLine do
           | {:withdraw, String.t()}
           | {:error, String.t()}
 
+  @typedoc """
+  What the caller knows when it reads a line: the Cards of the TechLead's open offer, or nil when none is open; and the
+  Cards that Conductor holds, by which a bare number names one Card.
+  """
+  @type context :: %{offer: [String.t()] | nil, cards: [String.t()]}
+
   @card ~r/\b([\w.-]+#\d+)\b/
+  # A Card of the short form: `<repo>#<n>` or a bare `<n>`.
+  @short "(?:[\\w.-]+#)?\\d+"
   @cards ~r/\A[\w.-]+#\d+(?:\s*,\s*[\w.-]+#\d+)*(?:,?\s+and\s+[\w.-]+#\d+)?\z/i
   @counts %{"once" => 1, "twice" => 2}
 
@@ -50,9 +64,12 @@ defmodule Conductor.Authorizer.GrantLine do
   # count (conductor#349). A grant in the middle of a line still grants nothing, as each form starts at `\A`.
   @rest "(?:[\\s,.].*)?"
 
-  # Each fixed form of the line, in the order that `read/1` tries them, with the function that reads its parts. The
+  # Each fixed form of the line, in the order that `read/2` tries them, with the function that reads its parts. The
   # `grant` form keeps `\z`: its `<what>` is free text, so no word marks the end of its grant.
   @forms [
+    yes: ~r/\A(?:yes|go|do\s+it)[.!]?\z/i,
+    short:
+      ~r/\A(?:build|start)\s+(#{@short}(?:\s*,\s*#{@short})*(?:,?\s+and\s+#{@short})?)(?:[,.].*)?\z/is,
     irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)#{@rest}\z/is,
     moves: ~r/\Amove\s+(.+?)\s+into\s+Build#{@rest}\z/is,
     # The value takes a whole number with its decimals first, so "set ... to 2.5" reads 2.5, and refuses it, not 2.
@@ -61,21 +78,43 @@ defmodule Conductor.Authorizer.GrantLine do
     grant: ~r/\A(.+?)\s+may\s+(.+?)(?:\s+(once|twice|\d+\s+times))?\z/i
   ]
 
-  @doc "The grant or the withdraw that `line` names, or why it names neither."
-  @spec read(String.t()) :: result()
-  def read(line) do
+  @no_grant ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>", ) <>
+              ~s("move <repo>#<n> into Build", "build <n>", "set <setting> to <value>" or ) <>
+              ~s("withdraw the grants of <who>")
+
+  @doc """
+  The grant or the withdraw that `line` names, or why it names neither. `context` holds the open offer and the Cards
+  that Conductor holds; with none, "yes" and a bare number grant nothing.
+  """
+  @spec read(String.t(), context()) :: result()
+  def read(line, context \\ %{offer: nil, cards: []}) do
     words = line |> String.trim() |> String.trim_trailing(".")
 
     case Enum.find_value(@forms, fn {form, regex} -> parts(form, Regex.run(regex, words)) end) do
-      {form, parts} ->
-        form(form, parts)
-
-      nil ->
-        {:error,
-         ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>", ) <>
-           ~s("move <repo>#<n> into Build", "set <setting> to <value>" or "withdraw the grants of <who>")}
+      {:yes, _parts} -> yes(context.offer)
+      {:short, [_words, cards]} -> short(cards, context.cards)
+      {form, parts} -> form(form, parts)
+      nil -> {:error, @no_grant}
     end
   end
+
+  # The Cards of an offer: one or more `<repo>#<n>`, split by commas, spaces or "and".
+  @offer ~r/\A[\w.-]+#\d+(?:(?:\s*,\s*|\s+)(?:and\s+)?[\w.-]+#\d+)*\z/i
+
+  @doc """
+  The Cards that `cards` names, the text of the TechLead's Command `offer_move` (conductor#447): one or more
+  `<repo>#<n>`, split by commas, spaces or "and", each once. Any other text names no Cards.
+  """
+  @spec offer(term()) :: {:ok, [String.t(), ...]} | {:error, :no_cards}
+  def offer(cards) when is_binary(cards) do
+    cards = String.trim(cards)
+
+    if Regex.match?(@offer, cards),
+      do: {:ok, for([_card, card] <- Regex.scan(@card, cards), uniq: true, do: card)},
+      else: {:error, :no_cards}
+  end
+
+  def offer(_cards), do: {:error, :no_cards}
 
   defp parts(_form, nil), do: nil
   defp parts(form, parts), do: {form, parts}
@@ -112,13 +151,52 @@ defmodule Conductor.Authorizer.GrantLine do
 
   defp form(:grant, parts), do: grant(parts)
 
+  # "yes" grants the move of each Card of the open offer, which the TechLead registered with `offer_move`.
+  defp yes(offer) when is_list(offer) and offer != [],
+    do: {:grants, Enum.map(Enum.uniq(offer), &move/1)}
+
+  defp yes(_none),
+    do:
+      {:error,
+       ~s(no move is offered, so "yes" grants nothing: write "build <n>" or "move <repo>#<n> into Build")}
+
+  # "build 446 and conductor#447": each bare number names the one Card of `held` with that number.
+  defp short(words, held) do
+    names = Regex.scan(~r/[\w.-]+#\d+|\d+/, words) |> List.flatten() |> Enum.uniq()
+
+    case Enum.reduce_while(names, [], &resolve(&1, held, &2)) do
+      {:error, _why} = error -> error
+      cards -> {:grants, cards |> Enum.reverse() |> Enum.uniq() |> Enum.map(&move/1)}
+    end
+  end
+
+  defp resolve(name, held, cards) do
+    if String.contains?(name, "#") do
+      {:cont, [name | cards]}
+    else
+      case Enum.filter(held, &String.ends_with?(&1, "#" <> name)) do
+        [card] ->
+          {:cont, [card | cards]}
+
+        [] ->
+          {:halt, {:error, "Conductor holds no Card ##{name}: write \"build <repo>##{name}\""}}
+
+        many ->
+          {:halt,
+           {:error,
+            "##{name} names a Card in more than one repo (#{Enum.join(Enum.sort(many), ", ")}): " <>
+              "write \"build <repo>##{name}\""}}
+      end
+    end
+  end
+
+  defp move(card),
+    do: %{account: Scope.tech_lead_account(), rule: "move_into_build", card: card, count: 1}
+
   # One grant of the TechLead for each Card of `cards`, which the line names once each.
   defp moves(cards) do
     if Regex.match?(@cards, cards) do
-      grants =
-        for [_card, card] <- Regex.scan(@card, cards), uniq: true do
-          %{account: Scope.tech_lead_account(), rule: "move_into_build", card: card, count: 1}
-        end
+      grants = for [_card, card] <- Regex.scan(@card, cards), uniq: true, do: move(card)
 
       {:grants, grants}
     else
