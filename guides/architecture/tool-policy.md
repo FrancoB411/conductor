@@ -162,7 +162,8 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Owner's. The Owner can also send the line from the Owner's own terminal with the `grant` Command. The Authorizer
   reads the parts of the grant into fields, and Conductor keeps the Owner's line as written. The Owner edits no
   settings file.
-- **The line has a fixed form.** No AI reads the line. Conductor reads five forms:
+- **The line has a fixed form.** No AI reads the line: Conductor reads it with fixed words only, in seven
+  forms:
   - `<who> may <what> once` (or `twice`, or `<n> times`), where `<who>` is "the tech lead" or "the engineer of
     `<repo>#<n>`", and the words of `<what>` name one deny rule;
   - `remove Irreversible from <repo>#<n>`, which lets the TechLead remove the label once;
@@ -173,17 +174,33 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
     The TechLead spends it with the tool `set_setting`, which saves the Setting once
     ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)). The Command checks the name and the
     range of the Setting at the save, as it does for the Owner;
-  - `withdraw the grants of <who>`.
+  - `withdraw the grants of <who>`;
+  - `yes`, `go` or `do it`, alone on the line, which grants the move into Build of each Card that the TechLead
+    offered. The TechLead registers the offer with the tool `offer_move`, then asks "Start card 446?". So "yes" grants
+    only what the TechLead registered, never what a model reads into the chat. With no open offer, "yes" grants
+    nothing;
+  - `build <card>[, <card>][ and <card>]`, or `start` in place of `build`, which grants as the `move` form does. A
+    `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446", when exactly one Card that Conductor holds has that
+    number. When Cards of two repos have it, the line grants nothing, and the reply names the repos.
 
-  Any other line of the chat grants nothing.
+  Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs` and
+  `test/features/conductor_447_test.exs`)
+- **An offer lasts until the Owner's next line.** The TechLead has one open offer at most, and a new offer replaces
+  it. The Owner's next line ends it, whether the line grants or not, so an old offer never turns a later "yes" into a
+  grant. A line that Conductor or the TechLead typed holds a `<!-- from=` mark, so it is not the Owner's and leaves the
+  offer open. (kept by `test/conductor/inputs/api/offer_test.exs`)
 - **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`,
   the `move` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
-  space, for example "move conductor#81 into Build, next". Those words do not count. (kept by
+  space, for example "move conductor#81 into Build, next". Those words do not count. After the Cards of the `build`
+  form, only a comma or a full stop splits off more words, so "build 446 failed again" grants nothing. (kept by
   `test/features/conductor_349_test.exs` and `test/conductor/authorizer/grant_line_test.exs`)
 - **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
   Engineer can ask the Owner for a grant. No other role spends a grant of the TechLead: the Authorizer refuses
   `move_into_build` and `set_setting` for an Engineer. (kept by `test/features/conductor_325_test.exs` and
   `test/features/conductor_336_test.exs`)
+- **One grant per Card, spent once.** A Card has one live grant of a move into Build at most. A line that grants the
+  move of a Card that has one records no second grant, so "yes", "build 446" and "move conductor#446 into Build" give
+  the same grant, and it moves the Card once. (kept by `test/conductor/inputs/api/one_grant_per_card_test.exs`)
 - **One grant covers one account and one rule.** A grant names the account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
 - **A grant of a Setting names one Setting and one value.** The TechLead saves only that value of that Setting. A call

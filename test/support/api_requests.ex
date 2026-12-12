@@ -11,7 +11,9 @@ defmodule Conductor.Test.APIRequests do
       {Conductor, :compile},
       Conductor.Core,
       Conductor.Runtime,
+      Conductor.Scope,
       Conductor.Test.LinuxUserHeader,
+      Conductor.Tokens,
       ConductorWeb
     ],
     exports: []
@@ -21,6 +23,7 @@ defmodule Conductor.Test.APIRequests do
   alias Conductor.Core.Facts.Clock
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
   alias Phoenix.ConnTest
 
@@ -48,6 +51,26 @@ defmodule Conductor.Test.APIRequests do
     :ok = StateKeeper.update_time(%Clock{now: DateTime.truncate(now, :second)})
     _state = :sys.get_state(StateKeeper)
     :ok
+  end
+
+  @doc """
+  Starts a test of the TechLead's chat (conductor#325, conductor#447), after the sandbox of the database: a Clock Fact,
+  as the API reads the time from the StateKeeper (conductor#126), and the request of the TechLead.
+  """
+  @spec tech_lead_chat() :: Plug.Conn.t()
+  def tech_lead_chat do
+    :ok = clock_fact()
+    as(ConnTest.build_conn(), LinuxUserHeader.conductor(), Conductor.Tokens.tech_lead())
+  end
+
+  @doc """
+  The live grants of the TechLead that move a Card into Build (conductor#325, conductor#447): the scenarios of a grant
+  read them to see a grant start and end.
+  """
+  @spec move_grants() :: [map()]
+  def move_grants do
+    {live, _late} = StateKeeper.live_grants(Scope.tech_lead_account(), StateKeeper.now())
+    Enum.filter(live, &(&1.rule == "move_into_build"))
   end
 
   @doc "A new Card whose Column Fact the StateKeeper holds: `column`."
