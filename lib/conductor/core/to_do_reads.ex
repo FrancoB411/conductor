@@ -5,17 +5,20 @@ defmodule Conductor.Core.ToDoReads do
   time. The functions are pure: the StateKeeper keeps the value in memory, and calls them at each Clock Fact, at each
   `Engineers` Fact, and at each run of the Command `tell_tech_lead`.
 
-  1. **A changed list waits for the end of a turn** (`clock/4`). At a Clock Fact, the list goes on to be typed (one
-     `ToDoChanged` Event) when it holds an item, its fingerprint (`Conductor.Core.ToDo.fingerprint/1`) differs from the
-     last list handed on, the TechLead's state line shows the `Stop` of a turn, and no typed list waits for its read.
-     So a list that changes again during a turn is typed once, as its newest form.
+  1. **A list with a new item that needs action waits for the end of a turn** (`clock/4`). At a Clock Fact, the whole
+     list goes on to be typed (one `ToDoChanged` Event) when it holds an item that needs the TechLead to act
+     (`Conductor.Core.Stops.needs_action?/1`, conductor#446) and that the TechLead did not read and no list handed on
+     held, the TechLead's state line shows the `Stop` of a turn, and no typed list waits for its read. So a list that
+     changes again during a turn is typed once, as its newest form. A quiet item, such as `ci-running`, and an item
+     that leaves the list type nothing: the TechLead reads them with `to_do` when it wants.
   2. **Typed** (`typed/3`): the run of `tell_tech_lead` that ended `done` for the list handed on.
   3. **Read** (`line/2`): the TechLead's state line shows the `UserPromptSubmit` of the fingerprint of the list handed
      on, then the `Stop` of that turn. The Engineers Sensor reads the line every Poller pass, so a turn shorter than a
      pass shows only its `Stop`: a `Stop` after the list was typed counts too, since Conductor typed it between turns.
      Each item of a read list counts as seen. The TechLead writes no marker.
-  4. **Not seen** (`clock/4`, `owner_items/3`): each item waits for a read from the Clock Fact at which it first joins
-     the TechLead's list. An item that no read list holds `ack_within` seconds later goes on the Owner's list as
+  4. **Not seen** (`clock/4`, `owner_items/3`): each item that needs action waits for a read from the Clock Fact at
+     which it first joins the TechLead's list. A quiet item waits for no read: Conductor does not type it, and it
+     reaches the Owner as a Delay when its time budget runs out (`Conductor.Core.Stops`). An item that no read list holds `ack_within` seconds later goes on the Owner's list as
      `not-acknowledged`, and alerts the Owner once. So the Owner hears of it also when Conductor never typed it: a
      TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped.
 
@@ -29,6 +32,7 @@ defmodule Conductor.Core.ToDoReads do
 
   alias Conductor.Core.Events.ToDoChanged
   alias Conductor.Core.OwnerTime
+  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
 
   @typedoc """
@@ -83,7 +87,7 @@ defmodule Conductor.Core.ToDoReads do
           {t(), [ToDoChanged.t()], [{map(), DateTime.t()}]}
   def clock(reads, items, line, {now, ack_within}) do
     keys = Enum.map(items, &ToDo.key/1)
-    reads = reads |> keep(items, keys) |> join(keys, now)
+    reads = reads |> keep(items, keys) |> join(action_keys(items), now)
 
     late =
       for {item, at} <- unread(reads, now, ack_within), not alerted?(reads, item), do: {item, at}
@@ -108,10 +112,14 @@ defmodule Conductor.Core.ToDoReads do
     }
   end
 
-  # Each item that no read list holds waits for a read from the first Clock Fact that shows it. A list that is still the
-  # last list read counts as read.
+  # The keys of the items that need the TechLead to act (conductor#446).
+  defp action_keys(items),
+    do: for(item <- items, Stops.needs_action?(item.cause), do: ToDo.key(item))
+
+  # Each item that needs action and that no read list holds waits for a read from the first Clock Fact that shows it. A
+  # list that is still the last list read counts as read.
   defp join(reads, keys, now) do
-    reads = restored(reads, keys)
+    reads = restored(reads, Enum.map(reads.items, &ToDo.key/1))
 
     waiting =
       for key <- keys, not MapSet.member?(reads.seen, key), into: %{} do
@@ -137,12 +145,12 @@ defmodule Conductor.Core.ToDoReads do
 
   defp alerted?(reads, item), do: MapSet.member?(reads.alerted, ToDo.key(item))
 
-  # The list goes on to be typed when it holds an item, it is new, the TechLead is between turns, and no typed list
-  # waits for its read.
+  # The list goes on to be typed when it holds a new item that needs action, the TechLead is between turns, and no
+  # typed list waits for its read.
   defp hand(reads, items, keys, {line, now}) do
     fingerprint = ToDo.fingerprint(items)
 
-    if items != [] and fingerprint != handed(reads) and reads.typed == nil and stop?(line) do
+    if new_action?(reads, items) and reads.typed == nil and stop?(line) do
       event = %ToDoChanged{
         fingerprint: fingerprint,
         count: length(items),
@@ -158,8 +166,11 @@ defmodule Conductor.Core.ToDoReads do
 
   defp seen?(reads, item), do: MapSet.member?(reads.seen, ToDo.key(item))
 
-  defp handed(%{handed: %{fingerprint: fingerprint}}), do: fingerprint
-  defp handed(_reads), do: nil
+  # An item that needs action, that the TechLead did not read, and that no list handed on held.
+  defp new_action?(reads, items) do
+    handed = if reads.handed, do: reads.handed.keys, else: []
+    Enum.any?(action_keys(items), &(not MapSet.member?(reads.seen, &1) and &1 not in handed))
+  end
 
   defp stop?(%{hook: "Stop"}), do: true
   defp stop?(_line), do: false

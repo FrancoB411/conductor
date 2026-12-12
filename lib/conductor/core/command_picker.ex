@@ -31,8 +31,8 @@ defmodule Conductor.Core.CommandPicker do
   Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
   of a Card of the Epic meets it (conductor#201). `start_tech_lead/1` picks the start of the TechLead when its session
-  is missing (conductor#291). `tell_tech_lead/1` picks the typing of the TechLead's to-do list when it changed
-  (conductor#275).
+  is missing (conductor#291). `tell_tech_lead/1` picks the typing of the TechLead's to-do list when it got
+  a new item that needs the TechLead to act (conductor#275, conductor#446).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
