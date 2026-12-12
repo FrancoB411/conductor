@@ -120,6 +120,10 @@ data sets (`ConductorWeb.Storybook.LaneSamples`). The Owner compares each story 
 pure function of the Cards and their edges (`ConductorWeb.LaneLayout`), so the server draws them. Card 427 builds the
 Progress page from these parts.
 
+On 2026-12-12 the Owner compared the story pages of conductor#453 (pull request 458) with the mockup and approved them
+in chat with the TechLead: "The PR looks good. You can merge it." The approval holds the 28 pictures
+`../baselines/story-<part>[-light]-<width>.png` of the seven parts of the table below.
+
 | Part | Module | Story | States |
 |---|---|---|---|
 | Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | working, ci_running, merge_not_run, engineer_waiting, owner_decision, blocked, pull_request_unlinked, not_acknowledged, ci_failed, guard_refused, spec_invalid, asking, idle, logged_out, conductor_error, no_reason, session_not_ended, draft, done |
