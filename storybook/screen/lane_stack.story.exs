@@ -10,6 +10,7 @@ defmodule Storybook.Screen.LaneStack do
   def function, do: &ConductorWeb.LaneComponents.lane_stack/1
   # One column: each state takes the full width of the page, as on the Progress page.
   def layout, do: :one_column
+
   # No side padding: the Storybook's own frame stands in for the page's gutter, so at 390 px the part gets about the
   # width that it gets on a phone.
   def container, do: ConductorWeb.Storybook.StoryBox.container("px-0!")
