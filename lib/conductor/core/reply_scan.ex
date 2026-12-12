@@ -18,7 +18,10 @@ defmodule Conductor.Core.ReplyScan do
     sessions, users, tmux or processes.
   - `allowlist`: a line of a code block that starts with a command that the session's own settings allow: the session
     runs it itself.
-  - `card-title`: a Card named by its number with no title: `card <n>` not followed by `:` and the title.
+  - `card-title` (conductor#448): a Card named by its number with no title: `card <n>` not followed by `:` and the
+    title, when no earlier mention of the same reply named card `<n>` with its title. The Owner sees the title of each
+    Card once per reply, so the reply can then call it `card <n>`. A Card of another repo with the same number counts
+    as the same Card.
   - `checked` (conductor#310): a reply that proposes a fix, as its prose holds a word of `@proposes`, starts with a line
     `Checked: <item>; <item>`. Each item is `<repo>/<path>:<line> "<short quote>"`, read from the raw reply, since
     the prose drops inline code. `cited/2` names the file of each item; the caller reads each at master and hands the
@@ -39,7 +42,8 @@ defmodule Conductor.Core.ReplyScan do
 
   @cleanup ~r/(\b(you|please)\b[^.?!\n]{0,40}|^\s*)\b(archive|kill|clear|close|delete|remove|clean ?up)\b[^.?!\n]{0,40}\b(sessions?|sidebar|users?|tmux|process(es)?)\b/im
 
-  @card ~r/\bcard\s+(?:[\w.-]+\/)?(?:[\w.-]+#)?\d+\b(?!\s*:)/i
+  # A Card named by its number: the number, then a `:` when a title follows.
+  @card ~r/\bcard\s+(?:[\w.-]+\/)?(?:[\w.-]+#)?(\d+)\b(\s*:)?/i
 
   # The words of a reply that proposes a fix (conductor#310). "fixed" and "fixes" are left out: a status reply says what
   # an Engineer fixed.
@@ -134,7 +138,7 @@ defmodule Conductor.Core.ReplyScan do
       {"time-zone", time(prose)},
       {"cleanup", first(@cleanup, prose)},
       {"allowlist", allowed_command(code, allowed)},
-      {"card-title", first(@card, prose)}
+      {"card-title", untitled_card(prose)}
     ]
     |> Enum.filter(fn {_rule, found} -> found end)
   end
@@ -271,6 +275,23 @@ defmodule Conductor.Core.ReplyScan do
     case Regex.run(regex, prose) do
       [found | _groups] -> String.trim(found)
       nil -> nil
+    end
+  end
+
+  # The first mention of a Card by its number alone, when no earlier mention named the same number with its title.
+  defp untitled_card(prose) do
+    @card
+    |> Regex.scan(prose)
+    |> Enum.reduce_while(MapSet.new(), fn
+      [_found, number, _colon], titled ->
+        {:cont, MapSet.put(titled, number)}
+
+      [found, number], titled ->
+        if number in titled, do: {:cont, titled}, else: {:halt, String.trim(found)}
+    end)
+    |> case do
+      %MapSet{} -> nil
+      found -> found
     end
   end
 
