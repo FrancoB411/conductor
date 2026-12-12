@@ -129,7 +129,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           "conductor#449",
           "conductor#425",
           "conductor#427",
-          "Dendral-Platform#759",
+          "Dendral-Platform#762",
           "Dendral-Platform#760",
           "Dendral-Platform#761",
           "Dendral-Platform#763"
@@ -210,7 +210,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
               "The milestone of the GitHost is the Epic, so the Owner groups Cards in a milestone and Conductor closes the milestone when its Epic test passes",
             s: "draft"
           },
-          "Dendral-Platform#759" => %{
+          "Dendral-Platform#762" => %{
             why: "In Draft: waits for Go",
             t:
               "The Owner opens every platform service by name from any of the Owner's devices, over one private network with no tunnels",
