@@ -13,6 +13,11 @@ concurrency:
   group: ${{ gitea.workflow }}-${{ gitea.ref }}
   cancel-in-progress: true
 
+# Each job takes a fixed share of the workstation (conductor#456, guides/architecture/capacity.md): the CI runner runs 4
+# jobs at once, so 3 BEAM schedulers each keep them inside the 14 threads, beside the Engineers.
+env:
+  ERL_FLAGS: "+S 3:3 +SDcpu 3:3"
+
 jobs:
   lint-workflows:
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@
 
 > "What happens if this runs for a while? What contains the output?" (the Owner, 2026-10-27)
 
-This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk.
+This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk. It also explains how the Engineers and CI share the cores of the workstation, so no run starves the others ([The Engineers Share the Cores](#the-engineers-share-the-cores)).
 
 This design moves two goals forward:
 
@@ -64,3 +64,16 @@ The StateKeeper keeps the Action log in the table `actions`: one entry for each 
 ### The Burn-down
 
 The StateKeeper keeps the daily Burn-down of the roadmap milestone in the table `burn_downs`: one row for each day of the Owner's time zone, with the count of the milestone's Cards, closed and open, at about 50 B. It saves the row of a day at the first Clock Fact of that day after a `Dependencies` Fact, and a day on which Conductor did not run gets no row. Each save deletes the rows older than the day and the 29 days before it, so the table holds 30 rows or fewer after any uptime. (kept by `test/conductor/core/burn_down_test.exs`)
+
+---
+
+### The Engineers Share the Cores
+
+On Sat 2026-12-12 six Engineers and the CI runner kept the workstation's 14 threads 95% busy, and four pull requests waited 15 to 30 minutes each for CI. Each BEAM started one scheduler for each thread, so six test runs asked for about 84 schedulers on 14 threads, and the machine spent its time switching between them ([conductor#456](http://127.0.0.1:3000/dendral/conductor/issues/456)). So each Engineer and each CI job takes a fixed share, and the heavy runs take turns:
+
+1. **Each Elixir run of an Engineer takes its share of schedulers.** Each start of an Engineer writes the shims `mix` and `make` first on its PATH. At each run the shim reads the Setting `schedulers_per_engineer` (4 at the start) from the API, and sets ERL_FLAGS to `+S n:n +SDcpu n:n`, so each BEAM of the run uses n schedulers. A Setting that the Owner saves holds at the next run (kept by `test/features/conductor_456_test.exs`).
+2. **At most a few heavy runs go at once.** `mix precommit`, `make baselines` and the browser tests take one of the `heavy_runs_at_once` slots (3 at the start) of a slot folder that all Engineers share. A fourth run prints "waiting for a heavy-run slot" once, and starts when a slot frees (kept by `test/features/conductor_456_test.exs`).
+3. **An Engineer never waits forever: a slot frees when its run ends or dies.** A slot is an OS file lock (`flock`) that the run holds on its open file, not a count kept in memory, so the kernel frees it with the run (kept by `test/architecture/heavy_run_slot_frees_test.exs`).
+4. **Each CI job also takes a fixed share: CI and the Engineers never fight for the same cores.** Each workflow sets ERL_FLAGS to 3 schedulers, so the runner's 4 jobs at once use 12 of the 14 threads. The browser tests run one Playwright worker (kept by `test/architecture/ci_jobs_take_a_share_test.exs`).
+
+The Controls page shows both Settings, and the Owner saves them as the other Settings ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)). The slot folder holds one empty file for each slot, at most 20, and each run uses them again.

@@ -29,6 +29,8 @@ defmodule ConductorWeb.ControlsLiveTest do
     assert has_element?(view, "#engineer-max", "6")
     assert has_element?(view, "#rate-low", "10")
     assert has_element?(view, "#rate-high", "25")
+    assert has_element?(view, "#engineer-schedulers", "4")
+    assert has_element?(view, "#heavy-runs", "3")
     assert has_element?(view, "#engineers-running", "–")
     assert has_element?(view, "#rate-now", "–")
     assert has_element?(view, "#failure-rate", "not measured")
@@ -39,13 +41,20 @@ defmodule ConductorWeb.ControlsLiveTest do
   test "after a save, the page shows the saved values, the queue and the rate of the newest week",
        %{conn: conn} do
     {:ok, _settings} =
-      StateKeeper.save_settings(%{"max_running_cards" => 2, "rate_up_below" => 5})
+      StateKeeper.save_settings(%{
+        "max_running_cards" => 2,
+        "rate_up_below" => 5,
+        "schedulers_per_engineer" => 3,
+        "heavy_runs_at_once" => 2
+      })
 
     week(0.12)
 
     {:ok, view, _html} = live(conn, "/controls")
     refute has_element?(view, "#start-values")
     assert has_element?(view, "#engineer-limit", "2")
+    assert has_element?(view, "#engineer-schedulers", "3")
+    assert has_element?(view, "#heavy-runs", "2")
     assert has_element?(view, "#rate-now", "12%")
     assert has_element?(view, "#failure-rate", "between the thresholds")
 

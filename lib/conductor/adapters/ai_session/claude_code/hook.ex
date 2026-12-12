@@ -8,6 +8,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   - the report of the end of an Engineer session (guides/architecture/tool-policy.md, section 5; conductor#117): the
     script `priv/adapters/claude_code/session_end.exs`, which the session wrapper runs when `claude` ends, and which
     sends the end of the session to the API;
+  - the share of the workstation of each run of an Engineer (guides/architecture/capacity.md; conductor#456): the
+    script `priv/adapters/claude_code/heavy_run.sh`, which the shims `mix` and `make` run (`ClaudeCode.HeavyRun`), and
+    which reads the share from the API;
   - the `conductor` MCP server of the TechLead's session (conductor#311) and of each Engineer's session
     (conductor#341): the API's MCP route, `/api/mcp`, so each session calls Conductor's Commands and Queries as tools
     of Claude Code with its own token. `conductor_server/1` writes the TechLead's MCP config,
@@ -26,14 +29,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
   copy that holds the lock (conductor#132). The list form stays, as the tests give their own server; each address gets
   its share of the whole wait (`hook_secs`).
 
-  **Bound:** two scripts and the MCP config in `<folder>/.hooks`, and two scripts and the MCP config in each Card's
+  **Bound:** two scripts and the MCP config in `<folder>/.hooks`, and three scripts and the MCP config in each Card's
   home, of a few KB each
   (guides/architecture/capacity.md).
 
   **Remover:** none needed: each install writes the same files again, and a Card's copies go with its home.
   """
 
-  @scripts ["api_hook.sh", "session_end.exs"]
+  @scripts ["api_hook.sh", "session_end.exs", "heavy_run.sh"]
   @mcp_config "conductor-mcp.json"
   @server "conductor"
 
@@ -53,7 +56,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Hook do
          do: {:ok, target}
   end
 
-  @doc "The scripts of a session: `api_hook.sh` and `session_end.exs`."
+  @doc """
+  The scripts of a session: `api_hook.sh`, `session_end.exs`, and `heavy_run.sh`, which the shims `mix` and `make` of
+  an Engineer run (`ClaudeCode.HeavyRun`, conductor#456).
+  """
   @spec scripts() :: [String.t()]
   def scripts, do: @scripts
 

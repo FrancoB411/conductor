@@ -7,7 +7,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   - the files `home_files` of the config, from the home of Conductor's user, at the same paths: the git identity, the
     keys and the settings of `ssh`, and the token of the Gitea MCP server with the script that sends it;
   - its Claude Code: the program, the login and `~/.claude.json` (`ClaudeCode.Claude`);
-  - the hook script and the report of the session end (`ClaudeCode.Hook`), in `~/.hooks/`;
+  - the scripts of the session in `~/.hooks/`, and the shims `mix` and `make` in `~/.local/bin/`, which run each
+    `mix` and `make` call with its share of the workstation (`ClaudeCode.HomeScripts`, conductor#456);
   - the MCP config of its `conductor` server, `~/.hooks/conductor-mcp.json`, which sends its own token (conductor#341);
   - a new Engineer token of the Card (`Conductor.Tokens.engineer/1`), in `~/.tokens/<repo>-<n>`, mode 600.
 
@@ -20,6 +21,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   alias Conductor.Adapters.AISession.ClaudeCode.CardFiles
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Claude
+  alias Conductor.Adapters.AISession.ClaudeCode.HomeScripts
   alias Conductor.Adapters.AISession.ClaudeCode.Hook
 
   @doc """
@@ -33,7 +35,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
          :ok <- Claude.program(card),
          :ok <- Claude.write_login(card),
          :ok <- Claude.settings(card, dir),
-         :ok <- scripts(card),
+         :ok <- HomeScripts.write(card, &script(card, &1), token_file(card), config),
          :ok <-
            CardFiles.put(card, mcp_config(card), Hook.mcp_config(config, token_file(card)), 0o600),
          do: CardFiles.put(card, token_file(card), Conductor.Tokens.engineer(card), 0o600)
@@ -57,13 +59,4 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   @doc "The copy of the script `file` (`ClaudeCode.Hook`) in the home of the Linux user of `card`."
   @spec script(String.t(), String.t()) :: Path.t()
   def script(card, file), do: Path.join([CardUser.home(card), ".hooks", file])
-
-  defp scripts(card) do
-    Enum.reduce_while(Hook.scripts(), :ok, fn file, :ok ->
-      case CardFiles.put(card, script(card, file), {:file, Hook.source(file)}, 0o755) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
 end

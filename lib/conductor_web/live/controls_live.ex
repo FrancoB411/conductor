@@ -2,7 +2,8 @@ defmodule ConductorWeb.ControlsLive do
   @moduledoc """
   The Controls page, `/controls` (conductor#203; guides/architecture/ui-and-operations.md, section 3): the runtime
   Settings of the Engineer limit, how many Engineers run and how many Cards in Build wait, the change failure rate of
-  the newest week, and the last time Conductor moved the limit by that rate.
+  the newest week, the last time Conductor moved the limit by that rate, and the share of the workstation that each
+  Engineer takes (conductor#456; guides/architecture/capacity.md, "The Engineers share the cores").
 
   The page is read only, as the Owner chose on 2026-12-07. The API refuses a browser
   (guides/architecture/security-and-policy.md, section 3), so the page tells the Owner how to save a Setting through
@@ -84,6 +85,7 @@ defmodule ConductorWeb.ControlsLive do
             <%= if @controls do %>
               <.engineers controls={@controls} />
               <.failure_rate controls={@controls} />
+              <.share controls={@controls} />
               <.how_to_save />
             <% end %>
           </div>
@@ -163,6 +165,34 @@ defmodule ConductorWeb.ControlsLive do
           value={@controls.settings["rate_down_above"]}
           unit="%"
           hint={gettext("Over it, the limit goes down by one.")}
+        />
+      </dl>
+    </.panel>
+    """
+  end
+
+  attr :controls, :map, required: true
+
+  defp share(assigns) do
+    ~H"""
+    <.panel id="workstation-share" title={gettext("The Engineers share the workstation")}>
+      <p class="mt-3 text-sm text-muted">
+        {gettext(
+          "Each run of mix or make of an Engineer reads these at its start, so a saved value holds at the next run."
+        )}
+      </p>
+      <dl class="mt-4 grid gap-4 sm:grid-cols-2">
+        <.setting
+          id="engineer-schedulers"
+          label={gettext("Schedulers per Engineer")}
+          value={@controls.settings["schedulers_per_engineer"]}
+          hint={gettext("The BEAM schedulers of each Elixir run.")}
+        />
+        <.setting
+          id="heavy-runs"
+          label={gettext("Heavy runs at once")}
+          value={@controls.settings["heavy_runs_at_once"]}
+          hint={gettext("Precommit, baselines and browser tests of all Engineers. The others wait.")}
         />
       </dl>
     </.panel>

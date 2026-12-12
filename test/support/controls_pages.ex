@@ -123,6 +123,8 @@ defmodule ConductorWeb.ControlsPages do
       "max_running_cards" => limit,
       "max_engineers" => 6,
       "rate_up_below" => 10,
-      "rate_down_above" => 25
+      "rate_down_above" => 25,
+      "schedulers_per_engineer" => 4,
+      "heavy_runs_at_once" => 3
     }
 end

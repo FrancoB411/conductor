@@ -84,7 +84,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   Config (`config :conductor, Conductor.Adapters.AISession.ClaudeCode`): `folder`, `repo_base`, `claude_settings`,
   `claude_login`, `homes`, `user_helper`, `home_files`, `keys_pause`, `stop_wait`, `api_urls`,
-  `hook_secs` and `models`, with fixed defaults in config/config.exs.
+  `hook_secs`, `models` and `heavy_dir`, the slot folder of the heavy runs (`ClaudeCode.HeavyRun`, conductor#456), with
+  fixed defaults in config/config.exs.
   """
 
   @behaviour Conductor.Adapters.AISession
