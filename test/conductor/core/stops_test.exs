@@ -450,6 +450,21 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#446: one list of Causes decides whether an item makes Conductor type the TechLead's to-do list.
+  describe "needs_action?/1" do
+    test "a quiet Cause needs no action of the TechLead" do
+      refute Stops.needs_action?("ci-running")
+      refute Stops.needs_action?("engineer-waiting")
+    end
+
+    test "each other Cause, and an item that is no Stop, needs action" do
+      for cause <-
+            ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-failed
+                      merge-not-run session-not-ended conductor-error no-reason deploy-failed),
+          do: assert(Stops.needs_action?(cause), cause)
+    end
+  end
+
   describe "changes/3" do
     test "Zero: no open Stop and no Cause changes nothing" do
       assert Stops.changes(nil, view(engineer: engineer("UserPromptSubmit")), @now) == []

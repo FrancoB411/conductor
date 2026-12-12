@@ -4,6 +4,7 @@ defmodule Conductor.Core.ToDoReadsTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Events.ToDoChanged
+  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
   alias Conductor.Core.ToDoReads
 
@@ -73,6 +74,74 @@ defmodule Conductor.Core.ToDoReadsTest do
         ToDoReads.clock(ToDoReads.new(), [item("conductor#1")], stop(-10), {@t0, @within})
 
       assert ToDoReads.typed(reads, "v1:other", at(1)) == reads
+    end
+  end
+
+  # conductor#446: only a new item that needs the TechLead to act types the list.
+  describe "the quiet item" do
+    test "Zero: a list of quiet items goes on to nobody, and waits for no read" do
+      items = [item("conductor#1", "ci-running"), item("conductor#2", "engineer-waiting")]
+      {reads, [], []} = ToDoReads.clock(ToDoReads.new(), items, stop(-10), {@t0, @within})
+
+      assert reads.waiting == %{}
+      assert {_r, [], []} = ToDoReads.clock(reads, items, stop(-10), {at(2 * @within), @within})
+      assert ToDoReads.owner_items(reads, at(2 * @within), @within) == []
+    end
+
+    test "One: a quiet item that turns into one that needs action goes on once, with the whole list" do
+      quiet = [item("conductor#1", "ci-running"), item("conductor#2", "ci-running")]
+      {reads, [], []} = ToDoReads.clock(ToDoReads.new(), quiet, stop(-10), {@t0, @within})
+
+      red = [%{item("conductor#1") | since: at(60)}, item("conductor#2", "ci-running")]
+      assert {reads, [event], []} = ToDoReads.clock(reads, red, stop(-10), {at(60), @within})
+      assert event.count == 2
+      assert event.text =~ "NEW conductor#1 "
+      assert event.text =~ "NEW conductor#2 "
+
+      assert {_reads, [], []} = ToDoReads.clock(reads, red, stop(-10), {at(70), @within})
+    end
+
+    test "Boundaries: a quiet Wait past its time budget reaches the Owner as a Delay, and never as not-acknowledged" do
+      wait = %{card: "conductor#1", id: 1, cause: "ci-running", text: "CI runs.", began_at: @t0}
+      budget = Stops.time_left(wait, @t0)
+      tech_lead = fn at -> ToDo.for_role([wait], :tech_lead, at) end
+
+      # Under its budget, the Wait is on the TechLead's list only, and waits for no read.
+      {reads, [], []} =
+        ToDoReads.clock(ToDoReads.new(), tech_lead.(@t0), stop(-10), {@t0, @within})
+
+      before = at(budget - 1)
+
+      assert {reads, [], []} =
+               ToDoReads.clock(reads, tech_lead.(before), stop(-10), {before, @within})
+
+      assert ToDoReads.owner_items(reads, before, @within) == []
+      refute :delayed in Stops.notices(wait, [], before)
+      assert ToDo.for_role([wait], :owner, before) == []
+
+      # At its budget, the StateKeeper saves the Delay: the Wait leaves the TechLead's list for the Owner's.
+      assert :delayed in Stops.notices(wait, [], at(budget))
+      delayed = Map.put(wait, :delayed_at, at(budget))
+
+      assert [%{card: "conductor#1", cause: "ci-running"}] =
+               ToDo.for_role([delayed], :owner, at(budget))
+
+      assert ToDo.for_role([delayed], :tech_lead, at(budget)) == []
+      assert Stops.alert(delayed) =~ "The TechLead must act"
+
+      assert {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {at(budget), @within})
+      assert ToDoReads.owner_items(reads, at(budget), @within) == []
+    end
+
+    test "Many: a quiet item that joins, or an item that leaves, after a read types nothing" do
+      {reads, _event} = typed([item("conductor#1"), item("conductor#2")])
+      {reads, [_read]} = ToDoReads.line(reads, stop(30))
+
+      joined = [item("conductor#1"), item("conductor#2"), item("conductor#3", "ci-running")]
+      assert {reads, [], []} = ToDoReads.clock(reads, joined, stop(30), {at(40), @within})
+
+      left = [item("conductor#1"), item("conductor#3", "ci-running")]
+      assert {_reads, [], []} = ToDoReads.clock(reads, left, stop(30), {at(50), @within})
     end
   end
 

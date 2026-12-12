@@ -131,6 +131,10 @@ defmodule Conductor.Core.Stops do
   # TechLead can end each other Delay.
   @owner_causes ~w(guard-refused blocked not-acknowledged)
 
+  # The quiet Causes (conductor#446): the TechLead has nothing to do for them yet. CI runs, or the Card waits its turn
+  # for an Engineer. Conductor does not type the TechLead's to-do list for such an item (`Conductor.Core.ToDoReads`).
+  @quiet_causes ~w(ci-running engineer-waiting)
+
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
 
@@ -301,6 +305,14 @@ defmodule Conductor.Core.Stops do
   @doc ~s(The short word and the kind of the status pill of `state`, such as `{"CI", :machine}` for `ci-running`.)
   @spec pill(pill_state()) :: {String.t(), pill_kind()}
   def pill(state), do: Map.fetch!(@pill_of, state)
+
+  @doc """
+  Whether an item of `cause` needs the TechLead to act (conductor#446): false for a quiet Cause (`@quiet_causes`), true
+  for each other Cause, also for an item that is no Stop, such as `deploy-failed`. Only an item that needs action makes
+  Conductor type the TechLead's to-do list. A quiet item reaches the Owner as a Delay when its time budget runs out.
+  """
+  @spec needs_action?(String.t()) :: boolean()
+  def needs_action?(cause), do: cause not in @quiet_causes
 
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
