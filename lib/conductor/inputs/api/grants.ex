@@ -17,6 +17,16 @@ defmodule Conductor.Inputs.API.Grants do
   A line that names several Cards, such as "move <repo>#<n> and <repo>#<n> into Build" (conductor#325), records one
   grant for each Card, and the reply names the list.
 
+  Each line of the Owner takes the TechLead's open offer of a move into Build (`Conductor.Runtime.StateKeeper.offer/2`,
+  conductor#447), whether the line grants or not: "yes", "go" or "do it" grants the move of each Card of that offer,
+  and any other line ends it. A line that holds a `<!-- from=` mark is one that Conductor or the TechLead typed, not
+  the Owner's, so it leaves the offer open. A bare number, as in "build 446", names the one Card that the StateKeeper
+  holds with that number.
+
+  A Card has one live grant of a move into Build at most: a line that grants the move of a Card that has one records
+  no second grant, and the reply names the live one. So each grant moves its Card once, and two lines never move it
+  twice.
+
   Each start or end of a grant changes the deny rules that the settings of the Account's session hold, so it hands the
   Command `write_settings` (`Conductor.Inputs.API.SettingsJob`).
   """
@@ -37,7 +47,7 @@ defmodule Conductor.Inputs.API.Grants do
   @spec record(Scope.t(), String.t(), String.t()) :: result()
   def record(%Scope{} = scope, line, via) do
     with :ok <- Authorizer.authorize(scope, :grant) do
-      case Authorizer.read_grant(line) do
+      case Authorizer.read_grant(line, context(line)) do
         {:grant, fields} ->
           grant(scope, fields, line, via)
 
@@ -53,6 +63,27 @@ defmodule Conductor.Inputs.API.Grants do
     end
   end
 
+  @doc """
+  Records the TechLead's offer of the move of each Card that `cards` names into Build, as the one open offer, in place
+  of any other (conductor#447). So "yes" grants only what the TechLead registered here, never what a model reads into
+  the chat. The TechLead and the Owner may offer; an Engineer may not.
+  """
+  @spec offer(Scope.t(), term()) ::
+          {:offered, [String.t(), ...]} | {:error, :unauthorized | :no_cards}
+  def offer(%Scope{} = scope, cards) do
+    with :ok <- Authorizer.authorize(scope, :offer_move),
+         {:ok, offered} <- Authorizer.read_offer(cards) do
+      :ok = StateKeeper.offer(offered, StateKeeper.now())
+      {:offered, offered}
+    end
+  end
+
+  # The open offer, which the Owner's line takes, and the Cards by which a bare number names one Card.
+  defp context(line) do
+    offer = if String.contains?(line, "<!-- from="), do: nil, else: StateKeeper.take_offer()
+    %{offer: offer && offer.cards, cards: StateKeeper.cards()}
+  end
+
   @doc "The Owner's Scope, for a line of the Owner that the TechLead's chat relays."
   @spec owner() :: Scope.t()
   def owner do
@@ -60,9 +91,22 @@ defmodule Conductor.Inputs.API.Grants do
     Scope.for_account(owner, :owner)
   end
 
-  defp grant(scope, fields, line, via) do
+  defp grant(scope, %{rule: "move_into_build"} = fields, line, via) do
     at = StateKeeper.now()
 
+    case Enum.find(
+           live(fields.account, at),
+           &(&1.rule == "move_into_build" and &1.card == fields.card)
+         ) do
+      nil -> record_grant(scope, fields, line, via, at)
+      grant -> {:granted, grant}
+    end
+  end
+
+  defp grant(scope, fields, line, via),
+    do: record_grant(scope, fields, line, via, StateKeeper.now())
+
+  defp record_grant(scope, fields, line, via, at) do
     {:ok, grant} =
       StateKeeper.grant(
         %{
