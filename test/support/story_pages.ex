@@ -26,18 +26,7 @@ defmodule Conductor.StoryPages do
     # (conductor#453).
     themed = for %{story: story} <- DesignValues.lane_components(), do: name(story)
 
-    pages =
-      for {name, _states} <- stories do
-        save_page("/storybook/screen/#{name}", "#{name}.html")
-
-        %{
-          story: name,
-          file: "#{name}.html",
-          target: "#story-variations-storybook_screen_#{name}",
-          themes: if(name in themed, do: ["dark", "light"], else: ["dark"]),
-          no_side_scroll: name in themed
-        }
-      end
+    pages = for {name, _states} <- stories, do: save_story(name, name in themed)
 
     states =
       for {name, states} <- stories, state <- states do
@@ -49,6 +38,18 @@ defmodule Conductor.StoryPages do
     index = %{pages: pages, states: states}
     File.write!(Path.join(out(), "index.json"), Jason.encode!(index))
     index
+  end
+
+  defp save_story(name, themed?) do
+    save_page("/storybook/screen/#{name}", "#{name}.html")
+
+    %{
+      story: name,
+      file: "#{name}.html",
+      target: "#story-variations-storybook_screen_#{name}",
+      themes: if(themed?, do: ["dark", "light"], else: ["dark"]),
+      no_side_scroll: themed?
+    }
   end
 
   # storybook/screen/lane.story.exs is the story "lane".
