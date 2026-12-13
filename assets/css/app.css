@@ -126,6 +126,24 @@
   --color-idle: var(--idle);
   --color-line: var(--line);
   --color-muted: var(--muted);
+  /* The Engineers panel of the Progress page (conductor#453, test/visual/designs/progress-lanes.html): its small text
+     sizes and line heights (a pill and a Lane title, a Card of the tray, a description) and the measure of a
+     description, the radius of a Card in the dependency tray, the tray's color (a mix of two base colors, so it follows
+     the theme), the stroke widths of a line (the arrows of the tray, the trend of the Progress page) and of the small
+     link icon, the shadows of the Lane stack, and the width below which the panel takes its phone layout. */
+  --text-note: 0.8125rem;
+  --text-tag: 0.6875rem;
+  --leading-label: 1.4;
+  --leading-card: 1.35;
+  --leading-prose: 1.55;
+  --container-measure: 75ch;
+  --color-tray: color-mix(in srgb, var(--color-base-300) 55%, var(--color-base-100));
+  --stroke-width-thin: 1.5;
+  --stroke-width-icon: 1.6;
+  --radius-card: 0.625rem;
+  --shadow-seam: 0 -1px 0 var(--color-base-200);
+  --shadow-lift: 0 -6px 16px -10px rgb(0 0 0 / 0.5);
+  --container-lanes: 40rem;
 }
 
 /* Add variants based on LiveView classes */

@@ -26,6 +26,7 @@ defmodule Conductor.Features.Conductor203Test do
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
+  alias Conductor.StoryPages
   alias ConductorWeb.ControlsPages
 
   @endpoint ConductorWeb.Endpoint
@@ -181,7 +182,7 @@ defmodule Conductor.Features.Conductor203Test do
           _,
           _context do
     Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: stories} = Conductor.StoryPages.save()
+    %{pages: stories} = StoryPages.save()
     %{pages: pages} = ControlsPages.save()
 
     # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
@@ -209,7 +210,7 @@ defmodule Conductor.Features.Conductor203Test do
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
     assert status == 0, output
-    assert output =~ "#{(length(pages) + length(stories)) * 2} passed", output
+    assert output =~ "#{(length(pages) + StoryPages.tests(stories)) * 2} passed", output
 
     # Each saved page has no form, and each page that read the Settings holds each panel of the approved design.
     panels = ["Engineers", "The limit follows the change failure rate"]
