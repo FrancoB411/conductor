@@ -69,6 +69,39 @@ defmodule Conductor.Core.Roadmap do
     %{ready: groups[:ready] || [], one: groups[:one] || [], more: groups[:more] || []}
   end
 
+  @doc """
+  The arrows `{from, to}` of the open Cards of `dependencies`: `to` waits on `from`. A blocker that is not an open Card
+  of the milestone has no arrow. The arrows sort by the Card that waits, then by the Card it waits on.
+
+      iex> cards = %{
+      ...>   "conductor#1" => %{title: "A", blockers: []},
+      ...>   "conductor#2" => %{title: "B", blockers: ["conductor#1", "conductor#9"]}
+      ...> }
+      iex> Conductor.Core.Roadmap.edges(%Conductor.Core.Facts.Dependencies{cards: cards, milestone: nil})
+      [{"conductor#1", "conductor#2"}]
+  """
+  @spec edges(Dependencies.t()) :: [{String.t(), String.t()}]
+  def edges(%Dependencies{cards: cards}), do: edges(cards, cards |> Map.keys() |> sort())
+
+  @doc """
+  The neighbours of `card` in the graph of `edges`, for the dependency tray of the Progress page (conductor#427): the
+  Cards it waits on and the Cards that wait on it, each list sorted by repo, then by number. It is a pure function: the
+  same Card and edges always give the same two lists.
+
+      iex> edges = [{"conductor#430", "conductor#431"}, {"conductor#430", "conductor#432"}, {"conductor#431", "conductor#433"}]
+      iex> Conductor.Core.Roadmap.neighbours("conductor#431", edges)
+      %{waits_on: ["conductor#430"], waited_by: ["conductor#433"]}
+  """
+  @spec neighbours(String.t(), [{String.t(), String.t()}]) :: %{
+          waits_on: [String.t()],
+          waited_by: [String.t()]
+        }
+  def neighbours(card, edges),
+    do: %{
+      waits_on: sort(Enum.uniq(for {from, ^card} <- edges, do: from)),
+      waited_by: sort(Enum.uniq(for {^card, to} <- edges, do: to))
+    }
+
   # The group of `card` by the count of the arrows into it: the open Cards it waits on.
   defp group(card, edges) do
     case Enum.count(edges, fn {_from, to} -> to == card end) do

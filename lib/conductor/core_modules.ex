@@ -35,6 +35,7 @@ defmodule Conductor.Core do
       PunchList,
       Measures,
       BurnDown,
+      OwnerTime,
       Roadmap,
       EngineerLimit,
       Shortcuts,

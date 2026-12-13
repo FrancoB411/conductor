@@ -76,10 +76,11 @@ defmodule Conductor.Features.Conductor182Test do
   defthen ~r/^each Card shows its state and its time in that state\z/,
           _,
           %{view: view, card: working, waiting: waiting} do
-    assert has_element?(view, "#lane-#{number(working)}-state", "Working")
-    assert has_element?(view, "#lane-#{number(working)}-time", "4 min")
-    assert has_element?(view, "#lane-#{number(waiting)}-state", "Waiting on CI")
-    assert has_element?(view, "#lane-#{number(waiting)}-time", "5 min")
+    # The Lane cards of conductor#427: the pill of the state, and the time in it on the now line.
+    assert has_element?(view, "#{lane(working)}-pill", "Working")
+    assert has_element?(view, "#{lane(working)}-since", "for 4m")
+    assert has_element?(view, "#{lane(waiting)}-pill", "CI")
+    assert has_element?(view, "#{lane(waiting)}-since", "for 5m")
     :ok
   end
 
@@ -90,7 +91,7 @@ defmodule Conductor.Features.Conductor182Test do
       {:ok, actions} = StateKeeper.actions_of(card)
       assert actions != [], "#{card} has an Action log"
       newest = List.last(actions)
-      assert has_element?(view, "#lane-#{number(card)}-line", newest.reason)
+      assert has_element?(view, "#{lane(card)}-now", newest.reason)
     end
 
     :ok
@@ -168,7 +169,7 @@ defmodule Conductor.Features.Conductor182Test do
     {:ok, %{view: view}}
   end
 
-  defthen ~r/^the page shows a row with the date, Total 35, Closed 2 and Open 33 next to the roadmap graph\z/,
+  defthen ~r/^the page shows a row with the date, Total 35, Closed 2 and Open 33\z/,
           _,
           %{view: view} do
     row = "#burn-down-2026-12-07"
@@ -176,16 +177,9 @@ defmodule Conductor.Features.Conductor182Test do
     assert has_element?(view, row <> " [data-col=total]", "35")
     assert has_element?(view, row <> " [data-col=closed]", "2")
     assert has_element?(view, row <> " [data-col=open]", "33")
-    assert view |> element("#burn-down-and-roadmap #burn-down") |> has_element?()
-    # conductor#1 waits on no Card, and conductor#2 waits on conductor#1.
-    assert has_element?(view, "#burn-down-and-roadmap #roadmap #roadmap-ready #roadmap-card-1")
 
-    assert has_element?(
-             view,
-             "#burn-down-and-roadmap #roadmap #roadmap-waits-one #roadmap-card-2"
-           )
-
-    assert has_element?(view, "#roadmap", "33 open Cards, 32 ready for Build")
+    # The tray of the top Lane card is the page's graph of the milestone (conductor#427): no Roadmap panel.
+    refute has_element?(view, "#roadmap")
     :ok
   end
 
@@ -312,7 +306,7 @@ defmodule Conductor.Features.Conductor182Test do
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,
-        panel <- ~w(owner-to-do tech-lead-to-do lanes burn-down roadmap performance) do
+        panel <- ~w(owner-to-do tech-lead-to-do lanes burn-down performance) do
       assert design =~ ~s(id="#{panel}")
 
       assert File.read!(Path.join(ProgressPages.out(), file)) =~ ~s(id="#{panel}"),
@@ -398,8 +392,8 @@ defmodule Conductor.Features.Conductor182Test do
     card
   end
 
-  # The number of `card`, as the page names its lane: `conductor#12` gives `12`.
-  defp number(card), do: card |> String.split("#") |> List.last()
+  # The Lane card of `card`, as the page names it: `conductor#12` gives `#lanes-stack-conductor-12`.
+  defp lane(card), do: "#lanes-stack-" <> String.replace(card, "#", "-")
 
   # `card` as the page names its to-do row: `conductor#12` gives `conductor-12`.
   defp dom(card), do: String.replace(card, "#", "-")

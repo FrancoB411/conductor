@@ -38,15 +38,19 @@ defmodule ConductorWeb.LaneComponents do
   attr :word, :string, required: true
   attr :kind, :atom, values: @kinds, required: true
   attr :fixed, :boolean, default: true
+  attr :dom_id, :string, default: nil, doc: "the element id of the pill, or nil for none"
 
   @spec status_pill(map()) :: Phoenix.LiveView.Rendered.t()
   def status_pill(assigns) do
     ~H"""
-    <span class={[
-      "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-label",
-      @fixed && "w-25",
-      kind_class(@kind)
-    ]}>
+    <span
+      id={@dom_id}
+      class={[
+        "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-label",
+        @fixed && "w-25",
+        kind_class(@kind)
+      ]}
+    >
       <span class="size-2 flex-none rounded-full bg-current" aria-hidden="true"></span>{@word}
     </span>
     """
@@ -78,8 +82,12 @@ defmodule ConductorWeb.LaneComponents do
       <span class="min-w-0 truncate text-note text-muted group-data-top:invisible @max-lanes:invisible">
         {@lane.title}
       </span>
-      <.lane_time lane={@lane} />
-      <.status_pill word={elem(@lane.pill, 0)} kind={elem(@lane.pill, 1)} />
+      <.lane_time lane={@lane} dom_id={"#{@stack}-#{@lane.id}-time"} />
+      <.status_pill
+        word={elem(@lane.pill, 0)}
+        kind={elem(@lane.pill, 1)}
+        dom_id={"#{@stack}-#{@lane.id}-pill"}
+      />
     </button>
     """
   end
@@ -95,8 +103,8 @@ defmodule ConductorWeb.LaneComponents do
       ]}
       title={timing_title(@lane[:timing])}
     >
-      <b class="text-right font-semibold text-base-content">{@lane.time}</b>
-      <span class="eta @max-lanes:hidden">· {eta(@lane)}</span>
+      <b id={@dom_id} class="text-right font-semibold text-base-content">{@lane.time}</b>
+      <span :if={eta(@lane)} class="eta @max-lanes:hidden">· {eta(@lane)}</span>
     </span>
     """
   end
@@ -104,7 +112,8 @@ defmodule ConductorWeb.LaneComponents do
   defp eta(%{waits_on: waits_on}) when is_binary(waits_on),
     do: gettext("waits on %{card}", card: waits_on)
 
-  defp eta(lane), do: gettext("ETA %{time}", time: lane[:eta])
+  defp eta(%{eta: eta}) when is_binary(eta), do: gettext("ETA %{time}", time: eta)
+  defp eta(_lane), do: nil
 
   defp timing_class(:delayed),
     do: "[&_.eta]:font-semibold [&_.eta]:text-error @max-lanes:[&_b]:text-error"
@@ -165,9 +174,11 @@ defmodule ConductorWeb.LaneComponents do
               {lane.title}<.out_arrow />
             </a>
           </h3>
-          <p class="m-0 text-sm font-semibold text-base-content">
+          <p id={"#{@id}-#{lane.id}-now"} class="m-0 text-sm font-semibold text-base-content">
             {lane.now}
-            <span class="font-normal text-muted">· {gettext("for %{time}", time: lane.since)}</span>
+            <span id={"#{@id}-#{lane.id}-since"} class="font-normal text-muted">
+              · {gettext("for %{time}", time: lane.since)}
+            </span>
           </p>
           <p class="m-0 max-w-measure text-sm leading-prose text-muted">{lane.description}</p>
           <div :if={lane[:pr]} class="flex flex-wrap gap-4 text-sm">
@@ -276,22 +287,26 @@ defmodule ConductorWeb.LaneComponents do
       )
 
     ~H"""
-    <div class={[
-      "@container relative z-21 border border-accent bg-tray px-4 pt-3.5 pb-4 @max-lanes:p-3",
-      if(@alone,
-        do: "mt-2.5 rounded-box",
-        else: "rounded-b-box [border-top-style:dashed] border-t-line"
-      )
-    ]}>
+    <div
+      data-tray
+      class={[
+        "@container relative z-21 border border-accent bg-tray px-4 pt-3.5 pb-4 @max-lanes:p-3",
+        if(@alone,
+          do: "mt-2.5 rounded-box",
+          else: "rounded-b-box [border-top-style:dashed] border-t-line"
+        )
+      ]}
+    >
       <div class="mb-3.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 text-note text-muted">
         <.milestone_bar milestone={@milestone} />
         <a
+          data-milestone-link
           class="min-w-0 truncate font-semibold text-base-content no-underline hover:underline"
           href={@milestone.href}
         >
           {@milestone.name}
         </a>
-        <span class="justify-self-end whitespace-nowrap text-right">
+        <span data-milestone-count class="justify-self-end whitespace-nowrap text-right">
           {gettext("%{closed} of %{total} closed · %{running} running",
             closed: @milestone.closed,
             total: @milestone.total,
@@ -307,7 +322,7 @@ defmodule ConductorWeb.LaneComponents do
         )
       ]}>
         <%= if @waits_on != [] do %>
-          <div class="flex min-w-0 flex-col">
+          <div data-graph="waits-on" class="flex min-w-0 flex-col">
             <.graph_slot
               :for={{card, piece} <- @waits_on}
               card={card}
@@ -319,7 +334,7 @@ defmodule ConductorWeb.LaneComponents do
           <.down_arrow />
         <% end %>
         <div class="relative flex min-w-0 flex-col">
-          <div class="relative">
+          <div data-graph="center" class="relative">
             <%= if @waits_on != [] do %>
               <span class={["right-full", @stub]}></span>
               <span class="absolute top-1/2 right-full z-2 -translate-y-1/2 @max-lanes:hidden">
@@ -335,7 +350,7 @@ defmodule ConductorWeb.LaneComponents do
         </div>
         <%= if @waited_by != [] do %>
           <.down_arrow />
-          <div class="flex min-w-0 flex-col">
+          <div data-graph="waited-by" class="flex min-w-0 flex-col">
             <.graph_slot
               :for={{card, piece} <- @waited_by}
               card={card}
@@ -366,6 +381,7 @@ defmodule ConductorWeb.LaneComponents do
 
     ~H"""
     <svg
+      data-milestone-bar
       class="absolute inset-x-0 top-0 block h-1 w-full fill-base-300"
       preserveAspectRatio="none"
       aria-hidden="true"
@@ -499,6 +515,11 @@ defmodule ConductorWeb.LaneComponents do
   attr :lanes, :list, required: true
   attr :top, :string, default: nil
   attr :tray, :map, default: nil, doc: "the assigns of `dependency_tray/1`, or nil for none"
+  attr :pick, :string, default: nil, doc: "the event that a press on a strip sends to the page"
+
+  attr :stale, :boolean,
+    default: false,
+    doc: "the page could not read its source, so the times are old"
 
   @spec engineers_panel(map()) :: Phoenix.LiveView.Rendered.t()
   def engineers_panel(assigns) do
@@ -518,8 +539,10 @@ defmodule ConductorWeb.LaneComponents do
       <%= if @lanes == [] do %>
         <p class="py-6 text-center text-sm text-muted">{gettext("No cards in development")}</p>
       <% else %>
-        <.lane_stack id={"#{@id}-stack"} lanes={@lanes} top={@top} open={@tray != nil} />
-        <.dependency_tray :if={@tray} alone={@top == nil} {@tray} />
+        <div class={@stale && "opacity-60"}>
+          <.lane_stack id={"#{@id}-stack"} lanes={@lanes} top={@top} open={@tray != nil} pick={@pick} />
+          <.dependency_tray :if={@tray} alone={@top == nil} {@tray} />
+        </div>
       <% end %>
     </section>
     """

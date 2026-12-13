@@ -43,7 +43,16 @@ defmodule Conductor.Runtime.ProgressViewTest do
     assert StateKeeper.lanes() == {:ok, %{now: nil, lanes: []}}
 
     assert StateKeeper.roadmap() ==
-             {:ok, %{milestone: nil, titles: %{}, ready: [], one: [], more: []}}
+             {:ok,
+              %{
+                milestone: nil,
+                titles: %{},
+                ready: [],
+                one: [],
+                more: [],
+                cards: %{},
+                draft: {"Draft", :not_running}
+              }}
   end
 
   test "a Card whose Stop ended works since the end of that Stop", %{card: card} do

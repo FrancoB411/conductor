@@ -1,9 +1,16 @@
 defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2): the Owner's
-  to-do list of Delays, the TechLead's list of Waits under budget, one lane for each active Engineer, the daily
-  burn-down of the roadmap milestone next to the roadmap graph, and the nine Performance measures with their trend over
-  the last 4 weeks. Its look is the approved screen `test/visual/designs/progress.html` (conductor#248).
+  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the daily burn-down of the
+  roadmap milestone, and the nine Performance measures with their trend over the last 4 weeks. Its look is the
+  approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
+  `test/visual/designs/progress-lanes.html` (v39, conductor#427).
+
+  The Engineers panel (`ConductorWeb.LaneComponents.engineers_panel/1`) stacks one Lane card for each running Engineer.
+  The Card of the lowest number is on top when the page loads. A press on the strip of a card brings it to the top in
+  the browser at once, and sends `pick` to the page, which then draws the dependency tray of that Card under the stack:
+  the Cards it waits on, the Cards that wait on it, and its milestone's name, progress bar, count and link
+  (`ConductorWeb.ProgressRows.tray/2`). The tray is the page's only graph of the milestone.
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
@@ -13,6 +20,7 @@ defmodule ConductorWeb.ProgressLive do
 
   use ConductorWeb, :live_view
 
+  import ConductorWeb.LaneComponents
   import ConductorWeb.ScreenComponents
 
   alias Conductor.Inputs.API.Authenticator
@@ -28,33 +36,49 @@ defmodule ConductorWeb.ProgressLive do
      socket
      |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
      |> assign(menu_open: menu_open?(params))
-     |> assign(data: Progress.empty(), error: false)
+     |> assign(data: Progress.empty(), error: false, top: nil)
      |> load()}
   end
 
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
 
+  # A press on the strip of a Lane card: the event names the card by its element id.
+  @impl true
+  def handle_event("pick", %{"card" => id}, socket) do
+    case Enum.find(socket.assigns.data.lanes, &(&1.id == id)) do
+      nil -> {:noreply, socket}
+      lane -> {:noreply, assign(socket, top: lane.card)}
+    end
+  end
+
   defp load(socket) do
     case Progress.load(socket.assigns.scope) do
-      {:ok, data} -> assign(socket, data: data, error: false)
+      {:ok, data} -> assign(socket, data: data, error: false, top: top(data, socket.assigns.top))
       {:error, _reason} -> assign(socket, error: true)
     end
+  end
+
+  # The Card on top stays on top while its Engineer runs; else the Card of the lowest number comes to the top.
+  defp top(%{lanes: lanes}, top) do
+    cards = Enum.map(lanes, & &1.card)
+    if top in cards, do: top, else: List.first(cards)
   end
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current={:progress} menu_open={@menu_open}>
-      <.page data={@data} error={@error} />
+      <.page data={@data} error={@error} top={@top} />
     </Layouts.app>
     """
   end
 
-  # The page without its layout: its title and its panels for `data` (`ConductorWeb.Progress`). With `error`, it says
-  # that its source does not answer and dims the lanes, whose times are old.
+  # The page without its layout: its title and its panels for `data` (`ConductorWeb.Progress`), with the Lane card of
+  # `top` on top. With `error`, it says that its source does not answer and dims the lanes, whose times are old.
   attr :data, :map, required: true
   attr :error, :boolean, default: false
+  attr :top, :string, default: nil
 
   defp page(assigns) do
     ~H"""
@@ -85,21 +109,15 @@ defmodule ConductorWeb.ProgressLive do
           items={@data.tech_lead}
         />
       </div>
-      <.panel
+      <.engineers_panel
         id="lanes"
-        title={gettext("Engineers")}
-        count={gettext("%{count} running", count: length(@data.lanes))}
-        empty={gettext("No Engineer runs. Move a Card into Build, and Conductor starts one.")}
-        show_empty={@data.lanes == []}
-      >
-        <div :if={@data.lanes != []} class="mt-4 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
-          <.lane :for={lane <- @data.lanes} {lane} stale={@error} />
-        </div>
-      </.panel>
-      <div id="burn-down-and-roadmap" class="grid gap-4 xl:grid-cols-2">
-        <.burn_down burn_down={@data.burn_down} />
-        <.roadmap roadmap={@data.roadmap} />
-      </div>
+        lanes={@data.lanes}
+        top={@top && ProgressRows.dom(@top)}
+        tray={ProgressRows.tray(@data, @top)}
+        pick="pick"
+        stale={@error}
+      />
+      <.burn_down burn_down={@data.burn_down} />
       <.panel id="performance" title={gettext("Performance")} count={gettext("the last 4 weeks")}>
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           <.measure :for={measure <- @data.measures} {measure} />
@@ -178,56 +196,6 @@ defmodule ConductorWeb.ProgressLive do
           </tr>
         </tbody>
       </table>
-    </.panel>
-    """
-  end
-
-  attr :roadmap, :map, required: true
-
-  defp roadmap(assigns) do
-    assigns =
-      assign(assigns,
-        open:
-          length(assigns.roadmap.ready) + length(assigns.roadmap.one) +
-            length(assigns.roadmap.more),
-        groups: [
-          {"roadmap-ready", gettext("Ready for Build"), assigns.roadmap.ready},
-          {"roadmap-waits-one", gettext("Waits on 1 Card"), assigns.roadmap.one},
-          {"roadmap-waits-more", gettext("Waits on 2 or more"), assigns.roadmap.more}
-        ]
-      )
-
-    ~H"""
-    <.panel
-      id="roadmap"
-      title={gettext("Roadmap")}
-      count={
-        gettext("%{open} open Cards, %{ready} ready for Build",
-          open: @open,
-          ready: length(@roadmap.ready)
-        )
-      }
-      empty={gettext("No open Card. The graph draws each open Card and the Cards it waits on.")}
-      show_empty={@open == 0}
-    >
-      <div :if={@open > 0} class="mt-4 grid gap-5 sm:grid-cols-3">
-        <div :for={{id, label, cards} <- @groups}>
-          <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
-            {label} · {length(cards)}
-          </h3>
-          <ul id={id} class="flex flex-wrap gap-1.5">
-            <li
-              :for={card <- cards}
-              id={"roadmap-card-#{ProgressRows.number(card)}"}
-              title={@roadmap.titles[card]}
-              class="flex items-center gap-1.5 rounded-field border border-line px-2.5 py-1 font-mono text-xs"
-            >
-              #{ProgressRows.number(card)}
-            </li>
-            <li :if={cards == []} class="text-sm text-muted">{gettext("None")}</li>
-          </ul>
-        </div>
-      </div>
     </.panel>
     """
   end

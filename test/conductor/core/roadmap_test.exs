@@ -136,6 +136,34 @@ defmodule Conductor.Core.RoadmapTest do
     assert text =~ "## Waits on Cards outside the milestone\n\nNone.\n"
   end
 
+  # The dependency tray of conductor#427 reads the neighbours of one Card from the edges of the open Cards.
+  test "neighbours/2 gives the Cards one Card waits on and the Cards that wait on it, the same each time" do
+    edges = Roadmap.edges(%Dependencies{cards: @chain, milestone: @milestone})
+    assert edges == [{"conductor#57", "conductor#49"}, {"conductor#121", "conductor#57"}]
+
+    assert Roadmap.neighbours("conductor#57", edges) ==
+             %{waits_on: ["conductor#121"], waited_by: ["conductor#49"]}
+
+    assert Roadmap.neighbours("conductor#121", edges) == %{
+             waits_on: [],
+             waited_by: ["conductor#57"]
+           }
+
+    assert Roadmap.neighbours("conductor#9", edges) == %{waits_on: [], waited_by: []}
+
+    # Pure: the order of the edges, and a repeated edge, change nothing.
+    shuffled = Enum.shuffle(edges ++ edges)
+
+    assert Roadmap.neighbours("conductor#57", shuffled) ==
+             Roadmap.neighbours("conductor#57", edges)
+
+    # Each list sorts by repo, then by number as a number.
+    many = for n <- [10, 9, 100], do: {"conductor##{n}", "conductor#1"}
+
+    assert Roadmap.neighbours("conductor#1", many).waits_on ==
+             ["conductor#9", "conductor#10", "conductor#100"]
+  end
+
   # The text that Roadmap draws for `cards`, when the roadmap branch has no graph file yet.
   defp draw(cards) do
     {text, _fingerprint} =

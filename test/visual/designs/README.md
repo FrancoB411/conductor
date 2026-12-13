@@ -65,8 +65,6 @@ The parts that repeat across the approved screens are the function components of
 | Hero scene (`hero_scene/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/hero_scene.story.exs` | still |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
 | Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | empty, one, short, long |
-| Status badge (`status_badge/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/status_badge.story.exs` | working, waiting, owner, idle |
-| Lane (`lane/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/lane.story.exs` | working, waiting, owner, long |
 | To-do row (`to_do_row/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/to_do_row.story.exs` | delay, wait, long |
 | Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, not_measured |
 | Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long, no_band, off_band |
@@ -133,6 +131,14 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | many, few, none |
 | Draft chips (`draft_chips/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/draft_chips.story.exs` | few, many |
 | Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
+
+### The built Progress page with the Engineers panel
+
+Card 427 builds the Progress page from these parts: the Engineers panel replaces the lanes of `progress.html`, and its
+tray is the page's only graph of the milestone, so the page has no Roadmap panel (the TechLead, 2026-12-13, answering
+the Engineer's question on conductor#427). The old `status_badge/1` and `lane/1` and their stories are gone, so one idea
+has one component. `../progress.spec.mjs` compares the built page with `../baselines/progress-<state>-<width>.png`, and
+fails when the page scrolls sideways. The Owner approves the ten new pictures on the pull request of conductor#427.
 
 ## The visual test
 

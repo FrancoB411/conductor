@@ -1,5 +1,6 @@
 // The visual test of the Progress page (conductor#182): the real page in each data state of its approved design
-// (designs/progress.html: empty, one, short, long, error), which ConductorWeb.ProgressPages saved
+// (designs/progress.html: empty, one, short, long, error; its Engineers panel is designs/progress-lanes.html, v39,
+// conductor#427), which ConductorWeb.ProgressPages saved
 // (out/stories/progress.json). The test opens each one in a real browser at 1440 px and 390 px and compares the picture
 // of the whole page with baselines/progress-<state>-<width>.png. The pictures of the parts are the story pages of
 // stories.spec.mjs.
@@ -26,6 +27,8 @@ for (const { state, file } of pages) {
     await page.goto(`${server.origin}/stories/${file}`)
     await page.evaluate(() => document.fonts.ready)
     const { width } = test.info().project.use.viewport
+    // The page fits its width: no part of it, such as the dependency tray (conductor#427), scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page scrolls sideways").toBeLessThanOrEqual(width)
     await expect(page).toHaveScreenshot(`progress-${state}-${width}.png`, { fullPage: true })
   })
 }

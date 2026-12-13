@@ -73,6 +73,34 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S'''
+  The first paragraph of the `### Now We Can` section of `body`, the text of a Card, or of `### What It Removes` for a
+  cleanup Card, on one line: what the Card gives, for the top Lane card of the Progress page (conductor#427). nil when
+  the Card has neither section.
+
+      iex> Conductor.Core.CardSpec.summary("### Now We Can\nThe Owner sees\nthe graph.\n\nMore.\n\n### Why It Matters\nA.")
+      "The Owner sees the graph."
+      iex> Conductor.Core.CardSpec.summary("### Why It Matters\nA.")
+      nil
+  '''
+  @spec summary(String.t()) :: String.t() | nil
+  def summary(body) do
+    headings = body |> String.replace("\r\n", "\n") |> sections()
+
+    case headings["Now We Can"] || headings["What It Removes"] do
+      nil ->
+        nil
+
+      text ->
+        text
+        |> String.trim()
+        |> String.split(~r/\n\s*\n/, parts: 2)
+        |> hd()
+        |> String.split()
+        |> Enum.join(" ")
+    end
+  end
+
+  @doc ~S'''
   The check files that `line` names: each path in backticks under `test/`, `credo/` or `scripts/`, with a file
   extension, in order. A line that says `kept by review:` names no check file to build, so it gives [].
 

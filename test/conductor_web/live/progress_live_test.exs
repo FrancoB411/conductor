@@ -43,23 +43,23 @@ defmodule ConductorWeb.ProgressLiveTest do
     reconcile()
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
     StopsPass.run(DateTime.add(@t0, 60))
-    lane = "#lane-" <> (card |> String.split("#") |> List.last())
+    lane = "#lanes-stack-" <> String.replace(card, "#", "-")
 
     :ok = EventBus.subscribe()
     {:ok, view, _html} = live(build_conn(), "/progress")
-    assert has_element?(view, lane <> "-state", "Waiting on CI")
-    assert has_element?(view, lane <> "-time", "1 min")
+    assert has_element?(view, lane <> "-pill", "CI")
+    assert has_element?(view, lane <> "-since", "for 1m")
 
     StopsPass.run(DateTime.add(@t0, 3 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :shown}}
-    assert has_element?(view, lane <> "-state", "Waiting on CI")
-    assert has_element?(view, lane <> "-time", "3 min")
+    assert has_element?(view, lane <> "-pill", "CI")
+    assert has_element?(view, lane <> "-since", "for 3m")
 
     HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 4 * 60), %{"prompt" => "Go on."})
     StopsPass.run(DateTime.add(@t0, 5 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :ended}}
-    assert has_element?(view, lane <> "-state", "Working")
-    assert has_element?(view, lane <> "-time", "1 min")
+    assert has_element?(view, lane <> "-pill", "Working")
+    assert has_element?(view, lane <> "-since", "for 1m")
   end
 
   test "a failed read keeps the last lanes and shows the error notice until a read works", %{
@@ -68,11 +68,15 @@ defmodule ConductorWeb.ProgressLiveTest do
     drag_into_build(card)
     HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go on."})
     StopsPass.run(DateTime.add(@t0, 60))
-    lane = "#lane-" <> (card |> String.split("#") |> List.last())
+    lane = "#lanes-stack-" <> String.replace(card, "#", "-")
 
     {:ok, view, _html} = live(build_conn(), "/progress")
     assert has_element?(view, lane)
     refute has_element?(view, "#progress-error")
+
+    # A press for a Card whose Engineer no longer runs changes nothing: the card on top stays on top.
+    render_hook(view, "pick", %{"card" => "conductor-999999"})
+    assert has_element?(view, lane <> "[data-top]")
 
     Repo.query!("ALTER TABLE actions RENAME TO actions_away")
     log = capture_log(fn -> read_again(view) end)

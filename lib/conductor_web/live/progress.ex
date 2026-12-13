@@ -7,7 +7,8 @@ defmodule ConductorWeb.Progress do
   - The lanes: `Queries.Lanes`, with the newest line of each Card's Action log (`Queries.ActionLog`).
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
-  - The roadmap graph and the daily burn-down of its milestone: `Queries.Roadmap`.
+  - The roadmap graph, with the neighbours of each open Card for the dependency tray, and the daily burn-down of its
+    milestone: `Queries.Roadmap`.
   - The nine Performance measures and their trend over the last 4 weeks: `Queries.Performance.weeks/2`, in the words
     of `ConductorWeb.ProgressMeasures`.
   """
@@ -32,7 +33,15 @@ defmodule ConductorWeb.Progress do
         lanes: [],
         owner: [],
         tech_lead: [],
-        roadmap: %{milestone: nil, titles: %{}, ready: [], one: [], more: []},
+        roadmap: %{
+          milestone: nil,
+          titles: %{},
+          ready: [],
+          one: [],
+          more: [],
+          cards: %{},
+          draft: {"Draft", :not_running}
+        },
         days: [],
         weeks: []
       })
