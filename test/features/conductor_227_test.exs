@@ -1,7 +1,9 @@
 defmodule Conductor.Features.Conductor227Test do
   # dendral/conductor#227: the build fails on a shell script that is not on the allowed list of the Owner
   # (config/shell-scripts.allowed). `mix test` runs this check, so `mix precommit` and CI both run it. The first
-  # scenario runs the check on a git work tree in a temporary folder; the second runs it on this clone.
+  # scenario runs the check on a git work tree in a temporary folder; the second runs it on this clone. The third keeps
+  # the rule of conductor#456 on this clone: the share of the cores is an environment setting of config/runtime.exs, and
+  # no shell script, listed or not, sets ERL_FLAGS in front of a command.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-227.feature"
 
@@ -50,5 +52,23 @@ defmodule Conductor.Features.Conductor227Test do
 
   defthen ~r/^the check passes\z/, _, %{result: result} do
     assert result == :ok
+  end
+
+  # Scenario: The share of the cores of conductor#456 needs no shell script
+
+  defgiven ~r/^this clone, whose config gives each Engineer its share of the cores\z/, _, _ do
+    assert File.read!("config/runtime.exs") =~ "ERL_FLAGS"
+    {:ok, %{dir: File.cwd!()}}
+  end
+
+  defthen ~r/^the check passes, and no shell script sets ERL_FLAGS\z/, _, %{
+    dir: dir,
+    result: result
+  } do
+    assert result == :ok
+
+    for script <- ShellScripts.scripts(dir) do
+      refute File.read!(Path.join(dir, script)) =~ "ERL_FLAGS", script
+    end
   end
 end

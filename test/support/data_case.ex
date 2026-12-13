@@ -35,7 +35,8 @@ defmodule Conductor.DataCase do
   end
 
   @doc """
-  Sets up the sandbox based on the test tags.
+  Sets up the sandbox based on the test tags. A test that is not async first takes SQLite's write lock
+  (`take_write_lock/0`), then gets a fresh StateKeeper.
   """
   def setup_sandbox(tags) do
     pid =
@@ -44,7 +45,33 @@ defmodule Conductor.DataCase do
       )
 
     on_exit(fn -> Sandbox.stop_owner(pid) end)
-    unless tags[:async], do: forget_earlier_tests()
+
+    unless tags[:async] do
+      take_write_lock()
+      forget_earlier_tests()
+    end
+
+    :ok
+  end
+
+  @doc """
+  Takes SQLite's one write lock for the shared sandbox connection of a test that is not async, before the connection
+  reads anything (conductor#456). The sandbox stops the owner of the earlier test, but the earlier connection rolls
+  back a moment later, in its own process. Until then it holds the write lock. In WAL mode, SQLite does not wait for a
+  connection that read first and then writes: it answers "Database busy" at once, whatever the `busy_timeout`. A
+  write as the first statement does wait, up to the `busy_timeout` of `config/test.exs`. The sandbox never commits, so
+  the connection then keeps the lock to the end of the test. The statement deletes no row.
+  """
+  @spec take_write_lock() :: :ok
+  def take_write_lock do
+    _result =
+      Ecto.Adapters.SQL.query!(
+        Conductor.Runtime.Storage.Repo,
+        "DELETE FROM card_states WHERE 0",
+        [],
+        sandbox_subtransaction: false
+      )
+
     :ok
   end
 

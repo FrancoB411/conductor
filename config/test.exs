@@ -5,7 +5,10 @@ import Config
 config :conductor, Conductor.Runtime.Storage.Repo,
   database: Path.expand("../conductor_test#{System.get_env("MIX_TEST_PARTITION")}.db", __DIR__),
   pool_size: 5,
-  pool: Ecto.Adapters.SQL.Sandbox
+  pool: Ecto.Adapters.SQL.Sandbox,
+  # Each CI partition runs on a fixed share of the cores (conductor#456), so a test's write can hold the one writer's
+  # lock past Exqlite's default wait of 2 seconds. The next writer waits up to 10 seconds, not "Database busy".
+  busy_timeout: 10_000
 
 # We don't run a server during test. If one is required,
 # you can enable the server option below.

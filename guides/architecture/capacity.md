@@ -4,7 +4,7 @@
 
 > "What happens if this runs for a while? What contains the output?" (the Owner, 2026-10-27)
 
-This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk.
+This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk. It also explains how the Engineers and CI share the cores of the workstation, so no run starves the others ([The Engineers and CI Share the Cores](#the-engineers-and-ci-share-the-cores)).
 
 This design moves two goals forward:
 
@@ -64,3 +64,13 @@ The StateKeeper keeps the Action log in the table `actions`: one entry for each 
 ### The Burn-down
 
 The StateKeeper keeps the daily Burn-down of the roadmap milestone in the table `burn_downs`: one row for each day of the Owner's time zone, with the count of the milestone's Cards, closed and open, at about 50 B. It saves the row of a day at the first Clock Fact of that day after a `Dependencies` Fact, and a day on which Conductor did not run gets no row. Each save deletes the rows older than the day and the 29 days before it, so the table holds 30 rows or fewer after any uptime. (kept by `test/conductor/core/burn_down_test.exs`)
+
+---
+
+### The Engineers and CI Share the Cores
+
+On Sat 2026-12-12 six Engineers and the CI runner kept the workstation's 14 threads 95 to 99% busy, with over 200,000 context switches a second, and four pull requests waited 15 to 30 minutes each for CI. Each BEAM started one scheduler for each thread, and an idle scheduler busy-waits (spins) before it sleeps, so ten runtimes on 14 threads burned the CPU on spinning ([conductor#456](http://127.0.0.1:3000/dendral/conductor/issues/456)). So each runtime takes a fixed share:
+
+1. **Each Engineer's runtime takes its share.** Conductor puts ERL_FLAGS into the environment of each Engineer: `schedulers_per_runtime` schedulers (env `CONDUCTOR_ENGINEER_SCHEDULERS`, 4 when it is not set) and no busy-wait. A new value holds at the next start of Conductor (kept by `test/features/conductor_456_test.exs`).
+2. **Each CI job takes its share.** Each workflow sets the same ERL_FLAGS with 3 schedulers, so the runner's 4 jobs at once use 12 of the 14 threads (kept by `test/architecture/ci_jobs_take_a_share_test.exs`).
+3. **Nothing runs in front of an Engineer's commands.** The limit is one environment variable: no wrapper, no shim and no queue (kept by review: no check can see a program that is not there; `test/features/conductor_227_test.exs` fails a new shell script and a shell script that sets ERL_FLAGS).

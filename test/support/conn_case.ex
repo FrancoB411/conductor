@@ -41,6 +41,17 @@ defmodule ConductorWeb.ConnCase do
       )
 
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+
+    # A test that is not async takes SQLite's write lock before it reads, as Conductor.DataCase.take_write_lock/0
+    # states why (conductor#456).
+    unless tags[:async] do
+      lock = "DELETE FROM card_states WHERE 0"
+
+      Ecto.Adapters.SQL.query!(Conductor.Runtime.Storage.Repo, lock, [],
+        sandbox_subtransaction: false
+      )
+    end
+
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 end
