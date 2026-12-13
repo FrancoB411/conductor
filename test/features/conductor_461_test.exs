@@ -35,7 +35,11 @@ defmodule Conductor.Features.Conductor461Test do
            %{tech_lead: tech_lead} do
     {line, numbers} = numbered(line)
     # A line before the last one names a Card too, and it is no offer: only the last line counts.
-    reply("I read the Card.\n\nStart card conductor##{test_number()}: An earlier Card?\n\n" <> line, tech_lead)
+    reply(
+      "I read the Card.\n\nStart card conductor##{test_number()}: An earlier Card?\n\n" <> line,
+      tech_lead
+    )
+
     {:ok, %{numbers: numbers}}
   end
 
@@ -91,10 +95,14 @@ defmodule Conductor.Features.Conductor461Test do
     refute Enum.any?(move_grants(), &(&1.card == card))
   end
 
-  defthen ~r/^Conductor grants nothing\z/, _, %{reply: reply, before: before} do
-    assert %{"granted" => nil, "reason" => reason} = json_response(reply, 200)
-    assert reason =~ "no move is offered"
+  # No Card that a reply of the TechLead named holds a grant: neither the old offer nor one above the last line.
+  defthen ~r/^Conductor grants nothing\z/, _, %{reply: reply, before: before} = step_state do
+    assert %{"granted" => nil, "reason" => "no move is offered" <> _why} =
+             json_response(reply, 200)
+
+    named = for {_n, number} <- Map.get(step_state, :numbers, %{}), do: "conductor##{number}"
     assert move_grants() == before
+    assert Enum.filter(move_grants(), &(&1.card in named)) == []
   end
 
   # Ends a turn of the TechLead with `reply`; the scan passes it, so the Sensor records the `Stop`.

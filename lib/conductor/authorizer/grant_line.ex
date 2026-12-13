@@ -13,9 +13,11 @@ defmodule Conductor.Authorizer.GrantLine do
     the Command `set_setting` (conductor#336). The line does not check the name or the range: the Command checks both
     at the save, as it does for the Owner (`Conductor.Core.EngineerLimit.check/2`).
   - `withdraw the grants of <who>`: every live grant of that Account ends.
-  - `yes`, `go` or `do it`, alone on the line (conductor#447): the TechLead may move each Card of the open offer into
-    Build once. The TechLead made the offer with the Command `offer_move`; the caller hands it in, so the line grants
-    only what the TechLead registered, never what a model reads into the chat. With no open offer, it grants nothing.
+  - `yes`, `go` or `do it`, alone on the line (conductor#447, conductor#461): the TechLead may move into Build once the
+    one Card that the last non-blank line of the TechLead's last reply offers, in the fixed form
+    `Start card <repo>#<n>: <title>?`. The caller hands in that reply, the one that the Owner saw, so the line grants
+    only the move that the Owner saw asked, never what a model reads into the chat. With no reply, or a last line of
+    another form, it grants nothing.
   - `build <card>[, <card> ...][ and <card>]`, or `start` in place of `build` (conductor#447): as the `move` form. A
     `<card>` is `<repo>#<n>`, or a bare `<n>` when exactly one Card that the caller hands in has that number. After the
     Cards, more words may follow only a comma or a full stop, so "build 446 failed again" grants nothing.
@@ -49,10 +51,10 @@ defmodule Conductor.Authorizer.GrantLine do
           | {:error, String.t()}
 
   @typedoc """
-  What the caller knows when it reads a line: the Cards of the TechLead's open offer, or nil when none is open; and the
+  What the caller knows when it reads a line: the TechLead's last reply while it is between turns, or nil; and the
   Cards that Conductor holds, by which a bare number names one Card.
   """
-  @type context :: %{offer: [String.t()] | nil, cards: [String.t()]}
+  @type context :: %{reply: String.t() | nil, cards: [String.t()]}
 
   @card ~r/\b([\w.-]+#\d+)\b/
   # A Card of the short form: `<repo>#<n>` or a bare `<n>`.
@@ -83,38 +85,23 @@ defmodule Conductor.Authorizer.GrantLine do
               ~s("withdraw the grants of <who>")
 
   @doc """
-  The grant or the withdraw that `line` names, or why it names neither. `context` holds the open offer and the Cards
-  that Conductor holds; with none, "yes" and a bare number grant nothing.
+  The grant or the withdraw that `line` names, or why it names neither. `context` holds the TechLead's last reply and
+  the Cards that Conductor holds; with none, "yes" and a bare number grant nothing.
   """
   @spec read(String.t(), context()) :: result()
-  def read(line, context \\ %{offer: nil, cards: []}) do
+  def read(line, context \\ %{reply: nil, cards: []}) do
     words = line |> String.trim() |> String.trim_trailing(".")
 
     case Enum.find_value(@forms, fn {form, regex} -> parts(form, Regex.run(regex, words)) end) do
-      {:yes, _parts} -> yes(context.offer)
+      {:yes, _parts} -> yes(context.reply)
       {:short, [_words, cards]} -> short(cards, context.cards)
       {form, parts} -> form(form, parts)
       nil -> {:error, @no_grant}
     end
   end
 
-  # The Cards of an offer: one or more `<repo>#<n>`, split by commas, spaces or "and".
-  @offer ~r/\A[\w.-]+#\d+(?:(?:\s*,\s*|\s+)(?:and\s+)?[\w.-]+#\d+)*\z/i
-
-  @doc """
-  The Cards that `cards` names, the text of the TechLead's Command `offer_move` (conductor#447): one or more
-  `<repo>#<n>`, split by commas, spaces or "and", each once. Any other text names no Cards.
-  """
-  @spec offer(term()) :: {:ok, [String.t(), ...]} | {:error, :no_cards}
-  def offer(cards) when is_binary(cards) do
-    cards = String.trim(cards)
-
-    if Regex.match?(@offer, cards),
-      do: {:ok, for([_card, card] <- Regex.scan(@card, cards), uniq: true, do: card)},
-      else: {:error, :no_cards}
-  end
-
-  def offer(_cards), do: {:error, :no_cards}
+  # The offer of the last line of the TechLead's reply: fixed words, one Card, its title, a question mark.
+  @offer ~r/\AStart card ([\w.-]+#\d+): .+\?\z/
 
   defp parts(_form, nil), do: nil
   defp parts(form, parts), do: {form, parts}
@@ -151,9 +138,20 @@ defmodule Conductor.Authorizer.GrantLine do
 
   defp form(:grant, parts), do: grant(parts)
 
-  # "yes" grants the move of each Card of the open offer, which the TechLead registered with `offer_move`.
-  defp yes(offer) when is_list(offer) and offer != [],
-    do: {:grants, Enum.map(Enum.uniq(offer), &move/1)}
+  # "yes" grants the move of the one Card that the last non-blank line of the TechLead's last reply offers.
+  defp yes(reply) when is_binary(reply) do
+    last =
+      reply
+      |> String.split("\n")
+      |> Enum.map(&String.trim/1)
+      |> Enum.reject(&(&1 == ""))
+      |> List.last()
+
+    case last && Regex.run(@offer, last) do
+      [_line, card] -> {:grants, [move(card)]}
+      _none -> yes(nil)
+    end
+  end
 
   defp yes(_none),
     do:

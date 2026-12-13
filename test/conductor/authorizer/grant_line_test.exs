@@ -1,6 +1,7 @@
 defmodule Conductor.Authorizer.GrantLineTest do
   # conductor#349: the line starts with the grant, and the words after it do not count. conductor#336 adds the form
-  # "set <setting> to <value>". conductor#447 adds "yes" to the TechLead's offer and the short form "build <n>".
+  # "set <setting> to <value>". conductor#447 adds "yes" and the short form "build <n>"; conductor#461 reads the offer
+  # of "yes" from the last line of the TechLead's last reply.
   use ExUnit.Case, async: true
   use ExUnitProperties
 
@@ -79,23 +80,49 @@ defmodule Conductor.Authorizer.GrantLineTest do
         count: 1
       }
 
-    test "yes, go and do it grant each Card of the open offer once" do
-      offer = %{offer: ["conductor#446", "conductor#9", "conductor#446"], cards: []}
+    test "yes, go and do it grant the one Card that the last line of the reply offers, once" do
+      offer = %{
+        reply: "I read it.\n\nStart card conductor#446: The milestone is the Epic?\n  \n",
+        cards: []
+      }
 
       for line <- ["yes", "Yes.", "go", "GO!", "do it", "Do it."] do
-        assert GrantLine.read(line, offer) ==
-                 {:grants, [move("conductor#446"), move("conductor#9")]}
+        assert GrantLine.read(line, offer) == {:grants, [move("conductor#446")]}
       end
     end
 
-    test "yes with no open offer grants nothing" do
-      assert {:error, why} = GrantLine.read("yes", %{offer: nil, cards: @held})
+    test "yes with no reply, or a last line of another form, grants nothing" do
+      assert {:error, why} = GrantLine.read("yes", %{reply: nil, cards: @held})
       assert why =~ "no move is offered"
       assert {:error, _why} = GrantLine.read("yes")
+
+      for reply <- [
+            "",
+            "Start card conductor#446: The milestone is the Epic?\n\nShall I file a follow-up Card?",
+            "Start card conductor#446?",
+            "Start card 446: The milestone is the Epic?",
+            "Start card conductor#446: The milestone is the Epic",
+            "**Start card conductor#446: The milestone is the Epic?**",
+            "Start card conductor#446 and conductor#447: Two Cards?",
+            "Shall I start card conductor#446: The milestone is the Epic?"
+          ] do
+        assert {:error, _why} = GrantLine.read("yes", %{reply: reply, cards: @held}), reply
+      end
+    end
+
+    property "yes grants the Card of the offer line that ends any reply" do
+      check all(
+              card <- card(),
+              before <- string(:printable),
+              title <- string(:alphanumeric, min_length: 1)
+            ) do
+        reply = before <> "\nStart card #{card}: #{title}?"
+        assert GrantLine.read("yes", %{reply: reply, cards: []}) == {:grants, [move(card)]}
+      end
     end
 
     test "only the fixed words grant an offer: no other word, before or after" do
-      offer = %{offer: ["conductor#446"], cards: @held}
+      offer = %{reply: "Start card conductor#446: The milestone is the Epic?", cards: @held}
 
       for line <- [
             "yes please",
@@ -111,7 +138,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
     end
 
     test "build and start name each Card by <repo>#<n>, or by a bare number that one held Card has" do
-      context = %{offer: nil, cards: @held}
+      context = %{reply: nil, cards: @held}
 
       assert GrantLine.read("build 446", context) == {:grants, [move("conductor#446")]}
       assert GrantLine.read("Start 446.", context) == {:grants, [move("conductor#446")]}
@@ -128,7 +155,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
     end
 
     test "a bare number of no held Card, or of Cards in two repos, grants nothing and says why" do
-      context = %{offer: nil, cards: @held}
+      context = %{reply: nil, cards: @held}
 
       assert {:error, why} = GrantLine.read("build 12", context)
       assert why =~ "no Card #12"
@@ -140,7 +167,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
     end
 
     test "after the Cards of a short form, words count unless a comma or a full stop splits them" do
-      context = %{offer: nil, cards: @held}
+      context = %{reply: nil, cards: @held}
 
       assert GrantLine.read("build 446, then stop", context) == {:grants, [move("conductor#446")]}
       assert {:error, _why} = GrantLine.read("build 446 failed again", context)
@@ -149,7 +176,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
     end
 
     test "the long form still grants" do
-      assert GrantLine.read("move conductor#446 into Build", %{offer: ["conductor#9"], cards: []}) ==
+      assert GrantLine.read("move conductor#446 into Build", %{reply: nil, cards: []}) ==
                {:grants, [move("conductor#446")]}
     end
   end

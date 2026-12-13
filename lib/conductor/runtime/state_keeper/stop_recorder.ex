@@ -250,6 +250,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def forget_session(stops, card),
     do: %{stops | sessions: SessionStates.forget(stops.sessions, card)}
 
+  @doc "The TechLead's last reply while it is between turns (`StateKeeper.SessionStates.last_reply/1`), or nil."
+  @spec last_reply(t()) :: binary() | nil
+  def last_reply(stops), do: SessionStates.last_reply(stops.sessions)
+
   @doc "The running Engineers `engineers`, each with the state of its session (`StateKeeper.SessionStates`)."
   @spec with_states(t(), list()) :: list()
   def with_states(stops, engineers), do: SessionStates.with_states(stops.sessions, engineers)
