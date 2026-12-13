@@ -58,11 +58,7 @@ defmodule Conductor.Commands.NotifyEngineerTest do
   test "the notice of a stale Epic test names the Epic and the two files of its Epic test (conductor#201)" do
     start_supervised!(Conductor.Adapters.GitHost.Fake)
     Fake.add_card(@card)
-
-    Fake.write_card(
-      @card,
-      "### Now We Can\nAll.\n\nEpic: conductor#300\n"
-    )
+    Fake.add_milestone("conductor", 3, "```gherkin\nFeature: F\n```\n", [@card])
 
     FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
@@ -70,13 +66,13 @@ defmodule Conductor.Commands.NotifyEngineerTest do
 
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
     assert [{@card, notice}] = FakeAISession.notices()
-    assert notice =~ "conductor#300"
-    assert notice =~ "test/features/epic-conductor-300.feature"
-    assert notice =~ "test/features/epic_conductor_300_test.exs"
+    assert notice =~ "conductor#m3"
+    assert notice =~ "test/features/epic-conductor-m3.feature"
+    assert notice =~ "test/features/epic_conductor_m3_test.exs"
     refute notice =~ "\n"
 
-    # A Card that names no Epic any more gets no notice.
-    Fake.write_card(@card, "### Now We Can\nAll.\n")
+    # A Card in no milestone any more gets no notice.
+    Fake.put_milestone(@card, nil)
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
     assert length(FakeAISession.notices()) == 1
   end

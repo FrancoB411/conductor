@@ -122,15 +122,19 @@ defmodule Conductor.Features.Conductor312Test do
     %{name: copy, port: port, mark: mark}
   end
 
-  # Waits until the copy has started, and fails the test with its output when it exits first.
+  # Waits until the copy has started, and fails the test with its output when it exits first. The copy's `File.write!`
+  # makes the mark file before it writes the text, so the wait is for the text, not for the file: a read between the
+  # two gives "" (conductor#425 met it in CI).
   defp await_start(copy) do
     DeployWorld.eventually(
-      fn -> File.exists?(copy.mark) or not running?(copy) end,
+      fn -> marked?(copy) or not running?(copy) end,
       "#{copy.name} never started"
     )
 
     assert running?(copy), "#{copy.name} exited at its start: #{output(copy)}"
   end
+
+  defp marked?(%{mark: mark}), do: match?({:ok, text} when text != "", File.read(mark))
 
   defp running?(%{port: port}) do
     receive do

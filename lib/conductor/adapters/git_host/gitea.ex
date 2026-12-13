@@ -11,12 +11,13 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `open_cards/2` those of one
   of its milestones,
-  `milestone/2` counts the open and closed issues of a milestone (conductor#302), `blockers/1` reads the
+  `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
+  closes it (conductor#425), `blockers/1` reads the
   dependencies of an issue (`link_blocker/2` and `unlink_blocker/2` write and remove one, conductor#338), `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
   For the Checks of conductor#122, `column_since/1` reads the column of a Card that another Card waits on and the time
-  it entered that column, and `required_checks/2` reads the jobs of the CI files of a repo.
+  it entered that column, and `required_checks/3` reads the jobs of the CI files of a repo.
 
   `archive/2` reads the files of one commit from Gitea's archive of it, for the search of the shortcut tags that a Card
   fixes (conductor#198).
@@ -122,7 +123,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   The text of the Card's issue, the names of its labels, the ids of its labels by name, the time of its newest edit,
-  and its state.
+  its state, and the id of its milestone (nil for none).
   """
   @spec card(String.t()) :: {:ok, Conductor.Adapters.GitHost.card_text()} | {:error, term()}
   def card(card) do
@@ -135,7 +136,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          labels: Enum.map(labels, & &1["name"]),
          label_ids: Enum.group_by(labels, & &1["name"], & &1["id"]),
          updated_at: issue["updated_at"],
-         state: issue["state"]
+         state: issue["state"],
+         milestone: get_in(issue, ["milestone", "id"])
        }}
     end
   end
@@ -303,8 +305,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The milestone titled `title` of `repo`, with the count of its open and its closed issues (conductor#302). Gitea
-  finds a milestone by its id, and else by its title.
+  The milestone that `title` names of `repo`, with its id, its description, its state, the address of its page and
+  the count of its open and its closed issues (conductor#302, conductor#425). Gitea finds a milestone by its id, and
+  else by its title.
   """
   @spec milestone(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.milestone()} | {:error, term()}
@@ -315,10 +318,23 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          do:
            {:ok,
             %{
+              id: found["id"],
               title: found["title"],
+              description: found["description"] || "",
+              state: found["state"],
+              url: log("/#{setting(:org)}/#{repo}/milestone/#{found["id"]}"),
               open: found["open_issues"],
               closed: found["closed_issues"]
             }}
+  end
+
+  @impl true
+  @doc "Closes the milestone of `repo` with the id `id`: Gitea's edit of a milestone (conductor#425)."
+  @spec close_milestone(String.t(), pos_integer()) :: :ok | {:error, term()}
+  def close_milestone(repo, id) do
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/milestones/#{id}"
+    response = Req.patch!(req(:read_token), url: path, json: %{state: "closed"})
+    if response.status == 200, do: :ok, else: {:error, why(response)}
   end
 
   @impl true
@@ -459,15 +475,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The checks that the commit or branch `ref` of `repo` requires of a pull request (conductor#122): for each CI file of
-  `.gitea/workflows/` at `ref`, the status name of each job that runs on a pull request
-  (`Conductor.Adapters.GitHost.Gitea.Workflows`). A repo with no such folder gives none. Its spec is the callback's.
+  The checks that the commit or branch `ref` of `repo` requires of a pull request that changes `files`
+  (conductor#122): for each CI file of `.gitea/workflows/` at `ref`, the status name of each job that runs on that pull
+  request (`Conductor.Adapters.GitHost.Gitea.Workflows`, conductor#449). A repo with no such folder gives none. Its spec
+  is the callback's.
   """
-  def required_checks(repo, ref) do
+  def required_checks(repo, ref, files) do
     with {:ok, entries} <- contents(repo, ref, @workflows) do
       (entries || [])
       |> Enum.filter(&workflow_file?/1)
-      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, files, &1, &2))
     end
   end
 
@@ -476,10 +493,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp workflow_file?(_entry), do: false
 
-  defp add_required(repo, ref, %{"path" => path}, {:ok, names}) do
+  defp add_required(repo, ref, files, %{"path" => path}, {:ok, names}) do
     case contents(repo, ref, path) do
       {:ok, %{"content" => content}} ->
-        {:cont, {:ok, names ++ Workflows.required(path, decode(content))}}
+        {:cont, {:ok, names ++ Workflows.required(path, decode(content), files)}}
 
       {:ok, nil} ->
         {:cont, {:ok, names}}

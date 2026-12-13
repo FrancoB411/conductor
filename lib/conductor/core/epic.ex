@@ -2,14 +2,16 @@ defmodule Conductor.Core.Epic do
   @moduledoc """
   An Epic and its Epic test (guides/architecture/card-lifecycle.md, "Epic done"; conductor#201), as pure functions.
 
-  An Epic is a Card whose `### Epic` section holds a `gherkin` block: its Feature. The Scenarios of the Feature are the
-  Epic's definition of done. A Card of the Epic names it on one line of its text: `Epic: <repo>#<number>`, such as
-  `Epic: conductor#300`. The Feature must be well formed by the rule of a Card's Story (`Conductor.Core.CardSpec`,
-  rule 2): each Card of an Epic whose Feature breaks it fails `SpecValid`.
+  An Epic is a milestone of the GitHost whose description holds a `gherkin` block: its Feature (conductor#425). Each
+  Card in that milestone is a Card of the Epic; no Card names its Epic in its text. Conductor names the Epic
+  `<repo>#m<id>`, such as `conductor#m7`, from the repo and the id of the milestone. A milestone with no `gherkin` block
+  is a plain milestone, and no Epic. The Scenarios of the Feature are the Epic's definition of done. The Feature must
+  be well formed by the rule of a Card's Story (`Conductor.Core.CardSpec`, rule 2): each Card of an Epic whose Feature
+  breaks it fails `SpecValid`.
 
-  The Epic test is two files in the repo of the Card, both named after the Epic: the feature file
-  `test/features/epic-<repo>-<number>.feature`, which holds the Scenarios, and its Cabbage runner
-  `test/features/epic_<repo>_<number>_test.exs`. A Scenario that does not pass yet carries the `:gap` tag in the
+  The Epic test is two files in the repo of the Card, both named after the milestone: the feature file
+  `test/features/epic-<repo>-m<id>.feature`, which holds the Scenarios, and its Cabbage runner
+  `test/features/epic_<repo>_m<id>_test.exs`. A Scenario that does not pass yet carries the `:gap` tag in the
   runner (`@tag :gap`), and `mix test` leaves it out. So CI passes while the Epic is open, and the Epic test passes in
   full when no `:gap` tag is left.
 
@@ -20,7 +22,6 @@ defmodule Conductor.Core.Epic do
 
   alias Conductor.Core.CardSpec
 
-  @line ~r/^\s*Epic:\s*([\w.-]+)#(\d+)\s*$/m
   @scenario ~r/^(Background|Scenario|Scenario Outline|Example):/
   @gap ~r/@(module)?tag[\s(]+:gap\b/
   @marker "<!-- epic-closed "
@@ -32,49 +33,56 @@ defmodule Conductor.Core.Epic do
   @type test :: %{commit: String.t(), scenarios: [scenario()] | nil, gap?: boolean()}
 
   @doc ~S'''
-  The Epic that `body`, the text of a Card, names on its `Epic:` line, as `<repo>#<number>`; nil for none.
+  The Epic of the milestone with the id `milestone` of the repo of `card`, as `<repo>#m<id>`; nil for a Card in no
+  milestone. The milestone is an Epic only when its description holds a Feature (`feature_text/1`).
 
-      iex> Conductor.Core.Epic.of("### Now We Can\nAll.\n\nEpic: conductor#300\n")
-      "conductor#300"
-      iex> Conductor.Core.Epic.of("### Now We Can\nAll.")
+      iex> Conductor.Core.Epic.name("conductor#417", 7)
+      "conductor#m7"
+      iex> Conductor.Core.Epic.name("conductor#417", nil)
       nil
   '''
-  @spec of(String.t()) :: String.t() | nil
-  def of(body) do
-    case Regex.run(@line, body) do
-      [_line, repo, number] -> repo <> "#" <> number
-      nil -> nil
-    end
+  @spec name(String.t(), pos_integer() | nil) :: String.t() | nil
+  def name(_card, nil), do: nil
+
+  def name(card, milestone) do
+    [repo, _number] = String.split(card, "#", parts: 2)
+    repo <> "#m" <> Integer.to_string(milestone)
   end
 
-  @doc """
-  The text of the Feature of `body`, the text of an Epic: the `gherkin` block of its `### Epic` section.
-  `{:error, problem}` when it has none.
-  """
-  @spec feature_text(String.t()) :: {:ok, String.t()} | {:error, String.t()}
-  def feature_text(body) do
-    with {:section, text} when is_binary(text) <- {:section, CardSpec.section(body, "Epic")},
-         gherkin when is_binary(gherkin) <- CardSpec.gherkin(text) do
-      {:ok, gherkin}
-    else
-      {:section, nil} -> {:error, "has no section ### Epic"}
-      nil -> {:error, "has no gherkin block under ### Epic"}
-    end
+  @doc ~S'''
+  The repo and the id of the milestone of `epic`.
+
+      iex> Conductor.Core.Epic.milestone("app-template#m12")
+      {"app-template", 12}
+  '''
+  @spec milestone(String.t()) :: {String.t(), pos_integer()}
+  def milestone(epic) do
+    [repo, "m" <> id] = String.split(epic, "#", parts: 2)
+    {repo, String.to_integer(id)}
   end
 
+  @doc ~S'''
+  The text of the Feature of `description`, the description of a milestone: its first `gherkin` block. Nil for a plain
+  milestone, which has none.
+
+      iex> Conductor.Core.Epic.feature_text("Dates.\n```gherkin\nFeature: F\n```\n")
+      "Feature: F\n"
+      iex> Conductor.Core.Epic.feature_text("The Cards of the Known breaks list.")
+      nil
+  '''
+  @spec feature_text(String.t()) :: String.t() | nil
+  def feature_text(description), do: CardSpec.gherkin(description)
+
   @doc """
-  The Scenarios of the Feature of `body`, the text of the Epic `epic`, and the rules of a well-formed Feature that it
-  breaks, each line naming the Epic: `{scenarios, []}` for a well-formed Feature, `{nil, problems}` otherwise.
+  The Scenarios of `gherkin`, the text of the Feature of the Epic `epic`, and the rules of a well-formed Feature that
+  it breaks, each line naming the Epic: `{scenarios, []}` for a well-formed Feature, `{nil, problems}` otherwise.
   """
   @spec feature(String.t(), String.t()) :: {[scenario()] | nil, [String.t()]}
-  def feature(epic, body) do
+  def feature(epic, gherkin) do
     what = "the Feature of the Epic " <> epic
 
-    with {:ok, gherkin} <- feature_text(body),
-         [] <- CardSpec.gherkin_problems(gherkin, what) do
-      {scenarios(gherkin), []}
-    else
-      {:error, problem} -> {nil, ["the Epic " <> epic <> " " <> problem]}
+    case CardSpec.gherkin_problems(gherkin, what) do
+      [] -> {scenarios(gherkin), []}
       problems -> {nil, Enum.map(problems, &named(&1, what))}
     end
   end
@@ -140,18 +148,20 @@ defmodule Conductor.Core.Epic do
   def met?(scenarios, test, head), do: matches?(scenarios, test, head) and not test.gap?
 
   @doc """
-  The comment with which Conductor closes `epic` after the merge of `head`, the newest commit of the pull request of
-  `card`. It ends with the marker that `closed?/1` finds, and the marker `from=conductor`, so no reader takes it for
-  a Comment of a person (`Conductor.Core.Facts.Comments`).
+  The comment that Conductor writes on the merged Card when it closes `epic`, the milestone `milestone` (its title and
+  the address of its page), after the merge of `head`, the newest commit of the Card's pull request. It ends with the
+  marker that `closed?/1` finds, and the marker `from=conductor`, so no reader takes it for a Comment of a person
+  (`Conductor.Core.Facts.Comments`).
   """
-  @spec closed_text(String.t(), String.t(), String.t()) :: String.t()
-  def closed_text(epic, card, head),
+  @spec closed_text(String.t(), %{title: String.t(), url: String.t()}, String.t()) :: String.t()
+  def closed_text(epic, milestone, head),
     do:
-      "Card #{card} merged at commit #{head}, and every Scenario of the Epic test of #{epic} passes on it: " <>
-        "the Epic test carries no `:gap` tag. Conductor closes this Epic.\n\n" <>
-        @marker <> "card=#{card} commit=#{head} -->\n<!-- from=conductor -->"
+      "This Card merged at commit #{head}, and every Scenario of the Epic test of the milestone " <>
+        "[#{milestone.title}](#{milestone.url}) passes on it: the Epic test carries no `:gap` tag. " <>
+        "Conductor closes the milestone.\n\n" <>
+        @marker <> "epic=#{epic} commit=#{head} -->\n<!-- from=conductor -->"
 
-  @doc "True when one of `comments`, the texts of Conductor's comments on an Epic, is the comment that closes it."
+  @doc "True when one of `comments`, the texts of Conductor's comments on a Card, is the comment that closes its Epic."
   @spec closed?([String.t()]) :: boolean()
   def closed?(comments), do: Enum.any?(comments, &String.contains?(&1, @marker))
 end

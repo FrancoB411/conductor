@@ -1,7 +1,8 @@
 defmodule Conductor.Core.EpicTest do
   @moduledoc """
   An Epic's Feature, its Epic test, the Check `EpicTestMatchesFeature`, the `EpicMet` Event and the CommandPicker's
-  picks of them (dendral/conductor#201; lib/conductor/core/epic.ex). Unit level: pure functions only.
+  picks of them (dendral/conductor#201, dendral/conductor#425; lib/conductor/core/epic.ex). Unit level: pure functions
+  only.
   """
 
   use ExUnit.Case, async: true
@@ -34,36 +35,34 @@ defmodule Conductor.Core.EpicTest do
       Then it lists the Card
   """
 
-  defp epic_body(feature), do: "### Epic\n```gherkin\n" <> feature <> "```\n"
-
   defp scenarios(feature) do
-    {scenarios, []} = Epic.feature("conductor#300", epic_body(feature))
+    {scenarios, []} = Epic.feature("conductor#m3", feature)
     scenarios
   end
 
   describe "the Feature of an Epic" do
-    test "is the gherkin block under ### Epic, read as its Scenarios with their steps" do
+    test "is the gherkin block of the milestone's description, read as its Scenarios with their steps" do
+      gherkin = Epic.feature_text("The report.\n\n```gherkin\n" <> @feature <> "```\n")
+
       assert {[%{name: "Scenario: The report lists a Card", steps: steps}], []} =
-               Epic.feature("conductor#300", "Intro.\n\n" <> epic_body(@feature))
+               Epic.feature("conductor#m3", gherkin)
 
       assert steps == ["Given a Card", "When the report runs", "Then it lists the Card"]
     end
 
-    test "a missing or malformed Feature gives a problem that names the Epic" do
-      assert {nil, ["the Epic conductor#300 has no section ### Epic"]} =
-               Epic.feature("conductor#300", "### Story\nNone.")
+    test "a milestone with no gherkin block is a plain milestone, with no Feature" do
+      assert Epic.feature_text("The Cards of the Known breaks list.") == nil
+    end
 
-      assert {nil, ["the Epic conductor#300 has no gherkin block under ### Epic"]} =
-               Epic.feature("conductor#300", "### Epic\nThe report lists the Cards.")
-
-      assert {nil, [~s(the Feature of the Epic conductor#300: Scenario "S" has no Then step)]} =
+    test "a malformed Feature gives a problem that names the Epic" do
+      assert {nil, [~s(the Feature of the Epic conductor#m3: Scenario "S" has no Then step)]} =
                Epic.feature(
-                 "conductor#300",
-                 epic_body("Feature: F\n  Scenario: S\n    Given a\n    When b\n")
+                 "conductor#m3",
+                 "Feature: F\n  Scenario: S\n    Given a\n    When b\n"
                )
 
-      assert {nil, ["the Feature of the Epic conductor#300 has no Scenario"]} =
-               Epic.feature("conductor#300", epic_body("Feature: F\n  As the Owner\n"))
+      assert {nil, ["the Feature of the Epic conductor#m3 has no Scenario"]} =
+               Epic.feature("conductor#m3", "Feature: F\n  As the Owner\n")
     end
 
     test "the Feature's own lines, spaces, comments and tags do not change the Scenarios" do
@@ -79,13 +78,32 @@ defmodule Conductor.Core.EpicTest do
   end
 
   describe "syntactic validation of a Card of an Epic" do
+    test "a malformed Feature fails each Card of the Epic by the rule of a Card's Story" do
+      {nil, problems} = Epic.feature("conductor#m3", "Feature: F\n  Scenario: S\n    Given a\n")
+      assert problems != []
+
+      for card <- ["conductor#7", "conductor#8"] do
+        facts =
+          %{}
+          |> Facts.put(%Card{card: card, body: CardText.valid()})
+          |> Facts.put(%EpicFact{
+            card: card,
+            epic: "conductor#m3",
+            open?: true,
+            problems: problems
+          })
+
+        assert SpecValid.check(facts) == :fail
+      end
+    end
+
     test "a malformed Feature puts its problem in the Card's :spec Fact, so SpecValid gives Fail" do
       card = %Card{card: "conductor#7", body: CardText.valid()}
-      {nil, problems} = Epic.feature("conductor#300", "### Epic\nNo block.")
+      {nil, problems} = Epic.feature("conductor#m3", "Feature: F\n  As the Owner\n")
 
       epic = %EpicFact{
         card: "conductor#7",
-        epic: "conductor#300",
+        epic: "conductor#m3",
         open?: true,
         problems: problems
       }
@@ -100,7 +118,7 @@ defmodule Conductor.Core.EpicTest do
       # An Epic Fact before any Card Fact puts no :spec: the Card Fact computes it.
       refute Map.has_key?(Facts.put(%{}, epic), :spec)
 
-      # A Card that names no Epic any more loses the key and the problem.
+      # A Card that is in no Epic any more loses the key and the problem.
       facts = Facts.put(facts, %EpicFact{card: "conductor#7"})
       refute Map.has_key?(facts, :epic)
       assert facts.spec == []
@@ -112,7 +130,7 @@ defmodule Conductor.Core.EpicTest do
       %{
         epic: %EpicFact{
           card: "conductor#7",
-          epic: "conductor#300",
+          epic: "conductor#m3",
           open?: Keyword.get(opts, :open?, true),
           scenarios: scenarios(@feature),
           test: test
@@ -204,7 +222,7 @@ defmodule Conductor.Core.EpicTest do
       %{
         epic: %EpicFact{
           card: "conductor#7",
-          epic: "conductor#300",
+          epic: "conductor#m3",
           open?: Keyword.get(opts, :open?, true),
           scenarios: scenarios(@feature),
           test: test
@@ -216,16 +234,16 @@ defmodule Conductor.Core.EpicTest do
     defp met(facts), do: EpicMet.of("conductor#7", {%{}, nil}, {facts, :done})
 
     test "the merge of a Card whose Epic test passes in full meets the open Epic" do
-      assert [%EpicMet{card: "conductor#7", epic: "conductor#300", head: "c0ffee1"} = event] =
+      assert [%EpicMet{card: "conductor#7", epic: "conductor#m3", head: "c0ffee1"} = event] =
                met(merged(Epic.test("c0ffee1", @feature, "")))
 
       assert [
                %{
                  command: :close_epic,
                  card: "conductor#7",
-                 epic: "conductor#300",
+                 epic: "conductor#m3",
                  head: "c0ffee1",
-                 fingerprint: "conductor#7:close-epic:conductor#300"
+                 fingerprint: "conductor#7:close-epic:conductor#m3"
                }
              ] = CommandPicker.close(event)
     end
@@ -257,17 +275,22 @@ defmodule Conductor.Core.EpicTest do
                )
     end
 
-    test "the comment names the Card and the merged commit, and its marker shows the Epic closed" do
-      text = Epic.closed_text("conductor#300", "conductor#7", "c0ffee1")
-      assert text =~ "conductor#7"
+    test "the comment on the Card links the milestone, names the merged commit, and its marker shows the Epic closed" do
+      milestone = %{
+        title: "Owner-zone dates",
+        url: "http://127.0.0.1:3000/dendral/conductor/milestone/3"
+      }
+
+      text = Epic.closed_text("conductor#m3", milestone, "c0ffee1")
+      assert text =~ "[Owner-zone dates](http://127.0.0.1:3000/dendral/conductor/milestone/3)"
       assert text =~ "c0ffee1"
       assert Epic.closed?(["other", text])
       refute Epic.closed?(["other"])
     end
   end
 
-  test "the Epic test lives in two files named after the Epic" do
-    assert Epic.feature_path("app-template#12") == "test/features/epic-app-template-12.feature"
-    assert Epic.runner_path("app-template#12") == "test/features/epic_app_template_12_test.exs"
+  test "the Epic test lives in two files named after the milestone" do
+    assert Epic.feature_path("app-template#m12") == "test/features/epic-app-template-m12.feature"
+    assert Epic.runner_path("app-template#m12") == "test/features/epic_app_template_m12_test.exs"
   end
 end

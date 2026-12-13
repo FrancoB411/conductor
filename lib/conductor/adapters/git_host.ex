@@ -59,15 +59,16 @@ defmodule Conductor.Adapters.GitHost do
   @type job_log :: %{name: String.t(), log: String.t()}
 
   @typedoc """
-  The text of a Card (the body of its issue), the names of its labels, the ids of its labels by name, the time of the newest edit of its issue, and
-  the state of its issue: `"open"` or `"closed"`.
+  The text of a Card (the body of its issue), the names of its labels, the ids of its labels by name, the time of the newest edit of its issue,
+  the state of its issue: `"open"` or `"closed"`, and the id of the milestone that holds it, nil for none (conductor#425).
   """
   @type card_text :: %{
           body: String.t(),
           labels: [String.t()],
           label_ids: %{String.t() => [integer()]},
           updated_at: String.t() | nil,
-          state: String.t()
+          state: String.t(),
+          milestone: pos_integer() | nil
         }
 
   @typedoc """
@@ -87,7 +88,10 @@ defmodule Conductor.Adapters.GitHost do
   @callback post_status(card(), head :: String.t(), check :: String.t(), check_result()) ::
               :ok | {:error, term()}
 
-  @doc "The text and the label names of the Card, the time of the newest edit of its issue, and the issue's state."
+  @doc """
+  The text and the label names of the Card, the time of the newest edit of its issue, the issue's state, and the id of
+  its milestone.
+  """
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
 
   @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."
@@ -204,12 +208,29 @@ defmodule Conductor.Adapters.GitHost do
   @callback open_cards(repo :: String.t(), milestone :: String.t()) ::
               {:ok, [titled()]} | {:error, term()}
 
-  @typedoc "A milestone of a repo: its title, and how many of its Cards are open and closed (conductor#302)."
-  @type milestone :: %{title: String.t(), open: non_neg_integer(), closed: non_neg_integer()}
+  @typedoc """
+  A milestone of a repo: its id, its title, its description, its state (`"open"` or `"closed"`), the address of its
+  page, and how many of its Cards are open and closed (conductor#302, conductor#425).
+  """
+  @type milestone :: %{
+          id: pos_integer(),
+          title: String.t(),
+          description: String.t(),
+          state: String.t(),
+          url: String.t(),
+          open: non_neg_integer(),
+          closed: non_neg_integer()
+        }
 
-  @doc "The milestone titled `title` of the repo `repo`, with its count of open and closed Cards (conductor#302)."
+  @doc """
+  The milestone of the repo `repo` that `title` names by its title or by its id, with its count of open and closed
+  Cards (conductor#302).
+  """
   @callback milestone(repo :: String.t(), title :: String.t()) ::
               {:ok, milestone()} | {:error, term()}
+
+  @doc "Closes the milestone of `repo` with the id `id` (conductor#425)."
+  @callback close_milestone(repo :: String.t(), id :: pos_integer()) :: :ok | {:error, term()}
 
   @doc "The Cards that the Card waits on: the dependencies of its issue, open or closed, in any repo (conductor#73)."
   @callback blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
@@ -245,11 +266,16 @@ defmodule Conductor.Adapters.GitHost do
   @callback history(card()) :: {:ok, history()} | {:error, term()}
 
   @doc """
-  The checks that the commit or branch `ref` of the repo `repo` requires of a pull request (conductor#122): the name of
-  each job of its CI files that runs on a pull request, as the Git host names its status. A repo with no CI files gives
-  none.
+  The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
+  (conductor#122): the name of each job of its CI files that runs on that pull request, as the Git host names its
+  status. A job whose path filter the files do not match is left out (conductor#449); `:unknown` files keep every job.
+  A repo with no CI files gives none.
   """
-  @callback required_checks(repo :: String.t(), ref :: String.t()) ::
+  @callback required_checks(
+              repo :: String.t(),
+              ref :: String.t(),
+              files :: [String.t()] | :unknown
+            ) ::
               {:ok, [String.t()]} | {:error, term()}
 
   @doc """
@@ -302,9 +328,13 @@ defmodule Conductor.Adapters.GitHost do
   @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
   def open_cards(repo, milestone), do: host().open_cards(repo, milestone)
 
-  @doc "The milestone titled `title` of `repo`, with its count of open and closed Cards."
+  @doc "The milestone of `repo` that `title` names by its title or by its id, with its count of open and closed Cards."
   @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}
   def milestone(repo, title), do: host().milestone(repo, title)
+
+  @doc "Closes the milestone of `repo` with the id `id`."
+  @spec close_milestone(String.t(), pos_integer()) :: :ok | {:error, term()}
+  def close_milestone(repo, id), do: host().close_milestone(repo, id)
 
   @doc "The Cards that the Card waits on, open or closed."
   @spec blockers(card()) :: {:ok, [blocker()]} | {:error, term()}
@@ -327,8 +357,9 @@ defmodule Conductor.Adapters.GitHost do
   def history(card), do: host().history(card)
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
-  @spec required_checks(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, term()}
-  def required_checks(repo, ref), do: host().required_checks(repo, ref)
+  @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::
+          {:ok, [String.t()]} | {:error, term()}
+  def required_checks(repo, ref, files), do: host().required_checks(repo, ref, files)
 
   @doc "The file at `path` on `branch` of `repo`."
   @spec file(String.t(), String.t(), String.t()) :: {:ok, file()} | {:error, term()}

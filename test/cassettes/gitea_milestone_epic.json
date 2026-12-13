@@ -1,0 +1,38 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-12T22:40:00Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/milestones/4"
+      },
+      "response": {
+        "body_json": {
+          "id": 4,
+          "title": "Usability",
+          "description": "Franco works with his platform and his Claudes with no friction: he reaches every service from any device, keys are everywhere, every Claude shares one memory, and his chat with the TechLead stays quiet unless something needs action. Twin of the Dendral-Platform milestone \"Usability\" (milestones are per repo).",
+          "state": "open",
+          "open_issues": 5,
+          "closed_issues": 3,
+          "due_on": null
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

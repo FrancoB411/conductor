@@ -35,8 +35,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
 
   test "reads the count of open and closed issues of a milestone, by its title" do
     with_gitea_stub("gitea_milestone", fn ->
-      assert Gitea.milestone("conductor", "Feature parity") ==
-               {:ok, %{title: "Feature parity", open: 17, closed: 37}}
+      assert {:ok, %{id: 1, title: "Feature parity", state: "open", open: 17, closed: 37}} =
+               Gitea.milestone("conductor", "Feature parity")
+    end)
+  end
+
+  # dendral/conductor#425: built on Sat 2026-12-12 from a read-only read of the milestone 4 "Usability" through the
+  # Gitea MCP server, as the cassettes of conductor#302 were.
+  test "reads a milestone by its id, with its description, its state and the address of its page" do
+    with_gitea_stub("gitea_milestone_epic", fn ->
+      assert {:ok, milestone} = Gitea.milestone("conductor", "4")
+      assert %{id: 4, title: "Usability", state: "open", open: 5, closed: 3} = milestone
+      assert milestone.description =~ "no friction"
+      # The stub serves the Gitea URL of config on a local port.
+      assert milestone.url =~ ~r{\Ahttp://127\.0\.0\.1:\d+/dendral/conductor/milestone/4\z}
     end)
   end
 

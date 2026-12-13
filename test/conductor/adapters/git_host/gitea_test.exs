@@ -220,7 +220,11 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   test "reads the checks that the CI files of a commit require of a pull request" do
     with_gitea_stub("gitea_pull_request_failed", fn ->
       assert {:ok, required} =
-               Gitea.required_checks("conductor", "4bc6146c9746c15835465594843c9f209050e9c4")
+               Gitea.required_checks(
+                 "conductor",
+                 "4bc6146c9746c15835465594843c9f209050e9c4",
+                 :unknown
+               )
 
       assert "PR QA / test (pull_request)" in required
       assert "Secret Scan / secret-scan (pull_request)" in required
@@ -239,7 +243,8 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
         {404, %{"message" => "object does not exist"}}
     end)
 
-    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end) == {:ok, []}
+    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end) ==
+             {:ok, []}
   end
 
   test "a failed read of a CI file is an error" do
@@ -249,7 +254,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
 
     assert {:error, "Gitea answered 500" <> _rest} =
-             Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end)
+             Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end)
   end
 
   # Pull request 120 says `Closes #106` on its first line: the form that Conductor's old rule did not read.
@@ -288,6 +293,30 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert [{"PATCH", uri, %{"state" => "closed"}}] = requests("gitea_close")
     assert uri =~ ~r{/repos/dendral/conductor/issues/15\z}
+  end
+
+  # dendral/conductor#425: built on Sat 2026-12-12 from read-only reads of the real Gitea through the Gitea MCP server
+  # (conductor#454 and its milestone 4 "Usability"), since the Engineer's session held no Gitea token for
+  # RECORD_CASSETTES=1. It keeps the answer fields that the Adapter and the twin Contract read.
+  test "reads the id of the milestone that holds a Card" do
+    with_gitea_stub("gitea_card_milestone", fn ->
+      assert {:ok, %{milestone: 4, state: "closed"}} = Gitea.card("conductor#454")
+    end)
+
+    with_gitea_stub("gitea_card", fn ->
+      assert {:ok, %{milestone: nil}} = Gitea.card("conductor#84")
+    end)
+  end
+
+  # dendral/conductor#425: built by hand in the form of Gitea's answer to an edit of a milestone (200, with the
+  # milestone), from the read of the milestone 4 "Usability": a recorded close would close the real milestone.
+  test "closes a milestone" do
+    with_gitea_stub("gitea_close_milestone", fn ->
+      assert Gitea.close_milestone("conductor", 4) == :ok
+    end)
+
+    assert [{"PATCH", uri, %{"state" => "closed"}}] = requests("gitea_close_milestone")
+    assert uri =~ ~r{/repos/dendral/conductor/milestones/4\z}
   end
 
   # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
