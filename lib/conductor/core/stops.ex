@@ -98,6 +98,33 @@ defmodule Conductor.Core.Stops do
     "not-acknowledged" => "not seen by the TechLead"
   }
 
+  # The short word and the kind of each status pill of the Engineers panel (conductor#453), in the order of the status
+  # table of the approved mockup (test/visual/designs/progress-lanes.html): each Cause, and each state of a Card that
+  # no Stop holds. The kind sets the color: moving, waiting on a machine, waiting on a person, something broke, not
+  # running.
+  @pills [
+    {:working, "Working", :moving},
+    {"ci-running", "CI", :machine},
+    {"merge-not-run", "Merging", :machine},
+    {"engineer-waiting", "Starting", :machine},
+    {"owner-decision", "Owner", :person},
+    {"blocked", "Blocked", :person},
+    {"pull-request-unlinked", "No PR", :person},
+    {"not-acknowledged", "Unseen", :person},
+    {"ci-failed", "CI red", :broke},
+    {"guard-refused", "Guard", :broke},
+    {"spec-invalid", "Spec", :broke},
+    {:asking, "Asking", :person},
+    {:idle, "Idle", :not_running},
+    {:logged_out, "Logged out", :broke},
+    {"conductor-error", "Error", :broke},
+    {"no-reason", "Stopped", :not_running},
+    {"session-not-ended", "Ended", :not_running},
+    {:draft, "Draft", :not_running},
+    {:done, "Done", :not_running}
+  ]
+  @pill_of Map.new(@pills, fn {state, word, kind} -> {state, {word, kind}} end)
+
   # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
   # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
   # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
@@ -268,6 +295,16 @@ defmodule Conductor.Core.Stops do
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`.)
   @spec words(String.t()) :: String.t()
   def words(cause), do: Map.fetch!(@words, cause)
+
+  @typedoc "A state of a status pill: a Cause, or a state of a Card that no Stop holds."
+  @type pill_state :: String.t() | :working | :asking | :idle | :logged_out | :draft | :done
+
+  @typedoc "The kind of a status pill, which sets its color."
+  @type pill_kind :: :moving | :machine | :person | :broke | :not_running
+
+  @doc ~s(The short word and the kind of the status pill of `state`, such as `{"CI", :machine}` for `ci-running`.)
+  @spec pill(pill_state()) :: {String.t(), pill_kind()}
+  def pill(state), do: Map.fetch!(@pill_of, state)
 
   @doc """
   Whether an item of `cause` needs the TechLead to act (conductor#446): false for a quiet Cause (`@quiet_causes`), true

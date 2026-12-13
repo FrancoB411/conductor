@@ -5,9 +5,11 @@
    `wing_mark/1`, the same on every screen. */
 
 @import "../../../assets/css/app.css";
+/* The approved mockup of the Engineers panel (conductor#453), scoped to its own page. */
+@import "./progress-lanes.css";
 @source "./";
 
 /* A line on its grey normal band (the Dashboard's server load): the band is the line color, faint; only the dot at
    the end of the line says a state. */
 .band { fill: color-mix(in oklab, var(--color-base-content) 10%, transparent); }
-.trend { fill: none; stroke: var(--color-muted); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.trend { fill: none; stroke: var(--color-muted); stroke-width: --theme(--stroke-width-thin); stroke-linejoin: round; vector-effect: non-scaling-stroke; }

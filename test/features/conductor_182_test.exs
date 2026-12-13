@@ -28,6 +28,7 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.StoryPages
   alias ConductorWeb.ProgressPages
 
   @endpoint ConductorWeb.Endpoint
@@ -279,7 +280,7 @@ defmodule Conductor.Features.Conductor182Test do
           _,
           _context do
     Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: stories} = Conductor.StoryPages.save()
+    %{pages: stories} = StoryPages.save()
     %{pages: pages} = ProgressPages.save()
 
     # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
@@ -307,7 +308,7 @@ defmodule Conductor.Features.Conductor182Test do
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
     assert status == 0, output
-    assert output =~ "#{(length(pages) + length(stories)) * 2} passed", output
+    assert output =~ "#{(length(pages) + StoryPages.tests(stories)) * 2} passed", output
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,

@@ -166,6 +166,15 @@ defmodule Conductor.MixProject do
         ConductorWeb.Storybook,
         # The stories of storybook/screen/ call it, outside lib/.
         ConductorWeb.Storybook.StoryBox,
+        # The stories of the Engineers panel call each part until card 427 builds the Progress page from them
+        # (conductor#453).
+        ConductorWeb.LaneComponents,
+        # The parts of the Engineers panel call it, and only the stories call them until card 427 (conductor#453).
+        {ConductorWeb.LaneLayout, :tray, 2},
+        # The stories of the Engineers panel call it, until the Progress page of card 427 does (conductor#453).
+        {Conductor.Core.Stops, :pill, 1},
+        # The stories of the Engineers panel call it, outside lib/ (conductor#453).
+        ConductorWeb.Storybook.LaneSamples,
         # The router calls it when it compiles, and mix_unused sees no call at compile time.
         {ConductorWeb.StorybookRoutes, :routes, 0},
         # The router calls it when it compiles, as it calls the Storybook routes.

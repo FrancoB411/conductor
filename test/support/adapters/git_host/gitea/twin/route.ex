@@ -9,6 +9,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Route do
   """
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Req.Request
 
   @header "x-gitea-twin-org"
 
@@ -48,8 +49,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Route do
   def run(request) do
     if from_process(__MODULE__) == :cassette,
       do: Req.Plug.run(to_cassette(request)),
-      else: request |> Req.Request.put_headers(headers()) |> Req.Finch.run()
+      else: request |> Request.put_headers(headers()) |> to_twin() |> Req.Finch.run()
   end
+
+  # The async tests share one Finch pool for the twin. On a busy CI runner a request can wait longer for a connection
+  # than Finch's default `pool_timeout` of 5 seconds, and Finch then raises (conductor#453, CI run 20353). A request to
+  # the twin waits up to 60 seconds instead: the test's own timeout still ends a test that hangs.
+  defp to_twin(request), do: Request.put_option(request, :pool_timeout, 60_000)
 
   # A cassette holds the real Gitea's url: the request goes to that url, on the test's Req.Test stub.
   defp to_cassette(request) do

@@ -39,15 +39,38 @@ defmodule Conductor.Architecture.ThemeValuesTest do
                [{1, "rgb("}, {2, "rgba("}, {3, "hsl("}, {4, "oklch("}]
     end
 
-    test "a length in px, rem or em is a literal; a unitless number and a percentage are not" do
+    test "a length in px, rem, em or ch is a literal; a unitless number and a percentage are not" do
       css =
-        ".a { margin: 12px; padding: .5rem; gap: 1.25em; line-height: 1.5; width: 100%; z-index: 10; }"
+        ".a { margin: 12px; padding: .5rem; gap: 1.25em; max-width: 75ch; flex: 1.5; width: 100%; z-index: 10; }"
 
       assert Enum.map(DesignValues.literals_of("x.css", css), &elem(&1, 1)) == [
                "12px",
                ".5rem",
-               "1.25em"
+               "1.25em",
+               "75ch"
              ]
+    end
+
+    test "a unitless line-height or stroke-width is a literal type or line value; a theme value is not" do
+      css = """
+      .a { line-height: 1.4; }
+      .b { stroke-width: 1.5; }
+      .c { line-height: --theme(--leading-label); stroke-width: var(--stroke-width-thin); }
+      """
+
+      assert DesignValues.literals_of("x.css", css) ==
+               [{1, "line-height: 1.4"}, {2, "stroke-width: 1.5"}]
+    end
+
+    test "a mix of two colors at a literal share is a literal; a mix with transparent is an opacity" do
+      css = """
+      .a { background: color-mix(in srgb, var(--color-base-300) 55%, var(--color-base-100)); }
+      .b { border-color: color-mix(in srgb, var(--line) 50%, transparent); }
+      .c { background: var(--color-tray); }
+      """
+
+      assert DesignValues.literals_of("x.css", css) ==
+               [{1, "color-mix(in srgb, var(--color-base-300) 55%, var(--color-base-100))"}]
     end
 
     test "a comment and an @import, @source or @plugin line hold no literal, and the line count stays" do
@@ -73,6 +96,26 @@ defmodule Conductor.Architecture.ThemeValuesTest do
                "fill-[rgb(1_2_3)]",
                "p-[13px]"
              ]
+    end
+
+    test "an arbitrary line height, stroke width, measure or mix of two colors is a literal; a theme name is not" do
+      heex =
+        ~s{<p class="leading-[1.4] stroke-[1.6] max-w-[75ch] bg-[color-mix(in_srgb,var(--a)_55%,var(--b))] } <>
+          ~s{bg-[color-mix(in_srgb,var(--a)_50%,transparent)] leading-label stroke-icon max-w-measure bg-tray">}
+
+      assert Enum.map(DesignValues.literals_of("x.heex", heex), &elem(&1, 1)) == [
+               "bg-[color-mix(in_srgb,var(--a)_55%,var(--b))]",
+               "leading-[1.4]",
+               "max-w-[75ch]",
+               "stroke-[1.6]"
+             ]
+    end
+
+    test "an SVG stroke-width attribute draws an icon in its viewBox units and is no literal" do
+      assert DesignValues.literals_of(
+               "x.heex",
+               ~s(<svg stroke="currentColor" stroke-width="1.5">)
+             ) == []
     end
 
     test "a color of Tailwind's palette is a literal; a theme color is not" do
