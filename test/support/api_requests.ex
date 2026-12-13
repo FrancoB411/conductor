@@ -93,6 +93,19 @@ defmodule Conductor.Test.APIRequests do
         "prompt" => line
       })
 
+  @doc """
+  Ends a turn of the TechLead with the reply `reply`, as the TechLead's Stop hook does, through the real Endpoint: the
+  EngineerState Sensor records it as the TechLead's session state, from which a "yes" reads the offer (conductor#461).
+  """
+  @spec tech_lead_reply(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
+  def tech_lead_reply(conn, reply),
+    do:
+      post_json(conn, "/api/hooks/stop", %{
+        "hook_event_name" => "Stop",
+        "last_assistant_message" => reply,
+        "stop_hook_active" => false
+      })
+
   @doc "The result of the MCP tool call `name` with `arguments`, through the real Endpoint's MCP route."
   @spec call_tool(Plug.Conn.t(), String.t(), map()) :: map()
   def call_tool(conn, name, arguments) do
