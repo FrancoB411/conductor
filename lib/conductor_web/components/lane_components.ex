@@ -58,9 +58,11 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   A Lane strip: the one line of a Lane card, in four columns: the number, a preview of the title, the total time
-  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`).
+  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`). With
+  `preview` false, the title column stays empty: only the top card shows the title (the Progress page, conductor#427).
   """
   attr :lane, :map, required: true
+  attr :preview, :boolean, default: true, doc: "the strip shows a one-line preview of the title"
   attr :stack, :string, required: true, doc: "the id of the stack that holds the strip"
 
   attr :pick, :string,
@@ -80,7 +82,7 @@ defmodule ConductorWeb.LaneComponents do
         {@lane.number}
       </span>
       <span class="min-w-0 truncate text-note text-muted group-data-top:invisible @max-lanes:invisible">
-        {@lane.title}
+        {if @preview, do: @lane.title}
       </span>
       <.lane_time lane={@lane} dom_id={"#{@stack}-#{@lane.id}-time"} />
       <.status_pill
@@ -148,6 +150,7 @@ defmodule ConductorWeb.LaneComponents do
     doc: "the tray follows the stack, so the top card has no foot"
 
   attr :pick, :string, default: nil, doc: "the event that a press on a strip sends to the page"
+  attr :preview, :boolean, default: true, doc: "each strip shows a one-line preview of its title"
 
   @spec lane_stack(map()) :: Phoenix.LiveView.Rendered.t()
   def lane_stack(assigns) do
@@ -163,7 +166,7 @@ defmodule ConductorWeb.LaneComponents do
           @open && "data-top:rounded-b-none data-top:border-b-0"
         ]}
       >
-        <.lane_strip lane={lane} stack={@id} pick={@pick} />
+        <.lane_strip lane={lane} stack={@id} pick={@pick} preview={@preview} />
         <div class="hidden gap-2.5 px-4 pt-1.5 pb-4.5 group-data-top:grid @max-lanes:px-3 @max-lanes:pt-1 @max-lanes:pb-3.5">
           <h3 class="m-0 text-lg font-semibold leading-label text-pretty @max-lanes:text-base">
             <a
@@ -516,6 +519,7 @@ defmodule ConductorWeb.LaneComponents do
   attr :top, :string, default: nil
   attr :tray, :map, default: nil, doc: "the assigns of `dependency_tray/1`, or nil for none"
   attr :pick, :string, default: nil, doc: "the event that a press on a strip sends to the page"
+  attr :preview, :boolean, default: true, doc: "each strip shows a one-line preview of its title"
 
   attr :stale, :boolean,
     default: false,
@@ -540,7 +544,14 @@ defmodule ConductorWeb.LaneComponents do
         <p class="py-6 text-center text-sm text-muted">{gettext("No cards in development")}</p>
       <% else %>
         <div class={@stale && "opacity-60"}>
-          <.lane_stack id={"#{@id}-stack"} lanes={@lanes} top={@top} open={@tray != nil} pick={@pick} />
+          <.lane_stack
+            id={"#{@id}-stack"}
+            lanes={@lanes}
+            top={@top}
+            open={@tray != nil}
+            pick={@pick}
+            preview={@preview}
+          />
           <.dependency_tray :if={@tray} alone={@top == nil} {@tray} />
         </div>
       <% end %>
