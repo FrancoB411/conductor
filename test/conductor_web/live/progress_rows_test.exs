@@ -20,7 +20,9 @@ defmodule ConductorWeb.ProgressRowsTest do
     for %{state: state, read: read, error: error} <- ProgressPages.states() do
       page = draw(ProgressRows.of(read), error)
 
-      assert count(page, ~s([id^="lane-"][id$="-state"])) == length(read.lanes), state
+      assert count(page, "#lanes-stack > article") == length(read.lanes), state
+      # The tray of the Card on top, once the Dependencies Fact gives the milestone.
+      assert count(page, "[data-tray]") == if(read.lanes == [], do: 0, else: 1), state
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
       # The burn-down draws its line from the second day on.
       assert count(page, "#burn-down svg") == if(length(read.days) > 1, do: 1, else: 0), state
@@ -28,26 +30,75 @@ defmodule ConductorWeb.ProgressRowsTest do
     end
   end
 
-  test "a lane shows the color of its state and its time in that state" do
+  test "a Lane card shows its pill, its total time, its ETA and its timing, as the approved design writes them" do
     rows =
       ProgressRows.of(%{
         read()
         | lanes: [
             lane(1, nil, 7800),
-            lane(2, "ci-running", 60, delayed?: true),
-            lane(3, "guard-refused", 60),
-            lane(4, "session-not-ended", 60),
-            lane(5, "ci-running", nil)
+            lane(2, "ci-running", 60, delayed?: true, eta: "4:27 PM"),
+            lane(3, "ci-running", nil)
           ]
       })
 
-    assert Enum.map(rows.lanes, &{&1.card, &1.state, &1.time}) == [
-             {"1", :success, "2 h 10 min"},
-             {"2", :error, "1 min"},
-             {"3", :error, "1 min"},
-             {"4", :idle, "1 min"},
-             {"5", :warning, "–"}
+    assert Enum.map(rows.lanes, &{&1.number, &1.pill, &1.time, &1.since, &1.eta, &1.timing}) == [
+             {"#1", {"Working", :moving}, "2h 10m", "2h 10m", nil, :on_time},
+             {"#2", {"CI", :machine}, "1m", "1m", "4:27 PM", :delayed},
+             {"#3", {"CI", :machine}, "–", "–", nil, :on_time}
            ]
+
+    # With no line of its Action log, the now line says its state.
+    assert Enum.map(rows.lanes, & &1.now) == ["Working", "Waiting", "Waiting"]
+    assert [%{id: "conductor-1", pr: nil}, %{pr: "PR 2"}, _three] = rows.lanes
+  end
+
+  test "the tray of the Card on top draws its neighbours, its milestone and the Draft chips of the milestone" do
+    lanes = [lane(431, nil, 60), lane(9, nil, 60, repo: "platform")]
+
+    roadmap = %{
+      milestone: %{title: "Release 2", url: "https://git.example.org/m/9", open: 4, closed: 3},
+      titles: Map.new([430, 431, 432, 433], &{"conductor##{&1}", "Card #{&1}"}),
+      cards: %{
+        "conductor#430" => %{waits_on: [], waited_by: ["conductor#431", "conductor#432"]},
+        "conductor#431" => %{waits_on: ["conductor#430"], waited_by: ["conductor#433"]},
+        "conductor#432" => %{waits_on: ["conductor#430"], waited_by: []},
+        "conductor#433" => %{waits_on: ["conductor#431"], waited_by: []}
+      },
+      draft: {"Draft", :not_running},
+      ready: [],
+      one: [],
+      more: []
+    }
+
+    data = ProgressRows.of(%{read() | lanes: lanes, roadmap: roadmap})
+    tray = ProgressRows.tray(data, "conductor#431")
+
+    assert tray.milestone == %{
+             name: "Release 2",
+             href: "https://git.example.org/m/9",
+             closed: 3,
+             total: 7,
+             running: 1
+           }
+
+    assert tray.picked.number == "#431"
+    assert tray.edges == [{"conductor#430", "conductor#431"}, {"conductor#431", "conductor#433"}]
+    assert tray.cards["conductor#430"].why == "Ready: nothing in its way"
+    assert tray.cards["conductor#433"].why == "Waits on #431"
+    assert Enum.map(tray.drafts.ready, & &1.number) == ["#430"]
+    assert Enum.map(tray.drafts.waiting, & &1.number) == ["#432", "#433"]
+
+    # A Card of another repo keeps its repo, and stands alone: the milestone holds no edge of it.
+    other = ProgressRows.tray(data, "platform#9")
+    assert other.picked.number == "platform#9"
+    assert other.edges == []
+
+    assert ProgressRows.tray(data, nil) == nil
+    # A Card whose Engineer stopped running has no Lane, so no tray.
+    assert ProgressRows.tray(data, "conductor#999") == nil
+
+    assert ProgressRows.tray(%{data | roadmap: %{roadmap | milestone: nil}}, "conductor#431") ==
+             nil
   end
 
   test "a to-do item of no Card names its failed Deploy or its unreachable Sensor" do
@@ -188,21 +239,34 @@ defmodule ConductorWeb.ProgressRowsTest do
       lanes: [],
       owner: [],
       tech_lead: [],
-      roadmap: %{milestone: nil, titles: %{}, ready: [], one: [], more: []},
+      roadmap: %{
+        milestone: nil,
+        titles: %{},
+        ready: [],
+        one: [],
+        more: [],
+        cards: %{},
+        draft: {"Draft", :not_running}
+      },
       days: [],
       weeks: []
     }
 
   defp lane(n, cause, seconds, opts \\ []),
     do: %{
-      card: "conductor##{n}",
+      card: "#{Keyword.get(opts, :repo, "conductor")}##{n}",
       title: nil,
       cause: cause,
       words: if(cause, do: "waiting", else: "working"),
       delayed?: Keyword.get(opts, :delayed?, false),
       since: seconds && DateTime.add(@now, -seconds),
       seconds: seconds,
-      line: nil
+      line: nil,
+      pill: if(cause, do: {"CI", :machine}, else: {"Working", :moving}),
+      total: seconds,
+      eta: Keyword.get(opts, :eta),
+      summary: nil,
+      pr: if(cause, do: n)
     }
 
   defp measure(name, value), do: %{name: name, goal: "Speed", target: nil, value: value}
@@ -210,7 +274,14 @@ defmodule ConductorWeb.ProgressRowsTest do
   # The page as the LiveView draws it.
   defp draw(data, error),
     do:
-      %{flash: %{}, data: data, error: error, menu_open: false, __changed__: nil}
+      %{
+        flash: %{},
+        data: data,
+        error: error,
+        top: data.lanes |> Enum.map(& &1.card) |> List.first(),
+        menu_open: false,
+        __changed__: nil
+      }
       |> ConductorWeb.ProgressLive.render()
       |> Phoenix.LiveViewTest.rendered_to_string()
       |> LazyHTML.from_fragment()

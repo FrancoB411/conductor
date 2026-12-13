@@ -3,7 +3,9 @@ defmodule Conductor.Architecture.RoadmapNamesNoGitHostTest do
   Only the Gitea module of the GitHost Adapter names Gitea (conductor#73): the code of the roadmap graph reads the
   dependencies through GitHost callbacks that name no Git host, so a second Git host needs only a new module. The code
   of the Epic reads and closes a milestone the same way (conductor#425): the GitHost behaviour's types and callbacks
-  name no Gitea term, and an Adapter calls no Core module.
+  name no Gitea term, and an Adapter calls no Core module. The dependency tray of the Progress page (conductor#427) takes
+  the link of the milestone page from the milestone that the GitHost Adapter gives, so its code names no Git host
+  either, and GitHub needs only a new Adapter module.
   """
 
   use ExUnit.Case, async: true
@@ -18,7 +20,15 @@ defmodule Conductor.Architecture.RoadmapNamesNoGitHostTest do
     "lib/conductor/core/command_picker.ex",
     "lib/conductor/commands/redraw_roadmap.ex",
     "lib/conductor/inputs/sensors/git_host/epic_reader.ex",
-    "lib/conductor/commands/close_epic.ex"
+    "lib/conductor/commands/close_epic.ex",
+    # The dependency tray of the Progress page (conductor#427): the neighbours of each open Card in the StateKeeper,
+    # the Query, the rows of the page, the page and its components.
+    "lib/conductor/runtime/state_keeper/roadmap_recorder.ex",
+    "lib/conductor/inputs/api/queries/roadmap.ex",
+    "lib/conductor_web/live/progress_rows.ex",
+    "lib/conductor_web/live/progress_live.ex",
+    "lib/conductor_web/components/lane_components.ex",
+    "lib/conductor_web/components/lane_layout.ex"
   ]
 
   @behaviour_file "lib/conductor/adapters/git_host.ex"
@@ -29,6 +39,13 @@ defmodule Conductor.Architecture.RoadmapNamesNoGitHostTest do
     for path <- @roadmap_files do
       refute File.read!(path) =~ ~r/gitea/i, "#{path} names Gitea"
     end
+  end
+
+  # The tray links the milestone page by the address in the milestone of the Dependencies Fact, which the GitHost
+  # behaviour types as `url`.
+  test "the tray's milestone link is the url of the GitHost's milestone" do
+    assert File.read!(@behaviour_file) =~ ~r/url: String\.t\(\)/
+    assert File.read!("lib/conductor_web/live/progress_rows.ex") =~ "href: milestone[:url]"
   end
 
   # The moduledoc names the module that config picks, so the check reads the code and the docs of each callback.

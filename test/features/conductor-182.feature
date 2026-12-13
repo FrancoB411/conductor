@@ -13,7 +13,7 @@ Feature: The Progress page shows what each Card does
   Scenario: Conductor counts the burn-down of the milestone each day
     Given the Feature parity milestone holds 35 Cards, and 2 of them are closed
     When the day's count runs and the Owner opens /progress
-    Then the page shows a row with the date, Total 35, Closed 2 and Open 33 next to the roadmap graph
+    Then the page shows a row with the date, Total 35, Closed 2 and Open 33
     And no person typed the row
 
   Scenario: The Owner sees the Performance measures and their trend

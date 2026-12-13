@@ -36,6 +36,20 @@ defmodule Conductor.Core.OwnerTime do
   end
 
   @doc """
+  The clock time of `at` in the Owner's time zone, with no date and no zone, for a time of today that a person reads at
+  a glance, such as the ETA on a Lane card of the Progress page (conductor#427).
+
+      iex> Conductor.Core.OwnerTime.clock(~U[2026-12-08 02:30:00Z])
+      "9:30 PM"
+  """
+  @spec clock(DateTime.t()) :: String.t()
+  def clock(%DateTime{} = at) do
+    at
+    |> DateTime.shift_zone!(@zone)
+    |> Calendar.strftime("%-I:%M %p")
+  end
+
+  @doc """
   The Owner's date of the UTC time `at`: the date on the Owner's wall at that time.
 
       iex> Conductor.Core.OwnerTime.today(~U[2026-12-10 00:25:00Z])

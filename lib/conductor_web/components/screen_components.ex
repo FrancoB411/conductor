@@ -482,95 +482,6 @@ defmodule ConductorWeb.ScreenComponents do
     """
   end
 
-  @doc "A status badge: a dot and a word in the color of its state."
-  attr :state, :atom, values: @states, required: true
-  slot :inner_block, required: true
-
-  @spec status_badge(map()) :: Phoenix.LiveView.Rendered.t()
-  def status_badge(assigns) do
-    ~H"""
-    <span class={[
-      "badge badge-outline badge-sm gap-1.5 whitespace-nowrap",
-      badge_class(@state)
-    ]}>
-      <span class={["size-2 rounded-full", dot_class(@state)]} aria-hidden="true"></span>{render_slot(
-        @inner_block
-      )}
-    </span>
-    """
-  end
-
-  @doc """
-  A lane: one running Engineer, with its Card, its state, its time in that state and the newest line of its Action
-  log (conductor#182). Each value has its own element id, `lane-<card>-state`, `-time` and `-line`.
-  """
-  attr :card, :any, required: true, doc: "the number of the Card, such as 182"
-  attr :title, :string, required: true
-  attr :state, :atom, values: @states, required: true
-  attr :label, :string, required: true, doc: "the state in words, such as \"Waiting on CI\""
-  attr :time, :string, required: true, doc: "the time in this state, such as \"12 min\""
-  attr :line, :string, default: nil, doc: "the newest line of the Card's Action log"
-
-  attr :seconds, :integer,
-    default: nil,
-    doc: "the seconds in this state: with them, the browser counts the time up each 15 seconds"
-
-  attr :stale, :boolean,
-    default: false,
-    doc: "the page shows an older state: its source does not answer"
-
-  attr :href, :string, default: "#"
-
-  @spec lane(map()) :: Phoenix.LiveView.Rendered.t()
-  def lane(assigns) do
-    ~H"""
-    <article
-      class={["card border border-line bg-base-100", @stale && "opacity-60"]}
-      id={"lane-#{@card}"}
-    >
-      <div class="card-body gap-3 p-4">
-        <div class="flex items-center justify-between gap-3">
-          <.link class="link-hover font-mono text-sm text-muted" href={@href}>#{@card}</.link>
-          <span id={"lane-#{@card}-state"}>
-            <.status_badge state={@state}>{@label}</.status_badge>
-          </span>
-        </div>
-        <h3 class="line-clamp-2 font-semibold leading-snug">{@title}</h3>
-        <p class="text-sm">
-          <span
-            id={"lane-#{@card}-time"}
-            class="text-lg font-semibold tabular-nums"
-            phx-hook={@seconds && ".CountUp"}
-            data-seconds={@seconds}
-          >
-            {@time}
-          </span>
-          <span class="text-muted">{gettext("in this state")}</span>
-        </p>
-        <p :if={@line} id={"lane-#{@card}-line"} class="line-clamp-2 text-sm text-muted">{@line}</p>
-      </div>
-    </article>
-    <script :type={Phoenix.LiveView.ColocatedHook} name=".CountUp">
-      // The time in a state counts up in the browser between two updates of the page: the same words as the server
-      // writes (ConductorWeb.Progress), from the seconds of the last update.
-      export default {
-        mounted() { this.start() },
-        updated() { this.start() },
-        destroyed() { clearInterval(this.timer) },
-        start() {
-          clearInterval(this.timer)
-          const base = Number(this.el.dataset.seconds)
-          const from = Date.now()
-          this.timer = setInterval(() => {
-            const minutes = Math.floor((base + Math.floor((Date.now() - from) / 1000)) / 60)
-            this.el.textContent = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
-          }, 15000)
-        }
-      }
-    </script>
-    """
-  end
-
   @doc """
   A to-do row: a Delay that needs the Owner (`:error`), or a Wait under its budget on the TechLead's list (`:warning`).
   An item of no Card, such as an unreachable Sensor, has no link. `dom_id` is the element id of the row: not `id`,
@@ -791,11 +702,6 @@ defmodule ConductorWeb.ScreenComponents do
   defp band_values({low, high}), do: [low, high]
 
   defp round1(number), do: Float.round(number * 1.0, 1)
-
-  defp badge_class(:success), do: "badge-success"
-  defp badge_class(:warning), do: "badge-warning"
-  defp badge_class(:error), do: "badge-error"
-  defp badge_class(:idle), do: "text-idle"
 
   defp dot_class(:success), do: "bg-success"
   defp dot_class(:warning), do: "bg-warning"

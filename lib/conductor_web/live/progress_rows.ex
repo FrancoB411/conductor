@@ -1,9 +1,15 @@
 defmodule ConductorWeb.ProgressRows do
   @moduledoc """
   What the Progress page read (`ConductorWeb.Progress`) in the words and numbers of its parts
-  (`ConductorWeb.ScreenComponents`, conductor#182): each lane, each row of the two to-do lists, the burn-down and the
+  (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427): each Lane card of
+  the stack, the dependency tray of the Card on top (`tray/2`), each row of the two to-do lists, the burn-down and the
   measures (`ConductorWeb.ProgressMeasures`). Each time counts from the time of the last Clock Fact, which the lanes
   give.
+
+  A Card of the milestone's repo reads `#430`; a Card of another repo keeps its repo, such as `platform#758`. Each part
+  that names a Card in an element id writes it with no `#`, such as `conductor-430`. The links of a Card and of its pull
+  request stay `#`, as on the page of conductor#182: no Fact holds their address yet. The link of the milestone is the
+  address that the GitHost Adapter gave in the `Dependencies` Fact.
   """
 
   alias ConductorWeb.ProgressMeasures
@@ -11,16 +17,15 @@ defmodule ConductorWeb.ProgressRows do
   # The newest days of the burn-down that its table shows.
   @shown_days 7
 
-  # The Causes whose Stop needs the Owner: red on a lane (the color rule of the theme).
-  @owner_causes ~w(owner-decision guard-refused blocked)
-
   @doc "The data of the page from `read`, what the Queries gave."
   @spec of(map()) :: map()
   def of(read) do
     titles = read.roadmap.titles
+    home = home(read)
 
     %{
-      lanes: for(lane <- read.lanes, do: lane(lane)),
+      lanes: for(lane <- read.lanes, do: lane(lane, home)),
+      home: home,
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
@@ -29,26 +34,138 @@ defmodule ConductorWeb.ProgressRows do
     }
   end
 
-  # The title of a lane comes from `Queries.Lanes` (`StateKeeper.ProgressView`), or is the Card when no Fact names it.
-  defp lane(lane),
+  # A Lane card of the stack (`ConductorWeb.LaneComponents.lane_stack/1`). Its title comes from `Queries.Lanes`
+  # (`StateKeeper.ProgressView`), or is the Card when no Fact names it. Its now line is the newest line of its Card's
+  # Action log, or the words of its state when the log is empty, with its time in that state.
+  defp lane(lane, home),
     do: %{
-      card: number(lane.card),
+      id: dom(lane.card),
+      card: lane.card,
+      number: short(lane.card, home),
       title: lane.title || lane.card,
-      state: lane_state(lane),
-      label: sentence(lane.words),
-      time: duration(lane.seconds),
-      seconds: lane.seconds,
-      line: lane.line
+      pill: lane.pill,
+      time: clock(lane.total),
+      eta: lane.eta,
+      timing: if(lane.delayed?, do: :delayed, else: :on_time),
+      now: lane.line || sentence(lane.words),
+      since: clock(lane.seconds),
+      description: lane.summary || "",
+      href: "#",
+      pr: lane.pr && "PR #{lane.pr}",
+      pr_href: "#"
     }
 
-  defp lane_state(%{cause: nil}), do: :success
-  defp lane_state(%{delayed?: true}), do: :error
-  defp lane_state(%{cause: cause}) when cause in @owner_causes, do: :error
+  @doc """
+  The assigns of the dependency tray (`ConductorWeb.LaneComponents.dependency_tray/1`) of `top`, the Card of the Lane
+  card on top, from `data` (`of/1`): its milestone with its name, its link and its count, the Card with the Cards it
+  waits on and the Cards that wait on it (`Conductor.Core.Roadmap.neighbours/2`, through the StateKeeper), and the
+  Draft chips of the milestone. Nil with no Lane on top or before the first `Dependencies` Fact. A Card outside the
+  milestone stands alone, with no dependency.
+  """
+  @spec tray(map(), String.t() | nil) :: map() | nil
+  def tray(_data, nil), do: nil
+  def tray(%{roadmap: %{milestone: nil}}, _top), do: nil
 
-  defp lane_state(%{cause: cause}) when cause in ["session-not-ended", "engineer-waiting"],
-    do: :idle
+  def tray(%{roadmap: roadmap, lanes: lanes, home: home}, top) do
+    case Enum.find(lanes, &(&1.card == top)) do
+      nil -> nil
+      lane -> tray(roadmap, lanes, home, lane)
+    end
+  end
 
-  defp lane_state(_lane), do: :warning
+  defp tray(roadmap, lanes, home, lane) do
+    running = Map.new(lanes, &{&1.card, &1.pill})
+
+    %{waits_on: waits_on, waited_by: waited_by} =
+      roadmap.cards[lane.card] || %{waits_on: [], waited_by: []}
+
+    %{
+      milestone: milestone(roadmap, lanes),
+      picked: %{id: lane.card, number: lane.number, title: lane.title, pill: lane.pill},
+      cards: Map.new(waits_on ++ waited_by, &{&1, graph_card(&1, roadmap, running, home)}),
+      edges:
+        for(on <- waits_on, do: {on, lane.card}) ++
+          for(waiter <- waited_by, do: {lane.card, waiter}),
+      drafts: drafts(roadmap, running, home)
+    }
+  end
+
+  # The milestone of the tray: its name, the link of its page, its count, and how many of its Cards run.
+  defp milestone(%{milestone: milestone, titles: titles}, lanes),
+    do: %{
+      name: milestone.title,
+      href: milestone[:url] || "#",
+      closed: milestone.closed,
+      total: milestone.open + milestone.closed,
+      running: Enum.count(lanes, &Map.has_key?(titles, &1.card))
+    }
+
+  # The Draft chips: the open Cards of the milestone that no Engineer works on, ready or waiting on an open Card.
+  defp drafts(roadmap, running, home) do
+    {ready, waiting} =
+      roadmap.titles
+      |> Map.keys()
+      |> Enum.reject(&Map.has_key?(running, &1))
+      |> Enum.sort_by(&key/1)
+      |> Enum.split_with(&(roadmap.cards[&1].waits_on == []))
+
+    %{
+      ready: Enum.map(ready, &chip(&1, roadmap, home)),
+      waiting: Enum.map(waiting, &chip(&1, roadmap, home))
+    }
+  end
+
+  # A Graph card of the tray: a Card that an Engineer works on shows the pill of its Lane; any other open Card is a
+  # Draft, ready or waiting on the open Cards it names.
+  defp graph_card(card, roadmap, running, home) do
+    waits_on = roadmap.cards[card].waits_on
+
+    %{
+      id: card,
+      number: short(card, home),
+      title: roadmap.titles[card],
+      pill: running[card] || roadmap.draft,
+      why: if(running[card], do: nil, else: why(waits_on, home))
+    }
+  end
+
+  defp why([], _home), do: "Ready: nothing in its way"
+  defp why(cards, home), do: "Waits on " <> Enum.map_join(cards, ", ", &short(&1, home))
+
+  defp chip(card, roadmap, home),
+    do: %{id: card, number: short(card, home), title: roadmap.titles[card]}
+
+  # The repo whose Cards read with no repo: the repo of the milestone's Cards, or of the first Lane.
+  defp home(%{roadmap: %{titles: titles}, lanes: lanes}) do
+    case Enum.map(Map.keys(titles), &key/1) ++ Enum.map(lanes, &key(&1.card)) do
+      [] -> nil
+      keys -> keys |> Enum.min() |> elem(0)
+    end
+  end
+
+  # `conductor#430` reads `#430` when `conductor` is the home repo, and `Dendral-Platform#758` reads
+  # `Dendral-Platform#758` when it is not.
+  defp short(card, home) do
+    case String.split(card, "#", parts: 2) do
+      [^home, number] -> "#" <> number
+      _other -> card
+    end
+  end
+
+  @doc "A Card as an element id names it: `conductor#430` gives `conductor-430`."
+  @spec dom(String.t()) :: String.t()
+  def dom(card), do: card |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "-")
+
+  defp key(card) do
+    [repo, number] = String.split(card, "#", parts: 2)
+    {repo, String.to_integer(number)}
+  end
+
+  # A time on a Lane card, as the approved design writes it: "12m", or "1h 21m" from one hour on; "–" when Conductor
+  # cannot tell.
+  defp clock(nil), do: "–"
+  defp clock(seconds) when seconds < 3600, do: "#{div(seconds, 60)}m"
+  defp clock(seconds), do: "#{div(seconds, 3600)}h #{rem(div(seconds, 60), 60)}m"
 
   # One row of a to-do list. A Delay is red, a Wait amber. An item names its Card in its id, the repo too, since two
   # repos can each hold a Card of the same number: `conductor#182` gives `owner-to-do-conductor-182`. An item of no
@@ -122,9 +239,8 @@ defmodule ConductorWeb.ProgressRows do
     "#{sign}#{abs(diff)} open in #{length(days)} days"
   end
 
-  # A time in a state, as the lanes and the to-do lists show it: "12 min", or "2 h 10 min" from one hour on; "–" when
-  # Conductor cannot tell. The count-up of the lanes in the browser writes the same words (`ConductorWeb.ProgressLive`).
-  defp duration(nil), do: "–"
+  # A time in a state, as the to-do lists show it: "12 min", or "2 h 10 min" from one hour on; "–" when Conductor cannot
+  # tell.
   defp duration(seconds) when seconds < 3600, do: "#{div(seconds, 60)} min"
   defp duration(seconds), do: "#{div(seconds, 3600)} h #{rem(div(seconds, 60), 60)} min"
 
@@ -134,7 +250,6 @@ defmodule ConductorWeb.ProgressRows do
     String.upcase(first) <> rest
   end
 
-  @doc "The number of a Card, as the page names it in an element id: `conductor#182` gives `182`."
-  @spec number(String.t()) :: String.t()
-  def number(card), do: card |> String.split("#") |> List.last()
+  # The number of a Card, as a to-do row names it: `conductor#182` gives `182`.
+  defp number(card), do: card |> String.split("#") |> List.last()
 end

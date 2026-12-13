@@ -51,13 +51,30 @@ defmodule ConductorWeb.ProgressPages do
     index
   end
 
-  # The whole page, as the root layout and the LiveView draw it, on the dark theme.
-  defp page(data, error) do
-    body =
-      %{flash: %{}, data: data, error: error, menu_open: false, __changed__: nil}
-      |> ConductorWeb.ProgressLive.render()
-      |> Phoenix.LiveViewTest.rendered_to_string()
+  @doc """
+  Saves `body`, the page as a test's LiveView drew it (`Phoenix.LiveViewTest.render/1`), as `file` next to the pages of
+  the states, with the app's stylesheet, so `test/visual/fits.mjs` opens it in a real browser (conductor#427). Run it
+  after `mix tailwind conductor`. Gives `file`.
+  """
+  def save_page(file, body) do
+    css = Path.join(out(), "assets/css/app.css")
+    File.mkdir_p!(Path.dirname(css))
+    File.cp!(Path.expand("../../priv/static/assets/css/app.css", __DIR__), css)
+    File.write!(Path.join(out(), file), html(body))
+    file
+  end
 
+  # The whole page, as the root layout and the LiveView draw it, on the dark theme, with the first Lane card on top.
+  defp page(data, error) do
+    top = data.lanes |> Enum.map(& &1.card) |> List.first()
+
+    %{flash: %{}, data: data, error: error, top: top, menu_open: false, __changed__: nil}
+    |> ConductorWeb.ProgressLive.render()
+    |> Phoenix.LiveViewTest.rendered_to_string()
+    |> html()
+  end
+
+  defp html(body) do
     """
     <!DOCTYPE html>
     <html lang="en" data-theme="dark">
@@ -120,13 +137,15 @@ defmodule ConductorWeb.ProgressPages do
         weeks: weeks(4)
     }
 
-  # The long state: more of each than a screen holds.
+  # The long state: more of each than a screen holds. The Lane on top is the first Card of the roadmap, which 26 Cards
+  # wait on, so its tray shows a side of compact Graph cards.
   @long 300..318
+  @long_lanes 400..418
 
   defp long,
     do: %{
       short()
-      | lanes: Enum.map(@long, &long_lane/1),
+      | lanes: Enum.map(@long_lanes, &long_lane/1),
         owner: @long |> Enum.take(8) |> Enum.map(&long_delay/1),
         tech_lead: @long |> Enum.take(9) |> Enum.map(&long_wait/1),
         roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457)),
@@ -138,7 +157,7 @@ defmodule ConductorWeb.ProgressPages do
       lane(
         n,
         Enum.at(["ci-running", nil, "ci-failed", "merge-not-run"], rem(n, 4)),
-        (n - 290) * 97,
+        (n - 390) * 97,
         "Ran review_code on commit c0ffee#{n} again: the TechLead asked to run the check again after a long " <>
           "round of fixes"
       )
@@ -163,10 +182,15 @@ defmodule ConductorWeb.ProgressPages do
       title: title(n),
       cause: cause,
       words: words(cause),
-      delayed?: false,
+      delayed?: cause == "owner-decision",
       since: DateTime.add(@now, -seconds),
       seconds: seconds,
-      line: line
+      line: line,
+      pill: pill(cause),
+      total: seconds + 31 * 60,
+      eta: eta(cause),
+      summary: summary(n),
+      pr: if(cause, do: n + 400)
     }
 
   # The words of each Cause of the states, as `Conductor.Core.Stops.words/1` gives them.
@@ -175,6 +199,25 @@ defmodule ConductorWeb.ProgressPages do
   defp words("ci-failed"), do: "CI failed"
   defp words("merge-not-run"), do: "waiting on the merge"
   defp words("owner-decision"), do: "waiting on the Owner"
+
+  # The pill of each state, as `Conductor.Core.Stops.pill/1` gives it.
+  defp pill(nil), do: {"Working", :moving}
+  defp pill("ci-running"), do: {"CI", :machine}
+  defp pill("ci-failed"), do: {"CI red", :broke}
+  defp pill("merge-not-run"), do: {"Merging", :machine}
+  defp pill("owner-decision"), do: {"Owner", :person}
+
+  # The clock time at which each open Stop spends its time budget, in the Owner's zone; none while the Card works.
+  defp eta(nil), do: nil
+  defp eta(_cause), do: "4:27 PM"
+
+  # The first paragraph of the "Now We Can" of each Card: a long one for every fifth Card.
+  defp summary(n) when rem(n, 5) == 0,
+    do:
+      "The Owner sees the ranked Ready Cards and why each one is next. The ranking reads the dependencies, the age " <>
+        "of each Card and the Owner's own order, and the page says which of them moved the Card up (#{n})."
+
+  defp summary(n), do: "The Owner sees what Card #{n} gives, on the top Lane card."
 
   defp delay(n, cause, words, seconds),
     do: %{
@@ -191,21 +234,46 @@ defmodule ConductorWeb.ProgressPages do
   defp wait(n, cause, words, seconds, left),
     do: %{delay(n, cause, words, seconds) | delayed_at: nil, time_left: left}
 
+  # The roadmap of the states: the Cards of `one` wait on the first Card of `ready`, and the Cards of `more` wait on the
+  # first Card of `ready` and the first Card of `one`.
   defp roadmap(ready, one, more) do
     cards = ready ++ one ++ more
+    waits_on = waits_on(ready, one, more)
 
     %{
-      milestone: %{title: "Feature parity", open: length(cards), closed: 2},
-      titles:
-        Map.new(
-          cards,
-          &{&1, title(&1 |> String.split("#") |> List.last() |> String.to_integer())}
-        ),
+      milestone: milestone(length(cards)),
+      cards: Map.new(cards, &{&1, %{waits_on: waits_on[&1], waited_by: waited_by(&1, waits_on)}}),
+      draft: {"Draft", :not_running},
+      titles: Map.new(cards, &{&1, title(key(&1))}),
       ready: ready,
       one: one,
       more: more
     }
   end
+
+  defp waits_on(ready, one, more) do
+    first = Enum.take(ready, 1)
+
+    Map.new(ready, &{&1, []})
+    |> Map.merge(Map.new(one, &{&1, first}))
+    |> Map.merge(Map.new(more, &{&1, first ++ Enum.take(one, 1)}))
+  end
+
+  defp milestone(open),
+    do: %{
+      id: 3,
+      title: "Feature parity",
+      description: "",
+      state: "open",
+      url: "https://git.example.org/dendral/conductor/milestone/3",
+      open: open,
+      closed: 2
+    }
+
+  defp waited_by(card, waits_on),
+    do: for({other, ons} <- waits_on, card in ons, do: other) |> Enum.sort_by(&key/1)
+
+  defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
 
   # `count` days that end today, the open Cards going down from `total` by about one each day.
   defp days(count, total, closed) do

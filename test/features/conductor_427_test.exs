@@ -1,0 +1,352 @@
+defmodule Conductor.Features.Conductor427Test do
+  # dendral/conductor#427: the Progress page stacks the Lane cards of the running Engineers, and the tray under the top
+  # Lane card draws its Card with the Cards it waits on and the Cards that wait on it, with the milestone's name, its
+  # progress bar and its link, as the approved design test/visual/designs/progress-lanes.html (v39) draws them.
+  # The scenarios run as those of conductor#182: the board reconcile on the test GitHost, the hooks of each Engineer,
+  # and a Poller pass at a fixed time. The Dependencies Fact is recorded data, as the GitHost Sensor writes it. The
+  # Owner opens the page through the real Endpoint (Phoenix.LiveViewTest). The phone scenario saves the page with the
+  # app's stylesheet and opens it at 390 px in the pinned browser (test/visual/fits.mjs).
+  # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
+  use Cabbage.Feature, async: false, file: "conductor-427.feature"
+
+  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.BoardActions
+  alias Conductor.Core.Facts.Dependencies
+  alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
+  alias ConductorWeb.ProgressPages
+
+  @endpoint ConductorWeb.Endpoint
+
+  # Mon 2026-12-07, 10:00 AM EST.
+  @t0 ~U[2026-12-07 15:00:00Z]
+
+  @visual Path.expand("../visual", __DIR__)
+
+  # The link of the milestone page, as the GitHost Adapter gives it in the milestone of the Dependencies Fact.
+  @milestone_url "https://git.example.org/dendral/conductor/milestone/9"
+
+  # The open Cards of the milestone and the Cards each waits on.
+  @open %{
+    "conductor#430" => [],
+    "conductor#431" => ["conductor#430"],
+    "conductor#432" => ["conductor#430"],
+    "conductor#433" => ["conductor#431"],
+    "conductor#434" => []
+  }
+
+  # A fresh StateKeeper for each scenario: it keeps the Cards and the newest Dependencies Fact in memory. Cabbage runs
+  # the Background before this setup, so the Given steps of each scenario record the Dependencies Fact (`run/2`).
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _board} = BoardActions.start_board()
+    for card <- Map.keys(@open), do: Fake.add_card(card)
+    [conn: build_conn()]
+  end
+
+  # Background
+
+  defgiven ~r/^the roadmap milestone "Release 2" has 7 Cards, 2 closed and 5 open\z/, _, _ do
+    {:ok, %{open: @open}}
+  end
+
+  defgiven ~r/^conductor#431 and conductor#432 wait on conductor#430\z/, _, %{open: open} do
+    assert open["conductor#431"] == ["conductor#430"]
+    assert open["conductor#432"] == ["conductor#430"]
+    :ok
+  end
+
+  defgiven ~r/^conductor#433 waits on conductor#431\z/, _, %{open: open} do
+    assert open["conductor#433"] == ["conductor#431"]
+    :ok
+  end
+
+  # Scenario: The tray fits a phone screen (tagged e2e: a real browser draws the page at 390 px)
+
+  defgiven ~r/^an Engineer works on conductor#431\z/, _, _ do
+    run(["conductor#431"])
+    :ok
+  end
+
+  defwhen ~r/^the Owner opens the Progress page at 390 px wide\z/, _, %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/progress")
+    doc = LazyHTML.from_fragment(render(view))
+
+    # The page as the browser gets it, with the app's stylesheet, opened at 390 px by test/visual/fits.mjs.
+    Mix.Task.rerun("tailwind", ["conductor"])
+    file = ProgressPages.save_page("progress-427.html", render(view))
+
+    {output, status} =
+      System.cmd("node", ["fits.mjs", file], cd: @visual, stderr_to_stdout: true)
+
+    assert status == 0, output
+    fits = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    {:ok, %{doc: doc, fits: fits}}
+  end
+
+  defthen ~r/^the tray of conductor#431 draws conductor#430, which conductor#431 waits on, and conductor#433, which waits on conductor#431\z/,
+          _,
+          %{doc: doc} do
+    assert_tray(doc, "431", waits_on: ["430"], waited_by: ["433"])
+    :ok
+  end
+
+  # The tray draws each line as a thin bar across or down, and the arrow down of a phone as a stroke that only goes
+  # down: no line runs on a slant. The browser measures each line that it shows at 390 px.
+  defthen ~r/^each line is made of horizontal and vertical segments only\z/, _, %{
+    doc: doc,
+    fits: fits
+  } do
+    for d <- doc |> tray() |> LazyHTML.query("path.stroke-muted") |> LazyHTML.attribute("d") do
+      assert d =~ ~r/^M[\d.]+,[\d.]+( [HV][\d.]+)+$/, "the stroke #{d} goes across or down only"
+    end
+
+    assert fits["lines"] != [], "the tray draws its lines at 390 px"
+
+    for line <- fits["lines"] do
+      assert min(line["width"], line["height"]) <= 2,
+             "each line is a thin bar across or down: #{inspect(line)}"
+    end
+
+    :ok
+  end
+
+  defthen ~r/^the tray is no wider than the screen\z/, _, %{fits: fits} do
+    assert fits["scrollWidth"] <= fits["width"], "the page scrolls sideways: #{inspect(fits)}"
+    assert fits["tray"]["right"] <= fits["width"]
+    assert fits["tray"]["left"] >= 0
+    :ok
+  end
+
+  defthen ~r/^the tray's progress bar reads "2 of 7 closed"\z/, _, %{doc: doc} do
+    assert doc |> tray() |> LazyHTML.query("[data-milestone-count]") |> LazyHTML.text() =~
+             "2 of 7 closed"
+
+    [bar] =
+      doc
+      |> tray()
+      |> LazyHTML.query("svg[data-milestone-bar] rect.fill-accent")
+      |> Enum.to_list()
+
+    # 2 of 7 closed: the green part of the bar.
+    assert LazyHTML.attribute(bar, "width") == ["28.571%"]
+    :ok
+  end
+
+  defthen ~r/^the link "Release 2" opens the milestone page in the GitHost\z/, _, %{doc: doc} do
+    [link] = doc |> tray() |> LazyHTML.query("a[data-milestone-link]") |> Enum.to_list()
+    assert String.trim(LazyHTML.text(link)) == "Release 2"
+    assert LazyHTML.attribute(link, "href") == [@milestone_url]
+    :ok
+  end
+
+  # Scenario: The Lane cards stack
+
+  defgiven ~r/^Engineers work on conductor#430, conductor#431 and conductor#432, and conductor#432 is stopped\z/,
+           _,
+           _ do
+    run(["conductor#430", "conductor#431", "conductor#432"], stopped: ["conductor#432"])
+    :ok
+  end
+
+  defwhen ~r/^the Owner opens the Progress page\z/, _, %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/progress")
+    {:ok, %{view: view}}
+  end
+
+  defthen ~r/^the three Lane cards overlap, and each shows its Card number and its status\z/,
+          _,
+          %{view: view} do
+    doc = LazyHTML.from_fragment(render(view))
+    articles = doc |> LazyHTML.query("#lanes-stack > article") |> Enum.to_list()
+    assert length(articles) == 3
+
+    for {article, n} <- Enum.zip(articles, ~w(430 431 432)) do
+      # Each card overlaps the one before it by its corner radius (the stack of conductor#453).
+      assert "-mt-(--radius-box)" in classes(article)
+      assert article |> LazyHTML.query("button > span.font-mono") |> LazyHTML.text() =~ "##{n}"
+    end
+
+    pills = for article <- articles, do: pill(article)
+    assert pills == ["Working", "Working", "CI"]
+    :ok
+  end
+
+  defthen ~r/^only the top Lane card shows its title and description\z/, _, %{view: view} do
+    doc = LazyHTML.from_fragment(render(view))
+    assert top(doc) == "lanes-stack-conductor-430"
+
+    # The body of a card shows only on the card on top (`group-data-top:grid`, conductor#453), and holds the Card's
+    # title and the first paragraph of its "Now We Can".
+    [body] = doc |> LazyHTML.query("#lanes-stack-conductor-430 > div") |> Enum.to_list()
+    assert "hidden" in classes(body) and "group-data-top:grid" in classes(body)
+    assert body |> LazyHTML.query("h3") |> LazyHTML.text() =~ "Card 430"
+    assert LazyHTML.text(body) =~ "The Owner can test a Card."
+
+    # A card behind the top one shows only its strip: its body, with the title heading and the description, stays
+    # hidden, and its strip holds its number, its time and its status, but no title, no heading and no description.
+    for n <- ~w(431 432) do
+      article = "#lanes-stack-conductor-#{n}"
+      assert doc |> LazyHTML.query("#{article}[data-top]") |> Enum.empty?()
+      [behind] = doc |> LazyHTML.query("#{article} > div") |> Enum.to_list()
+      assert "hidden" in classes(behind) and "group-data-top:grid" in classes(behind)
+      [strip] = doc |> LazyHTML.query("#{article} > button") |> Enum.to_list()
+      assert strip |> LazyHTML.query("h3, p") |> Enum.empty?()
+      refute LazyHTML.text(strip) =~ "The Owner can test a Card."
+      refute LazyHTML.text(strip) =~ "Card #{n}"
+      [_number, title, _time, _pill] = children(strip)
+      assert LazyHTML.text(title) |> String.trim() == ""
+    end
+
+    # The top card's strip shows no title either: its title is the heading of its body.
+    [top_strip] = doc |> LazyHTML.query("#lanes-stack-conductor-430 > button") |> Enum.to_list()
+    refute LazyHTML.text(top_strip) =~ "Card 430"
+    :ok
+  end
+
+  # Scenario: A click brings a Lane card to the top with its graph
+
+  defgiven ~r/^the Lane cards of conductor#430 and conductor#431 are stacked, conductor#430 on top\z/,
+           _,
+           %{conn: conn} do
+    run(["conductor#430", "conductor#431"])
+    {:ok, view, _html} = live(conn, "/progress")
+    assert view |> render() |> LazyHTML.from_fragment() |> top() == "lanes-stack-conductor-430"
+    {:ok, %{view: view}}
+  end
+
+  defwhen ~r/^the Owner clicks the header strip of conductor#431\z/, _, %{view: view} do
+    view |> element("#lanes-stack-conductor-431 > button") |> render_click()
+    {:ok, %{doc: LazyHTML.from_fragment(render(view))}}
+  end
+
+  defthen ~r/^the Lane card of conductor#431 is on top and shows its details\z/, _, %{doc: doc} do
+    assert top(doc) == "lanes-stack-conductor-431"
+    assert doc |> LazyHTML.query("#lanes-stack-conductor-431 h3") |> LazyHTML.text() =~ "Card 431"
+    :ok
+  end
+
+  defthen ~r/^the graph under the stack shows conductor#430, which conductor#431 waits on, and conductor#433, which waits on conductor#431\z/,
+          _,
+          %{doc: doc} do
+    assert_tray(doc, "431", waits_on: ["430"], waited_by: ["433"])
+    :ok
+  end
+
+  # Scenario: No open Card
+
+  defgiven ~r/^every Card of the milestone "Release 2" is closed\z/, _, _ do
+    record(%{}, 7)
+    :ok
+  end
+
+  defthen ~r/^the page shows the empty state of the approved design\z/, _, %{view: view} do
+    doc = LazyHTML.from_fragment(render(view))
+
+    # The empty state of the Engineers panel of the design (the story `engineers_panel` in its state `empty`).
+    assert doc |> LazyHTML.query("#lanes") |> LazyHTML.text() =~ "No cards in development"
+    assert doc |> LazyHTML.query("#lanes article") |> Enum.count() == 0
+    assert doc |> LazyHTML.query("[data-tray]") |> Enum.count() == 0
+    # No panel of the old design draws the milestone apart from the tray.
+    assert doc |> LazyHTML.query("#roadmap") |> Enum.count() == 0
+    :ok
+  end
+
+  # The Dependencies Fact of the milestone "Release 2": `open`, each open Card with the Cards it waits on, and `closed`
+  # closed Cards.
+  defp record(open, closed) do
+    cards =
+      Map.new(open, fn {card, blockers} ->
+        {card, %{title: "Card #{number(card)}", blockers: blockers}}
+      end)
+
+    :ok =
+      StateKeeper.update(%Dependencies{
+        cards: cards,
+        milestone: %{
+          id: 9,
+          title: "Release 2",
+          description: "",
+          state: "open",
+          url: @milestone_url,
+          open: map_size(cards),
+          closed: closed
+        }
+      })
+  end
+
+  # The Dependencies Fact of the Background, then an Engineer runs on each of `cards`, and each of `stopped` waits on
+  # CI; then one Poller pass at 5 minutes.
+  defp run(cards, opts \\ []) do
+    record(@open, 2)
+    pass(DateTime.add(@t0, -60))
+
+    for card <- cards do
+      drag_into_build(card)
+
+      if card in Keyword.get(opts, :stopped, []) do
+        Fake.open_pull_request(card, "commit-#{number(card)}")
+        Fake.set_ci(card, "pending")
+        reconcile()
+        HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+      else
+        HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go on."})
+      end
+    end
+
+    pass(DateTime.add(@t0, 5 * 60))
+  end
+
+  # The Card numbers of the picked Card of the tray, of the Cards left of it and of the Cards right of it.
+  defp assert_tray(doc, picked, waits_on: waits_on, waited_by: waited_by) do
+    tray = tray(doc)
+    assert [_one] = Enum.to_list(tray), "the page draws one tray"
+
+    [center] = tray |> LazyHTML.query("[data-graph=center]") |> Enum.to_list()
+    assert center |> LazyHTML.text() =~ "##{picked}"
+    assert numbers(tray, "[data-graph=waits-on]") == Enum.map(waits_on, &"##{&1}")
+    assert numbers(tray, "[data-graph=waited-by]") == Enum.map(waited_by, &"##{&1}")
+  end
+
+  defp numbers(tray, side),
+    do:
+      tray
+      |> LazyHTML.query("#{side} span.font-mono")
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+  defp tray(doc), do: LazyHTML.query(doc, "[data-tray]")
+
+  defp top(doc),
+    do:
+      doc
+      |> LazyHTML.query("#lanes-stack > article[data-top]")
+      |> LazyHTML.attribute("id")
+      |> List.first()
+
+  defp pill(article),
+    do:
+      article |> LazyHTML.query("button > span.rounded-field") |> LazyHTML.text() |> String.trim()
+
+  defp children(node) do
+    node |> LazyHTML.child_nodes() |> Enum.filter(&(LazyHTML.tag(&1) != []))
+  end
+
+  defp classes(node), do: node |> LazyHTML.attribute("class") |> List.first("") |> String.split()
+
+  defp number(card), do: card |> String.split("#") |> List.last()
+
+  # One Poller pass at `now`, then each Command it picked.
+  defp pass(now) do
+    StopsPass.run(now)
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+end

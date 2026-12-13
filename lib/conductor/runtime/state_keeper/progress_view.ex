@@ -8,6 +8,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     with an open Stop is in the state of its Cause since the start of the Stop. A Card with no open Stop is working:
     since the end of its last Stop, or, with no Stop yet, since the last hook of its Engineer that changed its state
     (`Conductor.Core.EngineerState`). Its title comes from the newest `Dependencies` Fact, or from its pull request.
+    For the Lane card of conductor#427 it also has the parts of `StateKeeper.LaneParts`: its pill, its total time, its
+    ETA, its summary and its pull request.
   - `roadmap/1`, `count/3` and `burn_down/0`: the roadmap graph and the daily burn-down of the roadmap milestone,
     through its helper `StateKeeper.RoadmapRecorder`.
 
@@ -15,6 +17,7 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   """
 
   alias Conductor.Core.Stops
+  alias Conductor.Runtime.StateKeeper.LaneParts
   alias Conductor.Runtime.StateKeeper.RoadmapRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -33,7 +36,12 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
           words: String.t(),
           delayed?: boolean(),
           since: DateTime.t() | nil,
-          seconds: non_neg_integer() | nil
+          seconds: non_neg_integer() | nil,
+          pill: {String.t(), Stops.pill_kind()},
+          total: non_neg_integer() | nil,
+          eta: String.t() | nil,
+          summary: String.t() | nil,
+          pr: pos_integer() | nil
         }
 
   @doc """
@@ -54,7 +62,11 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
       lanes =
         for {card, facts} <- active(cards, running),
-            do: card |> lane(by_card[card], running[card], now) |> titled(facts, dependencies)
+            do:
+              card
+              |> lane(by_card[card], running[card], now)
+              |> titled(facts, dependencies)
+              |> LaneParts.add(by_card[card], facts, now)
 
       {:ok, %{now: now, lanes: lanes}}
     end
