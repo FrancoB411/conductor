@@ -220,7 +220,11 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   test "reads the checks that the CI files of a commit require of a pull request" do
     with_gitea_stub("gitea_pull_request_failed", fn ->
       assert {:ok, required} =
-               Gitea.required_checks("conductor", "4bc6146c9746c15835465594843c9f209050e9c4")
+               Gitea.required_checks(
+                 "conductor",
+                 "4bc6146c9746c15835465594843c9f209050e9c4",
+                 :unknown
+               )
 
       assert "PR QA / test (pull_request)" in required
       assert "Secret Scan / secret-scan (pull_request)" in required
@@ -239,7 +243,8 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
         {404, %{"message" => "object does not exist"}}
     end)
 
-    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end) == {:ok, []}
+    assert Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end) ==
+             {:ok, []}
   end
 
   test "a failed read of a CI file is an error" do
@@ -249,7 +254,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
 
     assert {:error, "Gitea answered 500" <> _rest} =
-             Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1") end)
+             Route.cassette(fn -> Gitea.required_checks("conductor", "c0ffee1", :unknown) end)
   end
 
   # Pull request 120 says `Closes #106` on its first line: the form that Conductor's old rule did not read.

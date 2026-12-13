@@ -107,7 +107,7 @@ defmodule Conductor.Features.Conductor416Test do
 
     # The gate keeps the key test and no other name, so Gitea names its status as before.
     refute Map.has_key?(jobs[@gate], "name")
-    assert @required in Workflows.required(@workflow, File.read!(@workflow))
+    assert @required in Workflows.required(@workflow, File.read!(@workflow), :unknown)
   end
 
   # Scenario: CI is faster

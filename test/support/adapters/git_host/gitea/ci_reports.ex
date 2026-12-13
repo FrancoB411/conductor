@@ -24,7 +24,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.CiReports do
   def unreported(text) do
     jobs = text |> YamlElixir.read_from_string!() |> Map.get("jobs", %{})
 
-    if Workflows.required("ci.yml", text) == [] do
+    if Workflows.required("ci.yml", text, :unknown) == [] do
       []
     else
       for {key, _job} <- Enum.sort(jobs), waits_on_skipped?(jobs, key, []), do: key
