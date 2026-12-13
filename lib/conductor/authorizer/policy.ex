@@ -178,13 +178,6 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
-    # The TechLead's offer of a move into Build, which the Owner's "yes" grants (conductor#447). The Owner may make
-    # it too, as the Owner may do every action. An Engineer may not.
-    action :offer_move do
-      allow role: :owner
-      allow role: :tech_lead
-    end
-
     # The comment that names a change of an input the Owner approved with the move into Build.
     action :report_change do
       allow role: :owner

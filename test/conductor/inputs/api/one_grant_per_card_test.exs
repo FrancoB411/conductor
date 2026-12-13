@@ -1,7 +1,7 @@
 defmodule Conductor.Inputs.API.OneGrantPerCardTest do
   @moduledoc """
   One grant per Card, spent once (guides/architecture/tool-policy.md, section 4; conductor#447). The Owner can grant
-  the move of one Card into Build with three lines: "yes" to the TechLead's offer, "build <n>", and "move <repo>#<n>
+  the move of one Card into Build with three lines: "yes" to the TechLead's reply that offers it (conductor#461), "build <n>", and "move <repo>#<n>
   into Build". However many of them name the Card, it holds one live grant, and that grant moves it once.
 
   Each request goes through the real Endpoint, as in the TechLead's chat. Not async: the StateKeeper is a named process.
@@ -10,7 +10,9 @@ defmodule Conductor.Inputs.API.OneGrantPerCardTest do
   use ExUnit.Case, async: false
 
   import Phoenix.ConnTest
-  import Conductor.Test.APIRequests, only: [as: 3, call_tool: 3, chat_line: 2, move_grants: 0]
+
+  import Conductor.Test.APIRequests,
+    only: [as: 3, call_tool: 3, chat_line: 2, move_grants: 0, tech_lead_reply: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
@@ -34,7 +36,8 @@ defmodule Conductor.Inputs.API.OneGrantPerCardTest do
     Fake.add_card(card)
     :ok = StateKeeper.update(%Column{card: card, column: "Ready"})
 
-    assert %{"isError" => false} = call_tool(tech_lead, "offer_move", %{cards: card})
+    reply = tech_lead_reply(tech_lead, "Start card #{card}: A Card to start?")
+    assert %{"checked" => true} = json_response(reply, 200)
     assert %{"granted" => [%{"id" => id}]} = json_response(chat_line(tech_lead, "yes"), 201)
 
     for line <- [

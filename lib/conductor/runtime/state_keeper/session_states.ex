@@ -100,6 +100,15 @@ defmodule Conductor.Runtime.StateKeeper.SessionStates do
     end
   end
 
+  @doc """
+  The text of the TechLead's last reply while its session state is `Stop` (conductor#461), or nil: while it works,
+  asks in a dialog, or sent no hook. The state comes from the `EngineerHook` Fact of the `Stop`, saved in the
+  `session_states` table, so a restart keeps it.
+  """
+  @spec last_reply(t()) :: String.t() | nil
+  def last_reply(%{tech_lead: %Engineer{hook: "Stop", text: text}}), do: text
+  def last_reply(_states), do: nil
+
   # A hook that changes only the sequence number writes no row.
   defp changed?(nil, _engineer), do: true
   defp changed?(before, engineer), do: %{before | seq: 0} != %{engineer | seq: 0}

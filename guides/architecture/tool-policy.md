@@ -175,20 +175,21 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
     ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)). The Command checks the name and the
     range of the Setting at the save, as it does for the Owner;
   - `withdraw the grants of <who>`;
-  - `yes`, `go` or `do it`, alone on the line, which grants the move into Build of each Card that the TechLead
-    offered. The TechLead registers the offer with the tool `offer_move`, then asks "Start card 446?". So "yes" grants
-    only what the TechLead registered, never what a model reads into the chat. With no open offer, "yes" grants
-    nothing;
+  - `yes`, `go` or `do it`, alone on the line, which grants the move into Build of the one Card that the TechLead's
+    last reply offers. Conductor reads the offer from the last non-blank line of that reply, in the fixed form
+    "Start card `<repo>#<n>`: `<title>`?", such as "Start card conductor#460: The milestone is the Epic?". So "yes"
+    grants only the move that the Owner saw asked. A "yes" to any other question grants nothing;
   - `build <card>[, <card>][ and <card>]`, or `start` in place of `build`, which grants as the `move` form does. A
     `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446", when exactly one Card that Conductor holds has that
     number. When Cards of two repos have it, the line grants nothing, and the reply names the repos.
 
-  Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs` and
-  `test/features/conductor_447_test.exs`)
-- **An offer lasts until the Owner's next line.** The TechLead has one open offer at most, and a new offer replaces
-  it. The Owner's next line ends it, whether the line grants or not, so an old offer never turns a later "yes" into a
-  grant. A line that Conductor or the TechLead typed holds a `<!-- from=` mark, so it is not the Owner's and leaves the
-  offer open. (kept by `test/conductor/inputs/api/offer_test.exs`)
+  Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs`,
+  `test/features/conductor_447_test.exs` and `test/features/conductor_461_test.exs`)
+- **An offer lasts while the TechLead waits between turns.** "yes" reads the TechLead's last reply only while its
+  session state is `Stop`, the end of a turn. The StateKeeper derives that state from the `EngineerHook` Fact of the
+  `Stop` and saves it, so the offer outlives a restart of Conductor. Each line typed into the chat, also one that
+  Conductor types, starts a turn and ends the offer, so a second "yes" or an old offer grants nothing. (kept by
+  `test/features/conductor_461_test.exs` and `test/conductor/inputs/api/offer_test.exs`)
 - **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`,
   the `move` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
   space, for example "move conductor#81 into Build, next". Those words do not count. After the Cards of the `build`

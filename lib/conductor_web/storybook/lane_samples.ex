@@ -173,7 +173,7 @@ if Code.ensure_loaded?(PhoenixStorybook) do
               "The Owner grants the move the TechLead just offered by typing \"yes\" or \"go\", or a short form such as \"build 446\"",
             s: "ci",
             d:
-              "The TechLead offers a move with a Command; \"yes\", \"go\" or \"build 447\" grants it. No model reads the grant.",
+              "The TechLead's reply asks \"Start card <n>: <title>?\"; \"yes\" or \"build 447\" grants it. No model reads the grant.",
             time: "46m",
             since: "7m",
             eta: "2:40 PM",

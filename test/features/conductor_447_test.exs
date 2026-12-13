@@ -1,8 +1,8 @@
 defmodule Conductor.Features.Conductor447Test do
   # dendral/conductor#447: the Owner grants the move that the TechLead offered with "yes", "go" or "do it", or names a
-  # Card by its number with "build <n>" or "start <n>". The TechLead's offer goes through the real Endpoint's MCP route,
-  # and the Owner's line through the TechLead's UserPromptSubmit hook, as in the chat (guides/architecture/boundary.md,
-  # rules 1 and 2). The GitHost is the Fake.
+  # Card by its number with "build <n>" or "start <n>". The Owner's line goes through the TechLead's UserPromptSubmit
+  # hook, as in the chat (guides/architecture/boundary.md, rules 1 and 2). The GitHost is the Fake. The scenario of a
+  # "yes" to an offer is in conductor_461_test.exs (conductor#461).
   #
   # Each number of a scenario maps to a new number, so no Card or grant of another test meets it.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -10,33 +10,17 @@ defmodule Conductor.Features.Conductor447Test do
   use Cabbage.Feature, async: false, file: "conductor-447.feature"
 
   import Phoenix.ConnTest
-  import Conductor.Test.APIRequests, only: [as: 3, call_tool: 3, chat_line: 2, move_grants: 0]
+  import Conductor.Test.APIRequests, only: [call_tool: 3, chat_line: 2, move_grants: 0]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.Column
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Test.LinuxUserHeader
-  alias Conductor.Tokens
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     tech_lead = Conductor.Test.APIRequests.tech_lead_chat()
     start_supervised!(Fake)
     {:ok, %{tech_lead: tech_lead}}
-  end
-
-  # Scenario: Yes to an offer
-
-  defgiven ~r/^the TechLead offered the move of conductor#(?<n>\d+) with the Command offer_move\z/,
-           %{n: n},
-           %{tech_lead: tech_lead} do
-    number = test_number()
-    card = "conductor##{number}"
-    Fake.add_card(card)
-    reply = call_tool(tech_lead, "offer_move", %{cards: card})
-    assert %{"isError" => false, "content" => [%{"text" => text}]} = reply
-    assert %{"offered" => [^card]} = Jason.decode!(text)
-    {:ok, %{numbers: %{n => number}}}
   end
 
   defwhen ~r/^the Owner types "(?<line>[^"]+)"\z/,
@@ -73,7 +57,7 @@ defmodule Conductor.Features.Conductor447Test do
   # Scenario: Yes with no offer
 
   defgiven ~r/^no offer is open\z/, _, %{tech_lead: tech_lead} do
-    # Each line of the Owner ends the open offer, so this line leaves none.
+    # Each line of the chat starts a turn of the TechLead, so it ends any offer.
     assert %{"granted" => nil} = json_response(chat_line(tech_lead, "good morning"), 200)
     :ok
   end

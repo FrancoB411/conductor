@@ -103,7 +103,7 @@ FP-->EV
 ```
 
 - **One StateKeeper records all Cards.** Only the Conductor copy that holds the lock runs the StateKeeper ([Security and Policy](security-and-policy.md#4-the-lock)).
-- **The StateKeeper calculates state from Facts.** The StateKeeper records only Facts from Sensors and authenticated Commands from the API. It never stores a separate copy of a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)).
+- **The StateKeeper calculates state from Facts.** The StateKeeper records only Facts from Sensors and authenticated Commands from the API. It never stores a separate copy of a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)). The offer that the Owner's "yes" grants derives from the `EngineerHook` Fact of the TechLead's `Stop`, not from a copy in memory. (kept by `test/features/conductor_461_test.exs`, scenario "The offer outlives a restart")
 - **The Clock is a Sensor like the others.** Each second, the Clock Sensor sends one `Clock` Fact. When the time passes a Card's due time, the StateKeeper publishes an Event. The CommandPicker decides from that Event, as from any other Event. The StateKeeper never picks Commands.
 - **The StateKeeper saves open Facts for fast restarts.** The StateKeeper saves the Facts of each open Card in the `card_states` table of the Repo, each time they change, and deletes the row when the Card reaches Done. At start, the StateKeeper reads every row and computes each walk again, so a restart publishes no Event for a Card that did not change. The Poller pass gives a Card with no row its Facts again.
 

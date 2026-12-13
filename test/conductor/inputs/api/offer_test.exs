@@ -1,75 +1,98 @@
 defmodule Conductor.Inputs.API.OfferTest do
-  # conductor#447: the TechLead's offer of a move lasts until the Owner's next line, so an old offer never turns a later
-  # "yes" into a grant. A line that Conductor or the TechLead typed is not the Owner's, so it leaves the offer open.
+  # conductor#461: "yes" reads the offer from the last line of the TechLead's last reply, and only while the TechLead
+  # waits between turns. Each line typed into the chat starts a turn, so it ends the offer: an old offer never turns a
+  # later "yes" into a grant. Each request goes through the real Endpoint, as in the TechLead's chat.
   # Not async: the StateKeeper is a named process.
   use ExUnit.Case, async: false
 
-  alias Conductor.Inputs.API.GrantRoute
-  alias Conductor.Inputs.API.Grants
-  alias Conductor.Runtime.StateKeeper
-  alias Conductor.Scope
+  import Phoenix.ConnTest
+  import Plug.Conn, only: [put_req_header: 3]
+  import Conductor.Test.APIRequests, only: [as: 3, chat_line: 2, tech_lead_reply: 2]
+
+  alias Conductor.Test.LinuxUserHeader
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    :ok = Conductor.Test.APIRequests.clock_fact()
-    _old = StateKeeper.take_offer()
-    :ok
+    {:ok, tech_lead: Conductor.Test.APIRequests.tech_lead_chat()}
   end
 
   defp card, do: "conductor##{System.unique_integer([:positive])}"
-  defp say(line), do: Grants.record(Grants.owner(), line, "tech lead chat")
+  defp offer(card), do: "Start card #{card}: A Card to start?"
 
-  test "the Owner's next line ends the offer, so a later yes grants nothing" do
-    :ok = StateKeeper.offer([card()], StateKeeper.now())
+  defp reply(tech_lead, text),
+    do: assert(%{"checked" => true} = json_response(tech_lead_reply(tech_lead, text), 200))
 
-    assert {:error, _why} = say("let me think")
-    assert StateKeeper.take_offer() == nil
-    assert {:error, why} = say("yes")
+  # The reply to the Owner's line: 201 with the grants, or 200 with why it grants nothing.
+  defp say(tech_lead, line) do
+    conn = chat_line(tech_lead, line)
+    assert conn.status in [200, 201]
+    Jason.decode!(conn.resp_body)
+  end
+
+  defp granted(%{"granted" => granted}),
+    do: for(%{"card" => card} <- List.wrap(granted), do: card)
+
+  test "the Owner's next line starts a turn and ends the offer, so a later yes grants nothing", %{
+    tech_lead: tech_lead
+  } do
+    reply(tech_lead, offer(card()))
+
+    assert %{"granted" => nil} = say(tech_lead, "let me think")
+    assert %{"granted" => nil, "reason" => why} = say(tech_lead, "yes")
     assert why =~ "no move is offered"
   end
 
-  test "a yes takes the offer: a second yes grants nothing" do
+  test "a yes grants the one offered Card; a second yes grants nothing", %{tech_lead: tech_lead} do
     offered = card()
-    :ok = StateKeeper.offer([offered], StateKeeper.now())
+    reply(tech_lead, "I read the Card.\n\n" <> offer(offered) <> "\n\n")
 
-    assert {:granted, [%{card: ^offered}]} = say("yes")
-    assert {:error, _why} = say("yes")
+    assert granted(say(tech_lead, "go")) == [offered]
+    assert %{"granted" => nil} = say(tech_lead, "do it")
   end
 
-  test "a new offer replaces the open one" do
-    {old, new} = {card(), card()}
-    :ok = StateKeeper.offer([old], StateKeeper.now())
-    :ok = StateKeeper.offer([new], StateKeeper.now())
-
-    assert {:granted, [%{card: ^new}]} = say("go")
+  # The Stop hook refuses an offer with no title (the rule card-title), so no such reply stands as the last one.
+  test "only the last non-blank line offers: an offer above it, or one with markup, grants nothing",
+       %{
+         tech_lead: tech_lead
+       } do
+    for text <- [
+          offer(card()) <> "\n\nShall I file a follow-up Card?",
+          "**" <> offer(card()) <> "**",
+          "Start card #{card()}: A Card to start"
+        ] do
+      reply(tech_lead, text)
+      assert %{"granted" => nil} = say(tech_lead, "yes"), text
+    end
   end
 
-  test "a line that Conductor typed leaves the offer open" do
+  test "a line that Conductor typed starts a turn too, so it ends the offer", %{
+    tech_lead: tech_lead
+  } do
+    reply(tech_lead, offer(card()))
+
+    assert %{"granted" => nil} =
+             say(tech_lead, "Card conductor#1: A Card waits on you. <!-- from=conductor -->")
+
+    assert %{"granted" => nil} = say(tech_lead, "yes")
+  end
+
+  test "the Owner's yes with the Command grant reads the same reply", %{tech_lead: tech_lead} do
     offered = card()
-    :ok = StateKeeper.offer([offered], StateKeeper.now())
+    reply(tech_lead, offer(offered))
 
-    assert {:error, _why} = say("Card conductor#1 waits on you. <!-- from=conductor -->")
-    assert {:granted, [%{card: ^offered}]} = say("do it")
-  end
+    owner = as(build_conn(), LinuxUserHeader.owner(), nil)
 
-  describe "the Command offer_move" do
-    test "an Engineer may not offer a move: 403, and no offer opens" do
-      engineer = Scope.for_engineer(card())
+    response =
+      owner
+      |> put_req_header("content-type", "application/json")
+      |> dispatch(
+        ConductorWeb.Endpoint,
+        :post,
+        "/api/commands/grant",
+        Jason.encode!(%{line: "yes"})
+      )
+      |> json_response(201)
 
-      assert {403, %{reason: why}} = GrantRoute.run(engineer, "offer_move", %{"cards" => card()})
-      assert why =~ "may not offer_move"
-      assert StateKeeper.take_offer() == nil
-    end
-
-    test "text that names no Card, or no text, gets 422, and no offer opens" do
-      tech_lead = Scope.for_account(Scope.tech_lead_account(), :tech_lead)
-
-      for params <- [%{"cards" => "the next one"}, %{"cards" => 446}, %{}] do
-        assert {422, %{reason: why}} = GrantRoute.run(tech_lead, "offer_move", params)
-        assert why =~ "needs the parameter cards"
-      end
-
-      assert StateKeeper.take_offer() == nil
-    end
+    assert granted(response) == [offered]
   end
 end

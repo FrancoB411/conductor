@@ -2,8 +2,9 @@ defmodule Conductor.Architecture.NoAIReadsAGrantTest do
   @moduledoc """
   No AI reads a grant (docs/decisions/0020-tool-policy.md, Alternatives; guides/architecture/tool-policy.md, section 4).
   `Conductor.Authorizer.GrantLine` reads each line of the Owner with fixed forms only, also "yes" and "build <n>"
-  (conductor#447): "yes" grants only the offer that the TechLead registered with the Command `offer_move`, which the
-  caller hands in, never what a model reads into the chat.
+  (conductor#447): "yes" grants only the Card that the last line of the TechLead's last reply offers, in the fixed form
+  "Start card <repo>#<n>: <title>?" (conductor#461). The caller hands in that reply, the one that the Owner saw, and a
+  fixed regex reads it, never a model.
 
   The test reads the compiled code of `GrantLine` and of each module of Conductor that it calls, and so on, and lists
   every module that they call. Each module must be on the two lists below: the pure modules of Conductor that read a

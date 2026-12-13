@@ -3,10 +3,7 @@ Feature: Short grants
   So that one short word starts a Card that I already chose
   I want "yes" to grant the move that the TechLead offered, and "build <n>" to name a Card by its number
 
-  Scenario: Yes to an offer
-    Given the TechLead offered the move of conductor#446 with the Command offer_move
-    When the Owner types "yes"
-    Then the TechLead may move conductor#446 into Build once
+  # The scenario "Yes to an offer" moved to conductor-461.feature, as "Yes to the asked move" (conductor#461).
 
   Scenario: Yes with no offer
     Given no offer is open

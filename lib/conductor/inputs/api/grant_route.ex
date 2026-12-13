@@ -14,11 +14,6 @@ defmodule Conductor.Inputs.API.GrantRoute do
   Command (202), the route spends the grant, and the Reason of the Command names the Owner's line. The fingerprint
   holds the id of the grant, so each grant moves its Card once, and a later grant moves it again.
 
-  The Command `offer_move` (`{"cards": "<repo>#<n>[, <repo>#<n>]"}`, conductor#447) records the TechLead's one open
-  offer of a move into Build (`Conductor.Inputs.API.Grants.offer/2`), which the Owner's "yes" grants. It changes no
-  OutsideWorld, so it does not wait in ObanUniqueJob. The TechLead and the Owner may offer; an Engineer may not (403). The reply names the Cards
-  (200); text that names no Card gets 422.
-
   The Command `set_setting` (conductor#203, conductor#336) saves runtime Settings, such as the Engineer limit
   (guides/architecture/ui-and-operations.md, section 3). It changes no OutsideWorld, so it does not wait in
   ObanUniqueJob: the StateKeeper saves the Settings at once, and each reader reads them at its next pass. It takes two
@@ -38,8 +33,7 @@ defmodule Conductor.Inputs.API.GrantRoute do
   alias Conductor.Scope
 
   @doc """
-  The answer of the Command `name`, one of `grant`, `move_into_build`, `offer_move` and `set_setting`, with `params` for
-  `scope`.
+  The answer of the Command `name`, one of `grant`, `move_into_build` and `set_setting`, with `params` for `scope`.
   """
   @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
   def run(scope, "grant", %{"line" => line}) when is_binary(line),
@@ -50,23 +44,6 @@ defmodule Conductor.Inputs.API.GrantRoute do
 
   def run(scope, "move_into_build", params), do: move_into_build(scope, params)
   def run(scope, "set_setting", params), do: set_setting(scope, params)
-
-  def run(scope, "offer_move", params) do
-    case Grants.offer(scope, params["cards"]) do
-      {:offered, cards} ->
-        {200, %{offered: cards}}
-
-      {:error, :unauthorized} ->
-        Reply.refusal(403, "the Role #{scope.role} may not offer_move")
-
-      {:error, :no_cards} ->
-        Reply.refusal(
-          422,
-          "the Command offer_move needs the parameter cards, " <>
-            "as <repo>#<n>, or several split by commas"
-        )
-    end
-  end
 
   defp granted(_scope, {:granted, grant}), do: {201, %{granted: grant}}
   defp granted(_scope, {:withdrawn, ended}), do: {200, %{withdrawn: ended}}
