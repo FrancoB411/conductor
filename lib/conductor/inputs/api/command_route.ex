@@ -37,8 +37,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
   `run/3` gives the answer of each Command as its status and body, and `call/2` sends it; the MCP route sends the same
   answer as the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
 
-  The Command `grant`, the Owner's grant line, and the Commands `move_into_build` and `set_setting`, which the TechLead
-  sends on the Owner's grant, have their own route (`Conductor.Inputs.API.GrantRoute`).
+  The Command `grant`, the Owner's grant line, the Commands `move_into_build` and `set_setting`, which the TechLead
+  sends on the Owner's grant, and the Command `offer_move`, with which the TechLead offers the Owner a move
+  (conductor#447), have their own route (`Conductor.Inputs.API.GrantRoute`).
   """
 
   alias Conductor.Authorizer
@@ -67,6 +68,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   def run(scope, "link_blocker", params), do: blocker_command(scope, :link_blocker, params)
   def run(scope, "unlink_blocker", params), do: blocker_command(scope, :unlink_blocker, params)
   def run(scope, "move_into_build", params), do: GrantRoute.run(scope, "move_into_build", params)
+  def run(scope, "offer_move", params), do: GrantRoute.run(scope, "offer_move", params)
   def run(scope, "restart_engineer", params), do: restart_engineer(scope, params)
   def run(scope, "restart_tech_lead", params), do: restart_tech_lead(scope, params)
   def run(scope, "run_check_again", params), do: run_check_again(scope, params)

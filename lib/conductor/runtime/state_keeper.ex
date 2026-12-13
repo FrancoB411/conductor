@@ -39,6 +39,10 @@ defmodule Conductor.Runtime.StateKeeper do
   or its Card's Done (guides/architecture/tool-policy.md, section 4; conductor#72). Each call that needs the time
   takes it from the caller, which reads it with `now/0`, the time of the last `Clock` Fact (conductor#126).
 
+  It keeps the TechLead's open offer of a move into Build (`offer/2`, conductor#447) in memory only: one at most, its
+  Cards and its time. The Owner's next line takes it (`take_offer/0`), whether the line grants or not, so an old offer
+  never turns a later "yes" into a grant. A restart drops it; the Owner then names the Card.
+
   It keeps the newest `Dependencies` Fact, the dependencies of the open Cards, in memory only, and publishes a
   `DependenciesChanged` Event when a new one differs from it (conductor#73). After a restart the first one publishes the
   Event again; the CommandPicker picks no Command when the graph file on master holds the graph already.
@@ -358,6 +362,14 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec update_time(%{required(:now) => term()}) :: :ok
   def update_time(%{now: _now} = clock), do: update(clock)
 
+  @doc "Records `cards` as the TechLead's one open offer of a move into Build, made at `at`, in place of any other."
+  @spec offer([binary(), ...], integer()) :: :ok
+  def offer(cards, at), do: GenServer.call(__MODULE__, {:offer, cards, at})
+
+  @doc "Ends the open offer, and gives it, or nil when none is open: the Owner's next line takes it (conductor#447)."
+  @spec take_offer() :: %{cards: [binary()], at: integer()} | nil
+  def take_offer, do: GenServer.call(__MODULE__, :take_offer)
+
   @doc """
   Every Card that the StateKeeper holds, as the Board names it. `Conductor.Scope.card_of/2` reads the Card of an
   Engineer name with them, so the Card keeps the capitals of its repo (conductor#327).
@@ -397,7 +409,8 @@ defmodule Conductor.Runtime.StateKeeper do
        dependencies: nil,
        tech_lead: nil,
        build_order: [],
-       turns: CardMarks.new_turns()
+       turns: CardMarks.new_turns(),
+       offer: nil
      }}
   end
 
@@ -429,6 +442,11 @@ defmodule Conductor.Runtime.StateKeeper do
       _none -> {:reply, {:error, :unknown_card}, state}
     end
   end
+
+  def handle_call({:offer, cards, at}, _from, state),
+    do: {:reply, :ok, %{state | offer: %{cards: cards, at: at}}}
+
+  def handle_call(:take_offer, _from, state), do: {:reply, state.offer, %{state | offer: nil}}
 
   def handle_call(:cards, _from, state),
     do: {:reply, for({card, _entry} <- state.cards, do: card), state}

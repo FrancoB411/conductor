@@ -266,11 +266,16 @@ defmodule Conductor.Adapters.GitHost do
   @callback history(card()) :: {:ok, history()} | {:error, term()}
 
   @doc """
-  The checks that the commit or branch `ref` of the repo `repo` requires of a pull request (conductor#122): the name of
-  each job of its CI files that runs on a pull request, as the Git host names its status. A repo with no CI files gives
-  none.
+  The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
+  (conductor#122): the name of each job of its CI files that runs on that pull request, as the Git host names its
+  status. A job whose path filter the files do not match is left out (conductor#449); `:unknown` files keep every job.
+  A repo with no CI files gives none.
   """
-  @callback required_checks(repo :: String.t(), ref :: String.t()) ::
+  @callback required_checks(
+              repo :: String.t(),
+              ref :: String.t(),
+              files :: [String.t()] | :unknown
+            ) ::
               {:ok, [String.t()]} | {:error, term()}
 
   @doc """
@@ -352,8 +357,9 @@ defmodule Conductor.Adapters.GitHost do
   def history(card), do: host().history(card)
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
-  @spec required_checks(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, term()}
-  def required_checks(repo, ref), do: host().required_checks(repo, ref)
+  @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::
+          {:ok, [String.t()]} | {:error, term()}
+  def required_checks(repo, ref, files), do: host().required_checks(repo, ref, files)
 
   @doc "The file at `path` on `branch` of `repo`."
   @spec file(String.t(), String.t(), String.t()) :: {:ok, file()} | {:error, term()}

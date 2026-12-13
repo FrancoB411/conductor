@@ -17,7 +17,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   with no pull request, and makes the branch from master when it is missing (conductor#161).
 
   For the Checks of conductor#122, `column_since/1` reads the column of a Card that another Card waits on and the time
-  it entered that column, and `required_checks/2` reads the jobs of the CI files of a repo.
+  it entered that column, and `required_checks/3` reads the jobs of the CI files of a repo.
 
   `archive/2` reads the files of one commit from Gitea's archive of it, for the search of the shortcut tags that a Card
   fixes (conductor#198).
@@ -475,15 +475,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The checks that the commit or branch `ref` of `repo` requires of a pull request (conductor#122): for each CI file of
-  `.gitea/workflows/` at `ref`, the status name of each job that runs on a pull request
-  (`Conductor.Adapters.GitHost.Gitea.Workflows`). A repo with no such folder gives none. Its spec is the callback's.
+  The checks that the commit or branch `ref` of `repo` requires of a pull request that changes `files`
+  (conductor#122): for each CI file of `.gitea/workflows/` at `ref`, the status name of each job that runs on that pull
+  request (`Conductor.Adapters.GitHost.Gitea.Workflows`, conductor#449). A repo with no such folder gives none. Its spec
+  is the callback's.
   """
-  def required_checks(repo, ref) do
+  def required_checks(repo, ref, files) do
     with {:ok, entries} <- contents(repo, ref, @workflows) do
       (entries || [])
       |> Enum.filter(&workflow_file?/1)
-      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, files, &1, &2))
     end
   end
 
@@ -492,10 +493,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp workflow_file?(_entry), do: false
 
-  defp add_required(repo, ref, %{"path" => path}, {:ok, names}) do
+  defp add_required(repo, ref, files, %{"path" => path}, {:ok, names}) do
     case contents(repo, ref, path) do
       {:ok, %{"content" => content}} ->
-        {:cont, {:ok, names ++ Workflows.required(path, decode(content))}}
+        {:cont, {:ok, names ++ Workflows.required(path, decode(content), files)}}
 
       {:ok, nil} ->
         {:cont, {:ok, names}}

@@ -170,7 +170,7 @@ defmodule Conductor.Features.Conductor438Test do
 
   test "the required checks PR QA / test and PR QA / e2e stay, and each job reports its own check" do
     jobs = jobs()
-    required = Workflows.required(@workflow, File.read!(@workflow))
+    required = Workflows.required(@workflow, File.read!(@workflow), :unknown)
 
     for check <- ["test", "e2e", "e2e-1", "e2e-2"],
         do: assert("PR QA / #{check} (pull_request)" in required)

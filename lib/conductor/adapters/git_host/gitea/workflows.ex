@@ -7,18 +7,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
   A file that runs on no `pull_request` event, or that is no valid YAML, gives no job: CI on master then holds no
   check that a pull request waits on.
 
+  A file whose `pull_request` event has a `paths:` or `paths-ignore:` filter gives its jobs only when the filter starts
+  it on the files that the pull request changes (conductor#449, `Conductor.Adapters.GitHost.Gitea.PathFilter`). When
+  those files are not known, it gives every job.
+
   A job with a `matrix` gives one status for each of its runs, which this reader cannot name: it leaves the job out, so
   no Card waits on a name that Gitea never writes.
   """
 
+  alias Conductor.Adapters.GitHost.Gitea.PathFilter
+
   @event "pull_request"
 
-  @doc "The status name of each job of the CI file at `path`, with the text `text`, that runs on a pull request."
-  @spec required(String.t(), String.t()) :: [String.t()]
-  def required(path, text) do
+  @doc """
+  The status name of each job of the CI file at `path`, with the text `text`, that runs on a pull request that changes
+  `files`; `:unknown` files keep every job.
+  """
+  @spec required(String.t(), String.t(), PathFilter.files()) :: [String.t()]
+  def required(path, text, files) do
     case YamlElixir.read_from_string(text) do
       {:ok, %{"jobs" => jobs} = workflow} when is_map(jobs) ->
-        if on_pull_request?(workflow), do: names(workflow, path, jobs), else: []
+        if on_pull_request?(workflow, files), do: names(workflow, path, jobs), else: []
 
       _no_workflow ->
         []
@@ -34,12 +43,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
         do: "#{title} / #{job_name(job, key)} (#{@event})"
   end
 
-  # YAML 1.1 reads the key `on` as true, and YamlElixir follows it; both forms count.
-  defp on_pull_request?(workflow) do
+  # YAML 1.1 reads the key `on` as true, and YamlElixir follows it; both forms count. The event's path filters apply to
+  # the changed files.
+  defp on_pull_request?(workflow, files) do
     case Map.get(workflow, "on", Map.get(workflow, true)) do
       @event -> true
       events when is_list(events) -> @event in events
-      events when is_map(events) -> Map.has_key?(events, @event)
+      %{@event => event} -> PathFilter.runs?(event, files)
       _other -> false
     end
   end

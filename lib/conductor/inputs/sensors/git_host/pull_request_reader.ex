@@ -23,19 +23,21 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
           {PullRequest.t(), Conductor.Core.Facts.Epic.t(), Comments.t(), RequiredChecks.t() | nil}
   def read(card, milestone) do
     {:ok, pull_request} = GitHost.pull_request(card)
-    fact = fact(card, pull_request)
+    files = files(card, pull_request)
+    fact = fact(card, pull_request, files)
     {:ok, comments} = GitHost.discussion(card, fact.number)
 
     {fact, EpicReader.read(card, milestone, fact.head), Comments.of(card, comments),
-     required_checks(card, pull_request)}
+     required_checks(card, pull_request, files)}
   end
 
-  # The checks that the repo's CI files on master require, and those that reported on the newest commit
-  # (conductor#122). A merged pull request needs none: the merge ends the walk.
-  defp required_checks(card, %{number: number, merged: false, base: base} = pull_request)
+  # The checks that the repo's CI files on master require of a pull request that changes `files`, and those that
+  # reported on the newest commit (conductor#122, conductor#449). A merged pull request needs none: the merge ends the
+  # walk.
+  defp required_checks(card, %{number: number, merged: false, base: base} = pull_request, files)
        when is_integer(number) and is_binary(base) do
     [repo, _number] = String.split(card, "#", parts: 2)
-    {:ok, required} = GitHost.required_checks(repo, base)
+    {:ok, required} = GitHost.required_checks(repo, base, files)
 
     %RequiredChecks{
       card: card,
@@ -45,14 +47,14 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
     }
   end
 
-  defp required_checks(_card, _pull_request), do: nil
+  defp required_checks(_card, _pull_request, _files), do: nil
 
-  defp fact(card, nil), do: %PullRequest{card: card}
+  defp fact(card, nil, _files), do: %PullRequest{card: card}
 
-  defp fact(card, %{number: nil, unlinked: unlinked}),
+  defp fact(card, %{number: nil, unlinked: unlinked}, _files),
     do: %PullRequest{card: card, unlinked: unlinked}
 
-  defp fact(card, pull_request),
+  defp fact(card, pull_request, files),
     do: %PullRequest{
       card: card,
       number: pull_request.number,
@@ -63,11 +65,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
       title: Map.get(pull_request, :title),
       mergeable: Map.get(pull_request, :mergeable),
       ci_commit: Map.get(pull_request, :ci_commit),
-      files: files(card, pull_request.number)
+      files: files
     }
 
-  defp files(card, number) do
+  # The files that the Card's pull request changes, read once for both Facts. A failed read raises, as each read of the
+  # GitHost Sensor does: then the Sensor sends no Fact, and no RequiredChecks Fact leaves out a job on files that
+  # Conductor did not read (conductor#449).
+  defp files(card, %{number: number}) when is_integer(number) do
     {:ok, files} = GitHost.changed_files(card, number)
     files
   end
+
+  defp files(_card, _pull_request), do: []
 end
