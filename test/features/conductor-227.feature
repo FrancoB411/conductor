@@ -13,3 +13,8 @@ Feature: Conductor adds no new shell script
     Given a script that the Owner put on the allowed list
     When CI runs
     Then the check passes
+
+  Scenario: The share of the cores of conductor#456 needs no shell script
+    Given this clone, whose config gives each Engineer its share of the cores
+    When CI runs
+    Then the check passes, and no shell script sets ERL_FLAGS
