@@ -24,7 +24,9 @@ defmodule Conductor.BuiltSite do
   end
 
   defp build_once do
-    folder = Path.join(System.tmp_dir!(), "conductor-site-#{System.unique_integer([:positive])}")
+    # One folder for each checkout and partition, in the checkout's own build folder (conductor#456): the Engineers
+    # share the workstation's /tmp, where a folder of another Card user with the same name stopped the build.
+    folder = Path.join(Mix.Project.build_path(), "site#{System.get_env("MIX_TEST_PARTITION")}")
 
     capture_io(:stderr, fn ->
       capture_io(fn -> Mix.Task.rerun("site.build", ["--output", folder]) end)
