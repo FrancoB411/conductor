@@ -19,40 +19,46 @@ defmodule Conductor.Adapters.GitHost.Gitea.WorkflowsTest do
         runs-on: ubuntu-latest
     """
 
-    assert Workflows.required(".gitea/workflows/pr-qa.yml", text) ==
+    assert Workflows.required(".gitea/workflows/pr-qa.yml", text, :unknown) ==
              ["PR QA / Lint the workflows (pull_request)", "PR QA / test (pull_request)"]
   end
 
   test "the events as a word or a list count, and a file with no name takes its path" do
     assert Workflows.required(
              ".gitea/workflows/a.yml",
-             "on: pull_request\njobs:\n  scan: {runs-on: x}\n"
+             "on: pull_request\njobs:\n  scan: {runs-on: x}\n",
+             :unknown
            ) ==
              [".gitea/workflows/a.yml / scan (pull_request)"]
 
     assert Workflows.required(
              "b.yml",
-             "name: B\non: [push, pull_request]\njobs:\n  scan: {runs-on: x}\n"
+             "name: B\non: [push, pull_request]\njobs:\n  scan: {runs-on: x}\n",
+             :unknown
            ) ==
              ["B / scan (pull_request)"]
   end
 
   test "a file that runs on no pull request, a job with a matrix, and a text that is no workflow give none" do
-    assert Workflows.required("c.yml", "name: C\non: push\njobs:\n  build: {runs-on: x}\n") == []
+    assert Workflows.required(
+             "c.yml",
+             "name: C\non: push\njobs:\n  build: {runs-on: x}\n",
+             :unknown
+           ) == []
 
     matrix =
       "name: D\non: pull_request\njobs:\n  test:\n    strategy:\n      matrix:\n        os: [a, b]\n"
 
-    assert Workflows.required("d.yml", matrix) == []
+    assert Workflows.required("d.yml", matrix, :unknown) == []
 
-    assert Workflows.required("e.yml", "jobs: [") == []
-    assert Workflows.required("f.yml", "name: F\n") == []
+    assert Workflows.required("e.yml", "jobs: [", :unknown) == []
+    assert Workflows.required("f.yml", "name: F\n", :unknown) == []
   end
 
   test "the CI files of this repo name the checks that Gitea wrote on master's newest pull request commit" do
     names =
       for path <- Path.wildcard(".gitea/workflows/*.yml"),
-          name <- Workflows.required(path, File.read!(path)),
+          name <- Workflows.required(path, File.read!(path), :unknown),
           do: name
 
     assert "PR QA / test (pull_request)" in names

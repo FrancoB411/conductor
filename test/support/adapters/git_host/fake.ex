@@ -137,7 +137,18 @@ defmodule Conductor.Adapters.GitHost.Fake do
   end
 
   @impl true
-  def changed_files(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:files] || []))}
+  def changed_files(card, _number) do
+    Agent.get(__MODULE__, fn state ->
+      case state[card][:files_error] do
+        nil -> {:ok, state[card][:files] || []}
+        reason -> {:error, reason}
+      end
+    end)
+  end
+
+  @doc "Each later read of the files that the Card's pull request changes answers `{:error, reason}` (conductor#449)."
+  @spec fail_changed_files(String.t(), term()) :: :ok
+  def fail_changed_files(card, reason), do: change(card, &Map.put(&1, :files_error, reason))
 
   @doc "The Card's pull request changes the files `files` (conductor#210)."
   @spec set_files(String.t(), [String.t()]) :: :ok
@@ -427,7 +438,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
   @impl true
-  def required_checks(_repo, _ref), do: {:ok, []}
+  def required_checks(_repo, _ref, _files), do: {:ok, []}
 
   @impl true
   def file(repo, _branch, path) do
