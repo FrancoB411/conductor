@@ -190,6 +190,25 @@ defmodule Conductor.Features.Conductor427Test do
     assert "hidden" in classes(body) and "group-data-top:grid" in classes(body)
     assert body |> LazyHTML.query("h3") |> LazyHTML.text() =~ "Card 430"
     assert LazyHTML.text(body) =~ "The Owner can test a Card."
+
+    # A card behind the top one shows only its strip: its body, with the title heading and the description, stays
+    # hidden, and its strip holds no heading and no description. The strip's middle column is the one-line, truncated
+    # title preview of design v39 and of conductor#453's strip; the top card hides that preview.
+    for n <- ~w(431 432) do
+      article = "#lanes-stack-conductor-#{n}"
+      assert doc |> LazyHTML.query("#{article}[data-top]") |> Enum.empty?()
+      [behind] = doc |> LazyHTML.query("#{article} > div") |> Enum.to_list()
+      assert "hidden" in classes(behind) and "group-data-top:grid" in classes(behind)
+      [strip] = doc |> LazyHTML.query("#{article} > button") |> Enum.to_list()
+      assert strip |> LazyHTML.query("h3, p") |> Enum.empty?()
+      refute LazyHTML.text(strip) =~ "The Owner can test a Card."
+      [_number, preview, _time, _pill] = children(strip)
+      assert "truncate" in classes(preview)
+    end
+
+    [top_strip] = doc |> LazyHTML.query("#lanes-stack-conductor-430 > button") |> Enum.to_list()
+    [_number, top_preview, _time, _pill] = children(top_strip)
+    assert "group-data-top:invisible" in classes(top_preview)
     :ok
   end
 
@@ -315,6 +334,10 @@ defmodule Conductor.Features.Conductor427Test do
   defp pill(article),
     do:
       article |> LazyHTML.query("button > span.rounded-field") |> LazyHTML.text() |> String.trim()
+
+  defp children(node) do
+    node |> LazyHTML.child_nodes() |> Enum.filter(&(LazyHTML.tag(&1) != []))
+  end
 
   defp classes(node), do: node |> LazyHTML.attribute("class") |> List.first("") |> String.split()
 
