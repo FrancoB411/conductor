@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor201Test do
   # dendral/conductor#201: the Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test
-  # of its Scenarios passes (guides/architecture/card-lifecycle.md, "Epic done"). The steps drive the real Gitea
-  # Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex): each commit of a pull request holds
+  # of its Scenarios passes (guides/architecture/card-lifecycle.md, "Epic done"). Since conductor#425 the Epic is a
+  # milestone whose description holds the Feature, and its Cards are the Cards of the milestone. The steps drive the
+  # real Gitea Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex): each commit of a pull request holds
   # its own files, and the GitHost Sensor reads the Epic test from the commit.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
@@ -94,9 +95,8 @@ defmodule Conductor.Features.Conductor201Test do
           _,
           %{card: card, epic: epic} do
     assert StateKeeperReads.stage(card) == :done
-    assert Twin.state(epic) == "closed"
-    assert [comment] = Twin.comments(epic)
-    assert comment =~ card
+    assert milestone_state(epic) == "closed"
+    assert [comment] = closing_comments(card)
     assert comment =~ "c0ffee1"
 
     # A Card of the Epic whose Epic test still carries a :gap tag closes no Epic.
@@ -115,8 +115,8 @@ defmodule Conductor.Features.Conductor201Test do
     Twin.owner_merges(gap_card)
     ticks(gap_card, 2)
     assert StateKeeperReads.stage(gap_card) == :done
-    assert Twin.state(gap_epic) == "open"
-    assert Twin.comments(gap_epic) == []
+    assert milestone_state(gap_epic) == "open"
+    assert closing_comments(gap_card) == []
   end
 
   # Scenario: A Card with a stale Epic test waits in Build
@@ -167,24 +167,29 @@ defmodule Conductor.Features.Conductor201Test do
     assert Twin.statuses(card)["conductor/EpicTestMatchesFeature"] == "success"
   end
 
-  # An open Epic whose `### Epic` section holds `feature`, in a repo of its own: the StateKeeper is one process for all
-  # tests. The Epic stays in Draft: Conductor does not move it.
+  @milestone "The report"
+
+  # An open Epic: the milestone "The report" whose description holds `feature`, in a repo of its own, since the
+  # StateKeeper is one process for all tests. It gives the Epic's name, `<repo>#m<id>`, and the repo.
   defp new_epic(feature) do
     repo = "conductor-#{System.unique_integer([:positive])}"
-    epic = Twin.add_card(repo)
-    Twin.write_card(epic, "### Epic\n```gherkin\n" <> feature <> "```\n")
-    {epic, repo}
+    Twin.describe_milestone(repo, @milestone, "```gherkin\n" <> feature <> "```\n")
+    {repo <> "#m" <> Integer.to_string(Twin.milestone_id(repo, @milestone)), repo}
   end
 
-  # A reversible Card of `epic` whose text passes SpecValid, moved into Build by the Owner.
-  defp new_card(repo, epic) do
+  defp milestone_state(epic) do
+    [repo, _id] = String.split(epic, "#", parts: 2)
+    Twin.milestone_state(repo, @milestone)
+  end
+
+  # The comments on the Card that close its Epic: Conductor writes others on the Card too, such as its code review.
+  defp closing_comments(card), do: Enum.filter(Twin.comments(card), &(&1 =~ "<!-- epic-closed "))
+
+  # A reversible Card of the Epic's milestone whose text passes SpecValid, moved into Build by the Owner.
+  defp new_card(repo, _epic) do
     card = Twin.add_card(repo)
-
-    Twin.write_card(
-      card,
-      CardText.valid(put: %{"Now We Can" => "The report lists the tests.\n\nEpic: " <> epic})
-    )
-
+    Twin.write_card(card, CardText.valid())
+    Twin.put_milestone(card, @milestone)
     Twin.move(card, "Build")
     tick(card)
     card

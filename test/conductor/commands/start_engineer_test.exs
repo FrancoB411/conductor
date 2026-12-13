@@ -42,21 +42,21 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert prompt =~ "- [ ] " <> line
   end
 
-  test "the first prompt of a Card of an Epic holds the Epic's Feature (conductor#201)" do
-    Fake.add_card("conductor#300")
+  test "the first prompt of a Card of an Epic holds the Feature of its milestone (conductor#201, conductor#425)" do
     feature = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n"
-    Fake.write_card("conductor#300", "### Epic\n```gherkin\n" <> feature <> "```\n")
-    Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
+
+    Fake.add_milestone("conductor", 3, "Dates.\n```gherkin\n" <> feature <> "```\n", [
+      "conductor#7"
+    ])
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
-    assert prompt =~ "Epic conductor#300"
+    assert prompt =~ "Epic conductor#m3"
     assert prompt =~ feature
   end
 
-  test "the first prompt of a Card of an Epic with no Feature holds no Epic" do
-    Fake.add_card("conductor#300")
-    Fake.write_card("conductor#7", "### Now We Can\nAll.\n\nEpic: conductor#300\n")
+  test "the first prompt of a Card in a plain milestone holds no Epic" do
+    Fake.add_milestone("conductor", 1, "The Cards of the Known breaks list.", ["conductor#7"])
 
     assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()

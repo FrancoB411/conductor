@@ -52,6 +52,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "milestones", id], "GET"),
     do: {:milestone, %{"org" => org, "repo" => repo, "id" => URI.decode(id)}}
 
+  # Gitea's edit of a milestone, such as its close (conductor#425).
+  defp match(["api", "v1", "repos", org, repo, "milestones", id], "PATCH"),
+    do: {:edit_milestone, %{"org" => org, "repo" => repo, "id" => URI.decode(id)}}
+
   defp match(["api", "v1", "repos", org, repo, "issues", number, "dependencies"], "GET"),
     do: {:dependencies, %{"org" => org, "repo" => repo, "number" => number}}
 

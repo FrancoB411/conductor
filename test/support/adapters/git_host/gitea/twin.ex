@@ -296,6 +296,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec put_milestone(String.t(), String.t()) :: :ok
   def put_milestone(card, title), do: update(&{:ok, Answers.put_milestone(&1, card, title)})
 
+  @doc "The Owner or the TechLead makes the milestone titled `title` of `repo`, open and with no description."
+  @spec add_milestone(String.t(), String.t()) :: :ok
+  def add_milestone(repo, title), do: update(&{:ok, Answers.add_milestone(&1, repo, title)})
+
+  @doc "The Owner or the TechLead writes `description` as the description of the milestone titled `title` of `repo`."
+  @spec describe_milestone(String.t(), String.t(), String.t()) :: :ok
+  def describe_milestone(repo, title, description),
+    do: update(&{:ok, Answers.describe_milestone(&1, repo, title, description)})
+
+  @doc "The id of the milestone titled `title` of `repo`."
+  @spec milestone_id(String.t(), String.t()) :: pos_integer()
+  def milestone_id(repo, title), do: read(&Answers.milestone(&1, repo, title).id)
+
+  @doc ~s(The state of the milestone titled `title` of `repo`: "open" or "closed".)
+  @spec milestone_state(String.t(), String.t()) :: String.t()
+  def milestone_state(repo, title), do: read(&Answers.milestone(&1, repo, title).state)
+
   @doc "The Card's issue closes, as a merge of its pull request closes it."
   @spec close(String.t()) :: :ok
   def close(card), do: update(&{:ok, Answers.close(&1, card)})

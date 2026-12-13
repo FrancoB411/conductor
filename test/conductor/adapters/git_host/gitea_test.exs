@@ -295,6 +295,30 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert uri =~ ~r{/repos/dendral/conductor/issues/15\z}
   end
 
+  # dendral/conductor#425: built on Sat 2026-12-12 from read-only reads of the real Gitea through the Gitea MCP server
+  # (conductor#454 and its milestone 4 "Usability"), since the Engineer's session held no Gitea token for
+  # RECORD_CASSETTES=1. It keeps the answer fields that the Adapter and the twin Contract read.
+  test "reads the id of the milestone that holds a Card" do
+    with_gitea_stub("gitea_card_milestone", fn ->
+      assert {:ok, %{milestone: 4, state: "closed"}} = Gitea.card("conductor#454")
+    end)
+
+    with_gitea_stub("gitea_card", fn ->
+      assert {:ok, %{milestone: nil}} = Gitea.card("conductor#84")
+    end)
+  end
+
+  # dendral/conductor#425: built by hand in the form of Gitea's answer to an edit of a milestone (200, with the
+  # milestone), from the read of the milestone 4 "Usability": a recorded close would close the real milestone.
+  test "closes a milestone" do
+    with_gitea_stub("gitea_close_milestone", fn ->
+      assert Gitea.close_milestone("conductor", 4) == :ok
+    end)
+
+    assert [{"PATCH", uri, %{"state" => "closed"}}] = requests("gitea_close_milestone")
+    assert uri =~ ~r{/repos/dendral/conductor/milestones/4\z}
+  end
+
   # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
   test "reads a pending CI on the newest commit, and CIEnded fails on it, so Conductor waits" do
     with_gitea_stub("gitea_pull_request_pending", fn ->

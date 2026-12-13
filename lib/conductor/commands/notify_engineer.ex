@@ -7,8 +7,8 @@ defmodule Conductor.Commands.NotifyEngineer do
   (`priv/prompts/engineer/<kind>.md`) and types it into the Engineer's session.
 
   The CommandPicker also picks it when the Epic test of a Card of an Epic does not hold the Epic's newest Feature
-  (`input: "epic_test"`, the fix of `EpicTestMatchesFeature`, conductor#201). Then it reads the Epic that the Card's
-  text names, and the AI Session Adapter types the prompt `priv/prompts/engineer/epic_test.md`, which names the Epic and
+  (`input: "epic_test"`, the fix of `EpicTestMatchesFeature`, conductor#201). Then it reads the Epic of the Card's
+  milestone (`StartEngineer.epic/3`, conductor#425), and the AI Session Adapter types the prompt `priv/prompts/engineer/epic_test.md`, which names the Epic and
   the two files of its Epic test.
 
   It never types during a turn. While the Engineer works on a turn, or waits on a dialog, the Command waits
@@ -28,6 +28,7 @@ defmodule Conductor.Commands.NotifyEngineer do
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Commands.StartEngineer
   alias Conductor.Core.Epic
   alias Conductor.Scope
   alias Conductor.Turns
@@ -46,24 +47,24 @@ defmodule Conductor.Commands.NotifyEngineer do
     with :ok <- Authorizer.authorize(scope, :notify_engineer, card) do
       cond do
         not AISession.running?(card) -> :ok
-        Turns.between?(card) -> tell(card, input, text)
+        Turns.between?(card) -> tell(scope, card, input, text)
         true -> {:snooze, @wait}
       end
     end
   end
 
-  # A stale Epic test names the Epic that the Card's newest text names; a Card that names none any more gets nothing.
-  defp tell(card, "epic_test", _text) do
-    with {:ok, %{body: body}} <- GitHost.card(card) do
-      case Epic.of(body) do
+  # A stale Epic test names the Epic of the Card's milestone now; a Card in no Epic any more gets nothing.
+  defp tell(scope, card, "epic_test", _text) do
+    with {:ok, text} <- GitHost.card(card) do
+      case StartEngineer.epic(scope, card, text.milestone) do
         nil ->
           :ok
 
-        epic ->
+        %{epic: epic} ->
           AISession.tell_epic_test(card, epic, Epic.feature_path(epic), Epic.runner_path(epic))
       end
     end
   end
 
-  defp tell(card, input, text), do: AISession.tell_input(card, input, text)
+  defp tell(_scope, card, input, text), do: AISession.tell_input(card, input, text)
 end
