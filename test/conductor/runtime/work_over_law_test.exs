@@ -29,10 +29,24 @@ defmodule Conductor.Runtime.WorkOverLawTest do
     end
   end
 
+  # Dendral-Platform#805: a Card that the Owner moved to the Done column by hand, with no merge, at any Stage before
+  # Done, with its issue open or closed.
+  property "a Card in the Done column with no merge gets session-not-ended, and the pass stops its Engineer" do
+    check all(
+            state <- card_state(),
+            stage <- member_of([:draft, :build, :review]),
+            max_runs: 200
+          ) do
+      done = %{state | held?: true, engineer?: true, column: "Done", stage: stage}
+      assert WorkLaw.cause(done) == "session-not-ended", inspect(done)
+      assert WorkLaw.stops?(done), inspect(done)
+    end
+  end
+
   property "a Card whose work goes on keeps its Engineer at every pass" do
     check all(
             state <- card_state(),
-            column <- member_of([:none, "Draft", "Build", "Review", "Done"]),
+            column <- member_of([:none, "Draft", "Build", "Review"]),
             stage <- member_of([:draft, :build, :review]),
             issue <- member_of(["open", nil]),
             max_runs: 500

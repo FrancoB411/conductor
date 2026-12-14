@@ -9,7 +9,8 @@ defmodule Conductor.Core.Work do
 
   1. `:not_open`: the StateKeeper holds no Facts of the Card. It deletes the row of a Card that steps into Done, so
      after a restart such a Card is not open.
-  2. `:done`: the walk of the Card gives Done.
+  2. `:done`: the walk of the Card gives Done, or the Card is in the Done column with no merge: the Owner moved it
+     there by hand, so the walk does not reach Done (Dendral-Platform#805).
   3. `:off_board`: the Board Sensor read no column for the Card: the Owner took it off the Board.
   4. `:closed`: the issue of the Card is closed, in any column, such as a Card that the TechLead closed in Build.
 
@@ -29,6 +30,8 @@ defmodule Conductor.Core.Work do
       :not_open
       iex> Conductor.Core.Work.over(%{column: "Done"}, %{stage: :done})
       :done
+      iex> Conductor.Core.Work.over(%{column: "Done"}, %{stage: :review})
+      :done
       iex> Conductor.Core.Work.over(%{column: nil}, %{stage: :build})
       :off_board
       iex> Conductor.Core.Work.over(%{column: "Build", card: %Conductor.Core.Facts.Card{card: "c#1", state: "closed"}}, %{stage: :build})
@@ -39,6 +42,7 @@ defmodule Conductor.Core.Work do
   @spec over(Facts.t() | nil, map() | nil) :: why() | nil
   def over(nil, _walk), do: :not_open
   def over(_facts, %{stage: :done}), do: :done
+  def over(%{column: "Done"}, _walk), do: :done
   def over(%{column: nil}, _walk), do: :off_board
   def over(%{card: %{state: "closed"}}, _walk), do: :closed
   def over(_facts, _walk), do: nil

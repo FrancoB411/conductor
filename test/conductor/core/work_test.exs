@@ -19,6 +19,13 @@ defmodule Conductor.Core.WorkTest do
   # Each route, as a Card state of the law (test/support/work_law.ex) whose Engineer runs.
   @routes %{
     "Done" => %{column: "Done", stage: :done, issue: "closed"},
+    # Dendral-Platform#805: the Owner moved the Card to Done by hand, with no merge, so the walk stays in Review.
+    "Done column with no merge" => %{column: "Done", stage: :review, issue: "open"},
+    "Done column with no merge, issue closed" => %{
+      column: "Done",
+      stage: :review,
+      issue: "closed"
+    },
     "off the Board" => %{column: nil, stage: :build, issue: "open"},
     "closed in Draft" => %{column: "Draft", stage: :draft, issue: "closed"},
     "closed in Build" => %{column: "Build", stage: :build, issue: "closed"},
