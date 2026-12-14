@@ -10,7 +10,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   adds an issue in no column to a column by its global id too.
 
   For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `open_cards/2` those of one
-  of its milestones,
+  of its milestones, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
   closes it (conductor#425), `blockers/1` reads the
   dependencies of an issue (`link_blocker/2` and `unlink_blocker/2` write and remove one, conductor#338), `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
@@ -83,6 +83,31 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          %{"repository" => %{"full_name" => full_name}, "number" => number} <- issues,
          [^org, repo] <- [String.split(full_name, "/", parts: 2)],
          do: "#{repo}##{number}"
+       )}
+    end
+  end
+
+  @impl true
+  @doc """
+  The open Cards in the column titled `title` of the Board project, each with its title and the title of its milestone
+  (nil for none), from the same one list of the column's issues (conductor#465). A closed issue goes.
+  """
+  @spec open_cards_in(String.t()) :: {:ok, [GitHost.board_card()]} | {:error, term()}
+  def open_cards_in(title) do
+    org = setting(:org)
+
+    with {:ok, board} <- board(),
+         {:ok, column} <- column_titled(board, title),
+         {:ok, issues} <- all(issues_path(board, column)) do
+      {:ok,
+       for(
+         %{"repository" => %{"full_name" => full_name}, "state" => "open"} = issue <- issues,
+         [^org, repo] <- [String.split(full_name, "/", parts: 2)],
+         do: %{
+           card: "#{repo}##{issue["number"]}",
+           title: issue["title"],
+           milestone: get_in(issue, ["milestone", "title"])
+         }
        )}
     end
   end

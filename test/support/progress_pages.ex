@@ -240,9 +240,18 @@ defmodule ConductorWeb.ProgressPages do
     cards = ready ++ one ++ more
     waits_on = waits_on(ready, one, more)
 
+    milestone = milestone(length(cards))
+    own = {"conductor", milestone.title}
+
     %{
-      milestone: milestone(length(cards)),
-      cards: Map.new(cards, &{&1, %{waits_on: waits_on[&1], waited_by: waited_by(&1, waits_on)}}),
+      milestone: milestone,
+      cards:
+        Map.new(
+          cards,
+          &{&1, %{waits_on: waits_on[&1], waited_by: waited_by(&1, waits_on), milestone: own}}
+        ),
+      milestones: %{own => milestone},
+      names: Map.new(cards, &{&1, title(key(&1))}),
       draft: {"Draft", :not_running},
       titles: Map.new(cards, &{&1, title(key(&1))}),
       ready: ready,

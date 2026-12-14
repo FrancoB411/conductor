@@ -51,6 +51,8 @@ defmodule Conductor.Runtime.ProgressViewTest do
                 one: [],
                 more: [],
                 cards: %{},
+                milestones: %{},
+                names: %{},
                 draft: {"Draft", :not_running}
               }}
   end

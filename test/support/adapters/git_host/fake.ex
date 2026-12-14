@@ -361,20 +361,66 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def open_cards(_repo), do: {:ok, []}
 
+  # The open Cards of a milestone that a test made (`add_milestone/4`), each its own title (conductor#465); none for
+  # any other milestone.
   @impl true
-  def open_cards(_repo, _milestone), do: {:ok, []}
+  def open_cards(repo, title) do
+    Agent.get(__MODULE__, fn state ->
+      held = held_milestone(Map.get(state, :milestones, %{}), repo, title)
+      {:ok, if(held, do: cards_of(state, repo, held.id), else: [])}
+    end)
+  end
+
+  defp cards_of(state, repo, id),
+    do:
+      for(
+        {card, %{milestone: ^id, state: "open"}} <- state,
+        is_binary(card),
+        repo(card) == repo,
+        do: %{card: card, title: card}
+      )
+
+  # The open Cards of `column` (conductor#465): each Card is its own title, with the title of its milestone.
+  @impl true
+  def open_cards_in(column) do
+    Agent.get(__MODULE__, fn state ->
+      held = Map.get(state, :milestones, %{})
+
+      {:ok,
+       for {card, %{column: ^column, state: "open"} = facts} <- state, is_binary(card) do
+         %{card: card, title: card, milestone: title_of(held, card, facts.milestone)}
+       end}
+    end)
+  end
+
+  defp title_of(_held, _card, nil), do: nil
+  defp title_of(held, card, id), do: held[{repo(card), id}].title
+
+  defp repo(card), do: card |> String.split("#") |> hd()
+
+  @doc """
+  How many times the GitHost Sensor read `kind`: `:blockers`, one dependency list of a Card, or `:milestone`, one
+  milestone (conductor#465). Each read counts once.
+  """
+  @spec reads(:blockers | :milestone) :: non_neg_integer()
+  def reads(kind), do: Agent.get(__MODULE__, &Map.get(&1, {:reads, kind}, 0))
+
+  defp count_read(kind),
+    do: Agent.update(__MODULE__, &Map.update(&1, {:reads, kind}, 1, fn n -> n + 1 end))
 
   # A milestone that a test made (`add_milestone/3`) answers as it is, by its id or its title; a read of milestones
   # fails when a test made it fail (`fail_milestones/1`). Any other milestone is a plain open milestone with no Card,
   # as the roadmap Sensor reads it (conductor#302).
   @impl true
   def milestone(repo, title) do
+    count_read(:milestone)
+
     Agent.get(__MODULE__, fn state ->
       held = Map.get(state, :milestones, %{})
 
       case {Map.get(state, :milestone_error), held_milestone(held, repo, title)} do
         {nil, nil} -> {:ok, plain_milestone(repo, title)}
-        {nil, milestone} -> {:ok, milestone}
+        {nil, milestone} -> {:ok, counted(milestone, state, repo)}
         {reason, _milestone} -> {:error, reason}
       end
     end)
@@ -382,9 +428,26 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   defp held_milestone(held, repo, title),
     do:
-      Enum.find_value(held, fn {{^repo, id}, m} ->
-        if "#{id}" == title or m.title == title, do: m
+      Enum.find_value(held, fn
+        {{^repo, id}, m} -> if "#{id}" == title or m.title == title, do: m
+        {_other_repo, _m} -> nil
       end)
+
+  # A milestone that a test made counts its open and its closed Cards, as Gitea counts them.
+  defp counted(milestone, state, repo) do
+    held =
+      for {card, %{milestone: id, state: card_state}} <- state,
+          is_binary(card),
+          id == milestone.id,
+          repo(card) == repo,
+          do: card_state
+
+    %{
+      milestone
+      | open: Enum.count(held, &(&1 == "open")),
+        closed: Enum.count(held, &(&1 == "closed"))
+    }
+  end
 
   defp plain_milestone(repo, title),
     do: %{
@@ -419,6 +482,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
     Enum.each(cards, &put_milestone(&1, id))
   end
+
+  @doc "The TechLead names the milestone `id` of `repo` `title`, as the Owner sees it in Gitea (conductor#465)."
+  @spec name_milestone(String.t(), pos_integer(), String.t()) :: :ok
+  def name_milestone(repo, id, title),
+    do: Agent.update(__MODULE__, &put_in(&1, [:milestones, {repo, id}, :title], title))
 
   @doc "The TechLead puts the Card in the milestone with the id `id`, or takes it out of its milestone for nil."
   @spec put_milestone(String.t(), pos_integer() | nil) :: :ok
@@ -461,6 +529,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # of conductor#122 and conductor#338 run on the Gitea twin.
   @impl true
   def blockers(card) do
+    count_read(:blockers)
     linked = Agent.get(__MODULE__, &Map.get(&1, {:blockers, card}, []))
     {:ok, for(blocker <- linked, do: %{card: blocker, title: blocker, open: true})}
   end

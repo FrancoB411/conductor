@@ -112,12 +112,19 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   defp titled(lane, facts, dependencies),
     do: Map.put(lane, :title, title(lane.card, facts, dependencies))
 
-  # The title of `card`: from the roadmap milestone, from a Card outside it that a Card of it waits on, or from the
-  # Card's pull request.
+  # The title of `card`: from the roadmap milestone, from a Card outside it that a Card of it waits on, from the open
+  # Cards on the Board in any repo (conductor#465), or from the Card's pull request.
   defp title(card, facts, dependencies) do
-    get_in(dependencies || %{}, [Access.key(:cards, %{}), card, :title]) ||
-      get_in(dependencies || %{}, [Access.key(:outside, %{}), card]) ||
-      get_in(facts, [:pull_request, Access.key(:title)])
+    found = dependencies || %{}
+
+    Enum.find_value(
+      [
+        [Access.key(:cards, %{}), card, :title],
+        [Access.key(:outside, %{}), card],
+        [Access.key(:board, %{}), card, :title]
+      ],
+      &get_in(found, &1)
+    ) || get_in(facts, [:pull_request, Access.key(:title)])
   end
 
   # Cards sort by repo, then by number as a number.

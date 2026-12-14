@@ -268,18 +268,26 @@ defmodule Conductor.Features.Conductor427Test do
         {card, %{title: "Card #{number(card)}", blockers: blockers}}
       end)
 
+    milestone = %{
+      id: 9,
+      title: "Release 2",
+      description: "",
+      state: "open",
+      url: @milestone_url,
+      open: map_size(cards),
+      closed: closed
+    }
+
+    # The GitHost Sensor gives each open Card of the milestone to the tray too, with the key of its milestone
+    # (conductor#465).
+    own = {"conductor", "Release 2"}
+
     :ok =
       StateKeeper.update(%Dependencies{
         cards: cards,
-        milestone: %{
-          id: 9,
-          title: "Release 2",
-          description: "",
-          state: "open",
-          url: @milestone_url,
-          open: map_size(cards),
-          closed: closed
-        }
+        milestone: milestone,
+        board: Map.new(cards, fn {card, entry} -> {card, Map.put(entry, :milestone, own)} end),
+        milestones: %{own => milestone}
       })
   end
 
