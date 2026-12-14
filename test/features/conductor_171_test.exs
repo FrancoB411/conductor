@@ -101,10 +101,17 @@ defmodule Conductor.Features.Conductor171Test do
            _,
            %{card: card} do
     # The Engineer started before the hooks release, so it wrote no state line. A person closes the Card's issue
-    # with no merge, and leaves the Card in Build.
+    # with no merge, and leaves the Card in Build. The pass after the close picks the Stop Command (conductor#464), and
+    # the Command still waits in ObanUniqueJob, so the Engineer runs at the next Clock Fact.
     drag_into_build(card)
-    Fake.close(card)
     pass()
+    Fake.close(card)
+    :ok = Board.read_all()
+    :ok = Engineers.read_all()
+
+    assert [_stop] =
+             Oban.Job |> Repo.all() |> Enum.filter(&(&1.args["command"] == "stop_engineer"))
+
     assert StateKeeperReads.stage(card) == :build
     assert FakeAISession.running?(card)
     assert [%{hook: nil}] = StateKeeperReads.engineers()

@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
+  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
@@ -81,12 +82,14 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @doc "What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`), from `known`."
   @spec of(String.t(), known()) :: map()
   def of(card, known) do
+    pull_request = get_in(known.cards, [card, :facts, :pull_request])
+
     %{
       stage: get_in(known.cards, [card, :walk, :stage]),
-      closed?: get_in(known.cards, [card, :facts, :card, Access.key(:state)]) == "closed",
-      ci: get_in(known.cards, [card, :facts, :pull_request, Access.key(:ci)]),
-      pull: get_in(known.cards, [card, :facts, :pull_request, Access.key(:number)]),
-      unlinked: unlinked(card, get_in(known.cards, [card, :facts, :pull_request])),
+      over: Stops.over(get_in(known.cards, [card, :facts]), get_in(known.cards, [card, :walk])),
+      ci: pull_request && pull_request.ci,
+      pull: pull_request && pull_request.number,
+      unlinked: unlinked(card, pull_request),
       engineer: known.engineers[card],
       green_since: known.green[card],
       irreversible?: irreversible?(get_in(known.cards, [card, :facts, :card])),

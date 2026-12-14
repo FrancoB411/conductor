@@ -147,11 +147,11 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :report_delay}, %{comment: comment}),
     do: "Alerted the Owner of a Delay: #{first_sentence(comment)}."
 
-  defp sentence(%{command: :stop_engineer}, %{why: :done}),
-    do: "Stopped the Engineer: the Card is Done."
+  defp sentence(%{command: :stop_engineer}, %{why: why, found?: true}),
+    do: "Stopped the Engineer: Conductor found it running after its work ended, as #{route(why)}."
 
-  defp sentence(%{command: :stop_engineer}, %{why: :off_board}),
-    do: "Stopped the Engineer: the Owner took the Card off the Board."
+  defp sentence(%{command: :stop_engineer}, %{why: why}),
+    do: "Stopped the Engineer: #{route(why)}."
 
   defp sentence(%{command: :stop_engineer}, %{ended: _ended}),
     do: "Removed the Building label: the Engineer session ended while the work goes on."
@@ -186,6 +186,12 @@ defmodule Conductor.Core.Reasons do
   defp settings_event("session-start-" <> _at), do: "a session of the Account started"
   defp settings_event("start-" <> _at), do: "Conductor started"
   defp settings_event(event), do: event
+
+  # The route by which a Card's work ended (`Conductor.Core.Work.over/2`, conductor#464).
+  defp route(:done), do: "the Card is Done"
+  defp route(:off_board), do: "the Owner took the Card off the Board"
+  defp route(:closed), do: "the Card's issue is closed"
+  defp route(:not_open), do: "the Card is not open in the StateKeeper"
 
   defp role(:owner), do: "Owner"
   defp role(:tech_lead), do: "TechLead"

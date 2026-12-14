@@ -18,31 +18,40 @@ defmodule Conductor.Core.StopsTest do
         [card: "conductor#1", session: "card-conductor-1", hook: hook, at: @before] ++ fields
       )
 
-  defp view(fields),
-    do:
-      Map.merge(
-        %{
-          stage: :build,
-          closed?: false,
-          ci: nil,
-          engineer: nil,
-          green_since: nil,
-          conductor_error: nil
-        },
-        Map.new(fields)
-      )
+  # A view of the Card, with `over` as `Conductor.Core.Work.over/2` gives it for the Stage: `:done` in Done, and
+  # `:not_open` for a Card that the StateKeeper holds no Facts of (Stage nil), unless the fields name it.
+  defp view(fields) do
+    fields = Map.new(fields)
+    stage = Map.get(fields, :stage, :build)
+
+    Map.merge(
+      %{
+        stage: stage,
+        over: over(stage),
+        ci: nil,
+        engineer: nil,
+        green_since: nil,
+        conductor_error: nil
+      },
+      fields
+    )
+  end
+
+  defp over(nil), do: :not_open
+  defp over(:done), do: :done
+  defp over(_stage), do: nil
 
   defp open(cause, began_at), do: %{cause: cause, began_at: began_at}
 
-  # A Card that is closed (Done, unknown to the StateKeeper, or its issue closed in any column) with no session, and
-  # any state that a later Rule reads.
+  # A Card whose work is over (Done, off the Board, unknown to the StateKeeper, or its issue closed in any column) with
+  # no session, and any state that a later Rule reads.
   defp closed_view do
     gen all(
           stage <- member_of([nil, :draft, :build, :review, :done]),
-          closed? <- if(stage in [nil, :done], do: boolean(), else: constant(true)),
+          over <- member_of([:done, :off_board, :closed, :not_open]),
           state <- later_state()
         ) do
-      view([stage: stage, closed?: closed?] ++ Map.to_list(state))
+      view([stage: stage, over: over] ++ Map.to_list(state))
     end
   end
 
@@ -189,14 +198,14 @@ defmodule Conductor.Core.StopsTest do
     # Stop, as Rule 1 comes before the check of the hooks.
     test "One: a closed Card not in Done whose session runs is session-not-ended, with hooks or none" do
       for stage <- [:build, :review], hook <- [nil, "Stop", "UserPromptSubmit"] do
-        view = view(stage: stage, closed?: true, engineer: engineer(hook, at: nil))
+        view = view(stage: stage, over: :closed, engineer: engineer(hook, at: nil))
         assert cause(view, @now) == {"session-not-ended", @now}, inspect({stage, hook})
       end
 
       # Zero: an open Card whose Engineer has no hooks is not stopped; a closed Card with no session is not stopped
       # either (conductor#382).
       assert cause(view(engineer: engineer(nil, at: nil)), @now) == nil
-      assert cause(view(closed?: true), @now) == nil
+      assert cause(view(over: :closed), @now) == nil
     end
 
     # conductor#382: conductor#224 was closed in Build, SpecValid held it in Draft, and a `spec-invalid` Stop that

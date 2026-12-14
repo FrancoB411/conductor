@@ -6,7 +6,10 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   From each `Engineers` Fact it marks whether the Engineer of each Card runs, and gives the Events of the marks for the
   StateKeeper to publish:
 
-  - a `WorkEnded` Event for a Card whose work ended and whose Engineer runs where none ran (conductor#58);
+  - a `WorkEnded` Event for each Card whose work is over (`Conductor.Core.Work.over/2`) and whose Engineer runs, at
+    each Fact (conductor#58, conductor#464). It is a level, not a change, so an end that Conductor missed still stops
+    the Engineer at the next Poller pass. A running Engineer of a Card that the StateKeeper does not hold gets it too:
+    that Card is not open;
   - an `EngineerEnded` Event for a Card whose work goes on and whose Engineer ran and runs no more (conductor#202).
 
   It also marks whether the TechLead's session runs, and gives a `TechLeadMissing` Event when a Fact first finds it
@@ -22,6 +25,7 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   alias Conductor.Core.Events
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.TechLeadMissing
+  alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.EngineerQueue
   alias Conductor.Runtime.StateKeeper.Settings
@@ -42,7 +46,17 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
          events ++ new}
       end)
 
-    {Map.new(marked), events}
+    {Map.new(marked), events ++ not_open(cards, Map.keys(running))}
+  end
+
+  # The `WorkEnded` Event of each running Engineer of a Card that the StateKeeper does not hold (conductor#464). A
+  # session whose name names no Card has no Card (nil), and gets none.
+  defp not_open(cards, running) do
+    for card <- Enum.sort(running),
+        is_binary(card),
+        not Map.has_key?(cards, card),
+        event <- Events.of_running(card, nil, nil, true),
+        do: event
   end
 
   @doc """
@@ -85,8 +99,8 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
 
   defp events(card, %{facts: facts, walk: walk, engineer?: was, line_at: line_at}, now),
     do:
-      Events.of_engineer(card, facts, walk, was, now) ++
-        EngineerEnded.of(card, {was, line_at}, now, Events.ended?(facts, walk))
+      Events.of_running(card, facts, walk, now) ++
+        EngineerEnded.of(card, {was, line_at}, now, Work.over?(facts, walk))
 
   @doc "The turns of a new StateKeeper (`StateKeeper.EngineerQueue.new/0`)."
   defdelegate new_turns(), to: EngineerQueue, as: :new

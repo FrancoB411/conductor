@@ -290,8 +290,13 @@ defmodule Conductor.Runtime.StateKeeperTest do
       :ok = StateKeeper.update(engineers([card]))
       assert_received {:event, %WorkEnded{card: ^card, why: :done, engineer?: true}}
 
-      # The same Engineers again publish nothing.
+      # The same Engineers again publish the Event again, found running after its work ended (conductor#464): the
+      # CommandPicker picks the same fingerprint, so ObanUniqueJob runs one Stop Command.
       :ok = StateKeeper.update(engineers([card]))
+      assert_received {:event, %WorkEnded{card: ^card, why: :done, engineer?: true, found?: true}}
+
+      # Once the Engineer stopped, nothing more.
+      :ok = StateKeeper.update(engineers([]))
       refute_received {:event, %WorkEnded{}}
     end
 
