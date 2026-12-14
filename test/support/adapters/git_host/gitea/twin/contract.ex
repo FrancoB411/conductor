@@ -17,7 +17,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   @reads %{
     projects: [["id"], ["title"]],
     columns: [["id"], ["title"], ["sorting"]],
-    column_issues: [["id"], ["number"], ["title"], ["state"], ["repository", "full_name"]],
+    column_issues: [
+      ["id"],
+      ["number"],
+      ["title"],
+      ["state"],
+      ["milestone", "title"],
+      ["repository", "full_name"]
+    ],
     pulls: [
       ["number"],
       ["state"],

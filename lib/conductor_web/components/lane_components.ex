@@ -247,6 +247,7 @@ defmodule ConductorWeb.LaneComponents do
       </p>
       <span
         :if={@card[:other]}
+        data-other-milestone
         class="mt-1.5 inline-block rounded-field border border-dashed border-line px-2 text-tag tracking-wide text-muted"
         title={gettext("This Card is in another milestone")}
       >

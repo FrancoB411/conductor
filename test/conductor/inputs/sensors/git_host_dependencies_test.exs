@@ -6,8 +6,8 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
   its links in both directions.
 
   It keeps the rule "Each Sensor read is bounded" (guides/architecture/loop-and-state.md, section 3): for N open Cards
-  on the Board, one read makes at most N dependency reads and one read for each milestone in use. The Fake GitHost
-  counts each read.
+  on the Board and M more open Cards of the roadmap milestone off the Board, one read makes N + M dependency reads and
+  one read for each milestone in use. The Fake GitHost counts each read.
   """
 
   # Not async: the StateKeeper and the test GitHost are named processes, and the test names the roadmap milestone in
@@ -33,6 +33,9 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     "conductor#470" => {[], "Review", 20},
     "conductor#471" => {["Dendral-Platform#802"], "Draft", nil}
   }
+
+  # An open Card of the roadmap milestone that the Owner took off the Board: the roadmap graph still reads it.
+  @off_board "conductor#472"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -64,7 +67,11 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     ])
 
     Fake.name_milestone("Dendral-Platform", 12, "Franco reaches everything from anywhere")
-    Fake.add_milestone("conductor", 20, "", ["conductor#470"])
+
+    # The roadmap milestone "Release 2" holds conductor#470, which is on the Board, and @off_board, which is not.
+    Fake.add_card(@off_board)
+    Fake.take_off_board(@off_board)
+    Fake.add_milestone("conductor", 20, "", ["conductor#470", @off_board])
     Fake.name_milestone("conductor", 20, "Release 2")
 
     # A Card in Done and a closed Card are finished: the Sensor reads neither.
@@ -75,19 +82,20 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     :ok
   end
 
-  test "for N open Cards on the Board, one read makes at most N dependency reads and one read per milestone" do
+  test "for N open Cards on the Board and M more of the roadmap milestone, one read makes N + M dependency reads and one read per milestone" do
     :ok = GitHostSensor.read_dependencies()
 
-    assert Fake.reads(:blockers) <= map_size(@board)
+    # N = 5 open Cards on the Board, and M = 1 open Card of the roadmap milestone off the Board. conductor#470 is on the
+    # Board and in the roadmap milestone: the Sensor reads it once. The Card in Done and the closed Card: never.
+    assert Fake.reads(:blockers) == map_size(@board) + 1
 
-    # The two milestones of the Board's Cards: "Release 2", the roadmap milestone, holds conductor#470, which is on the
-    # Board too, and the Sensor reads both the Card and the milestone once.
-    assert Fake.reads(:milestone) <= 2
+    # The two milestones in use: "Release 2", the roadmap milestone, and the milestone of the Dendral-Platform Cards.
+    assert Fake.reads(:milestone) == 2
 
     # The next read reads as much again: the bound holds on each run, and nothing grows.
     :ok = GitHostSensor.read_dependencies()
-    assert Fake.reads(:blockers) <= 2 * map_size(@board)
-    assert Fake.reads(:milestone) <= 4
+    assert Fake.reads(:blockers) == 2 * (map_size(@board) + 1)
+    assert Fake.reads(:milestone) == 4
   end
 
   test "each Card's tray holds its own milestone and its links in both directions, across repos" do
@@ -119,6 +127,14 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
 
     assert tray.cards["conductor#470"].other == "Release 2"
     assert tray.cards["Dendral-Platform#802"].other == nil
+
+    # The tray draws the name of the other milestone on that Graph card only.
+    doc = LazyHTML.from_fragment(render_component(&LaneComponents.dependency_tray/1, tray))
+
+    [label] =
+      doc |> LazyHTML.query("[data-graph=waits-on] [data-other-milestone]") |> Enum.to_list()
+
+    assert String.trim(LazyHTML.text(label)) == "Release 2"
 
     # conductor#470: the milestone of its own repo, and the Card of the other repo that waits on it.
     tray = ProgressRows.tray(data, "conductor#470")

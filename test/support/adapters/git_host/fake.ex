@@ -64,6 +64,10 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @impl true
   def move(card, column), do: change(card, &%{&1 | column: column, moves: [column | &1.moves]})
 
+  @doc "The Owner takes the Card off the Board: it stays open, in no column (conductor#465)."
+  @spec take_off_board(String.t()) :: :ok
+  def take_off_board(card), do: change(card, &%{&1 | column: nil})
+
   @doc "The columns the Card moved into, in order."
   @spec moves(String.t()) :: [String.t()]
   def moves(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].moves))
