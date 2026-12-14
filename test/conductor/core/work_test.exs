@@ -1,0 +1,92 @@
+defmodule Conductor.Core.WorkTest do
+  # conductor#464: the one rule that says when a Card's work is over, and the pass that stops the Engineer of each
+  # such Card, by each route.
+  use ExUnit.Case, async: true
+
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Reasons
+  alias Conductor.Runtime.StateKeeper.CardMarks
+  alias Conductor.Runtime.StateKeeper.WorkLaw
+
+  doctest Conductor.Core.Work
+
+  @card "conductor#464"
+  @at ~U[2026-12-14 21:00:00Z]
+
+  # Each route, as a Card state of the law (test/support/work_law.ex) whose Engineer runs.
+  @routes %{
+    "Done" => %{column: "Done", stage: :done, issue: "closed"},
+    "off the Board" => %{column: nil, stage: :build, issue: "open"},
+    "closed in Draft" => %{column: "Draft", stage: :draft, issue: "closed"},
+    "closed in Build" => %{column: "Build", stage: :build, issue: "closed"},
+    "closed in Review" => %{column: "Review", stage: :review, issue: "closed"},
+    "not open in the StateKeeper" => %{
+      held?: false,
+      column: "Build",
+      stage: :build,
+      issue: "open"
+    }
+  }
+
+  test "each route makes the pass pick stop_engineer" do
+    for {route, fields} <- @routes do
+      state = Map.merge(%{held?: true, engineer?: true, hook: "Stop"}, fields)
+      assert WorkLaw.stops?(state), route
+      assert WorkLaw.cause(state) == "session-not-ended", route
+    end
+  end
+
+  test "a Card whose work ended before Conductor started gets stop_engineer at the first pass" do
+    # After a restart no Card's Engineer is marked: the first Engineers Fact finds it running.
+    entry = %{
+      facts: %{column: "Build", card: %Card{card: @card, state: "closed"}},
+      walk: %{stage: :build},
+      results: %{},
+      engineer?: false,
+      line_at: nil,
+      behind?: false,
+      jobs?: false
+    }
+
+    fact = %{engineers: [%Engineer{card: @card, session: "card-conductor-464", at: @at}]}
+    {_cards, events} = CardMarks.mark_engineers(%{@card => entry}, fact)
+
+    assert [%WorkEnded{card: @card, why: :closed, engineer?: true, found?: true} = event] = events
+
+    assert CommandPicker.stop(event) == [
+             %{command: :stop_engineer, card: @card, fingerprint: @card <> ":stop_engineer"}
+           ]
+
+    assert Reasons.of(%{command: :stop_engineer, card: @card}, event) =~
+             "found it running after its work ended, as the Card's issue is closed"
+  end
+
+  test "each pass gives the Event again while the Engineer runs, and none once it stopped" do
+    entry = %{
+      facts: %{column: nil},
+      walk: %{stage: :build},
+      results: %{},
+      engineer?: true,
+      line_at: nil,
+      behind?: false,
+      jobs?: false
+    }
+
+    running = %{engineers: [%Engineer{card: @card, session: "card-conductor-464", at: @at}]}
+    {cards, first} = CardMarks.mark_engineers(%{@card => entry}, running)
+    {cards, second} = CardMarks.mark_engineers(cards, running)
+    {_cards, stopped} = CardMarks.mark_engineers(cards, %{engineers: []})
+
+    assert [%WorkEnded{why: :off_board}] = first
+    assert first == second
+    assert stopped == []
+  end
+
+  test "a session whose name names no Card gets no Event" do
+    fact = %{engineers: [%Engineer{card: nil, session: "card-odd", at: @at}]}
+    assert {%{}, []} = CardMarks.mark_engineers(%{}, fact)
+  end
+end
