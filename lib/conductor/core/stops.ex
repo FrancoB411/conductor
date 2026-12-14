@@ -7,10 +7,12 @@ defmodule Conductor.Core.Stops do
   A Stop is one span of time in which a Card does not move, with one Cause. The Cause is one of a fixed list (`@causes`):
   a Stop with any other Cause cannot start. The first Rule that matches gives it:
 
-  1. The Card is closed (Done, not open in the StateKeeper, or its issue closed in any column), and its session runs:
-     `session-not-ended`. The Rule comes before the check of the hooks, so an Engineer with no hooks gets it too
-     (conductor#171). A closed Card with no session is not stopped, in any column: no Rule below gives it a Cause, so a
-     closed Card ends its Stop, and the Progress page shows only Cards that can still move (conductor#382).
+  1. The Card's work is over (`over`, from `Conductor.Core.Work.over/2`: Done, off the Board, not open in the
+     StateKeeper, or its issue closed in any column), and its session runs: `session-not-ended`. The same rule makes
+     the next Poller pass stop the Engineer (conductor#464), so the Stop lasts at most one pass. The Rule comes before
+     the check of the hooks, so an Engineer with no hooks gets it too (conductor#171). A Card whose work is over and
+     that has no session is not stopped, in any column: no Rule below gives it a Cause, so such a Card ends its Stop,
+     and the Progress page shows only Cards that can still move (conductor#382).
   2. The Owner moved the Card into Build or Review, and it waits on an open blocker, so it stays in Draft
      (`NoBlockers`, conductor#122): `blocked`. Its text names each blocker, its column and its days there, and says
      "it waits on the Owner" for a blocker in Draft. It comes before `spec-invalid`, as `NoBlockers` comes before
@@ -68,6 +70,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
+  alias Conductor.Core.Work
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting no-reason)
 
@@ -147,7 +150,7 @@ defmodule Conductor.Core.Stops do
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), whether its issue is closed, its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
+  of), why its work is over (`over`, `Conductor.Core.Work.over/2`; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   or stopped (nil for none), whether
@@ -161,7 +164,7 @@ defmodule Conductor.Core.Stops do
   """
   @type view :: %{
           required(:stage) => atom() | nil,
-          required(:closed?) => boolean(),
+          required(:over) => Work.why() | nil,
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           optional(:pull) => pos_integer() | nil,
@@ -237,6 +240,14 @@ defmodule Conductor.Core.Stops do
         [{:end, now, ended_by(open, cause, view)} | start(cause, now, view)]
     end
   end
+
+  @doc """
+  Why the work of a Card with `facts` and `walk` is over, or nil while it goes on: the `over` of its view, which Rule 1
+  reads. It is `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop the Card's Engineer
+  (conductor#464).
+  """
+  @spec over(map() | nil, map() | nil) :: Work.why() | nil
+  defdelegate over(facts, walk), to: Work
 
   @doc """
   The notices of `open`, the open Stop of a Card or nil, when `changes` (of `changes/3`) are written at `now`. An end
@@ -349,12 +360,10 @@ defmodule Conductor.Core.Stops do
 
   # The Cause of the Card of `view` at `now`, or nil when the Card moves, with the time that the state began when the
   # Card knows it, or nil.
-  defp cause(%{stage: stage, closed?: closed?, engineer: %Engineer{}}, _now)
-       when stage in [nil, :done] or closed?,
-       do: {"session-not-ended", nil}
+  defp cause(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
+    do: {"session-not-ended", nil}
 
-  defp cause(%{stage: stage, closed?: closed?}, _now) when stage in [nil, :done] or closed?,
-    do: {nil, nil}
+  defp cause(%{over: over}, _now) when over != nil, do: {nil, nil}
 
   defp cause(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
   defp cause(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
@@ -511,10 +520,10 @@ defmodule Conductor.Core.Stops do
 
   defp ended_by(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
 
-  defp ended_by(open, cause, %{stage: stage, closed?: closed?, engineer: engineer}) do
+  defp ended_by(open, cause, %{over: over, engineer: engineer}) do
     cond do
       cause != nil and after?(time(engineer), open.began_at) -> "engineer"
-      stage in [nil, :done] or closed? -> closed_by(open)
+      over != nil -> closed_by(open)
       true -> "card-changed"
     end
   end

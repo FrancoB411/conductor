@@ -13,6 +13,11 @@ defmodule Conductor.Features.Conductor182Test do
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-182.feature"
 
+  # The visual scenario runs Playwright over the story pages and the Progress page at two widths, which took more than
+  # the default 60 seconds on a busy CI runner (conductor#464), as for the visual tests of conductor_406_test.exs.
+  # `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
+  @moduletag {:timeout, :timer.minutes(5)}
+
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
