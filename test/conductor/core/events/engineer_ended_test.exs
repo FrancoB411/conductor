@@ -3,8 +3,9 @@ defmodule Conductor.Core.Events.EngineerEndedTest do
 
   use ExUnit.Case, async: true
 
-  alias Conductor.Core.Events
   alias Conductor.Core.Events.EngineerEnded
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Work
 
   @at ~U[2026-12-05 15:00:00Z]
 
@@ -30,12 +31,17 @@ defmodule Conductor.Core.Events.EngineerEndedTest do
     end
   end
 
-  describe "Events.ended?/2" do
-    test "the work ends in Done or off the Board, and goes on in any other Stage" do
-      assert Events.ended?(%{column: "Done"}, %{stage: :done})
-      assert Events.ended?(%{column: nil}, %{stage: :build})
-      refute Events.ended?(%{column: "Build"}, %{stage: :build})
-      refute Events.ended?(%{column: "Review"}, nil)
+  describe "Work.over?/2" do
+    test "the work ends in Done, off the Board or with its issue closed, and goes on in any other Stage" do
+      assert Work.over?(%{column: "Done"}, %{stage: :done})
+      assert Work.over?(%{column: nil}, %{stage: :build})
+
+      assert Work.over?(%{column: "Build", card: %Card{card: "c#1", state: "closed"}}, %{
+               stage: :build
+             })
+
+      refute Work.over?(%{column: "Build"}, %{stage: :build})
+      refute Work.over?(%{column: "Review"}, nil)
     end
   end
 end

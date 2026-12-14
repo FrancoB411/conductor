@@ -70,10 +70,11 @@ defmodule Conductor.Runtime.StateKeeper do
   Command runs for it.
 
   From each `Engineers` Fact it also marks, for each Card it keeps, whether the Card's Engineer runs, in memory only
-  (conductor#58). When the work of a Card ends (Done, or off the Board), and when a later `Engineers` Fact first names
-  a running Engineer of such a Card, it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4` and
-  `of_engineer/5`), from which the CommandPicker picks the Stop Command. After a restart no Card's Engineer is marked until the first `Engineers`
-  Fact, so that Fact publishes the Event again; ObanUniqueJob drops the repeat.
+  (conductor#58). When the work of a Card ends (`Conductor.Core.Work.over/2`: Done, off the Board, or its issue
+  closed), it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4`), from which the CommandPicker picks
+  the Stop Command. At each `Engineers` Fact it publishes the Event again for each running Engineer of a Card whose work
+  is over, and of a Card it does not keep (`of_running/4`, conductor#464). So an end that Conductor missed, while it
+  was down or a Sensor failed, still stops the Engineer at the next Poller pass; ObanUniqueJob drops the repeat.
 
   It also keeps the time of the last hook of each running Engineer that changed its state. When a new `Engineers` Fact no longer names
   the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper

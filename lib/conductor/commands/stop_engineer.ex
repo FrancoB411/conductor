@@ -1,6 +1,7 @@
 defmodule Conductor.Commands.StopEngineer do
   @moduledoc """
-  Ends the Engineer of a Card whose work ended: the Card got to Done, or the Owner took it off the Board (conductor#58).
+  Ends the Engineer of a Card whose work ended (`Conductor.Core.Work.over/2`): the Card got to Done, the Owner took it
+  off the Board, its issue is closed, or the StateKeeper does not keep it (conductor#58, conductor#464).
 
   It asks the Authorizer first; only the system Scope and the Owner may end an Engineer. Then the AI Session Adapter ends
   the Engineer the way a person does, and removes the Card's clone when it holds no work that is not pushed. The

@@ -13,15 +13,15 @@ defmodule Conductor.Core.Events do
     second comment;
   - one `InputArrived` for each new Input of a Card in Build: a change of its Card text, or a new Comment of the Owner
     or the TechLead (`Conductor.Core.Notices`, conductor#57);
-  - one `WorkEnded` (`of_ending/4`) when the Card's work ends: it got to Done, or the Owner took it off the Board
-    (conductor#58); after it one `EpicMet`, when the Card's merge meets its open Epic (conductor#201).
+  - one `WorkEnded` (`of_ending/4`) when the Card's work ends (`Conductor.Core.Work.over/2`: Done, off the Board, its
+    issue closed; conductor#58, conductor#464); after it one `EpicMet`, when the Card steps into Done and its merge meets
+    its open Epic (conductor#201).
 
   `of_dependencies/2` gives the Event of a new `Dependencies` Fact, the dependencies of the open Cards (conductor#73).
 
-  `of_engineer/5` gives the `WorkEnded` Event of a Card whose work ended when a new `Engineers` Fact first names its
-  running Engineer (conductor#58).
-
-  `ended?/2` tells whether the work of a Card ended (conductor#202).
+  `of_running/4` gives the `WorkEnded` Event of a Card whose work is over at each `Engineers` Fact that names its
+  running Engineer (conductor#464). It is a level, not a change: an end that Conductor missed, while it was down or a
+  Sensor failed, still stops the Engineer at the next Poller pass.
 
   `of_checks/3` gives the `ChecksRan` Event of a walk that ran Checks on a Card's pull request (conductor#54).
 
@@ -37,6 +37,7 @@ defmodule Conductor.Core.Events do
   alias Conductor.Core.Events.Walked
   alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts
+  alias Conductor.Core.Work
 
   @doc """
   The Events of `card` when its Facts go from `saved` to `facts` and its walk from `before` to `walk`, in the order
@@ -52,33 +53,38 @@ defmodule Conductor.Core.Events do
 
   @doc """
   The Events of `card` when its Facts and walk go from `{saved, before}` to `{facts, walk}`, with `engineer?` true when
-  its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work, and after it one `EpicMet`
-  when the Card steps into Done and its merge meets its open Epic (conductor#201).
+  its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work (`Conductor.Core.Work.over/2`),
+  and after it one `EpicMet` when the Card steps into Done and its merge meets its open Epic (conductor#201).
   """
   @spec of_ending(String.t(), {Facts.t(), map() | nil}, {Facts.t(), map()}, boolean()) :: [
           WorkEnded.t() | EpicMet.t()
         ]
   def of_ending(card, {saved, before}, {facts, walk}, engineer?) do
-    {was, now} = {ended(saved, before), ended(facts, walk)}
+    ending =
+      case {Work.over(saved, before), Work.over(facts, walk)} do
+        {nil, why} when why != nil -> [%WorkEnded{card: card, why: why, engineer?: engineer?}]
+        _same -> []
+      end
 
-    of_work(card, {was, engineer?}, {now, engineer?}) ++
-      EpicMet.of(card, {saved, was}, {facts, now})
+    ending ++ EpicMet.of(card, {saved, done(before)}, {facts, done(walk)})
   end
 
   @doc """
-  The Event of `card`, with `facts` and `walk`, when a new `Engineers` Fact says that its Engineer runs (`now`) where
-  the last said `was` (conductor#58): one `WorkEnded` when the Card's work ended and its Engineer runs where none ran.
+  The Event of `card`, with `facts` and `walk` (nil for a Card that the StateKeeper holds no Facts of), when a new
+  `Engineers` Fact says whether its Engineer runs (`running?`, conductor#464): one `WorkEnded`, `found?: true`, when
+  the Card's work is over and its Engineer runs. The StateKeeper reads it at each `Engineers` Fact, so a Card whose
+  Engineer still runs after its work ended gets it at each Poller pass, until the Engineer stops; ObanUniqueJob runs
+  its Stop Command once.
   """
-  @spec of_engineer(String.t(), Facts.t(), map() | nil, boolean(), boolean()) :: [WorkEnded.t()]
-  def of_engineer(card, facts, walk, was, now),
-    do: of_work(card, {ended(facts, walk), was}, {ended(facts, walk), now})
+  @spec of_running(String.t(), Facts.t() | nil, map() | nil, boolean()) :: [WorkEnded.t()]
+  def of_running(card, facts, walk, true) do
+    case Work.over(facts, walk) do
+      nil -> []
+      why -> [%WorkEnded{card: card, why: why, engineer?: true, found?: true}]
+    end
+  end
 
-  @doc """
-  True when the work of a Card with `facts` and `walk` ended: its walk gives Done, or the Board Sensor read no column
-  for it. The StateKeeper reads it for the `EngineerEnded` Event of a Card whose work goes on (conductor#202).
-  """
-  @spec ended?(Facts.t(), map() | nil) :: boolean()
-  def ended?(facts, walk), do: ended(facts, walk) != nil
+  def of_running(_card, _facts, _walk, false), do: []
 
   @doc """
   The Event of `card` when its Facts and saved Check results go from `before` to `now`, each `{facts, results}`
@@ -125,26 +131,7 @@ defmodule Conductor.Core.Events do
   def of_dependencies(same, same), do: []
   def of_dependencies(_saved, fact), do: [%DependenciesChanged{dependencies: fact}]
 
-  # Why the work of a Card ended, or nil while it goes on; and whether the Card's Engineer runs.
-  @typep work :: {:done | :off_board | nil, boolean()}
-
-  # Why the work of a Card with `facts` and `walk` ended: `:done` when the walk gives Done, `:off_board` when the Board
-  # Sensor read no column for it, and nil while the work goes on.
-  @spec ended(Facts.t(), map() | nil) :: :done | :off_board | nil
-  defp ended(_facts, %{stage: :done}), do: :done
-  defp ended(%{column: nil}, _walk), do: :off_board
-  defp ended(_facts, _walk), do: nil
-
-  # The Event of `card` when its work goes from `before` to `now`: one `WorkEnded` when the work ends, and one when an
-  # Engineer of a Card whose work ended runs where none ran. None while the work goes on, and none with no change.
-  @spec of_work(String.t(), work(), work()) :: [WorkEnded.t()]
-  defp of_work(_card, _before, {nil, _engineer?}), do: []
-
-  defp of_work(card, {nil, _was}, {why, engineer?}),
-    do: [%WorkEnded{card: card, why: why, engineer?: engineer?}]
-
-  defp of_work(card, {_why, false}, {why, true}),
-    do: [%WorkEnded{card: card, why: why, engineer?: true}]
-
-  defp of_work(_card, _before, _now), do: []
+  # `:done` when the walk gives Done, for the `EpicMet` Event: only the step into Done meets an Epic.
+  defp done(%{stage: :done}), do: :done
+  defp done(_walk), do: nil
 end

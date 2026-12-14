@@ -13,8 +13,11 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
   alias Conductor.Commands.MoveCard
   alias Conductor.Commands.StartEngineer
   alias Conductor.Commands.TellEngineer
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
 
   import Ecto.Query, only: [from: 2]
@@ -73,6 +76,35 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
              :ok
   end
 
+  # Integration (conductor#464): each Poller pass picks the Stop Command again while the Engineer of a Card whose work
+  # is over runs; the fingerprint `<card>:stop_engineer` keeps one job, so the Engineer stops once. This test keeps the
+  # rule "A Command runs once per Card and cause".
+  test "the Stop Command that each pass picks for a Card whose work is over runs once", %{
+    card: card
+  } do
+    picks =
+      for event <- [
+            %WorkEnded{card: card, why: :closed, engineer?: true},
+            %WorkEnded{card: card, why: :closed, engineer?: true, found?: true},
+            %WorkEnded{card: card, why: :closed, engineer?: true, found?: true}
+          ],
+          command <- CommandPicker.stop(event),
+          do: command
+
+    assert [stop, stop, stop] = picks
+
+    assert Enum.map(picks, &ObanUniqueJob.enqueue(&1, "Stopped the Engineer.")) ==
+             [:ok, :dropped, :dropped]
+
+    assert [_one] =
+             Repo.all(
+               from(job in Oban.Job,
+                 where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+                 where: fragment("json_extract(?, '$.command')", job.args) == "stop_engineer"
+               )
+             )
+  end
+
   # Unit (conductor#59): the Reason goes with the job, and is no unique key.
   test "the job keeps the Reason, and a second enqueue with another Reason is still dropped", %{
     card: card
@@ -84,7 +116,7 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
              :dropped
 
     assert [%{"reason" => "Started the Engineer: the Card is in Build."}] =
-             Conductor.Runtime.Storage.Repo.all(
+             Repo.all(
                from(job in Oban.Job,
                  where: fragment("json_extract(?, '$.card')", job.args) == ^card,
                  select: job.args
