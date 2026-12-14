@@ -247,6 +247,7 @@ defmodule ConductorWeb.LaneComponents do
       </p>
       <span
         :if={@card[:other]}
+        data-other-milestone
         class="mt-1.5 inline-block rounded-field border border-dashed border-line px-2 text-tag tracking-wide text-muted"
         title={gettext("This Card is in another milestone")}
       >
@@ -258,13 +259,14 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   The dependency tray of the picked Card: the milestone bar along its top edge, with the milestone's name left and
-  its count right; the Cards that the picked Card waits on left of it and the Cards that wait on it right, joined by
+  its count right, and no bar for a Card in no milestone (conductor#465); the Cards that the picked Card waits on left of it and the Cards that wait on it right, joined by
   squared arrows (`ConductorWeb.LaneLayout`); and the Draft chips of the milestone. A side with more than 5 Cards
   shows them compact. On a phone the sides stand above and below the picked Card.
   """
   attr :milestone, :map,
     required: true,
-    doc: "`:name`, `:href`, `:closed`, `:total` and `:running` of the picked Card's milestone"
+    doc:
+      "`:name`, `:href`, `:closed`, `:total` and `:running` of the picked Card's milestone, or nil for a Card in none"
 
   attr :picked, :map, required: true, doc: "the Graph card of the picked Card, with its `:id`"
   attr :cards, :map, required: true, doc: "the Graph card of each Card id that an edge names"
@@ -300,7 +302,10 @@ defmodule ConductorWeb.LaneComponents do
         )
       ]}
     >
-      <div class="mb-3.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 text-note text-muted">
+      <div
+        :if={@milestone}
+        class="mb-3.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 text-note text-muted"
+      >
         <.milestone_bar milestone={@milestone} />
         <a
           data-milestone-link
@@ -543,7 +548,9 @@ defmodule ConductorWeb.LaneComponents do
       <%= if @lanes == [] do %>
         <p class="py-6 text-center text-sm text-muted">{gettext("No cards in development")}</p>
       <% else %>
-        <div class={@stale && "opacity-60"}>
+        <%!-- Its own stacking context: the z-index of a Lane card or the tray orders them only among each other, so
+             the sticky top bar and the side drawer stay above them when the page scrolls (conductor#465). --%>
+        <div class={["isolate", @stale && "opacity-60"]}>
           <.lane_stack
             id={"#{@id}-stack"}
             lanes={@lanes}

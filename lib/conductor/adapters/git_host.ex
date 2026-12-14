@@ -6,7 +6,8 @@ defmodule Conductor.Adapters.GitHost do
   (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
-  dependencies of the open Cards of the roadmap milestone, the milestone's count (conductor#302) and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
+  dependencies of the open Cards of the roadmap milestone and of the open Cards on the Board, with the count of each
+  milestone that holds one (conductor#302, conductor#465), and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The LinkBlocker and UnlinkBlocker Commands write and remove a dependency of a
   Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
@@ -208,6 +209,15 @@ defmodule Conductor.Adapters.GitHost do
   @callback open_cards(repo :: String.t(), milestone :: String.t()) ::
               {:ok, [titled()]} | {:error, term()}
 
+  @typedoc "An open Card on the Board: its title, and the title of its milestone, nil for none (conductor#465)."
+  @type board_card :: %{card: card(), title: String.t(), milestone: String.t() | nil}
+
+  @doc """
+  The open Cards in the column titled `column` of the Board, in any repo of the org, each with its title and the title
+  of its milestone: the Cards of the dependency tray (conductor#465).
+  """
+  @callback open_cards_in(column :: String.t()) :: {:ok, [board_card()]} | {:error, term()}
+
   @typedoc """
   A milestone of a repo: its id, its title, its description, its state (`"open"` or `"closed"`), the address of its
   page, and how many of its Cards are open and closed (conductor#302, conductor#425).
@@ -327,6 +337,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The open Cards of the milestone titled `milestone` of `repo`, each with its title."
   @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
   def open_cards(repo, milestone), do: host().open_cards(repo, milestone)
+
+  @doc "The open Cards in the column titled `column` of the Board, each with its title and its milestone's title."
+  @spec open_cards_in(String.t()) :: {:ok, [board_card()]} | {:error, term()}
+  def open_cards_in(column), do: host().open_cards_in(column)
 
   @doc "The milestone of `repo` that `title` names by its title or by its id, with its count of open and closed Cards."
   @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}

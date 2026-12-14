@@ -6,7 +6,8 @@ defmodule Conductor.Core.Facts.Blockers do
   none). The StateKeeper keeps the list as the Card's `:blockers` Fact; the Check NoBlockers reads it, and the
   `blocked` Stop names each blocker (`Conductor.Core.Stops`).
 
-  The `Dependencies` Fact holds only the Cards of the roadmap repo, so it does not serve a Card of another repo.
+  The `Dependencies` Fact holds no column and no time of a blocker, and the GitHost Sensor reads it on its own Poller,
+  not with the Card, so it does not serve the Check.
   """
 
   @typedoc "One open Card that the Card waits on."

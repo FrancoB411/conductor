@@ -5,7 +5,8 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   owner of the `burn_downs` table (guides/architecture/boundary.md, rule 11).
 
   - `roadmap/1`: the roadmap graph of the newest `Dependencies` Fact (`Conductor.Core.Roadmap.groups/1`), and for each
-    open Card its neighbours (`Conductor.Core.Roadmap.neighbours/2`), for the dependency tray (conductor#427).
+    open Card on the Board, in any repo, its milestone and its neighbours (`Conductor.Core.Roadmap.neighbours/2`), for
+    the dependency tray (conductor#427, conductor#465).
   - `count/3` and `burn_down/0`: at the first Clock Fact of a day of the Owner's time zone that comes after a `Dependencies` Fact, it saves
     the row of the day (`Conductor.Core.BurnDown`) through `StateKeeper.BurnDownTable`, which also deletes the rows
     older than 30 days.
@@ -19,27 +20,49 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   @doc """
   The roadmap graph of `dependencies`, the newest `Dependencies` Fact or nil: the milestone with the link of its page
   (the GitHost Adapter gives it), the title of each open Card, the open Cards by how many open Cards each waits on
-  (`Conductor.Core.Roadmap.groups/1`), and `cards`: for each open Card, the open Cards it waits on and the open Cards
-  that wait on it (`Conductor.Core.Roadmap.neighbours/2`), and the pill of a Card that no Engineer works on yet.
+  (`Conductor.Core.Roadmap.groups/1`), and the pill of a Card that no Engineer works on yet.
+
+  For the dependency tray (conductor#465) it gives `cards`: for each open Card on the Board or in the roadmap
+  milestone, in any repo, the key of its milestone (nil for none), the open Cards it waits on and the open Cards that
+  wait on it (`Conductor.Core.Roadmap.neighbours/2`); `milestones`, each of their milestones by its key; and `names`,
+  the title of each of these Cards and of each open Card that one of them waits on.
   """
   @spec roadmap(map() | nil) :: map()
   def roadmap(nil),
-    do: %{milestone: nil, titles: %{}, ready: [], one: [], more: [], cards: %{}, draft: draft()}
+    do: %{
+      milestone: nil,
+      titles: %{},
+      ready: [],
+      one: [],
+      more: [],
+      cards: %{},
+      milestones: %{},
+      names: %{},
+      draft: draft()
+    }
 
   def roadmap(dependencies) do
-    edges = Roadmap.edges(dependencies)
-
     dependencies
     |> Roadmap.groups()
     |> Map.merge(%{
       milestone: dependencies.milestone,
-      titles: Map.new(dependencies.cards, fn {card, %{title: title}} -> {card, title} end),
-      cards:
-        Map.new(dependencies.cards, fn {card, _card} ->
-          {card, Roadmap.neighbours(card, edges)}
-        end),
+      titles: titles(dependencies.cards),
+      cards: links(dependencies.board),
+      milestones: dependencies.milestones,
+      names: Map.merge(dependencies.off_board, titles(dependencies.board)),
       draft: draft()
     })
+  end
+
+  defp titles(cards), do: Map.new(cards, fn {card, %{title: title}} -> {card, title} end)
+
+  # For each Card of `board`, the key of its milestone and its neighbours over the edges of every Card of `board`.
+  defp links(board) do
+    edges = for {to, %{blockers: blockers}} <- board, from <- Enum.uniq(blockers), do: {from, to}
+
+    Map.new(board, fn {card, %{milestone: milestone}} ->
+      {card, Map.put(Roadmap.neighbours(card, edges), :milestone, milestone)}
+    end)
   end
 
   # The pill of an open Card that no Engineer works on yet.

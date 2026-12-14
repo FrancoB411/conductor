@@ -52,6 +52,40 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
     end)
   end
 
+  # dendral/conductor#465: the open Cards of one column of the Board, from the recorded real answer of the Build column
+  # (test/cassettes/gitea_cards_in_build.json): each with its title and the title of its milestone, nil for none.
+  test "reads the open Cards of a column of the Board with their titles and milestones" do
+    with_gitea_stub("gitea_cards_in_build", fn ->
+      assert {:ok, [%{card: "conductor#20", title: title, milestone: nil} | _rest]} =
+               Gitea.open_cards_in("Build")
+
+      assert title =~ "Conductor moves a Card"
+    end)
+  end
+
+  # dendral/conductor#465: on the Gitea twin, a Card of another repo keeps its repo and its milestone, and a closed Card
+  # of the column goes.
+  test "reads the open Cards of a column in any repo of the org, each with its milestone" do
+    Twin.new_org()
+    platform = Twin.add_card("Dendral-Platform")
+    Twin.add_milestone("Dendral-Platform", "Franco reaches everything from anywhere")
+    Twin.put_milestone(platform, "Franco reaches everything from anywhere")
+    alone = Twin.add_card("conductor")
+    closed = Twin.add_card("conductor")
+    Twin.close(closed)
+
+    assert {:ok, cards} = Gitea.open_cards_in("Draft")
+
+    assert Enum.sort(cards) == [
+             %{
+               card: platform,
+               title: "Card 1 of Dendral-Platform",
+               milestone: "Franco reaches everything from anywhere"
+             },
+             %{card: alone, title: "Card 1 of conductor", milestone: nil}
+           ]
+  end
+
   test "reads the Cards that a Card waits on, open or closed" do
     with_gitea_stub("gitea_blockers", fn ->
       assert {:ok, blockers} = Gitea.blockers("conductor#57")

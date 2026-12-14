@@ -55,15 +55,23 @@ defmodule ConductorWeb.ProgressRowsTest do
   test "the tray of the Card on top draws its neighbours, its milestone and the Draft chips of the milestone" do
     lanes = [lane(431, nil, 60), lane(9, nil, 60, repo: "platform")]
 
+    milestone = %{title: "Release 2", url: "https://git.example.org/m/9", open: 4, closed: 3}
+    own = {"conductor", "Release 2"}
+    titles = Map.new([430, 431, 432, 433], &{"conductor##{&1}", "Card #{&1}"})
+
     roadmap = %{
-      milestone: %{title: "Release 2", url: "https://git.example.org/m/9", open: 4, closed: 3},
-      titles: Map.new([430, 431, 432, 433], &{"conductor##{&1}", "Card #{&1}"}),
-      cards: %{
-        "conductor#430" => %{waits_on: [], waited_by: ["conductor#431", "conductor#432"]},
-        "conductor#431" => %{waits_on: ["conductor#430"], waited_by: ["conductor#433"]},
-        "conductor#432" => %{waits_on: ["conductor#430"], waited_by: []},
-        "conductor#433" => %{waits_on: ["conductor#431"], waited_by: []}
-      },
+      milestone: milestone,
+      titles: titles,
+      cards:
+        %{
+          "conductor#430" => %{waits_on: [], waited_by: ["conductor#431", "conductor#432"]},
+          "conductor#431" => %{waits_on: ["conductor#430"], waited_by: ["conductor#433"]},
+          "conductor#432" => %{waits_on: ["conductor#430"], waited_by: []},
+          "conductor#433" => %{waits_on: ["conductor#431"], waited_by: []}
+        }
+        |> Map.new(fn {card, links} -> {card, Map.put(links, :milestone, own)} end),
+      milestones: %{own => milestone},
+      names: titles,
       draft: {"Draft", :not_running},
       ready: [],
       one: [],
@@ -88,10 +96,12 @@ defmodule ConductorWeb.ProgressRowsTest do
     assert Enum.map(tray.drafts.ready, & &1.number) == ["#430"]
     assert Enum.map(tray.drafts.waiting, & &1.number) == ["#432", "#433"]
 
-    # A Card of another repo keeps its repo, and stands alone: the milestone holds no edge of it.
+    # A Card of another repo keeps its repo. The Sensor read no link and no milestone of it: no edge, and no milestone
+    # bar (conductor#465).
     other = ProgressRows.tray(data, "platform#9")
     assert other.picked.number == "platform#9"
     assert other.edges == []
+    assert other.milestone == nil
 
     assert ProgressRows.tray(data, nil) == nil
     # A Card whose Engineer stopped running has no Lane, so no tray.

@@ -32,3 +32,35 @@ for (const { state, file } of pages) {
     await expect(page).toHaveScreenshot(`progress-${state}-${width}.png`, { fullPage: true })
   })
 }
+
+// The top bar stays above the open Card and its tray when the page scrolls (conductor#465): the page in its state
+// "short" scrolls until the top Lane card, then the tray, starts 20 px from the top of the window, under the sticky top
+// bar. At each point of the top bar over the card or the tray the browser finds the top bar, and the picture of the
+// window at the first scroll matches baselines/progress-scrolled-<width>.png.
+test("progress scrolled", async ({ page }) => {
+  const { file } = pages.find(({ state }) => state === "short")
+  await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
+  await page.goto(`${server.origin}/stories/${file}`)
+  await page.evaluate(() => document.fonts.ready)
+  const { width } = test.info().project.use.viewport
+
+  for (const part of ["#lanes-stack > article[data-top]", "[data-tray]"]) {
+    const found = await page.evaluate((selector) => {
+      const el = document.querySelector(selector)
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 20)
+      const bar = document.querySelector("#top-bar").getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      // Points across the part, 12 px under its top edge: all inside the top bar, which is 64 px high.
+      const xs = [0.1, 0.5, 0.9].map((f) => box.left + f * box.width)
+      return {
+        top: box.top,
+        bar: bar.bottom,
+        hits: xs.map((x) => document.elementFromPoint(x, box.top + 12)?.closest("#top-bar") != null),
+      }
+    }, part)
+
+    expect(found.top + 12, `${part} starts under the top bar`).toBeLessThan(found.bar)
+    expect(found.hits, `the top bar covers ${part}`).toEqual([true, true, true])
+    if (part.startsWith("#lanes")) await expect(page).toHaveScreenshot(`progress-scrolled-${width}.png`)
+  }
+})

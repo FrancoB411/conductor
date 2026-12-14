@@ -307,7 +307,8 @@ defmodule Conductor.Features.Conductor182Test do
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
     assert status == 0, output
-    assert output =~ "#{(length(pages) + StoryPages.tests(stories)) * 2} passed", output
+    # One more test of the page: "progress scrolled" (conductor#465).
+    assert output =~ "#{(length(pages) + 1 + StoryPages.tests(stories)) * 2} passed", output
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,

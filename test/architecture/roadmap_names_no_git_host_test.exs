@@ -14,6 +14,7 @@ defmodule Conductor.Architecture.RoadmapNamesNoGitHostTest do
   # and the Command; and the modules of the Epic that read and close a milestone (conductor#425).
   @roadmap_files [
     "lib/conductor/inputs/sensors/git_host.ex",
+    "lib/conductor/inputs/sensors/git_host/dependency_reader.ex",
     "lib/conductor/core/facts/dependencies.ex",
     "lib/conductor/core/events/dependencies_changed.ex",
     "lib/conductor/core/roadmap.ex",

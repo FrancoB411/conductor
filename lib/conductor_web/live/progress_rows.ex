@@ -57,10 +57,11 @@ defmodule ConductorWeb.ProgressRows do
 
   @doc """
   The assigns of the dependency tray (`ConductorWeb.LaneComponents.dependency_tray/1`) of `top`, the Card of the Lane
-  card on top, from `data` (`of/1`): its milestone with its name, its link and its count, the Card with the Cards it
-  waits on and the Cards that wait on it (`Conductor.Core.Roadmap.neighbours/2`, through the StateKeeper), and the
-  Draft chips of the milestone. Nil with no Lane on top or before the first `Dependencies` Fact. A Card outside the
-  milestone stands alone, with no dependency.
+  card on top, from `data` (`of/1`): the picked Card's own milestone with its name, its link and its count (nil for a
+  Card in no milestone), the Card with the Cards it waits on and the Cards that wait on it, in any repo of the
+  organization (`Conductor.Core.Roadmap.neighbours/2`, through the StateKeeper), and the Draft chips of its milestone
+  (conductor#465). A Card of another milestone shows the name of its milestone. When the tray holds Cards of two or more
+  repos, each Card shows its repo. Nil with no Lane on top or before the first `Dependencies` Fact.
   """
   @spec tray(map(), String.t() | nil) :: map() | nil
   def tray(_data, nil), do: nil
@@ -76,36 +77,57 @@ defmodule ConductorWeb.ProgressRows do
   defp tray(roadmap, lanes, home, lane) do
     running = Map.new(lanes, &{&1.card, &1.pill})
 
-    %{waits_on: waits_on, waited_by: waited_by} =
-      roadmap.cards[lane.card] || %{waits_on: [], waited_by: []}
+    %{waits_on: waits_on, waited_by: waited_by, milestone: own} =
+      roadmap.cards[lane.card] || %{waits_on: [], waited_by: [], milestone: nil}
+
+    home = tray_home([lane.card | waits_on ++ waited_by], home)
 
     %{
-      milestone: milestone(roadmap, lanes),
-      picked: %{id: lane.card, number: lane.number, title: lane.title, pill: lane.pill},
-      cards: Map.new(waits_on ++ waited_by, &{&1, graph_card(&1, roadmap, running, home)}),
-      edges:
-        for(on <- waits_on, do: {on, lane.card}) ++
-          for(waiter <- waited_by, do: {lane.card, waiter}),
-      drafts: drafts(roadmap, running, home)
+      milestone: milestone(roadmap, lanes, own),
+      picked: %{id: lane.card, number: short(lane.card, home), title: lane.title, pill: lane.pill},
+      cards: Map.new(waits_on ++ waited_by, &{&1, graph_card(&1, roadmap, running, home, own)}),
+      edges: edges(lane.card, waits_on, waited_by),
+      drafts: drafts(roadmap, running, home, own)
     }
   end
 
-  # The milestone of the tray: its name, the link of its page, its count, and how many of its Cards run.
-  defp milestone(%{milestone: milestone, titles: titles}, lanes),
-    do: %{
+  # The home repo of a tray: none when its Cards are of two or more repos, so each Card shows its repo.
+  defp tray_home(cards, home) do
+    case cards |> Enum.map(&elem(key(&1), 0)) |> Enum.uniq() do
+      [_one] -> home
+      _many -> nil
+    end
+  end
+
+  defp edges(card, waits_on, waited_by),
+    do: for(on <- waits_on, do: {on, card}) ++ for(waiter <- waited_by, do: {card, waiter})
+
+  # The milestone of the tray: its name, the link of its page, its count, and how many of its Cards run. Nil for a
+  # Card in no milestone.
+  defp milestone(_roadmap, _lanes, nil), do: nil
+
+  # The GitHost Sensor reads each milestone that holds a Card of the tray, so `milestones` holds `own`.
+  defp milestone(roadmap, lanes, own) do
+    milestone = Map.fetch!(roadmap.milestones, own)
+
+    %{
       name: milestone.title,
       href: milestone[:url] || "#",
       closed: milestone.closed,
       total: milestone.open + milestone.closed,
-      running: Enum.count(lanes, &Map.has_key?(titles, &1.card))
+      running: Enum.count(lanes, &(milestone_of(roadmap, &1.card) == own))
     }
+  end
 
-  # The Draft chips: the open Cards of the milestone that no Engineer works on, ready or waiting on an open Card.
-  defp drafts(roadmap, running, home) do
+  defp milestone_of(roadmap, card), do: get_in(roadmap.cards, [card, :milestone])
+
+  # The Draft chips: the open Cards of the picked Card's milestone that no Engineer works on, ready or waiting on an
+  # open Card. None for a Card in no milestone.
+  defp drafts(_roadmap, _running, _home, nil), do: %{ready: [], waiting: []}
+
+  defp drafts(roadmap, running, home, own) do
     {ready, waiting} =
-      roadmap.titles
-      |> Map.keys()
-      |> Enum.reject(&Map.has_key?(running, &1))
+      for({card, %{milestone: ^own}} <- roadmap.cards, not Map.has_key?(running, card), do: card)
       |> Enum.sort_by(&key/1)
       |> Enum.split_with(&(roadmap.cards[&1].waits_on == []))
 
@@ -116,24 +138,29 @@ defmodule ConductorWeb.ProgressRows do
   end
 
   # A Graph card of the tray: a Card that an Engineer works on shows the pill of its Lane; any other open Card is a
-  # Draft, ready or waiting on the open Cards it names.
-  defp graph_card(card, roadmap, running, home) do
-    waits_on = roadmap.cards[card].waits_on
+  # Draft, ready or waiting on the open Cards it names. A Card off the Board names no reason: the Sensor did not read
+  # what it waits on. A Card of another milestone than `own`, the picked Card's, names its milestone.
+  defp graph_card(card, roadmap, running, home, own) do
+    entry = roadmap.cards[card]
 
     %{
       id: card,
       number: short(card, home),
-      title: roadmap.titles[card],
+      title: roadmap.names[card] || card,
       pill: running[card] || roadmap.draft,
-      why: if(running[card], do: nil, else: why(waits_on, home))
+      why: if(running[card] || entry == nil, do: nil, else: why(entry.waits_on, home)),
+      other: other(entry, own)
     }
   end
+
+  defp other(%{milestone: {_repo, title} = milestone}, own) when milestone != own, do: title
+  defp other(_entry, _own), do: nil
 
   defp why([], _home), do: "Ready: nothing in its way"
   defp why(cards, home), do: "Waits on " <> Enum.map_join(cards, ", ", &short(&1, home))
 
   defp chip(card, roadmap, home),
-    do: %{id: card, number: short(card, home), title: roadmap.titles[card]}
+    do: %{id: card, number: short(card, home), title: roadmap.names[card] || card}
 
   # The repo whose Cards read with no repo: the repo of the milestone's Cards, or of the first Lane.
   defp home(%{roadmap: %{titles: titles}, lanes: lanes}) do
