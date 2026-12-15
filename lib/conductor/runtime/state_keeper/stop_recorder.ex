@@ -84,7 +84,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time
   since each Card in Build waits on a required check with no status on its newest commit
-  (conductor#122), the day of the last delete, the Card and the id of each open Stop that showed, the time of the
+  (conductor#122), the time since each Engineer starts with no hook yet (conductor#472), the day of the last delete, the Card and the id of each open Stop that showed, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, and what it knows of the TechLead's list in the TechLead's session.
   """
@@ -92,6 +92,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           engineers: list(),
           sessions: SessionStates.t(),
           unreported: map(),
+          starting: map(),
           cleaned_on: term(),
           shown: StopWrites.shown(),
           now: DateTime.t() | nil,
@@ -112,6 +113,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       engineers: [],
       sessions: SessionStates.new(),
       unreported: %{},
+      starting: %{},
       cleaned_on: nil,
       shown: StopWrites.none_shown(),
       now: nil,
@@ -280,21 +282,29 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Then records the
   Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). `queue` is the newest
   `BuildQueue` Event of the StateKeeper (nil before the first one): each Card it holds waits its turn for an Engineer
-  (conductor#359). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
+  (conductor#359), and each Card whose start it names starts its Engineer (conductor#472). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
   (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper to publish.
   """
-  @spec update(t(), %{required(:now) => DateTime.t()}, map(), %{waiting: [binary()]} | nil) ::
+  @spec update(
+          t(),
+          %{required(:now) => DateTime.t()},
+          map(),
+          %{waiting: [binary()], starting: [binary()]} | nil
+        ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
     unreported = unreported_since(cards, stops.unreported, now)
-    times = %{unreported: unreported, waiting: waiting(queue)}
-    events = StopWrites.record(cards, by_card(with_states(stops, stops.engineers)), times, now)
+    engineers = by_card(with_states(stops, stops.engineers))
+    starting = starting_since(stops.starting, queue, engineers, now)
+    times = %{unreported: unreported, waiting: waiting(queue), starting: starting}
+    events = StopWrites.record(cards, engineers, times, now)
     {events, shown} = StopWrites.once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
 
     {%{
        stops
        | unreported: unreported,
+         starting: starting,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,
@@ -317,6 +327,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   defp not_acknowledged(stops, :owner), do: ToDoRecorder.owner_items(stops.to_do, stops.now)
   defp not_acknowledged(_stops, _role), do: []
+
+  # The time since each Engineer starts (conductor#472): a Card whose start the newest Build queue names, or whose
+  # running session sent no hook yet. It keeps the time of the last Clock Fact for a Card that still starts, else now.
+  # It lives in memory: a restart starts the start budget again.
+  defp starting_since(starting, queue, engineers, now) do
+    queued = if queue, do: queue.starting, else: []
+    hookless = for {card, %{hook: nil}} <- engineers, do: card
+
+    for card <- queued ++ hookless, into: %{}, do: {card, starting[card] || now}
+  end
 
   # The Cards that the newest Build queue holds: none before the first one.
   defp waiting(%{waiting: waiting}), do: waiting
