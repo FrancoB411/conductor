@@ -459,6 +459,82 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#472: between the move out of the Build queue and the first hook of the session, the Card has no Engineer
+  # state. It fell to `no-reason`, so a starting Engineer gave a false item on the TechLead's to-do list.
+  describe "a starting Engineer (conductor#472)" do
+    test "Scenario: the queue releases a Card, and no hook has come yet: the Card has no Stop" do
+      started = DateTime.add(@now, -5)
+
+      assert cause(view(starting: started), @now) == nil
+      assert cause(view(starting: started, engineer: engineer(nil, at: nil)), @now) == nil
+      assert cause(view(starting: started, ci: "success", pull: 12), @now) == nil
+    end
+
+    test "Scenario: the Engineer never sends a hook: the Card has the Stop engineer-not-started" do
+      started = DateTime.add(@now, -600)
+      over = DateTime.add(started, 300)
+
+      assert cause(view(starting: started), @now) == {"engineer-not-started", over}
+
+      assert cause(view(starting: started, engineer: engineer(nil, at: nil)), @now) ==
+               {"engineer-not-started", over}
+
+      assert Stops.words("engineer-not-started") == "Engineer did not start"
+      assert Stops.time_left(open("engineer-not-started", over), @now) == 600 - 300
+      assert Stops.needs_action?("engineer-not-started")
+      assert Stops.alert(open("engineer-not-started", over)) =~ "The TechLead must act"
+    end
+
+    test "Boundaries: the first hook, another Stage, or no start keeps the other Rules" do
+      started = DateTime.add(@now, -600)
+
+      assert cause(view(starting: started, engineer: engineer("UserPromptSubmit")), @now) == nil
+
+      assert cause(view(starting: started, engineer: engineer("Stop"), pull: nil), @now) ==
+               {"owner-decision", @before}
+
+      assert cause(view(starting: started, conductor_error: "The Command failed."), @now) ==
+               {"conductor-error", @now}
+
+      assert cause(view(stage: :review, starting: started), @now) == {"no-reason", @now}
+      assert cause(view(starting: nil), @now) == {"no-reason", @now}
+
+      # The start budget ends at its last second: the Stop starts there.
+      assert cause(view(starting: DateTime.add(@now, -299)), @now) == nil
+
+      assert cause(view(starting: DateTime.add(@now, -300)), @now) ==
+               {"engineer-not-started", @now}
+    end
+
+    test "the first hook ends the Stop, and names its sender" do
+      started = DateTime.add(@now, -600)
+      open = open("engineer-not-started", DateTime.add(started, 300))
+      working = engineer("UserPromptSubmit", at: @now, from: "tech-lead")
+
+      assert Stops.changes(open, view(starting: started, engineer: working), @now) ==
+               [{:end, @now, "tech-lead"}]
+    end
+
+    # The check of the class (the Card's Root Cause): no Card view whose Engineer started within the start budget, and
+    # sent no hook yet, gives `no-reason`, whatever else the view holds.
+    property "no view of a Card in Build whose Engineer started within the start budget gives no-reason" do
+      check all(
+              state <- later_state(),
+              engineer <- member_of([nil, engineer(nil, at: nil)]),
+              ago <- integer(0..299)
+            ) do
+        view =
+          view(
+            [stage: :build, engineer: engineer, starting: DateTime.add(@now, -ago)] ++
+              Map.to_list(state)
+          )
+
+        refute match?({"no-reason", _since}, cause(view, @now))
+        refute match?({"engineer-not-started", _since}, cause(view, @now))
+      end
+    end
+  end
+
   # conductor#446: one list of Causes decides whether an item makes Conductor type the TechLead's to-do list.
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
@@ -689,7 +765,7 @@ defmodule Conductor.Core.StopsTest do
 
     test "has a pill for each Cause that has words" do
       for cause <-
-            ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run
+            ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run engineer-not-started
                       session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged) do
         assert {word, kind} = Stops.pill(cause)
         assert String.length(word) <= 10

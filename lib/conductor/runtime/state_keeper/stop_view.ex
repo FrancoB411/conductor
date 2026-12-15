@@ -27,7 +27,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           merge_budget: pos_integer(),
           errors: %{String.t() => FailedCommands.t()},
           refused: map(),
-          waiting: [String.t()]
+          waiting: [String.t()],
+          starting: %{String.t() => DateTime.t()}
         }
 
   @typedoc "The Role of a to-do list."
@@ -48,13 +49,15 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
   time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
   merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
-  holds, `times.waiting` (conductor#359).
+  holds, `times.waiting` (conductor#359), and the time since each Engineer starts with no hook yet, `times.starting`
+  (conductor#472).
   """
   @spec known(map(), map(), %{
           green: map(),
           unreported: map(),
           merge_budget: pos_integer(),
-          waiting: [String.t()]
+          waiting: [String.t()],
+          starting: %{String.t() => DateTime.t()}
         }) ::
           {:ok, %{String.t() => StopTable.stop()}, known()} | :error
   def known(
@@ -74,7 +77,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
          merge_budget: budget,
          errors: errors,
          refused: refused,
-         waiting: times.waiting
+         waiting: times.waiting,
+         starting: times.starting
        }}
     end
   end
@@ -100,7 +104,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       refused: known.refused[card],
       blockers: blockers(get_in(known.cards, [card, :facts])),
       unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card]),
-      waiting?: card in known.waiting
+      waiting?: card in known.waiting,
+      starting: known.starting[card]
     }
   end
 

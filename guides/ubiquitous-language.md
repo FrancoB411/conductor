@@ -99,10 +99,11 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 ### Checks
 
-- **Check** (Thing): One test of one or more Facts, in the list of one Transition. The Conductor runs the test, records Pass or Fail, and posts the result on the Card's pull request as the commit status `conductor/<Check>`. For a review Check, the Conductor can also record a Score ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
+- **Check** (Thing): One test of one or more Facts, in the list of one Transition. The Conductor runs the test, records Pass, Fail or Wait, and posts the result on the Card's pull request as the commit status `conductor/<Check>`. For a review Check, the Conductor can also record a Score ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **Check template** (Thing): What each Check module gives: its test of Facts, the Facts it reads, its fix Command, and whether it waits on outside work, such as the code review or the merge. The Conductor runs the Checks that only read Facts first ([Modules](architecture/modules.md#5-conductorcore-libconductorcore)).
 - **Pass** (Thing): The result of a Check whose test holds.
-- **Fail** (Thing): The result of a Check whose test does not hold.
+- **Fail** (Thing): The result of a Check whose test does not hold, so a party must fix something.
+- **Wait** (Thing): The result of a Check that does not pass only because outside work still runs, such as CI in the queue, a code review, or a merge. The walk stops at Wait as it stops at Fail, and the Conductor posts Wait as `pending`, never as `failure` ([Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks)).
 - **Score** (Thing): A number from 1 to 10 that the Conductor gives a review. The Conductor always writes the reason for the Score ([Validation and Review](architecture/validation-and-review.md#5-code-review)).
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
 - The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible** and **PullRequestMerged**.
@@ -145,7 +146,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Stops
 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
-- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting` or `no-reason`. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting`, `engineer-not-started` or `no-reason`. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
 - **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with one message. The Progress page shows it on the Owner's to-do list until the Stop ends. The message names who must act: the Owner, or the TechLead, or Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Config sets a fixed budget for each Cause; `session-not-ended` and `engineer-waiting` have none, so they are never a Delay.

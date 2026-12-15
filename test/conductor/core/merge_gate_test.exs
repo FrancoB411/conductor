@@ -76,7 +76,7 @@ defmodule Conductor.Core.MergeGateTest do
   end
 
   # Scenario: A missing Fact fails closed.
-  property "an open pull request with no ci_commit, or no required_checks Fact, fails its Check and gets no merge" do
+  property "an open pull request with no ci_commit, or no required_checks Fact, waits at its Check and gets no merge" do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             pull_request <- CoreGenerators.pull_request(),
@@ -93,7 +93,7 @@ defmodule Conductor.Core.MergeGateTest do
              RequiredChecksReported}
         end
 
-      assert check.check(facts) == :fail
+      assert check.check(facts) == :wait
 
       {walk, _results} = Lifecycle.walk(card, facts, saved)
       refute walk.fix == :merge_pull_request

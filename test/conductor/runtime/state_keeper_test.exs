@@ -180,7 +180,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
       read = CardState.facts(old)
       refute Map.has_key?(read, :required_checks)
-      assert RequiredChecksReported.check(read) == :fail
+      assert RequiredChecksReported.check(read) == :wait
 
       {walk, _results} = Lifecycle.walk("c#1", read, %{})
       assert %{stage: :build, fix: nil, check: RequiredChecksReported} = walk

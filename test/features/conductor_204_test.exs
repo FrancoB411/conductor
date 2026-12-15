@@ -71,10 +71,10 @@ defmodule Conductor.Features.Conductor204Test do
     FakeReviewer.answer(card, {:error, :timeout})
     ticks(card, 3)
 
-    # The call timed out: no review comment, and the saved result of CodeReviewPassed is Fail. Later passes reuse it,
+    # The call timed out: no review comment, and the saved result of CodeReviewPassed is Wait. Later passes reuse it,
     # and ObanUniqueJob drops a second review of the same commit, so the Card waits.
     assert reviews(card) == []
-    assert %{result: :fail, fingerprint: saved} = StateKeeperReads.results(card)[CodeReviewPassed]
+    assert %{result: :wait, fingerprint: saved} = StateKeeperReads.results(card)[CodeReviewPassed]
     ticks(card, 2)
     assert length(FakeReviewer.calls(card)) == 1
     assert StateKeeperReads.stage(card) == :review

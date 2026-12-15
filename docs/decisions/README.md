@@ -43,6 +43,8 @@ read a record for the why.
 | The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
 | The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
+| The results of a Check: Pass, Fail and Wait | [A Check that waits gives Wait](20261215214509-a-check-that-waits-gives-wait.md) | [Check and the Check template](20261205071115-check-and-check-template.md) |
+| A dependency bump that fixes a red `master` check | [phoenix_live_view 1.2.17 in a feature pull request](20261215224356-phoenix-live-view-1-2-17-in-a-feature-pull-request.md) |  |
 | The laws of the CommandPicker | [The merge gate has proofs](20261209231423-merge-gate-proofs-lean-and-streamdata.md) | [0023](0023-commandpicker-laws-with-lynx.md), [0024](0024-two-owner-approvals.md) |
 | The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
 | The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
@@ -61,6 +63,7 @@ read a record for the why.
 | The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
+| The Stop of a starting Engineer | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |  |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |

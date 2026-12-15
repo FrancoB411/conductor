@@ -22,6 +22,9 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   `Engineers` Fact saw and that no longer runs ended. After a restart, no start is seen until the first `Engineers`
   Fact, so each kept start counts as running until then, and no Engineer starts past the limit.
 
+  The same Event names each Card in Build whose start the newest `Engineers` Fact did not see yet (`starting`,
+  conductor#472): its Engineer starts, so the Card has no Stop.
+
   A failed read of a table gives no Event, so no Engineer starts in that pass, and the next pass tries again.
   """
 
@@ -97,11 +100,8 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   end
 
   defp queue(cards, order, seen, starts, limit) do
-    running =
-      MapSet.union(
-        MapSet.new(seen.running),
-        MapSet.new(for {card, state} <- starts, running?(state, card, seen.starts), do: card)
-      )
+    started = for {card, state} <- starts, running?(state, card, seen.starts), do: card
+    running = MapSet.union(MapSet.new(seen.running), MapSet.new(started))
 
     waiting =
       for card <- order,
@@ -110,8 +110,23 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
           not is_map_key(starts, card),
           do: card
 
-    %BuildQueue{waiting: waiting, running: MapSet.size(running), limit: limit}
+    %BuildQueue{
+      waiting: waiting,
+      running: MapSet.size(running),
+      limit: limit,
+      starting: starting(cards, started, seen)
+    }
   end
+
+  # A Card in Build whose start no `Engineers` Fact names yet starts its Engineer: it has no Stop (conductor#472).
+  defp starting(cards, started, seen),
+    do:
+      for(
+        card <- started,
+        match?(%{walk: %{stage: :build}}, cards[card]),
+        card not in seen.running,
+        do: card
+      )
 
   # A start that waits runs soon; a start that ran runs until the next `Engineers` Fact sees it.
   defp running?(:waiting, _card, _seen), do: true

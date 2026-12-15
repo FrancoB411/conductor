@@ -29,6 +29,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.PostStatusTest do
            }
   end
 
+  # dendral/conductor#470: a Check that waits on CI or other outside work is yellow on the commit, never red.
+  test "Wait is pending, with the description waits", %{card: card} do
+    assert Gitea.post_status(card, "c0ffee1", "CIEnded", :wait) == :ok
+    assert Twin.statuses(card) == %{"conductor/CIEnded" => "pending"}
+    assert Twin.descriptions(card) == %{"conductor/CIEnded" => "waits"}
+  end
+
   test "a Score of 8 of 10 with a Threshold of 7 is success, with the description 8/10, pass", %{
     card: card
   } do
