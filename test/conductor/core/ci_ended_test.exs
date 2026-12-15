@@ -1,6 +1,7 @@
 defmodule Conductor.Core.CIEndedTest do
   @moduledoc """
-  CIEnded passes only when CI ended, green or red, on the newest commit of the Card's pull request (conductor#66;
+  CIEnded passes only when CI ended, green or red, on the newest commit of the Card's pull request, and gives Wait
+  while CI runs or waits in the queue (conductor#66, conductor#470;
   lib/conductor/core/lifecycle/checks/ci_ended.ex).
   """
 
@@ -9,12 +10,12 @@ defmodule Conductor.Core.CIEndedTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.Checks.CIEnded
 
-  test "passes on success, failure and error, and fails on every state of a CI that runs or has not started" do
+  test "passes on success, failure and error, and gives Wait on every state of a CI that runs or has not started" do
     for {ci, result} <- [
-          {nil, :fail},
-          {"", :fail},
-          {"pending", :fail},
-          {"warning", :fail},
+          {nil, :wait},
+          {"", :wait},
+          {"pending", :wait},
+          {"warning", :wait},
           {"success", :pass},
           {"failure", :pass},
           {"error", :pass}
@@ -24,8 +25,8 @@ defmodule Conductor.Core.CIEndedTest do
     end
   end
 
-  test "a Card with no pull request fails, and no Command fixes it: Conductor waits" do
-    assert CIEnded.check(%{}) == :fail
+  test "a Card with no pull request gives Wait, and no Command fixes it: Conductor waits" do
+    assert CIEnded.check(%{}) == :wait
     assert CIEnded.fix() == nil
   end
 end

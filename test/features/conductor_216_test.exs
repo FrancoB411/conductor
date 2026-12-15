@@ -34,15 +34,15 @@ defmodule Conductor.Features.Conductor216Test do
     {:ok, %{result: Reversible.check(StateKeeperReads.facts(card))}}
   end
 
-  defthen ~r/^it gives Fail, as for the repo label Irreversible\z/, _, %{
+  defthen ~r/^it gives Wait, as for the repo label Irreversible\z/, _, %{
     result: result,
     org_label: org_label
   } do
-    assert result == :fail
+    assert result == :wait
 
     repo_label = GiteaLabels.irreversible("repo")
     assert repo_label == org_label
-    assert Reversible.check(StateKeeperReads.facts(labeled_card([repo_label]))) == :fail
+    assert Reversible.check(StateKeeperReads.facts(labeled_card([repo_label]))) == :wait
 
     # A Card with the old unscoped names passes: Conductor reads the label by its full scoped name only.
     assert Reversible.check(

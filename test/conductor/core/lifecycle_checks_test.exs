@@ -108,7 +108,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {CIGreen, :pass},
              {MasterCurrent, :pass},
              {NoShortcuts, :pass},
-             {CodeReviewPassed, :fail}
+             {CodeReviewPassed, :wait}
            ]
   end
 
@@ -162,14 +162,14 @@ defmodule Conductor.Core.LifecycleChecksTest do
       assert NotDraft.fix() == nil
     end
 
-    test "CommitMatches fails when the CI result is of another commit than the newest" do
-      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: "old"}}) == :fail
+    test "CommitMatches gives Wait while the CI result is of another commit than the newest" do
+      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: "old"}}) == :wait
       assert CommitMatches.check(%{pull_request: %{@open | ci_commit: "abc"}}) == :pass
 
-      # A pull request with no reported commit fails it: the Check fails closed (conductor#408). With no open pull
-      # request it passes, as PullRequestOpen stops the walk first.
-      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil}}) == :fail
-      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil, head: nil}}) == :fail
+      # A pull request with no reported commit does not pass it (Wait): the Check fails closed (conductor#408). With no
+      # open pull request it passes, as PullRequestOpen stops the walk first.
+      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil}}) == :wait
+      assert CommitMatches.check(%{pull_request: %{@open | ci_commit: nil, head: nil}}) == :wait
       assert CommitMatches.check(%{pull_request: %PullRequest{card: "c#1"}}) == :pass
       assert CommitMatches.check(%{pull_request: %{@merged | ci_commit: "old"}}) == :pass
       assert CommitMatches.fix() == nil
@@ -183,36 +183,37 @@ defmodule Conductor.Core.LifecycleChecksTest do
       assert NoConflicts.fix() == MasterCurrent.fix()
     end
 
-    test "RequiredChecksReported fails while a required check has no status on the newest commit" do
+    test "RequiredChecksReported gives Wait while a required check has no status on the newest commit" do
       required = ["PR QA / test (pull_request)", "Code Scan / code-scan (pull_request)"]
       checks = %RequiredChecks{card: "c#1", commit: "abc", required: required, reported: []}
       facts = %{pull_request: @open, required_checks: checks}
 
-      assert RequiredChecksReported.check(facts) == :fail
+      assert RequiredChecksReported.check(facts) == :wait
 
       assert RequiredChecksReported.check(%{
                facts
                | required_checks: %{checks | reported: Enum.take(required, 1)}
              }) ==
-               :fail
+               :wait
 
       reported = %{checks | reported: required ++ ["Secret Scan / secret-scan (pull_request)"]}
       assert RequiredChecksReported.check(%{facts | required_checks: reported}) == :pass
 
       # The statuses of an older commit do not count.
       assert RequiredChecksReported.check(%{facts | required_checks: %{reported | commit: "old"}}) ==
-               :fail
+               :wait
 
       assert RequiredChecksReported.check(%{facts | required_checks: %{checks | required: []}}) ==
                :pass
 
       assert RequiredChecksReported.check(%{facts | pull_request: @merged}) == :pass
 
-      # An open pull request with no read of its required checks fails it: the Check fails closed (conductor#408).
-      assert RequiredChecksReported.check(%{pull_request: @open}) == :fail
+      # An open pull request with no read of its required checks does not pass it (Wait): the Check fails closed
+      # (conductor#408).
+      assert RequiredChecksReported.check(%{pull_request: @open}) == :wait
 
       assert RequiredChecksReported.check(%{facts | required_checks: %{reported | commit: nil}}) ==
-               :fail
+               :wait
 
       assert RequiredChecksReported.check(%{pull_request: %PullRequest{card: "c#1"}}) == :pass
       assert RequiredChecksReported.fix() == nil

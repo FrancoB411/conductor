@@ -67,7 +67,9 @@ defmodule Conductor.Features.Conductor193Test do
   defthen ~r/^the Walk stops at a BuildToReview Check and the Card shows in Build\z/,
           _,
           %{card: card} do
-    failed = for {step, %{result: :fail}} <- StateKeeperReads.results(card), do: step
+    failed =
+      for {step, %{result: result}} <- StateKeeperReads.results(card), result != :pass, do: step
+
     assert Enum.any?(failed, &(&1 in BuildToReview.checks()))
 
     # Conductor shows a Card by its Stage. It moves a Card on the Board forward only, so the column stays Review.

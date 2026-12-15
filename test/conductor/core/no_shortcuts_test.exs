@@ -45,14 +45,15 @@ defmodule Conductor.Core.NoShortcutsTest do
                :pass
     end
 
-    test "a tag that stays, a search of an older commit or of another list, and no search give Fail" do
-      for search <- [
-            search("c0ffee1", [@tag_], [@tag_]),
-            search("0ld", [@tag_], []),
-            search("c0ffee1", [], []),
-            nil
-          ] do
-        assert NoShortcuts.check(facts(%{@listed | search: search})) == :fail
+    test "a tag that stays on a search of the newest commit and list gives Fail" do
+      assert NoShortcuts.check(facts(%{@listed | search: search("c0ffee1", [@tag_], [@tag_])})) ==
+               :fail
+    end
+
+    # conductor#470: the search is outside work, so the Check waits on it, and Conductor posts no red status.
+    test "a search of an older commit or of another list, and no search give Wait" do
+      for search <- [search("0ld", [@tag_], []), search("c0ffee1", [], []), nil] do
+        assert NoShortcuts.check(facts(%{@listed | search: search})) == :wait
       end
     end
 

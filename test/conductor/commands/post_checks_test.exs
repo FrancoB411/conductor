@@ -15,7 +15,8 @@ defmodule Conductor.Commands.PostChecksTest do
 
   @checks [
     %{"check" => "PullRequestOpen", "result" => "pass"},
-    %{"check" => "CIGreen", "result" => "fail"}
+    %{"check" => "CIGreen", "result" => "fail"},
+    %{"check" => "CIEnded", "result" => "wait"}
   ]
 
   setup do
@@ -31,7 +32,8 @@ defmodule Conductor.Commands.PostChecksTest do
 
     assert Twin.statuses(card) == %{
              "conductor/PullRequestOpen" => "success",
-             "conductor/CIGreen" => "failure"
+             "conductor/CIGreen" => "failure",
+             "conductor/CIEnded" => "pending"
            }
   end
 

@@ -3,8 +3,8 @@ defmodule Conductor.Core.Events.ChecksRan do
   The Event the StateKeeper publishes when the walk of a Card with a pull request ran Checks whose results differ from
   those of its last walk, or ran them on a new commit (conductor#54). It holds the newest commit of the pull request,
   each Check the walk ran after `DraftToBuild`, in order, by the last part of its module name (such as `CIGreen`) with
-  its result (`"pass"` or `"fail"`), and the hash of those results. From it the CommandPicker picks the PostChecks
-  Command, which posts each result on that commit as one commit status.
+  its result (`"pass"`, `"fail"` or `"wait"`), and the hash of those results. From it the CommandPicker picks the
+  PostChecks Command, which posts each result on that commit as one commit status.
 
   `of/3` makes it. A walk with the same Facts gives the same Checks and results, so it gives no Event.
   """

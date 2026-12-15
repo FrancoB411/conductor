@@ -121,7 +121,7 @@ defmodule Conductor.Features.Conductor339Test do
   defthen ~r/^the Card does not reach Review and does not merge\z/, _, %{card: card} do
     # The green CI of c0ffee1 does not count for update-1.
     assert StateKeeperReads.facts(card).pull_request.head == "update-1"
-    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    assert StateKeeperReads.results(card)[CIEnded].result == :wait
     assert StateKeeperReads.stage(card) == :build
     assert Twin.column(card) == "Build"
     assert %{merged: false, head: "update-1"} = Twin.pull_request(card)
@@ -145,7 +145,7 @@ defmodule Conductor.Features.Conductor339Test do
   defthen ~r/^the Conductor runs that Check again on the new commit\z/, _, %{card: card} do
     # Before CI reports on fix-1, the red result of update-1 does not stand for it: the walk waits on CI.
     assert StateKeeperReads.facts(card).pull_request.head == "fix-1"
-    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    assert StateKeeperReads.results(card)[CIEnded].result == :wait
 
     Twin.ci(card, "success")
     tick(card)
