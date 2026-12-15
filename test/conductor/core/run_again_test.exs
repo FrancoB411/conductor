@@ -224,6 +224,25 @@ defmodule Conductor.Core.RunAgainTest do
     end
   end
 
+  # conductor#473: while CI failed on two or more commits, the Fresh Start replaces the tell of red CI, so a request to
+  # run CIGreen again runs the Fresh Start once more.
+  test "a request to run CIGreen again after two red commits keys the Fresh Start that replaces the tell" do
+    changed = %CardChanged{
+      card: "c#1",
+      stage: :build,
+      fix: :tell_engineer,
+      fingerprint: "def",
+      head: "def",
+      failed_commits: ["abc", "def"]
+    }
+
+    assert [%CheckRanAgain{commands: [fresh_start]}] =
+             CheckRanAgain.of([changed], %{again: "100"})
+
+    assert fresh_start.command == :fresh_start
+    assert fresh_start.fingerprint == "c#1:fresh-start:def:again-100"
+  end
+
   # conductor#473: a request that runs nothing names why.
   describe "the answer of a request" do
     test "a request for a Check after the stop of the walk names the stop" do
