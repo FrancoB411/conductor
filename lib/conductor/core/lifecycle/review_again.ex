@@ -37,6 +37,5 @@ defmodule Conductor.Core.Lifecycle.ReviewAgain do
   def stop(check, facts), do: {check, again(check, facts)}
 
   # The request to run CodeReviewPassed again that the newest review answered, or nil.
-  defp answered(%{code_review: %{again: at}}), do: at
-  defp answered(_facts), do: nil
+  defp answered(facts), do: facts[:code_review] && facts.code_review.again
 end

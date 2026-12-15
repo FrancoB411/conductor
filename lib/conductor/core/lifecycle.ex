@@ -246,9 +246,7 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
 
   # The newest commit of the pull request, and the commit of the newest code review; nil before each exists.
-  defp head(%{pull_request: %{head: head}}), do: head
-  defp head(_facts), do: nil
+  defp head(facts), do: facts[:pull_request] && facts.pull_request.head
 
-  defp reviewed(%{code_review: %{commit: commit}}), do: commit
-  defp reviewed(_facts), do: nil
+  defp reviewed(facts), do: facts[:code_review] && facts.code_review.commit
 end
