@@ -18,19 +18,19 @@ defmodule Conductor.Core.Lifecycle.ReversibleTest do
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "success", ci_commit: "abc"}
 
   # Docs/laws/core.md, Law 1.4.4: the whole input of the Check, one case each.
-  test "Reversible fails with no Card Fact and on the Irreversible label, and passes any other Card" do
-    assert Reversible.check(%{pull_request: @open}) == :fail
+  test "Reversible waits with no Card Fact and on the Irreversible label, and passes any other Card" do
+    assert Reversible.check(%{pull_request: @open}) == :wait
 
     assert Reversible.check(%{
              card: %Card{card: "c#1", labels: [@irreversible]},
              pull_request: @open
-           }) == :fail
+           }) == :wait
 
     assert Reversible.check(%{
              card: %Card{card: "c#1", labels: ["Building", @irreversible]},
              pull_request: @open
            }) ==
-             :fail
+             :wait
 
     assert Reversible.check(%{card: %Card{card: "c#1", labels: []}, pull_request: @open}) == :pass
 

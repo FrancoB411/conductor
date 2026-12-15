@@ -7,8 +7,9 @@ defmodule Conductor.Core.Lifecycle.Checks.NoShortcuts do
 
   It waits on outside work: while no search of the newest commit for the listed tags exists, its fix Command searches
   (`:find_shortcuts`), once for each commit and list. The search posts the tags that stay on the Card. It passes when
-  that search found none, and gives Fail while a listed tag stays: no Command fixes it, so Conductor does not merge,
-  and the Engineer removes the tag and pushes.
+  that search found none, gives Wait while no search of the newest commit and list exists (conductor#470), and gives
+  Fail while a listed tag stays: no Command fixes it, so Conductor does not merge, and the Engineer removes the tag and
+  pushes.
 
   The StateKeeper does not save the `:shortcuts` Fact with the other Facts of the Card. Right after a restart,
   this Check passes until the Sensor reads the Card again, but no merge comes before that read: the `:code_review` Fact
@@ -28,7 +29,13 @@ defmodule Conductor.Core.Lifecycle.Checks.NoShortcuts do
       }),
       do: :pass
 
-  def check(%{shortcuts: %{listed: [_ | _]}}), do: :fail
+  def check(%{
+        shortcuts: %{listed: listed, search: %{commit: head, listed: listed}},
+        pull_request: %{head: head}
+      }),
+      do: :fail
+
+  def check(%{shortcuts: %{listed: [_ | _]}}), do: :wait
 
   def check(_facts), do: :pass
 
