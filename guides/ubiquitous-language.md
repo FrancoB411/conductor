@@ -145,7 +145,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Stops
 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
-- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting` or `no-reason`. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting`, `engineer-not-started` or `no-reason`. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
 - **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with one message. The Progress page shows it on the Owner's to-do list until the Stop ends. The message names who must act: the Owner, or the TechLead, or Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Config sets a fixed budget for each Cause; `session-not-ended` and `engineer-waiting` have none, so they are never a Delay.

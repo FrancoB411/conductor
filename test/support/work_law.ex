@@ -67,7 +67,8 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       merge_budget: 600,
       errors: %{},
       refused: %{},
-      waiting: []
+      waiting: [],
+      starting: %{}
     }
 
   defp cards(%{held?: false}), do: %{}
