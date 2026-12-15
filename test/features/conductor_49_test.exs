@@ -93,7 +93,7 @@ defmodule Conductor.Features.Conductor49Test do
     # The next walk waits on CI of the new commit, then merges it.
     tick(card)
     assert StateKeeperReads.facts(card).pull_request.head == "update-1"
-    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    assert StateKeeperReads.results(card)[CIEnded].result == :wait
     Twin.ci(card, "success")
     ticks(card, 3)
     assert %{merged: true, head: "update-1"} = Twin.pull_request(card)
@@ -226,7 +226,7 @@ defmodule Conductor.Features.Conductor49Test do
     # One update: the walk waits on CI of the new commit.
     assert %{head: "update-1"} = Twin.pull_request(card)
     assert StateKeeperReads.facts(card).pull_request.behind == nil
-    assert StateKeeperReads.results(card)[CIEnded].result == :fail
+    assert StateKeeperReads.results(card)[CIEnded].result == :wait
     assert StateKeeperReads.stage(card) == :build
 
     # CI passes on the new commit, which has the newest master, and the Card reaches Review.

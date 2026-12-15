@@ -8,6 +8,12 @@ defmodule Conductor.Core.Lifecycle.CheckTemplate do
   when a person must decide, such as the Owner's move into Build, or while Conductor waits on outside work, such as CI
   that runs (conductor#49; docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
 
+  `check/1` gives one of three results (conductor#470; docs/decisions/20261215214509-a-check-that-waits-gives-wait.md):
+  `:pass`; `:fail`, when a party must fix something; and `:wait`, when the Check does not pass only because outside work
+  still runs, such as CI in the queue, a code review that runs, or a merge that the Owner has not done. The walk stops at
+  `:wait` as it stops at `:fail`, so the Card does not move. Conductor posts `:wait` on the commit as `pending`, never as
+  `failure`, so a red status on a commit always means a failed Check.
+
   A Check waits on outside work when it passes only after a Command or the Owner does work outside Conductor, such as
   the code review or the merge. The walk runs the Checks that only read Facts before the Checks that wait on outside
   work, and keeps the order inside each group (`Conductor.Core.Lifecycle`), so the cheap Checks give their Fail first.
@@ -19,7 +25,10 @@ defmodule Conductor.Core.Lifecycle.CheckTemplate do
 
   @callback facts() :: [atom(), ...]
 
-  @callback check(Conductor.Core.Lifecycle.facts()) :: :pass | :fail
+  @typedoc "The result of one Check: Pass, Fail, or Wait while outside work still runs."
+  @type result :: :pass | :fail | :wait
+
+  @callback check(Conductor.Core.Lifecycle.facts()) :: result()
   @callback fix() :: atom() | nil
   @callback outside_work?() :: boolean()
 

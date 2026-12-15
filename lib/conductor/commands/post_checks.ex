@@ -17,7 +17,9 @@ defmodule Conductor.Commands.PostChecks do
   alias Conductor.Authorizer
   alias Conductor.Scope
 
-  @doc "Posts each of `checks`, a Check's name and its result (`pass` or `fail`), on the commit `head` of `card`."
+  @doc """
+  Posts each of `checks`, a Check's name and its result (`pass`, `fail` or `wait`), on the commit `head` of `card`.
+  """
   @spec run(Scope.t(), %{card: String.t(), head: String.t(), checks: [map()]}) ::
           :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head, checks: checks}) do
@@ -33,4 +35,5 @@ defmodule Conductor.Commands.PostChecks do
 
   defp result("pass"), do: :pass
   defp result("fail"), do: :fail
+  defp result("wait"), do: :wait
 end

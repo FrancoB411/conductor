@@ -1,8 +1,9 @@
 defmodule Conductor.Core.Lifecycle do
   @moduledoc """
   Walks the three Transitions of a Card in order (guides/architecture/card-lifecycle.md, section 2). The Card's Stage
-  is the Stage before the first Transition with a Check that does not pass, and `done` when all three pass. The Check
-  that stops the walk names its fix Command (section 4).
+  is the Stage before the first Transition with a Check that does not pass, and `done` when all three pass. A Check that
+  gives Wait stops the walk as one that gives Fail (conductor#470). The Check that stops the walk names its fix Command
+  (section 4).
 
   A merged pull request ends the walk once `DraftToBuild` passes: the Card is `done`, with no fix, whoever merged it,
   whatever its CI result, in Build, Review or Done (conductor#171; docs/decisions/20261204203015-a-merge-ends-the-card.md).
@@ -49,7 +50,7 @@ defmodule Conductor.Core.Lifecycle do
         }
 
   @typedoc "The saved result of each Check, by module, with the fingerprint of the Facts it read."
-  @type results :: %{module() => %{fingerprint: String.t(), result: :pass | :fail}}
+  @type results :: %{module() => %{fingerprint: String.t(), result: CheckTemplate.result()}}
 
   @transitions [DraftToBuild, BuildToReview, ReviewToDone]
 
@@ -95,7 +96,7 @@ defmodule Conductor.Core.Lifecycle do
   merged: then no Check after `DraftToBuild` runs. The Checks of `DraftToBuild` have no commit, so the list leaves
   them out (conductor#54). A Check of two Transitions, such as `CIGreen`, is in the list once.
   """
-  @spec ran(facts(), results()) :: [{module(), :pass | :fail}]
+  @spec ran(facts(), results()) :: [{module(), CheckTemplate.result()}]
   def ran(%{pull_request: %{merged: true}}, _results), do: []
 
   def ran(_facts, results) do

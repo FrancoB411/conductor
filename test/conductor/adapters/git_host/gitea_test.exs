@@ -320,10 +320,10 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   end
 
   # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
-  test "reads a pending CI on the newest commit, and CIEnded fails on it, so Conductor waits" do
+  test "reads a pending CI on the newest commit, and CIEnded gives Wait on it, so Conductor waits" do
     with_gitea_stub("gitea_pull_request_pending", fn ->
       assert {:ok, %{ci: "pending"} = pull_request} = Gitea.pull_request("conductor#66")
-      assert CIEnded.check(%{pull_request: pull_request}) == :fail
+      assert CIEnded.check(%{pull_request: pull_request}) == :wait
     end)
   end
 
@@ -334,7 +334,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert {:ok, %{ci: "pending"} = pull_request} =
                Gitea.pull_request("conductor#108")
 
-      assert CIEnded.check(%{pull_request: pull_request}) == :fail
+      assert CIEnded.check(%{pull_request: pull_request}) == :wait
     end)
 
     assert read("gitea_pull_request_cancelled")["interactions"]

@@ -890,8 +890,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   Posts the result of the Check `check` on the commit `head` of the Card's repo: the commit status `conductor/<check>`,
-  with the state `success`, `failure`, or `error` for `:out_of_budget`, and the description `pass`, `fail`,
-  `out of budget`, or `<score>/<max>, pass` (or `, fail`) for a Score against its Threshold.
+  with the state `success`, `failure`, `pending` for `:wait` (conductor#470), or `error` for `:out_of_budget`, and the
+  description `pass`, `fail`, `waits`, `out of budget`, or `<score>/<max>, pass` (or `, fail`) for a Score against its
+  Threshold. So a red status always means a failed Check, never one that waits on CI or another outside work.
   """
   @spec post_status(String.t(), String.t(), String.t(), Conductor.Adapters.GitHost.check_result()) ::
           :ok | {:error, term()}
@@ -907,6 +908,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The state and the description of the commit status of one result.
   defp status(:pass), do: {"success", "pass"}
   defp status(:fail), do: {"failure", "fail"}
+  defp status(:wait), do: {"pending", "waits"}
   defp status(:out_of_budget), do: {"error", "out of budget"}
 
   defp status(%{score: score, max: max, threshold: threshold}) do

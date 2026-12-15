@@ -1,7 +1,7 @@
 defmodule Conductor.Core.Lifecycle.Checks.PullRequestMerged do
   @moduledoc """
   Passes when the Card's pull request is merged. Its fix Command is the merge: once every earlier Check passes,
-  the CommandPicker picks `:merge_pull_request`.
+  the CommandPicker picks `:merge_pull_request`. Until the merge, it gives Wait (conductor#470).
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
@@ -12,7 +12,7 @@ defmodule Conductor.Core.Lifecycle.Checks.PullRequestMerged do
 
   @impl true
   def check(%{pull_request: %{merged: true}}), do: :pass
-  def check(_facts), do: :fail
+  def check(_facts), do: :wait
 
   @impl true
   def fix, do: :merge_pull_request

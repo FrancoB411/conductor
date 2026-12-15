@@ -7,12 +7,13 @@ defmodule Conductor.Core.Lifecycle.Checks.RequiredChecksReported do
   pull request changes never starts, so it is not required (conductor#449). It comes before CIEnded, so a check that
   never started cannot hide behind the green result of the others.
 
-  No Command fixes it: Conductor waits on CI. Past the time "No CI started after", the Card's `ci-running` Stop names
-  each check with no status (`Conductor.Core.Stops`). A merged pull request passes it.
+  No Command fixes it: it gives Wait, never Fail, and Conductor waits on CI (conductor#470). Past the time "No CI
+  started after", the Card's `ci-running` Stop names each check with no status (`Conductor.Core.Stops`). A merged pull
+  request passes it.
 
   It fails closed (conductor#408): an open pull request with no `:required_checks` Fact, or with a Fact of no commit,
-  fails it, so a row saved before conductor#122 never skips the required checks before the merge. The GitHost Sensor
-  gives the Fact with each read of an open pull request, so its next read ends that wait. A Card with no open pull
+  does not pass it (Wait), so a row saved before conductor#122 never skips the required checks before the merge. The
+  GitHost Sensor gives the Fact with each read of an open pull request, so its next read ends that wait. A Card with no open pull
   request and no Fact passes it: `PullRequestOpen` stops the walk then.
   """
 
@@ -27,11 +28,11 @@ defmodule Conductor.Core.Lifecycle.Checks.RequiredChecksReported do
 
   def check(%{required_checks: %{commit: head} = checks, pull_request: %{head: head}})
       when is_binary(head),
-      do: if(checks.required -- checks.reported == [], do: :pass, else: :fail)
+      do: if(checks.required -- checks.reported == [], do: :pass, else: :wait)
 
-  def check(%{required_checks: _checks}), do: :fail
+  def check(%{required_checks: _checks}), do: :wait
 
-  def check(%{pull_request: %{number: number}}) when is_integer(number), do: :fail
+  def check(%{pull_request: %{number: number}}) when is_integer(number), do: :wait
 
   def check(_facts), do: :pass
 
