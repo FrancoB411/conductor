@@ -1,0 +1,12 @@
+# The decision core of Conductor (conductor#474, guides/architecture/changing-code.md#each-change-of-the-core-comes-with-a-law):
+# a pull request that changes a path of this list adds or changes a law in test/laws/. The step "A core change has its
+# law" of the job laws runs scripts/core-change-has-law.exs, which reads this list. One path per line: a file, or a
+# folder that ends in "/" for each file under it.
+
+# Conductor.Core.CommandPicker: the Command for each Card state.
+lib/conductor/core/command_picker.ex
+# Conductor.Core.Stops: the Stops and their Causes.
+lib/conductor/core/stops.ex
+# Conductor.Core.Lifecycle: the walk of the Checks, and each Check.
+lib/conductor/core/lifecycle.ex
+lib/conductor/core/lifecycle/checks/
