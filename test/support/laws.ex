@@ -55,7 +55,11 @@ defmodule Conductor.Laws do
   there.
   """
   @spec stops() :: [{atom(), atom()}]
-  def stops, do: apply(Conductor.Laws.CommandPicker, :stops, [])
+  def stops do
+    # The laws module compiles in the laws env only, so the call names it by a variable.
+    laws = Conductor.Laws.CommandPicker
+    laws.stops()
+  end
 
   @doc """
   Verifies the laws against the CommandPicker. Returns `:ok`, or `{:error, failed}`: each law whose proof fails, with

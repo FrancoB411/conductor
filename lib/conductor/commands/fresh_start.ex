@@ -13,7 +13,7 @@ defmodule Conductor.Commands.FreshStart do
 
   A request to run a Check again keys it once more (`again`, conductor#473): a failed review that answered a request to
   run `CodeReviewPassed` again, and the Fresh Start that replaces the tell of red CI. The Command takes the time off the
-  fingerprint before it reads the red commit, as TellEngineer does.
+  fingerprint before it reads the red commit.
 
   It never stops a turn (conductor#274). While the Engineer works on a turn, or waits on a dialog, the Command waits
   30 seconds and asks again (Oban's snooze), as NotifyEngineer does (conductor#57).
@@ -31,14 +31,13 @@ defmodule Conductor.Commands.FreshStart do
   use Conductor.Command,
     name: :fresh_start,
     params: [card: "card", fingerprint: "fingerprint"],
-    optional: [review: "review", again: "again"]
+    optional: [review: "review"]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CardSpec
-  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Scope
   alias Conductor.Turns
 
@@ -47,6 +46,8 @@ defmodule Conductor.Commands.FreshStart do
 
   # The fingerprint of the Fresh Start of red CI is `<card>:fresh-start:<commit>`, with the newest red commit.
   @ci_red ":fresh-start:"
+  # The mark of a request to run a Check again in a fingerprint (`Conductor.Core.Fingerprinter.again/2`).
+  @again ":again-"
 
   @doc """
   Clears the session of the Engineer of `card` and gives it its first prompt again, when `scope` may do it, with the
@@ -56,8 +57,7 @@ defmodule Conductor.Commands.FreshStart do
   @spec run(Scope.t(), %{
           required(:card) => String.t(),
           optional(:fingerprint) => String.t(),
-          optional(:review) => String.t(),
-          optional(:again) => String.t()
+          optional(:review) => String.t()
         }) :: :ok | {:snooze, pos_integer()} | {:error, term()}
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :fresh_start, card),
@@ -84,8 +84,10 @@ defmodule Conductor.Commands.FreshStart do
   defp reason(_card, %{review: commit}), do: {:ok, {:review, commit}}
 
   defp reason(card, params) do
-    case String.split(plain(params), @ci_red, parts: 2) do
-      [_card, commit] ->
+    case String.split(params[:fingerprint] || "", @ci_red, parts: 2) do
+      [_card, keyed] ->
+        commit = plain(keyed)
+
         with {:ok, checks} <- GitHost.failed_checks(card, commit),
              do: {:ok, {:ci_red, commit, checks}}
 
@@ -94,8 +96,8 @@ defmodule Conductor.Commands.FreshStart do
     end
   end
 
-  # The fingerprint with no time of a request to run a Check again: a request keys the Fresh Start once more
-  # (conductor#473), and the fingerprint still names the red commit.
-  defp plain(%{fingerprint: fingerprint, again: at}), do: RunAgain.plain(fingerprint, at)
-  defp plain(params), do: params[:fingerprint] || ""
+  # The red commit with no time of a request to run a Check again: a request keys the Fresh Start once more
+  # (conductor#473) by `:again-<time>` after the commit. A job holds its optional params all or none, so the time is
+  # no param of its own.
+  defp plain(keyed), do: keyed |> String.split(@again, parts: 2) |> hd()
 end

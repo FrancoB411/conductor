@@ -18,8 +18,14 @@ defmodule Conductor.Features.Conductor311Test do
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.Blockers
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.FakeAISession
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -40,12 +46,29 @@ defmodule Conductor.Features.Conductor311Test do
     {:ok, start_tech_lead(tmp)}
   end
 
-  # Scenario: The TechLead runs a Check again. The step maps the Card of the scenario to a test Card in Review.
+  # Scenario: The TechLead runs a Check again. The step maps the Card of the scenario to a test Card in Review whose
+  # walk stops at CodeReviewPassed: a request for a Check that the walk does not reach runs nothing (conductor#473).
 
   defwhen ~r/^it calls the tool run_check_again for app-template#35 and CodeReviewPassed\z/,
           _,
           %{session: session} do
     card = card_in("Review")
+
+    for fact <- [
+          %Card{card: card, body: CardText.valid(), labels: []},
+          %Blockers{card: card, open: []},
+          %PullRequest{
+            card: card,
+            number: 1,
+            head: "c0ffee1",
+            ci: "success",
+            ci_commit: "c0ffee1"
+          },
+          %RequiredChecks{card: card, commit: "c0ffee1", required: [], reported: []}
+        ],
+        do: :ok = StateKeeper.update(fact)
+
+    assert %{fix: :review_code} = StateKeeperReads.walk(card)
     reply = call_tool(session, "run_check_again", %{card: card, check: "CodeReviewPassed"})
     {:ok, %{card: card, reply: reply}}
   end

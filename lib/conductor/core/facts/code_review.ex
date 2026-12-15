@@ -18,6 +18,19 @@ defmodule Conductor.Core.Facts.CodeReview do
           again: String.t() | nil
         }
 
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+
   @enforce_keys [:card, :commit, :round, :verdict]
   defstruct [:card, :commit, :round, :verdict, blocking: [], again: nil]
+
+  @doc """
+  The requests to run a Check again, `run_again` (a time for each Check), less the request to run `CodeReviewPassed`
+  again that `review` answers (conductor#473).
+  """
+  @spec unanswered(%{module() => String.t()}, t()) :: %{module() => String.t()}
+  def unanswered(%{CodeReviewPassed => at} = run_again, %__MODULE__{again: at})
+      when is_binary(at),
+      do: Map.delete(run_again, CodeReviewPassed)
+
+  def unanswered(run_again, _review), do: run_again
 end

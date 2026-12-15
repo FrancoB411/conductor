@@ -95,10 +95,8 @@ defmodule Conductor.Inputs.API.CommandRoute do
       {:error, :unknown_card} ->
         Reply.refusal(404, "Conductor holds no Facts of #{card}")
 
-      # The request runs nothing: the answer names why, not ran_again (conductor#473).
       {:error, {:not_run, reason}} ->
-        {status, body} = Reply.refusal(409, reason)
-        {status, Map.merge(body, %{not_run: name, card: card})}
+        not_run(name, card, reason)
     end
   end
 
@@ -108,6 +106,12 @@ defmodule Conductor.Inputs.API.CommandRoute do
         422,
         "the Command run_check_again needs the parameters card, as <repo>#<n>, and check, the name of a Check"
       )
+
+  # A request that runs nothing: the answer names why, not ran_again (conductor#473).
+  defp not_run(name, card, reason) do
+    {409, %{error: error, reason: reason}} = Reply.refusal(409, reason)
+    {409, %{error: error, reason: reason, not_run: name, card: card}}
+  end
 
   defp restart_engineer(scope, %{"card" => card} = params) when is_binary(card) do
     case keep_restart(scope, card, params["model"], params["tool"]) do

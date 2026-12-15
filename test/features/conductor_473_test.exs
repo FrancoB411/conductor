@@ -65,10 +65,10 @@ defmodule Conductor.Features.Conductor473Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    start_supervised!(FakeReviewer)
-    start_supervised!(FakeAISession)
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
+    start_supervised!(FakeAISession)
+    start_supervised!(FakeReviewer)
     # The API reads the time from the StateKeeper (conductor#126).
     Conductor.Test.APIRequests.clock_fact()
   end

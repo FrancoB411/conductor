@@ -44,7 +44,6 @@ defmodule Conductor.Core.Facts do
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Shortcuts
-  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
 
   @typedoc "The Facts of one Card, by kind: the Checks read them."
   @type t :: %{
@@ -142,8 +141,8 @@ defmodule Conductor.Core.Facts do
 
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
-  defp put_fact(facts, %CodeReview{again: at} = review),
-    do: facts |> Map.put(:code_review, review) |> answered(at)
+  defp put_fact(facts, %CodeReview{} = review),
+    do: facts |> Map.put(:code_review, review) |> answered(review)
 
   defp put_fact(facts, %{comments: _comments} = comments), do: Map.put(facts, :comments, comments)
 
@@ -168,16 +167,15 @@ defmodule Conductor.Core.Facts do
     end
   end
 
-  # The review answered the request to run CodeReviewPassed again at `at`: that request ends.
-  defp answered(%{run_again: %{CodeReviewPassed => at} = run_again} = facts, at)
-       when is_binary(at) do
-    case Map.delete(run_again, CodeReviewPassed) do
+  # A review that answers the request to run CodeReviewPassed again ends that request (conductor#473).
+  defp answered(%{run_again: run_again} = facts, review) do
+    case CodeReview.unanswered(run_again, review) do
       none when none == %{} -> Map.delete(facts, :run_again)
       rest -> Map.put(facts, :run_again, rest)
     end
   end
 
-  defp answered(facts, _at), do: facts
+  defp answered(facts, _review), do: facts
 
   # The rules that the Card's text breaks, and those that the Feature of its Epic breaks (conductor#201).
   defp put_spec(%{card: %Card{body: body}} = facts) do

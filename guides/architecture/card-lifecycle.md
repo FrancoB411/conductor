@@ -323,7 +323,19 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
 4. When that Check stops the Card, the EventBus keys its fix with the time of the request, so ObanUniqueJob runs the
    fix once more, such as the code review. The code review then reviews the same commit again, even when a review of
    that commit exists ([conductor#322](http://127.0.0.1:3000/dendral/conductor/issues/322)) (kept by
-   `test/features/conductor_322_test.exs`).
+   `test/features/conductor_322_test.exs`). While CI failed on two or more commits, the Fresh Start replaces the tell
+   of red CI, so the Fresh Start runs once more. A request to run a Check again runs its fix at each Stage where that
+   Check stops the Card (kept by `test/laws/run_again_runs_the_fix_test.exs`).
+5. A failed code review with fix tries left stops the Card at `ReviewNotFailed`, in Build. A request to run
+   `CodeReviewPassed` again sets that review aside until a review answers the request: the code review runs again on
+   the same commit, in Build, and its marker names the time of the request. Each Check stops a Card until it passes,
+   so the new review gates the Card as any review does: a pass moves the Card on, and a failure keeps it in Build and
+   gives its Engineer one more Fresh Start. So an answer in the pull request text gets a review with no new commit
+   ([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)) (kept by
+   `test/features/conductor_473_test.exs`).
+6. A request that runs nothing gets an answer that names the reason, not `ran_again`: the Check where the walk stops
+   first, or the fix that has nothing new to run. The StateKeeper keeps no request for a Check that the walk does not
+   reach, so no fix runs later on Facts that nobody asked about (kept by `test/features/conductor_473_test.exs`).
 
 The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
 the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and
