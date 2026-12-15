@@ -171,7 +171,7 @@ defmodule Conductor.Features.Conductor473Test do
   defthen ~r/^the answer of run_check_again names the reason, not "ran_again"\z/,
           _,
           %{card: card, reply: reply} do
-    answer = json_response(reply, 200)
+    answer = json_response(reply, 409)
     refute Map.has_key?(answer, "ran_again")
     assert %{"not_run" => "CodeReviewPassed", "card" => ^card, "reason" => reason} = answer
     assert reason =~ "CIGreen"

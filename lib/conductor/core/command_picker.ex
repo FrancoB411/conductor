@@ -8,7 +8,8 @@ defmodule Conductor.Core.CommandPicker do
     than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
     `:merge_pull_request` only for a Card in Review, whose walk passed every Check before the merge; conductor#408).
     MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
-    checked. `:review_code` runs the code review of a Card in Review, and names the commit it reviews (`:head`); its
+    checked. `:review_code` runs the code review of a Card in Review, or in Build when a request to run
+    `CodeReviewPassed` again sets a failed review aside (conductor#473), and names the commit it reviews (`:head`); its
     fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
     shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The
     `:notify_engineer` of a stale Epic test, for a Card in Build, tells the Engineer to update the Epic test
@@ -363,8 +364,13 @@ defmodule Conductor.Core.CommandPicker do
        when is_binary(fingerprint),
        do: [%{command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}]
 
-  # The code review of the newest commit, for a Card in Review only (conductor#165).
+  # The code review of the newest commit, at each Stage where CodeReviewPassed stops a Card: in Review (conductor#165),
+  # and in Build, where a request to run it again sets a failed review aside (conductor#473).
   defp fix(%CardChanged{card: card, stage: :review, fix: :review_code, fingerprint: head})
+       when is_binary(head),
+       do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+
+  defp fix(%CardChanged{card: card, stage: :build, fix: :review_code, fingerprint: head})
        when is_binary(head),
        do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
 

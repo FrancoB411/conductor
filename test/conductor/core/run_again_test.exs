@@ -6,11 +6,13 @@ defmodule Conductor.Core.RunAgainTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Events
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Fingerprinter
@@ -18,6 +20,7 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
 
   @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure", ci_commit: "abc"}
@@ -102,6 +105,162 @@ defmodule Conductor.Core.RunAgainTest do
       assert %CheckRanAgain{card: "c#1", again: "100", commands: [command]} = ran_again
       assert %{command: :tell_engineer, fingerprint: "abc:again-100", again: "100"} = command
       assert [%CardChanged{}] = Events.of_update("c#1", %{}, facts, nil, before)
+    end
+  end
+
+  # conductor#473: the Card state of conductor#470 at 22:16 UTC on 2026-12-15. The review of 544dfbab failed one row
+  # with fix tries left at 22:15:42, so the walk stopped at ReviewNotFailed, in Build, and CI passed on that commit.
+  describe "a request to run CodeReviewPassed again on a failed review in Build" do
+    @head "544dfbab"
+    @failed %CodeReview{
+      card: "c#1",
+      commit: @head,
+      round: 1,
+      blocking: ["DOD 2"],
+      verdict: "fail"
+    }
+
+    defp failed_review_facts do
+      card = %Card{card: "c#1", labels: [], updated_at: "2026-12-15T22:00:00Z"}
+
+      pull_request = %PullRequest{
+        card: "c#1",
+        number: 1,
+        head: @head,
+        ci: "success",
+        ci_commit: @head
+      }
+
+      %{card: card, column: "Review", pull_request: pull_request, spec: [], code_review: @failed}
+    end
+
+    test "the CommandPicker picks review_code of the same commit, keyed with the time of the request" do
+      facts = failed_review_facts()
+      {before, saved} = ValidSpec.walk("c#1", facts, %{})
+      assert %{stage: :build, check: ReviewNotFailed, fix: :fresh_start} = before
+
+      request = %RunAgain{card: "c#1", check: CodeReviewPassed, at: "1765837000"}
+      again = Facts.put(facts, request)
+      {walk, results} = ValidSpec.walk("c#1", again, saved)
+
+      assert walk == %{
+               stage: :build,
+               fix: :review_code,
+               fingerprint: @head,
+               check: CodeReviewPassed,
+               again: "1765837000"
+             }
+
+      events = Events.of_update("c#1", facts, again, before, walk)
+      assert [%CardChanged{fix: :review_code}, %CheckRanAgain{commands: [command]}] = events
+
+      assert command == %{
+               command: :review_code,
+               card: "c#1",
+               fingerprint: @head <> ":again-1765837000",
+               head: @head,
+               again: "1765837000"
+             }
+
+      assert RunAgain.answer(request, walk, results, events) == :ran
+    end
+
+    test "a review that answers the request ends it, in any order, and a failed one keys the Fresh Start once more" do
+      answer = %CodeReview{@failed | round: 2, again: "1765837000"}
+      request = %RunAgain{card: "c#1", check: CodeReviewPassed, at: "1765837000"}
+
+      first = failed_review_facts() |> Facts.put(request) |> Facts.put(answer)
+      last = failed_review_facts() |> Facts.put(answer) |> Facts.put(request)
+      refute Map.has_key?(first, :run_again)
+
+      {walk, _results} = ValidSpec.walk("c#1", first, %{})
+      assert {^walk, _results} = ValidSpec.walk("c#1", last, %{})
+
+      assert walk == %{
+               stage: :build,
+               fix: :fresh_start,
+               fingerprint: @head,
+               check: ReviewNotFailed,
+               again: "1765837000"
+             }
+
+      changed = %CardChanged{card: "c#1", stage: :build, fix: :fresh_start, fingerprint: @head}
+      assert [%CheckRanAgain{commands: [fresh_start]}] = CheckRanAgain.of([changed], walk)
+      assert fresh_start.fingerprint == "c#1:review-failed:" <> @head <> ":again-1765837000"
+      assert fresh_start.review == @head
+    end
+
+    test "a later review that answers no request does not wake the ended request" do
+      later = %CodeReview{@failed | commit: "c0ffee2", round: 2}
+
+      facts =
+        failed_review_facts()
+        |> Facts.put(%RunAgain{card: "c#1", check: CodeReviewPassed, at: "1765837000"})
+        |> Facts.put(%CodeReview{@failed | round: 2, again: "1765837000"})
+        |> Facts.put(%PullRequest{
+          card: "c#1",
+          number: 1,
+          head: "c0ffee2",
+          ci: "success",
+          ci_commit: "c0ffee2"
+        })
+        |> Facts.put(later)
+
+      assert {%{check: ReviewNotFailed, fix: :fresh_start, fingerprint: "c0ffee2"} = walk,
+              _results} =
+               ValidSpec.walk("c#1", facts, %{})
+
+      refute Map.has_key?(walk, :again)
+    end
+
+    test "the marker of a review names the request it answers, and a marker with no request reads as before" do
+      result = %{round: 2, blocking: [], verdict: "pass", rows: [], score: {"9", "Fine."}}
+
+      assert [%CodeReview{again: "1765837000", round: 2, verdict: "pass"}] =
+               Comment.reviews("c#1", [Comment.text(result, @head, "v1:x", "1765837000")])
+
+      assert [%CodeReview{again: nil}] =
+               Comment.reviews("c#1", [Comment.text(result, @head, "v1:x")])
+    end
+  end
+
+  # conductor#473: a request that runs nothing names why.
+  describe "the answer of a request" do
+    test "a request for a Check after the stop of the walk names the stop" do
+      facts = %{column: "Build", pull_request: @red}
+      request = %RunAgain{card: "c#1", check: CodeReviewPassed, at: "100"}
+      {walk, results} = ValidSpec.walk("c#1", Facts.put(facts, request), %{})
+
+      assert RunAgain.answer(request, walk, results, []) ==
+               {:not_reached,
+                "the walk stops at CIGreen first, so CodeReviewPassed does not run, and Conductor keeps no request"}
+    end
+
+    test "a request for the stopping Check whose fix has nothing to run names its fix" do
+      request = %RunAgain{card: "c#1", check: CIGreen, at: "100"}
+      walk = %{stage: :build, fix: :tell_engineer, fingerprint: nil, check: CIGreen, again: "100"}
+
+      assert RunAgain.answer(request, walk, %{}, [
+               %CheckRanAgain{card: "c#1", again: "100", commands: []}
+             ]) ==
+               {:not_run,
+                "CIGreen gives Fail again, but its fix tell_engineer has nothing new to run on these Facts"}
+    end
+
+    test "a request for a Check that runs again and passes ran" do
+      facts = %{column: "Build", pull_request: @red}
+      request = %RunAgain{card: "c#1", check: CIEnded, at: "100"}
+      {walk, results} = ValidSpec.walk("c#1", Facts.put(facts, request), %{})
+
+      assert RunAgain.answer(request, walk, results, []) == :ran
+    end
+
+    test "a request on a Card at Done names no stop" do
+      request = %RunAgain{card: "c#1", check: CIGreen, at: "100"}
+
+      assert RunAgain.answer(request, %{stage: :done, fix: nil, fingerprint: nil}, %{}, []) ==
+               {:not_reached,
+                "the walk stops at no Check, so CIGreen does not run, and Conductor keeps no request"}
     end
   end
 end

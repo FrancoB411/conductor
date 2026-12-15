@@ -15,7 +15,9 @@ defmodule Conductor.Core.Lifecycle do
   A request to run a Check again (the Card's `:run_again` Fact, conductor#204) drops the saved result of that Check:
   its time joins the Check's fingerprint, so the walk runs the Check again. When that Check stops the walk, the result
   names the time (`again`), and the EventBus keys the fix Command with it, so ObanUniqueJob runs the fix once
-  more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name.
+  more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name. A failed review
+  with fix tries left is CodeReviewPassed's result in Build: a request to run CodeReviewPassed again sets it aside until
+  a review answers the request, so the review runs again on the same commit (conductor#473).
 
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
   result. After each walk it calls `ran/2`, the Checks the walk ran, whose results Conductor posts on the Card's pull
@@ -24,6 +26,8 @@ defmodule Conductor.Core.Lifecycle do
 
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.CheckTemplate
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
@@ -144,21 +148,38 @@ defmodule Conductor.Core.Lifecycle do
 
   # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, the Check, and the
   # time of the newest request to run `check` again, when one exists.
-  defp stop(transition, check, facts, fingerprint) do
+  #
+  # A failed review with fix tries left stops the Card at ReviewNotFailed, in Build. A request to run CodeReviewPassed
+  # again that no review answered yet sets that review aside: the walk stops at CodeReviewPassed's fix, the review of
+  # the newest commit, keyed with the time of the request (conductor#473). Once a review answers the request, a failed
+  # one stops the Card at ReviewNotFailed again, keyed with that time, so its Engineer gets a Fresh Start once more.
+  defp stop(transition, ReviewNotFailed, facts, fingerprint) do
+    case again(CodeReviewPassed, facts) do
+      nil -> stop(transition, ReviewNotFailed, facts, fingerprint, answered(facts))
+      at -> stop(transition, CodeReviewPassed, facts, fingerprint, at)
+    end
+  end
+
+  defp stop(transition, check, facts, fingerprint),
+    do: stop(transition, check, facts, fingerprint, again(check, facts))
+
+  defp stop(transition, check, facts, fingerprint, at) do
     fix = check.fix()
 
     stop = %{
       stage: transition.from(),
       fix: fix,
-      fingerprint: fix_fingerprint(fix, facts, fingerprint, again(check, facts)),
+      fingerprint: fix_fingerprint(fix, facts, fingerprint, at),
       check: check
     }
 
-    case again(check, facts) do
-      nil -> stop
-      at -> Map.put(stop, :again, at)
-    end
+    if at, do: Map.put(stop, :again, at), else: stop
   end
+
+  # The time that keys the Fresh Start of a failed review once more: the newest request to run ReviewNotFailed again, or
+  # the request to run CodeReviewPassed again that the review answered (conductor#473).
+  defp answered(facts),
+    do: again(ReviewNotFailed, facts) || get_in(facts, [:code_review, Access.key(:again)])
 
   # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again keeps the newest commit
   # as the fingerprint of the review, even when a review of that commit exists (conductor#322): CheckRanAgain keys the
@@ -169,7 +190,14 @@ defmodule Conductor.Core.Lifecycle do
 
   defp fix_fingerprint(fix, facts, fingerprint, _at), do: fingerprint(fix, facts, fingerprint)
 
-  # The time of the newest request to run `check` again, or nil.
+  # The time of the newest request to run `check` again, or nil. A review that answers the request to run
+  # CodeReviewPassed again ends it (conductor#473), whichever Fact came first.
+  defp again(CodeReviewPassed, %{
+         code_review: %{again: at},
+         run_again: %{CodeReviewPassed => at}
+       }),
+       do: nil
+
   defp again(check, facts), do: get_in(facts, [:run_again, check])
 
   defp saved_as(fingerprint, nil), do: fingerprint

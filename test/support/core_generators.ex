@@ -37,6 +37,8 @@ defmodule Conductor.Test.CoreGenerators do
   @commits ["a1b2c3d", "0f9e8d7", "5a5a5a5"]
   @checks ["PR QA / test (pull_request)", "PR QA / laws (pull_request)"]
   @irreversible "change/irreversible"
+  # The times of the requests to run a Check again, and of the requests that a review answers.
+  @times ["2026-12-09T10:00:00Z", "2026-12-09T11:00:00Z"]
 
   @doc "The Card of every generated Fact: one Card, so all the Facts of a history are its Facts."
   @spec card() :: String.t()
@@ -199,15 +201,19 @@ defmodule Conductor.Test.CoreGenerators do
     end
   end
 
-  @doc "The `CodeReview` Fact: a review of one of the commits, with a verdict of `pass`, `fail` or `stop`."
+  @doc """
+  The `CodeReview` Fact: a review of one of the commits, with a verdict of `pass`, `fail` or `stop`; in one of four, it
+  answers a request to run `CodeReviewPassed` again, at one of the times of `run_again/0` (conductor#473).
+  """
   @spec code_review() :: StreamData.t(CodeReview.t())
   def code_review do
     gen all(
           commit <- member_of(@commits),
           verdict <- member_of(["pass", "pass", "fail", "stop"]),
-          round <- member_of([1, 2, 3])
+          round <- member_of([1, 2, 3]),
+          again <- frequency([{3, constant(nil)}, {1, member_of(@times)}])
         ) do
-      %CodeReview{card: @card, commit: commit, round: round, verdict: verdict}
+      %CodeReview{card: @card, commit: commit, round: round, verdict: verdict, again: again}
     end
   end
 
@@ -224,7 +230,7 @@ defmodule Conductor.Test.CoreGenerators do
   def run_again do
     gen all(
           check <- member_of(Lifecycle.checks()),
-          at <- member_of(["2026-12-09T10:00:00Z", "2026-12-09T11:00:00Z"])
+          at <- member_of(@times)
         ) do
       %RunAgain{card: @card, check: check, at: at}
     end
