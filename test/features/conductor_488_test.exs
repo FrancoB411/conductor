@@ -6,6 +6,7 @@ defmodule Conductor.Features.Conductor488Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-488.feature"
 
+  alias Conductor.Migrations
   alias Conductor.Runtime.Storage.Repo
   alias Ecto.Migrator
 
@@ -25,18 +26,8 @@ defmodule Conductor.Features.Conductor488Test do
     {"saved_at", "TEXT", 1}
   ]
 
-  # Each migration as {version, module}. `Code.require_file/1` compiles a file only when no test required it before,
-  # as the test of conductor#79 does, so no test defines a migration module again.
   setup_all do
-    migrations =
-      for file <- Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*.exs")) do
-        {version, "_" <> _name} = Integer.parse(Path.basename(file))
-        [_line, name] = Regex.run(~r/^defmodule ([\w.]+) do/m, File.read!(file))
-        Code.require_file(file)
-        {version, Code.ensure_loaded!(Module.concat([name]))}
-      end
-
-    [migrations: migrations]
+    [migrations: Migrations.all()]
   end
 
   setup %{tmp_dir: tmp} do
