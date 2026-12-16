@@ -119,21 +119,51 @@ defmodule Conductor.Features.Conductor473Test do
     refute StateKeeperReads.stage(card) == :build
   end
 
-  # Scenario: A failed review that ran again gates the Card
+  # Scenario: A run again that cannot run says why
 
-  defwhen ~r/^the TechLead runs CodeReviewPassed again and the review fails again\z/,
+  # The Card's CI failed on its newest commit, so CodeReviewPassed is not reached and its fix cannot run.
+  defgiven ~r/^a run again that Conductor cannot carry out\z/, _, _ do
+    card = Twin.add_card("again-red-#{System.unique_integer([:positive])}")
+    Twin.write_card(card, @text)
+    Twin.move(card, "Build")
+    tick(card)
+    Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
+    Twin.diff(card, @diff)
+    Twin.ci(card, "failure")
+    ticks(card, 2)
+    assert StateKeeperReads.stage(card) == :build
+    {:ok, %{card: card}}
+  end
+
+  defwhen ~r/^the TechLead runs the Check again\z/, _, %{card: card} do
+    reply = run_again(card, "CodeReviewPassed")
+    ticks(card, 2)
+    {:ok, %{reply: reply}}
+  end
+
+  defthen ~r/^the answer of run_check_again names the reason, not "ran_again"\z/,
           _,
-          %{card: card} do
+          %{card: card, reply: reply} do
+    answer = json_response(reply, 409)
+    refute Map.has_key?(answer, "ran_again")
+    assert %{"not_run" => "CodeReviewPassed", "card" => ^card, "reason" => reason} = answer
+    assert reason =~ "CIGreen"
+    assert FakeReviewer.calls(card) == []
+  end
+
+  # Beyond the scenarios: the Rule this Card keeps. Each Check stops a Card until it passes
+  # (guides/architecture/card-lifecycle.md), so a review that runs again and fails again keeps the Card in Build.
+  test "A failed review that ran again gates the Card" do
+    card = green_card()
+    FakeReviewer.answer(card, @fail_dod_2)
+    ticks(card, 3)
+    assert StateKeeperReads.stage(card) == :build
+
     FakeReviewer.answer(card, @fail_dod_2)
     reply = run_again(card, "CodeReviewPassed")
     assert %{"ran_again" => "CodeReviewPassed"} = json_response(reply, 202)
     ticks(card, 3)
-    :ok
-  end
 
-  defthen ~r/^the Card stays in Build and its Engineer gets a Fresh Start of the new review\z/,
-          _,
-          %{card: card} do
     assert [_failed, again] = reviews(card)
     assert again =~ "commit=c0ffee1 "
     assert again =~ "round=2 blocking=DOD 2 verdict=fail"
@@ -151,31 +181,6 @@ defmodule Conductor.Features.Conductor473Test do
     ticks(card, 2)
     assert length(FakeReviewer.calls(card)) == 2
     assert length(FakeAISession.fresh_start_prompts()) == 2
-  end
-
-  # Scenario: A run again that cannot run says why
-
-  defgiven ~r/^a Card whose CI failed on its newest commit\z/, _, _ do
-    card = Twin.add_card("again-red-#{System.unique_integer([:positive])}")
-    Twin.write_card(card, @text)
-    Twin.move(card, "Build")
-    tick(card)
-    Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
-    Twin.diff(card, @diff)
-    Twin.ci(card, "failure")
-    ticks(card, 2)
-    assert StateKeeperReads.stage(card) == :build
-    {:ok, %{card: card}}
-  end
-
-  defthen ~r/^the answer of run_check_again names the reason, not "ran_again"\z/,
-          _,
-          %{card: card, reply: reply} do
-    answer = json_response(reply, 409)
-    refute Map.has_key?(answer, "ran_again")
-    assert %{"not_run" => "CodeReviewPassed", "card" => ^card, "reason" => reason} = answer
-    assert reason =~ "CIGreen"
-    assert FakeReviewer.calls(card) == []
   end
 
   # The TechLead sends run_check_again for `check` of `card` through the Endpoint.

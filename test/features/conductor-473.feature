@@ -8,12 +8,7 @@ Feature: Run again runs the code review again
     When the TechLead runs CodeReviewPassed again
     Then the Action log shows a review_code of that commit, and the statuses show its result
 
-  Scenario: A failed review that ran again gates the Card
-    Given a Card whose code review failed on its newest commit and that Conductor moved back to Build
-    When the TechLead runs CodeReviewPassed again and the review fails again
-    Then the Card stays in Build and its Engineer gets a Fresh Start of the new review
-
   Scenario: A run again that cannot run says why
-    Given a Card whose CI failed on its newest commit
-    When the TechLead runs CodeReviewPassed again
+    Given a run again that Conductor cannot carry out
+    When the TechLead runs the Check again
     Then the answer of run_check_again names the reason, not "ran_again"
