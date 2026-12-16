@@ -1,6 +1,7 @@
 defmodule ConductorWeb.MilestoneLayoutTest do
   # The layout of the graph of a milestone drawer (conductor#485, `ConductorWeb.MilestoneLayout`). It keeps two rules of
-  # the Card, for each graph below and at each width, 1 to 4 Cards in a row:
+  # the Card, for each graph below and for the drawing that the page shows at each width, 1 to 4 Cards in a row
+  # (`MilestoneLayout.layouts/3`):
   #
   # - the graph draws only horizontal and vertical lines, no line passes behind a Card, and no two lines cross;
   # - each waiting Card gets one arrowhead, and the milestone node gets exactly one arrowhead from one trunk.
@@ -23,14 +24,20 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     {"wide", for(n <- 1..9, do: {"root", "L#{n}"}), []},
     {"many loose Cards", [], for(n <- 1..10, do: "L#{n}")},
     {"lines that skip rows", [{"A", "B"}, {"B", "C"}, {"C", "D"}, {"A", "D"}, {"A", "C"}], ["E"]},
+    {"more lines that skip rows than a phone has lanes",
+     [{"A", "B"}, {"B", "C"}, {"C", "D"}, {"D", "E"}, {"E", "F"}, {"F", "G"}] ++
+       for(card <- ~w(A B C D E), do: {card, "G"}), []},
+    # Four lines of no shared Card skip the same rows, one inside the other: a phone's margins hold three free lanes.
+    {"nested lines that skip rows",
+     for(n <- 1..9, do: {"N#{n}", "N#{n + 1}"}) ++ for(i <- 1..4, do: {"N#{i}", "N#{11 - i}"}),
+     []},
     {"two repos", [{"Dendral-Platform#802", "conductor#7"}, {"conductor#7", "conductor#9"}],
      ["conductor#8"]},
     {"a cycle", [{"A", "B"}, {"B", "A"}, {"B", "C"}], ["D"]}
   ]
 
   test "the real milestones and each shape draw square lines that cross no line and pass behind no Card" do
-    for {name, order, edges} <- graphs(), columns <- 1..4 do
-      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
+    for {name, order, edges} <- graphs(), {columns, layout} <- drawings(order, edges) do
       where = "#{name}, #{columns} in a row"
 
       for card <- order,
@@ -58,9 +65,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
   # Success Criteria: two lines of different edges never run on the same x (or the same y) within 12 px of each other,
   # side by side or end to end, so two lines never read as one link.
   test "two lines of different edges keep 12 px apart" do
-    for {name, order, edges} <- graphs(), columns <- 1..4 do
-      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
-
+    for {name, order, edges} <- graphs(), {columns, layout} <- drawings(order, edges) do
       close =
         for [a, b] <- pairs(layout.lines),
             a.from != b.from and a.to != b.to,
@@ -75,8 +80,9 @@ defmodule ConductorWeb.MilestoneLayoutTest do
   end
 
   test "each waiting Card gets one arrowhead, and the milestone node one, at the end of one trunk" do
-    for {name, order, edges} <- graphs(), order != [], columns <- 1..4 do
-      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
+    for {name, order, edges} <- graphs(),
+        order != [],
+        {columns, layout} <- drawings(order, edges) do
       where = "#{name}, #{columns} in a row"
       targets = layout.lines |> Enum.map(& &1.to) |> Enum.uniq() |> Enum.sort_by(&inspect/1)
       heads = Enum.map(layout.heads, & &1.to)
@@ -110,9 +116,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
   end
 
   test "a Card stands under each Card it waits on, and the milestone node under every Card" do
-    for {name, order, edges} <- graphs(), columns <- 1..4 do
-      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
-
+    for {name, order, edges} <- graphs(), {columns, layout} <- drawings(order, edges) do
       for {from, to} <- edges, to != :milestone, not cycle?(name) do
         assert bottom(layout.boxes[from]) < layout.boxes[to].y,
                "#{name}: #{to} stands under #{from}"
@@ -128,7 +132,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     order = ["root" | for(n <- 1..9, do: "L#{n}")]
 
     for columns <- 1..4 do
-      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
+      layout = drawing(order, edges, columns)
       rows = layout.boxes |> Map.delete("root") |> Map.values() |> Enum.group_by(& &1.y)
       assert rows |> Map.values() |> Enum.map(&length/1) |> Enum.max() == columns
 
@@ -138,7 +142,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
       for {_card, box} <- layout.boxes, do: assert(box.x >= 0 and box.x + box.w <= layout.width)
     end
 
-    phone = MilestoneLayout.layout(order, edges, 1, &height/1)
+    phone = drawing(order, edges, 1)
     widths = phone.boxes |> Map.values() |> Enum.map(& &1.w) |> Enum.uniq()
     assert widths == [phone.width - 2 * hd(Map.values(phone.boxes)).x]
   end
@@ -147,7 +151,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     css = File.read!("assets/css/app.css")
 
     for columns <- 2..4 do
-      width = MilestoneLayout.layout([], [], columns, &height/1).width
+      width = drawing([], [], columns).width
 
       [rem] =
         Regex.run(~r/--container-graph-#{columns}:\s*([\d.]+)rem;/, css, capture: :all_but_first)
@@ -157,18 +161,27 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     end
   end
 
-  # A phone has four lanes, one of them the trunk's: a fifth line that skips the same rows takes a lane that another
-  # line holds. The drawing keeps every Card and only square lines; it may cross.
-  test "a graph with more lines that skip rows than lanes still draws every Card with square lines" do
-    chain = for [a, b] <- Enum.chunk_every(~w(A B C D E F G), 2, 1, :discard), do: {a, b}
-    edges = chain ++ for(card <- ~w(A B C D E), do: {card, "G"}) ++ [{"G", :milestone}]
-    layout = MilestoneLayout.layout(~w(A B C D E F G), edges, 1, &height/1)
+  test "a phone that runs out of lanes widens its margins, and its Cards still take one full-width row" do
+    nodes = for n <- 1..10, do: "N#{n}"
+    edges = chain(nodes) ++ nested(10, 4) ++ [{"N10", :milestone}]
+    phone = drawing(nodes, edges, 1)
+    plain = drawing(~w(A B), [{"A", "B"}, {"B", :milestone}], 1)
 
-    assert map_size(layout.boxes) == 7
+    assert phone.width == plain.width
+    assert hd(Map.values(phone.boxes)).x > hd(Map.values(plain.boxes)).x
+    assert phone.boxes |> Map.values() |> Enum.map(&{&1.x, &1.w}) |> Enum.uniq() |> length() == 1
+  end
 
-    for line <- layout.lines,
-        segment <- segments(line),
-        do: assert(square?(segment), inspect(line.points))
+  # Five lines of no shared Card skip the same rows, one inside the other: the gutters of 2 and 3 Cards in a row hold
+  # too few lanes, so those widths show the phone drawing, which adds lanes, and no line crosses at any width.
+  test "a width whose own drawing still crosses shows a narrower drawing that does not" do
+    nodes = for n <- 1..12, do: "N#{n}"
+    edges = chain(nodes) ++ nested(12, 5) ++ [{"N12", :milestone}]
+    shown = MilestoneLayout.layouts(nodes, edges, &height/1)
+
+    assert Enum.map(shown, fn {slot, _layout} -> slot end) == [1, 2, 3, 4]
+    assert Enum.all?(shown, fn {_slot, layout} -> layout.faults == 0 end)
+    assert Enum.any?(shown, fn {slot, layout} -> slot > 1 and layout.columns == 1 end)
   end
 
   test "a slanted segment counts as a fault of a drawing" do
@@ -187,7 +200,7 @@ defmodule ConductorWeb.MilestoneLayoutTest do
 
   test "a milestone with no Card draws only the milestone node" do
     for columns <- 1..4 do
-      layout = MilestoneLayout.layout([], [], columns, &height/1)
+      layout = drawing([], [], columns)
       assert layout.boxes == %{}
       assert layout.lines == [] and layout.heads == []
       assert layout.height == bottom(layout.milestone)
@@ -196,8 +209,8 @@ defmodule ConductorWeb.MilestoneLayoutTest do
 
   test "the same Cards and edges give the same drawing" do
     for {_name, order, edges} <- graphs() do
-      assert MilestoneLayout.layout(order, edges, 3, &height/1) ==
-               MilestoneLayout.layout(order, edges, 3, &height/1)
+      assert drawing(order, edges, 3) ==
+               drawing(order, edges, 3)
     end
   end
 
@@ -230,6 +243,19 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     waited = MapSet.new(for {on, _card} <- card_edges, do: on)
     for card <- own, not MapSet.member?(waited, card), do: {card, :milestone}
   end
+
+  # The drawing that the page shows at `columns` Cards in a row (`MilestoneLayout.layouts/3`).
+  defp drawing(order, edges, columns) do
+    {^columns, layout} = order |> drawings(edges) |> List.keyfind(columns, 0)
+    layout
+  end
+
+  defp drawings(order, edges), do: MilestoneLayout.layouts(order, edges, &height/1)
+
+  defp chain(cards), do: for([a, b] <- Enum.chunk_every(cards, 2, 1, :discard), do: {a, b})
+
+  # `k` lines that skip rows, one inside the other: from N1 to N`n`, from N2 to N`n-1`, and so on.
+  defp nested(n, k), do: for(i <- 1..k, do: {"N#{i}", "N#{n + 1 - i}"})
 
   defp cycle?(name), do: name == "a cycle"
 

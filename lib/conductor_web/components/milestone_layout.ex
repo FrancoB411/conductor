@@ -28,7 +28,8 @@ defmodule ConductorWeb.MilestoneLayout do
   alias ConductorWeb.MilestoneLayout.Routes
 
   @card_width 184
-  # The gutter holds three lanes 12 px apart (`Lines.apart/0`); a phone's margin holds two.
+  # The gutter holds three lanes 12 px apart (`Lines.apart/0`); a phone's margin holds two, and more when the
+  # lines need them (`draw/3`).
   @gutter 36
   @margin 14
   @phone_margin 26
@@ -36,6 +37,8 @@ defmodule ConductorWeb.MilestoneLayout do
   @gap 16
   @end_height 36
   @passes 30
+  # A phone drawing adds a lane to each margin while lines still cross, up to this many (`lanes/3`).
+  @extra_lanes 4
   # The work of one layout: the search stops when it has drawn the paths of this many routes of 10 Cards (the cost of
   # `Routes.route/4`), so a milestone of many Cards takes about a fixed time, and keeps the best drawing it found.
   @budget 4000
@@ -51,7 +54,7 @@ defmodule ConductorWeb.MilestoneLayout do
           d: String.t()
         }
 
-  @typedoc "The layout of a milestone graph at one number of columns."
+  @typedoc "The layout of a milestone graph at one number of columns, with its faults (`Lines.faults/1`)."
   @type t :: %{
           columns: pos_integer(),
           width: number(),
@@ -59,28 +62,49 @@ defmodule ConductorWeb.MilestoneLayout do
           boxes: %{term() => box()},
           milestone: box(),
           lines: [line()],
-          heads: [%{to: term() | :milestone, x: number(), y: number()}]
+          heads: [%{to: term() | :milestone, x: number(), y: number()}],
+          faults: non_neg_integer()
         }
 
   defp total(1), do: @phone_width
   defp total(p), do: p * @card_width + (p - 1) * @gutter + 2 * @margin
 
-  defp margin(1), do: @phone_margin
-  defp margin(_columns), do: @margin
+  defp margin(1, extra), do: @phone_margin + Lines.apart() * extra
+  defp margin(_columns, _extra), do: @margin
 
   @doc """
-  The layout of the Cards of `order` and of the milestone node, from `edges`, with `columns` Cards in each row and the
-  height of each Card from `heights`, a function of the Card.
+  The drawing of each width, `{columns, layout}` for 1 to 4 Cards in a row. A width whose own layout still has a fault
+  takes the widest narrower layout of fewer faults: a phone layout adds lanes until its lines cross no line, and the
+  page stretches it to any width.
   """
-  @spec layout([term()], [{term(), term()}], pos_integer(), (term() -> number())) :: t()
-  def layout(order, edges, columns, heights) when columns in 1..4 do
+  @spec layouts([term()], [{term(), term()}], (term() -> number())) :: [{1..4, t()}]
+  def layouts(order, edges, heights) do
+    drawn = for columns <- 1..4, do: layout(order, edges, columns, heights)
+
+    for slot <- 1..4,
+        do: {slot, drawn |> Enum.take(slot) |> Enum.reverse() |> Enum.min_by(& &1.faults)}
+  end
+
+  # The layout of the Cards of `order` and of the milestone node, from `edges`, with `columns` Cards in each row and the
+  # height of each Card from `heights`, a function of the Card.
+  defp layout(order, edges, columns, heights) when columns in 1..4 do
     graph = graph(order, edges, heights)
-    geometry = geometry(columns)
 
     case graph.ids do
-      [] -> empty(geometry)
-      _cards -> graph |> solve(geometry) |> result(graph, geometry)
+      [] -> empty(geometry(columns, 0))
+      _cards -> draw(graph, columns, 0)
     end
+  end
+
+  # A phone drawing whose lines still cross draws again with one more lane in each margin: its Cards get narrower, and
+  # the drawing still takes the width of the drawer. A wider drawing keeps its width, the container size of the theme.
+  defp draw(graph, columns, extra) do
+    geometry = geometry(columns, extra)
+    best = solve(graph, geometry)
+
+    if best.faults > 0 and columns == 1 and extra < @extra_lanes,
+      do: draw(graph, columns, extra + 1),
+      else: result(best, graph, geometry)
   end
 
   # ---------- the graph ----------
@@ -163,9 +187,9 @@ defmodule ConductorWeb.MilestoneLayout do
 
   # ---------- the geometry of one width ----------
 
-  defp geometry(columns) do
+  defp geometry(columns, extra) do
     total = total(columns)
-    margin = margin(columns)
+    margin = margin(columns, extra)
     width = if columns == 1, do: total - 2 * margin, else: @card_width
     col_x = fn c -> margin + c * (width + @gutter) end
     gutter = fn c -> col_x.(c) + width + div(@gutter, 2) end
@@ -177,7 +201,7 @@ defmodule ConductorWeb.MilestoneLayout do
       col_x: col_x,
       trunk: nil,
       trunks: trunks(columns, total, gutter),
-      lanes: lanes(columns, total, gutter)
+      lanes: lanes(columns, total, gutter) ++ extra_lanes(columns, total, extra)
     }
   end
 
@@ -186,7 +210,7 @@ defmodule ConductorWeb.MilestoneLayout do
   defp trunks(columns, total, gutter), do: [gutter.(div(columns - 1, 2)), total - 6, 6]
 
   # The lanes of the lines that skip rows, each `{x, outer?}`, 12 px apart: three in each gutter, and one in each
-  # margin; on a phone, two in each margin.
+  # margin; on a phone, two in each margin, and the ones that `extra_lanes/3` adds.
   defp lanes(1, total, _gutter),
     do: [{6, false}, {18, false}, {total - 18, false}, {total - 6, false}]
 
@@ -194,6 +218,12 @@ defmodule ConductorWeb.MilestoneLayout do
     do:
       for(c <- 0..(columns - 2), dx <- [-12, 0, 12], do: {gutter.(c) + dx, false}) ++
         [{6, true}, {total - 6, true}]
+
+  # The lanes that a phone drawing adds, `extra` in each margin, each nearer the Cards than the lanes before it.
+  defp extra_lanes(1, total, extra) when extra > 0,
+    do: for(e <- 1..extra, x <- [18 + 12 * e, total - 18 - 12 * e], do: {x, false})
+
+  defp extra_lanes(_columns, _total, _extra), do: []
 
   defp empty(geometry) do
     %{
@@ -203,7 +233,8 @@ defmodule ConductorWeb.MilestoneLayout do
       boxes: %{},
       milestone: %{x: 0, y: @gap, w: geometry.total, h: @end_height},
       lines: [],
-      heads: []
+      heads: [],
+      faults: 0
     }
   end
 
@@ -426,7 +457,8 @@ defmodule ConductorWeb.MilestoneLayout do
       boxes: best.boxes,
       milestone: %{x: 0, y: best.ms_top, w: geometry.total, h: @end_height},
       lines: for(line <- best.lines, do: Map.put(line, :d, Lines.rounded(line.points))),
-      heads: heads
+      heads: heads,
+      faults: best.faults
     }
   end
 end

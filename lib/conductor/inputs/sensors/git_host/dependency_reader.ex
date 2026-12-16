@@ -24,9 +24,9 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   search of the organization gives the Cards of every repo, and the milestone counts them all. The roadmap graph keeps
   the open Cards of the roadmap milestone of its own repo, as the config names it (conductor#73).
 
-  **Bound:** on each run it reads one list of the open milestones of each repo of the organization, one list of Cards
-  of each open milestone title and of each milestone title that holds an open Card of the Board, over every repo of
-  the organization, and one dependency list for each open Card of the Board, each open Card of the
+  **Bound:** on each run it reads one list of the repos of the organization, one list of the open milestones of each
+  of those repos, one list of Cards of each open milestone title and of each milestone title that holds an open Card
+  of the Board, over every repo of the organization, and one dependency list for each open Card of the Board, each open Card of the
   roadmap milestone and each Card of those milestones, each Card only once. It reads one repo's milestone for each
   milestone title that holds an open Card of the Board or of the roadmap milestone, the roadmap milestone only once
   (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the Board, conductor#476 to the

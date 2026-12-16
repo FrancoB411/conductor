@@ -62,7 +62,9 @@ for (const { story, file, target, themes = ["dark"], no_side_scroll: noSideScrol
           const texts = []
           let n = 0
           for (let node = walker.nextNode(); node; node = walker.nextNode(), n++) {
-            if (!node.textContent.trim() || node.parentElement.closest("[id$='-code'], svg")) continue
+            // A text of an icon is no text of the picture; a Card of a graph stands in a foreignObject of its svg.
+            const inSvg = node.parentElement.closest("svg") && !node.parentElement.closest("foreignObject")
+            if (!node.textContent.trim() || inSvg || node.parentElement.closest("[id$='-code']")) continue
             // A text that the browser does not show, such as the inside of a closed drawer, is no text of the picture.
             if (!node.parentElement.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) continue
             const range = document.createRange()

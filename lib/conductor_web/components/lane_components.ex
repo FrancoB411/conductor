@@ -399,7 +399,7 @@ defmodule ConductorWeb.LaneComponents do
 
   attr :layouts, :list,
     default: nil,
-    doc: "the four drawings (`graph_layouts/1`), or nil to draw them here"
+    doc: "the drawing of each width (`graph_layouts/1`), or nil to draw them here"
 
   @spec milestone_graph(map()) :: Phoenix.LiveView.Rendered.t()
   def milestone_graph(assigns) do
@@ -412,16 +412,23 @@ defmodule ConductorWeb.LaneComponents do
       aria-label={gettext("Dependency graph of %{name}", name: @milestone.name)}
     >
       <div
-        :for={layout <- @layouts}
-        data-columns={layout.columns}
-        class={columns_class(layout.columns)}
+        :for={{slot, layout} <- @layouts}
+        data-columns={slot}
+        class={columns_class(slot)}
       >
-        <div class="relative mx-auto" style={frame(layout)}>
+        <svg
+          data-graph-frame
+          class={["mx-auto block overflow-visible", layout.columns == 1 && "max-w-md"]}
+          width={frame_width(layout)}
+          height={layout.height}
+        >
           <svg
             data-graph-lines
-            class="pointer-events-none absolute inset-0 block size-full overflow-visible opacity-50"
+            class="pointer-events-none overflow-visible opacity-50"
             viewBox={"0 0 #{layout.width} #{layout.height}"}
             preserveAspectRatio="none"
+            width="100%"
+            height="100%"
             aria-hidden="true"
           >
             <path
@@ -434,51 +441,53 @@ defmodule ConductorWeb.LaneComponents do
               class="fill-none stroke-muted stroke-thin"
             />
           </svg>
-          <span
-            :for={head <- layout.heads}
-            data-arrow-head={head.to}
-            class="absolute -translate-x-1/2 -translate-y-full opacity-50"
-            style={"left: #{share(head.x, layout.width)}%; top: #{head.y}px"}
-            aria-hidden="true"
-          >
-            <svg class="block h-2 w-2.25 fill-muted" viewBox="0 0 9 8"><path d="M0,0 L4.5,8 L9,0 Z" /></svg>
-          </span>
-          <div
-            :for={id <- @order}
-            data-graph-node={id}
-            data-picked={id == @picked}
-            class="absolute"
-            style={place(layout.boxes[id], layout.width)}
-          >
-            <.graph_card card={@nodes[id]} picked={id == @picked} />
-          </div>
-          <a
-            data-milestone-node
-            href={@milestone.href}
-            class="absolute block no-underline"
-            style={place(layout.milestone, layout.width)}
-          >
-            <span class="flex h-full items-center justify-center rounded-card border-2 border-accent bg-tray px-3 text-center text-note font-semibold text-base-content">
-              <span class="truncate">{@milestone.name}</span>
-            </span>
-          </a>
-        </div>
+          <g :for={head <- layout.heads} transform="translate(-4.5 -8)">
+            <svg
+              data-arrow-head={head.to}
+              x={share(head.x, layout.width)}
+              y={head.y}
+              width="9"
+              height="8"
+              class="fill-muted opacity-50"
+              viewBox="0 0 9 8"
+              aria-hidden="true"
+            >
+              <path d="M0,0 L4.5,8 L9,0 Z" />
+            </svg>
+          </g>
+          <svg :for={id <- @order} {place(layout.boxes[id], layout.width)} class="overflow-visible">
+            <foreignObject
+              data-graph-node={id}
+              data-picked={id == @picked}
+              width="100%"
+              height="100%"
+              class="overflow-visible"
+            >
+              <.graph_card card={@nodes[id]} picked={id == @picked} />
+            </foreignObject>
+          </svg>
+          <svg {place(layout.milestone, layout.width)} class="overflow-visible">
+            <foreignObject width="100%" height="100%" class="overflow-visible">
+              <a data-milestone-node href={@milestone.href} class="block h-full no-underline">
+                <span class="flex h-full items-center justify-center rounded-card border-2 border-accent bg-tray px-3 text-center text-note font-semibold text-base-content">
+                  <span class="truncate">{@milestone.name}</span>
+                </span>
+              </a>
+            </foreignObject>
+          </svg>
+        </svg>
       </div>
     </figure>
     """
   end
 
   @doc """
-  The four drawings of a milestone graph, 1 to 4 Cards in a row, from `graph`, its `:order`, `:nodes` and `:edges`
-  (`ConductorWeb.MilestoneLayout`), each Card at its height (`graph_card_height/1`).
+  The drawing of each width of a milestone graph, 1 to 4 Cards in a row (`ConductorWeb.MilestoneLayout.layouts/3`),
+  from `graph`, its `:order`, `:nodes` and `:edges`, each Card at its height (`graph_card_height/1`).
   """
-  @spec graph_layouts(map()) :: [ConductorWeb.MilestoneLayout.t()]
+  @spec graph_layouts(map()) :: [{1..4, MilestoneLayout.t()}]
   def graph_layouts(%{order: order, nodes: nodes, edges: edges}),
-    do:
-      for(
-        columns <- 1..4,
-        do: MilestoneLayout.layout(order, edges, columns, &graph_card_height(nodes[&1]))
-      )
+    do: MilestoneLayout.layouts(order, edges, &graph_card_height(nodes[&1]))
 
   # The drawing of `columns` Cards in a row shows when the graph's width holds it, and the next one does not fit.
   defp columns_class(1), do: "@min-graph-2:hidden"
@@ -486,15 +495,16 @@ defmodule ConductorWeb.LaneComponents do
   defp columns_class(3), do: "hidden @min-graph-3:block @min-graph-4:hidden"
   defp columns_class(4), do: "hidden @min-graph-4:block"
 
-  # A phone drawing takes the width of the drawer; a wider one stands at its own width, in the middle.
-  defp frame(%{columns: 1} = layout), do: "height: #{layout.height}px"
-  defp frame(layout), do: "width: #{layout.width}px; height: #{layout.height}px"
+  # A phone drawing takes the width of the drawer, up to a width where its Cards still read as Cards; a wider one stands
+  # at its own width, in the middle. The page's policy allows no `style` attribute, so SVG attributes place each part.
+  defp frame_width(%{columns: 1}), do: "100%"
+  defp frame_width(layout), do: layout.width
 
+  # The box of a node: its left edge and width as a share of the drawing's width, its top edge and height in px.
   defp place(box, width),
-    do:
-      "left: #{share(box.x, width)}%; width: #{share(box.w, width)}%; top: #{box.y}px; height: #{box.h}px"
+    do: %{x: share(box.x, width), y: box.y, width: share(box.w, width), height: box.h}
 
-  defp share(x, width), do: Float.round(100 * x / width, 4)
+  defp share(x, width), do: "#{Float.round(100 * x / width, 4)}%"
 
   @doc """
   A milestone drawer of the Milestones panel (conductor#485): one row, closed by default, with an arrow, the

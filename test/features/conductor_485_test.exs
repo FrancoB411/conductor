@@ -132,6 +132,10 @@ defmodule Conductor.Features.Conductor485Test do
     # The drawer opens in the browser; its graph is in the page, closed or open.
     [drawer] = doc |> LazyHTML.query("#milestone-3") |> Enum.to_list()
     assert text(drawer, "summary [data-name]") == @second
+
+    # The page's policy (`default-src 'self'`) drops each inline style, so SVG attributes place each part of the graph
+    # (ui-and-operations.md, "A page loads only files that Conductor serves").
+    assert doc |> LazyHTML.query("#milestones [style], #milestones style") |> Enum.empty?()
     {:ok, %{drawer: drawer}}
   end
 
