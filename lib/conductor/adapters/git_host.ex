@@ -260,6 +260,23 @@ defmodule Conductor.Adapters.GitHost do
   @callback milestone(repo :: String.t(), title :: String.t()) ::
               {:ok, milestone()} | {:error, term()}
 
+  @typedoc "An open milestone of one repo of the org (conductor#485): a milestone of the repo `repo`."
+  @type open_milestone :: %{
+          repo: String.t(),
+          id: pos_integer(),
+          title: String.t(),
+          url: String.t(),
+          open: non_neg_integer(),
+          closed: non_neg_integer()
+        }
+
+  @doc """
+  Each open milestone of each repo of the org, with its id and the address of its page: the rows of the Milestones
+  panel of the Progress page (conductor#485). A milestone is one title in the org (conductor#483), so one title may
+  come once for each repo that holds it.
+  """
+  @callback open_milestones() :: {:ok, [open_milestone()]} | {:error, term()}
+
   @doc "Closes the milestone of `repo` with the id `id` (conductor#425)."
   @callback close_milestone(repo :: String.t(), id :: pos_integer()) :: :ok | {:error, term()}
 
@@ -373,6 +390,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The milestone of `repo` that `title` names by its title or by its id, with its count of open and closed Cards."
   @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}
   def milestone(repo, title), do: host().milestone(repo, title)
+
+  @doc "Each open milestone of each repo of the org, with its id and the address of its page."
+  @spec open_milestones() :: {:ok, [open_milestone()]} | {:error, term()}
+  def open_milestones, do: host().open_milestones()
 
   @doc "Closes the milestone of `repo` with the id `id`."
   @spec close_milestone(String.t(), pos_integer()) :: :ok | {:error, term()}

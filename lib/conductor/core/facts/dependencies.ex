@@ -8,12 +8,13 @@ defmodule Conductor.Core.Facts.Dependencies do
 
   For the dependency tray of the Progress page (conductor#465) it also holds `board`: each open Card on the Board and
   each open Card of the roadmap milestone, in any repo of the organization, with its title, the key of its milestone
-  (its title, nil for none) and the open Cards it waits on; `milestones`, each milestone that one of them is in, by its
-  key, with its count over every repo; and `off_board`, the title of each open Card that one of them waits on and that
+  (its title, nil for none) and the open Cards it waits on; `milestones`, each open milestone and each milestone that one
+  of them is in, by its key, with its id, its page and its count over every repo; and `off_board`, the title of each open Card that one of them waits on and that
   `board` does not hold.
 
-  For the milestone graph of the tray (conductor#476) it holds `members`: every Card, open and closed, of each milestone
-  that holds an open Card of the Board, by the milestone's key, each with its title, whether it is open, and the Cards
+  For the milestone graphs (conductor#476, the Milestones panel of conductor#485) it holds `members`: every Card, open
+  and closed, of each open milestone and of each milestone that holds an open Card of the Board, by the milestone's
+  key, each with its title, whether it is open, and the Cards
   it waits on (each Card of the same milestone, open or closed, and each open Card outside it); and `other_blockers`,
   each of those open Cards outside the milestone, with its title and the title of its own milestone (nil for none).
 

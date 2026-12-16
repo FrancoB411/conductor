@@ -81,6 +81,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["closed_issues"]
     ],
     edit_milestone: [],
+    org_repos: [["name"], ["has_issues"]],
+    milestones: [["id"], ["title"], ["open_issues"], ["closed_issues"]],
     dependencies: [["number"], ["title"], ["state"], ["repository", "full_name"]],
     contents: [["name"], ["path"], ["type"], ["content"], ["sha"], ["last_commit_sha"]],
     comments: [],

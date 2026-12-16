@@ -60,8 +60,10 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
   test "two repos with a milestone of one title: the Fact holds one milestone, keyed by the title, with the Cards of both" do
     %Dependencies{} = fact = DependencyReader.read()
 
-    # One milestone, keyed by its title, that holds the Cards of every repo, and no Card of another milestone.
-    assert Map.keys(fact.members) == [@title]
+    # One milestone, keyed by its title, that holds the Cards of every repo, and no Card of another milestone. The other
+    # milestone is open, so the Fact holds its Cards too, for the Milestones panel (conductor#485).
+    assert Enum.sort(Map.keys(fact.members)) == Enum.sort([@title, "Platform runs alone"])
+    assert Map.keys(fact.members["Platform runs alone"]) == [@other]
 
     assert fact.members[@title] |> Map.keys() |> Enum.sort() ==
              Enum.sort([@monitor, @conductor, @platform])

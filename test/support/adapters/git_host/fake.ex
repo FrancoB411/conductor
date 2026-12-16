@@ -525,6 +525,26 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def fail_milestones(reason),
     do: Agent.update(__MODULE__, &Map.put(&1, :milestone_error, reason))
 
+  # Each open milestone that a test made (`add_milestone/4`), by its repo and its id, with its count (conductor#485);
+  # a read fails when a test made the reads of milestones fail (`fail_milestones/1`).
+  @impl true
+  def open_milestones do
+    Agent.get(__MODULE__, fn state ->
+      case Map.get(state, :milestone_error) do
+        nil ->
+          {:ok,
+           for(
+             {{repo, _id}, %{state: "open"} = m} <- Enum.sort(Map.get(state, :milestones, %{})),
+             counted = counted(m, state, repo),
+             do: Map.merge(Map.take(counted, [:id, :title, :url, :open, :closed]), %{repo: repo})
+           )}
+
+        reason ->
+          {:error, reason}
+      end
+    end)
+  end
+
   # The close of a milestone that the test GitHost does not hold answers an error, as Gitea answers 404.
   @impl true
   def close_milestone(repo, id) do

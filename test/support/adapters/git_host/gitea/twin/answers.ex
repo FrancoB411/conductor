@@ -558,6 +558,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp org_answer(state, :projects, params),
     do: {{200, page([project(state)], params)}, state}
 
+  # Gitea lists the repos of the org by their name (conductor#485).
+  defp org_answer(state, :org_repos, params) do
+    repos =
+      for repo <- state.repos |> Map.keys() |> Enum.sort(),
+          do: %{"name" => repo, "full_name" => "#{state.org}/#{repo}", "has_issues" => true}
+
+    {{200, page(repos, params)}, state}
+  end
+
   defp org_answer(state, route, %{"project" => project} = params)
        when route in [:columns, :column_issues, :move, :add] do
     if project == "#{@project_id}",
@@ -647,6 +656,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # (conductor#302).
   defp repo_answer(state, :milestone, _repo, r, %{"id" => id}),
     do: with_milestone(state, r, id, &{{200, milestone_json(r, &1)}, state})
+
+  # Gitea lists the milestones of the repo in the state that `state` names, open by default, by their id
+  # (conductor#485).
+  defp repo_answer(state, :milestones, _repo, r, params) do
+    wanted = Map.get(params, "state", "open")
+
+    milestones =
+      for {title, m} <- Enum.sort_by(r.milestones, fn {_title, m} -> m.id end),
+          wanted == "all" or m.state == wanted,
+          do: milestone_json(r, title)
+
+    {{200, page(milestones, params)}, state}
+  end
 
   # Gitea's edit of a milestone sets its state, and answers 200 with the milestone (conductor#425).
   defp repo_answer(state, :edit_milestone, repo, r, %{"id" => id} = params) do
