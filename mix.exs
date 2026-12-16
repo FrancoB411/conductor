@@ -303,7 +303,10 @@ defmodule Conductor.MixProject do
         "test.partitions --cover",
         # Fails on a changed line that no test runs, and names it: the gate of CI, with its base origin/master. The
         # merge base is the base, as diff-cover takes it, and the step reads no master (conductor#415).
-        "cmd elixir scripts/changed-lines-covered.exs --compare-branch=origin/master"
+        "cmd elixir scripts/changed-lines-covered.exs --compare-branch=origin/master",
+        # Fails on a change of the decision core with no law in test/laws/, and names each core file: the gate of the
+        # CI step "A core change has its law", with its base origin/master (conductor#474).
+        "cmd elixir scripts/core-change-has-law.exs --compare-branch=origin/master"
       ]
     ]
   end

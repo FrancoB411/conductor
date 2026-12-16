@@ -46,6 +46,7 @@ read a record for the why.
 | The results of a Check: Pass, Fail and Wait | [A Check that waits gives Wait](20261215214509-a-check-that-waits-gives-wait.md) | [Check and the Check template](20261205071115-check-and-check-template.md) |
 | A dependency bump that fixes a red `master` check | [phoenix_live_view 1.2.17 in a feature pull request](20261215224356-phoenix-live-view-1-2-17-in-a-feature-pull-request.md) |  |
 | The laws of the CommandPicker | [The merge gate has proofs](20261209231423-merge-gate-proofs-lean-and-streamdata.md) | [0023](0023-commandpicker-laws-with-lynx.md), [0024](0024-two-owner-approvals.md) |
+| A change of the decision core comes with its law | [A core change comes with its law](20261215232249-a-core-change-comes-with-its-law.md) |  |
 | The old-form moves at a Deploy | [0027](0027-cancel-old-form-moves-at-deploy.md) | [0023](0023-commandpicker-laws-with-lynx.md) |
 | The Poller's library | [The Poller library](20261205051903-poller-library.md) |  |
 | The component gallery | [Phoenix Storybook](20261205213842-component-gallery-phoenix-storybook.md) |  |

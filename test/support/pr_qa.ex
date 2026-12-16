@@ -14,11 +14,16 @@ defmodule Conductor.PrQa do
   @gate "scripts/changed-lines-covered.exs"
   @gate_path Path.expand("../../#{@gate}", __DIR__)
 
-  @doc "The run text of the step `name` of the job `job`."
-  def step!(job, name) do
+  @doc "The steps of the job `job`, in order."
+  def steps!(job) do
     steps = @workflow |> YamlElixir.read_from_file!() |> get_in(["jobs", job, "steps"])
     assert steps, "#{@workflow}: no job #{job}"
-    step = Enum.find(steps, &(&1["name"] == name))
+    steps
+  end
+
+  @doc "The run text of the step `name` of the job `job`."
+  def step!(job, name) do
+    step = job |> steps!() |> Enum.find(&(&1["name"] == name))
     assert step, "#{@workflow}: the job #{job} has no step #{inspect(name)}"
     step["run"]
   end
@@ -41,14 +46,14 @@ defmodule Conductor.PrQa do
   end
 
   @doc """
-  Runs the step "Code changed?" in the clone `ci`, and returns its outputs as a map. It writes the output file in
-  `tmp`, and asserts that the step passes.
+  Runs the step "Code changed?" of the job `job` in the clone `ci`, and returns its outputs as a map. It writes the
+  output file in `tmp`, and asserts that the step passes.
   """
-  def code_changed!(ci, tmp) do
+  def code_changed!(ci, tmp, job \\ "suite") do
     output = Path.join(tmp, "github_output")
 
     {out, code} =
-      System.cmd("sh", ["-e", "-c", step!("suite", "Code changed?")],
+      System.cmd("sh", ["-e", "-c", step!(job, "Code changed?")],
         cd: ci,
         env: [{"GITHUB_OUTPUT", output}],
         stderr_to_stdout: true
