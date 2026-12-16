@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
   @moduledoc """
   What the StateKeeper reads for the Progress page (conductor#182; `StateKeeper.ProgressView`,
   `Queries.Performance.weeks/2`): the lanes before the first Clock Fact, the time in state of a Card whose Stop ended,
-  a failed save of the burn-down, and a failed read of the measures. A renamed table stands in for a table that the
+  and a failed read of the measures. A renamed table stands in for a table that the
   StateKeeper cannot read or write.
   """
 
@@ -14,7 +14,6 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.Dependencies
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
@@ -45,7 +44,6 @@ defmodule Conductor.Runtime.ProgressViewTest do
     assert StateKeeper.roadmap() ==
              {:ok,
               %{
-                milestone: nil,
                 titles: %{},
                 ready: [],
                 one: [],
@@ -77,26 +75,6 @@ defmodule Conductor.Runtime.ProgressViewTest do
              Enum.find(lanes, &(&1.card == card))
 
     assert seconds == DateTime.diff(later(@t0, 180), ended)
-  end
-
-  test "a failed save of the burn-down logs the error, and the next Clock Fact saves it" do
-    # A fresh StateKeeper: the day of its last count lives in its memory, and an earlier test may have counted this day.
-    restart()
-
-    :ok =
-      StateKeeper.update(%Dependencies{
-        cards: %{"conductor#1" => %{title: "Card 1", blockers: []}},
-        milestone: %{title: "Feature parity", open: 1, closed: 2}
-      })
-
-    Repo.query!("ALTER TABLE burn_downs RENAME TO burn_downs_away")
-    log = capture_log(fn -> StopsPass.run(@t0) end)
-    assert log =~ "The StateKeeper could not save the burn-down of 2026-12-07"
-
-    Repo.query!("ALTER TABLE burn_downs_away RENAME TO burn_downs")
-    StopsPass.run(later(@t0, 60))
-
-    assert {:ok, [%{day: ~D[2026-12-07], total: 3, closed: 2, open: 1}]} = StateKeeper.burn_down()
   end
 
   test "a failed read of the newest measures fails the weeks of the page" do

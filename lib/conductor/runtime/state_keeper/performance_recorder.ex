@@ -129,10 +129,4 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
 
   @doc "The ISO week `week` and the `count - 1` weeks before it, for the trend of the measures (conductor#182)."
   defdelegate weeks(week, count), to: Measures
-
-  @doc "Saves the row of the burn-down of the day of `now` when it is due (`StateKeeper.ProgressView.count/3`)."
-  defdelegate count_burn_down(counted_on, now, dependencies), to: ProgressView, as: :count
-
-  @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.ProgressView.burn_down/0`)."
-  defdelegate burn_down(), to: ProgressView
 end

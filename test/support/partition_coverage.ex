@@ -1,45 +1,50 @@
 defmodule Conductor.PartitionCoverage do
   @moduledoc """
   Real coverage of two partitions, for the checks of `mix test.partitions --cover` (conductor#407): each partition
-  runs one function of `Conductor.Core.BurnDown` under `:cover` and exports it, and `merge!/2` merges the exports with
+  runs one function of `Conductor.Core.OwnerTime` under `:cover` and exports it, and `merge!/2` merges the exports with
   `Conductor.TestPartitions.merge_coverage/2`, the merge of the task. Each step runs in a child `mix run`: a `:cover`
   call in the test BEAM would stop the coverage of the run itself.
 
-  Partition 1 runs `due?/2`, partition 2 runs `oldest_kept/1`, and no partition runs `row/2`. `line/1` finds the line
-  that each one runs in the file, so an edit of `Conductor.Core.BurnDown` breaks no check here.
+  Partition 1 runs `today/1`, partition 2 runs `start_of_day/1`, and no partition runs `clock/1`. `line/1` finds the
+  line that each one runs in the file, so an edit of `Conductor.Core.OwnerTime` breaks no check here.
   """
 
   import ExUnit.Assertions
 
   alias Conductor.PrQa
 
-  @file_path "lib/conductor/core/burn_down.ex"
+  @file_path "lib/conductor/core/owner_time.ex"
   @calls %{
-    1 => "BurnDown.due?(nil, DateTime.utc_now())",
-    2 => "BurnDown.oldest_kept(~D[2026-12-09])"
+    1 => "OwnerTime.today(DateTime.utc_now())",
+    2 => "OwnerTime.start_of_day(~D[2026-12-09])"
   }
 
-  # The first line of each function's body that `:cover` counts: the `do:` line at or after its `def`.
-  @defs %{due?: "def due?(", oldest_kept: "def oldest_kept(", row: "def row("}
+  # The line of each function that `:cover` counts: the first line at or after its `def` that holds the marker. A
+  # one-line function counts its `do:` line; `clock/1` counts the last call of its pipe.
+  @defs %{
+    today: {"def today(", "do:"},
+    start_of_day: {"def start_of_day(", "do:"},
+    clock: {"def clock(", "Calendar.strftime("}
+  }
 
   @doc "The file of the module that the partitions run, from the root of the repo."
   def file, do: @file_path
 
   @doc """
-  The number of the line of `file/0` that `function` runs, `:due?` (partition 1), `:oldest_kept` (partition 2) or
-  `:row` (no partition): the first line with `do:` at or after the `def` of the function.
+  The number of the line of `file/0` that `function` runs, `:today` (partition 1), `:start_of_day` (partition 2) or
+  `:clock` (no partition): the first line with its marker at or after the `def` of the function.
   """
   def line(function) do
     lines = @file_path |> File.read!() |> String.split("\n") |> Enum.with_index(1)
-    def = Map.fetch!(@defs, function)
+    {def, marker} = Map.fetch!(@defs, function)
 
     {_text, start} =
       Enum.find(lines, &String.contains?(elem(&1, 0), def)) ||
         flunk("#{@file_path} has no #{def}")
 
     {_text, n} =
-      Enum.find(lines, fn {text, n} -> n >= start and String.contains?(text, "do:") end) ||
-        flunk("#{@file_path} has no do: after #{def}")
+      Enum.find(lines, fn {text, n} -> n >= start and String.contains?(text, marker) end) ||
+        flunk("#{@file_path} has no #{marker} after #{def}")
 
     n
   end
@@ -50,9 +55,9 @@ defmodule Conductor.PartitionCoverage do
     path = Path.join(dir, "#{partition}.coverdata")
 
     mix_run!("""
-    alias Conductor.Core.BurnDown
+    alias Conductor.Core.OwnerTime
     {:ok, _} = :cover.start()
-    {:ok, _} = :cover.compile_beam(BurnDown)
+    {:ok, _} = :cover.compile_beam(OwnerTime)
     #{Map.fetch!(@calls, partition)}
     :ok = :cover.export(#{inspect(String.to_charlist(path))})
     """)

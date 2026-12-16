@@ -22,8 +22,8 @@ defmodule Conductor.Architecture.TimesForPeopleInOwnerZoneTest do
   end
 
   # The test checks what `grep -rn 'UTC")' lib` checks (the Card's Success Criteria). A stored time takes the default
-  # zone of `DateTime.new!/2`, UTC, and names no zone. A date with no clock time, such as the first day of the
-  # burn-down on the Progress page (`"%b %-d"`), is no clock time, so its `Calendar.strftime` does not count.
+  # zone of `DateTime.new!/2`, UTC, and names no zone. A date with no clock time, such as `"%b %-d"`, is no
+  # clock time, so its `Calendar.strftime` does not count.
   test "a UTC format string and a clock time in a strftime outside OwnerTime each count" do
     source = """
     a = Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")

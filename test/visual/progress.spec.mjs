@@ -58,7 +58,8 @@ for (const { state, file } of pages) {
 
 // The top bar stays above the open Card and its tray when the page scrolls (conductor#465): the page in its state
 // "short" scrolls until the top Lane card, then the tray, starts 20 px from the top of the window, under the sticky top
-// bar. At each point of the top bar over the card or the tray the browser finds the top bar, and the picture of the
+// bar. The drawer of its milestone is open first, as after a press on the tray's link: with no tray of a daily count
+// (conductor#487) and every drawer closed, the page at 1440 px holds too little under the tray to scroll it that far. At each point of the top bar over the card or the tray the browser finds the top bar, and the picture of the
 // window at the first scroll matches baselines/progress-scrolled-<width>.png.
 test("progress scrolled", async ({ page }) => {
   const { file } = pages.find(({ state }) => state === "short")
@@ -66,6 +67,10 @@ test("progress scrolled", async ({ page }) => {
   await page.goto(`${server.origin}/stories/${file}`)
   await page.evaluate(() => document.fonts.ready)
   const { width } = test.info().project.use.viewport
+
+  await page.evaluate(() => {
+    for (const drawer of document.querySelectorAll("#milestones details")) drawer.open = true
+  })
 
   for (const part of ["#lanes-stack > article[data-top]", "[data-tray]"]) {
     const found = await page.evaluate((selector) => {

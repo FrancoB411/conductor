@@ -98,7 +98,6 @@ defmodule ConductorWeb.ProgressPages do
       owner: [],
       tech_lead: [],
       roadmap: roadmap([], [], []),
-      days: [],
       weeks: []
     }
 
@@ -111,7 +110,6 @@ defmodule ConductorWeb.ProgressPages do
         owner: [delay(117, "owner-decision", "waiting on the Owner", 130 * 60)],
         tech_lead: [wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60)],
         roadmap: roadmap(["conductor#182"], [], []),
-        days: days(1, 35, 2),
         weeks: weeks(1)
     }
 
@@ -133,7 +131,6 @@ defmodule ConductorWeb.ProgressPages do
           wait(216, "ci-failed", "CI failed", 26 * 60, 4 * 60)
         ],
         roadmap: roadmap(["conductor#182", "conductor#203"], ["conductor#46"], ["conductor#201"]),
-        days: days(7, 35, 2),
         weeks: weeks(4)
     }
 
@@ -148,8 +145,7 @@ defmodule ConductorWeb.ProgressPages do
       | lanes: Enum.map(@long_lanes, &long_lane/1),
         owner: @long |> Enum.take(8) |> Enum.map(&long_delay/1),
         tech_lead: @long |> Enum.take(9) |> Enum.map(&long_wait/1),
-        roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457)),
-        days: days(30, 85, 4)
+        roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457))
     }
 
   defp long_lane(n),
@@ -244,7 +240,6 @@ defmodule ConductorWeb.ProgressPages do
     own = milestone.title
 
     %{
-      milestone: milestone,
       cards:
         Map.new(
           cards,
@@ -300,20 +295,6 @@ defmodule ConductorWeb.ProgressPages do
     do: for({other, ons} <- waits_on, card in ons, do: other) |> Enum.sort_by(&key/1)
 
   defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
-
-  # `count` days that end today, the open Cards going down from `total` by about one each day.
-  defp days(count, total, closed) do
-    for i <- 0..(count - 1) do
-      done = closed + div(i * 3, 2)
-
-      %{
-        day: Date.add(DateTime.to_date(@now), i - count + 1),
-        total: total,
-        closed: done,
-        open: total - done
-      }
-    end
-  end
 
   # `count` weeks of the nine measures, the newest last: each week a little better than the one before.
   defp weeks(count),

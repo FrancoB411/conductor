@@ -99,8 +99,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
           sensors: StopView.sensor_reads(),
-          to_do: ToDoRecorder.t(),
-          counted_on: term()
+          to_do: ToDoRecorder.t()
         }
 
   @typedoc "One row of the `stops` table."
@@ -120,8 +119,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       deploy_failed: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
-      to_do: ToDoRecorder.new(),
-      counted_on: nil
+      to_do: ToDoRecorder.new()
     }
 
   @typedoc "One lane of the Progress page (`StateKeeper.ProgressView`, conductor#182)."
@@ -148,21 +146,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc "The ISO week `week` and the `count - 1` weeks before it (`Conductor.Core.Measures.weeks/2`)."
   defdelegate weeks(week, count), to: PerformanceRecorder
-
-  @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.ProgressView.burn_down/0`)."
-  defdelegate burn_down(), to: PerformanceRecorder
-
-  @doc """
-  After a Clock Fact (`update/3`, which sets its time), saves the row of the burn-down of its UTC day from the
-  milestone of `dependencies`, when that day has no count yet (`StateKeeper.ProgressView.count/3`), and keeps the day
-  of the last count, in memory only.
-  """
-  @spec count_burn_down(t(), map() | nil) :: t()
-  def count_burn_down(stops, dependencies),
-    do: %{
-      stops
-      | counted_on: PerformanceRecorder.count_burn_down(stops.counted_on, stops.now, dependencies)
-    }
 
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable

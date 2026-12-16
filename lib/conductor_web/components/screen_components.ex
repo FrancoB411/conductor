@@ -561,7 +561,7 @@ defmodule ConductorWeb.ScreenComponents do
         {@value || "–"}
       </p>
       <div :if={@measured and length(@values) > 1} class="mt-2">
-        <.trend_line values={@values} band={@band} state={@state} class="h-10" />
+        <.trend_line values={@values} band={@band} state={@state} />
       </div>
       <p class="text-xs text-muted">{@detail}</p>
     </div>
@@ -575,7 +575,10 @@ defmodule ConductorWeb.ScreenComponents do
   attr :values, :list, required: true
   attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
   attr :state, :atom, values: @states, default: :idle
-  attr :class, :any, default: "h-20"
+
+  attr :class, :any,
+    default: "h-10",
+    doc: "the height: the Performance measures draw each line 40 px high"
 
   @spec trend_line(map()) :: Phoenix.LiveView.Rendered.t()
   def trend_line(assigns) do

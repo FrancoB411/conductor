@@ -13,7 +13,7 @@ defmodule Conductor.PartitionCoverageGateTest do
   @moduletag :diff_cover
   @moduletag :tmp_dir
 
-  # Partition 1 runs due?/2, partition 2 runs oldest_kept/1, and no partition runs row/2 (PartitionCoverage.line/1
+  # Partition 1 runs today/1, partition 2 runs start_of_day/1, and no partition runs clock/1 (PartitionCoverage.line/1
   # finds each line). The exports and the merges run once for the module, in a folder of its own.
   setup_all do
     tmp =
@@ -47,7 +47,7 @@ defmodule Conductor.PartitionCoverageGateTest do
     html: html
   } do
     diff =
-      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:due?), line(:oldest_kept)])
+      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:today), line(:start_of_day)])
 
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
@@ -63,14 +63,14 @@ defmodule Conductor.PartitionCoverageGateTest do
          html: html
        } do
     diff =
-      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:due?), line(:oldest_kept)])
+      PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:today), line(:start_of_day)])
 
     {out, code} = PartitionCoverage.gate(partition_1, diff, html)
 
     assert code != 0, out
 
     assert out =~
-             ~r/#{Regex.escape(PartitionCoverage.file())} \(50(\.0)?%\): Missing lines #{line(:oldest_kept)}\b/
+             ~r/#{Regex.escape(PartitionCoverage.file())} \(50(\.0)?%\): Missing lines #{line(:start_of_day)}\b/
   end
 
   test "the gate fails on the merged report for a changed line that no partition ran", %{
@@ -78,10 +78,10 @@ defmodule Conductor.PartitionCoverageGateTest do
     merged: merged,
     html: html
   } do
-    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:row), line(:due?)])
+    diff = PartitionCoverage.diff!(Path.join(tmp, "change.diff"), [line(:clock), line(:today)])
     {out, code} = PartitionCoverage.gate(merged, diff, html)
 
     assert code != 0, out
-    assert out =~ ~r/Missing lines #{line(:row)}\b/
+    assert out =~ ~r/Missing lines #{line(:clock)}\b/
   end
 end

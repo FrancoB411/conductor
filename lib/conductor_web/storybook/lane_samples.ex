@@ -95,7 +95,6 @@ if Code.ensure_loaded?(PhoenixStorybook) do
         owner: [],
         tech_lead: [],
         roadmap: %{
-          milestone: nil,
           titles: %{},
           ready: [],
           one: [],
@@ -107,7 +106,6 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           graphs: graphs,
           other_blockers: other_blockers()
         },
-        days: [],
         weeks: []
       }).milestones
     end

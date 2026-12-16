@@ -1,10 +1,5 @@
 Feature: Pages count days in the Owner's time zone
 
-  Scenario: An evening in the Owner's zone is still today
-    Given the Owner's zone is America/New_York and the time is 2026-12-10 00:25 UTC
-    When the Owner opens the Progress page
-    Then the burn-down's newest day is 2026-12-09
-
   Scenario: A daily Measure covers the Owner's day
     Given the time is 2026-12-10 06:00 UTC
     When Conductor counts the daily Measure that is due

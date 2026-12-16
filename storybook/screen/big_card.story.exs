@@ -15,7 +15,7 @@ defmodule Storybook.Screen.BigCard do
           href: "/progress?menu=open",
           icon: "hero-chart-bar",
           title: "Progress",
-          line: "What each Engineer does now, the to-do lists, the burn-down and the measures."
+          line: "What each Engineer does now, the to-do lists, the milestones and the measures."
         }
       },
       %Variation{

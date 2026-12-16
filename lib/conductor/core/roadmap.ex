@@ -172,41 +172,36 @@ defmodule Conductor.Core.Roadmap do
     end
   end
 
-  # The text of `ROADMAP-GRAPH.md` for `graph`: the count of the milestone first.
+  # The text of `ROADMAP-GRAPH.md` for `graph`: the comment that Conductor draws the file first.
   @spec render(t(), Dependencies.t()) :: String.t()
   defp render(graph, dependencies) do
-    count(dependencies.milestone) <>
-      """
-      <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
+    """
+    <!-- Conductor draws this file (conductor#73). Do not edit it: Conductor draws it again when a dependency changes or a Card closes. -->
 
-      # Roadmap Graph
+    # Roadmap Graph
 
-      Conductor draws this graph from the dependencies of the open Cards of the milestone in the GitHost.
-      An arrow `A --> B` means that B waits on A. A closed Card has no node, and a Card outside the milestone has none.
-      Layer 0 holds the Cards that wait on no open Card: they can go into Build now. A thick border marks them.
-      A Card of a later layer waits on a Card of the layer before it.
+    Conductor draws this graph from the dependencies of the open Cards of the milestone in the GitHost.
+    An arrow `A --> B` means that B waits on A. A closed Card has no node, and a Card outside the milestone has none.
+    Layer 0 holds the Cards that wait on no open Card: they can go into Build now. A thick border marks them.
+    A Card of a later layer waits on a Card of the layer before it.
 
-      ```mermaid
-      flowchart LR
-      #{mermaid(graph)}```
+    ```mermaid
+    flowchart LR
+    #{mermaid(graph)}```
 
-      ## Waits on Cards outside the milestone
+    ## Waits on Cards outside the milestone
 
-      #{outside_text(dependencies)}
-      #{Enum.map_join(Enum.with_index(graph.layers), &layer(graph, &1))}
-      ## The longest chain
+    #{outside_text(dependencies)}
+    #{Enum.map_join(Enum.with_index(graph.layers), &layer(graph, &1))}
+    ## The longest chain
 
-      #{chain_text(graph.chain)}
+    #{chain_text(graph.chain)}
 
-      ## Cycles
+    ## Cycles
 
-      #{cycles_text(graph)}
-      """
+    #{cycles_text(graph)}
+    """
   end
-
-  # The first line of the graph counts the milestone, so the graph is the burn-down (conductor#302).
-  defp count(%{title: title, open: open, closed: closed}),
-    do: "#{title}: #{closed} of #{open + closed} closed, #{open} open.\n\n"
 
   # Each open Card outside the milestone that a Card of the graph waits on, with the Cards that wait on it.
   defp outside_text(%Dependencies{outside: outside}) when outside == %{}, do: "None.\n"

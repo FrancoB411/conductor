@@ -108,8 +108,8 @@ defmodule Conductor.Core.RoadmapTest do
     end
   end
 
-  # conductor#302: the graph is the burn-down of the milestone.
-  test "the first line counts the milestone, and a Card outside it is listed with each Card that waits on it" do
+  # conductor#302 and conductor#487: the graph starts with the comment that Conductor draws it, and counts no milestone.
+  test "the file starts with its comment, and a Card outside the milestone is listed with each Card that waits on it" do
     {text, _fingerprint} =
       Roadmap.redraw(%Dependencies{
         cards: %{
@@ -120,8 +120,8 @@ defmodule Conductor.Core.RoadmapTest do
         milestone: %{title: "Feature parity", open: 2, closed: 5}
       })
 
-    assert [first, "", "<!-- Conductor draws" <> _ | _] = String.split(text, "\n")
-    assert first == "Feature parity: 5 of 7 closed, 2 open."
+    assert "<!-- Conductor draws this file " <> _ = text
+    refute text =~ "5 of 7 closed"
     refute text =~ "conductor_1"
 
     assert text =~
@@ -132,7 +132,7 @@ defmodule Conductor.Core.RoadmapTest do
 
   test "no Card outside the milestone gives None." do
     text = draw(@chain)
-    assert text =~ ~r/\AFeature parity: 4 of 7 closed, 3 open\.\n\n<!-- Conductor draws/
+    assert text =~ ~r/\A<!-- Conductor draws/
     assert text =~ "## Waits on Cards outside the milestone\n\nNone.\n"
   end
 

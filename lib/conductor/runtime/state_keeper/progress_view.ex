@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.ProgressView do
   @moduledoc """
   The helper of the StateKeeper that reads what the Progress page shows and the StateKeeper alone knows
-  (conductor#182): the lane of each active Engineer, and the daily burn-down of the roadmap milestone. Only the
+  (conductor#182): the lane of each active Engineer, and the roadmap graph. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of its tables (guides/architecture/boundary.md, rule 11).
 
   - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact. A Card
@@ -10,8 +10,7 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     (`Conductor.Core.EngineerState`). Its title comes from the newest `Dependencies` Fact, or from its pull request.
     For the Lane card of conductor#427 it also has the parts of `StateKeeper.LaneParts`: its pill, its total time, its
     ETA, its summary and its pull request.
-  - `roadmap/1`, `count/3` and `burn_down/0`: the roadmap graph and the daily burn-down of the roadmap milestone,
-    through its helper `StateKeeper.RoadmapRecorder`.
+  - `roadmap/1`: the roadmap graph, through its helper `StateKeeper.RoadmapRecorder`.
 
   A read that fails gives `:error`; the helper of the table logs it.
   """
@@ -135,10 +134,4 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   @doc "The roadmap graph of `dependencies` (`StateKeeper.RoadmapRecorder.roadmap/1`)."
   defdelegate roadmap(dependencies), to: RoadmapRecorder
-
-  @doc "Saves the row of the burn-down of the day of `now` when it is due (`StateKeeper.RoadmapRecorder.count/3`)."
-  defdelegate count(counted_on, now, dependencies), to: RoadmapRecorder
-
-  @doc "Each saved day of the burn-down, the oldest first (`StateKeeper.RoadmapRecorder.burn_down/0`)."
-  defdelegate burn_down(), to: RoadmapRecorder
 end

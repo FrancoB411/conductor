@@ -9,12 +9,6 @@ Feature: The Progress page shows what each Card does
     When the Owner opens /progress
     Then the Owner's list shows the Delay only
 
-  Scenario: Conductor counts the burn-down of the milestone each day
-    Given the Feature parity milestone holds 35 Cards, and 2 of them are closed
-    When the day's count runs and the Owner opens /progress
-    Then the page shows a row with the date, Total 35, Closed 2 and Open 33
-    And no person typed the row
-
   Scenario: The Owner sees the Performance measures and their trend
     Given the measures of card 94 for each of the last 4 weeks
     When the Owner opens /progress

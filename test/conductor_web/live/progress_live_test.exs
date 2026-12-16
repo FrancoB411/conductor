@@ -2,8 +2,8 @@ defmodule ConductorWeb.ProgressLiveTest do
   @moduledoc """
   The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus: when a
   Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
-  on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
-  for a StateKeeper that cannot read the Action log of a lane.
+  on the page and shows the error notice, and the next read that works clears it. A renamed `measures` table stands in
+  for a StateKeeper that cannot read the Performance measures.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -78,15 +78,15 @@ defmodule ConductorWeb.ProgressLiveTest do
     render_hook(view, "pick", %{"card" => "conductor-999999"})
     assert has_element?(view, lane <> "[data-top]")
 
-    # The page reads the burn-down from its table; the Engineer Card reads no Action log (conductor#485).
-    Repo.query!("ALTER TABLE burn_downs RENAME TO burn_downs_away")
+    # The page reads the Performance measures from their table; the Engineer Card reads no Action log (conductor#485).
+    Repo.query!("ALTER TABLE measures RENAME TO measures_away")
     log = capture_log(fn -> read_again(view) end)
 
-    assert log =~ "could not read the burn-down"
+    assert log =~ "could not read the measures"
     assert has_element?(view, "#progress-error")
     assert has_element?(view, lane)
 
-    Repo.query!("ALTER TABLE burn_downs_away RENAME TO burn_downs")
+    Repo.query!("ALTER TABLE measures_away RENAME TO measures")
     read_again(view)
 
     refute has_element?(view, "#progress-error")

@@ -157,9 +157,8 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Displays
 
 - **Display** (Thing): A screen that shows the Owner what Conductor does. It subscribes to the EventBus first, then loads its snapshot through the queries, and sends no Command ([UI and Operations](architecture/ui-and-operations.md#2-displays-and-the-progress-page)).
-- **Progress page** (Thing): The Display at `/progress`: the Owner's to-do list, the TechLead's to-do list, one Lane card for each active Engineer, the Burn-down next to the roadmap graph, and the Performance measures of the last 4 weeks.
+- **Progress page** (Thing): The Display at `/progress`: the Owner's to-do list, the TechLead's to-do list, one Lane card for each active Engineer, the Milestones panel, and the Performance measures of the last 4 weeks.
 - **Lane card** (Thing): One active Engineer on the Progress page: its Card, its state, its time in that state and the newest line of its Action log.
-- **Burn-down** (Thing): The count of the Cards of the roadmap milestone, closed and open, one row for each day of the Owner's time zone, of the last 30. The StateKeeper saves the row of a day at its first Clock Fact, and nobody types a row.
 
 ### Performance measures
 

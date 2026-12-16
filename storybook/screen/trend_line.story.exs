@@ -1,5 +1,5 @@
 defmodule Storybook.Screen.TrendLine do
-  # A line on its grey normal band: no value, one value (nothing to draw), a few values, 30 days of count, a line with
+  # A line on its grey normal band: no value, one value (nothing to draw), a few values, 30 values, a line with
   # no band (grey), and a line that leaves its band (red).
   use PhoenixStorybook.Story, :component
 
