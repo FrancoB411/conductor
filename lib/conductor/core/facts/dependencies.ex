@@ -11,6 +11,11 @@ defmodule Conductor.Core.Facts.Dependencies do
   (`{repo, title}`, nil for none) and the open Cards it waits on; `milestones`, each milestone that one of them is in,
   by its key, with its count; and `off_board`, the title of each open Card that one of them waits on and that `board`
   does not hold.
+
+  For the milestone graph of the tray (conductor#476) it holds `members`: every Card, open and closed, of each milestone
+  that holds an open Card of the Board, by the milestone's key, each with its title, whether it is open, and the Cards
+  it waits on (each Card of the same milestone, open or closed, and each open Card outside it); and `other_blockers`,
+  each of those open Cards outside the milestone, with its title and the title of its own milestone (nil for none).
   """
 
   alias Conductor.Adapters.GitHost
@@ -26,6 +31,9 @@ defmodule Conductor.Core.Facts.Dependencies do
           blockers: [String.t()]
         }
 
+  @typedoc "A Card of a milestone graph: its title, whether it is open, and the Cards it waits on."
+  @type member :: %{title: String.t(), open: boolean(), blockers: [String.t()]}
+
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
           outside: %{String.t() => String.t()},
@@ -34,7 +42,9 @@ defmodule Conductor.Core.Facts.Dependencies do
           commit: String.t() | nil,
           board: %{String.t() => board_card()},
           milestones: %{milestone_key() => GitHost.milestone()},
-          off_board: %{String.t() => String.t()}
+          off_board: %{String.t() => String.t()},
+          members: %{milestone_key() => %{String.t() => member()}},
+          other_blockers: %{String.t() => %{title: String.t(), milestone: String.t() | nil}}
         }
 
   @enforce_keys [:cards, :milestone]
@@ -46,6 +56,8 @@ defmodule Conductor.Core.Facts.Dependencies do
     drawn: "",
     board: %{},
     milestones: %{},
-    off_board: %{}
+    off_board: %{},
+    members: %{},
+    other_blockers: %{}
   ]
 end

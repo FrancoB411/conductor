@@ -12,6 +12,7 @@ defmodule ConductorWeb.ProgressRows do
   address that the GitHost Adapter gave in the `Dependencies` Fact.
   """
 
+  alias ConductorWeb.MilestoneGraph
   alias ConductorWeb.ProgressMeasures
 
   # The newest days of the burn-down that its table shows.
@@ -62,6 +63,12 @@ defmodule ConductorWeb.ProgressRows do
   organization (`Conductor.Core.Roadmap.neighbours/2`, through the StateKeeper), and the Draft chips of its milestone
   (conductor#465). A Card of another milestone shows the name of its milestone. When the tray holds Cards of two or more
   repos, each Card shows its repo. Nil with no Lane on top or before the first `Dependencies` Fact.
+
+  Its `graph` is the whole milestone of the picked Card (conductor#476): every Card of the milestone, open and closed,
+  and each open Card outside it that one of them waits on, by its id; an edge `{waited_on, waiter}` for each
+  dependency; and an edge `{card, :milestone}` from each Card of the milestone that no Card of the milestone waits on,
+  so every chain ends in one final node, the milestone, never a Card (docs/decisions/20261212224205-the-milestone-is-the-
+  epic.md). Nil for a Card in no milestone.
   """
   @spec tray(map(), String.t() | nil) :: map() | nil
   def tray(_data, nil), do: nil
@@ -70,7 +77,7 @@ defmodule ConductorWeb.ProgressRows do
   def tray(%{roadmap: roadmap, lanes: lanes, home: home}, top) do
     case Enum.find(lanes, &(&1.card == top)) do
       nil -> nil
-      lane -> tray(roadmap, lanes, home, lane)
+      lane -> roadmap |> tray(lanes, home, lane) |> with_graph(roadmap, lanes, home, lane)
     end
   end
 
@@ -96,6 +103,36 @@ defmodule ConductorWeb.ProgressRows do
     case cards |> Enum.map(&elem(key(&1), 0)) |> Enum.uniq() do
       [_one] -> home
       _many -> nil
+    end
+  end
+
+  # The milestone graph of the tray (conductor#476, `ConductorWeb.MilestoneGraph`): nil for a Card in no milestone, or
+  # before the Sensor read its milestone's Cards. When the graph holds Cards of two or more repos, each Card shows its
+  # repo.
+  defp with_graph(tray, roadmap, lanes, home, lane) do
+    running = Map.new(lanes, &{&1.card, &1.pill})
+    Map.put(tray, :graph, graph(roadmap, lane, running, home, tray.milestone))
+  end
+
+  defp graph(roadmap, lane, running, home, milestone) do
+    own = milestone_of(roadmap, lane.card)
+
+    case own && Map.get(roadmap[:graphs] || %{}, own) do
+      nil ->
+        nil
+
+      held ->
+        home = tray_home([lane.card | MilestoneGraph.cards(held)], home)
+
+        MilestoneGraph.of(held, %{
+          picked: lane.card,
+          milestone: milestone,
+          running: running,
+          number: &short(&1, home),
+          draft: roadmap.draft,
+          done: roadmap.done,
+          other_blockers: roadmap[:other_blockers] || %{}
+        })
     end
   end
 

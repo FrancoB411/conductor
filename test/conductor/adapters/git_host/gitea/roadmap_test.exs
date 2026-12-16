@@ -86,6 +86,34 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
            ]
   end
 
+  # dendral/conductor#476: on the Gitea twin, every Card of a milestone, open and closed, for the milestone graph of the
+  # tray; a Card of another milestone stays out. A blocker names the title of its milestone.
+  test "reads every Card of a milestone, open and closed, and a blocker names its milestone" do
+    Twin.new_org()
+    Twin.add_milestone("conductor", "Ship the graph")
+    Twin.add_milestone("Dendral-Platform", "Platform runs alone")
+    open = Twin.add_card("conductor")
+    closed = Twin.add_card("conductor")
+    other = Twin.add_card("conductor")
+    stranger = Twin.add_card("Dendral-Platform")
+    for card <- [open, closed], do: Twin.put_milestone(card, "Ship the graph")
+    Twin.put_milestone(stranger, "Platform runs alone")
+    Twin.close(closed)
+    Twin.depend(open, stranger)
+
+    assert {:ok, cards} = Gitea.milestone_cards("conductor", "Ship the graph")
+
+    assert Enum.sort(cards) == [
+             %{card: open, title: "Card 1 of conductor", open: true},
+             %{card: closed, title: "Card 2 of conductor", open: false}
+           ]
+
+    refute Enum.any?(cards, &(&1.card == other))
+
+    assert {:ok, [%{card: ^stranger, open: true, milestone: "Platform runs alone"}]} =
+             Gitea.blockers(open)
+  end
+
   test "reads the Cards that a Card waits on, open or closed" do
     with_gitea_stub("gitea_blockers", fn ->
       assert {:ok, blockers} = Gitea.blockers("conductor#57")

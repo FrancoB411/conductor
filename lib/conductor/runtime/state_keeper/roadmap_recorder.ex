@@ -26,6 +26,10 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   milestone, in any repo, the key of its milestone (nil for none), the open Cards it waits on and the open Cards that
   wait on it (`Conductor.Core.Roadmap.neighbours/2`); `milestones`, each of their milestones by its key; and `names`,
   the title of each of these Cards and of each open Card that one of them waits on.
+
+  For the milestone graph of the tray (conductor#476) it gives `graphs`, every Card of each milestone that holds an open
+  Card of the Board, by the milestone's key, and `other_blockers`, each open Card outside such a milestone that one of
+  its Cards waits on (the `Dependencies` Fact's `members` and `other_blockers`), with the pill of a closed Card.
   """
   @spec roadmap(map() | nil) :: map()
   def roadmap(nil),
@@ -38,7 +42,10 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
       cards: %{},
       milestones: %{},
       names: %{},
-      draft: draft()
+      graphs: %{},
+      other_blockers: %{},
+      draft: draft(),
+      done: Stops.pill(:done)
     }
 
   def roadmap(dependencies) do
@@ -50,7 +57,10 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
       cards: links(dependencies.board),
       milestones: dependencies.milestones,
       names: Map.merge(dependencies.off_board, titles(dependencies.board)),
-      draft: draft()
+      graphs: dependencies.members,
+      other_blockers: dependencies.other_blockers,
+      draft: draft(),
+      done: Stops.pill(:done)
     })
   end
 

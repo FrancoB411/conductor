@@ -21,6 +21,7 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
   alias Conductor.Runtime.StateKeeper
   alias ConductorWeb.LaneComponents
   alias ConductorWeb.ProgressRows
+  alias ConductorWeb.TrayRead
 
   @now ~U[2026-12-14 15:00:00Z]
 
@@ -163,32 +164,6 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
   defp read_and_show(cards) do
     :ok = GitHostSensor.read_dependencies()
     {:ok, roadmap} = StateKeeper.roadmap()
-
-    ProgressRows.of(%{
-      now: @now,
-      lanes: Enum.map(cards, &lane/1),
-      owner: [],
-      tech_lead: [],
-      roadmap: roadmap,
-      days: [],
-      weeks: []
-    })
+    TrayRead.show(roadmap, cards, @now)
   end
-
-  defp lane(card),
-    do: %{
-      card: card,
-      title: card,
-      cause: nil,
-      words: "working",
-      delayed?: false,
-      since: @now,
-      seconds: 0,
-      line: nil,
-      pill: {"Working", :moving},
-      total: 0,
-      eta: nil,
-      summary: nil,
-      pr: nil
-    }
 end

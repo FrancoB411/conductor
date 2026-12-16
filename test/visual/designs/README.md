@@ -129,8 +129,13 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | usability, parity |
 | Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | waits, center, compact, other |
 | Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | many, few, none |
+| Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | usability, parity |
 | Draft chips (`draft_chips/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/draft_chips.story.exs` | few, many |
 | Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
+
+The approval of 2026-12-12 holds the seven other parts. Card 476 adds the milestone graph, the whole milestone under
+the tray: its four pictures `../baselines/story-milestone-graph[-light]-<width>.png` wait for the Owner's look on its
+pull request.
 
 ### The built Progress page with the Engineers panel
 
