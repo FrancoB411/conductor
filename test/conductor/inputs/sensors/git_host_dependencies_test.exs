@@ -141,7 +141,7 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     refute Map.has_key?(release.graph.nodes, "Dendral-Platform#805")
   end
 
-  test "a Card with no milestone shows no link to a drawer" do
+  test "a Card with no milestone shows an empty tray: no link to a drawer, and no text" do
     data = read_and_show(Map.keys(@board))
     tray = ProgressRows.tray(data, "conductor#471")
     assert tray.milestone == nil
@@ -149,8 +149,7 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     doc = LazyHTML.from_fragment(render_component(&LaneComponents.dependency_tray/1, tray))
     assert doc |> LazyHTML.query("[data-milestone-link]") |> Enum.empty?()
 
-    assert doc |> LazyHTML.query("[data-no-milestone]") |> LazyHTML.text() =~
-             "In no open milestone"
+    assert doc |> LazyHTML.query("[data-tray]") |> LazyHTML.text() |> String.trim() == ""
   end
 
   # The Sensor reads the Fake GitHost, and the Progress page shows a Lane for each of `cards`.

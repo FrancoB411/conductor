@@ -12,7 +12,8 @@ defmodule ConductorWeb.MilestoneLayout.Routes do
   alias ConductorWeb.MilestoneLayout.Lines
 
   @gap 16
-  @track 6
+  # Two tracks of a gap stand as far apart as two lines must (`Lines.apart/0`).
+  @track 12
 
   @typedoc "How the search routes: with the lanes of the outer margins or not, and with the quick or the full choice of each lane."
   @type mode :: %{outer: boolean(), quick: boolean()}
@@ -87,12 +88,10 @@ defmodule ConductorWeb.MilestoneLayout.Routes do
 
   # ---------- the lanes ----------
 
-  # The lane of each Card of `sources`, the longest first; a Card whose lane is not picked yet stands in the first
-  # lane that is not the trunk's, and its lines count no fault.
+  # The lane of each Card of `sources`, the longest first; a Card whose lane is not picked yet stands in the lane
+  # farthest from the trunk, and its lines count no fault.
   defp lanes(ctx, sources, quick) do
-    {first, _out?} =
-      Enum.find(ctx.candidates, fn {x, _} -> abs(x - ctx.geometry.trunk) > 3 end) ||
-        hd(ctx.candidates)
+    {first, _out?} = Enum.max_by(ctx.candidates, fn {x, _} -> abs(x - ctx.geometry.trunk) end)
 
     lanes =
       Map.new(sources, fn s -> {s, %{x: first, a: ctx.where[s].row, b: span(ctx, s) - 1}} end)
@@ -116,7 +115,10 @@ defmodule ConductorWeb.MilestoneLayout.Routes do
     do:
       for(
         {x, out?} <- ctx.candidates,
-        not Enum.any?(busy, &(abs(&1.x - x) < 3 and not (lane.b < &1.a or lane.a > &1.b))),
+        not Enum.any?(
+          busy,
+          &(abs(&1.x - x) < Lines.apart() and not (lane.b < &1.a or lane.a > &1.b))
+        ),
         do: {x, out?}
       )
 
@@ -248,8 +250,7 @@ defmodule ConductorWeb.MilestoneLayout.Routes do
 
   defp net_of(p, r, id), do: p.nets |> elem(r) |> Map.fetch!(id)
 
-  # The height of a net's track in gap `r`; a flat net, a straight drop, takes a set height in the gap.
-  defp track_y(p, r, %{flat: true}), do: elem(p.ys.gap_top, r) + 6
+  # The height of a net's track in gap `r`. A line into its lane or into the trunk always turns, so its net has a track.
   defp track_y(p, r, net), do: elem(p.ys.gap_top, r) + 9 + @track * net.track
 
   defp top(p, k), do: elem(p.ys.row_top, p.ctx.where[k].row)
@@ -349,7 +350,7 @@ defmodule ConductorWeb.MilestoneLayout.Routes do
     ready
     |> Enum.sort_by(& &1.lo)
     |> Enum.reduce({placed, :none}, fn n, {placed, right} ->
-      if right == :none or n.lo > right + 8,
+      if right == :none or n.lo >= right + Lines.apart(),
         do: {Map.put(placed, n.id, t), n.hi},
         else: {placed, right}
     end)

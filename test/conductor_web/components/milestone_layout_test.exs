@@ -55,6 +55,25 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     end
   end
 
+  # Success Criteria: two lines of different edges never run on the same x (or the same y) within 12 px of each other,
+  # side by side or end to end, so two lines never read as one link.
+  test "two lines of different edges keep 12 px apart" do
+    for {name, order, edges} <- graphs(), columns <- 1..4 do
+      layout = MilestoneLayout.layout(order, edges, columns, &height/1)
+
+      close =
+        for [a, b] <- pairs(layout.lines),
+            a.from != b.from and a.to != b.to,
+            sa <- segments(a),
+            sb <- segments(b),
+            close?(sa, sb),
+            do: {a.from, a.to, b.from, b.to}
+
+      assert close == [],
+             "#{name}, #{columns} in a row: lines of different edges keep 12 px apart"
+    end
+  end
+
   test "each waiting Card gets one arrowhead, and the milestone node one, at the end of one trunk" do
     for {name, order, edges} <- graphs(), order != [], columns <- 1..4 do
       layout = MilestoneLayout.layout(order, edges, columns, &height/1)
@@ -133,8 +152,30 @@ defmodule ConductorWeb.MilestoneLayoutTest do
       [rem] =
         Regex.run(~r/--container-graph-#{columns}:\s*([\d.]+)rem;/, css, capture: :all_but_first)
 
-      assert String.to_float(rem) * 16 == width, "--container-graph-#{columns} is #{width} px"
+      {value, ""} = Float.parse(rem)
+      assert value * 16 == width, "--container-graph-#{columns} is #{width} px"
     end
+  end
+
+  # A phone has four lanes, one of them the trunk's: a fifth line that skips the same rows takes a lane that another
+  # line holds. The drawing keeps every Card and only square lines; it may cross.
+  test "a graph with more lines that skip rows than lanes still draws every Card with square lines" do
+    chain = for [a, b] <- Enum.chunk_every(~w(A B C D E F G), 2, 1, :discard), do: {a, b}
+    edges = chain ++ for(card <- ~w(A B C D E), do: {card, "G"}) ++ [{"G", :milestone}]
+    layout = MilestoneLayout.layout(~w(A B C D E F G), edges, 1, &height/1)
+
+    assert map_size(layout.boxes) == 7
+
+    for line <- layout.lines,
+        segment <- segments(line),
+        do: assert(square?(segment), inspect(line.points))
+  end
+
+  test "a slanted segment counts as a fault of a drawing" do
+    alias ConductorWeb.MilestoneLayout.Lines
+
+    assert Lines.faults([%{from: "A", to: "B", points: [{0, 0}, {10, 10}]}]) == 1
+    assert Lines.faults([%{from: "A", to: "B", points: [{0, 0}, {0, 10}, {10, 10}]}]) == 0
   end
 
   test "a milestone with no Card draws only the milestone node" do
@@ -206,6 +247,19 @@ defmodule ConductorWeb.MilestoneLayoutTest do
   defp touch?({{ax1, ay1}, {ax2, ay2}}, {{bx1, by1}, {bx2, by2}}) do
     overlap?(ax1, ax2, bx1, bx2) and overlap?(ay1, ay2, by1, by2)
   end
+
+  # Two parallel segments closer than 12 px: their lines are less than 12 px apart, and so are their ends.
+  defp close?({{ax, ay1}, {ax, ay2}}, {{bx, by1}, {bx, by2}}),
+    do: near?(ax, bx, {ay1, ay2, by1, by2})
+
+  defp close?({{ax1, ay}, {ax2, ay}}, {{bx1, by}, {bx2, by}}),
+    do: near?(ay, by, {ax1, ax2, bx1, bx2})
+
+  defp close?(_a, _b), do: false
+
+  defp near?(a, b, {a1, a2, b1, b2}), do: abs(a - b) < 12 and gap(a1, a2, b1, b2) < 12
+
+  defp gap(a1, a2, b1, b2), do: max(min(a1, a2), min(b1, b2)) - min(max(a1, a2), max(b1, b2))
 
   defp overlap?(a1, a2, b1, b2),
     do: max(min(a1, a2), min(b1, b2)) <= min(max(a1, a2), max(b1, b2))

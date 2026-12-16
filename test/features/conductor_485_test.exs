@@ -273,10 +273,13 @@ defmodule Conductor.Features.Conductor485Test do
     cards = fits["cards"]
     assert length(cards) == 9
 
-    # One Card in each row: no two Cards share a row, and each takes the width of the drawing, but for its margins.
+    # One Card in each row: no two Cards share a row, and each takes the width of the drawing but for its two margins,
+    # where the lines run: 300 of the 352 px of the phone drawing (ConductorWeb.MilestoneLayout).
     tops = Enum.map(cards, & &1["top"])
     assert length(Enum.uniq(tops)) == 9
-    for card <- cards, do: assert(card["width"] >= fits["drawer"]["width"] - 40, inspect(card))
+
+    for card <- cards,
+        do: assert(card["width"] >= fits["drawer"]["width"] * 300 / 352 - 1, inspect(card))
 
     assert fits["scrollWidth"] <= fits["width"], "the page scrolls sideways: #{inspect(fits)}"
     assert fits["scrollers"] == [], "an element of the drawer scrolls inside it"

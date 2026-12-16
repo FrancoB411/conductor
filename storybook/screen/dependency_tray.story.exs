@@ -1,6 +1,6 @@
 defmodule Storybook.Screen.DependencyTray do
   # The tray under the Engineer Card on top (conductor#485): one muted link, "Milestone 2: <name> ›", that opens the
-  # drawer of the Card's milestone; and a Card in no open milestone.
+  # drawer of the Card's milestone; and the empty tray of a Card in no open milestone: no link and no text.
   use PhoenixStorybook.Story, :component
 
   alias ConductorWeb.Storybook.LaneSamples

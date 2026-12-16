@@ -236,9 +236,7 @@ defmodule ConductorWeb.LaneComponents do
       state_class(@card.state, @card.pill, @picked)
     ]}>
       <div class="flex items-center justify-between gap-x-2">
-        <span class="min-w-0 truncate font-mono text-note text-muted" title={@card.number}>
-          {@card.number}
-        </span>
+        <.card_ref number={@card.number} />
         <.status_pill word={elem(@card.pill, 0)} kind={elem(@card.pill, 1)} fixed={false} />
       </div>
       <p class={[
@@ -261,6 +259,28 @@ defmodule ConductorWeb.LaneComponents do
       </p>
     </div>
     """
+  end
+
+  # The number of a Card on one line: the name of another repo truncates, and the `#number` always shows whole, as
+  # "dashboard#240" in the mockup (conductor#485).
+  attr :number, :string, required: true
+
+  defp card_ref(assigns) do
+    {repo, number} = split_number(assigns.number)
+    assigns = assign(assigns, repo: repo, own: number)
+
+    ~H"""
+    <span data-card-ref class="flex min-w-0 font-mono text-note text-muted" title={@number}>
+      <span :if={@repo != ""} data-repo class="min-w-0 truncate">{@repo}</span>
+      <span data-own class="shrink-0 whitespace-nowrap">{@own}</span>
+    </span>
+    """
+  end
+
+  # A Card's number always holds its `#`; the repo before it is empty for a Card of the page's repo.
+  defp split_number(number) do
+    [repo, n] = String.split(number, "#", parts: 2)
+    {repo, "#" <> n}
   end
 
   # The look of a Card's state, as the parts of the panel draw it: a running Card in its pill's color, a done Card as
@@ -287,8 +307,8 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   The dependency tray under the Engineer Card on top (conductor#485): one muted link, "Milestone N: <name> ›", that
-  opens the drawer of the Card's milestone in the Milestones panel, scrolls to it and sends the pick; a Card in no open
-  milestone says so.
+  opens the drawer of the Card's milestone in the Milestones panel, scrolls to it and sends the pick. The tray of a Card in
+  no open milestone is empty: no link and no text.
   """
   attr :card, :string, required: true, doc: "the element id of the Card's Lane"
 
@@ -306,18 +326,15 @@ defmodule ConductorWeb.LaneComponents do
       data-tray
       class="@container relative z-21 rounded-b-box border border-accent border-t-line bg-tray px-4 pt-3.5 pb-4 text-note text-muted [border-top-style:dashed] @max-lanes:p-3"
     >
-      <%= if @milestone do %>
-        <a
-          data-milestone-link
-          class="font-normal text-muted no-underline hover:text-accent focus-visible:text-accent"
-          href={"##{@milestone.drawer}"}
-          phx-click={open_drawer(@milestone.drawer, @card, @pick)}
-        >
-          {gettext("Milestone %{place}: %{name}", place: @milestone.place, name: @milestone.name)}&nbsp;›
-        </a>
-      <% else %>
-        <span data-no-milestone>{gettext("In no open milestone")}</span>
-      <% end %>
+      <a
+        :if={@milestone}
+        data-milestone-link
+        class="font-normal text-muted no-underline hover:text-accent focus-visible:text-accent"
+        href={"##{@milestone.drawer}"}
+        phx-click={open_drawer(@milestone.drawer, @card, @pick)}
+      >
+        {gettext("Milestone %{place}: %{name}", place: @milestone.place, name: @milestone.name)}&nbsp;›
+      </a>
     </div>
     """
   end

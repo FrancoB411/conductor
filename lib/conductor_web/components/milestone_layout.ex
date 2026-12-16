@@ -28,8 +28,10 @@ defmodule ConductorWeb.MilestoneLayout do
   alias ConductorWeb.MilestoneLayout.Routes
 
   @card_width 184
-  @gutter 24
+  # The gutter holds three lanes 12 px apart (`Lines.apart/0`); a phone's margin holds two.
+  @gutter 36
   @margin 14
+  @phone_margin 26
   @phone_width 352
   @gap 16
   @end_height 36
@@ -62,6 +64,9 @@ defmodule ConductorWeb.MilestoneLayout do
 
   defp total(1), do: @phone_width
   defp total(p), do: p * @card_width + (p - 1) * @gutter + 2 * @margin
+
+  defp margin(1), do: @phone_margin
+  defp margin(_columns), do: @margin
 
   @doc """
   The layout of the Cards of `order` and of the milestone node, from `edges`, with `columns` Cards in each row and the
@@ -160,8 +165,9 @@ defmodule ConductorWeb.MilestoneLayout do
 
   defp geometry(columns) do
     total = total(columns)
-    width = if columns == 1, do: total - 2 * @margin, else: @card_width
-    col_x = fn c -> @margin + c * (width + @gutter) end
+    margin = margin(columns)
+    width = if columns == 1, do: total - 2 * margin, else: @card_width
+    col_x = fn c -> margin + c * (width + @gutter) end
     gutter = fn c -> col_x.(c) + width + div(@gutter, 2) end
 
     %{
@@ -179,14 +185,14 @@ defmodule ConductorWeb.MilestoneLayout do
   defp trunks(1, total, _gutter), do: [total - 6, 6]
   defp trunks(columns, total, gutter), do: [gutter.(div(columns - 1, 2)), total - 6, 6]
 
-  # The lanes of the lines that skip rows, each `{x, outer?}`: three in each gutter, and one in each margin; on a phone,
-  # two in each margin.
+  # The lanes of the lines that skip rows, each `{x, outer?}`, 12 px apart: three in each gutter, and one in each
+  # margin; on a phone, two in each margin.
   defp lanes(1, total, _gutter),
-    do: [{6, false}, {11, false}, {total - 11, false}, {total - 6, false}]
+    do: [{6, false}, {18, false}, {total - 18, false}, {total - 6, false}]
 
   defp lanes(columns, total, gutter),
     do:
-      for(c <- 0..(columns - 2), dx <- [-6, 0, 6], do: {gutter.(c) + dx, false}) ++
+      for(c <- 0..(columns - 2), dx <- [-12, 0, 12], do: {gutter.(c) + dx, false}) ++
         [{6, true}, {total - 6, true}]
 
   defp empty(geometry) do

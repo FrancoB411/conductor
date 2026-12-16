@@ -6,6 +6,7 @@ defmodule ConductorWeb.MilestoneLayout.Lines do
   """
 
   @radius 4
+  @apart 12
 
   @typedoc "A point of a line, in px."
   @type point :: {number(), number()}
@@ -18,23 +19,37 @@ defmodule ConductorWeb.MilestoneLayout.Lines do
         }
 
   @doc """
-  The faults of a drawing of `lines`: each pair of segments of two lines of no shared Card that touch, and each segment
-  that is neither horizontal nor vertical. The search keeps the drawing of the fewest. No line enters a Card by
-  construction (`ConductorWeb.MilestoneLayout.Routes`); the layout test checks the drawings with its own code.
+  How far apart two lines of different edges stay, in px: two parallel segments of lines of no shared Card never run
+  closer than this, side by side or end to end on one line, so two lines never read as one link (conductor#485).
+  """
+  @spec apart() :: pos_integer()
+  def apart, do: @apart
+
+  @doc """
+  The faults of a drawing of `lines`: each pair of segments of two lines of no shared Card that touch, or that run
+  parallel closer than `apart/0`, and each segment that is neither horizontal nor vertical. The search keeps the
+  drawing of the fewest. No line enters a Card by construction (`ConductorWeb.MilestoneLayout.Routes`); the layout test
+  checks the drawings with its own code.
   """
   @spec faults([line()]) :: non_neg_integer()
   def faults(lines) do
     {h, v, oblique} = lines |> segments() |> Enum.reduce({[], [], 0}, &sort_segment/2)
-    oblique + same_line(h) + same_line(v) + across(h, v)
+    oblique + close(h) + close(v) + across(h, v)
   end
 
-  # Segments of one kind meet only on one line: each group of one height or one left edge.
-  defp same_line(segments) do
-    segments
-    |> Enum.group_by(&round(elem(&1, 1)))
-    |> Enum.map(fn {_line, on} -> count_pairs(on) end)
+  # Segments of one kind come close only within `apart/0` of each other: each in a band of that height or left edge,
+  # against the segments of its own band and of the next one.
+  defp close(segments) do
+    bands = Enum.group_by(segments, &floor(elem(&1, 1) / @apart))
+
+    bands
+    |> Enum.map(fn {band, on} ->
+      count_pairs(on) + count_between(on, Map.get(bands, band + 1, []))
+    end)
     |> Enum.sum()
   end
+
+  defp count_between(a, b), do: for(x <- a, y <- b, near?(x, y), reduce: 0, do: (n -> n + 1))
 
   # A horizontal and a vertical segment meet only where the vertical's left edge lies in the horizontal's span.
   defp across(h, v) do
@@ -74,7 +89,14 @@ defmodule ConductorWeb.MilestoneLayout.Lines do
   defp sort_segment(_s, {h, v, o}), do: {h, v, o + 1}
 
   defp count_pairs([]), do: 0
-  defp count_pairs([a | rest]), do: Enum.count(rest, &crosses?(a, &1)) + count_pairs(rest)
+  defp count_pairs([a | rest]), do: Enum.count(rest, &near?(a, &1)) + count_pairs(rest)
+
+  # Two parallel segments of lines of no shared Card closer than `apart/0`: side by side, or end to end on one line.
+  defp near?({_, _, _, _, from, _}, {_, _, _, _, from, _}), do: false
+  defp near?({_, _, _, _, _, to}, {_, _, _, _, _, to}), do: false
+
+  defp near?({kind, c1, l1, h1, _, _}, {kind, c2, l2, h2, _, _}),
+    do: abs(c1 - c2) < @apart and max(l1, l2) - min(h1, h2) < @apart
 
   # Two segments of lines of no shared Card touch: a horizontal and a vertical one meet, or two of one kind overlap on
   # one line.
@@ -83,9 +105,6 @@ defmodule ConductorWeb.MilestoneLayout.Lines do
 
   defp crosses?({:h, y, l, h, _, _}, {:v, x, t, u, _, _}),
     do: x >= l - 0.5 and x <= h + 0.5 and y >= t - 0.5 and y <= u + 0.5
-
-  defp crosses?({kind, c1, l1, h1, _, _}, {kind, c2, l2, h2, _, _}),
-    do: abs(c1 - c2) < 1 and l1 <= h2 + 0.5 and l2 <= h1 + 0.5
 
   defp crosses?(_a, _b), do: false
 
