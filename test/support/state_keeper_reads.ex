@@ -34,6 +34,13 @@ defmodule Conductor.StateKeeperReads do
   @spec results(String.t()) :: map()
   def results(card), do: get_in(:sys.get_state(@state_keeper), [:cards, card, :results]) || %{}
 
+  @doc """
+  The results of Conductor's own Commands of `card` that the StopRecorder keeps for the Stops (conductor#491): the head
+  that Conductor merged and the ask to end the session; nil for none.
+  """
+  @spec done(String.t()) :: map() | nil
+  def done(card), do: :sys.get_state(@state_keeper).stops.done[card]
+
   @doc "The time of the last `Clock` Fact: nil before the first one."
   @spec now() :: DateTime.t() | nil
   def now, do: :sys.get_state(@state_keeper).stops.now
