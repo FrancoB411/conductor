@@ -27,10 +27,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUser do
   spins.
   No program runs in front of the Engineer's commands: the limit is one environment variable.
 
-  **Bound:** one Linux user and one home for each Card whose Engineer runs, and for each Card whose clone holds work
-  that is not pushed. A home holds the clone (about 250 MB with its `deps` and `_build`), the `claude` program (about
-  200 MB) and a few MB more (`ClaudeCode.CardHome`). After 1,000 Card runs, with 10 running Engineers, the homes hold
-  about 4.5 GB, and the homes that stayed for their work (guides/architecture/capacity.md).
+  **Bound:** one Linux user and one home for each Card whose work goes on and whose Engineer started: every end of the
+  Card's work deletes them (conductor#478). A home holds the clone (about 250 MB with its `deps` and `_build`), the
+  `claude` program (about 200 MB) and a few MB more (`ClaudeCode.CardHome`). After 1,000 Card runs, with 10 Cards at
+  work, the homes hold about 4.5 GB (guides/architecture/capacity.md).
 
   **Remover:** `delete/1`, at the Stop of the Engineer (`ClaudeCode.stop/1`). No remover deletes a home that stayed
   for its work: the warning asks a person to push it, or to stop the Engineer again once it is pushed.

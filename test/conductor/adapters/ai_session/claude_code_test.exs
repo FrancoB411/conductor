@@ -735,60 +735,48 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
                "session-user-root.sh delete card-conductor-7\n"
     end
 
-    test "a clone with a change that is not committed stays, with the Card's user and its trust entry",
-         %{
-           dir: dir,
-           card_settings: card_settings
-         } do
-      :ok = ClaudeCode.start("conductor#7", prompt())
-      File.write!(Path.join(dir, "work.txt"), "unpushed work")
+    test "a clone with an untracked folder, a commit that is not pushed, or a broken git goes with the Card's user (conductor#478)",
+         %{dir: dir, home: home, tmp_dir: tmp} do
+      breaks = [
+        fn ->
+          File.mkdir_p!(Path.join([dir, "tests", "__pycache__"]))
+          File.write!(Path.join([dir, "tests", "__pycache__", "test.pyc"]), "cache")
+        end,
+        fn ->
+          {_out, 0} =
+            System.cmd(
+              "git",
+              ~w(-C #{dir} -c user.name=e -c user.email=e@x commit --allow-empty -q -m work)
+            )
+        end,
+        fn -> File.rm!(Path.join([dir, ".git", "HEAD"])) end
+      ]
 
-      assert ClaudeCode.stop("conductor#7") == :ok
+      for break <- breaks do
+        :ok = ClaudeCode.start("conductor#7", prompt())
+        break.()
+        File.write!(Path.join(tmp, "sudo.log"), "")
 
-      assert File.read!(Path.join(dir, "work.txt")) == "unpushed work"
-      assert card_settings |> File.read!() |> Jason.decode!() |> get_in(["projects", dir])
-      refute ClaudeCode.running?("conductor#7")
-    end
+        assert ClaudeCode.stop("conductor#7") == :ok
 
-    test "a clone with a commit that no remote branch holds stays; a pushed commit, even rebased, does not",
-         %{
-           dir: dir
-         } do
-      :ok = ClaudeCode.start("conductor#7", prompt())
+        assert File.read!(Path.join(tmp, "sudo.log")) =~
+                 "session-user-root.sh delete card-conductor-7\n"
 
-      git = fn args ->
-        {_out, 0} = System.cmd("git", ["-C", dir | args], stderr_to_stdout: true)
+        refute File.exists?(home)
       end
-
-      git.([
-        "-c",
-        "user.name=e",
-        "-c",
-        "user.email=e@x",
-        "commit",
-        "--allow-empty",
-        "-q",
-        "-m",
-        "work"
-      ])
-
-      assert ClaudeCode.stop("conductor#7") == :ok
-      assert File.dir?(dir)
-
-      # The Engineer pushed its branch: the merged pull request holds the work, whatever its commit IDs on master.
-      git.(["push", "-q", "origin", "HEAD:refs/heads/7-work"])
-      git.(["fetch", "-q", "origin"])
-
-      assert ClaudeCode.stop("conductor#7") == :ok
-      refute File.exists?(Path.dirname(dir))
     end
 
-    test "a clone that git cannot read stays, as work that may not be pushed", %{dir: dir} do
+    test "with no session, it ends no session and deletes the Card's user (conductor#478)",
+         %{home: home, tmp_dir: tmp} do
+      System.put_env("FAKE_TMUX_QUITS", "1")
       :ok = ClaudeCode.start("conductor#7", prompt())
-      File.rm!(Path.join([dir, ".git", "HEAD"]))
+      :ok = ClaudeCode.end_session("conductor#7")
+      File.write!(Path.join(tmp, "tmux.log"), "")
 
       assert ClaudeCode.stop("conductor#7") == :ok
-      assert File.dir?(Path.join(dir, ".git"))
+
+      assert File.read!(Path.join(tmp, "tmux.log")) == "has-session -t =card-conductor-7\n"
+      refute File.exists?(home)
     end
 
     test "a second stop, with no session and no clone, changes nothing", %{tmp_dir: tmp} do

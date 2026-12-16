@@ -14,7 +14,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   **Bound:** a few files of a few KB, the files of `home_files` and those of `ClaudeCode.Claude` in each home
   (guides/architecture/capacity.md).
 
-  **Remover:** the removal of the Card's Linux user with its home, at the Stop of the Engineer.
+  **Remover:** `delete/1`, the deletion of the Card's Linux user with its home, at every end of the Card's work
+  (conductor#478).
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardFiles
@@ -38,6 +39,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
            CardFiles.put(card, mcp_config(card), Hook.mcp_config(config, token_file(card)), 0o600),
          do: CardFiles.put(card, token_file(card), Conductor.Tokens.engineer(card), 0o600)
   end
+
+  @doc """
+  Deletes the Linux user of `card` with its home and all it holds, its clone too (`CardUser.delete/1`): the pair of the
+  make in `write/3`, so the Adapter reaches both through this module.
+  """
+  @spec delete(String.t()) :: :ok | {:error, term()}
+  defdelegate delete(card), to: CardUser
 
   @doc """
   The `claude` flags that load the MCP config of the `conductor` server of the Engineer of `card`,

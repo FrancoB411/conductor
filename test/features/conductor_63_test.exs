@@ -74,7 +74,9 @@ defmodule Conductor.Features.Conductor63Test do
   defthen ~r/^the twin holds the Card in Done and its pull request merged\z/, _, %{card: card} do
     assert StateKeeperReads.stage(card) == :done
     assert Twin.column(card) == "Done"
-    assert Twin.labels(card) == ["Building"]
+
+    # The end of the Card's work runs the Stop Command (conductor#478), which removes the Building label (conductor#83).
+    assert Twin.labels(card) == []
     assert %{state: "closed", merged: true} = Twin.pull_request(card)
   end
 

@@ -98,8 +98,8 @@ defmodule Conductor.Adapters.AISession do
   @callback tell(session(), text :: String.t()) :: :ok | {:error, term()}
 
   @doc """
-  Ends the Engineer of the Card the way a person does, when it runs, then removes the Card's clone, unless the clone
-  holds work that is not pushed (conductor#58). It works from what is on the machine, so a second call changes nothing.
+  Ends the Engineer of the Card the way a person does, when it runs, then deletes the Card's clone with all it holds
+  (conductor#58, conductor#478). It works from what is on the machine, so a second call changes nothing.
   """
   @callback stop(card()) :: :ok | {:error, term()}
 
@@ -272,7 +272,7 @@ defmodule Conductor.Adapters.AISession do
 
   defp tell(card, text), do: engineer(card).tell(card, text)
 
-  @doc "Ends the Engineer of `card` when it runs, and removes its clone when the clone holds no work that is not pushed."
+  @doc "Ends the Engineer of `card` when it runs, then deletes its clone with all it holds (conductor#478)."
   @spec stop(card()) :: :ok | {:error, term()}
   def stop(card), do: engineer(card).stop(card)
 
