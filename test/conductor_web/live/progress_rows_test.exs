@@ -17,7 +17,10 @@ defmodule ConductorWeb.ProgressRowsTest do
 
   @now ~U[2026-12-07 21:12:00Z]
 
-  test "each data state of the design draws its lanes, its measures and its error notice, and no Burn-down" do
+  # The panels of the approved design, in their order on the page.
+  @panels ~w(owner-to-do tech-lead-to-do lanes milestones performance)
+
+  test "each data state of the design draws its lanes, its measures and its error notice, and only the panels of the design" do
     for %{state: state, read: read, error: error} <- ProgressPages.states() do
       page = draw(ProgressRows.of(read), error)
 
@@ -25,7 +28,7 @@ defmodule ConductorWeb.ProgressRowsTest do
       # The tray of the Card on top, once the Dependencies Fact gives the milestone.
       assert count(page, "[data-tray]") == if(read.lanes == [], do: 0, else: 1), state
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
-      assert count(page, "#burn-down") == 0, state
+      assert page |> LazyHTML.query("section[id]") |> LazyHTML.attribute("id") == @panels, state
       assert count(page, ~s([id^="measure-"][id$="-goal"])) == 9, state
     end
   end

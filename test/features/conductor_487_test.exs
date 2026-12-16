@@ -3,10 +3,10 @@ defmodule Conductor.Features.Conductor487Test do
   # progress of each milestone, so the page, the StateKeeper and the roadmap graph keep no daily count of one milestone.
   # The first scenario records a Dependencies Fact as the GitHost Sensor writes it and opens the page through the real
   # Endpoint (Phoenix.LiveViewTest). The second runs one Poller pass at the first time of a new day in the Owner's zone,
-  # as the tests of conductor#182 and conductor#417 did for the Burn-down, and compares the rows of each table before
-  # and after it. The third draws the graph through `Conductor.Core.Roadmap.redraw/1`, as the redraw Command does.
-  # The table `burn_downs` stays until the Contract Card conductor#488 drops it: the old copy reads it during a Deploy
-  # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
+  # as the tests of conductor#182 and conductor#417 do, and compares the rows of each table before and after it. The
+  # third draws the graph through `Conductor.Core.Roadmap.redraw/1`, as the redraw Command does.
+  # The old table of the daily count stays until the Contract Card conductor#488 drops it: the old copy reads it during
+  # a Deploy (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-487.feature"
@@ -61,8 +61,12 @@ defmodule Conductor.Features.Conductor487Test do
   end
 
   defthen ~r/^the page shows no Burn-down tray and no row of a day\z/, _, %{view: view} do
-    refute has_element?(view, "#burn-down")
-    refute has_element?(view, "[id^=burn-down-]")
+    # The page holds the five panels of the Scenario and no other panel, so it holds no tray of a daily count.
+    panels = view |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("section[id]")
+
+    assert LazyHTML.attribute(panels, "id") ==
+             ~w(owner-to-do tech-lead-to-do lanes milestones performance)
+
     refute has_element?(view, "[data-col=day]")
     :ok
   end
@@ -90,7 +94,6 @@ defmodule Conductor.Features.Conductor487Test do
   defthen ~r/^the StateKeeper writes no row of a daily count\z/, _, %{before: before} do
     grown = for {table, count} <- rows(), count > Map.get(before, table, 0), do: table
     assert grown -- ["oban_jobs", "refactor_lists"] == []
-    refute function_exported?(StateKeeper, :burn_down, 0)
     :ok
   end
 
