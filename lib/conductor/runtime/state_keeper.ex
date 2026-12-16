@@ -117,10 +117,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It serves what the Progress page shows and only it knows (conductor#182), through its helper
   `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
-  `Dependencies` Fact (`roadmap/0`), the weeks of the trend of the measures (`weeks/2`), and the daily burn-down of the roadmap milestone (`burn_down/0`). At the first
-  `Clock` Fact of each UTC day that comes after a `Dependencies` Fact, the helper saves the row of the day in the
-  `burn_downs` table, which holds 30 rows or fewer. It keeps the day of the last count in memory only: after a restart
-  the next Clock Fact saves no second row of the day, since the table keeps one row for each day.
+  `Dependencies` Fact (`roadmap/0`), and the weeks of the trend of the measures (`weeks/2`).
 
   It gives the Engineers their turns (conductor#203): it keeps the Cards of the Build column in Board order, in memory
   only: the newest `BuildOrder` Fact sets it, and each `Column` Fact adds a Card that enters Build at its end or drops
@@ -301,13 +298,6 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec weeks(binary(), pos_integer()) :: {:ok, [binary()]} | {:error, term()}
   def weeks(week, count), do: read_stops({:weeks, week, count})
-
-  @doc """
-  Each saved day of the burn-down of the roadmap milestone, the oldest first, 30 at most (conductor#182;
-  `Conductor.Core.BurnDown`). A failed read gives `{:error, reason}`, as `stops_of/1` does.
-  """
-  @spec burn_down() :: {:ok, [map()]} | {:error, term()}
-  def burn_down, do: read_stops(:burn_down)
 
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
@@ -604,15 +594,12 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:weeks, week, count}, _from, state),
     do: {:reply, {:ok, StopRecorder.weeks(week, count)}, state}
 
-  def handle_call(:burn_down, _from, state), do: {:reply, StopRecorder.burn_down(), state}
-
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
 
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards, state.turns.queue)
-    stops = StopRecorder.count_burn_down(stops, state.dependencies)
     publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end

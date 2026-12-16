@@ -31,7 +31,9 @@ defmodule ConductorWeb.StartLive do
         icon: "hero-chart-bar",
         title: gettext("Progress"),
         line:
-          gettext("What each Engineer does now, the to-do lists, the burn-down and the measures.")
+          gettext(
+            "What each Engineer does now, the to-do lists, the milestones and the measures."
+          )
       },
       %{
         id: "start-controls",

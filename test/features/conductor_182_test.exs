@@ -1,13 +1,12 @@
 defmodule Conductor.Features.Conductor182Test do
   # dendral/conductor#182: the Owner opens /progress and sees one lane for each active Engineer (its Card, its state,
   # its time in that state and the newest line of its Action log), the Owner's to-do list of Delays, the TechLead's
-  # list of Waits under budget, the daily burn-down of the roadmap milestone next to the roadmap graph, and the nine
-  # Performance measures with their trend over 4 weeks. Conductor writes no `Now:` label and no `Delay` label on the
-  # Board any more; a Delay still sends one email.
+  # list of Waits under budget, and the nine Performance measures with their trend over 4 weeks. Conductor writes no
+  # `Now:` label and no `Delay` label on the Board any more; a Delay still sends one email.
   # The scenarios run as the tests of conductor#83 do: the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex), the hooks of each Engineer (Conductor.Inputs.HookPass), and one Poller
-  # pass at a fixed time, then each Command it picked. The Dependencies Fact and the measures of card 94 are recorded
-  # data, as the GitHost Sensor and the StateKeeper write them. The Owner opens the page through the real Endpoint
+  # pass at a fixed time, then each Command it picked. The measures of card 94 are recorded data, as the StateKeeper
+  # writes them. The Owner opens the page through the real Endpoint
   # (Phoenix.LiveViewTest), and each Then step finds each value by its element id.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -25,10 +24,8 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.Dependencies
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
@@ -126,62 +123,6 @@ defmodule Conductor.Features.Conductor182Test do
     # The Wait is on the TechLead's list, and the Delay is not.
     assert has_element?(view, "#tech-lead-to-do-#{dom(waits)}")
     refute has_element?(view, "#tech-lead-to-do-#{dom(delayed)}")
-    :ok
-  end
-
-  # Scenario: Conductor counts the burn-down of the milestone each day
-
-  # The Dependencies Fact as the GitHost Sensor reads it from the milestone: 33 open Cards, one of which waits on
-  # another, and 2 closed Cards.
-  defgiven ~r/^the Feature parity milestone holds 35 Cards, and 2 of them are closed\z/,
-           _,
-           _context do
-    # A fresh StateKeeper: the day of its last count lives in its memory, and an earlier test may have counted this day.
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-
-    cards =
-      Map.new(1..33, fn n ->
-        blockers = if n == 2, do: ["conductor#1"], else: []
-        {"conductor##{n}", %{title: "Card #{n}", blockers: blockers}}
-      end)
-
-    :ok =
-      StateKeeper.update(%Dependencies{
-        cards: cards,
-        milestone: %{title: "Feature parity", open: 33, closed: 2}
-      })
-
-    :ok
-  end
-
-  # The day's count runs at the first Clock Fact of the day; a later one that day saves no second row.
-  defwhen ~r/^the day's count runs and the Owner opens \/progress\z/, _, %{conn: conn} do
-    pass(@t0)
-    pass(later(@t0, 60))
-    {:ok, view, _html} = live(conn, "/progress")
-    {:ok, %{view: view}}
-  end
-
-  defthen ~r/^the page shows a row with the date, Total 35, Closed 2 and Open 33\z/,
-          _,
-          %{view: view} do
-    row = "#burn-down-2026-12-07"
-    assert has_element?(view, row <> " [data-col=day]", "2026-12-07")
-    assert has_element?(view, row <> " [data-col=total]", "35")
-    assert has_element?(view, row <> " [data-col=closed]", "2")
-    assert has_element?(view, row <> " [data-col=open]", "33")
-
-    # The tray of the top Lane card is the page's graph of the milestone (conductor#427): no Roadmap panel.
-    refute has_element?(view, "#roadmap")
-    :ok
-  end
-
-  # The steps typed only the GitHost's answer: the StateKeeper saved one row for the day from it.
-  defthen ~r/^no person typed the row\z/, _, _context do
-    assert {:ok, [%{day: ~D[2026-12-07], total: 35, closed: 2, open: 33}]} =
-             StateKeeper.burn_down()
-
     :ok
   end
 
@@ -303,7 +244,7 @@ defmodule Conductor.Features.Conductor182Test do
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,
-        panel <- ~w(owner-to-do tech-lead-to-do lanes burn-down performance) do
+        panel <- ~w(owner-to-do tech-lead-to-do lanes performance) do
       assert design =~ ~s(id="#{panel}")
 
       assert File.read!(Path.join(ProgressPages.out(), file)) =~ ~s(id="#{panel}"),

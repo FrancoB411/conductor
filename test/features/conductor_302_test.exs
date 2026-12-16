@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor302Test do
-  # dendral/conductor#302: the roadmap graph draws only the open Cards of the Feature parity milestone, and its first
-  # line counts the milestone, so the graph is the burn-down to feature parity. The steps drive the real Gitea Adapter
-  # through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex).
+  # dendral/conductor#302: the roadmap graph draws only the open Cards of the Feature parity milestone. Its first line
+  # counted the milestone until conductor#487. The steps drive the real Gitea Adapter through the
+  # Gitea twin (test/support/adapters/git_host/gitea/twin.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter and the roadmap repo in the app's config, and the
   # StateKeeper is a named process.
@@ -65,39 +65,6 @@ defmodule Conductor.Features.Conductor302Test do
              ~r/\A- #{Regex.escape(outside)}: .*, which #{Regex.escape(inside)} waits on\.\n/
   end
 
-  # Scenario: The graph counts the milestone
-
-  defgiven ~r/^the milestone holds 45 Cards, 37 closed\z/, _, %{repo: repo} do
-    cards = for _ <- 1..45, do: parity_card(repo)
-    Enum.each(Enum.take(cards, 37), &Twin.close/1)
-    {:ok, %{open: Enum.drop(cards, 37)}}
-  end
-
-  defthen ~r/^its first line says "(?<line>[^"]+)"\z/, %{line: line}, %{repo: repo} do
-    assert first_line(repo) == line
-  end
-
-  # Scenario: A merge redraws the count
-
-  defgiven ~r/^the graph says 8 open\z/, _, %{repo: repo} do
-    cards = for _ <- 1..10, do: parity_card(repo)
-    Enum.each(Enum.take(cards, 2), &Twin.close/1)
-    redraw()
-    assert first_line(repo) == "#{@milestone}: 2 of 10 closed, 8 open."
-    {:ok, %{open: Enum.drop(cards, 2)}}
-  end
-
-  defwhen ~r/^a Card of the milestone closes\z/, _, %{open: [card | _]} do
-    Twin.close(card)
-    redraw()
-    {:ok, %{closed: card}}
-  end
-
-  defthen ~r/^the graph says 7 open\z/, _, %{repo: repo, closed: closed} do
-    assert first_line(repo) == "#{@milestone}: 3 of 10 closed, 7 open."
-    refute graph(repo) =~ closed <> ":"
-  end
-
   # A new open Card of the repo in the Feature parity milestone.
   defp parity_card(repo) do
     card = Twin.add_card(repo)
@@ -117,8 +84,6 @@ defmodule Conductor.Features.Conductor302Test do
     assert text = Twin.file(repo, @branch, @file_path)
     text
   end
-
-  defp first_line(repo), do: repo |> graph() |> String.split("\n", parts: 2) |> hd()
 
   defp node_id(card), do: String.replace(card, ~r/[^A-Za-z0-9]/, "_")
 end

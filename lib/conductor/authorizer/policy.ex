@@ -226,7 +226,7 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
-    # The Query of the roadmap graph and the daily burn-down of its milestone, for the Progress page (conductor#182).
+    # The Query of the roadmap graph, for the Progress page (conductor#182).
     action :read_roadmap do
       allow role: :owner
       allow role: :tech_lead

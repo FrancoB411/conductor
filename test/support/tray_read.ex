@@ -16,7 +16,6 @@ defmodule ConductorWeb.TrayRead do
       owner: [],
       tech_lead: [],
       roadmap: roadmap,
-      days: [],
       weeks: []
     })
   end

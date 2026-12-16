@@ -3,9 +3,9 @@ defmodule Conductor.Features.Conductor487Test do
   # progress of each milestone, so the page, the StateKeeper and the roadmap graph keep no daily count of one milestone.
   # The first scenario records a Dependencies Fact as the GitHost Sensor writes it and opens the page through the real
   # Endpoint (Phoenix.LiveViewTest). The second runs one Poller pass at the first time of a new day in the Owner's zone,
-  # as the tests of conductor#182 and conductor#417 did for the Burn-down, and compares the rows of each table before and
-  # after it. The third draws the graph through `Conductor.Core.Roadmap.redraw/1`, as the redraw Command does.
-  # The table `burn_downs` stays until a later Contract Card drops it: the old copy reads it during a Deploy
+  # as the tests of conductor#182 and conductor#417 did for the Burn-down, and compares the rows of each table before
+  # and after it. The third draws the graph through `Conductor.Core.Roadmap.redraw/1`, as the redraw Command does.
+  # The table `burn_downs` stays until the Contract Card conductor#488 drops it: the old copy reads it during a Deploy
   # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper and the test GitHost are named processes.
@@ -26,11 +26,9 @@ defmodule Conductor.Features.Conductor487Test do
   # Thu 2026-12-10, 00:25 AM EST: the first minutes of a new day in the Owner's zone, and not of a new UTC day.
   @new_day ~U[2026-12-10 05:25:00Z]
 
+  # The StateKeeper keeps no day in memory any more, so each scenario takes it as an earlier test left it.
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    # A fresh StateKeeper: it keeps its day in memory, and an earlier test may have sent a Clock Fact of this day.
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _board} = BoardActions.start_board()
     [conn: build_conn()]
   end
@@ -39,8 +37,8 @@ defmodule Conductor.Features.Conductor487Test do
 
   defgiven ~r/^two open milestones with Cards, some closed\z/, _, _ do
     record([
-      {7, "Show Conductor's true state", %{"conductor#1" => true, "conductor#2" => false}},
-      {8, "Each repo holds one concern", %{"conductor#3" => true, "conductor#4" => true}}
+      {7, "Show Conductor's true state", ["conductor#1"], ["conductor#2"]},
+      {8, "Each repo holds one concern", ["conductor#3", "conductor#4"], []}
     ])
 
     {:ok, %{}}
@@ -74,12 +72,13 @@ defmodule Conductor.Features.Conductor487Test do
   defgiven ~r/^a Dependencies Fact and a Clock Fact of a new day in the Owner's time zone\z/,
            _,
            _ do
-    record([{7, "Show Conductor's true state", %{"conductor#1" => true, "conductor#2" => false}}])
+    record([{7, "Show Conductor's true state", ["conductor#1"], ["conductor#2"]}])
     {:ok, %{before: rows()}}
   end
 
   defwhen ~r/^the StateKeeper takes the Clock Fact\z/, _, _ do
     pass(@new_day)
+
     # A later Clock Fact of the same day: the StateKeeper takes it after the first, so the first one's writes ended.
     pass(DateTime.add(@new_day, 60))
     {:ok, %{}}
@@ -128,41 +127,32 @@ defmodule Conductor.Features.Conductor487Test do
     :ok
   end
 
-  # The Dependencies Fact of `milestones`, as the GitHost Sensor writes it: each `{id, title, cards}` gives the count of
-  # its Cards, open (`true`) and closed (`false`), and the members of the milestone.
-  defp record([{_id, first, _cards} | _] = milestones) do
-    members =
-      Map.new(milestones, fn {_id, title, cards} ->
-        {title,
-         Map.new(cards, fn {card, open} ->
-           {card, %{title: "Card #{card}", open: open, blockers: []}}
-         end)}
-      end)
-
-    counts = Map.new(milestones, fn {id, title, cards} -> {title, count(id, title, cards)} end)
+  # The Dependencies Fact of `milestones`, as the GitHost Sensor writes it: each `{id, title, open, closed}` gives the
+  # members of the milestone, its open Cards and its closed Cards, and their count. The first is the roadmap milestone.
+  defp record([{_id, roadmap, _open, _closed} | _] = milestones) do
+    counts = Map.new(milestones, &count/1)
 
     :ok =
       StateKeeper.update(%Dependencies{
         cards: %{},
-        milestone: counts[first],
+        milestone: counts[roadmap],
         milestones: counts,
-        members: members
+        members: Map.new(milestones, &members/1)
       })
   end
 
-  defp count(id, title, cards) do
-    closed = Enum.count(cards, fn {_card, open} -> not open end)
-
-    %{
-      id: id,
-      title: title,
-      description: "",
-      state: "open",
-      url: "https://git.example.org/dendral/conductor/milestone/#{id}",
-      open: map_size(cards) - closed,
-      closed: closed
-    }
+  defp members({_id, title, open, closed}) do
+    cards = Enum.map(open, &{&1, true}) ++ Enum.map(closed, &{&1, false})
+    {title, Map.new(cards, fn {card, open?} -> {card, member(card, open?)} end)}
   end
+
+  defp count({id, title, open, closed}) do
+    url = "https://git.example.org/dendral/conductor/milestone/#{id}"
+    link = %{id: id, title: title, description: "", state: "open", url: url}
+    {title, Map.merge(link, %{open: length(open), closed: length(closed)})}
+  end
+
+  defp member(card, open?), do: %{title: "Card #{card}", open: open?, blockers: []}
 
   defp pass(now) do
     StopsPass.run(now)

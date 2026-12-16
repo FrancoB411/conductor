@@ -17,7 +17,7 @@ defmodule ConductorWeb.ProgressRowsTest do
 
   @now ~U[2026-12-07 21:12:00Z]
 
-  test "each data state of the design draws its lanes, its burn-down, its measures and its error notice" do
+  test "each data state of the design draws its lanes, its measures and its error notice, and no Burn-down" do
     for %{state: state, read: read, error: error} <- ProgressPages.states() do
       page = draw(ProgressRows.of(read), error)
 
@@ -25,8 +25,7 @@ defmodule ConductorWeb.ProgressRowsTest do
       # The tray of the Card on top, once the Dependencies Fact gives the milestone.
       assert count(page, "[data-tray]") == if(read.lanes == [], do: 0, else: 1), state
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
-      # The burn-down draws its line from the second day on.
-      assert count(page, "#burn-down svg") == if(length(read.days) > 1, do: 1, else: 0), state
+      assert count(page, "#burn-down") == 0, state
       assert count(page, ~s([id^="measure-"][id$="-goal"])) == 9, state
     end
   end
@@ -283,24 +282,6 @@ defmodule ConductorWeb.ProgressRowsTest do
              ProgressRows.of(%{read() | now: nil, tech_lead: [item]})
   end
 
-  test "the burn-down states the change of the open Cards over its days" do
-    days = fn opens ->
-      for {open, i} <- Enum.with_index(opens),
-          do: %{day: Date.add(~D[2026-12-01], i), total: 10, closed: 10 - open, open: open}
-    end
-
-    assert ProgressRows.of(%{read() | days: days.([5])}).burn_down.change == "first count today"
-
-    assert ProgressRows.of(%{read() | days: days.([5, 3])}).burn_down.change ==
-             "−2 open in 2 days"
-
-    assert ProgressRows.of(%{read() | days: days.([3, 5])}).burn_down.change ==
-             "+2 open in 2 days"
-
-    assert ProgressRows.of(%{read() | days: days.([4, 4])}).burn_down.change ==
-             "±0 open in 2 days"
-  end
-
   test "a measure with no value in the newest week shows it is not measured, and a time of hours shows hours" do
     weeks = [
       %{period: "2026-W48", measures: [measure("lead_time", %{"median" => 2 * 86_400})]},
@@ -332,7 +313,6 @@ defmodule ConductorWeb.ProgressRowsTest do
       owner: [],
       tech_lead: [],
       roadmap: %{
-        milestone: nil,
         titles: %{},
         ready: [],
         one: [],
@@ -340,7 +320,6 @@ defmodule ConductorWeb.ProgressRowsTest do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      days: [],
       weeks: []
     }
 

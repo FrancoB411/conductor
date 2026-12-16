@@ -3,7 +3,7 @@ defmodule ConductorWeb.ProgressRows do
   What the Progress page read (`ConductorWeb.Progress`) in the words and numbers of its parts
   (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427): each Lane card of
   the stack, the dependency tray of the Card on top (`tray/2`), each open milestone of the Milestones panel in priority
-  order with its graph (conductor#485), each row of the two to-do lists, the burn-down and the measures
+  order with its graph (conductor#485), each row of the two to-do lists, and the measures
   (`ConductorWeb.ProgressMeasures`). Each time counts from the time of the last Clock Fact, which the lanes
   give.
 
@@ -16,9 +16,6 @@ defmodule ConductorWeb.ProgressRows do
   alias ConductorWeb.LaneComponents
   alias ConductorWeb.MilestoneGraph
   alias ConductorWeb.ProgressMeasures
-
-  # The newest days of the burn-down that its table shows.
-  @shown_days 7
 
   @doc "The data of the page from `read`, what the Queries gave."
   @spec of(map()) :: map()
@@ -33,7 +30,6 @@ defmodule ConductorWeb.ProgressRows do
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
-      burn_down: burn_down(read.days, read.roadmap.milestone),
       measures: ProgressMeasures.of(read.weeks)
     }
   end
@@ -282,32 +278,6 @@ defmodule ConductorWeb.ProgressRows do
     do: duration(max(DateTime.diff(now, since), 0))
 
   defp since(_since, _now), do: ""
-
-  # The burn-down: the newest count, its change over the saved days, the line of the open Cards by day, and the
-  # newest rows, the newest first. Nil before the first count.
-  defp burn_down([], _milestone), do: nil
-
-  defp burn_down(days, milestone) do
-    newest = List.last(days)
-
-    %{
-      title: (milestone && milestone.title) || "",
-      open: newest.open,
-      total: newest.total,
-      change: change(days),
-      values: Enum.map(days, & &1.open),
-      first: hd(days).day,
-      rows: days |> Enum.reverse() |> Enum.take(@shown_days)
-    }
-  end
-
-  defp change([_one]), do: "first count today"
-
-  defp change(days) do
-    diff = List.last(days).open - hd(days).open
-    sign = if diff > 0, do: "+", else: if(diff < 0, do: "−", else: "±")
-    "#{sign}#{abs(diff)} open in #{length(days)} days"
-  end
 
   # A time in a state, as the to-do lists show it: "12 min", or "2 h 10 min" from one hour on; "–" when Conductor cannot
   # tell.

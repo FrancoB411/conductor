@@ -8,8 +8,7 @@ defmodule ConductorWeb.Progress do
     (conductor#485).
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
-  - The roadmap graph, with the neighbours of each open Card for the dependency tray, and the daily burn-down of its
-    milestone: `Queries.Roadmap`.
+  - The roadmap graph, with the neighbours of each open Card for the dependency tray: `Queries.Roadmap`.
   - The nine Performance measures and their trend over the last 4 weeks: `Queries.Performance.weeks/2`, in the words
     of `ConductorWeb.ProgressMeasures`.
   """
@@ -34,7 +33,6 @@ defmodule ConductorWeb.Progress do
         owner: [],
         tech_lead: [],
         roadmap: %{
-          milestone: nil,
           titles: %{},
           ready: [],
           one: [],
@@ -42,7 +40,6 @@ defmodule ConductorWeb.Progress do
           cards: %{},
           draft: {"Draft", :not_running}
         },
-        days: [],
         weeks: []
       })
 
@@ -74,8 +71,7 @@ defmodule ConductorWeb.Progress do
 
   defp roadmap(scope) do
     with {:ok, roadmap} <- Roadmap.graph(scope),
-         {:ok, %{days: days}} <- Roadmap.burn_down(scope),
-         do: {:ok, %{roadmap: roadmap, days: days}}
+         do: {:ok, %{roadmap: roadmap}}
   end
 
   # The Owner's to-do list and the TechLead's.

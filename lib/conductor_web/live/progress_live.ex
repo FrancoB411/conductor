@@ -1,8 +1,8 @@
 defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2): the Owner's
-  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the daily burn-down of the
-  roadmap milestone, and the nine Performance measures with their trend over the last 4 weeks. Its look is the
+  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the Milestones panel, and the
+  nine Performance measures with their trend over the last 4 weeks. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -129,7 +129,6 @@ defmodule ConductorWeb.ProgressLive do
         stale={@error}
       />
       <.milestones_panel id="milestones" rows={@data.milestones} picked={@top} />
-      <.burn_down burn_down={@data.burn_down} />
       <.panel id="performance" title={gettext("Performance")} count={gettext("the last 4 weeks")}>
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           <.measure :for={measure <- @data.measures} {measure} />
@@ -151,63 +150,6 @@ defmodule ConductorWeb.ProgressLive do
       <ul :if={@items != []} class="divide-y divide-line">
         <.to_do_row :for={item <- @items} {item} />
       </ul>
-    </.panel>
-    """
-  end
-
-  attr :burn_down, :map, default: nil
-
-  defp burn_down(%{burn_down: nil} = assigns) do
-    ~H"""
-    <.panel
-      id="burn-down"
-      title={gettext("Burn-down")}
-      count={gettext("the milestone, by day")}
-      empty={
-        gettext(
-          "No count yet. Conductor counts the Cards of the roadmap milestone once each day, at its first Clock Fact."
-        )
-      }
-    />
-    """
-  end
-
-  defp burn_down(assigns) do
-    ~H"""
-    <.panel
-      id="burn-down"
-      title={gettext("Burn-down")}
-      count={"#{@burn_down.title}, " <> gettext("by day")}
-    >
-      <div class="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <p class="text-5xl font-bold tracking-tight tabular-nums">{@burn_down.open}</p>
-        <p class="text-muted">{gettext("open of %{total} Cards", total: @burn_down.total)}</p>
-      </div>
-      <p class="mt-1 text-sm text-muted">{@burn_down.change}</p>
-      <div :if={length(@burn_down.values) > 1} class="mt-4">
-        <.trend_line values={@burn_down.values} />
-        <div class="flex justify-between text-xs text-muted">
-          <span>{Calendar.strftime(@burn_down.first, "%b %-d")}</span><span>{gettext("Today")}</span>
-        </div>
-      </div>
-      <table class="mt-4 w-full text-sm tabular-nums">
-        <thead class="text-xs text-muted">
-          <tr>
-            <th class="py-1 text-left font-medium">{gettext("Date")}</th>
-            <th class="py-1 text-right font-medium">{gettext("Total")}</th>
-            <th class="py-1 text-right font-medium">{gettext("Closed")}</th>
-            <th class="py-1 text-right font-medium">{gettext("Open")}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-line">
-          <tr :for={row <- @burn_down.rows} id={"burn-down-#{row.day}"}>
-            <td data-col="day" class="py-1">{Date.to_iso8601(row.day)}</td>
-            <td data-col="total" class="py-1 text-right">{row.total}</td>
-            <td data-col="closed" class="py-1 text-right">{row.closed}</td>
-            <td data-col="open" class="py-1 text-right">{row.open}</td>
-          </tr>
-        </tbody>
-      </table>
     </.panel>
     """
   end
