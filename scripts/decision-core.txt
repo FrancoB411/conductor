@@ -5,8 +5,9 @@
 
 # Conductor.Core.CommandPicker: the Command for each Card state.
 lib/conductor/core/command_picker.ex
-# Conductor.Core.Stops: the Stops and their Causes.
+# Conductor.Core.Stops: the Stops and their Causes, and the last step of their Rules (conductor#491).
 lib/conductor/core/stops.ex
+lib/conductor/core/stops/
 # Conductor.Core.Lifecycle: the walk of the Checks, and each Check.
 lib/conductor/core/lifecycle.ex
 lib/conductor/core/lifecycle/checks/
