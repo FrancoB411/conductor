@@ -41,6 +41,21 @@ Production code in `lib/` holds no test helpers: code that only tests call lives
 
 ---
 
+## Each Change of the Core Comes With a Law
+
+The decision core is the code that decides what happens to a Card: `Conductor.Core.CommandPicker`,
+`Conductor.Core.Stops`, and the walk and the Checks of `Conductor.Core.Lifecycle`. `scripts/decision-core.txt` is the
+one list of its paths. Changed-line coverage proves that a changed line ran, not that a rule holds for every Card
+state. So a pull request that changes a file of the core adds or changes a law in `test/laws/`: a property test of the
+rule that the change keeps, and a Lean proof through Lynx where Lynx translates the code. The step "A core change has
+its law" of the job `laws` and `mix precommit` fail a pull request that changes a core file and no file of
+`test/laws/`, and name each core file (kept by `test/features/conductor_474_test.exs` and
+`test/conductor/core_change_has_law_test.exs`). When Lynx cannot translate a core change, the property law is still
+required, and the pull request text names the code with no Lean proof (kept by review: the step cannot tell what Lynx
+translates). The UI and the Adapters are not in the core: they keep changed-line coverage and their integration tests.
+
+---
+
 ## The App and Its Build
 
 Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`), made from the app template. It uses Tailwind v4

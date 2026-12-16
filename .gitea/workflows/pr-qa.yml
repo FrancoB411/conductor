@@ -664,6 +664,11 @@ jobs:
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
+      # A change of the decision core adds or changes a law in test/laws/ (conductor#474): the step fails and names each
+      # core file of scripts/decision-core.txt that changed with no law. It runs before Nix, with the Elixir of the image.
+      - if: steps.changes.outputs.code == 'true'
+        name: A core change has its law
+        run: elixir scripts/core-change-has-law.exs --compare-branch="${{ steps.changes.outputs.base }}"
 
       # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
       - if: steps.changes.outputs.code == 'true'
