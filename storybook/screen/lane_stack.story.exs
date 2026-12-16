@@ -1,7 +1,7 @@
 defmodule Storybook.Screen.LaneStack do
-  # The stacked Lane cards of the Engineers panel (conductor#453), with the two data sets of the approved mockup:
-  # four Engineers, one of them Delayed and one past its ETA, and the six Engineers of the Feature parity replay. A
-  # press on a strip brings its card to the top, with its title, its now line, its description and its PR link.
+  # The stacked Engineer Cards of the Engineers panel (conductor#453, trimmed by conductor#485): the top card shows only
+  # its title, at most 2 lines, and its PR link. The states: the four Engineers of the Usability data set, a top card of
+  # a long title, and a top card of another repo, whose number shows whole.
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
@@ -16,21 +16,28 @@ defmodule Storybook.Screen.LaneStack do
   def container, do: ConductorWeb.Storybook.StoryBox.container("px-0!")
 
   def variations do
+    lanes = LaneSamples.lanes(:usability, &Stops.pill/1)
+    top = LaneSamples.top(:usability)
+
     [
+      %Variation{id: :trimmed, attributes: %{lanes: lanes, top: top}},
       %Variation{
-        id: :usability,
+        id: :long_title,
         attributes: %{
-          lanes: LaneSamples.lanes(:usability, &Stops.pill/1),
-          top: LaneSamples.top(:usability)
+          lanes: on_top(lanes, top, &%{&1 | title: &1.title <> ", " <> &1.description}),
+          top: top
         }
       },
       %Variation{
-        id: :parity,
+        id: :other_repo,
         attributes: %{
-          lanes: LaneSamples.lanes(:parity, &Stops.pill/1),
-          top: LaneSamples.top(:parity)
+          lanes: on_top(lanes, top, &%{&1 | number: "Dendral-Platform#758"}),
+          top: top
         }
       }
     ]
   end
+
+  defp on_top(lanes, top, change),
+    do: for(lane <- lanes, do: if(lane.id == top, do: change.(lane), else: lane))
 end

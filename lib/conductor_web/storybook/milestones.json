@@ -1,0 +1,353 @@
+{
+ "note": "The open milestones of the organization with every Card, as Gitea held them on 2026-12-16 (the data of mockup version 19 of conductor#485). Each milestone: its id and title; held, each Card with its title, whether it is open and the Cards it waits on; other_blockers, each open Card outside it that one of its Cards waits on, with its title and its milestone.",
+ "milestones": [
+  {
+   "id": 5,
+   "title": "Dendral Memory",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#784": {
+     "title": "Open loops live in one vault list and show in every start brief, so no deferred item is lost",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#783"
+     ]
+    },
+    "Dendral-Platform#783": {
+     "title": "Every session log is kept past Claude Code's 30-day cleanup and summarized once into the vault",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#782": {
+     "title": "Any model with remote MCP searches Dendral Memory through one read-only connector, behind the memory login",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#760",
+      "Dendral-Platform#86"
+     ]
+    },
+    "Dendral-Platform#781": {
+     "title": "Score any memory tool on 10 real questions: top-5 hit rate, tokens per answer and time per query",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#760": {
+     "title": "The memory connector is live, so Franco's phone, Claude Desktop, Duet and Claude Code share one memory vault",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#738": {
+     "title": "The tech lead's session start loads the newest dated hand-off, and the old state file tech-lead-now.md is retired",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#562": {
+     "title": "A new planning session picks up where the last one stopped, never from outdated notes",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#526": {
+     "title": "Franco turns on the Memory connector, so every Claude chat on any device reads and writes his memory vault",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#86": {
+     "title": "Dendral Memory picks its search tool by measured results: ai-memory, QMD or Basic Memory",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#781"
+     ]
+    },
+    "memory#4": {
+     "title": "The planner start fits its budget: working-style notes for planner talks move to a file only planner reads",
+     "open": false,
+     "blockers": []
+    },
+    "memory#1": {
+     "title": "Every correction Franco gives a session is saved in the vault, so the next session on any machine already knows it",
+     "open": false,
+     "blockers": []
+    }
+   },
+   "other_blockers": {}
+  },
+  {
+   "id": 8,
+   "title": "Each repo holds one concern",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#827": {
+     "title": "Dendral-Platform is renamed infra and dendral-dashboard is renamed monitor",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#823",
+      "conductor#469"
+     ]
+    },
+    "Dendral-Platform#826": {
+     "title": "The retired Hermes tunnel unit stops on every machine",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#825": {
+     "title": "One checklist removes a service and leaves nothing behind",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#824": {
+     "title": "README.md and ARCHITECTURE.md say what runs where today",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#823"
+     ]
+    },
+    "Dendral-Platform#823": {
+     "title": "The harness files leave the infra repo",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#822"
+     ]
+    },
+    "Dendral-Platform#822": {
+     "title": "The Zellij session, the harness app and their leftover processes stop, and nothing breaks",
+     "open": true,
+     "blockers": [
+      "conductor#468",
+      "conductor#153"
+     ]
+    },
+    "conductor#468": {
+     "title": "The scripts that Conductor uses live in the conductor repo",
+     "open": true,
+     "blockers": [
+      "conductor#153"
+     ]
+    },
+    "conductor#469": {
+     "title": "Shipped moves from Monitor to Conductor through a design card",
+     "open": true,
+     "blockers": []
+    },
+    "conductor#153": {
+     "title": "Dendral-Platform Cards run on Conductor, so a platform Card moves from Draft to merged with no harness step",
+     "open": true,
+     "blockers": [
+      "conductor#150"
+     ]
+    },
+    "conductor#150": {
+     "title": "The Owner sees which harness features Conductor lacks, and picks the ones Conductor builds",
+     "open": true,
+     "blockers": []
+    }
+   },
+   "other_blockers": {}
+  },
+  {
+   "id": 11,
+   "title": "Franco has every key on any of his devices from one vault",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#837": {
+     "title": "Agent sessions load their keys from their own read-only Vaultwarden account",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#171"
+     ]
+    },
+    "Dendral-Platform#743": {
+     "title": "Each service's settings live in their own env file, and the main .envrc holds only the keys several services share",
+     "open": true,
+     "blockers": []
+    },
+    "Dendral-Platform#171": {
+     "title": "Every key of Franco's loads from Vaultwarden on each of his machines, and no env file holds a key value",
+     "open": false,
+     "blockers": []
+    }
+   },
+   "other_blockers": {}
+  },
+  {
+   "id": 10,
+   "title": "Franco rebuilds the server from backups",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#844": {
+     "title": "Franco sees when the 10 TB disk needs a copy and when the copy is done",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#843"
+     ]
+    },
+    "Dendral-Platform#843": {
+     "title": "Every backup has an encrypted copy in Alton Atland's Google Drive, kept a year",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#832": {
+     "title": "Franco rebuilds the server from one runbook",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#830",
+      "Dendral-Platform#821"
+     ]
+    },
+    "Dendral-Platform#831": {
+     "title": "Conductor's database has a nightly backup and a restore test",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#830": {
+     "title": "Every Terraform module keeps its state in R2",
+     "open": false,
+     "blockers": []
+    }
+   },
+   "other_blockers": {
+    "Dendral-Platform#821": {
+     "title": "dendral backup restore-test proves that each service's backup restores",
+     "milestone": "Franco runs the whole platform from one dendral binary"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "title": "Franco runs the whole platform from one dendral binary",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#821": {
+     "title": "dendral backup restore-test proves that each service's backup restores",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#813",
+      "dendral-dashboard#240"
+     ]
+    },
+    "Dendral-Platform#820": {
+     "title": "dendral machine setup sets up a new machine of Franco's, the tunnel key included",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#813"
+     ]
+    },
+    "Dendral-Platform#819": {
+     "title": "The Dashboard verify passes on any machine",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#818": {
+     "title": "check-apply shows no false failure for a deleted card user",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#817": {
+     "title": "dendral infra apply runs the plan, Franco's yes, the verify, the before and after check and an apply log line in one run",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#813"
+     ]
+    },
+    "Dendral-Platform#816": {
+     "title": "The private-names module applies with no typed answer",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#815": {
+     "title": "dendral connections status and open make every name and tunnel work, the Conductor serve line included after a rename",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#813"
+     ]
+    },
+    "Dendral-Platform#814": {
+     "title": "dendral services status shows each service with its machine, its address and whether it runs",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#813"
+     ]
+    },
+    "Dendral-Platform#813": {
+     "title": "Franco types dendral help and sees every command that passes its test, each line built from its command's own summary",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#812"
+     ]
+    },
+    "Dendral-Platform#812": {
+     "title": "Franco reads the platform on one page: each service, its machine, address, module and verify script",
+     "open": false,
+     "blockers": []
+    }
+   },
+   "other_blockers": {
+    "dendral-dashboard#240": {
+     "title": "Monitor shows a row for every backup heartbeat, with the text the job sends",
+     "milestone": "Franco sees the platform's health and capacity in Monitor"
+    }
+   }
+  },
+  {
+   "id": 9,
+   "title": "Franco sees the platform's health and capacity in Monitor",
+   "repo": "Dendral-Platform",
+   "held": {
+    "Dendral-Platform#842": {
+     "title": "Franco sees R2's size on the Dashboard, red at 8 GB, so the backups stay in the 10 GB free tier",
+     "open": false,
+     "blockers": []
+    },
+    "Dendral-Platform#829": {
+     "title": "Each service has a capacity line: its growth and its limit",
+     "open": true,
+     "blockers": [
+      "dendral-dashboard#239"
+     ]
+    },
+    "Dendral-Platform#828": {
+     "title": "The kernel check and the 85% disk warning run on a schedule and report to Monitor",
+     "open": true,
+     "blockers": [
+      "dendral-dashboard#239"
+     ]
+    },
+    "Dendral-Platform#811": {
+     "title": "Franco sees what fills Gitea's data volume, part by part, and Gitea deletes old logs and archives on its own",
+     "open": false,
+     "blockers": []
+    },
+    "dendral-dashboard#238": {
+     "title": "Monitor draws the service map and the network diagram from the infra files, and its links open",
+     "open": true,
+     "blockers": []
+    },
+    "dendral-dashboard#239": {
+     "title": "Monitor shows disk use and Gitea data size with their growth, and warns before a limit",
+     "open": true,
+     "blockers": [
+      "Dendral-Platform#811"
+     ]
+    },
+    "dendral-dashboard#240": {
+     "title": "Monitor shows a row for every backup heartbeat, with the text the job sends",
+     "open": true,
+     "blockers": []
+    }
+   },
+   "other_blockers": {}
+  },
+  {
+   "id": 12,
+   "title": "Conductor shows the true state of every Card and every change",
+   "repo": "conductor",
+   "held": {
+    "conductor#483": {
+     "title": "A milestone holds its Cards from every repo, so a Monitor Card shows in its milestone's graph",
+     "open": true,
+     "blockers": []
+    }
+   },
+   "other_blockers": {}
+  }
+ ]
+}

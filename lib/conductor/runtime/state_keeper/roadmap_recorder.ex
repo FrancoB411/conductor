@@ -27,8 +27,8 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   wait on it (`Conductor.Core.Roadmap.neighbours/2`); `milestones`, each of their milestones by its key; and `names`,
   the title of each of these Cards and of each open Card that one of them waits on.
 
-  For the milestone graph of the tray (conductor#476) it gives `graphs`, every Card of each milestone that holds an open
-  Card of the Board, by the milestone's key, and `other_blockers`, each open Card outside such a milestone that one of
+  For the milestone graphs of the Milestones panel (conductor#476, conductor#485) it gives `graphs`, every Card of each
+  open milestone and of each milestone that holds an open Card of the Board, by the milestone's key, and `other_blockers`, each open Card outside such a milestone that one of
   its Cards waits on (the `Dependencies` Fact's `members` and `other_blockers`), with the pill of a closed Card.
   """
   @spec roadmap(map() | nil) :: map()

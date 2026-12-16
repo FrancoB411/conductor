@@ -69,10 +69,20 @@ defmodule Conductor.Features.Conductor465Test do
     {:ok, %{doc: open(conn, [@picked])}}
   end
 
-  defthen ~r/^its tray shows #804 among the Cards that wait on it\z/, _, %{doc: doc} do
-    assert side(doc, "waits-on") == []
-    assert side(doc, "waited-by") == ~w(#804 #805 #806 #807)
-    refute LazyHTML.text(tray(doc)) =~ "No dependencies"
+  # Card 485 moved the links from the tray into the drawer of the Card's milestone.
+  defthen ~r/^the drawer of its milestone shows #804 among the Cards that wait on it\z/, _, %{
+    doc: doc
+  } do
+    for drawing <- drawings(doc) do
+      waiters =
+        for edge <-
+              Enum.to_list(LazyHTML.query(drawing, ~s([data-graph-edge][data-from="#{@picked}"]))),
+            do: hd(LazyHTML.attribute(edge, "data-to"))
+
+      assert Enum.sort(waiters) == Enum.sort(@waiters)
+      assert number(drawing, "Dendral-Platform#804") == "#804"
+    end
+
     :ok
   end
 
@@ -97,16 +107,26 @@ defmodule Conductor.Features.Conductor465Test do
     {:ok, %{doc: open(conn, [@picked])}}
   end
 
-  defthen ~r/^its tray names that milestone with its count and link\z/, _, %{doc: doc} do
+  defthen ~r/^its tray links to the drawer of that milestone, which shows its count and its link\z/,
+          _,
+          %{doc: doc} do
     [link] = doc |> tray() |> LazyHTML.query("a[data-milestone-link]") |> Enum.to_list()
-    assert String.trim(LazyHTML.text(link)) == @milestone
-    assert LazyHTML.attribute(link, "href") == ["/#{@platform}/milestone/12"]
+    [drawer] = LazyHTML.attribute(link, "href")
+    assert LazyHTML.text(link) =~ ": #{@milestone}"
 
-    # The count of the milestone, and the one Card of it that an Engineer works on.
-    assert doc |> tray() |> LazyHTML.query("[data-milestone-count]") |> LazyHTML.text() =~
-             "3 of 8 closed · 1 running"
+    [details] = doc |> LazyHTML.query(drawer) |> Enum.to_list()
 
-    refute LazyHTML.text(tray(doc)) =~ "Feature parity"
+    assert details |> LazyHTML.query("summary [data-name]") |> LazyHTML.text() |> String.trim() ==
+             @milestone
+
+    assert details |> LazyHTML.query("summary [data-count]") |> LazyHTML.text() |> String.trim() ==
+             "3/8"
+
+    for drawing <- drawings(details) do
+      assert drawing |> LazyHTML.query("a[data-milestone-node]") |> LazyHTML.attribute("href") ==
+               ["http://git.test/dendral/#{@platform}/milestone/12"]
+    end
+
     :ok
   end
 
@@ -158,6 +178,12 @@ defmodule Conductor.Features.Conductor465Test do
   defgiven ~r/^a Card of one repo waits on a Card of another repo\z/, _, _ do
     Fake.add_card(@picked)
     Fake.add_card("conductor#4650")
+
+    # Both Cards are of one milestone, a title of both repos (conductor#483), so its drawer draws the link.
+    Fake.add_milestone(@platform, 12, "", [@picked])
+    Fake.name_milestone(@platform, 12, @milestone)
+    Fake.add_milestone("conductor", 31, "", ["conductor#4650"])
+    Fake.name_milestone("conductor", 31, @milestone)
     :ok
   end
 
@@ -173,15 +199,24 @@ defmodule Conductor.Features.Conductor465Test do
     {:ok, %{first: first, second: LazyHTML.from_fragment(render(view))}}
   end
 
-  defthen ~r/^the tray shows the link, each Card with its repo\z/, _, %{
+  defthen ~r/^the drawer of their milestone shows the link, each Card with its repo\z/, _, %{
     first: first,
     second: second
   } do
-    assert center(first) =~ "Dendral-Platform#802"
-    assert side(first, "waited-by") == ["conductor#4650"]
+    for {doc, picked} <- [{first, @picked}, {second, "conductor#4650"}],
+        drawing <- drawings(doc) do
+      assert drawing
+             |> LazyHTML.query(~s([data-graph-edge][data-from="#{@picked}"]))
+             |> LazyHTML.attribute("data-to") ==
+               ["conductor#4650"]
 
-    assert center(second) =~ "conductor#4650"
-    assert side(second, "waits-on") == ["Dendral-Platform#802"]
+      # The two Cards are of two repos, so the Card of the other repo than the page's shows its repo.
+      assert number(drawing, "conductor#4650") == "conductor#4650"
+
+      assert drawing |> LazyHTML.query("[data-picked]") |> LazyHTML.attribute("data-graph-node") ==
+               [picked]
+    end
+
     :ok
   end
 
@@ -228,13 +263,21 @@ defmodule Conductor.Features.Conductor465Test do
     tray
   end
 
-  defp center(doc), do: doc |> tray() |> LazyHTML.query("[data-graph=center]") |> LazyHTML.text()
+  # The four drawings of the graph of the one drawer of the panel that holds Cards (conductor#485).
+  defp drawings(doc) do
+    [drawer] =
+      doc |> LazyHTML.query("#milestones details:has([data-graph-node])") |> Enum.to_list()
 
-  # The Card names of one side of the tray: "waits-on", left of the picked Card, or "waited-by", right of it.
-  defp side(doc, side),
+    drawings = drawer |> LazyHTML.query("[data-columns]") |> Enum.to_list()
+    assert length(drawings) == 4
+    drawings
+  end
+
+  # The number that the Graph card of `card` shows.
+  defp number(drawing, card),
     do:
-      doc
-      |> tray()
-      |> LazyHTML.query("[data-graph=#{side}] span.font-mono")
-      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+      drawing
+      |> LazyHTML.query(~s([data-graph-node="#{card}"] span.font-mono))
+      |> LazyHTML.text()
+      |> String.trim()
 end

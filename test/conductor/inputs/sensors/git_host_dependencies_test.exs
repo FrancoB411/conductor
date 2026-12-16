@@ -90,74 +90,66 @@ defmodule Conductor.Inputs.Sensors.GitHostDependenciesTest do
     # Board and in the roadmap milestone: the Sensor reads it once. The Card in Done and the closed Card: never.
     assert Fake.reads(:blockers) == map_size(@board) + 1
 
-    # The two milestones in use: "Release 2", the roadmap milestone, and the milestone of the Dendral-Platform Cards.
-    assert Fake.reads(:milestone) == 2
+    # One read by name: "Release 2", the roadmap milestone. The milestone of the Dendral-Platform Cards is open, so it
+    # comes in the one list of the open milestones (conductor#485).
+    assert Fake.reads(:milestone) == 1
 
     # The next read reads as much again: the bound holds on each run, and nothing grows.
     :ok = GitHostSensor.read_dependencies()
     assert Fake.reads(:blockers) == 2 * (map_size(@board) + 1)
-    assert Fake.reads(:milestone) == 4
+    assert Fake.reads(:milestone) == 2
   end
 
-  test "each Card's tray holds its own milestone and its links in both directions, across repos" do
+  test "each Card's tray links its own milestone, whose drawer holds its links in both directions, across repos" do
     data = read_and_show(Map.keys(@board))
+    own = "Franco reaches everything from anywhere"
 
-    # Dendral-Platform#802: its own milestone, and the three Cards that wait on it, of both repos.
+    # Dendral-Platform#802: its own milestone, and its drawer holds the Cards that wait on it, of both repos
+    # (conductor#485).
     tray = ProgressRows.tray(data, "Dendral-Platform#802")
-    assert tray.milestone.name == "Franco reaches everything from anywhere"
-    assert {tray.milestone.closed, tray.milestone.total} == {0, 3}
+    assert %{name: ^own, drawer: drawer} = tray.milestone
+    row = Enum.find(data.milestones, &(&1.name == own))
+    assert row.id == drawer
+    assert {row.closed, row.total} == {0, 3}
 
-    assert tray.edges == [
-             {"Dendral-Platform#802", "Dendral-Platform#804"},
-             {"Dendral-Platform#802", "Dendral-Platform#805"},
-             {"Dendral-Platform#802", "conductor#471"}
-           ]
+    assert {"Dendral-Platform#802", "Dendral-Platform#804"} in row.graph.edges
+    assert {"Dendral-Platform#802", "Dendral-Platform#805"} in row.graph.edges
 
-    # The tray holds Cards of two repos, so each Card shows its repo.
-    assert tray.picked.number == "Dendral-Platform#802"
-    assert tray.cards["conductor#471"].number == "conductor#471"
+    # Dendral-Platform#805 waits on a Card of another repo and another milestone, which names its milestone by its
+    # place in the panel.
+    assert ProgressRows.tray(data, "Dendral-Platform#805").milestone.name == own
+    assert {"conductor#470", "Dendral-Platform#805"} in row.graph.edges
+    release = Enum.find(data.milestones, &(&1.name == "Release 2"))
+    assert row.graph.nodes["conductor#470"].other == "Milestone #{release.place}"
+    assert row.graph.nodes["Dendral-Platform#802"].other == nil
 
-    # Dendral-Platform#805 waits on a Card of another repo and another milestone, which names its milestone.
-    tray = ProgressRows.tray(data, "Dendral-Platform#805")
-    assert tray.milestone.name == "Franco reaches everything from anywhere"
+    # The drawer draws the name of the other milestone on that Graph card only, in each drawing.
+    doc = LazyHTML.from_fragment(render_component(&LaneComponents.milestone_drawer/1, row: row))
 
-    assert tray.edges == [
-             {"Dendral-Platform#802", "Dendral-Platform#805"},
-             {"conductor#470", "Dendral-Platform#805"}
-           ]
+    labels =
+      doc
+      |> LazyHTML.query("[data-other-milestone]")
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+      |> Enum.uniq()
 
-    assert tray.cards["conductor#470"].other == "Release 2"
-    assert tray.cards["Dendral-Platform#802"].other == nil
+    assert labels == ["Milestone #{release.place}"]
 
-    # The tray draws the name of the other milestone on that Graph card only.
-    doc = LazyHTML.from_fragment(render_component(&LaneComponents.dependency_tray/1, tray))
-
-    [label] =
-      doc |> LazyHTML.query("[data-graph=waits-on] [data-other-milestone]") |> Enum.to_list()
-
-    assert String.trim(LazyHTML.text(label)) == "Release 2"
-
-    # conductor#470: the milestone of its own repo, and the Card of the other repo that waits on it.
-    tray = ProgressRows.tray(data, "conductor#470")
-    assert tray.milestone.name == "Release 2"
-    assert tray.edges == [{"conductor#470", "Dendral-Platform#805"}]
+    # conductor#470: the milestone of its own repo. Its drawer holds its own Cards; the Card of the other repo that
+    # waits on it shows in the drawer of that Card's milestone, above.
+    assert ProgressRows.tray(data, "conductor#470").milestone.name == "Release 2"
+    assert Map.has_key?(release.graph.nodes, "conductor#470")
+    refute Map.has_key?(release.graph.nodes, "Dendral-Platform#805")
   end
 
-  test "a Card with no milestone shows its links and no milestone bar" do
+  test "a Card with no milestone shows an empty tray: no link to a drawer, and no text" do
     data = read_and_show(Map.keys(@board))
     tray = ProgressRows.tray(data, "conductor#471")
-
     assert tray.milestone == nil
-    assert tray.edges == [{"Dendral-Platform#802", "conductor#471"}]
-    assert tray.drafts == %{ready: [], waiting: []}
 
-    html = render_component(&LaneComponents.dependency_tray/1, tray)
-    doc = LazyHTML.from_fragment(html)
-    assert doc |> LazyHTML.query("[data-milestone-bar]") |> Enum.empty?()
+    doc = LazyHTML.from_fragment(render_component(&LaneComponents.dependency_tray/1, tray))
     assert doc |> LazyHTML.query("[data-milestone-link]") |> Enum.empty?()
 
-    assert doc |> LazyHTML.query("[data-graph=waits-on] span.font-mono") |> LazyHTML.text() =~
-             "#802"
+    assert doc |> LazyHTML.query("[data-tray]") |> LazyHTML.text() |> String.trim() == ""
   end
 
   # The Sensor reads the Fake GitHost, and the Progress page shows a Lane for each of `cards`.

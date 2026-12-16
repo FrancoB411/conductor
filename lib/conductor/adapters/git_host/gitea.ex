@@ -387,6 +387,46 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
+  @doc """
+  Each open milestone of each repo of the org that keeps issues (conductor#485): one list of the org's repos, then one
+  list of the open milestones of each repo, page by page.
+  """
+  @spec open_milestones() ::
+          {:ok, [Conductor.Adapters.GitHost.open_milestone()]} | {:error, term()}
+  def open_milestones do
+    org = setting(:org)
+
+    with {:ok, repos} <- all("/api/v1/orgs/#{org}/repos") do
+      repos
+      |> Enum.filter(&(&1["has_issues"] != false))
+      |> Enum.reduce_while({:ok, []}, &with_open_milestones(org, &1, &2))
+    end
+  end
+
+  # The open milestones read so far, with those of `repo`; the first failed read stops the reads.
+  defp with_open_milestones(org, %{"name" => repo}, {:ok, found}) do
+    case open_milestones_of(org, repo) do
+      {:ok, milestones} -> {:cont, {:ok, found ++ milestones}}
+      error -> {:halt, error}
+    end
+  end
+
+  defp open_milestones_of(org, repo) do
+    with {:ok, milestones} <- all("/api/v1/repos/#{org}/#{repo}/milestones", state: "open"),
+         do: {:ok, Enum.map(milestones, &open_milestone(org, repo, &1))}
+  end
+
+  defp open_milestone(org, repo, m),
+    do: %{
+      repo: repo,
+      id: m["id"],
+      title: m["title"],
+      url: log("/#{org}/#{repo}/milestone/#{m["id"]}"),
+      open: m["open_issues"],
+      closed: m["closed_issues"]
+    }
+
+  @impl true
   @doc "Closes the milestone of `repo` with the id `id`: Gitea's edit of a milestone (conductor#425)."
   @spec close_milestone(String.t(), pos_integer()) :: :ok | {:error, term()}
   def close_milestone(repo, id) do

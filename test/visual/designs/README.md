@@ -114,8 +114,7 @@ with the TechLead: "This looks really good", "Ok this works" (also the side doc
 https://claude.ai/artifact/CNWCWtckmbUBg1QeH8y5rZ, version 39). Its rules are in `progress-lanes.css`, on the one theme,
 with the look of the approved page; `designs.css` imports them. The parts of the panel are the function components of
 `ConductorWeb.LaneComponents` (conductor#453), each with its story page in the states below, drawn with the mockup's two
-data sets (`ConductorWeb.Storybook.LaneSamples`). The Owner compares each story page with the mockup. The arrows of the tray are a
-pure function of the Cards and their edges (`ConductorWeb.LaneLayout`), so the server draws them. Card 427 builds the
+data sets (`ConductorWeb.Storybook.LaneSamples`). The Owner compares each story page with the mockup. Card 427 builds the
 Progress page from these parts.
 
 On 2026-12-12 the Owner compared the story pages of conductor#453 (pull request 458) with the mockup and approved them
@@ -126,16 +125,28 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 |---|---|---|---|
 | Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | working, ci_running, merge_not_run, engineer_waiting, owner_decision, blocked, pull_request_unlinked, not_acknowledged, ci_failed, guard_refused, spec_invalid, asking, idle, logged_out, conductor_error, no_reason, session_not_ended, draft, done |
 | Lane strip (`lane_strip/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_strip.story.exs` | on_time, late, delayed |
-| Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | usability, parity |
-| Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | waits, center, compact, other |
-| Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | many, few, none |
-| Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | usability, parity |
-| Draft chips (`draft_chips/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/draft_chips.story.exs` | few, many |
+| Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | trimmed, long_title, other_repo |
+| Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, done, picked, hotspot, other_milestone, no_milestone |
+| Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | milestone_link, no_milestone |
 | Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
+| Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked |
+| Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name |
+| Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | hotspot, other_milestone, no_milestone, two_repos, wide, picked |
+| Milestone bar (`milestone_bar/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_bar.story.exs` | empty, part, all_done |
 
-The approval of 2026-12-12 holds the seven other parts. Card 476 adds the milestone graph, the whole milestone under
-the tray: its four pictures `../baselines/story-milestone-graph[-light]-<width>.png` wait for the Owner's look on its
-pull request.
+The approval of 2026-12-12 holds the seven other parts. Card 476 added the milestone graph under the tray.
+
+### The Milestones panel
+
+Card 485 builds the Milestones panel under the Engineers panel, as the Owner approved it on 2026-12-16 in mockup
+version 19 (https://claude.ai/artifact/46nGVVJX8c8vFrouPcfP4x): "Ok this looks good enough. Let's go with this. make
+sure it has a storybook for new components with the different data cases and states". One closed drawer for each open
+milestone, in priority order, holds the squared graph of all its Cards (`ConductorWeb.MilestoneLayout`); the tray under
+the Engineer Card on top holds one link to the drawer of its milestone. The draft chips and the neighbours of the tray
+are gone. The samples of the stories are the open milestones of 2026-12-16 (`lib/conductor_web/storybook/milestones.json`)
+and a few milestones made for the states that they lack. Each story page of a part of the two panels draws with no
+two texts on top of each other and no sideways scroll, at 1440 px and 390 px (kept by `test/visual/stories.spec.mjs`).
+The Owner approves the new pictures on the pull request of conductor#485.
 
 ### The built Progress page with the Engineers panel
 

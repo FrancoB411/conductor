@@ -34,91 +34,173 @@ if Code.ensure_loaded?(PhoenixStorybook) do
     @spec top(:usability | :parity) :: String.t()
     def top(set), do: dom_id(data(set).picked)
 
-    @doc "The assigns of `dependency_tray/1` for the picked Card of a data set, or for `picked`."
-    @spec tray(:usability | :parity, pill(), String.t() | nil) :: map()
-    def tray(set, pill, picked \\ nil) do
-      data = data(set)
-      picked = picked || data.picked
-      milestone = milestone_of(set, picked)
-      mine = for {id, _card} <- data.cards, milestone_of(set, id) == milestone, do: id
+    @doc """
+    The assigns of `dependency_tray/1` (conductor#485): the top card of the Usability data set and the link to the
+    drawer of its milestone, the second of the panel; with `:no_milestone`, a Card in no open milestone.
+    """
+    @spec tray(:milestone_link | :no_milestone) :: map()
+    def tray(:milestone_link),
+      do: %{
+        card: top(:usability),
+        milestone: %{
+          place: 2,
+          name: "Franco runs the whole platform from one dendral binary",
+          drawer: "milestone-2"
+        }
+      }
+
+    def tray(:no_milestone), do: %{card: top(:usability), milestone: nil}
+
+    # The open milestones of the organization on 2026-12-16, with every Card, as the mockup of conductor#485 (version
+    # 19) drew them: the samples of the Milestones panel, and the real graphs of the layout test.
+    @snapshot_file Path.join(__DIR__, "milestones.json")
+    @external_resource @snapshot_file
+    @snapshot @snapshot_file |> File.read!() |> Jason.decode!() |> Map.fetch!("milestones")
+
+    # The Cards that an Engineer works on in the samples of the panel, and the state of each.
+    @running [{"Dendral-Platform#814", :working}, {"dendral-dashboard#239", "ci-running"}]
+
+    # Milestones made for the states that the snapshot lacks: a layer of 9 Cards, a milestone of no Card, one whose
+    # Cards are all done, and one of a long name. The vault milestone also gets a Card that waits on a Card of no
+    # milestone.
+    @made [
+      {20, "Each Card of a wide milestone fits a phone",
+       Map.new(601..609, &{"conductor##{&1}", {true, ["conductor#600"]}})
+       |> Map.put("conductor#600", {true, []})},
+      {21, "A milestone with no Card yet", %{}},
+      {22, "Every Card of this milestone is done",
+       %{
+         "conductor#610" => {false, []},
+         "conductor#611" => {false, ["conductor#610"]},
+         "conductor#612" => {false, []}
+       }},
+      {23,
+       "Franco opens any Card of any repo from any machine, in any folder, on any of his devices, and sees what it waits on and what waits on it",
+       %{"conductor#620" => {true, []}, "conductor#621" => {true, ["conductor#620"]}}}
+    ]
+
+    @doc """
+    The rows of the Milestones panel (`milestones_panel/1`) in priority order, as the Progress page reads them
+    (`ConductorWeb.ProgressRows`): the open milestones of the snapshot, and with `made` true the milestones made for
+    the states of the drawer and the graph too.
+    """
+    @spec milestone_rows(pill(), boolean()) :: [map()]
+    def milestone_rows(pill, made \\ false) do
+      made = if made, do: @made, else: []
+      graphs = graphs(made)
+
+      ConductorWeb.ProgressRows.of(%{
+        now: nil,
+        lanes: for({card, state} <- @running, do: running_lane(card, pill.(state))),
+        owner: [],
+        tech_lead: [],
+        roadmap: %{
+          milestone: nil,
+          titles: %{},
+          ready: [],
+          one: [],
+          more: [],
+          cards: %{},
+          draft: pill.(:draft),
+          done: pill.(:done),
+          milestones: counts(graphs, made),
+          graphs: graphs,
+          other_blockers: other_blockers()
+        },
+        days: [],
+        weeks: []
+      }).milestones
+    end
+
+    # The Cards of each milestone, by its title, with the Cards each waits on. With the made milestones, a Card of
+    # the vault milestone also waits on a Card of no milestone.
+    defp graphs([]), do: Map.new(@snapshot, &{&1["title"], held(&1["held"])})
+
+    defp graphs(made) do
+      graphs([])
+      |> update_in(
+        [
+          "Franco has every key on any of his devices from one vault",
+          "Dendral-Platform#837",
+          :blockers
+        ],
+        &["Dendral-Platform#900" | &1]
+      )
+      |> Map.merge(Map.new(made, fn {_id, title, cards} -> {title, made_held(cards)} end))
+    end
+
+    defp held(cards),
+      do:
+        Map.new(cards, fn {card, e} ->
+          {card, %{title: e["title"], open: e["open"], blockers: e["blockers"]}}
+        end)
+
+    defp made_held(cards),
+      do:
+        Map.new(cards, fn {card, {open, on}} ->
+          {card, %{title: "Card #{card}", open: open, blockers: on}}
+        end)
+
+    # Each milestone with its id and its count, as the GitHost Sensor reads it.
+    defp counts(graphs, made) do
+      ids =
+        Map.new(@snapshot, &{&1["title"], &1["id"]})
+        |> Map.merge(Map.new(made, fn {id, t, _} -> {t, id} end))
+
+      Map.new(graphs, fn {title, held} -> {title, count(ids[title], title, held)} end)
+    end
+
+    defp count(id, title, held) do
+      closed = Enum.count(held, fn {_card, entry} -> not entry.open end)
 
       %{
-        milestone: milestone(data, milestone, mine),
-        picked: graph_card(set, picked, milestone, data.cards[picked], pill),
-        cards:
-          Map.new(data.cards, fn {id, card} ->
-            {id, graph_card(set, id, milestone, card, pill)}
-          end),
-        edges: for([on, waiter] <- data.edges, do: {on, waiter}),
-        drafts: drafts(data, mine)
+        id: id,
+        title: title,
+        state: "open",
+        url: "#",
+        open: map_size(held) - closed,
+        closed: closed
       }
     end
 
-    @doc """
-    The assigns of `milestone_graph/1` for the milestone of the picked Card of a data set (conductor#476): each Card of
-    the milestone, a Card in Done closed, and each Card of another milestone that one of them waits on.
-    """
-    @spec milestone_graph(:usability | :parity, pill()) :: map()
-    def milestone_graph(set, pill) do
-      data = data(set)
-      milestone = milestone_of(set, data.picked)
-      mine = for {id, _card} <- data.cards, milestone_of(set, id) == milestone, do: id
-
-      ConductorWeb.MilestoneGraph.of(held(data, mine), %{
-        picked: data.picked,
-        milestone: milestone(data, milestone, mine),
-        running: Map.new(data.lanes, &{&1, pill.(Map.fetch!(@states, data.cards[&1].s))}),
-        number: &short/1,
-        draft: pill.(:draft),
-        done: pill.(:done),
-        other_blockers: other_blockers(set, data, milestone)
+    defp other_blockers do
+      @snapshot
+      |> Enum.flat_map(&Map.to_list(&1["other_blockers"]))
+      |> Map.new(fn {card, o} -> {card, %{title: o["title"], milestone: o["milestone"]}} end)
+      |> Map.put("Dendral-Platform#900", %{
+        title: "The workstation keeps its own copy of each secret",
+        milestone: nil
       })
     end
 
-    # Each Card of the milestone, a Card in Done closed, with the Cards it waits on. A Card that an edge names and the
-    # data set lacks is a closed Card of the milestone: the mockup keeps only the open ones.
-    defp held(data, mine) do
-      closed =
-        for [on, _waiter] <- data.edges, not Map.has_key?(data.cards, on), uniq: true, do: on
-
-      Map.new(mine, fn id ->
-        card = data.cards[id]
-
-        {id,
-         %{title: card.t, open: card.s != "done", blockers: for([on, ^id] <- data.edges, do: on)}}
-      end)
-      |> Map.merge(Map.new(closed, &{&1, %{title: "Done: #{&1}", open: false, blockers: []}}))
-    end
-
-    # Each Card of another milestone, with the name of its milestone.
-    defp other_blockers(set, data, milestone),
-      do:
-        for(
-          {id, card} <- data.cards,
-          milestone_of(set, id) != milestone,
-          into: %{},
-          do: {id, %{title: card.t, milestone: milestone_of(set, id)}}
-        )
-
-    defp milestone(data, name, mine) do
-      %{
-        name: name,
-        href: "#",
-        closed: Enum.count(mine, &(data.cards[&1].s == "done")),
-        total: length(mine),
-        running: Enum.count(mine, &(&1 in data.lanes))
+    # The Lane of a Card that an Engineer works on, as `Queries.Lanes` gives it.
+    defp running_lane(card, pill),
+      do: %{
+        card: card,
+        title: card,
+        pill: pill,
+        total: 0,
+        eta: nil,
+        delayed?: false,
+        line: nil,
+        words: "working",
+        seconds: 0,
+        summary: nil,
+        pr: nil
       }
-    end
 
-    # The Draft Cards of the milestone, ready or waiting on another Card.
-    defp drafts(data, mine) do
-      chips = for id <- data.queue, id in mine, do: {data.cards[id].s, chip(id, data.cards[id])}
+    @doc "The row of the milestone of the panel whose title starts with `start`, with the milestones made for states."
+    @spec milestone_row(pill(), String.t()) :: map()
+    def milestone_row(pill, start),
+      do: pill |> milestone_rows(true) |> Enum.find(&String.starts_with?(&1.name, start))
 
-      %{
-        ready: for({s, chip} <- chips, s != "blocked", do: chip),
-        waiting: for({"blocked", chip} <- chips, do: chip)
-      }
-    end
+    @doc "The Card that the samples of the panel pick: the Card that an Engineer works on, of its milestone's graph."
+    @spec picked() :: String.t()
+    def picked, do: "Dendral-Platform#814"
+
+    @doc "The node of `card` in the graph of the milestone whose title starts with `start` (`graph_card/1`)."
+    @spec graph_node(pill(), String.t(), String.t()) :: map()
+    def graph_node(pill, start, card), do: milestone_row(pill, start).graph.nodes[card]
 
     defp lane(id, card, pill) do
       %{
@@ -143,29 +225,10 @@ if Code.ensure_loaded?(PhoenixStorybook) do
     defp timing(%{late: true}), do: :late
     defp timing(_card), do: :on_time
 
-    defp graph_card(set, id, milestone, card, pill) do
-      other = milestone_of(set, id)
-
-      %{
-        id: id,
-        number: short(id),
-        title: card.t,
-        pill: pill.(Map.fetch!(@states, card.s)),
-        why: card[:why],
-        other: if(other != milestone, do: other)
-      }
-    end
-
-    defp chip(id, card), do: %{id: id, number: short(id), title: card.t}
-
     defp short("conductor" <> number), do: number
     defp short("Dendral-Platform" <> rest), do: "platform" <> rest
 
     defp dom_id(id), do: id |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "-")
-
-    defp milestone_of(:parity, _id), do: "Feature parity · conductor"
-    defp milestone_of(:usability, "conductor#" <> _), do: "Usability · conductor"
-    defp milestone_of(:usability, _id), do: "Usability · platform"
 
     defp data(:usability) do
       %{

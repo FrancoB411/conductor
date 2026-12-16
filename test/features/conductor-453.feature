@@ -11,15 +11,14 @@ Feature: The Engineers panel components in Storybook
     When the Owner opens the story of the Lane stack
     Then the strips line up in columns: number, title preview, total time right-aligned with the ETA, pill
     And the Delayed card's ETA is red and the late card's ETA is amber
-    And a click on a strip brings that card to the top with its title, now line, description and PR link
-
-  Scenario: The dependency tray of a Card with many dependents
-    Given the top card has 4 done Cards it waits on and 16 Cards that wait on it
-    When the Owner opens the story of the tray
-    Then the milestone bar runs along the tray's top edge, the name left and "14 of 93 closed · 6 running" right
-    And the side with more than 5 Cards shows them compact, with squared arrows from each Card to the Card that waits on it
+    And a click on a strip brings that card to the top with its title and PR link
 
   Scenario: No Engineer runs
     Given no Engineer runs
     When the Owner opens the story of the empty panel
     Then it shows "No cards in development"
+
+  Scenario: Each part has its story page with each of its states
+    Given the table of the parts of the Engineers panel and the Milestones panel
+    When the Owner opens the story page of each part
+    Then each page draws each state that the table names, and no other

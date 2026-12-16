@@ -2,8 +2,7 @@ Feature: The Progress page shows what each Card does
   Scenario: The Owner sees each active Card and its time in state
     Given two Cards in Build, one working and one waiting on CI for 5 minutes
     When the Owner opens /progress
-    Then each Card shows its state and its time in that state
-    And each Card shows the newest line of its Action log
+    Then each Card shows its state and its time
 
   Scenario: The Owner's to-do list shows only Delays
     Given one Delay and one Wait under budget

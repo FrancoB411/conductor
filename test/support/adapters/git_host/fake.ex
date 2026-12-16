@@ -483,10 +483,14 @@ defmodule Conductor.Adapters.GitHost.Fake do
       title: title,
       description: "",
       state: "open",
-      url: "/#{repo}/milestone/0",
+      url: milestone_url(repo, 0),
       open: 0,
       closed: 0
     }
+
+  # The page of a milestone in Gitea, a link to another site as the real adapter gives it: the pages of Conductor
+  # link it, so a path of Conductor would be a link that loads no page (conductor#485).
+  defp milestone_url(repo, id), do: "http://git.test/dendral/#{repo}/milestone/#{id}"
 
   @doc """
   The TechLead makes the open milestone `id` of `repo`, with `description`, and puts each Card of `cards` in it
@@ -498,7 +502,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       plain_milestone(repo, "Milestone #{id}")
       | id: id,
         description: description,
-        url: "/#{repo}/milestone/#{id}"
+        url: milestone_url(repo, id)
     }
 
     Agent.update(
@@ -524,6 +528,26 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec fail_milestones(term()) :: :ok
   def fail_milestones(reason),
     do: Agent.update(__MODULE__, &Map.put(&1, :milestone_error, reason))
+
+  # Each open milestone that a test made (`add_milestone/4`), by its repo and its id, with its count (conductor#485);
+  # a read fails when a test made the reads of milestones fail (`fail_milestones/1`).
+  @impl true
+  def open_milestones do
+    Agent.get(__MODULE__, fn state ->
+      case Map.get(state, :milestone_error) do
+        nil ->
+          {:ok,
+           for(
+             {{repo, _id}, %{state: "open"} = m} <- Enum.sort(Map.get(state, :milestones, %{})),
+             counted = counted(m, state, repo),
+             do: Map.merge(Map.take(counted, [:id, :title, :url, :open, :closed]), %{repo: repo})
+           )}
+
+        reason ->
+          {:error, reason}
+      end
+    end)
+  end
 
   # The close of a milestone that the test GitHost does not hold answers an error, as Gitea answers 404.
   @impl true

@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor427Test do
   # The scenarios run as those of conductor#182: the board reconcile on the test GitHost, the hooks of each Engineer,
   # and a Poller pass at a fixed time. The Dependencies Fact is recorded data, as the GitHost Sensor writes it. The
   # Owner opens the page through the real Endpoint (Phoenix.LiveViewTest). The phone scenario saves the page with the
-  # app's stylesheet and opens it at 390 px in the pinned browser (test/visual/fits.mjs).
+  # app's stylesheet and opens it at 390 px in the pinned browser (test/visual/drawer_fits.mjs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-427.feature"
@@ -69,7 +69,8 @@ defmodule Conductor.Features.Conductor427Test do
     :ok
   end
 
-  # Scenario: The tray fits a phone screen (tagged e2e: a real browser draws the page at 390 px)
+  # Scenario: The graph fits a phone screen (tagged e2e: a real browser draws the page at 390 px). Card 485 moved the
+  # graph from the tray into the drawer of the milestone.
 
   defgiven ~r/^an Engineer works on conductor#431\z/, _, _ do
     run(["conductor#431"])
@@ -80,60 +81,64 @@ defmodule Conductor.Features.Conductor427Test do
     {:ok, view, _html} = live(conn, "/progress")
     doc = LazyHTML.from_fragment(render(view))
 
-    # The page as the browser gets it, with the app's stylesheet, opened at 390 px by test/visual/fits.mjs.
+    # The page as the browser gets it, with the app's stylesheet, opened at 390 px with its drawer open by
+    # test/visual/drawer_fits.mjs.
     Mix.Task.rerun("tailwind", ["conductor"])
     file = ProgressPages.save_page("progress-427.html", render(view))
 
     {output, status} =
-      System.cmd("node", ["fits.mjs", file], cd: @visual, stderr_to_stdout: true)
+      System.cmd("node", ["drawer_fits.mjs", file, "#milestone-1"],
+        cd: @visual,
+        stderr_to_stdout: true
+      )
 
     assert status == 0, output
     fits = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
     {:ok, %{doc: doc, fits: fits}}
   end
 
-  defthen ~r/^the tray of conductor#431 draws conductor#430, which conductor#431 waits on, and conductor#433, which waits on conductor#431\z/,
+  defthen ~r/^the drawer of "Release 2" draws conductor#430, which conductor#431 waits on, and conductor#433, which waits on conductor#431\z/,
           _,
           %{doc: doc} do
-    assert_tray(doc, "431", waits_on: ["430"], waited_by: ["433"])
+    assert_drawer(doc, "conductor#431", waits_on: ["conductor#430"], waited_by: ["conductor#433"])
     :ok
   end
 
-  # The tray draws each line as a thin bar across or down, and the arrow down of a phone as a stroke that only goes
-  # down: no line runs on a slant. The browser measures each line that it shows at 390 px.
+  # Each line runs from point to point across or down, with a round corner at each turn: each straight run of a path
+  # keeps its left edge or its height.
   defthen ~r/^each line is made of horizontal and vertical segments only\z/, _, %{
     doc: doc,
     fits: fits
   } do
-    for d <- doc |> tray() |> LazyHTML.query("path.stroke-muted") |> LazyHTML.attribute("d") do
-      assert d =~ ~r/^M[\d.]+,[\d.]+( [HV][\d.]+)+$/, "the stroke #{d} goes across or down only"
+    paths = doc |> drawer() |> LazyHTML.query("path[data-graph-edge]") |> LazyHTML.attribute("d")
+    assert paths != []
+
+    for d <- paths do
+      for [{x1, y1}, {x2, y2}] <- runs(d),
+          do: assert(x1 == x2 or y1 == y2, "the line #{d} goes across or down only")
     end
 
-    assert fits["lines"] != [], "the tray draws its lines at 390 px"
-
-    for line <- fits["lines"] do
-      assert min(line["width"], line["height"]) <= 2,
-             "each line is a thin bar across or down: #{inspect(line)}"
-    end
-
+    assert fits["cards"] != [], "the drawer draws its Cards at 390 px"
     :ok
   end
 
-  defthen ~r/^the tray is no wider than the screen\z/, _, %{fits: fits} do
+  defthen ~r/^the drawer is no wider than the screen\z/, _, %{fits: fits} do
     assert fits["scrollWidth"] <= fits["width"], "the page scrolls sideways: #{inspect(fits)}"
-    assert fits["tray"]["right"] <= fits["width"]
-    assert fits["tray"]["left"] >= 0
+    assert fits["drawer"]["right"] <= fits["width"]
+    assert fits["drawer"]["left"] >= 0
+    assert fits["scrollers"] == []
     :ok
   end
 
-  defthen ~r/^the tray's progress bar reads "2 of 7 closed"\z/, _, %{doc: doc} do
-    assert doc |> tray() |> LazyHTML.query("[data-milestone-count]") |> LazyHTML.text() =~
-             "2 of 7 closed"
+  defthen ~r/^the drawer's progress bar reads "2\/7"\z/, _, %{doc: doc} do
+    drawer = drawer(doc)
+
+    assert drawer |> LazyHTML.query("summary [data-count]") |> LazyHTML.text() |> String.trim() ==
+             "2/7"
 
     [bar] =
-      doc
-      |> tray()
-      |> LazyHTML.query("svg[data-milestone-bar] rect.fill-accent")
+      drawer
+      |> LazyHTML.query("summary svg[data-milestone-bar] rect.fill-accent")
       |> Enum.to_list()
 
     # 2 of 7 closed: the green part of the bar.
@@ -141,10 +146,17 @@ defmodule Conductor.Features.Conductor427Test do
     :ok
   end
 
-  defthen ~r/^the link "Release 2" opens the milestone page in the GitHost\z/, _, %{doc: doc} do
-    [link] = doc |> tray() |> LazyHTML.query("a[data-milestone-link]") |> Enum.to_list()
-    assert String.trim(LazyHTML.text(link)) == "Release 2"
-    assert LazyHTML.attribute(link, "href") == [@milestone_url]
+  defthen ~r/^the milestone node "Release 2" opens the milestone page in the GitHost\z/, _, %{
+    doc: doc
+  } do
+    nodes = doc |> drawer() |> LazyHTML.query("a[data-milestone-node]") |> Enum.to_list()
+    assert length(nodes) == 4
+
+    for node <- nodes do
+      assert String.trim(LazyHTML.text(node)) == "Release 2"
+      assert LazyHTML.attribute(node, "href") == [@milestone_url]
+    end
+
     :ok
   end
 
@@ -180,16 +192,16 @@ defmodule Conductor.Features.Conductor427Test do
     :ok
   end
 
-  defthen ~r/^only the top Lane card shows its title and description\z/, _, %{view: view} do
+  defthen ~r/^only the top Lane card shows its title\z/, _, %{view: view} do
     doc = LazyHTML.from_fragment(render(view))
     assert top(doc) == "lanes-stack-conductor-430"
 
     # The body of a card shows only on the card on top (`group-data-top:grid`, conductor#453), and holds the Card's
-    # title and the first paragraph of its "Now We Can".
+    # title only: the Engineer Card shows no description (conductor#485).
     [body] = doc |> LazyHTML.query("#lanes-stack-conductor-430 > div") |> Enum.to_list()
     assert "hidden" in classes(body) and "group-data-top:grid" in classes(body)
     assert body |> LazyHTML.query("h3") |> LazyHTML.text() =~ "Card 430"
-    assert LazyHTML.text(body) =~ "The Owner can test a Card."
+    refute LazyHTML.text(body) =~ "The Owner can test a Card."
 
     # A card behind the top one shows only its strip: its body, with the title heading and the description, stays
     # hidden, and its strip holds its number, its time and its status, but no title, no heading and no description.
@@ -234,10 +246,18 @@ defmodule Conductor.Features.Conductor427Test do
     :ok
   end
 
-  defthen ~r/^the graph under the stack shows conductor#430, which conductor#431 waits on, and conductor#433, which waits on conductor#431\z/,
+  defthen ~r/^the tray links to the drawer of "Release 2", whose graph outlines conductor#431\z/,
           _,
           %{doc: doc} do
-    assert_tray(doc, "431", waits_on: ["430"], waited_by: ["433"])
+    [link] = doc |> LazyHTML.query("[data-tray] a[data-milestone-link]") |> Enum.to_list()
+    assert LazyHTML.attribute(link, "href") == ["#milestone-1"]
+    assert LazyHTML.text(link) =~ "Milestone 1: Release 2"
+
+    for drawing <- Enum.to_list(LazyHTML.query(drawer(doc), "[data-columns]")) do
+      assert drawing |> LazyHTML.query("[data-picked]") |> LazyHTML.attribute("data-graph-node") ==
+               ["conductor#431"]
+    end
+
     :ok
   end
 
@@ -287,7 +307,19 @@ defmodule Conductor.Features.Conductor427Test do
         cards: cards,
         milestone: milestone,
         board: Map.new(cards, fn {card, entry} -> {card, Map.put(entry, :milestone, own)} end),
-        milestones: %{own => milestone}
+        milestones: %{own => milestone},
+        # Every Card of the milestone for its drawer (conductor#485): the open ones and the closed ones.
+        members: %{
+          own =>
+            Map.new(cards, fn {card, entry} -> {card, Map.put(entry, :open, true)} end)
+            |> Map.merge(
+              Map.new(
+                1..closed//1,
+                &{"conductor##{420 + &1}",
+                 %{title: "Card #{420 + &1}", open: false, blockers: []}}
+              )
+            )
+        }
       })
   end
 
@@ -313,22 +345,52 @@ defmodule Conductor.Features.Conductor427Test do
     pass(DateTime.add(@t0, 5 * 60))
   end
 
-  # The Card numbers of the picked Card of the tray, of the Cards left of it and of the Cards right of it.
-  defp assert_tray(doc, picked, waits_on: waits_on, waited_by: waited_by) do
-    tray = tray(doc)
-    assert [_one] = Enum.to_list(tray), "the page draws one tray"
-
-    [center] = tray |> LazyHTML.query("[data-graph=center]") |> Enum.to_list()
-    assert center |> LazyHTML.text() =~ "##{picked}"
-    assert numbers(tray, "[data-graph=waits-on]") == Enum.map(waits_on, &"##{&1}")
-    assert numbers(tray, "[data-graph=waited-by]") == Enum.map(waited_by, &"##{&1}")
+  # The drawer of "Release 2" draws `picked` with the Cards it waits on and the Cards that wait on it, in each drawing.
+  defp assert_drawer(doc, picked, waits_on: waits_on, waited_by: waited_by) do
+    for drawing <- Enum.to_list(LazyHTML.query(drawer(doc), "[data-columns]")) do
+      edges = edges(drawing)
+      assert for({from, ^picked} <- edges, do: from) == waits_on
+      assert for({^picked, to} <- edges, to != "milestone", do: to) == waited_by
+      assert picked(drawing) == [picked]
+    end
   end
 
-  defp numbers(tray, side),
+  defp edges(drawing),
     do:
-      tray
-      |> LazyHTML.query("#{side} span.font-mono")
-      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+      for(
+        edge <- Enum.to_list(LazyHTML.query(drawing, "[data-graph-edge]")),
+        do: {hd(LazyHTML.attribute(edge, "data-from")), hd(LazyHTML.attribute(edge, "data-to"))}
+      )
+
+  defp picked(drawing),
+    do: drawing |> LazyHTML.query("[data-picked]") |> LazyHTML.attribute("data-graph-node")
+
+  defp drawer(doc) do
+    drawer = LazyHTML.query(doc, "#milestone-1")
+    assert [_one] = Enum.to_list(drawer), "the page draws the drawer of Release 2"
+    drawer
+  end
+
+  # The straight runs of an SVG path of M, L and Q commands: from each point where the path goes straight to the next.
+  defp runs(d) do
+    d
+    |> String.split(~r/(?=[MLQ])/, trim: true)
+    |> Enum.map(&command/1)
+    |> Enum.reduce({nil, []}, fn
+      {"M", [p]}, {_last, runs} -> {p, runs}
+      {"L", [p]}, {last, runs} -> {p, [[last, p] | runs]}
+      {"Q", [_control, p]}, {_last, runs} -> {p, runs}
+    end)
+    |> elem(1)
+  end
+
+  # One command of a path: its letter and its points.
+  defp command(text) do
+    numbers = for [n] <- Regex.scan(~r/-?\d+(?:\.\d+)?/, text), do: number_of(n)
+    {String.first(text), numbers |> Enum.chunk_every(2) |> Enum.map(fn [x, y] -> {x, y} end)}
+  end
+
+  defp number_of(text), do: String.to_float(if(text =~ ".", do: text, else: text <> ".0"))
 
   defp tray(doc), do: LazyHTML.query(doc, "[data-tray]")
 

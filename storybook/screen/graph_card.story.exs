@@ -1,25 +1,39 @@
 defmodule Storybook.Screen.GraphCard do
-  # A Graph card of the dependency tray (conductor#453): a Card that waits with its reason, the picked Card in the
-  # middle, a compact Card of a side with many Cards, and a Card of another milestone.
+  # A Graph card of a milestone graph (conductor#485), in each state: a Card an Engineer works on, one waiting on CI, a
+  # Draft, a done Card, the picked Card, a Card that five Cards wait on, a Card of another milestone, and a Card of no
+  # milestone. Each at the width of a Card of the graph.
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
   alias ConductorWeb.Storybook.LaneSamples
 
   def function, do: &ConductorWeb.LaneComponents.graph_card/1
-  # One column: each state takes the full width of the page, as on the Progress page.
   def layout, do: :one_column
-  def container, do: ConductorWeb.Storybook.StoryBox.container("@container max-w-80")
+  def container, do: ConductorWeb.Storybook.StoryBox.container("max-w-46")
 
   def variations do
-    usability = LaneSamples.tray(:usability, &Stops.pill/1)
-    parity = LaneSamples.tray(:parity, &Stops.pill/1)
-
     [
-      %Variation{id: :waits, attributes: %{card: usability.cards["Dendral-Platform#760"]}},
-      %Variation{id: :center, attributes: %{card: parity.picked, center: true}},
-      %Variation{id: :compact, attributes: %{card: parity.cards["conductor#203"], compact: true}},
-      %Variation{id: :other, attributes: %{card: usability.cards["conductor#449"]}}
+      %Variation{id: :working, attributes: card("Franco runs", "Dendral-Platform#814")},
+      %Variation{id: :ci, attributes: card("Franco sees", "dendral-dashboard#239")},
+      %Variation{id: :draft, attributes: card("Franco runs", "Dendral-Platform#815")},
+      %Variation{id: :done, attributes: card("Franco runs", "Dendral-Platform#812")},
+      %Variation{
+        id: :picked,
+        attributes: %{card("Franco runs", "Dendral-Platform#814") | picked: true}
+      },
+      %Variation{id: :hotspot, attributes: card("Franco runs", "Dendral-Platform#813")},
+      %Variation{
+        id: :other_milestone,
+        attributes: card("Franco rebuilds", "Dendral-Platform#821")
+      },
+      %Variation{
+        id: :no_milestone,
+        attributes: card("Franco has every key", "Dendral-Platform#900")
+      }
     ]
   end
+
+  # The node of `card` in the graph of the milestone whose title starts with `start`.
+  defp card(start, card),
+    do: %{card: LaneSamples.graph_node(&Stops.pill/1, start, card), picked: false}
 end

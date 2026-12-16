@@ -78,27 +78,16 @@ defmodule Conductor.Features.Conductor182Test do
     {:ok, %{view: view}}
   end
 
-  defthen ~r/^each Card shows its state and its time in that state\z/,
+  # The Engineer Card of conductor#485 shows only its Card: the pill of its state and its time on its strip. It shows no
+  # now line, so no time in the state and no line of the Action log.
+  defthen ~r/^each Card shows its state and its time\z/,
           _,
           %{view: view, card: working, waiting: waiting} do
-    # The Lane cards of conductor#427: the pill of the state, and the time in it on the now line.
     assert has_element?(view, "#{lane(working)}-pill", "Working")
-    assert has_element?(view, "#{lane(working)}-since", "for 4m")
+    assert has_element?(view, "#{lane(working)}-time", "4m")
     assert has_element?(view, "#{lane(waiting)}-pill", "CI")
-    assert has_element?(view, "#{lane(waiting)}-since", "for 5m")
-    :ok
-  end
-
-  defthen ~r/^each Card shows the newest line of its Action log\z/,
-          _,
-          %{view: view, card: working, waiting: waiting} do
-    for card <- [working, waiting] do
-      {:ok, actions} = StateKeeper.actions_of(card)
-      assert actions != [], "#{card} has an Action log"
-      newest = List.last(actions)
-      assert has_element?(view, "#{lane(card)}-now", newest.reason)
-    end
-
+    assert has_element?(view, "#{lane(waiting)}-time", "5m")
+    refute has_element?(view, "#{lane(working)}-now")
     :ok
   end
 
@@ -307,8 +296,10 @@ defmodule Conductor.Features.Conductor182Test do
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
     assert status == 0, output
-    # One more test of the page: "progress scrolled" (conductor#465).
-    assert output =~ "#{(length(pages) + 1 + StoryPages.tests(stories)) * 2} passed", output
+
+    # One more test of the page: "progress scrolled" (conductor#465); and one more of each state: its drawers open
+    # (conductor#485).
+    assert output =~ "#{(2 * length(pages) + 1 + StoryPages.tests(stories)) * 2} passed", output
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,

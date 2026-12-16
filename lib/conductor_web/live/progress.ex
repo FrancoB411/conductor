@@ -4,7 +4,8 @@ defmodule ConductorWeb.Progress do
   `ConductorWeb.ProgressRows` puts it into the words and numbers of its parts (`ConductorWeb.ScreenComponents`). It
   computes no measure and no list: each fact comes from its one Query.
 
-  - The lanes: `Queries.Lanes`, with the newest line of each Card's Action log (`Queries.ActionLog`).
+  - The lanes: `Queries.Lanes`. The Engineer Card shows only its Card, so the page reads no line of an Action log
+    (conductor#485).
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
   - The roadmap graph, with the neighbours of each open Card for the dependency tray, and the daily burn-down of its
@@ -13,7 +14,6 @@ defmodule ConductorWeb.Progress do
     of `ConductorWeb.ProgressMeasures`.
   """
 
-  alias Conductor.Inputs.API.Queries.ActionLog
   alias Conductor.Inputs.API.Queries.Lanes
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.API.Queries.Roadmap
@@ -66,10 +66,9 @@ defmodule ConductorWeb.Progress do
             )}
   end
 
-  # The lanes, each with the newest line of its Card's Action log, and the time of the last Clock Fact.
+  # The lanes, and the time of the last Clock Fact.
   defp lanes(scope) do
     with {:ok, %{now: now, lanes: lanes}} <- Lanes.run(scope),
-         {:ok, lanes} <- each(lanes, &with_line(scope, &1)),
          do: {:ok, %{now: now, lanes: lanes}}
   end
 
@@ -88,20 +87,4 @@ defmodule ConductorWeb.Progress do
 
   # The TechLead's Scope, for the TechLead's to-do list: the page shows the list that the TechLead reads.
   defp tech_lead, do: Scope.for_account(Scope.tech_lead_account(), :tech_lead)
-
-  # The lane with the newest line of its Card's Action log, nil for none.
-  defp with_line(scope, lane) do
-    with {:ok, %{actions: actions}} <- ActionLog.run(scope, lane.card),
-         do: {:ok, Map.put(lane, :line, actions |> Enum.map(& &1.reason) |> List.last())}
-  end
-
-  # `fun` on each item of `items`, in order: `{:ok, results}`, or the first error.
-  defp each(items, fun) do
-    Enum.reduce_while(Enum.reverse(items), {:ok, []}, fn item, {:ok, done} ->
-      case fun.(item) do
-        {:ok, result} -> {:cont, {:ok, [result | done]}}
-        error -> {:halt, error}
-      end
-    end)
-  end
 end
