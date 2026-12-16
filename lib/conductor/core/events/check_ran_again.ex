@@ -3,7 +3,8 @@ defmodule Conductor.Core.Events.CheckRanAgain do
   The Event the StateKeeper publishes after a `CardChanged` whose walk stops at a Check that the Owner or the TechLead
   asked to run again (conductor#204). `again` is the time of the newest request, in Unix seconds as text. `commands`
   holds the fix that the CommandPicker picks from that `CardChanged`, with the time added to its fingerprint
-  (`Conductor.Core.Fingerprinter.again/2`) and named in it (`:again`). The EventBus hands `commands` to ObanUniqueJob,
+  (`Conductor.Core.Fingerprinter.again/2`) and named in it (`:again`). When CI failed on two or more commits, the Fresh
+  Start replaces the tell of red CI or of a stale Epic test, so it holds that Fresh Start (conductor#473). The EventBus hands `commands` to ObanUniqueJob,
   which runs the fix once more.
 
   It is an Event of its own, not a field of `CardChanged`: Lean proves the laws of the CommandPicker on the exact
@@ -23,12 +24,25 @@ defmodule Conductor.Core.Events.CheckRanAgain do
   @spec of([CardChanged.t()], map()) :: [t()]
   def of([%CardChanged{card: card, fix: fix} = changed], %{again: at}) do
     commands =
-      for %{command: ^fix, fingerprint: fingerprint} = command <-
-            CommandPicker.pick(changed) ++ CommandPicker.update(changed),
+      for %{fingerprint: fingerprint} = command <- fix_of(changed, fix),
           do: Map.merge(command, %{fingerprint: Fingerprinter.again(fingerprint, at), again: at})
 
     [%__MODULE__{card: card, again: at, commands: commands}]
   end
 
   def of(_changed, _walk), do: []
+
+  # The fix that the CommandPicker picks from `changed`; when CI failed on two or more commits, the Fresh Start that
+  # replaces the tell of red CI or of a stale Epic test (guides/architecture/card-lifecycle.md, "The Fresh Start").
+  defp fix_of(changed, fix) do
+    picked = CommandPicker.pick(changed) ++ CommandPicker.update(changed)
+
+    case for(%{command: ^fix} = command <- picked, do: command) do
+      [] when fix in [:tell_engineer, :notify_engineer] ->
+        for %{command: :fresh_start} = command <- picked, do: command
+
+      fixes ->
+        fixes
+    end
+  end
 end

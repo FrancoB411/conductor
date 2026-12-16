@@ -28,7 +28,9 @@ defmodule Conductor.Core.Facts do
   key, and the Checks that read them pass it.
 
   A `RunAgain` Fact puts the time of the newest request to run a Check again under that Check, in the Card's
-  `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key.
+  `:run_again` Fact (conductor#204). A Card with no such request has no `:run_again` key. A `CodeReview` Fact that
+  answers the request to run `CodeReviewPassed` again, by its time, ends that request (conductor#473): a later review
+  that answers no request does not wake it again. A request with no other Check leaves no `:run_again` key.
 
   After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
   (`Conductor.Core.Approval.approve/1`, conductor#84).
@@ -139,7 +141,8 @@ defmodule Conductor.Core.Facts do
 
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
-  defp put_fact(facts, %CodeReview{} = review), do: Map.put(facts, :code_review, review)
+  defp put_fact(facts, %CodeReview{} = review),
+    do: facts |> Map.put(:code_review, review) |> answered(review)
 
   defp put_fact(facts, %{comments: _comments} = comments), do: Map.put(facts, :comments, comments)
 
@@ -163,6 +166,16 @@ defmodule Conductor.Core.Facts do
       failed -> Map.put(facts, :failed_commits, failed)
     end
   end
+
+  # A review that answers the request to run CodeReviewPassed again ends that request (conductor#473).
+  defp answered(%{run_again: run_again} = facts, review) do
+    case CodeReview.unanswered(run_again, review) do
+      none when none == %{} -> Map.delete(facts, :run_again)
+      rest -> Map.put(facts, :run_again, rest)
+    end
+  end
+
+  defp answered(facts, _review), do: facts
 
   # The rules that the Card's text breaks, and those that the Feature of its Epic breaks (conductor#201).
   defp put_spec(%{card: %Card{body: body}} = facts) do

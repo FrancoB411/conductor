@@ -25,7 +25,8 @@ defmodule Conductor.Laws do
   @laws [
     :merge_only_in_review_at_head,
     :at_most_one_command_of_each_kind,
-    :move_carries_its_column
+    :move_carries_its_column,
+    :run_again_runs_the_fix
   ]
 
   # The laws that rest on the lemmas of each namespace of the Lean module.
@@ -34,7 +35,8 @@ defmodule Conductor.Laws do
     "Picker" => @laws,
     "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
     "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
-    "MoveCarriesItsColumn" => [:move_carries_its_column]
+    "MoveCarriesItsColumn" => [:move_carries_its_column],
+    "RunAgainRunsTheFix" => [:run_again_runs_the_fix]
   }
 
   @lemmas Path.expand("../laws/support/lean", __DIR__)
@@ -47,6 +49,17 @@ defmodule Conductor.Laws do
   @doc "Runs `law` as a function on `args`: true when the law holds for them; it raises when it does not."
   @spec holds?(atom(), [term()]) :: boolean()
   def holds?(law, args) when law in @laws, do: apply(Conductor.Laws.CommandPicker, law, args)
+
+  @doc """
+  The table of the law `run_again_runs_the_fix` (conductor#473): each Stage with the fix of a Check that stops a Card
+  there.
+  """
+  @spec stops() :: [{atom(), atom()}]
+  def stops do
+    # The laws module compiles in the laws env only, so the call names it by a variable.
+    laws = Conductor.Laws.CommandPicker
+    laws.stops()
+  end
 
   @doc """
   Verifies the laws against the CommandPicker. Returns `:ok`, or `{:error, failed}`: each law whose proof fails, with

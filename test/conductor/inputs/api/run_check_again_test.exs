@@ -41,19 +41,52 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
     test "the Owner runs a Check again too, and the Card keeps the request in memory only", %{
       owner: owner
     } do
+      # The walk of a Card in Review with no text stops at SpecValid, so it runs MovedIntoBuild again, which passes.
       card = card_in("Review")
 
-      assert json_response(run_again(owner, %{card: card, check: "CIGreen"}), 202) == %{
-               "ran_again" => "CIGreen",
+      assert json_response(run_again(owner, %{card: card, check: "MovedIntoBuild"}), 202) == %{
+               "ran_again" => "MovedIntoBuild",
                "card" => card
              }
 
       facts = StateKeeperReads.facts(card)
-      assert %{Conductor.Core.Lifecycle.Checks.CIGreen => at} = facts.run_again
+      assert %{Conductor.Core.Lifecycle.Checks.MovedIntoBuild => at} = facts.run_again
       assert is_binary(at)
 
       # The saved row of the Card holds no request: a RollBack's older code reads each key of the row.
       refute Map.has_key?(CardState.new(card, facts).facts, "run_again")
+    end
+
+    # conductor#473: a request that runs nothing names why, and a Check that the walk does not reach keeps no request.
+    test "a request for a Check after the stop of the walk gets 409 with the reason, and keeps nothing",
+         %{
+           tech_lead: tech_lead
+         } do
+      card = card_in("Review")
+
+      assert %{"not_run" => "CIGreen", "card" => ^card, "reason" => reason} =
+               json_response(run_again(tech_lead, %{card: card, check: "CIGreen"}), 409)
+
+      assert reason ==
+               "the walk stops at SpecValid first, so CIGreen does not run, and Conductor keeps no request"
+
+      refute Map.has_key?(StateKeeperReads.facts(card), :run_again)
+    end
+
+    test "a request for the Check that stops the walk, with no fix, gets 409 with the reason, and keeps it",
+         %{
+           tech_lead: tech_lead
+         } do
+      card = card_in("Review")
+
+      assert %{"not_run" => "SpecValid", "reason" => reason} =
+               json_response(run_again(tech_lead, %{card: card, check: "SpecValid"}), 409)
+
+      assert reason ==
+               "SpecValid gives Fail again, and it has no fix Command: it waits on its Facts"
+
+      assert %{Conductor.Core.Lifecycle.Checks.SpecValid => _at} =
+               StateKeeperReads.facts(card).run_again
     end
 
     test "a name of no Check gets 422 with the name of each Check, and makes no atom", %{

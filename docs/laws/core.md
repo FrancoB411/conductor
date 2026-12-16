@@ -303,10 +303,12 @@ the Command's `card`, `head` and fingerprint are the Event's.
   cannot be undone, and the code is in the translated subset with no rewrite. Law 1.1.10 checks the walk that names
   the merge.
 
-**Law 2.2.4. The code review runs only on a Card in Review, once for each commit.** For any Event, `pick/1` gives
-`:review_code` if and only if `stage == :review`, `fix == :review_code` and the fingerprint is a binary; then `head`
-and `fingerprint` of the Command are both that fingerprint.
-- Where: `command_picker.ex:210-215`.
+**Law 2.2.4. The code review runs only on a Card in Review or Build, once for each commit.** For any Event, `pick/1`
+gives `:review_code` if and only if `stage` is `:review` or `:build`, `fix == :review_code` and the fingerprint is a
+binary; then `head` and `fingerprint` of the Command are both that fingerprint. The walk names the review in Build only
+for a request to run `CodeReviewPassed` again that sets a failed review aside
+([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)).
+- Where: `command_picker.ex`, the two clauses of `fix/1` for `:review_code`.
 - Check: Lynx proof. Why: the review spends a model call outside Conductor; one clause in the subset.
 
 **Law 2.2.5. At most one Fresh Start, and its fingerprint names its cause.** For any Event, `pick/1` gives at most one
@@ -358,6 +360,17 @@ ends of one Card give two fingerprints.
 - Where: `command_picker.ex`, `unlabel/1`.
 - Check: unit test. Why: one clause; `command_picker_test.exs` has it.
 
+
+**Law 2.2.12. A request to run a Check again runs its fix (`RunAgainRunsTheFix`).** For any Card state, a request to
+run a Check again that is newer than that Check's saved result runs the Check's fix, keyed with the time of the
+request, at each Stage where the Check stops the Card: its own Stage, and Build for `CodeReviewPassed`, whose failed
+review stops the Card at `ReviewNotFailed`. While CI failed on two or more commits, the Fresh Start that replaces the
+tell of red CI or of a stale Epic test runs ([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)).
+- Where: `lifecycle.ex`, `stop/4`; `events/check_ran_again.ex`; `command_picker.ex`, `fix/1` and `update/1`.
+- Check: Lynx proof of the CommandPicker's part, the law `run_again_runs_the_fix`, over the table `stops/0` that the
+  laws test compares with the Transitions; and a property test of the walk, its Events and the CommandPicker together,
+  `test/laws/run_again_runs_the_fix_test.exs`. Why: a request that answers done and runs nothing left conductor#470
+  stopped for 25 minutes; the walk uses `Enum`, so the property covers it, and Lean proves the picker for every Event.
 ---
 
 ## 3. The Facts
@@ -643,7 +656,9 @@ next one or to a fence end, trimmed, with empty lines removed.
 
 **Law 6.4.1. The marker round-trips.** For any result, commit and inputs with checklist-shaped keys (no comma, no
 space-`verdict=`): `reviews(card, [text(result, commit, inputs)])` gives one review whose `commit`, `round`,
-`blocking` and `verdict` equal the result's. A comment with no marker gives none, and comments keep their order.
+`blocking` and `verdict` equal the result's, and its `again` names the time that `text/4` got, or nil
+([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)). A comment with no marker gives none, and
+comments keep their order.
 - Where: `comment.ex:11,15-33,61-71`.
 - Check: property test. Why: the marker is the saved form of a review that the GitHost Sensor reads back; a change to
   either side that breaks the other is the classic drift, and `code_review_test.exs:273` lists one marker.
