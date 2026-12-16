@@ -42,6 +42,17 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     for card <- many, do: assert(layout.boxes[card].y < layout.boxes.milestone.y)
   end
 
+  test "a milestone with no Card draws only the milestone node, across and down" do
+    assert MilestoneLayout.wide([], []) == :across
+
+    for direction <- [:across, :rows, :down] do
+      layout = MilestoneLayout.layout([], [], direction)
+      assert Map.keys(layout.boxes) == [:milestone]
+      assert layout.paths == []
+      assert layout.height > layout.boxes.milestone.h
+    end
+  end
+
   test "a cycle of dependencies ends, and each Card of it still has its box" do
     layout = MilestoneLayout.layout(["A", "B"], [{"A", "B"}, {"B", "A"}], :across)
     assert MapSet.new(Map.keys(layout.boxes)) == MapSet.new(["A", "B", :milestone])
