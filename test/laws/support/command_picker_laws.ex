@@ -20,6 +20,18 @@ defmodule Conductor.Laws.CommandPicker do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
+  # Each Stage with the fix of a Check that stops a Card there (`stops/0`, conductor#473).
+  @stops [
+    {:build, :fresh_start},
+    {:build, :notify_engineer},
+    {:build, :review_code},
+    {:build, :tell_engineer},
+    {:build, :update_branch},
+    {:review, :find_shortcuts},
+    {:review, :merge_pull_request},
+    {:review, :review_code}
+  ]
+
   # docs/laws/core.md, Law 2.2.3 (conductor#408): the picker gives the merge if and only if the Card is in Review, the
   # fix is the merge and the fingerprint is a binary; the merge names the Event's Card, fingerprint and head.
   law(merge_only_in_review_at_head(card, stage, fix, fingerprint, column, head, failed_commits),
@@ -71,6 +83,37 @@ defmodule Conductor.Laws.CommandPicker do
     """
   )
 
+  # conductor#473, the law RunAgainRunsTheFix: at each Stage where a Check stops a Card, an Event that names the Check's
+  # fix with a fingerprint and a commit gives that fix, so a request to run the Check again runs it, keyed with the time
+  # of the request (`Conductor.Core.Events.CheckRanAgain`). While CI failed on two or more commits, the Fresh Start
+  # replaces the tell of red CI and of a stale Epic test (card-lifecycle.md, "The Fresh Start"). The property of
+  # `test/laws/run_again_runs_the_fix_test.exs` checks the walk and its Events with the same law.
+  law(run_again_runs_the_fix(card, stage, fix, fingerprint, column, head, failed_commits),
+    requires:
+      event?(card, stage, fix, fingerprint) and pull_request?(column, head, failed_commits) and
+        is_binary(fingerprint) and is_binary(head) and stops?(stage, fix),
+    expects:
+      runs?(
+        fix_commands(
+          card
+          |> event(stage, fix, fingerprint)
+          |> pull_request(column, head, failed_commits)
+        ),
+        fix
+      ),
+    proof: ~LEAN"""
+    exact RunAgainRunsTheFix.proof card stage fix fingerprint column head failed_commits requires
+    """
+  )
+
+  @doc """
+  Each Stage with the fix Command of a Check that stops a Card at that Stage: the fix of each Check of a Transition at
+  the Stage the Transition starts from, and the code review in Build too, where a failed review with fix tries left is
+  the result of `CodeReviewPassed` (conductor#473). The laws test compares it with the Transitions.
+  """
+  @spec stops() :: [{atom(), atom()}]
+  def stops, do: @stops
+
   # An Event as the StateKeeper makes it, in two parts: the Card's walk, and its Board column and pull request.
   defp event?(card, stage, fix, fingerprint),
     do: is_binary(card) and stage?(stage) and is_atom(fix) and nil_or_binary?(fingerprint)
@@ -93,6 +136,22 @@ defmodule Conductor.Laws.CommandPicker do
   defp binaries?([]), do: true
   defp binaries?([head | tail]), do: is_binary(head) and binaries?(tail)
   defp binaries?(_other), do: false
+
+  # True when `fix` stops a Card at `stage`: one clause for each pair of `stops/0`.
+  for {stage, fix} <- @stops, do: defp(stops?(unquote(stage), unquote(fix)), do: true)
+
+  defp stops?(_stage, _fix), do: false
+
+  # The Commands of a CheckRanAgain Event come from both pick/1 and update/1 (conductor#204).
+  defp fix_commands(event), do: CommandPicker.pick(event) ++ CommandPicker.update(event)
+
+  # True when `commands` hold a Command of `fix`, or the Fresh Start that replaces it.
+  defp runs?(commands, fix),
+    do: kind_in?(fix, commands) or (replaced?(fix) and kind_in?(:fresh_start, commands))
+
+  defp replaced?(:tell_engineer), do: true
+  defp replaced?(:notify_engineer), do: true
+  defp replaced?(_fix), do: false
 
   # True when the Event of `stage`, `fix` and `fingerprint` names the merge: a Card in Review whose fix is the merge,
   # with a fingerprint.

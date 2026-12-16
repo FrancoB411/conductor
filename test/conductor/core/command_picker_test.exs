@@ -271,8 +271,12 @@ defmodule Conductor.Core.CommandPickerTest do
 
       # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
       assert CommandPicker.pick(%{event | fingerprint: nil}) == []
-      # Only a Card in Review gets the review.
-      assert CommandPicker.pick(%{event | stage: :build, column: "Build"}) == []
+
+      # A Card in Build gets it too, where a request to run CodeReviewPassed again sets a failed review aside
+      # (conductor#473); a Card in Draft or Done gets none.
+      assert CommandPicker.pick(%{event | stage: :build, column: "Build"}) == [review]
+      assert CommandPicker.pick(%{event | stage: :draft, column: "Draft"}) == []
+      assert CommandPicker.pick(%{event | stage: :done, column: "Done"}) == []
     end
 
     test "a failed review gives one Fresh Start that names the reviewed commit, and no Fresh Start of red CI" do

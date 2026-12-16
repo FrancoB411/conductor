@@ -8,8 +8,14 @@ defmodule Conductor.Core.Facts.RunAgain do
 
   `new/3` finds the Check by its name in the list of `Conductor.Core.Lifecycle`, so no text of a request becomes an
   atom.
+
+  `answer/4` tells the Owner or the TechLead what the request did (conductor#473): it ran the Check's fix, or the Check
+  ran again and passes; or it names why nothing runs. A request for a Check that the walk does not reach runs nothing
+  and stays nothing: the StateKeeper keeps no such request, so it never runs a fix later, on Facts that nobody asked
+  about.
   """
 
+  alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
 
@@ -38,11 +44,65 @@ defmodule Conductor.Core.Facts.RunAgain do
   @spec plain(String.t(), String.t()) :: String.t()
   defdelegate plain(fingerprint, at), to: Fingerprinter
 
+  @doc """
+  What `request` did, from the walk `walk` and the results `results` of the Card's Facts with the request, and the
+  Events `events` of that walk:
+
+  - `:ran`: the Events hold the Check's fix, keyed with the time of the request; or the Check ran again and passes.
+  - `{:not_run, reason}`: the walk stops at the Check, but its fix has nothing to run on these Facts.
+  - `{:not_reached, reason}`: the walk stops before the Check, or the Card is done, so the Check does not run.
+  """
+  @spec answer(t(), Lifecycle.result(), Lifecycle.results(), [term()]) ::
+          :ran | {:not_run, String.t()} | {:not_reached, String.t()}
+  def answer(%__MODULE__{check: check, at: at} = request, walk, results, events) do
+    cond do
+      fix_runs?(events, at) -> :ran
+      match?(%{check: ^check, again: ^at}, walk) -> {:not_run, nothing_to_run(check)}
+      ran?(request, results, :pass) -> :ran
+      true -> {:not_reached, not_reached(check, walk)}
+    end
+  end
+
+  # True when the CheckRanAgain Event of the request holds a Command.
+  defp fix_runs?(events, at),
+    do: Enum.any?(events, &match?(%CheckRanAgain{again: ^at, commands: [_ | _]}, &1))
+
+  # True when the walk ran the Check of the request again, with the result `result`.
+  defp ran?(%__MODULE__{check: check, at: at}, results, result) do
+    case results do
+      %{^check => %{fingerprint: fingerprint, result: ^result}} ->
+        String.ends_with?(fingerprint, Fingerprinter.again("", at))
+
+      _none ->
+        false
+    end
+  end
+
+  defp nothing_to_run(check) do
+    case check.fix() do
+      nil ->
+        "#{name(check)} gives Fail again, and it has no fix Command: it waits on its Facts"
+
+      fix ->
+        "#{name(check)} gives Fail again, but its fix #{fix} has nothing new to run on these Facts"
+    end
+  end
+
+  defp not_reached(check, %{check: stop}),
+    do:
+      "the walk stops at #{name(stop)} first, so #{name(check)} does not run, and Conductor keeps no request"
+
+  defp not_reached(check, _done),
+    do:
+      "the walk stops at no Check, so #{name(check)} does not run, and Conductor keeps no request"
+
+  defp name(check), do: check |> Module.split() |> List.last()
+
   @doc "The name of each Check that a request can name, in the order of the alphabet."
   @spec names() :: [String.t()]
   def names, do: named() |> Enum.map(&elem(&1, 0)) |> Enum.sort()
 
   # Each Check with its name: the last part of its module name.
   defp named,
-    do: for(check <- Lifecycle.checks(), do: {check |> Module.split() |> List.last(), check})
+    do: for(check <- Lifecycle.checks(), do: {name(check), check})
 end

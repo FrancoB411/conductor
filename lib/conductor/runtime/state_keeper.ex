@@ -22,7 +22,8 @@ defmodule Conductor.Runtime.StateKeeper do
   `RunAgain` Fact of the Card: the walk drops the saved result of that Check and runs it again, and when the Check
   stops the Card, the new walk names the request, so it publishes `CardChanged` and then `CheckRanAgain`, from which
   the EventBus hands the fix to ObanUniqueJob once more. It keeps the request in memory only, as it keeps the saved
-  results; a restart runs each Check again.
+  results; a restart runs each Check again. It answers what the request did (`RunAgain.answer/4`, conductor#473), and
+  keeps no request for a Check that the walk does not reach.
 
   It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
   publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
@@ -346,11 +347,14 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @doc """
   Runs the Check named `name`, such as `CodeReviewPassed`, of `card` again, at the request of the Owner or the
-  TechLead at `at` (conductor#204): `:ok`; `{:error, {:unknown_check, names}}` for a name of no Check, with the name
-  of each Check; or `{:error, :unknown_card}` for a Card with no Facts. The request is a `RunAgain` Fact of the Card.
+  TechLead at `at` (conductor#204): `:ok` when its fix runs, or the Check ran again and passes;
+  `{:error, {:not_run, reason}}` when nothing runs, with the reason (conductor#473);
+  `{:error, {:unknown_check, names}}` for a name of no Check, with the name of each Check; or
+  `{:error, :unknown_card}` for a Card with no Facts. The request is a `RunAgain` Fact of the Card, which the
+  StateKeeper keeps only when the walk reaches its Check.
   """
   @spec run_again(binary(), binary(), integer()) ::
-          :ok | {:error, :unknown_card | {:unknown_check, [binary()]}}
+          :ok | {:error, :unknown_card | {:not_run, binary()} | {:unknown_check, [binary()]}}
   def run_again(card, name, at) do
     with {:ok, fact} <- RunAgain.new(card, name, at),
          do: GenServer.call(__MODULE__, {:run_again, fact})
@@ -435,11 +439,20 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:withdraw, account, at}, _from, state),
     do: {:reply, Grants.withdraw(account, at), state}
 
-  # A request to run a Check of a Card again (conductor#204): only a Card with Facts has a Check to run.
+  # A request to run a Check of a Card again (conductor#204): only a Card with Facts has a Check to run. The walk with
+  # the request first tells what it does (conductor#473): a request for a Check that the walk does not reach changes
+  # nothing.
   def handle_call({:run_again, %{card: card} = fact}, _from, %{cards: cards} = state) do
     case cards do
-      %{^card => _entry} -> {:reply, :ok, %{state | cards: put_fact(cards, fact)}}
-      _none -> {:reply, {:error, :unknown_card}, state}
+      %{^card => entry} ->
+        case run_again_answer(card, entry, fact) do
+          {:not_reached, reason} -> {:reply, {:error, {:not_run, reason}}, state}
+          :ran -> {:reply, :ok, %{state | cards: put_fact(cards, fact)}}
+          not_run -> {:reply, {:error, not_run}, %{state | cards: put_fact(cards, fact)}}
+        end
+
+      _none ->
+        {:reply, {:error, :unknown_card}, state}
     end
   end
 
@@ -635,6 +648,15 @@ defmodule Conductor.Runtime.StateKeeper do
         behind?: false,
         jobs?: entry.jobs? or events != []
     })
+  end
+
+  # What the request `fact` to run a Check of `card` again does, from the walk with it and the Events of that walk, as
+  # put_fact/2 would publish them.
+  defp run_again_answer(card, entry, fact) do
+    facts = Facts.put(entry.facts, fact)
+    {walk, results} = Lifecycle.walk(card, facts, entry.results)
+    before = if entry.behind?, do: nil, else: entry.walk
+    RunAgain.answer(fact, walk, results, Events.of_update(card, entry.facts, facts, before, walk))
   end
 
   # Puts `fact` in the Facts of its Card. When the Card's walk steps into Build, the Engineers get their turns at once,

@@ -7,6 +7,9 @@ defmodule Conductor.Laws.CommandPickerTest do
 
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Lifecycle.Transitions.BuildToReview
+  alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
+  alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Laws
 
   @moduletag :laws
@@ -23,5 +26,30 @@ defmodule Conductor.Laws.CommandPickerTest do
              Laws.verify_broken("column: column_of(stage)", "column: column_of(:draft)")
 
     assert Map.keys(failed) == [:move_carries_its_column]
+  end
+
+  # conductor#473: the law RunAgainRunsTheFix holds for each Check with a fix, at the Stage of its Transition, and for
+  # the code review in Build, where a failed review is the result of CodeReviewPassed.
+  test "the table of the law RunAgainRunsTheFix holds the fix of each Check at the Stage of its Transition" do
+    checks =
+      for transition <- [DraftToBuild, BuildToReview, ReviewToDone],
+          check <- transition.checks(),
+          check.fix() != nil,
+          uniq: true,
+          do: {transition.from(), check.fix()}
+
+    assert Enum.sort(Laws.stops()) == Enum.sort([{:build, :review_code} | checks])
+  end
+
+  # Unit: a copy of the CommandPicker that picks the code review in Review only, as before conductor#473: its clause for
+  # Build becomes a second clause for Review.
+  test "a copy of the CommandPicker with no code review in Build fails the law RunAgainRunsTheFix only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               "stage: :build, fix: :review_code, fingerprint: head})",
+               "stage: :review, fix: :review_code, fingerprint: head})"
+             )
+
+    assert Map.keys(failed) == [:run_again_runs_the_fix]
   end
 end
