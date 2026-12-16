@@ -144,6 +144,11 @@
   --shadow-seam: 0 -1px 0 var(--color-base-200);
   --shadow-lift: 0 -6px 16px -10px rgb(0 0 0 / 0.5);
   --container-lanes: 40rem;
+  /* The graph of a milestone drawer (conductor#485): the width of its drawing with 2, 3 and 4 Cards in a row
+     (`ConductorWeb.MilestoneLayout.widths/0`). Below the first, a phone draws one Card in each row. */
+  --container-graph-2: 26.25rem;
+  --container-graph-3: 39.25rem;
+  --container-graph-4: 52.25rem;
 }
 
 /* Add variants based on LiveView classes */

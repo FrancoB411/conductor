@@ -1,154 +1,239 @@
 defmodule ConductorWeb.MilestoneLayout do
   @moduledoc """
-  The layout of the milestone graph of the dependency tray (conductor#476): where each Card and the milestone node
-  stand, and the path of each arrow. It is a pure function of the order of the Cards and the edges, so the server draws
-  the whole graph as one SVG and the page needs no script to measure the Cards.
+  The layout of the dependency graph of one milestone drawer (conductor#485): where each Card and the milestone node
+  stand, and the squared path of each line. It is a pure function of the Cards, the edges, the number of columns and
+  the height of each Card, so the server draws the graph and the page needs no script to measure the Cards.
 
-  An edge is `{waited_on, waiter}`, and `{card, :milestone}` ends a chain in the milestone node. The Cards stand in
-  levels: a Card that waits on no Card of the graph stands in the first level, and each other Card one level after the
-  last Card it waits on. The milestone node stands alone after the last level, so every chain flows into it. In a
-  level, a Card stands near the middle of the Cards it waits on, which keeps the arrows short. A cycle of dependencies
-  cannot push a Card past the number of Cards.
+  An edge is `{waited_on, waiter}`, and `{card, :milestone}` ends a chain in the milestone node.
 
-  Three directions draw the same levels:
+  - **Layers.** A Card stands one layer after the last Card it waits on (the longest path), and a Card that waits on
+    none stands just above the first Card that waits on it; while lines still cross, the search tries each Card as low
+    as it can stand. A Card with no edge to another Card stands in the last layer, next to the milestone. An edge that closes a cycle cannot point down: the
+    layout leaves it out, and the Card it leaves becomes an end of a chain.
+  - **Rows.** Each layer folds into rows of `columns` Cards. A Card stands near the middle column of the Cards it waits
+    on (the barycenter), and the layout then swaps two places of a layer while the lines cross less.
+  - **Lines.** A line runs only in the gap under a row, in a gutter between two columns, or in a margin: never behind a
+    Card. It leaves a Card at the middle of its bottom edge and enters a Card at the middle of its top edge, and each
+    of its segments is horizontal or vertical. The lines into one Card share one track of the gap, so they merge onto
+    one line with one arrowhead. A line that skips rows runs down a lane of a gutter or a margin. Each end of a chain
+    joins one trunk, which runs into the full-width milestone node at the bottom, with its one arrowhead.
 
-  - `:across`, on a wide tray: each level is a column, from left to right, and the milestone node stands right of the
-    last column, in the middle of the graph's height.
-  - `:rows`, on a wide tray when a level holds more than 8 Cards (`wide/2`): each level is a band, from top to
-    bottom, with six Cards in each row of a band, and the milestone node stands under the last band. So a milestone of
-    many Cards with no dependency keeps a short graph.
-  - `:down`, on a phone: as `:rows`, with two Cards in each row. So the graph keeps the width of a phone, and only its
-    height grows.
+  The page draws each width: one Card in each row on a phone, at the full width (`test/visual/designs/progress-lanes.css`,
+  line 110), and 2, 3 or 4 Cards in each row on wider screens, each Card #{184} px wide. A container query picks the
+  width that fits (the `width` of each layout, the `--container-graph-*` sizes of `assets/css/app.css`). On a phone the drawing is
+  #{352} px wide, and the page stretches it to the width of the drawer.
   """
 
-  @pad 8
-  @end_width 200
-  @end_height 64
+  alias ConductorWeb.MilestoneLayout.Lines
+  alias ConductorWeb.MilestoneLayout.Routes
 
-  @tallest_column 8
-
-  @sizes %{
-    across: %{w: 184, h: 48, gap_x: 56, gap_y: 12},
-    rows: %{w: 184, h: 48, gap_x: 12, gap_y: 10, band: 40, per_row: 6},
-    down: %{w: 150, h: 48, gap_x: 12, gap_y: 10, band: 40, per_row: 2}
-  }
+  @card_width 184
+  @gutter 24
+  @margin 14
+  @phone_width 352
+  @gap 16
+  @end_height 36
+  @passes 30
+  # The work of one layout: the search stops when it has drawn the paths of this many routes of 10 Cards (the cost of
+  # `Routes.route/4`), so a milestone of many Cards takes about a fixed time, and keeps the best drawing it found.
+  @budget 4000
 
   @typedoc "Where a node stands: its left and top edge, its width and its height, in px."
-  @type box :: %{x: integer(), y: integer(), w: integer(), h: integer()}
+  @type box :: %{x: number(), y: number(), w: number(), h: number()}
 
-  @typedoc "The direction of the levels: left to right, or top to bottom in wide or narrow rows."
-  @type direction :: :across | :rows | :down
-
-  @typedoc "The layout of a milestone graph."
-  @type t :: %{
-          direction: direction(),
-          boxes: %{(term() | :milestone) => box()},
-          paths: [{{term(), term() | :milestone}, String.t()}],
-          width: integer(),
-          height: integer()
+  @typedoc "One line: the edge it draws, and its points from the Card waited on to the node that waits."
+  @type line :: %{
+          from: term(),
+          to: term() | :milestone,
+          points: [{number(), number()}],
+          d: String.t()
         }
 
+  @typedoc "The layout of a milestone graph at one number of columns."
+  @type t :: %{
+          columns: pos_integer(),
+          width: number(),
+          height: number(),
+          boxes: %{term() => box()},
+          milestone: box(),
+          lines: [line()],
+          heads: [%{to: term() | :milestone, x: number(), y: number()}]
+        }
+
+  defp total(1), do: @phone_width
+  defp total(p), do: p * @card_width + (p - 1) * @gutter + 2 * @margin
+
   @doc """
-  The layout of the Cards of `order` and of the milestone node, from `edges`, in `direction`: the box of each node, and
-  the SVG path of each edge, from the Card waited on to the node that waits.
+  The layout of the Cards of `order` and of the milestone node, from `edges`, with `columns` Cards in each row and the
+  height of each Card from `heights`, a function of the Card.
   """
-  @spec layout([term()], [{term(), term()}], direction()) :: t()
-  def layout(order, edges, direction \\ :across) do
-    card_edges = Enum.reject(edges, &match?({_from, :milestone}, &1))
-    levels = levels(order, depths(order, card_edges), card_edges)
-    {boxes, width, height} = place(direction, levels, @sizes[direction])
+  @spec layout([term()], [{term(), term()}], pos_integer(), (term() -> number())) :: t()
+  def layout(order, edges, columns, heights) when columns in 1..4 do
+    graph = graph(order, edges, heights)
+    geometry = geometry(columns)
+
+    case graph.ids do
+      [] -> empty(geometry)
+      _cards -> graph |> solve(geometry) |> result(graph, geometry)
+    end
+  end
+
+  # ---------- the graph ----------
+
+  # The Cards, the edges that point down (a back edge of a cycle is left out), the Cards each Card waits on and the
+  # Cards that wait on it, and the ends of the chains: each Card with an edge to the milestone, and each Card that no
+  # drawn Card waits on.
+  defp graph(order, edges, height) do
+    ids = Enum.uniq(order)
+    index = ids |> Enum.with_index() |> Map.new()
+    drawn = acyclic(ids, card_edges(edges, index))
 
     %{
-      direction: direction,
-      boxes: boxes,
-      paths: for({from, to} = edge <- edges, do: {edge, path(direction, boxes[from], boxes[to])}),
-      width: width,
-      height: height
+      ids: ids,
+      index: index,
+      edges: drawn,
+      preds: group(drawn, fn {from, to} -> {to, from} end, index),
+      succs: group(drawn, fn {from, to} -> {from, to} end, index),
+      sinks: sinks(ids, edges, drawn),
+      height: Map.new(ids, &{&1, height.(&1)})
     }
   end
 
-  @doc """
-  The direction of the graph on a wide tray: `:across`, or `:rows` when one level would make a column of more than
-  #{@tallest_column} Cards.
-  """
-  @spec wide([term()], [{term(), term()}]) :: :across | :rows
-  def wide(order, edges) do
-    card_edges = Enum.reject(edges, &match?({_from, :milestone}, &1))
+  # The edges between two Cards of the graph, each once.
+  defp card_edges(edges, index),
+    do:
+      for(
+        {from, to} <- edges,
+        to != :milestone and from != to,
+        Map.has_key?(index, from) and Map.has_key?(index, to),
+        uniq: true,
+        do: {from, to}
+      )
 
-    tallest =
-      order
-      |> depths(card_edges)
-      |> Map.values()
-      |> Enum.frequencies()
-      |> Map.values()
-      |> Enum.max(fn -> 0 end)
-
-    if tallest > @tallest_column, do: :rows, else: :across
+  # The ends of the chains: each Card with an edge to the milestone, and each Card that no drawn Card waits on.
+  defp sinks(ids, edges, drawn) do
+    out = MapSet.new(for {from, _to} <- drawn, do: from)
+    ends = MapSet.new(for {from, :milestone} <- edges, do: from)
+    Enum.filter(ids, &(MapSet.member?(ends, &1) or not MapSet.member?(out, &1)))
   end
 
-  # Across: one column of each level, each in the middle of the graph's height; the milestone node right of them.
-  defp place(:across, levels, size) do
-    rows = levels |> Enum.map(&length/1) |> Enum.max(fn -> 0 end)
-    height = max(span(rows, size.h, size.gap_y), @end_height) + 2 * @pad
-
-    boxes =
-      levels
-      |> Enum.with_index()
-      |> Enum.flat_map(fn {level, i} -> column(level, column_x(i, size), height, size) end)
-      |> Map.new()
-
-    end_x = column_x(length(levels), size)
-    end_box = %{x: end_x, y: div(height - @end_height, 2), w: @end_width, h: @end_height}
-    {Map.put(boxes, :milestone, end_box), end_x + @end_width + @pad, height}
+  defp group(edges, pair, index) do
+    edges
+    |> Enum.map(pair)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Map.new(fn {key, values} -> {key, Enum.sort_by(Enum.uniq(values), &index[&1])} end)
   end
 
-  # Rows and down: one band of each level, each row of a band in the middle of the width; the milestone node under them.
-  defp place(_rows_or_down, levels, size) do
-    width = max(span(size.per_row, size.w, size.gap_x), @end_width) + 2 * @pad
+  # The edges with no cycle: a walk in the order of the Cards leaves out each edge back to a Card on its path.
+  defp acyclic(ids, edges) do
+    succs = Enum.group_by(edges, &elem(&1, 0), &elem(&1, 1))
 
-    {boxes, bottom} =
-      Enum.reduce(levels, {%{}, @pad}, fn level, {boxes, top} ->
-        rows = Enum.chunk_every(level, size.per_row)
-        next = top + span(length(rows), size.h, size.gap_y) + size.band
-        {Map.merge(boxes, band(rows, top, width, size)), next}
+    {kept, _seen} =
+      Enum.reduce(ids, {MapSet.new(), MapSet.new()}, fn id, {kept, seen} ->
+        visit(id, succs, MapSet.new(), kept, seen)
       end)
 
-    end_box = %{x: div(width - @end_width, 2), y: bottom, w: @end_width, h: @end_height}
-    {Map.put(boxes, :milestone, end_box), width, bottom + @end_height + @pad}
+    Enum.filter(edges, &MapSet.member?(kept, &1))
   end
 
-  defp column_x(i, size), do: @pad + i * (size.w + size.gap_x)
+  defp visit(id, succs, path, kept, seen) do
+    if MapSet.member?(seen, id) do
+      {kept, seen}
+    else
+      path = MapSet.put(path, id)
 
-  # The boxes of one column at `x`, in the middle of `height`.
-  defp column(level, x, height, size) do
-    top = div(height - span(length(level), size.h, size.gap_y), 2)
+      {kept, seen} =
+        succs |> Map.get(id, []) |> Enum.reduce({kept, seen}, &follow(id, &1, &2, {succs, path}))
 
-    for {card, j} <- Enum.with_index(level),
-        do: {card, box(x, top + j * (size.h + size.gap_y), size)}
+      {kept, MapSet.put(seen, id)}
+    end
   end
 
-  # The boxes of the rows of one band, from `top`, each row in the middle of `width`.
-  defp band(rows, top, width, size) do
-    for {row, i} <- Enum.with_index(rows),
-        left = div(width - span(length(row), size.w, size.gap_x), 2),
-        {card, j} <- Enum.with_index(row),
-        into: %{},
-        do: {card, box(left + j * (size.w + size.gap_x), top + i * (size.h + size.gap_y), size)}
+  # The edge from `id` to `to`: kept and walked on, unless `to` is on the path, so the edge closes a cycle.
+  defp follow(id, to, {kept, seen}, {succs, path}) do
+    if MapSet.member?(path, to),
+      do: {kept, seen},
+      else: visit(to, succs, path, MapSet.put(kept, {id, to}), seen)
   end
 
-  # The length of `count` boxes of `length` in a line, with `gap` between them.
-  defp span(0, _length, _gap), do: 0
-  defp span(count, length, gap), do: count * (length + gap) - gap
+  # ---------- the geometry of one width ----------
 
-  defp box(x, y, size), do: %{x: x, y: y, w: size.w, h: size.h}
+  defp geometry(columns) do
+    total = total(columns)
+    width = if columns == 1, do: total - 2 * @margin, else: @card_width
+    col_x = fn c -> @margin + c * (width + @gutter) end
+    gutter = fn c -> col_x.(c) + width + div(@gutter, 2) end
 
-  # The level of each Card: the longest chain of Cards it waits on. Each round moves a Card past the Cards it waits on;
-  # as many rounds as Cards end even a cycle.
-  defp depths(order, edges) do
-    start = Map.new(order, &{&1, 0})
+    %{
+      columns: columns,
+      total: total,
+      card: width,
+      col_x: col_x,
+      trunk: nil,
+      trunks: trunks(columns, total, gutter),
+      lanes: lanes(columns, total, gutter)
+    }
+  end
 
-    Enum.reduce_while(1..max(length(order), 1), start, fn _round, depth ->
-      next = Enum.reduce(edges, depth, &deeper/2)
+  # The places of the trunk: the middle gutter, then each margin; on a phone, the right margin, then the left one.
+  defp trunks(1, total, _gutter), do: [total - 6, 6]
+  defp trunks(columns, total, gutter), do: [gutter.(div(columns - 1, 2)), total - 6, 6]
+
+  # The lanes of the lines that skip rows, each `{x, outer?}`: three in each gutter, and one in each margin; on a phone,
+  # two in each margin.
+  defp lanes(1, total, _gutter),
+    do: [{6, false}, {11, false}, {total - 11, false}, {total - 6, false}]
+
+  defp lanes(columns, total, gutter),
+    do:
+      for(c <- 0..(columns - 2), dx <- [-6, 0, 6], do: {gutter.(c) + dx, false}) ++
+        [{6, true}, {total - 6, true}]
+
+  defp empty(geometry) do
+    %{
+      columns: geometry.columns,
+      width: geometry.total,
+      height: @gap + @end_height,
+      boxes: %{},
+      milestone: %{x: 0, y: @gap, w: geometry.total, h: @end_height},
+      lines: [],
+      heads: []
+    }
+  end
+
+  # ---------- layers and rows ----------
+
+  # The layer of each Card. By the rule `:down`, a Card stands one layer after the last Card it waits on, and a Card
+  # that waits on none just above the first Card that waits on it. By the rule `:up`, each Card stands as low as it can:
+  # one layer above the first Card that waits on it. A Card with no edge to another Card stands in the last layer.
+  defp levels(graph, rule) do
+    linked = MapSet.new(Enum.flat_map(graph.edges, &Tuple.to_list/1))
+    level = depths(graph, rule, linked)
+    last = linked |> Enum.map(&level[&1]) |> Enum.max(fn -> 0 end)
+    Map.new(level, fn {id, d} -> {id, level(graph, rule, {id, d}, {linked, level, last})} end)
+  end
+
+  # The depth of each Card by `rule`: the longest chain down to it, or the longest chain under it counted from the top.
+  defp depths(graph, :down, _linked), do: longest(graph.ids, graph.edges)
+
+  defp depths(graph, :up, linked) do
+    depth = longest(graph.ids, for({from, to} <- graph.edges, do: {to, from}))
+    deepest = linked |> Enum.map(&depth[&1]) |> Enum.max(fn -> 0 end)
+    Map.new(depth, fn {id, d} -> {id, deepest - d} end)
+  end
+
+  defp level(graph, rule, {id, d}, {linked, level, last}) do
+    cond do
+      not MapSet.member?(linked, id) -> last
+      rule == :up or Map.has_key?(graph.preds, id) -> d
+      true -> (graph.succs[id] |> Enum.map(&level[&1]) |> Enum.min()) - 1
+    end
+  end
+
+  # The length of the longest chain of `pairs` that ends at each Card.
+  defp longest(ids, pairs) do
+    Enum.reduce_while(1..length(ids), Map.new(ids, &{&1, 0}), fn _round, depth ->
+      next = Enum.reduce(pairs, depth, &deeper/2)
       if next == depth, do: {:halt, depth}, else: {:cont, next}
     end)
   end
@@ -156,46 +241,186 @@ defmodule ConductorWeb.MilestoneLayout do
   defp deeper({from, to}, depth),
     do: if(depth[from] + 1 > depth[to], do: Map.put(depth, to, depth[from] + 1), else: depth)
 
-  # The Cards of each level, in order. A Card stands near the middle place of the Cards it waits on; a Card that waits
-  # on none keeps the order of `order`.
-  defp levels([], _depths, _edges), do: []
-
-  defp levels(order, depths, edges) do
-    last = depths |> Map.values() |> Enum.max()
-    index = order |> Enum.with_index() |> Map.new()
+  # The first rows: each layer in the order of the middle column of the Cards it waits on, folded into rows of
+  # `columns`. In a layer of many rows, a Card that waits on no Card stands last, and before it a Card that another Card
+  # waits on, next to the layer below. A row with fewer Cards stands at the free columns nearest their middle.
+  defp first_rows(graph, levels, p) do
+    last = levels |> Map.values() |> Enum.max()
 
     0..last
-    |> Enum.reduce({[], %{}}, fn depth, {levels, places} ->
-      level = level(order, depth, depths, &{middle(&1, edges, places), index[&1]})
-      {[level | levels], level |> Enum.with_index() |> Map.new() |> Map.merge(places)}
-    end)
+    |> Enum.reduce({[], %{}}, &fold_level(graph, {&1, levels, p}, &2))
     |> elem(0)
-    |> Enum.reverse()
-    |> Enum.reject(&(&1 == []))
   end
 
-  defp level(order, depth, depths, rank),
-    do: order |> Enum.filter(&(depths[&1] == depth)) |> Enum.sort_by(rank)
+  # The rows of one layer, after the rows above it, and the column of each Card placed so far.
+  defp fold_level(graph, {level, levels, p}, {rows, col}) do
+    mid = &middle(graph, &1, col, p)
 
-  # The middle place of the Cards that `card` waits on, in the levels before it; 0 for none.
-  defp middle(card, edges, places) do
-    case for({from, ^card} <- edges, Map.has_key?(places, from), do: places[from]) do
-      [] -> 0
-      before -> Enum.sum(before) / length(before)
+    graph.ids
+    |> Enum.filter(&(levels[&1] == level))
+    |> Enum.sort_by(&rank(graph, &1, mid))
+    |> Enum.chunk_every(p)
+    |> Enum.reduce({rows, col}, &fold_part(&1, &2, {level, p, mid}))
+  end
+
+  # A Card that waits on no Card last, before it a Card that another Card waits on, each by its middle and its order.
+  defp rank(graph, card, mid),
+    do:
+      {not Map.has_key?(graph.preds, card), Map.has_key?(graph.succs, card), mid.(card),
+       graph.index[card]}
+
+  defp fold_part(part, {rows, col}, {level, p, mid}) do
+    start = if length(part) == p, do: 0, else: best_start(part, p, mid)
+    slots = List.duplicate(nil, start) ++ part ++ List.duplicate(nil, p - start - length(part))
+
+    {rows ++ [%{level: level, slots: slots}],
+     Map.merge(col, part |> Enum.with_index(start) |> Map.new())}
+  end
+
+  # The middle column of the Cards that `card` waits on, of those placed; the middle of the row for none.
+  defp middle(graph, card, col, p) do
+    case for(from <- Map.get(graph.preds, card, []), Map.has_key?(col, from), do: col[from]) do
+      [] -> (p - 1) / 2
+      cols -> Enum.sum(cols) / length(cols)
     end
   end
 
-  # A smooth arrow from the Card waited on to the node that waits: across, from the middle of the right edge to the
-  # middle of the left edge; down, from the middle of the bottom edge to the middle of the top edge.
-  defp path(:across, from, to) do
-    {x1, y1} = {from.x + from.w, from.y + div(from.h, 2)}
-    {x2, y2} = {to.x - 2, to.y + div(to.h, 2)}
-    "M#{x1},#{y1} C#{x1 + 28},#{y1} #{x2 - 28},#{y2} #{x2},#{y2}"
+  defp best_start(part, p, mid) do
+    Enum.min_by(0..(p - length(part)), fn s ->
+      part |> Enum.with_index() |> Enum.map(fn {k, j} -> abs(s + j - mid.(k)) end) |> Enum.sum()
+    end)
   end
 
-  defp path(_rows_or_down, from, to) do
-    {x1, y1} = {from.x + div(from.w, 2), from.y + from.h}
-    {x2, y2} = {to.x + div(to.w, 2), to.y - 2}
-    "M#{x1},#{y1} C#{x1},#{y1 + 20} #{x2},#{y2 - 20} #{x2},#{y2}"
+  # ---------- the search ----------
+
+  # The rows of the fewest crossings: swaps of two places of a layer while the score falls. The first search picks each
+  # lane by a quick rule, and the full choice of the lanes (`Routes.route/4`) draws its best rows. While lines still
+  # cross, a search with the full choice of the lanes goes on, then one with the lanes of the outer margins too. The
+  # trunk runs down the middle gutter (on a phone, the right margin); while lines still cross, the search tries it in a
+  # margin, and then each Card as low as it can stand.
+  defp solve(graph, geometry) do
+    for(rule <- [:down, :up], trunk <- geometry.trunks, do: {rule, trunk})
+    |> Enum.reduce_while({nil, @budget}, fn {rule, trunk}, {best, budget} ->
+      rows = first_rows(graph, levels(graph, rule), geometry.columns)
+
+      {found, budget} =
+        search(rows, %{graph: graph, geometry: %{geometry | trunk: trunk}}, budget)
+
+      best = better(best, found)
+
+      if best.faults == 0 or budget <= 0,
+        do: {:halt, {best, budget}},
+        else: {:cont, {best, budget}}
+    end)
+    |> elem(0)
+  end
+
+  defp better(nil, found), do: found
+  defp better(best, found), do: if(found.score < best.score, do: found, else: best)
+
+  defp search(rows, s, budget) do
+    [%{outer: false, quick: true}, %{outer: false, quick: false}, %{outer: true, quick: false}]
+    |> Enum.reduce_while({rows, nil, budget}, fn mode, {rows, best, budget} ->
+      {rows, _found, budget} = improve(rows, Map.put(s, :mode, mode), budget)
+      drawn = Routes.route(rows, s.graph, s.geometry, %{mode | quick: false})
+      best = better(best, drawn)
+      next = {rows, best, budget - drawn.cost}
+      if best.faults == 0 or budget - drawn.cost <= 0, do: {:halt, next}, else: {:cont, next}
+    end)
+    |> then(fn {_rows, best, budget} -> {best, budget} end)
+  end
+
+  defp improve(rows, s, budget) do
+    best = Routes.route(rows, s.graph, s.geometry, s.mode)
+    pass(rows, best, s, @passes, budget - best.cost)
+  end
+
+  defp pass(rows, best, _s, left, budget) when left == 0 or budget <= 0, do: {rows, best, budget}
+
+  defp pass(rows, best, s, left, budget) do
+    {next_rows, next_best, budget} =
+      rows
+      |> places_by_level()
+      |> Enum.reduce({rows, best, budget}, &swap_all(&1, &2, s))
+
+    if next_rows == rows,
+      do: {rows, best, budget},
+      else: pass(next_rows, next_best, s, left - 1, budget)
+  end
+
+  defp places_by_level(rows) do
+    rows
+    |> Enum.with_index()
+    |> Enum.group_by(fn {row, _i} -> row.level end, fn {row, i} ->
+      for c <- 0..(length(row.slots) - 1), do: {i, c}
+    end)
+    |> Enum.sort()
+    |> Enum.map(fn {_level, places} -> List.flatten(places) end)
+  end
+
+  defp swap_all(places, acc, s) do
+    for({a, i} <- Enum.with_index(places), b <- Enum.drop(places, i + 1), do: {a, b})
+    |> Enum.reduce(acc, &try_swap(&1, &2, s))
+  end
+
+  # The swap of the Cards of two places, kept when it scores better.
+  defp try_swap({a, b}, {rows, best, budget} = acc, s) do
+    x = slot(rows, a)
+    y = slot(rows, b)
+    next = rows |> put_slot(a, y) |> put_slot(b, x)
+
+    if budget <= 0 or not useful?(s.graph, {a, x}, {b, y}) or empty_row?(next) do
+      acc
+    else
+      tried = Routes.route(next, s.graph, s.geometry, s.mode)
+      budget = budget - tried.cost
+      if tried.score < best.score - 1.0e-6, do: {next, tried, budget}, else: {rows, best, budget}
+    end
+  end
+
+  # A swap that can change the picture: two Cards that draw differently, and a Card moves to an empty place only in its
+  # own row, so each row of a layer stays full.
+  defp useful?(graph, {a, x}, {b, y}),
+    do:
+      x != y and not same?(graph, x, y) and
+        not ((x == nil or y == nil) and elem(a, 0) != elem(b, 0))
+
+  defp empty_row?(rows), do: Enum.any?(rows, fn row -> Enum.all?(row.slots, &is_nil/1) end)
+
+  # Two Cards with the same edges and the same height draw the same picture in each other's place.
+  defp same?(_graph, nil, _y), do: false
+  defp same?(_graph, _x, nil), do: false
+
+  defp same?(graph, x, y),
+    do:
+      Map.get(graph.preds, x, []) == Map.get(graph.preds, y, []) and
+        Map.get(graph.succs, x, []) == Map.get(graph.succs, y, []) and
+        x in graph.sinks == y in graph.sinks and graph.height[x] == graph.height[y]
+
+  defp slot(rows, {i, c}), do: rows |> Enum.at(i) |> Map.fetch!(:slots) |> Enum.at(c)
+
+  defp put_slot(rows, {i, c}, value),
+    do:
+      List.update_at(rows, i, fn row -> %{row | slots: List.replace_at(row.slots, c, value)} end)
+
+  # ---------- the result ----------
+
+  defp result(best, graph, geometry) do
+    heads =
+      (for(t <- graph.ids, Map.has_key?(graph.preds, t), do: t) ++ [:milestone])
+      |> Enum.map(fn
+        :milestone -> %{to: :milestone, x: best.trunk, y: best.ms_top}
+        t -> %{to: t, x: best.where[t].x, y: elem(best.row_top, best.where[t].row)}
+      end)
+
+    %{
+      columns: geometry.columns,
+      width: geometry.total,
+      height: best.ms_top + @end_height,
+      boxes: best.boxes,
+      milestone: %{x: 0, y: best.ms_top, w: geometry.total, h: @end_height},
+      lines: for(line <- best.lines, do: Map.put(line, :d, Lines.rounded(line.points))),
+      heads: heads
+    }
   end
 end
