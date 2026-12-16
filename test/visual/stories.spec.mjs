@@ -42,6 +42,48 @@ for (const { story, file, target, themes = ["dark"], no_side_scroll: noSideScrol
         return { page: document.documentElement.scrollWidth > document.documentElement.clientWidth, over: over.map((el) => el.outerHTML.slice(0, 120)) }
       })
       expect(wide, `${story} ${theme}: nothing reaches past the right edge`).toEqual({ page: false, over: [] })
+
+      // No two texts of a state stand on each other (conductor#485): the box of each line of text that shows, cut to
+      // each box above it that hides what overflows, such as a Card of fixed height or a title of 2 lines.
+      const overlaps = await page.locator(target).evaluate((story) => {
+        const visible = (rect, el) => {
+          let r = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+          for (let up = el; up && up !== story; up = up.parentElement) {
+            const style = getComputedStyle(up)
+            if (style.overflow !== "visible" || style.webkitLineClamp !== "none") {
+              const c = up.getBoundingClientRect()
+              r = { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) }
+            }
+          }
+          return r.right - r.left > 0.5 && r.bottom - r.top > 0.5 ? r : null
+        }
+        return [...story.querySelectorAll("div.antialiased")].flatMap((box) => {
+          const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+          const texts = []
+          let n = 0
+          for (let node = walker.nextNode(); node; node = walker.nextNode(), n++) {
+            if (!node.textContent.trim() || node.parentElement.closest("[id$='-code'], svg")) continue
+            // A text that the browser does not show, such as the inside of a closed drawer, is no text of the picture.
+            if (!node.parentElement.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) continue
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            for (const rect of range.getClientRects()) {
+              const r = visible(rect, node.parentElement)
+              if (r) texts.push({ node: n, text: node.textContent.trim().slice(0, 40), ...r })
+            }
+          }
+          const found = []
+          for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+            const a = texts[i], b = texts[j]
+            if (a.node === b.node) continue
+            const x = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+            const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+            if (x > 1 && y > 1) found.push(`${a.text} | ${b.text}`)
+          }
+          return found
+        })
+      })
+      expect(overlaps, `${story} ${theme}: no two texts overlap`).toEqual([])
     }
     await expect(page.locator(target)).toHaveScreenshot(theme === "dark" ? `story-${story}.png` : `story-${story}-light.png`)
   })

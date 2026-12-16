@@ -1,6 +1,7 @@
 defmodule Storybook.Screen.EngineersPanel do
-  # The Engineers panel of the Progress page (conductor#453): no Engineer runs ("No cards in development"), and the
-  # two data sets of the approved mockup, each with its stack and the tray of its top card.
+  # The Engineers panel of the Progress page (conductor#453, trimmed by conductor#485): no Engineer runs ("No cards in
+  # development"), and the two data sets of the approved mockup, each with its stack and the tray of its top card, which
+  # links to the drawer of its milestone.
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
@@ -26,6 +27,6 @@ defmodule Storybook.Screen.EngineersPanel do
     do: %{
       lanes: LaneSamples.lanes(set, &Stops.pill/1),
       top: LaneSamples.top(set),
-      tray: LaneSamples.tray(set, &Stops.pill/1)
+      tray: %{LaneSamples.tray(:milestone_link) | card: LaneSamples.top(set)}
     }
 end

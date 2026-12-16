@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor483Test do
   # dendral/conductor#483: a milestone holds its Cards from every repo. Conductor keys a milestone by its title in the
-  # organization, so each repo's milestone of one title joins one milestone, and its graph in the dependency tray of
+  # organization, so each repo's milestone of one title joins one milestone, and its graph in the Milestones panel of
   # the Progress page shows the Cards of every repo, each chain ending in the one milestone node.
   #
   # The real GitHost Sensor reads the Fake GitHost (`Sensors.GitHost.read_dependencies/0`), the StateKeeper keeps the
@@ -108,13 +108,13 @@ defmodule Conductor.Features.Conductor483Test do
   end
 
   defwhen ~r/^Franco opens the tray of dendral-dashboard#240\z/, _, _ do
-    {:ok, %{tray: tray(@picked)}}
+    {:ok, %{row: row(@picked)}}
   end
 
   defthen ~r/^its graph shows the Cards of both repos and ends in one milestone node\z/, _, %{
-    tray: tray
+    row: row
   } do
-    graph = tray.graph
+    graph = row.graph
 
     assert Enum.sort(Map.keys(graph.nodes)) == Enum.sort(@platform_cards ++ @dashboard_cards)
     # No Card of the milestone is outside it, though it lives in another repo.
@@ -122,15 +122,16 @@ defmodule Conductor.Features.Conductor483Test do
     assert {"Dendral-Platform#900", @picked} in graph.edges
 
     # One milestone, counted over both repos: 1 of 6 done.
-    assert %{name: @monitor, closed: 1, total: 6} = graph.milestone
+    assert %{name: @monitor, closed: 1, total: 6} = row
     assert_ends_in_milestone(graph)
 
-    doc = LazyHTML.from_fragment(render_component(&LaneComponents.dependency_tray/1, tray))
+    # Its drawer in the Milestones panel (conductor#485) counts both repos, and each drawing ends in one node.
+    doc = LazyHTML.from_fragment(render_component(&LaneComponents.milestone_drawer/1, row: row))
 
-    [node] =
-      doc |> LazyHTML.query("svg[data-layout=across] [data-milestone-node]") |> Enum.to_list()
+    assert doc |> LazyHTML.query("summary [data-count]") |> LazyHTML.text() |> String.trim() ==
+             "1/6"
 
-    assert LazyHTML.text(node) =~ "1 of 6 done"
+    assert doc |> LazyHTML.query("[data-columns] [data-milestone-node]") |> Enum.count() == 4
     :ok
   end
 
@@ -145,7 +146,7 @@ defmodule Conductor.Features.Conductor483Test do
   end
 
   defwhen ~r/^Franco opens the milestone's graph\z/, _, _ do
-    {:ok, %{graph: tray(@picked).graph}}
+    {:ok, %{graph: row(@picked).graph}}
   end
 
   defthen ~r/^that Card links straight to the milestone node\z/, _, %{graph: graph} do
@@ -185,28 +186,28 @@ defmodule Conductor.Features.Conductor483Test do
       # second repo still shows the Cards of the first.
       picked = List.last(cards)
 
-      graph =
-        roadmap
-        |> TrayRead.show([picked], @now)
-        |> ProgressRows.tray(picked)
-        |> Map.fetch!(:graph)
+      row = roadmap |> TrayRead.show([picked], @now) |> own_row(picked)
+      graph = row.graph
 
-      own = for {card, %{other: nil}} <- graph.nodes, do: card
+      own = for {card, %{state: state}} <- graph.nodes, state != :other, do: card
       assert Enum.sort(own) == Enum.sort(cards), "the graph of #{title} shows all its Cards"
-      assert graph.milestone.name == title
-      assert graph.milestone.total == length(cards)
+      assert row.name == title
+      assert row.total == length(cards)
       assert_ends_in_milestone(graph)
     end
 
-    # The open Card of another milestone that harness#12 waits on shows outside the milestone, with its title.
-    graph =
-      roadmap
-      |> TrayRead.show(["harness#12"], @now)
-      |> ProgressRows.tray("harness#12")
-      |> Map.fetch!(:graph)
+    # The open Card of another milestone that harness#12 waits on shows outside the milestone, with the place of its
+    # milestone in the Milestones panel (conductor#485).
+    data = TrayRead.show(roadmap, ["harness#12"], @now)
+    graph = own_row(data, "harness#12").graph
 
-    assert graph.nodes["conductor#483"].other ==
-             "Conductor shows the true state of every Card and every change"
+    conductor =
+      Enum.find(
+        data.milestones,
+        &(&1.name == "Conductor shows the true state of every Card and every change")
+      )
+
+    assert graph.nodes["conductor#483"].other == "Milestone #{conductor.place}"
   end
 
   defp monitor_fixture do
@@ -231,10 +232,17 @@ defmodule Conductor.Features.Conductor483Test do
   defp joined(others),
     do: for({title, held} <- others, do: {title, Enum.flat_map(held, &elem(&1, 2))})
 
-  # The Sensor reads the Fake GitHost, and the Progress page shows the Lane of `card` on top.
-  defp tray(card) do
+  # The Sensor reads the Fake GitHost, and the Progress page shows the Lane of `card` on top: the row of its milestone
+  # in the Milestones panel (conductor#485).
+  defp row(card) do
     :ok = GitHostSensor.read_dependencies()
     {:ok, roadmap} = StateKeeper.roadmap()
-    roadmap |> TrayRead.show([card], @now) |> ProgressRows.tray(card)
+    roadmap |> TrayRead.show([card], @now) |> own_row(card)
+  end
+
+  # The row of the panel of the milestone that holds `card`, as the tray of `card` names it.
+  defp own_row(data, card) do
+    %{milestone: %{drawer: drawer}} = ProgressRows.tray(data, card)
+    Enum.find(data.milestones, &(&1.id == drawer))
   end
 end

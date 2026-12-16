@@ -53,7 +53,7 @@ defmodule ConductorWeb.ProgressPages do
 
   @doc """
   Saves `body`, the page as a test's LiveView drew it (`Phoenix.LiveViewTest.render/1`), as `file` next to the pages of
-  the states, with the app's stylesheet, so `test/visual/fits.mjs` opens it in a real browser (conductor#427). Run it
+  the states, with the app's stylesheet, so `test/visual/drawer_fits.mjs` opens it in a real browser (conductor#427, conductor#485). Run it
   after `mix tailwind conductor`. Gives `file`.
   """
   def save_page(file, body) do
@@ -241,7 +241,7 @@ defmodule ConductorWeb.ProgressPages do
     waits_on = waits_on(ready, one, more)
 
     milestone = milestone(length(cards))
-    own = {"conductor", milestone.title}
+    own = milestone.title
 
     %{
       milestone: milestone,
@@ -251,13 +251,30 @@ defmodule ConductorWeb.ProgressPages do
           &{&1, %{waits_on: waits_on[&1], waited_by: waited_by(&1, waits_on), milestone: own}}
         ),
       milestones: %{own => milestone},
+      # The Cards of the milestone for its drawer in the Milestones panel (conductor#485): its open Cards and the two
+      # closed ones.
+      graphs: %{own => members(cards, waits_on)},
+      other_blockers: %{},
       names: Map.new(cards, &{&1, title(key(&1))}),
       draft: {"Draft", :not_running},
+      done: {"Done", :not_running},
       titles: Map.new(cards, &{&1, title(key(&1))}),
       ready: ready,
       one: one,
       more: more
     }
+  end
+
+  defp members(cards, waits_on) do
+    open = Map.new(cards, &{&1, %{title: title(key(&1)), open: true, blockers: waits_on[&1]}})
+
+    closed =
+      Map.new(
+        ["conductor#1", "conductor#2"],
+        &{&1, %{title: title(key(&1)), open: false, blockers: []}}
+      )
+
+    Map.merge(open, closed)
   end
 
   defp waits_on(ready, one, more) do

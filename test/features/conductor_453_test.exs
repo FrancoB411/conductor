@@ -90,7 +90,7 @@ defmodule Conductor.Features.Conductor453Test do
 
   defwhen ~r/^the Owner opens the story of the Lane stack\z/, _, _ do
     assert get("/storybook/screen/lane_stack").status == 200
-    {:ok, %{doc: iframe("lane_stack", "usability")}}
+    {:ok, %{doc: iframe("lane_stack", "trimmed")}}
   end
 
   defthen ~r/^the strips line up in columns: number, title preview, total time right-aligned with the ETA, pill\z/,
@@ -101,12 +101,12 @@ defmodule Conductor.Features.Conductor453Test do
 
     for strip <- strips do
       # The same four columns in each strip: fixed widths for the number and the time, the rest for the title.
-      assert "grid-cols-[calc(var(--spacing)*27)_minmax(0,1fr)_calc(var(--spacing)*37)_auto]" in classes(
-               strip
-             )
+      # The number column takes the whole number, so a Card of another repo shows its repo (conductor#485).
+      assert "grid-cols-[auto_minmax(0,1fr)_calc(var(--spacing)*37)_auto]" in classes(strip)
 
       [number, preview, time, pill] = children(strip)
       assert "font-mono" in classes(number)
+      refute "truncate" in classes(number)
       assert "truncate" in classes(preview)
       assert time |> LazyHTML.query("b.text-right") |> Enum.count() == 1
       assert time |> LazyHTML.query(".eta") |> LazyHTML.text() =~ ~r/ETA|waits on/
@@ -129,7 +129,7 @@ defmodule Conductor.Features.Conductor453Test do
     :ok
   end
 
-  defthen ~r/^a click on a strip brings that card to the top with its title, now line, description and PR link\z/,
+  defthen ~r/^a click on a strip brings that card to the top with its title and PR link\z/,
           _,
           %{doc: doc, lanes: lanes} do
     [stack] =
@@ -150,8 +150,12 @@ defmodule Conductor.Features.Conductor453Test do
       [body] = article |> LazyHTML.query("button + div") |> Enum.to_list()
       assert "group-data-top:grid" in classes(body)
       assert body |> LazyHTML.query("h3 a") |> LazyHTML.text() =~ lane.title
-      assert LazyHTML.text(body) =~ lane.now
-      assert LazyHTML.text(body) =~ lane.description
+
+      # The Engineer Card shows only its Card: its title on at most 2 lines, with no now line and no description
+      # (conductor#485).
+      assert body |> LazyHTML.query("h3") |> Enum.map(&("line-clamp-2" in classes(&1))) == [true]
+      refute LazyHTML.text(body) =~ lane.now
+      refute LazyHTML.text(body) =~ lane.description
       assert body |> LazyHTML.query("div a") |> LazyHTML.text() =~ lane.pr
     end
 
@@ -159,66 +163,6 @@ defmodule Conductor.Features.Conductor453Test do
     assert doc |> LazyHTML.query("article[data-top]") |> LazyHTML.attribute("id") ==
              ["#{stack}-#{LaneSamples.top(:usability)}"]
 
-    :ok
-  end
-
-  # Scenario: The dependency tray of a Card with many dependents
-
-  defgiven ~r/^the top card has 4 done Cards it waits on and 16 Cards that wait on it\z/, _, _ do
-    tray = LaneSamples.tray(:parity, &Stops.pill/1)
-    waits_on = for {on, waiter} <- tray.edges, waiter == tray.picked.id, do: on
-    waited_by = for {on, waiter} <- tray.edges, on == tray.picked.id, do: waiter
-    assert {length(waits_on), length(waited_by)} == {4, 16}
-    {:ok, %{tray: tray}}
-  end
-
-  defwhen ~r/^the Owner opens the story of the tray\z/, _, _ do
-    assert get("/storybook/screen/dependency_tray").status == 200
-    {:ok, %{doc: iframe("dependency_tray", "many")}}
-  end
-
-  defthen ~r/^the milestone bar runs along the tray's top edge, the name left and "14 of 93 closed · 6 running" right\z/,
-          _,
-          %{doc: doc} do
-    [head] =
-      doc |> LazyHTML.query("[data-phx-main] div.relative > div.mb-3\\.5") |> Enum.to_list()
-
-    [bar, name, count] = children(head)
-
-    assert LazyHTML.tag(bar) == ["svg"]
-    assert ~w(absolute inset-x-0 top-0) -- classes(bar) == []
-    assert LazyHTML.text(name) =~ "Feature parity · conductor"
-    assert String.trim(LazyHTML.text(count)) == "14 of 93 closed · 6 running"
-    assert "justify-self-end" in classes(count)
-    :ok
-  end
-
-  defthen ~r/^the side with more than 5 Cards shows them compact, with squared arrows from each Card to the Card that waits on it\z/,
-          _,
-          %{doc: doc} do
-    # The 4 Cards on the left and the picked Card keep two lines of title; the 16 Cards on the right are compact.
-    assert doc |> LazyHTML.query("p.line-clamp-2") |> Enum.count() == 4 + 1
-    assert doc |> LazyHTML.query("p.mt-0\\.5.line-clamp-1") |> Enum.count() == 16
-
-    # Squared: each Card draws a short line across into the gap, and its piece of the one vertical line there, from the
-    # middle of the first Card of its side to the middle of the last; the picked Card draws the line from each gap.
-    stubs = doc |> LazyHTML.query("span.w-7.bg-muted") |> Enum.count()
-    assert stubs == 4 + 16 + 2
-
-    pieces =
-      for piece <- ["top-1/2 bottom-0", "inset-y-0", "top-0 bottom-1/2"] do
-        selector =
-          "span.bg-muted:not(.w-7)." <>
-            (piece |> String.replace("/", "\\/") |> String.replace(" ", "."))
-
-        doc |> LazyHTML.query(selector) |> Enum.count()
-      end
-
-    assert pieces == [2, 2 + 14, 2],
-           "each side has one first piece, its middle pieces and one last piece"
-
-    # The head of each arrow points at the Card that waits: the picked Card, and each Card of the right side.
-    assert doc |> LazyHTML.query("svg[viewBox='0 0 10 10']") |> Enum.count() == 1 + 16
     :ok
   end
 
@@ -242,6 +186,44 @@ defmodule Conductor.Features.Conductor453Test do
     panel = LazyHTML.query(doc, "[data-phx-main] section")
     assert LazyHTML.text(panel) =~ "No cards in development"
     assert panel |> LazyHTML.query("article") |> Enum.count() == 0
+    :ok
+  end
+
+  # Scenario: Each part has its story page with each of its states
+  # Rule (conductor#485): each part in the table of test/visual/designs/README.md has its story page with each of its
+  # states.
+
+  defgiven ~r/^the table of the parts of the Engineers panel and the Milestones panel\z/, _, _ do
+    rows = DesignValues.lane_components()
+    assert rows != []
+    {:ok, %{rows: rows}}
+  end
+
+  defwhen ~r/^the Owner opens the story page of each part\z/, _, %{rows: rows} do
+    pages =
+      for %{story: story, states: states} <- rows do
+        name = Path.basename(story, ".story.exs")
+        assert get("/storybook/screen/#{name}").status == 200, "the Storybook shows #{name}"
+        {name, states}
+      end
+
+    {:ok, %{pages: pages}}
+  end
+
+  defthen ~r/^each page draws each state that the table names, and no other\z/, _, %{pages: pages} do
+    for {name, states} <- pages do
+      story = Module.concat([Storybook.Screen, Macro.camelize(name)])
+      ids = for variation <- story.variations(), do: Atom.to_string(variation.id)
+      assert ids == states, "the story of #{name} draws the states #{Enum.join(states, ", ")}"
+
+      for state <- states do
+        doc = iframe(name, state)
+
+        assert doc |> LazyHTML.query("[data-phx-main] *") |> Enum.count() > 0,
+               "#{name} draws its state #{state}"
+      end
+    end
+
     :ok
   end
 

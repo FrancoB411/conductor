@@ -6,12 +6,12 @@ Feature: Each Card's tray shows its own milestone and links
   Scenario: A Card of another repo shows its links
     Given Dendral-Platform#804 waits on Dendral-Platform#802
     When Franco opens #802 on the Progress page
-    Then its tray shows #804 among the Cards that wait on it
+    Then the drawer of its milestone shows #804 among the Cards that wait on it
 
   Scenario: A Card shows its own milestone
     Given Dendral-Platform#802 is in the milestone "Franco reaches everything from anywhere"
     When Franco opens #802
-    Then its tray names that milestone with its count and link
+    Then its tray links to the drawer of that milestone, which shows its count and its link
 
   @e2e
   Scenario: The top bar stays on top
@@ -22,4 +22,4 @@ Feature: Each Card's tray shows its own milestone and links
   Scenario: A link across repos shows
     Given a Card of one repo waits on a Card of another repo
     When Franco opens either Card
-    Then the tray shows the link, each Card with its repo
+    Then the drawer of their milestone shows the link, each Card with its repo

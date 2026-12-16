@@ -50,10 +50,10 @@ defmodule Conductor.Architecture.ComponentsReadOnlyAssignsTest do
     source = """
     defmodule ConductorWeb.Parts do
       use Phoenix.Component
-      alias ConductorWeb.LaneLayout
+      alias ConductorWeb.MilestoneLayout
       alias Phoenix.LiveView.JS
 
-      def a(assigns), do: assign(assigns, :layout, LaneLayout.tray(assigns.id, assigns.edges))
+      def a(assigns), do: assign(assigns, :layout, MilestoneLayout.layout(assigns.order, assigns.edges, 1, & &1))
       def b(id), do: JS.set_attribute({"data-top", ""}, to: "#" <> id)
       def c(cards), do: Enum.map(cards, &String.upcase(&1.title))
     end

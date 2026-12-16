@@ -7,6 +7,7 @@ defmodule ConductorWeb.ProgressRowsTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.Facts.SensorRead
@@ -30,7 +31,7 @@ defmodule ConductorWeb.ProgressRowsTest do
     end
   end
 
-  test "a Lane card shows its pill, its total time, its ETA and its timing, as the approved design writes them" do
+  test "a Lane card shows its pill, its total time, its ETA and its timing, and nothing more, as the approved design writes them" do
     rows =
       ProgressRows.of(%{
         read()
@@ -41,74 +42,155 @@ defmodule ConductorWeb.ProgressRowsTest do
           ]
       })
 
-    assert Enum.map(rows.lanes, &{&1.number, &1.pill, &1.time, &1.since, &1.eta, &1.timing}) == [
-             {"#1", {"Working", :moving}, "2h 10m", "2h 10m", nil, :on_time},
-             {"#2", {"CI", :machine}, "1m", "1m", "4:27 PM", :delayed},
-             {"#3", {"CI", :machine}, "–", "–", nil, :on_time}
+    assert Enum.map(rows.lanes, &{&1.number, &1.pill, &1.time, &1.eta, &1.timing}) == [
+             {"#1", {"Working", :moving}, "2h 10m", nil, :on_time},
+             {"#2", {"CI", :machine}, "1m", "4:27 PM", :delayed},
+             {"#3", {"CI", :machine}, "–", nil, :on_time}
            ]
 
-    # With no line of its Action log, the now line says its state.
-    assert Enum.map(rows.lanes, & &1.now) == ["Working", "Waiting", "Waiting"]
+    # The Engineer Card shows only its Card: no now line and no description (conductor#485).
+    for lane <- rows.lanes,
+        do: refute(Map.has_key?(lane, :now) or Map.has_key?(lane, :description))
+
     assert [%{id: "conductor-1", pr: nil}, %{pr: "PR 2"}, _three] = rows.lanes
   end
 
-  test "the tray of the Card on top draws its neighbours, its milestone and the Draft chips of the milestone" do
-    lanes = [lane(431, nil, 60), lane(9, nil, 60, repo: "platform")]
+  # Three open milestones, the oldest first; a Card of the second waits on a Card of the third, and a closed milestone
+  # holds a Card that the first waits on.
+  @three [
+    {1, "First", %{"conductor#10" => ["conductor#50"], "conductor#11" => []}},
+    {2, "Second", %{"conductor#20" => [], "conductor#21" => ["conductor#31"]}},
+    {3, "Third", %{"conductor#30" => [], "conductor#31" => ["conductor#30"]}}
+  ]
 
-    milestone = %{title: "Release 2", url: "https://git.example.org/m/9", open: 4, closed: 3}
-    own = "Release 2"
-    titles = Map.new([430, 431, 432, 433], &{"conductor##{&1}", "Card #{&1}"})
+  test "the tray of the Card on top links to the drawer of its milestone, and a Card of no open milestone says so" do
+    lanes = [lane(31, nil, 60), lane(9, nil, 60, repo: "platform")]
+    data = ProgressRows.of(%{read() | lanes: lanes, roadmap: roadmap(@three)})
 
-    roadmap = %{
-      milestone: milestone,
-      titles: titles,
-      cards:
-        %{
-          "conductor#430" => %{waits_on: [], waited_by: ["conductor#431", "conductor#432"]},
-          "conductor#431" => %{waits_on: ["conductor#430"], waited_by: ["conductor#433"]},
-          "conductor#432" => %{waits_on: ["conductor#430"], waited_by: []},
-          "conductor#433" => %{waits_on: ["conductor#431"], waited_by: []}
-        }
-        |> Map.new(fn {card, links} -> {card, Map.put(links, :milestone, own)} end),
-      milestones: %{own => milestone},
-      names: titles,
-      draft: {"Draft", :not_running},
-      ready: [],
-      one: [],
-      more: []
-    }
-
-    data = ProgressRows.of(%{read() | lanes: lanes, roadmap: roadmap})
-    tray = ProgressRows.tray(data, "conductor#431")
-
-    assert tray.milestone == %{
-             name: "Release 2",
-             href: "https://git.example.org/m/9",
-             closed: 3,
-             total: 7,
-             running: 1
+    assert ProgressRows.tray(data, "conductor#31") == %{
+             card: "conductor-31",
+             milestone: %{place: 2, name: "Third", drawer: "milestone-2"}
            }
 
-    assert tray.picked.number == "#431"
-    assert tray.edges == [{"conductor#430", "conductor#431"}, {"conductor#431", "conductor#433"}]
-    assert tray.cards["conductor#430"].why == "Ready: nothing in its way"
-    assert tray.cards["conductor#433"].why == "Waits on #431"
-    assert Enum.map(tray.drafts.ready, & &1.number) == ["#430"]
-    assert Enum.map(tray.drafts.waiting, & &1.number) == ["#432", "#433"]
-
-    # A Card of another repo keeps its repo. The Sensor read no link and no milestone of it: no edge, and no milestone
-    # bar (conductor#465).
-    other = ProgressRows.tray(data, "platform#9")
-    assert other.picked.number == "platform#9"
-    assert other.edges == []
-    assert other.milestone == nil
-
+    # A Card of another repo in no open milestone: the tray says so.
+    assert ProgressRows.tray(data, "platform#9") == %{card: "platform-9", milestone: nil}
     assert ProgressRows.tray(data, nil) == nil
     # A Card whose Engineer stopped running has no Lane, so no tray.
     assert ProgressRows.tray(data, "conductor#999") == nil
+  end
 
-    assert ProgressRows.tray(%{data | roadmap: %{roadmap | milestone: nil}}, "conductor#431") ==
-             nil
+  test "a new read lays out only the graphs that changed, and keeps the drawings of the others" do
+    data = ProgressRows.of(%{read() | roadmap: roadmap(@three)})
+    drawn = ProgressRows.with_layouts(data, %{})
+    assert Enum.all?(drawn.milestones, &(length(&1.layouts) == 4))
+
+    # The same graphs keep the drawings that the last read made.
+    kept = Enum.map(drawn.milestones, &%{&1 | layouts: [:kept]})
+
+    assert ProgressRows.with_layouts(data, %{drawn | milestones: kept}).milestones
+           |> Enum.map(& &1.layouts) ==
+             [[:kept], [:kept], [:kept]]
+
+    # A graph that changed gets new drawings.
+    changed =
+      ProgressRows.of(%{read() | roadmap: roadmap([{1, "First", %{"conductor#10" => []}}])})
+
+    assert [%{layouts: [_, _, _, _]}] =
+             ProgressRows.with_layouts(changed, %{drawn | milestones: kept}).milestones
+  end
+
+  # Rule: the milestones stand in dependency order across milestones (conductor#485).
+  test "a milestone stands before each milestone whose Cards wait on its Cards, and ties go by the oldest first" do
+    rows = ProgressRows.of(%{read() | roadmap: roadmap(@three)}).milestones
+
+    assert Enum.map(rows, &{&1.place, &1.name, &1.id}) == [
+             {1, "First", "milestone-1"},
+             {2, "Third", "milestone-2"},
+             {3, "Second", "milestone-3"}
+           ]
+
+    # A Card that waits on a Card of an open milestone that the Sensor read only as a blocker outside its own.
+    outside = %{"conductor#99" => %{title: "Card 99", milestone: "Second"}}
+
+    rows =
+      ProgressRows.of(%{
+        read()
+        | roadmap:
+            roadmap(
+              [{1, "First", %{"conductor#10" => ["conductor#99"]}}, {2, "Second", %{}}],
+              outside
+            )
+      }).milestones
+
+    assert Enum.map(rows, & &1.name) == ["Second", "First"]
+
+    # A cycle across milestones: the oldest stands first.
+    cycle = [
+      {5, "Later", %{"conductor#1" => ["conductor#2"]}},
+      {4, "Sooner", %{"conductor#2" => ["conductor#1"]}}
+    ]
+
+    assert ProgressRows.of(%{read() | roadmap: roadmap(cycle)}).milestones |> Enum.map(& &1.name) ==
+             ["Sooner", "Later"]
+
+    # A closed milestone gets no row.
+    closed = roadmap([{1, "Open", %{}}, {2, "Closed", %{}}])
+    closed = put_in(closed, [:milestones, "Closed", :state], "closed")
+
+    assert ProgressRows.of(%{read() | roadmap: closed}).milestones |> Enum.map(& &1.name) == [
+             "Open"
+           ]
+  end
+
+  property "for any milestones whose Cards wait on Cards of other milestones with no cycle, each stands after the milestones it waits on" do
+    check all(
+            count <- integer(1..7),
+            ages <- uniq_list_of(integer(1..100), length: count),
+            links <- list_of({integer(0..(count - 1)), integer(0..(count - 1))}, max_length: 12)
+          ) do
+      # A link {a, b} with a < b: a Card of milestone b waits on a Card of milestone a, so no cycle forms.
+      links = for {a, b} <- links, a != b, do: {min(a, b), max(a, b)}
+
+      milestones =
+        for {age, i} <- Enum.with_index(ages) do
+          waits = for {a, ^i} <- links, do: "conductor##{a * 10}"
+          {age, "M#{i}", %{"conductor##{i * 10}" => [], "conductor##{i * 10 + 1}" => waits}}
+        end
+
+      places =
+        ProgressRows.of(%{read() | roadmap: roadmap(milestones)}).milestones
+        |> Map.new(&{&1.name, &1.place})
+
+      assert map_size(places) == count
+      for {a, b} <- links, do: assert(places["M#{a}"] < places["M#{b}"])
+    end
+  end
+
+  # The roadmap of the open milestones `milestones`, each `{id, title, cards}` with each open Card and the Cards it
+  # waits on, as the StateKeeper gives it (`members` as `graphs`).
+  defp roadmap(milestones, outside \\ %{}) do
+    graphs =
+      Map.new(milestones, fn {_id, title, cards} ->
+        {title,
+         Map.new(cards, fn {card, on} ->
+           {card, %{title: "Card #{card}", open: true, blockers: on}}
+         end)}
+      end)
+
+    %{
+      read().roadmap
+      | cards: %{}
+    }
+    |> Map.merge(%{
+      done: {"Done", :not_running},
+      graphs: graphs,
+      other_blockers: outside,
+      milestones:
+        Map.new(milestones, fn {id, title, cards} ->
+          {title,
+           %{id: id, title: title, state: "open", url: "#", open: map_size(cards), closed: 0}}
+        end)
+    })
   end
 
   test "a to-do item of no Card names its failed Deploy or its unreachable Sensor" do

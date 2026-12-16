@@ -48,18 +48,18 @@ defmodule ConductorWeb.ProgressLiveTest do
     :ok = EventBus.subscribe()
     {:ok, view, _html} = live(build_conn(), "/progress")
     assert has_element?(view, lane <> "-pill", "CI")
-    assert has_element?(view, lane <> "-since", "for 1m")
+    assert has_element?(view, lane <> "-time", "1m")
 
     StopsPass.run(DateTime.add(@t0, 3 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :shown}}
     assert has_element?(view, lane <> "-pill", "CI")
-    assert has_element?(view, lane <> "-since", "for 3m")
+    assert has_element?(view, lane <> "-time", "3m")
 
     HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 4 * 60), %{"prompt" => "Go on."})
     StopsPass.run(DateTime.add(@t0, 5 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :ended}}
     assert has_element?(view, lane <> "-pill", "Working")
-    assert has_element?(view, lane <> "-since", "for 1m")
+    assert has_element?(view, lane <> "-time", "5m")
   end
 
   test "a failed read keeps the last lanes and shows the error notice until a read works", %{
@@ -78,14 +78,15 @@ defmodule ConductorWeb.ProgressLiveTest do
     render_hook(view, "pick", %{"card" => "conductor-999999"})
     assert has_element?(view, lane <> "[data-top]")
 
-    Repo.query!("ALTER TABLE actions RENAME TO actions_away")
+    # The page reads the burn-down from its table; the Engineer Card reads no Action log (conductor#485).
+    Repo.query!("ALTER TABLE burn_downs RENAME TO burn_downs_away")
     log = capture_log(fn -> read_again(view) end)
 
-    assert log =~ "could not read the Action log of #{card}"
+    assert log =~ "could not read the burn-down"
     assert has_element?(view, "#progress-error")
     assert has_element?(view, lane)
 
-    Repo.query!("ALTER TABLE actions_away RENAME TO actions")
+    Repo.query!("ALTER TABLE burn_downs_away RENAME TO burn_downs")
     read_again(view)
 
     refute has_element?(view, "#progress-error")

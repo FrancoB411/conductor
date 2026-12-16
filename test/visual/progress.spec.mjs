@@ -33,6 +33,29 @@ for (const { state, file } of pages) {
   })
 }
 
+// Each drawer of the Milestones panel opens to the width of the page (conductor#485): with every drawer open, the page
+// does not scroll sideways, and no element of a drawer scrolls inside it.
+for (const { state, file } of pages) {
+  test(`progress ${state} drawers`, async ({ page }) => {
+    await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
+    await page.goto(`${server.origin}/stories/${file}`)
+    await page.evaluate(() => document.fonts.ready)
+    const { width } = test.info().project.use.viewport
+    const found = await page.evaluate(() => {
+      const drawers = [...document.querySelectorAll("#milestones details")]
+      for (const drawer of drawers) drawer.open = true
+      const scrolls = (v) => v === "auto" || v === "scroll"
+      const scrollers = drawers.flatMap((drawer) => [...drawer.querySelectorAll("*")].filter((el) => {
+        const { overflowX, overflowY } = getComputedStyle(el)
+        return (scrolls(overflowX) && el.scrollWidth > el.clientWidth) || (scrolls(overflowY) && el.scrollHeight > el.clientHeight)
+      }).map((el) => el.outerHTML.slice(0, 120)))
+      return { scrollWidth: document.documentElement.scrollWidth, scrollers }
+    })
+    expect(found.scrollWidth, "the page scrolls sideways with its drawers open").toBeLessThanOrEqual(width)
+    expect(found.scrollers, "an element of a drawer scrolls inside it").toEqual([])
+  })
+}
+
 // The top bar stays above the open Card and its tray when the page scrolls (conductor#465): the page in its state
 // "short" scrolls until the top Lane card, then the tray, starts 20 px from the top of the window, under the sticky top
 // bar. At each point of the top bar over the card or the tray the browser finds the top bar, and the picture of the

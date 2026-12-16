@@ -8,11 +8,15 @@ defmodule ConductorWeb.ProgressLive do
 
   The Engineers panel (`ConductorWeb.LaneComponents.engineers_panel/1`) stacks one Lane card for each running Engineer.
   The Card of the lowest number is on top when the page loads. A card behind the top one shows only its strip: its
-  number, its time and its status, with no title, so only the top card shows its title and description. A press on the strip of a card brings it to the top in
-  the browser at once, and sends `pick` to the page, which then draws the dependency tray of that Card under the stack:
-  the Cards it waits on, the Cards that wait on it, and its milestone's name, progress bar, count and link, and under
-  them the whole milestone, where every chain ends in the milestone node (`ConductorWeb.ProgressRows.tray/2`,
-  conductor#476). The tray is the page's only graph of the milestone.
+  number, its time and its status, with no title, so only the top card shows its title. A press on the strip of a card
+  brings it to the top in the browser at once, and sends `pick` to the page. The tray under the stack holds one link,
+  "Milestone N: <name> ›", which opens the drawer of the Card's milestone, scrolls to it and sends `pick` too
+  (`ConductorWeb.ProgressRows.tray/2`, conductor#485).
+
+  The Milestones panel (`ConductorWeb.LaneComponents.milestones_panel/1`, conductor#485) shows each open milestone in
+  priority order, each in a closed drawer that holds the dependency graph of all its Cards; the picked Card has the
+  brand outline in its graph. The page keeps the drawings of each graph from one read to the next while the graph
+  stays the same (`ConductorWeb.ProgressRows.with_layouts/2`).
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
@@ -56,8 +60,12 @@ defmodule ConductorWeb.ProgressLive do
 
   defp load(socket) do
     case Progress.load(socket.assigns.scope) do
-      {:ok, data} -> assign(socket, data: data, error: false, top: top(data, socket.assigns.top))
-      {:error, _reason} -> assign(socket, error: true)
+      {:ok, data} ->
+        data = ProgressRows.with_layouts(data, socket.assigns.data)
+        assign(socket, data: data, error: false, top: top(data, socket.assigns.top))
+
+      {:error, _reason} ->
+        assign(socket, error: true)
     end
   end
 
@@ -120,6 +128,7 @@ defmodule ConductorWeb.ProgressLive do
         preview={false}
         stale={@error}
       />
+      <.milestones_panel id="milestones" rows={@data.milestones} picked={@top} />
       <.burn_down burn_down={@data.burn_down} />
       <.panel id="performance" title={gettext("Performance")} count={gettext("the last 4 weeks")}>
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
