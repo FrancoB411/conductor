@@ -3,8 +3,10 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   The helper of ObanUniqueJob that writes each run of a Command into the Action log of its Card, through the
   StateKeeper (conductor#59). One run gives one entry: the Card, the Command, its Reason from the job's args, and its
   result: `done`, `failed: <why>` for each failed try, or `stopped: <why>` for a Command that stops. A Command that
-  waits (`{:snooze, seconds}`) writes nothing until it runs. The entry also names the job's fingerprint, which the table
-  does not keep: from it the StateKeeper learns which to-do list `tell_tech_lead` typed (conductor#275).
+  waits (`{:snooze, seconds}`) writes nothing until it runs. A Command that is done but did another job than its own
+  (`{:ok, what}`) gives `done: <what>`. The entry also names the job's fingerprint and args, which the table does not
+  keep: from the fingerprint the StateKeeper learns which to-do list `tell_tech_lead` typed (conductor#275), and from
+  the args what a Command that is done changed on its Card, such as the column of a move (conductor#491).
 
   A failed write never fails the Command: a StateKeeper that cannot write, or that does not answer, gives one error line
   in the log, and the Command's result stays as it is.
@@ -28,7 +30,8 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
              command: args["command"],
              reason: args["reason"] || @no_reason,
              result: outcome(result),
-             fingerprint: args["fingerprint"]
+             fingerprint: args["fingerprint"],
+             args: args
            }),
          do: Logger.error("ObanUniqueJob could not log #{args["command"]} of #{args["card"]}")
 
@@ -43,6 +46,7 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   end
 
   defp outcome(:ok), do: "done"
+  defp outcome({:ok, what}), do: "done: " <> short(what)
   defp outcome({:error, reason}), do: "failed: " <> short(reason)
   defp outcome({:cancel, reason}), do: "stopped: " <> short(reason)
   defp outcome(other), do: short(other)

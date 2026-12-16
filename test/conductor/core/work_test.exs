@@ -38,11 +38,13 @@ defmodule Conductor.Core.WorkTest do
     }
   }
 
+  # conductor#491: the Stop session-not-ended starts once the stop_engineer that the pass picks is done.
   test "each route makes the pass pick stop_engineer" do
     for {route, fields} <- @routes do
       state = Map.merge(%{held?: true, engineer?: true, hook: "Stop"}, fields)
       assert WorkLaw.stops?(state), route
-      assert WorkLaw.cause(state) == "session-not-ended", route
+      assert WorkLaw.cause(state) == nil, route
+      assert WorkLaw.cause(Map.put(state, :ending?, true)) == "session-not-ended", route
     end
   end
 

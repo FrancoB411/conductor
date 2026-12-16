@@ -8,8 +8,10 @@ defmodule Conductor.Core.Stops do
   a Stop with any other Cause cannot start. The first Rule that matches gives it:
 
   1. The Card's work is over (`over`, from `Conductor.Core.Work.over/2`: Done, off the Board, not open in the
-     StateKeeper, or its issue closed in any column), and its session runs: `session-not-ended`. The same rule makes
-     the next Poller pass stop the Engineer (conductor#464), so the Stop lasts at most one pass. The Rule comes before
+     StateKeeper, or its issue closed in any column), its session runs, and the `stop_engineer` Command that asks the
+     session to end is done (`ending?`, conductor#491): `session-not-ended`. The same rule makes the next Poller pass
+     pick that Command (conductor#464). Until its result is in, Conductor still ends the session, so the Card has no
+     Stop. The Rule comes before
      the check of the hooks, so an Engineer with no hooks gets it too (conductor#171). A Card whose work is over and
      that has no session is not stopped, in any column: no Rule below gives it a Cause, so such a Card ends its Stop,
      and the Progress page shows only Cards that can still move (conductor#382).
@@ -33,7 +35,9 @@ defmodule Conductor.Core.Stops do
      `owner-decision` (conductor#165).
   8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
      green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
-  9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. The merge
+  9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
+     that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
+     Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The merge
      budget is the 90th percentile of the time from green CI to merge over the last 100 merges of reversible pull
      requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94).
   10. The Card is in Build, and Conductor starts its Engineer: the Build queue released it, and its session sent no
@@ -57,7 +61,13 @@ defmodule Conductor.Core.Stops do
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
      must change AGENTS.md".
   18. Nothing above matches: `no-reason`, a Delay. Each other Rule names what the Card waits on, so a
-     `no-reason` Stop is a Card that waits on nothing known: Conductor has a bug.
+     `no-reason` Stop is a Card that waits on nothing known: Conductor has a bug. A Fact that the StateKeeper did not
+     read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks of
+     an older commit (`unreported`). Then the Card keeps its open Stop and starts none, as `no-reason` would claim what
+     nobody read.
+
+  `Conductor.Core.Stops.Known` holds the parts of Rules 1, 9 and 18 that read the finished Commands and the unknown
+  Facts, so Lean proves their laws (`test/laws/support/stops_laws.ex`).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
   works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
@@ -76,7 +86,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
-  alias Conductor.Core.Work
+  alias Conductor.Core.Stops.Known
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
 
@@ -162,7 +172,8 @@ defmodule Conductor.Core.Stops do
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), why its work is over (`over`, `Conductor.Core.Work.over/2`; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
+  of), why its work is over (`over`, `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop
+  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   or stopped (nil for none), whether
@@ -172,12 +183,15 @@ defmodule Conductor.Core.Stops do
   with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
   for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
   merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
-  whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`), and the time since
-  Conductor starts the Card's Engineer while no hook of its session came (`starting`, nil for none, conductor#472).
+  whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`, `:unknown` before
+  the first Build queue), and the time since Conductor starts the Card's Engineer while no hook of its session came
+  (`starting`, nil for none, conductor#472). Two Facts come from Conductor's own Commands (conductor#491): whether
+  Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
+  (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
   """
   @type view :: %{
           required(:stage) => atom() | nil,
-          required(:over) => Work.why() | nil,
+          required(:over) => atom() | nil,
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           optional(:pull) => pos_integer() | nil,
@@ -188,10 +202,12 @@ defmodule Conductor.Core.Stops do
           optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil,
           optional(:blockers) => [blocker()],
-          optional(:unreported) => unreported() | nil,
+          optional(:unreported) => unreported() | :unknown | nil,
           optional(:irreversible?) => boolean(),
           optional(:merge_budget) => pos_integer(),
-          optional(:waiting?) => boolean(),
+          optional(:waiting?) => boolean() | :unknown,
+          optional(:merged?) => boolean(),
+          optional(:ending?) => boolean(),
           optional(:starting) => DateTime.t() | nil
         }
 
@@ -230,7 +246,7 @@ defmodule Conductor.Core.Stops do
 
   @doc """
   The changes to the Stops of the Card of `view` at `now`, with `open` its open Stop or nil: none while the Cause and
-  its start stay the same. A Stop ends at the time that its end is known (a prompt, or the Engineer's next turn end),
+  its start stay the same, and none while an unread Fact hides the Cause (conductor#491). A Stop ends at the time that its end is known (a prompt, or the Engineer's next turn end),
   else at `now`, and the next Stop starts at that same time. An open `conductor-error` Stop whose failed Command or
   error changed gets its new text.
   """
@@ -244,6 +260,9 @@ defmodule Conductor.Core.Stops do
     {cause, since} = cause(view, now)
 
     cond do
+      cause == :unknown ->
+        []
+
       after?(since, open.began_at) ->
         [{:end, since, ended_by(open, cause, view)} | start(cause, since, view)]
 
@@ -254,14 +273,6 @@ defmodule Conductor.Core.Stops do
         [{:end, now, ended_by(open, cause, view)} | start(cause, now, view)]
     end
   end
-
-  @doc """
-  Why the work of a Card with `facts` and `walk` is over, or nil while it goes on: the `over` of its view, which Rule 1
-  reads. It is `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop the Card's Engineer
-  (conductor#464).
-  """
-  @spec over(map() | nil, map() | nil) :: Work.why() | nil
-  defdelegate over(facts, walk), to: Work
 
   @doc """
   The notices of `open`, the open Stop of a Card or nil, when `changes` (of `changes/3`) are written at `now`. An end
@@ -372,54 +383,64 @@ defmodule Conductor.Core.Stops do
 
   defp shown?(%{began_at: began_at}, at), do: DateTime.diff(at, began_at) >= @shown_after
 
-  # The Cause of the Card of `view` at `now`, or nil when the Card moves, with the time that the state began when the
-  # Card knows it, or nil.
-  defp cause(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
+  # The Cause of the Card of `view` at `now`, or nil when the Card moves, or `:unknown` when an unread Fact hides it,
+  # with the time that the state began when the Card knows it, or nil. The Rules give the Cause, and
+  # `Conductor.Core.Stops.Known` reads it against the finished Commands and the unread Facts (conductor#491).
+  defp cause(view, now) do
+    {cause, since} = rules(view, now)
+
+    case Known.cause(cause, view) do
+      ^cause -> {cause, since}
+      known -> {known, nil}
+    end
+  end
+
+  defp rules(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
     do: {"session-not-ended", nil}
 
-  defp cause(%{over: over}, _now) when over != nil, do: {nil, nil}
+  defp rules(%{over: over}, _now) when over != nil, do: {nil, nil}
 
-  defp cause(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
-  defp cause(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
-  defp cause(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
+  defp rules(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
+  defp rules(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
+  defp rules(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
 
-  defp cause(%{refused: %{at: at}}, _now) when is_integer(at),
+  defp rules(%{refused: %{at: at}}, _now) when is_integer(at),
     do: {"guard-refused", DateTime.from_unix!(at)}
 
-  defp cause(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
-  defp cause(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
+  defp rules(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
+  defp rules(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
-  defp cause(
+  defp rules(
          %{stage: :review, ci: "success", irreversible?: true, green_since: %DateTime{} = green},
          _now
        ),
        do: {"owner-decision", green}
 
-  defp cause(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
+  defp rules(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
     over = DateTime.add(green, Map.get(view, :merge_budget, @default_merge_budget))
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
 
   # The Engineer of a Card in Build starts: no hook came yet (conductor#472).
-  defp cause(%{stage: :build, engineer: nil, starting: %DateTime{} = since}, now),
+  defp rules(%{stage: :build, engineer: nil, starting: %DateTime{} = since}, now),
     do: starting(since, now)
 
-  defp cause(
+  defp rules(
          %{stage: :build, engineer: %Engineer{hook: nil}, starting: %DateTime{} = since},
          now
        ),
        do: starting(since, now)
 
-  defp cause(%{engineer: %Engineer{hook: nil}}, _now), do: {nil, nil}
+  defp rules(%{engineer: %Engineer{hook: nil}}, _now), do: {nil, nil}
 
-  defp cause(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @working,
+  defp rules(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @working,
     do: {nil, at}
 
-  defp cause(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @asking,
+  defp rules(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @asking,
     do: {"owner-decision", at}
 
-  defp cause(%{engineer: engineer} = view, now) do
+  defp rules(%{engineer: engineer} = view, now) do
     cause = idle(engineer, view)
     {cause, since(cause, view, now, engineer && engineer.at)}
   end
@@ -454,6 +475,7 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, _view), do: "no-reason"
 
   defp start(nil, _at, _view), do: []
+  defp start(:unknown, _at, _view), do: []
 
   defp start(cause, at, %{engineer: engineer} = view) when cause in @causes,
     do: [

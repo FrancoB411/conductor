@@ -7,7 +7,8 @@ defmodule Conductor.Commands.MergePullRequest do
   docs/decisions/20261205235729-commands-try-to-pass-their-checks.md):
 
   - A branch behind master (the GitHost's refusal `{:behind_master, head, why}`): it updates the branch from master
-    and gives no error. CI runs on the new commit, and the walk merges that commit.
+    and gives `{:ok, :branch_updated}`, no error. CI runs on the new commit, and the walk merges that commit. So only a
+    merge gives `:ok`, which the StateKeeper reads as the merge of the head (conductor#491).
   - A branch that the GitHost cannot update, as master changed the same lines: the conflict is the Engineer's. The
     Command stops, and the next walk stops at MasterCurrent, whose fix (UpdateBranch) types the GitHost's reason into
     the Engineer's session once for the newest commit. The Engineer's push gives a new commit, and the merge runs again.
@@ -32,7 +33,7 @@ defmodule Conductor.Commands.MergePullRequest do
 
   @doc "Merges the pull request of `card` at its newest commit `head`, when `scope` may merge."
   @spec run(Scope.t(), %{card: String.t(), head: String.t()}) ::
-          :ok | {:cancel, term()} | {:error, term()}
+          :ok | {:ok, :branch_updated} | {:cancel, term()} | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head}) do
     with :ok <- Authorizer.authorize(scope, :merge_pull_request, card) do
       case GitHost.merge(card, head) do
@@ -40,13 +41,17 @@ defmodule Conductor.Commands.MergePullRequest do
           Draft.put(card, :merge_pull_request, refusal)
 
         {:error, {:behind_master, _head, _why}} ->
-          card |> GitHost.update_branch() |> stop()
+          card |> GitHost.update_branch() |> updated() |> stop()
 
         merged_or_error ->
           stop(merged_or_error)
       end
     end
   end
+
+  # An update of the branch is done, but it merged nothing.
+  defp updated(:ok), do: {:ok, :branch_updated}
+  defp updated(error), do: error
 
   # A refusal that only a person or the Engineer can fix stops the Command; any other result stays as it is.
   defp stop({:error, {:conflict, _reason} = reason}), do: {:cancel, reason}

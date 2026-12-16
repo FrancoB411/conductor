@@ -25,6 +25,9 @@ defmodule Conductor.Core do
       Lifecycle,
       Approval,
       Stops,
+      CommandResults,
+      # The laws of conductor#491 read the last step of the Rules of the Stops (test/laws/support/stops_laws.ex).
+      Stops.Known,
       Work,
       EngineerState,
       Refusals,

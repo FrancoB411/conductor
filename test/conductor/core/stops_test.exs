@@ -187,10 +187,10 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "One: a closed Card whose session runs is session-not-ended" do
-      assert cause(view(stage: :done, engineer: engineer("Stop")), @now) ==
+      assert cause(view(stage: :done, engineer: engineer("Stop"), ending?: true), @now) ==
                {"session-not-ended", @now}
 
-      assert cause(view(stage: nil, engineer: engineer("Stop")), @now) ==
+      assert cause(view(stage: nil, engineer: engineer("Stop"), ending?: true), @now) ==
                {"session-not-ended", @now}
     end
 
@@ -198,7 +198,7 @@ defmodule Conductor.Core.StopsTest do
     # Stop, as Rule 1 comes before the check of the hooks.
     test "One: a closed Card not in Done whose session runs is session-not-ended, with hooks or none" do
       for stage <- [:build, :review], hook <- [nil, "Stop", "UserPromptSubmit"] do
-        view = view(stage: stage, over: :closed, engineer: engineer(hook, at: nil))
+        view = view(stage: stage, over: :closed, engineer: engineer(hook, at: nil), ending?: true)
         assert cause(view, @now) == {"session-not-ended", @now}, inspect({stage, hook})
       end
 
@@ -459,6 +459,80 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#491: a Command that Conductor ran is a Fact at once, and a Fact that the StateKeeper did not read is
+  # unknown. Before it, Dendral-Platform#863 got merge-not-run one second after its merge, and each Card got
+  # session-not-ended before its stop_engineer ran, and no-reason before the first Build queue after a deploy.
+  describe "the finished Commands and the unknown Facts (conductor#491)" do
+    @green ~U[2026-12-01 13:50:00Z]
+
+    test "a merge that Conductor ran gives no merge-not-run, and ends the open one" do
+      green = view(stage: :review, ci: "success", green_since: @green)
+      assert cause(green, @now) == {"merge-not-run", DateTime.add(@green, 600)}
+
+      merged = Map.put(green, :merged?, true)
+      assert cause(merged, @now) == nil
+
+      assert [{:end, @now, "card-changed"}] =
+               Stops.changes(open("merge-not-run", @before), merged, @now)
+
+      # Zero: a merged Card in Review gets no owner-decision and no no-reason either; a guard refusal stays.
+      assert cause(Map.put(merged, :review_spent?, true), @now) == nil
+      assert cause(Map.put(merged, :green_since, nil), @now) == nil
+      failed = Map.put(merged, :conductor_error, "The Command `merge_pull_request` failed.")
+      assert cause(failed, @now) == {"conductor-error", @now}
+    end
+
+    test "a closed Card gets session-not-ended only once its stop_engineer is done" do
+      closed = view(stage: :done, engineer: engineer("Stop"))
+
+      assert cause(closed, @now) == nil
+      assert cause(Map.put(closed, :ending?, false), @now) == nil
+      assert cause(Map.put(closed, :ending?, true), @now) == {"session-not-ended", @now}
+
+      # An open Stop of the Card before its work was over ends: Conductor ends the session.
+      assert [{:end, @now, "card-closed"}] =
+               Stops.changes(open("ci-running", @before), closed, @now)
+    end
+
+    test "an unread Build queue gives no no-reason, and keeps the open Stop" do
+      unread = view(waiting?: :unknown)
+
+      assert cause(unread, @now) == nil
+      assert Stops.changes(open("engineer-waiting", @before), unread, @now) == []
+      assert Stops.changes(open("no-reason", @before), unread, @now) == []
+
+      # An idle Engineer whose Card would be no-reason waits for the first queue too.
+      assert cause(view(waiting?: :unknown, engineer: engineer("Stop"), pull: 12), @now) == nil
+
+      # The queue is read: the Rules give their Cause again.
+      assert cause(view(waiting?: false), @now) == {"no-reason", @now}
+      assert cause(view(waiting?: true), @now) == {"engineer-waiting", @now}
+    end
+
+    test "required checks of an older commit give no no-reason, and keep the open Stop" do
+      idle = engineer("Stop", text: "Updated the branch.")
+      stale = view(engineer: idle, pull: 12, unreported: :unknown)
+
+      assert cause(stale, @now) == nil
+      assert Stops.changes(open("ci-running", @before), stale, @now) == []
+    end
+
+    test "an unknown Fact hides no Cause that the Rules know" do
+      idle = engineer("Stop")
+
+      assert cause(view(waiting?: :unknown, ci: "failure", pull: 12), @now) == {"ci-failed", @now}
+
+      assert cause(view(unreported: :unknown, engineer: idle, ci: "pending"), @now) ==
+               {"ci-running", @before}
+
+      assert cause(view(unreported: :unknown, engineer: engineer("UserPromptSubmit")), @now) ==
+               nil
+
+      assert cause(view(unreported: :unknown, engineer: engineer("Notification")), @now) ==
+               {"owner-decision", @before}
+    end
+  end
+
   # conductor#472: between the move out of the Build queue and the first hook of the session, the Card has no Engineer
   # state. It fell to `no-reason`, so a starting Engineer gave a false item on the TechLead's to-do list.
   describe "a starting Engineer (conductor#472)" do
@@ -572,7 +646,11 @@ defmodule Conductor.Core.StopsTest do
 
     test "A Cause with no time of its own starts now" do
       assert [{:start, %{cause: "session-not-ended", began_at: @now}}] =
-               Stops.changes(nil, view(stage: :done, engineer: engineer("Stop")), @now)
+               Stops.changes(
+                 nil,
+                 view(stage: :done, engineer: engineer("Stop"), ending?: true),
+                 @now
+               )
     end
 
     test "The same Cause from the same time changes nothing" do
@@ -638,7 +716,7 @@ defmodule Conductor.Core.StopsTest do
       assert [{:end, @now, "card-closed"}, {:start, %{cause: "session-not-ended"}}] =
                Stops.changes(
                  open("merge-not-run", @before),
-                 view(stage: :done, engineer: engineer("Stop")),
+                 view(stage: :done, engineer: engineer("Stop"), ending?: true),
                  @now
                )
 

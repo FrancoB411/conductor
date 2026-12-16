@@ -7,8 +7,9 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
   - `stops?/1`: whether one Poller pass picks the Stop Command that ends the Card's Engineer (the `Engineers` Fact
     through `StateKeeper.CardMarks.mark_engineers/2`, then `Conductor.Core.CommandPicker.stop/1` of each `WorkEnded`).
 
-  The law: the Stops give `session-not-ended` if and only if the pass picks `stop_engineer`. The property test
-  (`test/conductor/runtime/work_over_law_test.exs`) and the feature test of conductor#464 read it. Both reads are pure,
+  The law: the Stops give `session-not-ended` if and only if the pass picks `stop_engineer` and that Command is done
+  (`ending?`, conductor#491): until its result is in, Conductor still ends the session, so no Stop starts. The property
+  test (`test/conductor/runtime/work_over_law_test.exs`) and the feature test of conductor#464 read it. Both reads are pure,
   so the law needs no running StateKeeper. It lives here, not in lib/ (docs/decisions/0016-no-test-helpers-in-lib.md).
   """
 
@@ -26,15 +27,17 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
   @typedoc """
   One Card state: whether the StateKeeper holds the Card (`held?`), its column (`:none` for a Card with no `Column`
   Fact yet, nil for off the Board), its walk's Stage, the state of its issue (nil for a row saved before conductor#171),
-  whether its Engineer runs, and the hook of the Engineer's last state (nil for none).
+  whether its Engineer runs, the hook of the Engineer's last state (nil for none), and whether the `stop_engineer`
+  Command of the Card is done (`ending?`, conductor#491; false when the state does not name it).
   """
   @type state :: %{
-          held?: boolean(),
-          column: String.t() | nil | :none,
-          stage: :draft | :build | :review | :done,
-          issue: String.t() | nil,
-          engineer?: boolean(),
-          hook: String.t() | nil
+          required(:held?) => boolean(),
+          required(:column) => String.t() | nil | :none,
+          required(:stage) => :draft | :build | :review | :done,
+          required(:issue) => String.t() | nil,
+          required(:engineer?) => boolean(),
+          required(:hook) => String.t() | nil,
+          optional(:ending?) => boolean()
         }
 
   @doc "The Cause of a new Stop of the Card of `state`, or nil when it gets none."
@@ -68,7 +71,8 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       errors: %{},
       refused: %{},
       waiting: [],
-      starting: %{}
+      starting: %{},
+      done: if(Map.get(state, :ending?, false), do: %{@card => %{ending: true}}, else: %{})
     }
 
   defp cards(%{held?: false}), do: %{}

@@ -1,6 +1,7 @@
 defmodule Conductor.Runtime.WorkOverLawTest do
   # conductor#464: one rule says when a Card's work is over (Conductor.Core.Work.over/2), and the law ties its two
-  # readers: the Stops give `session-not-ended` if and only if the Poller pass picks `stop_engineer`. Before it, a Card
+  # readers: the Stops give `session-not-ended` if and only if the Poller pass picks `stop_engineer` and that Command is
+  # done (conductor#491: before its result is in, Conductor still ends the session). Before it, a Card
   # whose issue was closed in Build got `session-not-ended` and kept its Engineer for 16 hours (dendral-dashboard#237).
   # This file keeps the rule "An Engineer runs only for a Card whose work goes on".
   use ExUnit.Case, async: true
@@ -17,14 +18,15 @@ defmodule Conductor.Runtime.WorkOverLawTest do
       stage: member_of([:draft, :build, :review, :done]),
       issue: member_of(["open", "closed", nil]),
       engineer?: boolean(),
-      hook: member_of([nil, "Stop", "UserPromptSubmit", "PostToolUse", "Notification"])
+      hook: member_of([nil, "Stop", "UserPromptSubmit", "PostToolUse", "Notification"]),
+      ending?: boolean()
     })
   end
 
-  property "the Stops give session-not-ended if and only if the pass picks stop_engineer" do
+  property "the Stops give session-not-ended if and only if the pass picks stop_engineer, once it is done" do
     check all(state <- card_state(), max_runs: 500) do
       assert WorkLaw.cause(state) == "session-not-ended" ==
-               WorkLaw.stops?(state),
+               (WorkLaw.stops?(state) and state.ending?),
              inspect(state)
     end
   end
@@ -37,7 +39,7 @@ defmodule Conductor.Runtime.WorkOverLawTest do
             stage <- member_of([:draft, :build, :review]),
             max_runs: 200
           ) do
-      done = %{state | held?: true, engineer?: true, column: "Done", stage: stage}
+      done = %{state | held?: true, engineer?: true, column: "Done", stage: stage, ending?: true}
       assert WorkLaw.cause(done) == "session-not-ended", inspect(done)
       assert WorkLaw.stops?(done), inspect(done)
     end

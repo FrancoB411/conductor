@@ -2,7 +2,8 @@ defmodule Conductor.Inputs.API.Queries.Card do
   @moduledoc """
   The Queries of one Card:
 
-  - `run/2`: its Board column, as the StateKeeper holds it, and its Stops, the oldest first, each with its Cause, its
+  - `run/2`: its Board column, as the StateKeeper holds it (the Board Sensor's newest read, or the result of
+    Conductor's own move or put in Draft, conductor#491), and its Stops, the oldest first, each with its Cause, its
     start, its end and who ended it (conductor#94; the read of `StateKeeper.Stops`, which the tests of conductor#53 read
     too);
   - `ci_log/2`: why CI failed on its pull request, the failed lines of the log of each failed job of its newest commit,
