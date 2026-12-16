@@ -7,6 +7,8 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
   The test finds each store, and names each one that no source declares:
 
   - **Each table of the database.** The module that declares a table names it in backticks beside the declaration.
+    A table that no module owns any more, as it waits for the Contract Card that drops it, is declared by the
+    comments of the migration that made it.
   - **Each module of lib/ that writes a file or a folder**: it calls a `File` or `:file` function that writes, opens
     a `:dets` table or a `:disk_log`, or runs `git clone`. That module declares the files it writes.
   - **Each script of priv/ that sends output into a file** with a shell redirect, such as a log. The script declares
@@ -52,12 +54,17 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
         do: {file, source}
   end
 
-  test "a module of lib/ declares each table of the database, and names it" do
+  test "a module of lib/, or the migration of a table that no module owns, declares each table, and names it" do
     %{rows: rows} =
       Repo.query!("select name from sqlite_master where type = 'table' order by name")
 
     tables = List.flatten(rows)
-    declarations = for {_file, source} <- sources("lib/**/*.ex"), declares?(source), do: source
+
+    declarations =
+      for pattern <- ["lib/**/*.ex", "priv/repo/migrations/*.exs"],
+          {_file, source} <- sources(pattern),
+          declares?(source),
+          do: source
 
     undeclared =
       for table <- tables,
