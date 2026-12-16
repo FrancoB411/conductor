@@ -54,6 +54,52 @@ if Code.ensure_loaded?(PhoenixStorybook) do
       }
     end
 
+    @doc """
+    The assigns of `milestone_graph/1` for the milestone of the picked Card of a data set (conductor#476): each Card of
+    the milestone, a Card in Done closed, and each Card of another milestone that one of them waits on.
+    """
+    @spec milestone_graph(:usability | :parity, pill()) :: map()
+    def milestone_graph(set, pill) do
+      data = data(set)
+      milestone = milestone_of(set, data.picked)
+      mine = for {id, _card} <- data.cards, milestone_of(set, id) == milestone, do: id
+
+      ConductorWeb.MilestoneGraph.of(held(data, mine), %{
+        picked: data.picked,
+        milestone: milestone(data, milestone, mine),
+        running: Map.new(data.lanes, &{&1, pill.(Map.fetch!(@states, data.cards[&1].s))}),
+        number: &short/1,
+        draft: pill.(:draft),
+        done: pill.(:done),
+        other_blockers: other_blockers(set, data, milestone)
+      })
+    end
+
+    # Each Card of the milestone, a Card in Done closed, with the Cards it waits on. A Card that an edge names and the
+    # data set lacks is a closed Card of the milestone: the mockup keeps only the open ones.
+    defp held(data, mine) do
+      closed =
+        for [on, _waiter] <- data.edges, not Map.has_key?(data.cards, on), uniq: true, do: on
+
+      Map.new(mine, fn id ->
+        card = data.cards[id]
+
+        {id,
+         %{title: card.t, open: card.s != "done", blockers: for([on, ^id] <- data.edges, do: on)}}
+      end)
+      |> Map.merge(Map.new(closed, &{&1, %{title: "Done: #{&1}", open: false, blockers: []}}))
+    end
+
+    # Each Card of another milestone, with the name of its milestone.
+    defp other_blockers(set, data, milestone),
+      do:
+        for(
+          {id, card} <- data.cards,
+          milestone_of(set, id) != milestone,
+          into: %{},
+          do: {id, %{title: card.t, milestone: milestone_of(set, id)}}
+        )
+
     defp milestone(data, name, mine) do
       %{
         name: name,

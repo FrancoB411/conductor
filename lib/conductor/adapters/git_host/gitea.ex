@@ -319,6 +319,29 @@ defmodule Conductor.Adapters.GitHost.Gitea do
           {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
   def open_cards(repo, milestone), do: read_open_cards(repo, milestones: milestone)
 
+  @impl true
+  @doc """
+  Every issue of the milestone titled `milestone` of `repo`, open and closed, as `<repo>#<number>` with its title and
+  whether it is open: Gitea's `milestones` filter with the state `all` (conductor#476).
+  """
+  @spec milestone_cards(String.t(), String.t()) ::
+          {:ok, [Conductor.Adapters.GitHost.member()]} | {:error, term()}
+  def milestone_cards(repo, milestone) do
+    with {:ok, issues} <-
+           all(
+             "/api/v1/repos/#{setting(:org)}/#{repo}/issues",
+             state: "all",
+             type: "issues",
+             milestones: milestone
+           ),
+         do:
+           {:ok,
+            Enum.map(
+              issues,
+              &%{card: "#{repo}##{&1["number"]}", title: &1["title"], open: &1["state"] == "open"}
+            )}
+  end
+
   defp read_open_cards(repo, filter) do
     with {:ok, issues} <-
            all(
@@ -364,8 +387,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The issues that the Card's issue depends on, open or closed. A blocker of the org is `<repo>#<number>`; a blocker of
-  another org keeps its org, `<org>/<repo>#<number>`.
+  The issues that the Card's issue depends on, open or closed, each with the title of its milestone (nil for none,
+  conductor#476). A blocker of the org is `<repo>#<number>`; a blocker of another org keeps its org,
+  `<org>/<repo>#<number>`.
   """
   @spec blockers(String.t()) :: {:ok, [Conductor.Adapters.GitHost.blocker()]} | {:error, term()}
   def blockers(card) do
@@ -380,7 +404,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          %{
            card: "#{name}##{issue["number"]}",
            title: issue["title"],
-           open: issue["state"] == "open"
+           open: issue["state"] == "open",
+           milestone: get_in(issue, ["milestone", "title"])
          }
        end}
     end

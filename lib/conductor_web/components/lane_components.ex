@@ -17,13 +17,16 @@ defmodule ConductorWeb.LaneComponents do
     it Delayed), `:now` and `:since` (what the Engineer does now, and for how long), `:description`, `:href`, `:pr` and
     `:pr_href`;
   - in the tray, a Graph card: `:number`, `:title`, `:pill`, and maybe `:why` (why it waits) and `:other` (the name of
-    its milestone when it is not the milestone of the picked Card).
+    its milestone when it is not the milestone of the picked Card);
+  - in the milestone graph of the tray (conductor#476), a node: `:id`, `:number`, `:title`, `:pill`, `:done` (a closed
+    Card), `:picked` (the Card on top) and `:other` (the name of its milestone, for a Card outside the milestone).
   """
 
   use Phoenix.Component
   use Gettext, backend: ConductorWeb.Gettext
 
   alias ConductorWeb.LaneLayout
+  alias ConductorWeb.MilestoneLayout
   alias Phoenix.LiveView.JS
 
   @kinds [:moving, :machine, :person, :broke, :not_running]
@@ -273,6 +276,11 @@ defmodule ConductorWeb.LaneComponents do
   attr :edges, :list, required: true, doc: "`{waited_on, waiter}` for each pair of Card ids"
   attr :drafts, :map, default: %{ready: [], waiting: []}, doc: "the Draft chips (`draft_chips/1`)"
 
+  attr :graph, :map,
+    default: nil,
+    doc:
+      "the milestone graph (`milestone_graph/1`): `:milestone`, `:order`, `:nodes` and `:edges`, or nil for none"
+
   attr :alone, :boolean,
     default: false,
     doc: "no Lane card stands on the tray, so its outline closes"
@@ -372,9 +380,166 @@ defmodule ConductorWeb.LaneComponents do
       <p :if={not @none?} class="m-0 mt-3.5 text-xs text-muted">
         {gettext("An arrow points from a Card to the Card that waits on it.")}
       </p>
+      <.milestone_graph :if={@graph} {@graph} />
       <.draft_chips ready={@drafts.ready} waiting={@drafts.waiting} picked={@picked.id} />
     </div>
     """
+  end
+
+  @doc """
+  The milestone graph of the tray (conductor#476): every Card of the picked Card's milestone, open and closed, with an
+  arrow from each Card to each Card that waits on it, and every chain ends in one final node, the milestone, with its
+  name, its count and its link. A closed Card shows as done, the picked Card has the brand outline, and a Card outside
+  the milestone has a dashed outline and names its own milestone. The server places each node
+  (`ConductorWeb.MilestoneLayout`); a graph wider or taller than the tray scrolls inside it.
+  """
+  attr :milestone, :map,
+    required: true,
+    doc: "`:name`, `:href`, `:closed` and `:total` of the milestone"
+
+  attr :order, :list, required: true, doc: "the Card ids, in the order of the rows of a column"
+  attr :nodes, :map, required: true, doc: "the node of each Card id"
+
+  attr :edges, :list,
+    required: true,
+    doc: "`{waited_on, waiter}`, and `{card, :milestone}` for each end of a chain"
+
+  @spec milestone_graph(map()) :: Phoenix.LiveView.Rendered.t()
+  def milestone_graph(assigns) do
+    assigns = assign(assigns, :wide, MilestoneLayout.wide(assigns.order, assigns.edges))
+
+    ~H"""
+    <figure data-milestone-graph class="@container m-0 mt-4">
+      <figcaption class="mb-2 text-xs font-semibold text-muted">
+        {gettext(
+          "The whole milestone: each arrow points to the Card that waits, and every chain ends in the milestone."
+        )}
+      </figcaption>
+      <div class="max-h-128 overflow-y-auto rounded-box border border-line bg-base-100">
+        <div class="@max-lanes:hidden">
+          <.graph_svg direction={@wide} {assigns} />
+        </div>
+        <div class="hidden @max-lanes:block">
+          <.graph_svg direction={:down} {assigns} />
+        </div>
+      </div>
+    </figure>
+    """
+  end
+
+  # One drawing of the milestone graph (`ConductorWeb.MilestoneLayout`): across or in rows on a wide tray, down on a
+  # phone. It shrinks to the width of its box, so the tray never scrolls sideways (conductor#453).
+  defp graph_svg(assigns) do
+    layout = MilestoneLayout.layout(assigns.order, assigns.edges, assigns.direction)
+
+    assigns =
+      assign(assigns,
+        layout: layout,
+        cards: for(id <- assigns.order, do: {assigns.nodes[id], layout.boxes[id]}),
+        finish: layout.boxes[:milestone],
+        done_width: round(176 * assigns.milestone.closed / max(assigns.milestone.total, 1)),
+        chars:
+          if(assigns.direction == :down,
+            do: %{title: 19, pill: 12},
+            else: %{title: 26, pill: 20}
+          )
+      )
+
+    ~H"""
+    <svg
+      data-layout={@direction}
+      width={@layout.width}
+      height={@layout.height}
+      viewBox={"0 0 #{@layout.width} #{@layout.height}"}
+      class="block h-auto max-w-full"
+      role="img"
+      aria-label={gettext("Dependency graph of %{name}", name: @milestone.name)}
+    >
+      <defs>
+        <marker
+          id={"milestone-graph-arrow-#{@direction}"}
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M0,0 L10,5 L0,10 Z" class="fill-muted" />
+        </marker>
+      </defs>
+      <path
+        :for={{{_from, to}, d} <- @layout.paths}
+        data-graph-edge
+        d={d}
+        marker-end={"url(#milestone-graph-arrow-#{@direction})"}
+        class={[
+          "fill-none stroke-thin",
+          if(to == :milestone, do: "stroke-accent", else: "stroke-muted")
+        ]}
+      />
+      <g
+        :for={{card, box} <- @cards}
+        data-graph-node={card.id}
+        data-done={card.done}
+        data-picked={card.picked}
+        transform={"translate(#{box.x},#{box.y})"}
+      >
+        <title>{card.number} {card.title}</title>
+        <rect
+          width={box.w}
+          height={box.h}
+          rx="6"
+          class={[
+            if(card.done, do: "fill-base-200", else: "fill-base-100"),
+            cond do
+              card.picked -> "stroke-accent stroke-2"
+              card.other -> "stroke-line [stroke-dasharray:4_3]"
+              true -> "stroke-line"
+            end
+          ]}
+        />
+        <text x="10" y="18" class="fill-muted font-mono text-tag">{card.number}</text>
+        <text
+          x={box.w - 10}
+          y="18"
+          text-anchor="end"
+          class={[
+            "text-tag font-semibold",
+            if(card.other, do: "fill-muted", else: ["fill-current", kind_class(elem(card.pill, 1))])
+          ]}
+        >
+          {clip(card.other || elem(card.pill, 0), @chars.pill)}
+        </text>
+        <text
+          x="10"
+          y="36"
+          class={["text-xs", if(card.done, do: "fill-muted line-through", else: "fill-base-content")]}
+        >
+          {clip(card.title, @chars.title)}
+        </text>
+      </g>
+      <a data-milestone-node href={@milestone.href}>
+        <g transform={"translate(#{@finish.x},#{@finish.y})"}>
+          <title>{@milestone.name}</title>
+          <rect width={@finish.w} height={@finish.h} rx="8" class="fill-tray stroke-accent stroke-2" />
+          <text x="12" y="22" class="fill-base-content text-xs font-semibold">
+            {clip(@milestone.name, 28)}
+          </text>
+          <text x="12" y="40" class="fill-muted text-tag">
+            {gettext("%{closed} of %{total} done", closed: @milestone.closed, total: @milestone.total)}
+          </text>
+          <rect x="12" y="48" width="176" height="4" rx="2" class="fill-base-300" />
+          <rect x="12" y="48" width={@done_width} height="4" rx="2" class="fill-accent" />
+        </g>
+      </a>
+    </svg>
+    """
+  end
+
+  # A text cut to `size` letters, with an ellipsis: an SVG text does not wrap.
+  defp clip(text, size) do
+    if String.length(text) > size, do: String.slice(text, 0, size - 1) <> "…", else: text
   end
 
   # The milestone's progress along the tray's top edge: the closed Cards in the brand green, the running ones in blue.

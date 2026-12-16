@@ -384,6 +384,30 @@ defmodule Conductor.Adapters.GitHost.Fake do
         do: %{card: card, title: card}
       )
 
+  # Every Card of a milestone that a test made (`add_milestone/4`), open and closed, each its own title (conductor#476);
+  # none for any other milestone. Each read counts (`reads(:milestone_cards)`).
+  @impl true
+  def milestone_cards(repo, title) do
+    count_read(:milestone_cards)
+
+    Agent.get(__MODULE__, fn state ->
+      case held_milestone(Map.get(state, :milestones, %{}), repo, title) do
+        nil ->
+          {:ok, []}
+
+        held ->
+          {:ok,
+           for(
+             {card, %{milestone: id, state: card_state}} <- state,
+             is_binary(card),
+             id == held.id,
+             repo(card) == repo,
+             do: %{card: card, title: card, open: card_state == "open"}
+           )}
+      end
+    end)
+  end
+
   # The open Cards of `column` (conductor#465): each Card is its own title, with the title of its milestone.
   @impl true
   def open_cards_in(column) do
@@ -403,10 +427,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   defp repo(card), do: card |> String.split("#") |> hd()
 
   @doc """
-  How many times the GitHost Sensor read `kind`: `:blockers`, one dependency list of a Card, or `:milestone`, one
-  milestone (conductor#465). Each read counts once.
+  How many times the GitHost Sensor read `kind`: `:blockers`, one dependency list of a Card, `:milestone`, one
+  milestone (conductor#465), or `:milestone_cards`, one list of every Card of a milestone (conductor#476). Each read
+  counts once.
   """
-  @spec reads(:blockers | :milestone) :: non_neg_integer()
+  @spec reads(:blockers | :milestone | :milestone_cards) :: non_neg_integer()
   def reads(kind), do: Agent.get(__MODULE__, &Map.get(&1, {:reads, kind}, 0))
 
   defp count_read(kind),
@@ -529,13 +554,28 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def put_archive(repo, ref, files),
     do: Agent.update(__MODULE__, &put_in(&1, [Access.key(:archives, %{}), {repo, ref}], files))
 
-  # The test GitHost holds only the blockers that `link_blocker/2` wrote, each open (conductor#338): the feature tests
-  # of conductor#122 and conductor#338 run on the Gitea twin.
+  # The test GitHost holds only the blockers that `link_blocker/2` wrote (conductor#338): the feature tests of
+  # conductor#122 and conductor#338 run on the Gitea twin. A blocker is open unless a test closed its Card, and names
+  # the title of its milestone (conductor#476).
   @impl true
   def blockers(card) do
     count_read(:blockers)
-    linked = Agent.get(__MODULE__, &Map.get(&1, {:blockers, card}, []))
-    {:ok, for(blocker <- linked, do: %{card: blocker, title: blocker, open: true})}
+
+    Agent.get(__MODULE__, fn state ->
+      held = Map.get(state, :milestones, %{})
+
+      {:ok,
+       for blocker <- Map.get(state, {:blockers, card}, []) do
+         facts = state[blocker] || %{state: "open", milestone: nil}
+
+         %{
+           card: blocker,
+           title: blocker,
+           open: facts.state == "open",
+           milestone: title_of(held, blocker, facts.milestone)
+         }
+       end}
+    end)
   end
 
   @impl true

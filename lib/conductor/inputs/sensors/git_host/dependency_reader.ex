@@ -12,11 +12,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     any repo of the organization, with its milestone and the Cards it waits on, and each milestone that holds one of
     these Cards, with its count. A Card in Done is finished, so it reads no Card there, as the Board Sensor does
     (conductor#49).
+  - **The milestone graph of the tray (conductor#476):** every Card, open and closed, of each milestone that holds an
+    open Card of the Board, with the Cards it waits on: each Card of the same milestone, open or closed, and each open
+    Card outside it, with its title and the title of its milestone.
 
-  **Bound:** on each run it reads one dependency list for each open Card of the Board and of the roadmap milestone, a
-  Card in both only once, and one milestone for each milestone that holds one of these Cards, the roadmap milestone
-  only once (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the Board). The lists of
-  Cards are one list of the roadmap milestone and one list of each of the three columns.
+  **Bound:** on each run it reads one list of Cards of each milestone that holds an open Card of the Board, and one
+  dependency list for each open Card of the Board, each open Card of the roadmap milestone and each Card of those
+  milestones, each Card only once. It reads one milestone for each milestone that holds an open Card of the Board or of
+  the roadmap milestone, the roadmap milestone only once (the Open Question of conductor#73 set the first bound;
+  conductor#465 widens it to the Board, and conductor#476 to the whole milestone of each Card of the Board). The other
+  lists of Cards are one list of the open Cards of the roadmap milestone and one list of each of the three columns.
   """
 
   alias Conductor.Adapters.GitHost
@@ -34,7 +39,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     {:ok, milestone} = GitHost.milestone(repo, title)
     {:ok, file} = GitHost.file(repo, branch, path)
     roadmap = {repo, milestone.title}
-    fact(read_cards(repo, title, roadmap), roadmap, milestone, file)
+    board = board_cards()
+    members = members(board)
+    blockers = read_blockers(repo, title, roadmap, board, members)
+
+    blockers.listed
+    |> fact(roadmap, milestone, file)
+    |> struct!(
+      members: with_member_blockers(members, blockers.all),
+      other_blockers: other_blockers(members, blockers.all)
+    )
   end
 
   # The Fact of `read`, the Cards that it read, with the roadmap milestone and its graph file.
@@ -53,16 +67,75 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     }
   end
 
-  # The open Cards of the roadmap milestone `title` of `repo` and the open Cards on the Board, each once, with the key
-  # of its milestone and its open blockers. A Card of the roadmap milestone that is on the Board too keeps the
-  # milestone that the GitHost gives for it.
-  defp read_cards(repo, title, roadmap) do
+  # One dependency list of each Card, each Card once: `all`, every blocker of each Card read; and `listed`, the open
+  # Cards of the roadmap milestone `title` of `repo` and the open Cards on the Board, each with the key of its milestone
+  # and its open blockers. A Card of the roadmap milestone that is on the Board too keeps the milestone that the GitHost
+  # gives for it.
+  defp read_blockers(repo, title, roadmap, board, members) do
     {:ok, open} = GitHost.open_cards(repo, title)
 
-    Map.new(open, &{&1.card, %{title: &1.title, milestone: roadmap}})
-    |> Map.merge(board_cards())
-    |> Map.new(&with_blockers/1)
+    listed =
+      Map.new(open, &{&1.card, %{title: &1.title, milestone: roadmap}})
+      |> Map.merge(board)
+
+    all =
+      (Map.keys(listed) ++ for({_key, held} <- members, {card, _entry} <- held, do: card))
+      |> Enum.uniq()
+      |> Map.new(&{&1, blockers_of(&1)})
+
+    %{all: all, listed: Map.new(listed, &with_open_blockers(&1, all))}
   end
+
+  defp blockers_of(card) do
+    {:ok, blockers} = GitHost.blockers(card)
+    blockers
+  end
+
+  defp with_open_blockers({card, entry}, all),
+    do: {card, Map.put(entry, :blockers, for(%{open: true} = b <- all[card], do: b))}
+
+  # One list of every Card, open and closed, of each milestone that holds an open Card of the Board, by its key.
+  defp members(board) do
+    board
+    |> Map.values()
+    |> Enum.map(& &1.milestone)
+    |> Enum.uniq()
+    |> Enum.reject(&is_nil/1)
+    |> Map.new(fn {repo, title} = key ->
+      {:ok, cards} = GitHost.milestone_cards(repo, title)
+      {key, Map.new(cards, &{&1.card, %{title: &1.title, open: &1.open}})}
+    end)
+  end
+
+  # Each Card of a milestone keeps the Cards it waits on: each Card of the same milestone, open or closed, and each
+  # open Card outside it.
+  defp with_member_blockers(members, all),
+    do:
+      Map.new(members, fn {key, held} ->
+        {key,
+         Map.new(held, fn {card, entry} ->
+           waits_on =
+             for blocker <- all[card],
+                 Map.has_key?(held, blocker.card) or blocker.open,
+                 uniq: true,
+                 do: blocker.card
+
+           {card, Map.put(entry, :blockers, waits_on)}
+         end)}
+      end)
+
+  # Each open Card outside a milestone of `members` that a Card of it waits on: its title, and the title of its own
+  # milestone (nil for none).
+  defp other_blockers(members, all),
+    do:
+      for(
+        {_key, held} <- members,
+        {card, _entry} <- held,
+        %{open: true} = blocker <- all[card],
+        not Map.has_key?(held, blocker.card),
+        into: %{},
+        do: {blocker.card, %{title: blocker.title, milestone: blocker[:milestone]}}
+      )
 
   # The open Cards in the columns of the Board that it reads, each with the key of its milestone.
   defp board_cards do
@@ -96,12 +169,6 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
       Map.new(cards, fn {card, entry} ->
         {card, Map.put(entry, :milestone, read[card].milestone)}
       end)
-
-  # One dependency list of each Card: its open blockers.
-  defp with_blockers({card, entry}) do
-    {:ok, blockers} = GitHost.blockers(card)
-    {card, Map.put(entry, :blockers, for(%{open: true} = blocker <- blockers, do: blocker))}
-  end
 
   # Each Card keeps its title and the names of its blockers only.
   defp blocker_names(cards),

@@ -626,7 +626,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       r.issues
       |> Map.values()
       |> Enum.filter(
-        &(&1.state == Map.get(params, "state", "open") and
+        &(in_state?(&1, Map.get(params, "state", "open")) and
             in_milestones?(r, &1, params["milestones"]))
       )
       |> Enum.sort_by(& &1.number, :desc)
@@ -1153,6 +1153,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
+
+  # Gitea's state `all` lists the open and the closed issues (conductor#476).
+  defp in_state?(_issue, "all"), do: true
+  defp in_state?(issue, state), do: issue.state == state
 
   # Whether the issue is in one of the milestones that `names` gives by title or by id, split by commas; every issue is
   # when the call names none (conductor#302).

@@ -10,8 +10,9 @@ defmodule ConductorWeb.ProgressLive do
   The Card of the lowest number is on top when the page loads. A card behind the top one shows only its strip: its
   number, its time and its status, with no title, so only the top card shows its title and description. A press on the strip of a card brings it to the top in
   the browser at once, and sends `pick` to the page, which then draws the dependency tray of that Card under the stack:
-  the Cards it waits on, the Cards that wait on it, and its milestone's name, progress bar, count and link
-  (`ConductorWeb.ProgressRows.tray/2`). The tray is the page's only graph of the milestone.
+  the Cards it waits on, the Cards that wait on it, and its milestone's name, progress bar, count and link, and under
+  them the whole milestone, where every chain ends in the milestone node (`ConductorWeb.ProgressRows.tray/2`,
+  conductor#476). The tray is the page's only graph of the milestone.
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
