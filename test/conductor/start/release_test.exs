@@ -10,11 +10,14 @@ defmodule Conductor.Start.ReleaseTest do
 
   @moduletag :tmp_dir
 
-  defp run(fun, tmp) do
+  defp run(fun, tmp), do: elem(run_with_output(fun, tmp), 0)
+
+  # The result, and the output that the terminal of `make start` shows.
+  defp run_with_output(fun, tmp) do
     test = self()
-    capture_io(fn -> send(test, {:result, fun.(tmp, [{"CONDUCTOR_COPY", "blue"}])}) end)
+    output = capture_io(fn -> send(test, {:result, fun.(tmp, [{"CONDUCTOR_COPY", "blue"}])}) end)
     assert_received {:result, result}
-    result
+    {result, output}
   end
 
   test "the build and the migration pass in a run copy that builds", %{tmp_dir: tmp} do
@@ -32,6 +35,16 @@ defmodule Conductor.Start.ReleaseTest do
     File.touch!(Path.join(tmp, "MIGRATE_FAILS"))
     assert {:error, reason} = run(&Release.migrate/2, tmp)
     assert reason =~ ~r{deploy/migrate failed with exit 1\. Conductor does not start\.\z}
+  end
+
+  # conductor#488: a migration that drops a table fails as any other migration: the Owner reads its step and its error.
+  test "a migration that drops a table and fails names its step, and shows its error", %{
+    tmp_dir: tmp
+  } do
+    File.write!(Path.join(tmp, "MIGRATE_FAILS"), "** (Exqlite.Error) no such table: burn_downs\n")
+    assert {{:error, reason}, output} = run_with_output(&Release.migrate/2, tmp)
+    assert reason =~ ~r{deploy/migrate failed with exit 1\. Conductor does not start\.\z}
+    assert output =~ "no such table: burn_downs"
   end
 
   # conductor#190: the real `migrate:` is a program path in the run copy; `System.cmd/3` alone finds it only in PATH.

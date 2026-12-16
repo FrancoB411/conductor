@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor79Test do
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
+  alias Conductor.Migrations
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -158,8 +159,7 @@ defmodule Conductor.Features.Conductor79Test do
   # Runs the migration whose file name ends in `name` with a version of its own, inside the test's sandbox: the test
   # database already holds the migration at its own version.
   defp migrate(name) do
-    [file] = Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*_#{name}.exs"))
-    [{module, _bytecode}] = Code.require_file(file)
+    module = Migrations.named(name)
     :ok = Migrator.up(Repo, System.unique_integer([:positive]), module, log: false)
   end
 

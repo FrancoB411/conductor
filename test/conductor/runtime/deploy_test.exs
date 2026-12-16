@@ -15,6 +15,7 @@ defmodule Conductor.Runtime.DeployTest do
   alias Conductor.Runtime.Deploy.Standby
   alias Conductor.StartCommand
   alias Conductor.Tokens
+  alias Config.Reader
 
   doctest Decision
   doctest Copy
@@ -109,7 +110,7 @@ defmodule Conductor.Runtime.DeployTest do
     end
 
     test "a standby builds a release of MIX_ENV=prod, migrates with it, and starts it (conductor#188)" do
-      deploy = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
+      deploy = Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
 
       assert deploy[:build] == [
                ~w(mix deps.get --only prod),
@@ -138,6 +139,19 @@ defmodule Conductor.Runtime.DeployTest do
                {"build", ~w(mix release)},
                {"migrate", ~w(bin/c eval m)}
              ]
+    end
+
+    # conductor#488: a migration, such as the one that drops burn_downs, reaches the one database only from the release
+    # that the build of the same Deploy makes. So the standby never migrates with code that is not built.
+    test "in prod, a Deploy runs the build, then the migration from the release that the build made" do
+      deploy = Reader.read!("config/config.exs", env: :prod)[:conductor][Deploy]
+      steps = Decision.steps("abc", deploy[:checkout], deploy[:build], deploy[:migrate])
+      names = Enum.dedup(for {name, _command} <- steps, do: name)
+      [{"migrate", [program | _args]} | [{"build", release} | _]] = Enum.reverse(steps)
+
+      assert names == ["checkout", "build", "migrate"]
+      assert release == ~w(mix release --overwrite)
+      assert program == "_build/prod/rel/conductor/bin/conductor"
     end
 
     test "in prod, CONDUCTOR_COPY and CONDUCTOR_STANDBY set the copy, as in dev" do
