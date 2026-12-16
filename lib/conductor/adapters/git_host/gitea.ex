@@ -321,24 +321,34 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Every issue of the milestone titled `milestone` of `repo`, open and closed, as `<repo>#<number>` with its title and
-  whether it is open: Gitea's `milestones` filter with the state `all` (conductor#476).
+  Every issue of each milestone titled `milestone`, in any repo of the org, open and closed, as `<repo>#<number>` with
+  its title and whether it is open: one search of the org's issues with Gitea's `milestones` filter and the state `all`
+  (conductor#476, conductor#483). Gitea drops the filter for a title that no milestone holds, and then gives every
+  issue: so the Adapter keeps only the issues of the org whose milestone has the title.
   """
-  @spec milestone_cards(String.t(), String.t()) ::
+  @spec milestone_cards(String.t()) ::
           {:ok, [Conductor.Adapters.GitHost.member()]} | {:error, term()}
-  def milestone_cards(repo, milestone) do
+  def milestone_cards(milestone) do
+    org = setting(:org)
+
     with {:ok, issues} <-
-           all(
-             "/api/v1/repos/#{setting(:org)}/#{repo}/issues",
+           all("/api/v1/repos/issues/search",
+             owner: org,
              state: "all",
              type: "issues",
              milestones: milestone
            ),
          do:
            {:ok,
-            Enum.map(
-              issues,
-              &%{card: "#{repo}##{&1["number"]}", title: &1["title"], open: &1["state"] == "open"}
+            for(
+              %{"repository" => %{"full_name" => full_name}} = issue <- issues,
+              get_in(issue, ["milestone", "title"]) == milestone,
+              [^org, repo] <- [String.split(full_name, "/", parts: 2)],
+              do: %{
+                card: "#{repo}##{issue["number"]}",
+                title: issue["title"],
+                open: issue["state"] == "open"
+              }
             )}
   end
 

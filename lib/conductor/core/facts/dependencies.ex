@@ -8,21 +8,25 @@ defmodule Conductor.Core.Facts.Dependencies do
 
   For the dependency tray of the Progress page (conductor#465) it also holds `board`: each open Card on the Board and
   each open Card of the roadmap milestone, in any repo of the organization, with its title, the key of its milestone
-  (`{repo, title}`, nil for none) and the open Cards it waits on; `milestones`, each milestone that one of them is in,
-  by its key, with its count; and `off_board`, the title of each open Card that one of them waits on and that `board`
-  does not hold.
+  (its title, nil for none) and the open Cards it waits on; `milestones`, each milestone that one of them is in, by its
+  key, with its count over every repo; and `off_board`, the title of each open Card that one of them waits on and that
+  `board` does not hold.
 
   For the milestone graph of the tray (conductor#476) it holds `members`: every Card, open and closed, of each milestone
   that holds an open Card of the Board, by the milestone's key, each with its title, whether it is open, and the Cards
   it waits on (each Card of the same milestone, open or closed, and each open Card outside it); and `other_blockers`,
   each of those open Cards outside the milestone, with its title and the title of its own milestone (nil for none).
+
+  A milestone is one title in the organization (conductor#483): each repo that holds Cards of it has a milestone of
+  that title in the GitHost, and the Fact joins them into one milestone. So `members` holds the Cards of every repo,
+  and the count in `milestones` counts them all.
   """
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.Roadmap
 
-  @typedoc "The key of a milestone: its repo and its title."
-  @type milestone_key :: {String.t(), String.t()}
+  @typedoc "The key of a milestone: its title, the same in each repo that holds Cards of it (conductor#483)."
+  @type milestone_key :: String.t()
 
   @typedoc "An open Card of the tray: its title, the key of its milestone (nil for none) and the Cards it waits on."
   @type board_card :: %{

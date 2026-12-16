@@ -8,7 +8,7 @@ defmodule Conductor.Adapters.GitHost do
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
   dependencies of the open Cards of the roadmap milestone and of the open Cards on the Board, with the count of each
   milestone that holds one (conductor#302, conductor#465), every Card of each such milestone of a Board Card, open and
-  closed (`milestone_cards/2`, conductor#476), and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
+  closed, in every repo of the org (`milestone_cards/1`, conductor#476, conductor#483), and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The LinkBlocker and UnlinkBlocker Commands write and remove a dependency of a
   Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
@@ -224,11 +224,11 @@ defmodule Conductor.Adapters.GitHost do
               {:ok, [titled()]} | {:error, term()}
 
   @doc """
-  Every Card of the milestone titled `milestone` of the repo `repo`, open and closed, each with its title and whether
-  it is still open: the Cards of the milestone graph of the dependency tray (conductor#476).
+  Every Card of each milestone titled `milestone`, in any repo of the org, open and closed, each with its title and
+  whether it is still open: the Cards of the milestone graph of the dependency tray (conductor#476). A milestone is one
+  title in the org: each repo that holds Cards of it has a milestone of that title (conductor#483).
   """
-  @callback milestone_cards(repo :: String.t(), milestone :: String.t()) ::
-              {:ok, [member()]} | {:error, term()}
+  @callback milestone_cards(milestone :: String.t()) :: {:ok, [member()]} | {:error, term()}
 
   @typedoc "An open Card on the Board: its title, and the title of its milestone, nil for none (conductor#465)."
   @type board_card :: %{card: card(), title: String.t(), milestone: String.t() | nil}
@@ -359,9 +359,12 @@ defmodule Conductor.Adapters.GitHost do
   @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
   def open_cards(repo, milestone), do: host().open_cards(repo, milestone)
 
-  @doc "Every Card of the milestone titled `milestone` of `repo`, open and closed, each with its title (conductor#476)."
-  @spec milestone_cards(String.t(), String.t()) :: {:ok, [member()]} | {:error, term()}
-  def milestone_cards(repo, milestone), do: host().milestone_cards(repo, milestone)
+  @doc """
+  Every Card of each milestone titled `milestone`, in any repo of the org, open and closed, each with its title
+  (conductor#476, conductor#483).
+  """
+  @spec milestone_cards(String.t()) :: {:ok, [member()]} | {:error, term()}
+  def milestone_cards(milestone), do: host().milestone_cards(milestone)
 
   @doc "The open Cards in the column titled `column` of the Board, each with its title and its milestone's title."
   @spec open_cards_in(String.t()) :: {:ok, [board_card()]} | {:error, term()}
