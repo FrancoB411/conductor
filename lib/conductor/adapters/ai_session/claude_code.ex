@@ -171,13 +171,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   @impl true
   @doc """
   Ends the Engineer of `card`: types `/exit` and Enter into its session when it runs, waits up to `stop_wait`
-  milliseconds for Claude Code to quit, and ends the session only when it did not. Then removes the Card's Linux user
-  with its home and clone, unless the clone holds work that is not pushed.
+  milliseconds for Claude Code to quit, and ends the session only when it did not. Then deletes the Card's Linux user
+  with its home and clone (`CardHome.delete/1`), whatever the clone holds: the Card's work lives in its pushed branch
+  and its pull request (conductor#478).
   """
   @spec stop(String.t()) :: :ok | {:error, term()}
   def stop(card) do
     with :ok <- end_session(card),
-         :ok <- Clone.remove(Place.dir(card), card),
+         :ok <- CardHome.delete(card),
          do: Settings.forget_model(Place.model_file(card))
   end
 

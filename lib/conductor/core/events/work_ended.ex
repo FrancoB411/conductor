@@ -8,7 +8,7 @@ defmodule Conductor.Core.Events.WorkEnded do
   The StateKeeper publishes it when the work ends (`found?: false`), and again at each `Engineers` Fact that names a
   running Engineer of the Card (`found?: true`): the Engineer was found running after its work ended, such as at the
   first Poller pass after a restart, or after an end that Conductor missed. The CommandPicker picks the Stop Command
-  from it when the Engineer runs (`Conductor.Core.CommandPicker.stop/1`), and for a Card off the Board the EventBus
+  from every such Event, whether the Engineer runs or not (`Conductor.Core.CommandPicker.stop/1`, conductor#478), and for a Card off the Board the EventBus
   first cancels the queued Commands of the Card.
   """
 

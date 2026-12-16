@@ -148,10 +148,11 @@ defmodule Conductor.Core.Reasons do
     do: "Alerted the Owner of a Delay: #{first_sentence(comment)}."
 
   defp sentence(%{command: :stop_engineer}, %{why: why, found?: true}),
-    do: "Stopped the Engineer: Conductor found it running after its work ended, as #{route(why)}."
+    do:
+      "Stopped the Engineer and deleted the Card's Linux user: Conductor found it running after its work ended, as #{route(why)}."
 
   defp sentence(%{command: :stop_engineer}, %{why: why}),
-    do: "Stopped the Engineer: #{route(why)}."
+    do: "Stopped the Engineer, if it ran, and deleted the Card's Linux user: #{route(why)}."
 
   defp sentence(%{command: :stop_engineer}, %{ended: _ended}),
     do: "Removed the Building label: the Engineer session ended while the work goes on."

@@ -302,12 +302,11 @@ defmodule Conductor.Core.CommandPickerTest do
     end
   end
 
-  test "the end of a Card's work gives one Stop Command with the Card as its fingerprint, only when its Engineer runs (conductor#58)" do
+  test "the end of a Card's work gives one Stop Command with the Card as its fingerprint, whether its Engineer runs or not (conductor#58, conductor#478)" do
     stop = %{command: :stop_engineer, card: "c#1", fingerprint: "c#1:stop_engineer"}
 
-    for why <- [:done, :off_board] do
-      assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: true}) == [stop]
-      assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: false}) == []
+    for why <- [:done, :off_board], engineer? <- [true, false] do
+      assert CommandPicker.stop(%WorkEnded{card: "c#1", why: why, engineer?: engineer?}) == [stop]
     end
   end
 

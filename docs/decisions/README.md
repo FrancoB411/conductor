@@ -86,7 +86,7 @@ read a record for the why.
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
 | Run a Check again | [A review answers the request](20261215232004-a-review-answers-a-request-to-run-it-again.md) | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md), [0021](0021-fingerprinter.md) |
-| The end of an Engineer | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |  |
+| The end of an Engineer | [A Card's user goes with its Card](20261216002508-a-card-user-goes-with-its-card.md) | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |
 | The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
 | The start and the restart of the TechLead | [The TechLead keeps one session](20261208143946-the-tech-lead-keeps-one-session.md) | [Conductor starts the TechLead](20261206060450-conductor-starts-the-tech-lead.md) |
 | The TechLead's Commands and Queries as MCP tools | [The API serves MCP itself](20261207163204-the-api-serves-mcp-itself.md) |  |
