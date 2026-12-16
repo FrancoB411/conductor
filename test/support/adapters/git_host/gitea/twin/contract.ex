@@ -65,6 +65,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     ],
     pull_files: [["filename"]],
     repo_issues: [["number"], ["title"], ["state"]],
+    search_issues: [
+      ["number"],
+      ["title"],
+      ["state"],
+      ["milestone", "title"],
+      ["repository", "full_name"]
+    ],
     milestone: [
       ["id"],
       ["title"],

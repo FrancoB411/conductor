@@ -86,32 +86,48 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
            ]
   end
 
-  # dendral/conductor#476: on the Gitea twin, every Card of a milestone, open and closed, for the milestone graph of the
-  # tray; a Card of another milestone stays out. A blocker names the title of its milestone.
-  test "reads every Card of a milestone, open and closed, and a blocker names its milestone" do
+  # dendral/conductor#476, dendral/conductor#483: on the Gitea twin, every Card of a milestone title, open and closed,
+  # in every repo that has a milestone of that title, for the milestone graph of the tray; a Card of another milestone
+  # stays out. A blocker names the title of its milestone.
+  test "reads every Card of a milestone title in every repo, open and closed, and a blocker names its milestone" do
     Twin.new_org()
     Twin.add_milestone("conductor", "Ship the graph")
+    Twin.add_milestone("Dendral-Platform", "Ship the graph")
     Twin.add_milestone("Dendral-Platform", "Platform runs alone")
     open = Twin.add_card("conductor")
     closed = Twin.add_card("conductor")
     other = Twin.add_card("conductor")
+    platform = Twin.add_card("Dendral-Platform")
     stranger = Twin.add_card("Dendral-Platform")
-    for card <- [open, closed], do: Twin.put_milestone(card, "Ship the graph")
+    for card <- [open, closed, platform], do: Twin.put_milestone(card, "Ship the graph")
     Twin.put_milestone(stranger, "Platform runs alone")
     Twin.close(closed)
     Twin.depend(open, stranger)
 
-    assert {:ok, cards} = Gitea.milestone_cards("conductor", "Ship the graph")
+    assert {:ok, cards} = Gitea.milestone_cards("Ship the graph")
 
     assert Enum.sort(cards) == [
+             %{card: platform, title: "Card 1 of Dendral-Platform", open: true},
              %{card: open, title: "Card 1 of conductor", open: true},
              %{card: closed, title: "Card 2 of conductor", open: false}
            ]
 
-    refute Enum.any?(cards, &(&1.card == other))
+    refute Enum.any?(cards, &(&1.card in [other, stranger]))
 
     assert {:ok, [%{card: ^stranger, open: true, milestone: "Platform runs alone"}]} =
              Gitea.blockers(open)
+  end
+
+  # Gitea drops its `milestones` filter for a title that no milestone holds, and gives every issue of the org: the
+  # Adapter keeps none of them.
+  test "a milestone title that no repo holds gives no Card" do
+    Twin.new_org()
+    Twin.add_milestone("conductor", "Ship the graph")
+    card = Twin.add_card("conductor")
+    Twin.add_card("conductor")
+    Twin.put_milestone(card, "Ship the graph")
+
+    assert {:ok, []} = Gitea.milestone_cards("No such milestone")
   end
 
   test "reads the Cards that a Card waits on, open or closed" do

@@ -45,6 +45,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "orgs", org, "projects", project, "issues", issue, "move"], "POST"),
     do: {:move, %{"org" => org, "project" => project, "issue" => issue}}
 
+  # Gitea's search of the issues of every repo, with the org in the query's `owner` (conductor#483).
+  defp match(["api", "v1", "repos", "issues", "search"], "GET"), do: {:search_issues, %{}}
+
   defp match(["api", "v1", "repos", org, repo, "issues"], "GET"),
     do: {:repo_issues, %{"org" => org, "repo" => repo}}
 

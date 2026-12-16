@@ -384,27 +384,26 @@ defmodule Conductor.Adapters.GitHost.Fake do
         do: %{card: card, title: card}
       )
 
-  # Every Card of a milestone that a test made (`add_milestone/4`), open and closed, each its own title (conductor#476);
-  # none for any other milestone. Each read counts (`reads(:milestone_cards)`).
+  # Every Card of each milestone titled `title` that a test made (`add_milestone/4`, `name_milestone/3`), in any repo,
+  # open and closed, each its own title (conductor#476, conductor#483); none for any other title. Each read counts
+  # (`reads(:milestone_cards)`).
   @impl true
-  def milestone_cards(repo, title) do
+  def milestone_cards(title) do
     count_read(:milestone_cards)
 
     Agent.get(__MODULE__, fn state ->
-      case held_milestone(Map.get(state, :milestones, %{}), repo, title) do
-        nil ->
-          {:ok, []}
+      held =
+        for {{repo, id}, %{title: ^title}} <- Map.get(state, :milestones, %{}),
+            into: MapSet.new(),
+            do: {repo, id}
 
-        held ->
-          {:ok,
-           for(
-             {card, %{milestone: id, state: card_state}} <- state,
-             is_binary(card),
-             id == held.id,
-             repo(card) == repo,
-             do: %{card: card, title: card, open: card_state == "open"}
-           )}
-      end
+      {:ok,
+       for(
+         {card, %{milestone: id, state: card_state}} <- state,
+         is_binary(card),
+         MapSet.member?(held, {repo(card), id}),
+         do: %{card: card, title: card, open: card_state == "open"}
+       )}
     end)
   end
 

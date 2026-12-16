@@ -56,7 +56,7 @@ defmodule ConductorWeb.ProgressRowsTest do
     lanes = [lane(431, nil, 60), lane(9, nil, 60, repo: "platform")]
 
     milestone = %{title: "Release 2", url: "https://git.example.org/m/9", open: 4, closed: 3}
-    own = {"conductor", "Release 2"}
+    own = "Release 2"
     titles = Map.new([430, 431, 432, 433], &{"conductor##{&1}", "Card #{&1}"})
 
     roadmap = %{

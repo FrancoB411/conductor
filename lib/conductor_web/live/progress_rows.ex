@@ -190,7 +190,7 @@ defmodule ConductorWeb.ProgressRows do
     }
   end
 
-  defp other(%{milestone: {_repo, title} = milestone}, own) when milestone != own, do: title
+  defp other(%{milestone: title}, own) when is_binary(title) and title != own, do: title
   defp other(_entry, _own), do: nil
 
   defp why([], _home), do: "Ready: nothing in its way"

@@ -542,6 +542,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec answer(map(), atom(), map()) :: {{pos_integer(), term()}, map()}
   def answer(state, :user, _params), do: {{200, %{"login" => @login, "id" => 1}}, state}
 
+  # Gitea's search of the issues of every repo of `owner`, oldest repo first and the newest issue first. `milestones`
+  # keeps the issues of the milestones of that title in any repo; Gitea drops the filter for a title that no milestone
+  # of any repo holds (conductor#483).
+  def answer(state, :search_issues, %{"owner" => owner} = params) when owner == state.org,
+    do: {{200, page(searched(state, params), params)}, state}
+
+  def answer(state, :search_issues, params), do: {{200, page([], params)}, state}
+
   def answer(state, route, %{"org" => org} = params) when org == state.org,
     do: org_answer(state, route, params)
 
@@ -1169,6 +1177,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         &(&1 in [issue.milestone, "#{r.milestones[issue.milestone].id}"])
       )
   end
+
+  defp searched(state, params) do
+    names = searched_milestones(state, params["milestones"])
+
+    for {repo, r} <- Enum.sort(state.repos),
+        issue <- Enum.sort_by(Map.values(r.issues), & &1.number, :desc),
+        in_state?(issue, Map.get(params, "state", "open")),
+        in_milestones?(r, issue, names),
+        do: issue_json(state, repo, issue)
+  end
+
+  # The milestones that a search keeps: nil, for every issue, when no repo has a milestone that `names` gives.
+  defp searched_milestones(_state, nil), do: nil
+
+  defp searched_milestones(state, names),
+    do: if(Enum.any?(Map.values(state.repos), &in_any_milestone?(&1, names)), do: names)
+
+  # Whether the repo has a milestone that `names` gives by its title, split by commas.
+  defp in_any_milestone?(r, names),
+    do: Enum.any?(String.split(names, ","), &Map.has_key?(r.milestones, &1))
 
   # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
   defp head(r, "master"), do: Map.get(r.heads, "master", r.master)

@@ -16,6 +16,7 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
   # the app's config.
   use ExUnit.Case, async: false
 
+  import ConductorWeb.MilestonePaths
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias Conductor.Adapters.GitHost.Fake
@@ -106,16 +107,7 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
 
   # Rule: the milestone is the Epic, and no Epic Card exists. The tray's final node is the milestone, never a Card.
   test "the tray's final node is the milestone, never a Card, and every Card has a path to it" do
-    graph = tray_graph()
-
-    sources = for {from, _to} <- graph.edges, uniq: true, do: from
-    sinks = Enum.uniq([:milestone | Map.keys(graph.nodes)]) -- sources
-    assert sinks == [:milestone]
-    refute Map.has_key?(graph.nodes, :milestone)
-
-    for card <- Map.keys(graph.nodes) do
-      assert reaches?(graph.edges, card, :milestone), "#{card} has a path to the milestone node"
-    end
+    assert_ends_in_milestone(tray_graph())
   end
 
   # Scenario: The milestone node shows progress
@@ -176,9 +168,4 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
     {:ok, roadmap} = StateKeeper.roadmap()
     roadmap |> TrayRead.show([@a], @now) |> ProgressRows.tray(@a)
   end
-
-  defp reaches?(_edges, to, to), do: true
-
-  defp reaches?(edges, from, to),
-    do: Enum.any?(for({^from, next} <- edges, do: next), &reaches?(edges, &1, to))
 end

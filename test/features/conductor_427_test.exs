@@ -280,7 +280,7 @@ defmodule Conductor.Features.Conductor427Test do
 
     # The GitHost Sensor gives each open Card of the milestone to the tray too, with the key of its milestone
     # (conductor#465).
-    own = {"conductor", "Release 2"}
+    own = "Release 2"
 
     :ok =
       StateKeeper.update(%Dependencies{
