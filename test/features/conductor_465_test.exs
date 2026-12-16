@@ -124,7 +124,7 @@ defmodule Conductor.Features.Conductor465Test do
 
     for drawing <- drawings(details) do
       assert drawing |> LazyHTML.query("a[data-milestone-node]") |> LazyHTML.attribute("href") ==
-               ["/#{@platform}/milestone/12"]
+               ["http://git.test/dendral/#{@platform}/milestone/12"]
     end
 
     :ok
