@@ -3,20 +3,26 @@ defmodule Conductor.Core.CodeReview.Comment do
   The comment that records one code review on the Card (conductor#165): a sentence for the Engineer, the rows, the Score
   with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
   `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
-  Conductor writes each comment once and never edits it (guides/architecture/card-lifecycle.md, section 5).
+  A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
+  request, so the review answers the request (conductor#473). Conductor writes each comment once and never edits it
+  (guides/architecture/card-lifecycle.md, section 5).
   """
 
   alias Conductor.Core.Facts.CodeReview, as: Review
   alias Conductor.Core.Facts.ReviewScores
 
-  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+) -->/
+  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+)(?: again=(\S+))? -->/
 
   # The Score row of the table: `| SCORE | <score> |  |  |  | <reason> |`.
   @score_row ~r/^\| SCORE \| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (.*) \|$/m
 
-  @doc "The comment of `result`, the review of `commit` with the inputs `inputs`."
-  @spec text(Conductor.Core.CodeReview.result(), String.t(), String.t()) :: String.t()
-  def text(result, commit, inputs) do
+  @doc """
+  The comment of `result`, the review of `commit` with the inputs `inputs`; `again` is the time of the request to run
+  `CodeReviewPassed` again that the review answers, or nil.
+  """
+  @spec text(Conductor.Core.CodeReview.result(), String.t(), String.t(), String.t() | nil) ::
+          String.t()
+  def text(result, commit, inputs, again \\ nil) do
     {score, reason} = result.score
 
     rows =
@@ -32,9 +38,12 @@ defmodule Conductor.Core.CodeReview.Comment do
 
     A Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.
 
-    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict} -->
+    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{again(again)} -->
     """
   end
+
+  defp again(nil), do: ""
+  defp again(at), do: " again=" <> at
 
   defp kind(%{result: "Fail", blocks?: true}), do: "blocks"
   defp kind(%{result: "Fail"}), do: "advice"
@@ -64,13 +73,15 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec reviews(String.t(), [String.t()]) :: [Review.t()]
   def reviews(card, comments) do
     for comment <- comments,
-        [_marker, commit, _inputs, round, blocking, verdict] <- Regex.scan(@marker, comment),
+        [_marker, commit, _inputs, round, blocking, verdict | again] <-
+          Regex.scan(@marker, comment),
         do: %Review{
           card: card,
           commit: commit,
           round: String.to_integer(round),
           blocking: String.split(blocking, ",", trim: true),
-          verdict: verdict
+          verdict: verdict,
+          again: List.first(again)
         }
   end
 
@@ -82,7 +93,8 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec scores([String.t()]) :: [ReviewScores.score()]
   def scores(comments) do
     for comment <- comments,
-        [_marker, commit, _inputs, round, _blocking, _verdict] <- Regex.scan(@marker, comment),
+        [_marker, commit, _inputs, round, _blocking, _verdict | _again] <-
+          Regex.scan(@marker, comment),
         [_row, score, reason] <- [Regex.run(@score_row, comment)],
         String.to_integer(score) in 1..10,
         do: %{

@@ -3,7 +3,8 @@ defmodule Conductor.Core.Facts.FailedCommits do
   The commits of a Card's pull request on which CI failed, oldest first (conductor#33). The StateKeeper records it from
   each `PullRequest` Fact, and the CommandPicker picks the FreshStart from it (guides/architecture/card-lifecycle.md,
   "The Fresh Start"). A commit counts once, however many reconciles read its failure. A new pull request starts the list
-  again, so the list holds the commits of one pull request only.
+  again, so the list holds the commits of one pull request only. A pull request with no commit adds nothing: the Fresh
+  Start names the newest failed commit (conductor#473).
   """
 
   alias Conductor.Core.Facts.PullRequest
@@ -22,7 +23,7 @@ defmodule Conductor.Core.Facts.FailedCommits do
         head: head,
         ci: ci
       })
-      when ci in @failed,
+      when ci in @failed and is_binary(head),
       do: if(head in heads, do: failed, else: %{failed | heads: heads ++ [head]})
 
   def record(%__MODULE__{number: number} = failed, %PullRequest{number: number}), do: failed

@@ -11,9 +11,10 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
   The Command `run_check_again` (`{"card": ..., "check": ...}`, conductor#204) runs one Check of a Card again. It
   changes no OutsideWorld, so it does not wait in ObanUniqueJob either: the StateKeeper records it at once, as a Fact
-  of the Card, with the time of the Clock, and the reply names the Check (202). The StateKeeper finds the Check by its
-  name in the list of the Checks, so no text of a request becomes an atom: a name of no Check gets 422 with the list
-  of names, and a Card that the StateKeeper holds no Facts of gets 404.
+  of the Card, with the time of the Clock, and the reply names the Check (202). A request that runs nothing gets 409,
+  which names the Check (`not_run`) and the reason, such as the Check where the walk stops first (conductor#473). The
+  StateKeeper finds the Check by its name in the list of the Checks, so no text of a request becomes an atom: a name of
+  no Check gets 422 with the list of names, and a Card that the StateKeeper holds no Facts of gets 404.
 
   The Command `restart_engineer` (`{"card": ..., "model": ..., "tool": ...}`, conductor#212) restarts the Engineer of
   one Card, and may swap its model or its tool; `model` and `tool` may be left out. The route refuses a Card that is in
@@ -93,6 +94,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
 
       {:error, :unknown_card} ->
         Reply.refusal(404, "Conductor holds no Facts of #{card}")
+
+      {:error, {:not_run, reason}} ->
+        not_run(name, card, reason)
     end
   end
 
@@ -102,6 +106,12 @@ defmodule Conductor.Inputs.API.CommandRoute do
         422,
         "the Command run_check_again needs the parameters card, as <repo>#<n>, and check, the name of a Check"
       )
+
+  # A request that runs nothing: the answer names why, not ran_again (conductor#473).
+  defp not_run(name, card, reason) do
+    {409, %{error: error, reason: reason}} = Reply.refusal(409, reason)
+    {409, %{error: error, reason: reason, not_run: name, card: card}}
+  end
 
   defp restart_engineer(scope, %{"card" => card} = params) when is_binary(card) do
     case keep_restart(scope, card, params["model"], params["tool"]) do

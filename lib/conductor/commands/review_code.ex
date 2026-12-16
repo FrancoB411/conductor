@@ -6,8 +6,8 @@ defmodule Conductor.Commands.ReviewCode do
 
   It reads the Card's comments first, and runs no review when one of that commit exists already: without a request, a
   saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
-  conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, and the judge reads the history
-  as it is. It runs none either when the pull request has a newer commit; the review of that commit comes
+  conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
+  as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
   with its own Event. Otherwise it reads the Card spec, the diff and the guides of dendral/guides and of the Card's repo
   at master (each section with a `(kept by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
   the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when a `KEEPS` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
@@ -48,7 +48,7 @@ defmodule Conductor.Commands.ReviewCode do
          history = Comment.reviews(card, comments),
          false <- reviewed?(history, params),
          {:ok, %{number: number, head: ^head}} <- GitHost.pull_request(card) do
-      review(card, head, number, history)
+      review(card, head, number, history, params[:again])
     else
       # A review of this commit exists and no request asks for another, or the pull request moved on: nothing to review.
       true -> :ok
@@ -61,7 +61,7 @@ defmodule Conductor.Commands.ReviewCode do
   defp reviewed?(_history, %{again: _at}), do: false
   defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
-  defp review(card, head, number, history) do
+  defp review(card, head, number, history, again) do
     with {:ok, %{body: spec}} <- GitHost.card(card),
          {:ok, diff} <- GitHost.diff(card, number),
          diff = CodeReview.reviewable_diff(diff),
@@ -71,7 +71,11 @@ defmodule Conductor.Commands.ReviewCode do
          {:ok, answer} <- Reviewer.review(card, inputs),
          {:ok, rule_guides} <- rule_guides(card, head, items) do
       result = CodeReview.judge(answer.text, items, diff, history, rule_guides)
-      GitHost.add_comment(card, Comment.text(result, head, fingerprint(inputs, rules, answer)))
+
+      GitHost.add_comment(
+        card,
+        Comment.text(result, head, fingerprint(inputs, rules, answer), again)
+      )
     end
   end
 

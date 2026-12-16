@@ -16,7 +16,9 @@ defmodule Conductor.Core.Lifecycle do
   A request to run a Check again (the Card's `:run_again` Fact, conductor#204) drops the saved result of that Check:
   its time joins the Check's fingerprint, so the walk runs the Check again. When that Check stops the walk, the result
   names the time (`again`), and the EventBus keys the fix Command with it, so ObanUniqueJob runs the fix once
-  more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name.
+  more. `checks/0` lists every Check, so `Conductor.Core.Facts.RunAgain` finds a Check by its name. A failed review
+  with fix tries left is CodeReviewPassed's result in Build: a request to run CodeReviewPassed again sets it aside until
+  a review answers the request, so the review runs again on the same commit (conductor#473).
 
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
   result. After each walk it calls `ran/2`, the Checks the walk ran, whose results Conductor posts on the Card's pull
@@ -25,6 +27,7 @@ defmodule Conductor.Core.Lifecycle do
 
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.CheckTemplate
+  alias Conductor.Core.Lifecycle.ReviewAgain
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
@@ -144,21 +147,20 @@ defmodule Conductor.Core.Lifecycle do
   end
 
   # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, the Check, and the
-  # time of the newest request to run `check` again, when one exists.
+  # time of the newest request to run `check` again, when one exists. A request to run CodeReviewPassed again sets a
+  # failed review aside, so a stop at ReviewNotFailed runs the review (`ReviewAgain.stop/2`, conductor#473).
   defp stop(transition, check, facts, fingerprint) do
+    {check, at} = ReviewAgain.stop(check, facts)
     fix = check.fix()
 
     stop = %{
       stage: transition.from(),
       fix: fix,
-      fingerprint: fix_fingerprint(fix, facts, fingerprint, again(check, facts)),
+      fingerprint: fix_fingerprint(fix, facts, fingerprint, at),
       check: check
     }
 
-    case again(check, facts) do
-      nil -> stop
-      at -> Map.put(stop, :again, at)
-    end
+    if at, do: Map.put(stop, :again, at), else: stop
   end
 
   # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again keeps the newest commit
@@ -170,8 +172,8 @@ defmodule Conductor.Core.Lifecycle do
 
   defp fix_fingerprint(fix, facts, fingerprint, _at), do: fingerprint(fix, facts, fingerprint)
 
-  # The time of the newest request to run `check` again, or nil.
-  defp again(check, facts), do: get_in(facts, [:run_again, check])
+  # The time of the newest request to run `check` again that no review answered, or nil.
+  defp again(check, facts), do: ReviewAgain.again(check, facts)
 
   defp saved_as(fingerprint, nil), do: fingerprint
   defp saved_as(fingerprint, at), do: Fingerprinter.again(fingerprint, at)
@@ -183,12 +185,12 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(nil, _facts, _fingerprint), do: nil
 
   defp fingerprint(:tell_engineer, facts, _fingerprint),
-    do: get_in(facts, [:pull_request, Access.key(:head)])
+    do: head(facts)
 
   # The update of a branch behind master runs once for each newest commit (conductor#49): an update gives a new commit,
   # and a conflict goes to the Engineer once for that commit, however often master moves before its push.
   defp fingerprint(:update_branch, facts, _fingerprint),
-    do: get_in(facts, [:pull_request, Access.key(:head)])
+    do: head(facts)
 
   # The code review runs once for each commit (conductor#165): its fingerprint is the newest commit while no review of
   # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. A request to run
@@ -202,7 +204,7 @@ defmodule Conductor.Core.Lifecycle do
        do: nil
 
   defp fingerprint(:review_code, facts, _fingerprint),
-    do: get_in(facts, [:pull_request, Access.key(:head)])
+    do: head(facts)
 
   # The search for the shortcut tags that the Card fixes runs once for each commit and list (conductor#198): its
   # fingerprint is the newest commit and the listed tags while no search of both exists, and nil after, so the
@@ -240,7 +242,12 @@ defmodule Conductor.Core.Lifecycle do
   defp fingerprint(:notify_engineer, _facts, _fingerprint), do: nil
 
   defp fingerprint(:fresh_start, facts, _fingerprint),
-    do: get_in(facts, [:code_review, Access.key(:commit)])
+    do: reviewed(facts)
 
   defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
+
+  # The newest commit of the pull request, and the commit of the newest code review; nil before each exists.
+  defp head(facts), do: facts[:pull_request] && facts.pull_request.head
+
+  defp reviewed(facts), do: facts[:code_review] && facts.code_review.commit
 end
