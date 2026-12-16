@@ -7,14 +7,17 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     of the AI Coding Tool's guard of each Card that no prompt answered (`StateKeeper.RefusalRecorder`).
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows.
   - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
+  - `keep_done/2`, `seen_running/2` and `still_done/3`: the results of Conductor's own Commands that no Sensor read
+    yet (conductor#491).
 
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
 
+  alias Conductor.Core.CommandResults
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
-  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
+  alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -25,11 +28,81 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           green: map(),
           unreported: map(),
           merge_budget: pos_integer(),
-          errors: %{String.t() => FailedCommands.t()},
+          errors: %{binary() => FailedCommands.t()},
           refused: map(),
-          waiting: [String.t()],
-          starting: %{String.t() => DateTime.t()}
+          waiting: [binary()] | :unknown,
+          starting: %{binary() => DateTime.t()},
+          done: %{binary() => done()}
         }
+
+  @typedoc """
+  The results of Conductor's own Commands of one Card that no Sensor read yet (conductor#491): the head that Conductor
+  merged, and the ask of `stop_engineer` to end the Card's session: `:asked`, then `true` once an `Engineers` Fact
+  after the ask still finds the session.
+  """
+  @type done :: %{optional(:merged) => binary(), optional(:ending) => :asked | true}
+
+  @typedoc "The `Column` Fact that a move or a put in Draft gives (`Conductor.Core.CommandResults`)."
+  @type column :: CommandResults.result()
+
+  @doc """
+  Keeps the result of `action`, one run of a Command, in `done`, the results of Conductor's own Commands by Card
+  (`Conductor.Core.CommandResults`, conductor#491): the head of a merge, and the ask to end the session, which a new
+  session ends. Gives `done` and each `Column` Fact of the run, for the StateKeeper to put.
+  """
+  @spec keep_done(%{binary() => done()}, CommandResults.run()) ::
+          {%{binary() => done()}, [column()]}
+  def keep_done(done, %{card: card} = action) do
+    results = CommandResults.of(action)
+
+    kept =
+      for result <- results, reduce: Map.get(done, card, %{}), do: (kept -> keep(kept, result))
+
+    done = if kept == %{}, do: Map.delete(done, card), else: Map.put(done, card, kept)
+    {done, for(%{column: _column} = column <- results, do: column)}
+  end
+
+  defp keep(kept, {:merged, head}), do: Map.put(kept, :merged, head)
+  defp keep(kept, :ending), do: Map.put(kept, :ending, :asked)
+  defp keep(kept, :started), do: Map.delete(kept, :ending)
+  defp keep(kept, _column), do: kept
+
+  @doc """
+  Marks each ask to end a session in `done` that the `Engineers` Fact `engineers` still finds running, after the ask
+  (conductor#491): then the session did not end, and the Stops give `session-not-ended`. An ask whose session the
+  Fact does not find is done.
+  """
+  @spec seen_running(%{binary() => done()}, list()) :: %{binary() => done()}
+  def seen_running(done, engineers) do
+    running = for engineer <- engineers, do: engineer.card
+
+    for {card, kept} <- done,
+        kept = seen(kept, card in running),
+        kept != %{},
+        into: %{},
+        do: {card, kept}
+  end
+
+  defp seen(%{ending: _ending} = kept, true), do: Map.put(kept, :ending, true)
+  defp seen(kept, false), do: Map.delete(kept, :ending)
+  defp seen(kept, _running?), do: kept
+
+  @doc """
+  The results of `done` that still say something that no Sensor read (conductor#491): a merge while the walk of its
+  Card in `cards` stays in Review, and an ask to end a session while an Engineer of `engineers` runs on its Card. So
+  `done` holds only the Cards on which a Sensor did not catch up yet.
+  """
+  @spec still_done(%{binary() => done()}, map(), map()) :: %{binary() => done()}
+  def still_done(done, cards, engineers) do
+    for {card, kept} <- done,
+        kept = Map.reject(kept, &read?(&1, get_in(cards, [card, :walk]), engineers[card])),
+        kept != %{},
+        into: %{},
+        do: {card, kept}
+  end
+
+  defp read?({:merged, _head}, walk, _engineer), do: not match?(%{stage: :review}, walk)
+  defp read?({:ending, _ending}, _walk, engineer), do: engineer == nil
 
   @typedoc "The Role of a to-do list."
   @type role :: ToDo.role()
@@ -49,17 +122,19 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
   time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
   merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
-  holds, `times.waiting` (conductor#359), and the time since each Engineer starts with no hook yet, `times.starting`
-  (conductor#472).
+  holds, `times.waiting` (conductor#359; `:unknown` before the first one, conductor#491), and the time since each
+  Engineer starts with no hook yet, `times.starting` (conductor#472), and the results of Conductor's own Commands by
+  Card, `times.done` (conductor#491).
   """
   @spec known(map(), map(), %{
           green: map(),
           unreported: map(),
           merge_budget: pos_integer(),
-          waiting: [String.t()],
-          starting: %{String.t() => DateTime.t()}
+          waiting: [binary()] | :unknown,
+          starting: %{binary() => DateTime.t()},
+          done: %{binary() => done()}
         }) ::
-          {:ok, %{String.t() => StopTable.stop()}, known()} | :error
+          {:ok, %{binary() => StopTable.stop()}, known()} | :error
   def known(
         cards,
         engineers,
@@ -78,19 +153,24 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
          errors: errors,
          refused: refused,
          waiting: times.waiting,
-         starting: times.starting
+         starting: times.starting,
+         done: times.done
        }}
     end
   end
 
-  @doc "What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`), from `known`."
-  @spec of(String.t(), known()) :: map()
+  @doc """
+  What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`), from `known`. A Fact that the StateKeeper did
+  not read yet is `:unknown` (conductor#491): `waiting?` before the first Build queue, and `unreported` while the
+  required checks name an older commit than the head of the Card's pull request.
+  """
+  @spec of(binary(), known()) :: map()
   def of(card, known) do
     pull_request = get_in(known.cards, [card, :facts, :pull_request])
 
     %{
       stage: get_in(known.cards, [card, :walk, :stage]),
-      over: Stops.over(get_in(known.cards, [card, :facts]), get_in(known.cards, [card, :walk])),
+      over: Work.over(get_in(known.cards, [card, :facts]), get_in(known.cards, [card, :walk])),
       ci: pull_request && pull_request.ci,
       pull: pull_request && pull_request.number,
       unlinked: unlinked(card, pull_request),
@@ -103,11 +183,33 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: known.refused[card],
       blockers: blockers(get_in(known.cards, [card, :facts])),
-      unreported: unreported(get_in(known.cards, [card, :facts]), known.unreported[card]),
-      waiting?: card in known.waiting,
       starting: known.starting[card]
     }
+    |> Map.merge(known_facts(card, known, pull_request))
   end
+
+  # The Facts of the view that can be unknown, and those that Conductor's own Commands give (conductor#491).
+  defp known_facts(card, known, pull_request) do
+    done = Map.get(known.done, card, %{})
+    entry = known.cards[card] || %{}
+
+    %{
+      unreported: unreported(entry[:walk][:stage], entry[:facts], known.unreported[card]),
+      waiting?: waiting?(card, known.waiting),
+      merged?: merged?(pull_request, done[:merged]),
+      ending?: Map.get(done, :ending) == true
+    }
+  end
+
+  defp waiting?(_card, :unknown), do: :unknown
+  defp waiting?(card, waiting), do: card in waiting
+
+  # True when the Card's pull request is merged: the GitHost Sensor read it, or Conductor merged its head
+  # (conductor#491).
+  defp merged?(%{merged: true}, _head), do: true
+  defp merged?(_pull_request, nil), do: false
+  defp merged?(%{head: head}, merged), do: head == merged
+  defp merged?(nil, _merged), do: true
 
   # True when the Card has the label that marks it irreversible: only the Owner merges it (conductor#94).
   defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
@@ -122,7 +224,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
   else nil: the commit that `StateKeeper.StopRecorder` keys the time since by.
   """
-  @spec unreported_commit(map()) :: String.t() | nil
+  @spec unreported_commit(map()) :: binary() | nil
   def unreported_commit(%{
         required_checks: %{commit: head, required: required, reported: reported},
         pull_request: %{head: head, merged: false}
@@ -142,6 +244,18 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # The required checks with no status on the newest commit, and the time that "No CI started after" passes for it
   # (conductor#122); nil when each one reported. The StopRecorder times the newest commit from the same Facts at the
   # same Clock Fact (`known/3`), so the timed commit is the newest one.
+  # The required checks of a Card in Build that name an older commit than its pull request's head: the StateKeeper did
+  # not read the checks of the head yet (conductor#491).
+  defp unreported(
+         :build,
+         %{required_checks: %{commit: commit}, pull_request: %{head: head, merged: false}},
+         nil
+       )
+       when is_binary(head) and commit != head,
+       do: :unknown
+
+  defp unreported(_stage, facts, timed), do: unreported(facts, timed)
+
   defp unreported(%{required_checks: checks}, {commit, since}),
     do: %{
       commit: commit,

@@ -1,9 +1,11 @@
 defmodule Conductor.Laws do
   @moduledoc """
-  Verifies the laws of the CommandPicker with Lynx and Lean (conductor#64), and names each law whose proof fails.
+  Verifies the laws of the CommandPicker (conductor#64) and of the Stops (conductor#491) with Lynx and Lean, in one run
+  of Lean, and names each law whose proof fails.
 
-  The laws are in `Conductor.Laws.CommandPicker`; the lemmas their proofs use are in the Lean module
-  `test/laws/support/lean/CommandPickerLemmas.lean`. Both compile only in the laws env, which has Lynx (ADR 0023). This
+  The laws are in `Conductor.Laws.CommandPicker` and `Conductor.Laws.Stops`; the lemmas their proofs use are in the
+  Lean modules `test/laws/support/lean/CommandPickerLemmas.lean` and `test/laws/support/lean/StopsLemmas.lean`. They
+  compile only in the laws env, which has Lynx (ADR 0023). This
   module compiles in the test env too, so the feature test of conductor#64 compiles there, and calls Lynx and the laws
   only when a test tagged `:laws` runs. Each namespace of that module names the laws that rest on its
   lemmas, so a failed lemma names those laws. `broken/2` compiles a copy of the CommandPicker with one change, so a
@@ -19,28 +21,51 @@ defmodule Conductor.Laws do
     deps: [{Conductor, :compile}],
     exports: []
 
-  # Lynx and the laws module are in the laws env only.
-  @compile {:no_warn_undefined, [Lynx.Laws, Conductor.Laws.CommandPicker]}
+  # Lynx and the laws modules are in the laws env only.
+  @compile {:no_warn_undefined, [Lynx.Laws, Conductor.Laws.CommandPicker, Conductor.Laws.Stops]}
 
-  @laws [
+  @picker_laws [
     :merge_only_in_review_at_head,
     :at_most_one_command_of_each_kind,
     :move_carries_its_column,
     :run_again_runs_the_fix
   ]
 
-  # The laws that rest on the lemmas of each namespace of the Lean module.
-  @namespaces %{
-    "Common" => @laws,
-    "Picker" => @laws,
-    "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
-    "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
-    "MoveCarriesItsColumn" => [:move_carries_its_column],
-    "RunAgainRunsTheFix" => [:run_again_runs_the_fix]
+  @stops_laws [
+    :no_stop_contradicts_a_finished_command,
+    :unknown_fact_never_says_nothing_to_wait_on
+  ]
+
+  @laws @picker_laws ++ @stops_laws
+
+  # The laws module of each law.
+  @modules Map.new(@picker_laws, &{&1, Conductor.Laws.CommandPicker})
+           |> Map.merge(Map.new(@stops_laws, &{&1, Conductor.Laws.Stops}))
+
+  # The laws of each Lean module of lemmas, and the laws that rest on the lemmas of each namespace of it.
+  @lemma_files %{
+    "CommandPickerLemmas" =>
+      {@picker_laws,
+       %{
+         "Common" => @picker_laws,
+         "Picker" => @picker_laws,
+         "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
+         "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
+         "MoveCarriesItsColumn" => [:move_carries_its_column],
+         "RunAgainRunsTheFix" => [:run_again_runs_the_fix]
+       }},
+    "StopsLemmas" =>
+      {@stops_laws,
+       %{
+         "StopsCommon" => @stops_laws,
+         "NoStopContradictsAFinishedCommand" => [:no_stop_contradicts_a_finished_command],
+         "UnknownFactNeverSaysNothingToWaitOn" => [:unknown_fact_never_says_nothing_to_wait_on]
+       }}
   }
 
   @lemmas Path.expand("../laws/support/lean", __DIR__)
-  @command_picker Path.expand("../../lib/conductor/core/command_picker.ex", __DIR__)
+  @lib Path.expand("../../lib", __DIR__)
+  @command_picker "conductor/core/command_picker.ex"
 
   @doc "The name of each law."
   @spec all() :: [atom()]
@@ -48,7 +73,7 @@ defmodule Conductor.Laws do
 
   @doc "Runs `law` as a function on `args`: true when the law holds for them; it raises when it does not."
   @spec holds?(atom(), [term()]) :: boolean()
-  def holds?(law, args) when law in @laws, do: apply(Conductor.Laws.CommandPicker, law, args)
+  def holds?(law, args) when law in @laws, do: apply(Map.fetch!(@modules, law), law, args)
 
   @doc """
   The table of the law `run_again_runs_the_fix` (conductor#473): each Stage with the fix of a Check that stops a Card
@@ -62,12 +87,12 @@ defmodule Conductor.Laws do
   end
 
   @doc """
-  Verifies the laws against the CommandPicker. Returns `:ok`, or `{:error, failed}`: each law whose proof fails, with
-  Lean's messages.
+  Verifies the laws against the CommandPicker and the Stops. Returns `:ok`, or `{:error, failed}`: each law whose
+  proof fails, with Lean's messages.
   """
   @spec verify() :: :ok | {:error, %{atom() => [String.t()]}}
   def verify do
-    [Conductor.Laws.CommandPicker]
+    [Conductor.Laws.CommandPicker, Conductor.Laws.Stops]
     |> Lynx.Laws.verify(postlude: @lemmas)
     |> failed()
     |> case do
@@ -76,8 +101,8 @@ defmodule Conductor.Laws do
     end
   end
 
-  # The script of the second VM of verify_broken/2: it compiles the broken copy, loads it from a BEAM file in place of
-  # the CommandPicker, so Lynx reads that file, and prints the result of verify/0.
+  # The script of the second VM of verify_broken/3: it compiles the broken copy, loads it from a BEAM file in place of
+  # the module of the source, so Lynx reads that file, and prints the result of verify/0.
   @script ~S"""
   path = System.fetch_env!("CONDUCTOR_LAWS_BROKEN")
   Code.put_compiler_option(:ignore_module_conflict, true)
@@ -90,16 +115,18 @@ defmodule Conductor.Laws do
   """
 
   @doc """
-  Verifies the laws against a copy of the CommandPicker in which `new` replaces `old`, which must occur once. A second
-  VM (`mix run`) compiles and loads the copy, so the CommandPicker of the tests stays as it is.
+  Verifies the laws against a copy of the CommandPicker, or of the module of the source `file` under `lib/`, in which
+  `new` replaces `old`, which must occur once. A second VM (`mix run`) compiles and loads the copy, so the module of the
+  tests stays as it is.
   """
-  @spec verify_broken(String.t(), String.t()) :: :ok | {:error, %{atom() => [String.t()]}}
-  def verify_broken(old, new) do
-    source = File.read!(@command_picker)
+  @spec verify_broken(String.t(), String.t(), String.t()) ::
+          :ok | {:error, %{atom() => [String.t()]}}
+  def verify_broken(old, new, file \\ @command_picker) do
+    source = File.read!(Path.expand(file, @lib))
     [_before, _after] = String.split(source, old)
     dir = Path.join(System.tmp_dir!(), "conductor-laws-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
-    file = Path.join(dir, "command_picker.ex")
+    file = Path.join(dir, Path.basename(file))
     File.write!(file, String.replace(source, old, new))
 
     {output, _status} =
@@ -141,10 +168,12 @@ defmodule Conductor.Laws do
     end
   end
 
-  defp laws("CommandPickerLemmas", %{line: line}) do
-    case Enum.take_while(namespaces(), fn {start, _name} -> start <= line end) do
-      [] -> @laws
-      before -> Map.fetch!(@namespaces, before |> List.last() |> elem(1))
+  defp laws(module, %{line: line}) when is_map_key(@lemma_files, module) do
+    {all, namespaces} = Map.fetch!(@lemma_files, module)
+
+    case Enum.take_while(namespaces(module), fn {start, _name} -> start <= line end) do
+      [] -> all
+      before -> Map.fetch!(namespaces, before |> List.last() |> elem(1))
     end
   end
 
@@ -162,11 +191,11 @@ defmodule Conductor.Laws do
 
   defp laws(_module, _diagnostic), do: @laws
 
-  # The line on which each namespace of the lemmas starts, in order.
-  defp namespaces do
+  # The line on which each namespace of the Lean module `module` of lemmas starts, in order.
+  defp namespaces(module) do
     for {line, number} <-
           @lemmas
-          |> Path.join("CommandPickerLemmas.lean")
+          |> Path.join(module <> ".lean")
           |> File.read!()
           |> String.split("\n")
           |> Enum.with_index(1),

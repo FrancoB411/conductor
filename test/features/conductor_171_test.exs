@@ -10,6 +10,7 @@ defmodule Conductor.Features.Conductor171Test do
   use Cabbage.Feature, async: false, file: "conductor-171.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Conductor.Test.APIRequests, only: [clock_fact: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -101,8 +102,9 @@ defmodule Conductor.Features.Conductor171Test do
            _,
            %{card: card} do
     # The Engineer started before the hooks release, so it wrote no state line. A person closes the Card's issue
-    # with no merge, and leaves the Card in Build. The pass after the close picks the Stop Command (conductor#464), and
-    # the Command still waits in ObanUniqueJob, so the Engineer runs at the next Clock Fact.
+    # with no merge, and leaves the Card in Build. The pass after the close picks the Stop Command (conductor#464).
+    # Since conductor#491 the Stop starts once that Command is done: ObanUniqueJob logs it as done, and the session
+    # still runs at the next Clock Fact.
     drag_into_build(card)
     pass()
     Fake.close(card)
@@ -111,6 +113,17 @@ defmodule Conductor.Features.Conductor171Test do
 
     assert [_stop] =
              Oban.Job |> Repo.all() |> Enum.filter(&(&1.args["command"] == "stop_engineer"))
+
+    clock_fact(DateTime.add(@t0, -1))
+
+    :ok =
+      StateKeeper.log_action(%{
+        card: card,
+        command: "stop_engineer",
+        reason: "The Card's issue is closed.",
+        result: "done",
+        args: %{"command" => "stop_engineer", "card" => card}
+      })
 
     assert StateKeeperReads.stage(card) == :build
     assert FakeAISession.running?(card)

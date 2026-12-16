@@ -10,17 +10,20 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
+  import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest, only: [get: 2, json_response: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
 
   @endpoint ConductorWeb.Endpoint
@@ -200,5 +203,62 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   defp stops(card) do
     {:ok, stops} = Stops.of_card(card)
     stops
+  end
+
+  # conductor#491: a Command that is done is a Fact of its Card in the call that writes the Action log, and the Stops
+  # read it at the next Clock Fact, before any Sensor reads the change.
+  describe "a Command result is a Fact of its Card (conductor#491)" do
+    test "a merge that is done keeps the merged head, and a green Card gets no merge-not-run", %{
+      card: card
+    } do
+      drag_into_build(card)
+      Fake.open_pull_request(card, "commit-1")
+      Fake.ci_passed(card)
+      reconcile()
+      StopsPass.run(@t0)
+
+      assert log(card, "merge_pull_request", "done", %{"head" => "commit-1"}) == :ok
+      assert StateKeeperReads.done(card) == %{merged: "commit-1"}
+      assert [%{command: "merge_pull_request", result: "done"} | _] = Enum.reverse(actions(card))
+
+      StopsPass.run(DateTime.add(@t0, 11 * 60))
+      assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
+
+      # A merge that only updated the branch keeps nothing.
+      assert log(card, "merge_pull_request", "done: :branch_updated", %{"head" => "commit-2"}) ==
+               :ok
+
+      assert StateKeeperReads.done(card) == %{merged: "commit-1"}
+    end
+
+    test "a stop_engineer that is done asks the session to end; a new start and the end of the session drop it",
+         %{card: card} do
+      drag_into_build(card)
+      StopsPass.run(@t0)
+
+      assert log(card, "stop_engineer", "done", %{"label_only" => true}) == :ok
+      assert StateKeeperReads.done(card) == nil
+
+      # The ask counts once an Engineers Fact after it still finds the session.
+      assert log(card, "stop_engineer", "done") == :ok
+      assert StateKeeperReads.done(card) == %{ending: :asked}
+      StopsPass.run(DateTime.add(@t0, 30))
+      assert StateKeeperReads.done(card) == %{ending: true}
+
+      assert log(card, "start_engineer", "done") == :ok
+      assert StateKeeperReads.done(card) == nil
+
+      # The session ends: the next Engineers Fact drops the ask, as no Engineer runs on the Card.
+      assert log(card, "stop_engineer", "done") == :ok
+      :ok = FakeAISession.stop(card)
+      StopsPass.run(DateTime.add(@t0, 60))
+      assert StateKeeperReads.done(card) == nil
+      assert for(%Stop{cause: "session-not-ended"} = stop <- stops(card), do: stop) == []
+    end
+  end
+
+  defp actions(card) do
+    {:ok, actions} = StateKeeper.actions_of(card)
+    actions
   end
 end

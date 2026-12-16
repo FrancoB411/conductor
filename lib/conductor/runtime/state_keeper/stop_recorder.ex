@@ -42,6 +42,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   of each Card, and at each Clock Fact hands them to its helper `StateKeeper.ScoreRecorder`, which records their Score
   rows and runs the weekly pass of the TechLead's refactor list (conductor#210). The pass gives no Event.
 
+  It keeps the results of Conductor's own Commands that the Stops read (conductor#491), in memory only, from each
+  entry of the Action log (`Conductor.Core.CommandResults`): the merge that Conductor ran, until the walk of the Card
+  leaves Review, and the ask to end the Card's session, until no Engineer runs on the Card. An `Engineers` Fact after
+  the ask that still finds the session makes the ask a Fact that the session did not end. So a Stop never contradicts
+  a Command that is done, though no Sensor read its change yet. After a restart the Sensors read each change again. A
+  move or a put in Draft gives a `Column` Fact instead, which `log_action/2` hands back to the StateKeeper.
+
   It hands each refusal by the AI Coding Tool's own guard to its helper `StateKeeper.RefusalRecorder` (conductor#222).
   At each Clock Fact, the newest refusal of a Card that no prompt answered goes into the view of the Card, so
   `Conductor.Core.Stops` gives the Wait `guard-refused`.
@@ -86,7 +93,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   since each Card in Build waits on a required check with no status on its newest commit
   (conductor#122), the time since each Engineer starts with no hook yet (conductor#472), the day of the last delete, the Card and the id of each open Stop that showed, the time of the
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
-  failed reads in a row of each pull Sensor, and what it knows of the TechLead's list in the TechLead's session.
+  failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, and the
+  results of Conductor's own Commands by Card (conductor#491): the head that Conductor merged, and the ask to end the
+  session.
   """
   @type t :: %{
           engineers: list(),
@@ -99,7 +108,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
           sensors: StopView.sensor_reads(),
-          to_do: ToDoRecorder.t()
+          to_do: ToDoRecorder.t(),
+          done: %{binary() => StopView.done()}
         }
 
   @typedoc "One row of the `stops` table."
@@ -119,7 +129,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       deploy_failed: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
-      to_do: ToDoRecorder.new()
+      to_do: ToDoRecorder.new(),
+      done: %{}
     }
 
   @typedoc "One lane of the Progress page (`StateKeeper.ProgressView`, conductor#182)."
@@ -203,11 +214,21 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc """
   Writes `action` into the Action log at the time of the last Clock Fact (conductor#59): `:ok`, or `:error` when the
   write fails or no Clock Fact came yet. A run of `tell_tech_lead` that typed marks the list as typed (conductor#275).
-  """
-  @spec log_action(t(), action()) :: {:ok | :error, t()}
-  def log_action(%{now: nil} = stops, _action), do: {:error, stops}
 
-  def log_action(%{now: now} = stops, action),
+  In the same call it keeps the result of the run as a Fact of its Card (`Conductor.Core.CommandResults`,
+  conductor#491), also when the write fails: the merge and the ask to end the session for the Stops, and each new
+  column as a `Column` Fact that it gives back for the StateKeeper to put.
+  """
+  @spec log_action(t(), action()) :: {:ok | :error, t(), [StopView.column()]}
+  def log_action(stops, action) do
+    {done, columns} = StopView.keep_done(stops.done, action)
+    {result, stops} = write_action(%{stops | done: done}, action)
+    {result, stops, columns}
+  end
+
+  defp write_action(%{now: nil} = stops, _action), do: {:error, stops}
+
+  defp write_action(%{now: now} = stops, action),
     do:
       {ActionTable.write(action, now),
        %{stops | to_do: ToDoRecorder.typed(stops.to_do, action, now)}}
@@ -245,7 +266,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and removes the state of each session that no
-  longer runs. It hands the state of the TechLead's running session to `StateKeeper.ToDoRecorder` (conductor#275).
+  longer runs. It marks each ask to end a session that still runs (`StateKeeper.StopView.seen_running/2`,
+  conductor#491). It hands the state of the TechLead's running session to `StateKeeper.ToDoRecorder` (conductor#275).
   """
   @spec keep_engineers(t(), %{required(:engineers) => list(), optional(:tech_lead) => term()}) ::
           t()
@@ -256,7 +278,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       stops
       | engineers: engineers,
         sessions: sessions,
-        to_do: ToDoRecorder.line(stops.to_do, tech_lead)
+        to_do: ToDoRecorder.line(stops.to_do, tech_lead),
+        done: StopView.seen_running(stops.done, engineers)
     }
   end
 
@@ -279,7 +302,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     unreported = unreported_since(cards, stops.unreported, now)
     engineers = by_card(with_states(stops, stops.engineers))
     starting = starting_since(stops.starting, queue, engineers, now)
-    times = %{unreported: unreported, waiting: waiting(queue), starting: starting}
+    done = StopView.still_done(stops.done, cards, engineers)
+
+    times = %{
+      unreported: unreported,
+      waiting: waiting(queue),
+      starting: starting,
+      done: done
+    }
+
     events = StopWrites.record(cards, engineers, times, now)
     {events, shown} = StopWrites.once(events, stops.shown)
     {to_do, to_do_events} = ToDoRecorder.clock(stops.to_do, stops, now)
@@ -288,6 +319,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
        stops
        | unreported: unreported,
          starting: starting,
+         done: done,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,
@@ -321,9 +353,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     for card <- queued ++ hookless, into: %{}, do: {card, starting[card] || now}
   end
 
-  # The Cards that the newest Build queue holds: none before the first one.
+  # The Cards that the newest Build queue holds: unknown before the first one (conductor#491).
   defp waiting(%{waiting: waiting}), do: waiting
-  defp waiting(nil), do: []
+  defp waiting(nil), do: :unknown
 
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})

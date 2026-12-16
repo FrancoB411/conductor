@@ -88,13 +88,15 @@ defmodule Conductor.Features.Conductor464Test do
           issue <- ["open", "closed", nil],
           engineer? <- [true, false],
           hook <- [nil, "Stop", "UserPromptSubmit"],
+          # conductor#491: the Stop starts once the stop_engineer that the pass picks is done.
           do: %{
             held?: held?,
             column: column,
             stage: stage,
             issue: issue,
             engineer?: engineer?,
-            hook: hook
+            hook: hook,
+            ending?: true
           }
 
     {:ok, %{states: states}}

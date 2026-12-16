@@ -104,6 +104,10 @@ defmodule Conductor.Runtime.StateKeeper do
   The log of an open Card stays whole; in its daily delete the helper deletes the log of each Card that is not open 30
   days after its newest entry, and each entry of a key that is not a Card when it is 30 days old.
 
+  The result of each run is a Fact of its Card at once (conductor#491; `Conductor.Core.CommandResults`), so no Stop and
+  no column waits for the next read of a Sensor: a move or a put in Draft gives the Card's `Column` Fact, which the
+  `card` query reads, and the merge and the ask to end the session go to the Stops through `StateKeeper.StopRecorder`.
+
   It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.StopRecorder`
   (conductor#275): at a Clock Fact at which the list changed and the TechLead is between turns, it publishes a
   `ToDoChanged` Event, from which the CommandPicker picks `TellTechLead`. It records each list that the TechLead read
@@ -264,7 +268,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @doc """
   Writes `entry`, one run of a Command, into the Action log of its Card, at the time of the last `Clock` Fact
-  (conductor#59): `:ok`, or `:error` when the write fails or no `Clock` Fact came yet. ObanUniqueJob calls it.
+  (conductor#59): `:ok`, or `:error` when the write fails or no `Clock` Fact came yet. ObanUniqueJob calls it. The
+  result of the run changes the Facts of the Card in the same call (conductor#491).
   """
   @spec log_action(StopRecorder.action()) :: :ok | :error
   def log_action(entry), do: GenServer.call(__MODULE__, {:log_action, entry})
@@ -495,10 +500,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # A Column Fact also keeps the Board order of the Build column between two reconciles (conductor#203).
   # It names the Fact by its field `column`, which no other Fact has.
-  def handle_call({:update, %{card: card, column: column} = fact}, _from, state),
-    do:
-      {:reply, :ok,
-       card_fact(%{state | build_order: CardMarks.order(state.build_order, card, column)}, fact)}
+  def handle_call({:update, %{card: _card, column: _column} = fact}, _from, state),
+    do: {:reply, :ok, column_fact(state, fact)}
 
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, card_fact(state, fact)}
@@ -562,9 +565,17 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # One run of a Command, for log_action/1, at the time of the last Clock Fact.
   # A run of tell_tech_lead that typed marks the TechLead's list as typed (conductor#275).
+  # The result of the run is a Fact of its Card at once (conductor#491): a new column goes in as a Column Fact, as the
+  # Board Sensor's would.
   def handle_call({:log_action, entry}, _from, state) do
-    {result, stops} = StopRecorder.log_action(state.stops, entry)
-    {:reply, result, %{state | stops: stops}}
+    {result, stops, columns} = StopRecorder.log_action(state.stops, entry)
+
+    state =
+      for column <- columns,
+          reduce: %{state | stops: stops},
+          do: (state -> column_fact(state, column))
+
+    {:reply, result, state}
   end
 
   # The Action log of one Card, for actions_of/1.
@@ -645,6 +656,10 @@ defmodule Conductor.Runtime.StateKeeper do
     before = if entry.behind?, do: nil, else: entry.walk
     RunAgain.answer(fact, walk, results, Events.of_update(card, entry.facts, facts, before, walk))
   end
+
+  # Puts the Column Fact `fact` in the Facts of its Card, and keeps the Board order of the Build column (conductor#203).
+  defp column_fact(state, %{card: card, column: column} = fact),
+    do: card_fact(%{state | build_order: CardMarks.order(state.build_order, card, column)}, fact)
 
   # Puts `fact` in the Facts of its Card. When the Card's walk steps into Build, the Engineers get their turns at once,
   # so a Card that a webhook read does not wait for the next pass (conductor#203).

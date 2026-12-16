@@ -7,6 +7,8 @@ defmodule Conductor.Runtime.StateKeeperTest do
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
   use Conductor.DataCase, async: false
 
+  import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
+
   alias Conductor.Core.CardSpec
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
@@ -463,6 +465,57 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
       old = %CardState{card: "c#1", facts: %{"card" => %{"body" => "", "labels" => ["x"]}}}
       assert CardState.facts(old).card.label_ids == %{}
+    end
+  end
+
+  # conductor#491: a Command that is done changes the Facts of its Card in the call that writes the Action log, so the
+  # `card` query gives the new column before the Board Sensor reads the Card again (conductor#485,
+  # Dendral-Platform#814).
+  describe "a Command result is a Fact of its Card (conductor#491)" do
+    setup do
+      :ok = StateKeeper.update_time(%Conductor.Core.Facts.Clock{now: ~U[2026-12-16 17:00:00Z]})
+    end
+
+    test "a move that is done gives the card query its column at once", %{card: card} do
+      :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+
+      assert log(card, "move_card", "done", %{"column" => "Build"}) == :ok
+      assert StateKeeper.column(card) == "Build"
+      assert CardState.facts(Repo.get!(CardState, card)).column == "Build"
+      assert [%{command: "move_card", result: "done"}] = elem(StateKeeper.actions_of(card), 1)
+
+      assert log(card, "move_into_build", "done") == :ok
+      assert StateKeeper.column(card) == "Build"
+    end
+
+    test "a put in Draft that is done gives a Card on no column the column Draft", %{card: card} do
+      assert StateKeeper.column(card) == nil
+      assert log(card, "put_in_draft", "done") == :ok
+      assert StateKeeper.column(card) == "Draft"
+    end
+
+    test "a merge or a move that found the Card on no column gives the column Draft", %{
+      card: card
+    } do
+      :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+
+      assert log(card, "merge_pull_request", "stopped: :not_on_board", %{"head" => "c0ffee1"}) ==
+               :ok
+
+      assert StateKeeper.column(card) == "Draft"
+    end
+
+    test "a run that failed or stopped changes no column, and the Board Sensor's next read still wins",
+         %{card: card} do
+      :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+
+      assert log(card, "move_card", "failed: :timeout", %{"column" => "Build"}) == :ok
+      assert log(card, "put_in_draft", ~s[stopped: {:on_board, "Review"}]) == :ok
+      assert StateKeeper.column(card) == "Review"
+
+      assert log(card, "move_card", "done", %{"column" => "Done"}) == :ok
+      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+      assert StateKeeper.column(card) == "Build"
     end
   end
 end

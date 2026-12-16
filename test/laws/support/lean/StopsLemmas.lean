@@ -1,0 +1,129 @@
+module
+
+public import Lynx
+public import Elixir.Conductor.Laws.Stops
+
+/-!
+The lemmas of the laws of the Stops (conductor#491). Lynx checks this module after it translates
+`Conductor.Core.Stops.Known` and `test/laws/support/stops_laws.ex`, and before the laws, whose proofs use these lemmas.
+
+Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
+fails:
+- `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
+- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`: one law each.
+
+Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
+Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
+splits the Build queue and the required checks only for `no-reason`, the one Cause whose result reads them.
+-/
+
+@[expose] public section
+
+open Elixir.Conductor.Laws.Stops
+
+namespace StopsCommon
+
+theorem boolean_cases {t : Lynx.Term} (h : Erlang.erlang.«is_boolean/1» t = .ok Lynx.Term.true) :
+    t = .atom "true" ∨ t = .atom "false" := by
+  cases t <;> simp [Erlang.erlang.«is_boolean/1»] at h ⊢
+  rename_i a; by_cases h1 : a = "true" <;> by_cases h2 : a = "false" <;> simp_all
+
+theorem stage_cases {t : Lynx.Term} (h : «stage?/1» t = .ok Lynx.Term.true) :
+    t = .atom "nil" ∨ t = .atom "draft" ∨ t = .atom "build" ∨ t = .atom "review" ∨ t = .atom "done" := by
+  cases t <;> simp [«stage?/1»] at h ⊢
+  rename_i a
+  by_cases h1 : a = "nil" <;> by_cases h2 : a = "draft" <;> by_cases h3 : a = "build" <;>
+    by_cases h4 : a = "review" <;> simp_all
+
+theorem waiting_cases {t : Lynx.Term} (h : «waiting?/1» t = .ok Lynx.Term.true) :
+    t = .atom "true" ∨ t = .atom "false" ∨ t = .atom "unknown" := by
+  cases t <;> simp [«waiting?/1», Erlang.erlang.«is_boolean/1», Erlang.erlang.«==/2»] at h ⊢
+  rename_i a; by_cases h1 : a = "true" <;> by_cases h2 : a = "false" <;> simp_all
+
+theorem unreported_cases {t : Lynx.Term} (h : «unreported?/1» t = .ok Lynx.Term.true) :
+    t = .atom "nil" ∨ t = .atom "unknown" ∨ ∃ entries, t = .map entries := by
+  cases t <;> simp [«unreported?/1», Erlang.erlang.«is_map/1»] at h ⊢
+  rename_i a; by_cases h1 : a = "nil" <;> simp_all
+
+theorem kind_cases {t : Lynx.Term} (h : «kind?/1» t = .ok Lynx.Term.true) :
+    t = .atom "nil" ∨ t = .atom "owner_decision" ∨ t = .atom "guard_refused" ∨ t = .atom "blocked" ∨
+    t = .atom "spec_invalid" ∨ t = .atom "pull_request_unlinked" ∨ t = .atom "ci_running" ∨
+    t = .atom "ci_failed" ∨ t = .atom "merge_not_run" ∨ t = .atom "session_not_ended" ∨
+    t = .atom "conductor_error" ∨ t = .atom "engineer_waiting" ∨ t = .atom "engineer_not_started" ∨
+    t = .atom "no_reason" := by
+  by_cases hn : t = .atom "nil"
+  · exact Or.inl hn
+  · right
+    simp [«kind?/1», Erlang.erlang.«==/2», hn] at h
+    unfold «cause_of/1» at h
+    split at h <;> simp_all [Erlang.erlang.«/=/2»]
+
+theorem andAlso_true {l r : Except Lynx.Exception Lynx.Term} {b : Bool}
+    (h : Lynx.Except.andAlso l r b = .ok Lynx.Term.true) : l = .ok Lynx.Term.true ∧ r = .ok Lynx.Term.true := by
+  cases l with
+  | error e => simp [Lynx.Except.andAlso, bind, Except.bind] at h
+  | ok v =>
+    simp only [Lynx.Except.andAlso, bind, Except.bind] at h
+    split at h <;> simp_all
+
+/-- The map of `view/5`. -/
+def view (stage merged ending waiting unreported : Lynx.Term) : Lynx.Term :=
+  .map [(.atom "unreported", unreported), (.atom "waiting?", waiting), (.atom "ending?", ending),
+    (.atom "merged?", merged), (.atom "stage", stage)]
+
+/-- What `inputs?/2` accepts: each Cause by its kind, each Stage, and each value of the view's fields. -/
+theorem inputs_facts {kind stage merged ending waiting unreported : Lynx.Term}
+    (h : «inputs?/2» kind (view stage merged ending waiting unreported) = .ok Lynx.Term.true) :
+    «kind?/1» kind = .ok Lynx.Term.true ∧
+    (stage = .atom "nil" ∨ stage = .atom "draft" ∨ stage = .atom "build" ∨ stage = .atom "review" ∨
+      stage = .atom "done") ∧
+    (merged = .atom "true" ∨ merged = .atom "false") ∧ (ending = .atom "true" ∨ ending = .atom "false") ∧
+    (waiting = .atom "true" ∨ waiting = .atom "false" ∨ waiting = .atom "unknown") ∧
+    (unreported = .atom "nil" ∨ unreported = .atom "unknown" ∨ ∃ entries, unreported = .map entries) := by
+  simp [view, «inputs?/2», Lynx.Term.getMapKeys] at h
+  obtain ⟨⟨⟨⟨⟨hk, hs⟩, hm⟩, he⟩, hw⟩, hu⟩ := h
+  exact ⟨hk, stage_cases hs, boolean_cases hm, boolean_cases he, waiting_cases hw, unreported_cases hu⟩
+
+end StopsCommon
+
+namespace NoStopContradictsAFinishedCommand
+open StopsCommon
+
+set_option maxHeartbeats 4000000 in
+theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
+    (requires : «no_stop_contradicts_a_finished_command:requires/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true) :
+    «no_stop_contradicts_a_finished_command:ensures/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true := by
+  change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
+  obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts requires
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
+  first
+    | rfl
+    | (rcases hw with rfl | rfl | rfl <;> rcases hu with rfl | rfl | ⟨entries, rfl⟩ <;> rfl)
+
+end NoStopContradictsAFinishedCommand
+
+namespace UnknownFactNeverSaysNothingToWaitOn
+open StopsCommon
+
+set_option maxHeartbeats 4000000 in
+theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
+    (requires : «unknown_fact_never_says_nothing_to_wait_on:requires/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true) :
+    «unknown_fact_never_says_nothing_to_wait_on:ensures/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso («inputs?/2» kind (view stage merged ending waiting unreported))
+    (Lynx.Except.orElse (Erlang.erlang.«==/2» waiting (.atom "unknown"))
+      (Erlang.erlang.«==/2» unreported (.atom "unknown"))) true = _ at requires
+  obtain ⟨hi, hor⟩ := andAlso_true requires
+  obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts hi
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
+  first
+    | rfl
+    | (rcases hw with rfl | rfl | rfl <;> rcases hu with rfl | rfl | ⟨entries, rfl⟩ <;>
+        first | rfl | simp [Erlang.erlang.«==/2»] at hor)
+
+end UnknownFactNeverSaysNothingToWaitOn
