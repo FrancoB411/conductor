@@ -178,6 +178,13 @@ defmodule ConductorWeb.MilestoneLayoutTest do
     assert Lines.faults([%{from: "A", to: "B", points: [{0, 0}, {0, 10}, {10, 10}]}]) == 0
   end
 
+  test "a path keeps the fraction of a point and drops the fraction of a whole one" do
+    alias ConductorWeb.MilestoneLayout.Lines
+
+    assert Lines.rounded([{0.5, 0}, {0.5, 10.25}, {4.0, 10.25}]) ==
+             "M0.5,0 L0.5,8.5 Q0.5,10.25 2.25,10.25 L4,10.25"
+  end
+
   test "a milestone with no Card draws only the milestone node" do
     for columns <- 1..4 do
       layout = MilestoneLayout.layout([], [], columns, &height/1)

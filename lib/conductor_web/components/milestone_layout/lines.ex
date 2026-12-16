@@ -98,15 +98,12 @@ defmodule ConductorWeb.MilestoneLayout.Lines do
   defp near?({kind, c1, l1, h1, _, _}, {kind, c2, l2, h2, _, _}),
     do: abs(c1 - c2) < @apart and max(l1, l2) - min(h1, h2) < @apart
 
-  # Two segments of lines of no shared Card touch: a horizontal and a vertical one meet, or two of one kind overlap on
-  # one line.
+  # A horizontal and a vertical segment of lines of no shared Card meet. `meets/2` gives only such a pair.
   defp crosses?({_, _, _, _, from, _}, {_, _, _, _, from, _}), do: false
   defp crosses?({_, _, _, _, _, to}, {_, _, _, _, _, to}), do: false
 
   defp crosses?({:h, y, l, h, _, _}, {:v, x, t, u, _, _}),
     do: x >= l - 0.5 and x <= h + 0.5 and y >= t - 0.5 and y <= u + 0.5
-
-  defp crosses?(_a, _b), do: false
 
   @doc "The length of a line through `points`, in px."
   @spec length_of([point()]) :: number()
