@@ -159,7 +159,10 @@ defmodule Conductor.Features.Conductor79Test do
   # database already holds the migration at its own version.
   defp migrate(name) do
     [file] = Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*_#{name}.exs"))
-    [{module, _bytecode}] = Code.require_file(file)
+    # The test of conductor#488 requires the same file, so either test may require it first.
+    [_line, name] = Regex.run(~r/^defmodule ([\w.]+) do/m, File.read!(file))
+    Code.require_file(file)
+    module = Code.ensure_loaded!(Module.concat([name]))
     :ok = Migrator.up(Repo, System.unique_integer([:positive]), module, log: false)
   end
 

@@ -25,19 +25,15 @@ defmodule Conductor.Features.Conductor488Test do
     {"saved_at", "TEXT", 1}
   ]
 
-  # Each migration as {version, module}. The test compiles each file one time, as the Migrator does when it reads the
-  # folder, so no scenario defines a migration module again.
+  # Each migration as {version, module}. `Code.require_file/1` compiles a file only when no test required it before,
+  # as the test of conductor#79 does, so no test defines a migration module again.
   setup_all do
     migrations =
       for file <- Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*.exs")) do
         {version, "_" <> _name} = Integer.parse(Path.basename(file))
-
-        [module] =
-          for {module, _binary} <- Code.compile_file(file),
-              function_exported?(module, :__migration__, 0),
-              do: module
-
-        {version, module}
+        [_line, name] = Regex.run(~r/^defmodule ([\w.]+) do/m, File.read!(file))
+        Code.require_file(file)
+        {version, Code.ensure_loaded!(Module.concat([name]))}
       end
 
     [migrations: migrations]
