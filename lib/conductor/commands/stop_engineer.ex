@@ -4,7 +4,7 @@ defmodule Conductor.Commands.StopEngineer do
   off the Board, its issue is closed, or the StateKeeper does not keep it (conductor#58, conductor#464).
 
   It asks the Authorizer first; only the system Scope and the Owner may end an Engineer. Then the AI Session Adapter ends
-  the Engineer the way a person does, and removes the Card's clone when it holds no work that is not pushed. The
+  the Engineer the way a person does, when it runs, and deletes the Card's Linux user with its clone (conductor#478). The
   Adapter works from what is on the machine, so a second run, such as a retry after a restart, changes nothing more.
   The Adapter's module in config knows the tool; this Command knows none.
 

@@ -107,6 +107,7 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.owner_merges(card)
     reconcile()
     assert StateKeeperReads.stage(card) == :done
+    still_runs(card)
     :ok
   end
 
@@ -194,6 +195,7 @@ defmodule Conductor.Features.Conductor53Test do
     reconcile()
     Fake.owner_merges(card42)
     reconcile()
+    still_runs(card42)
     HookPass.send(card42, "Stop", @t0, %{"last_assistant_message" => "Merged."})
     StopsPass.run(later(@t0, 10))
 
@@ -221,6 +223,14 @@ defmodule Conductor.Features.Conductor53Test do
   end
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  # Since conductor#478 the Card's end runs the Stop Command at once, which ends the test Engineer. A session that still
+  # runs after the end is one whose end failed, or a session that a person started again: the test Engineer starts
+  # again, as the Engineers Sensor then finds it.
+  defp still_runs(card) do
+    refute FakeAISession.running?(card)
+    :ok = FakeAISession.start(card, "the first prompt")
+  end
 
   defp new_card do
     card = "conductor##{System.unique_integer([:positive])}"

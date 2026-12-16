@@ -342,10 +342,12 @@ Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 - Where: `command_picker.ex`, `show/1`.
 - Check: unit test over the whole input. Why: four changes, one Command or none each.
 
-**Law 2.2.9. `stop/1` ends the Engineer only when it runs.** For any `WorkEnded` Event, `stop/1` gives one
-`:stop_engineer` with the fingerprint `<card>:stop_engineer` when `engineer?` is true, and none when false.
-- Where: `command_picker.ex:149-152`.
-- Check: unit test over the whole input. Why: one boolean; `command_picker_test.exs:267` has it.
+**Law 2.2.9. Every end of a Card's work deletes its Linux user.** For any `WorkEnded` Event, whatever `why`,
+`engineer?` and `found?` say, `stop/1` gives one `:stop_engineer` with the fingerprint `<card>:stop_engineer`. That
+Command ends the Engineer when it runs and deletes the Card's user (conductor#478).
+- Where: `command_picker.ex`, `stop/1`.
+- Check: property test (`test/laws/every_work_end_deletes_the_user_test.exs`). Why: `stop/1` is outside `pick/1`, so
+  Lynx does not translate it.
 
 **Law 2.2.10. `redraw/1` gives a Command if and only if the drawn text differs.** For any `Dependencies` Fact,
 `redraw/1` gives one `:redraw_roadmap` whose `text` is the rendered graph, unless `drawn` equals that text, when it

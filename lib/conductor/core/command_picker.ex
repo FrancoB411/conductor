@@ -234,16 +234,15 @@ defmodule Conductor.Core.CommandPicker do
   end
 
   @doc """
-  The Command for `event`, the end of a Card's work (conductor#58): `:stop_engineer`, which ends the Card's Engineer,
-  when the Engineer runs, and none when it does not. Its fingerprint is `<card>:stop_engineer`, so ObanUniqueJob ends
-  the Engineer of a Card once, however many Events of the Card come. `pick/1` does not call it, so the laws of `pick/1`
-  stay as they are.
+  The Command for `event`, the end of a Card's work (conductor#58): `:stop_engineer`, which ends the Card's Engineer
+  when it runs and then deletes the Card's Linux user. Every `WorkEnded` gives it, whether the Engineer runs or not, so
+  no user outlives its Card (conductor#478; test/laws/every_work_end_deletes_the_user_test.exs). Its fingerprint is
+  `<card>:stop_engineer`, so ObanUniqueJob ends the Card once, however many Events of the Card come. `pick/1` does not
+  call it, so the laws of `pick/1` stay as they are.
   """
   @spec stop(WorkEnded.t()) :: [command()]
-  def stop(%WorkEnded{card: card, engineer?: true}),
+  def stop(%WorkEnded{card: card}),
     do: [%{command: @stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}]
-
-  def stop(%WorkEnded{}), do: []
 
   @doc """
   The Command for `event`, the end of the Engineer of a Card whose work goes on (conductor#202):
