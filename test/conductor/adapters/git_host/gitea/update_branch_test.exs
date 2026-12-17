@@ -9,6 +9,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea_stub: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
 
   # The newest commit of cassette-49-base when the cassettes were recorded.
@@ -69,5 +70,76 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
       assert {:ok, %{behind: nil} = pull_request} = Gitea.pull_request("conductor#108")
       assert MasterCurrent.check(%{pull_request: pull_request}) == :pass
     end)
+  end
+
+  # dendral/conductor#495: Gitea stores a pull request's `merge_base` some time after a push, so the GitHost asks
+  # Gitea's compare API whether the head lacks a master commit, and an update with nothing to merge is done. Each test
+  # has its own test org of the Gitea twin.
+  describe "a stored merge base that can be old (conductor#495)" do
+    setup do
+      Twin.new_org()
+      card = Twin.add_card()
+      Twin.open_pull_request(card, "c0ffee1")
+      Twin.ci(card, "success")
+      Twin.move_master(card)
+      {:ok, %{card: card}}
+    end
+
+    test "a branch with the newest master and an old stored merge base is behind nothing", %{
+      card: card
+    } do
+      Twin.merge_master(card, "pushed1")
+      Twin.stale_merge_base(card)
+
+      assert {:ok, %{behind: nil, head: "pushed1"} = pull_request} = Gitea.pull_request(card)
+      assert MasterCurrent.check(%{pull_request: pull_request}) == :pass
+    end
+
+    test "a branch that lacks master is behind the newest master, and MasterCurrent still fails",
+         %{card: card} do
+      # The twin's master starts at master-0, and another Card's merge made master-1.
+      assert {:ok, %{behind: "master-1"} = pull_request} = Gitea.pull_request(card)
+      assert MasterCurrent.check(%{pull_request: pull_request}) == :fail
+
+      # The update still runs, and its new commit holds master.
+      assert Gitea.update_branch(card) == :ok
+      assert {:ok, %{behind: nil, head: "update-1"}} = Gitea.pull_request(card)
+    end
+
+    test "a failed compare is an error, not a branch with the newest master", %{card: card} do
+      Twin.fail(card, :compare, 500)
+      assert {:error, "Gitea answered 500: " <> _why} = Gitea.pull_request(card)
+    end
+
+    test "an update that Gitea refuses is done when a fresh read shows the branch holds master",
+         %{card: card} do
+      Twin.merge_master(card, "pushed1")
+      Twin.stale_merge_base(card)
+
+      # The twin answers 500 to an update with nothing to merge, as Gitea did on Wed 2026-12-16.
+      assert Gitea.update_branch(card) == :ok
+      assert %{head: "pushed1"} = Twin.pull_request(card)
+    end
+
+    test "an update that Gitea refuses keeps its error while the branch lacks master", %{
+      card: card
+    } do
+      Twin.fail(card, :update_pull, 500)
+      assert {:error, "Gitea answered 500: " <> _why} = Gitea.update_branch(card)
+    end
+
+    test "an update that Gitea refuses keeps its error when the fresh read fails", %{card: card} do
+      Twin.merge_master(card, "pushed1")
+      Twin.stale_merge_base(card)
+      Twin.fail(card, :compare, 500)
+      assert {:error, "Gitea answered 500: " <> _why} = Gitea.update_branch(card)
+    end
+
+    test "a merge refused while the branch holds master is not behind master", %{card: card} do
+      Twin.merge_master(card, "pushed1")
+      Twin.stale_merge_base(card)
+
+      assert {:error, {:not_merged, "0ld", _why}} = Gitea.merge(card, "0ld")
+    end
   end
 end

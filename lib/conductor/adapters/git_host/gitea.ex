@@ -23,7 +23,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   fixes (conductor#198).
 
   `update_branch/1` updates the branch of a Card's open pull request from master, with Gitea's update of a pull request
-  (conductor#49). `pull_request/1` names the newest commit of master when the branch lacks it (`behind`).
+  (conductor#49). `pull_request/1` names the newest commit of master when the branch lacks it (`behind`): Gitea's
+  compare API counts the master commits that the head lacks (conductor#495).
 
   `post_status/4` posts the result of one Check on a commit as a Gitea commit status `conductor/<Check>`
   (conductor#54). The CI result that `pull_request/1` reads leaves those statuses out, so Conductor's own post never
@@ -803,7 +804,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     sha = pull["head"]["sha"]
 
     with {:ok, status} <-
-           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []) do
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{sha}/status", []),
+         {:ok, behind} <- behind(repo, pull) do
       statuses = status["statuses"] || []
 
       {:ok,
@@ -813,7 +815,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          ci: ci(statuses),
          merged: pull["merged"] == true,
          unlinked: nil,
-         behind: behind(pull),
+         behind: behind,
          title: pull["title"],
          mergeable: pull["mergeable"],
          ci_commit: status["sha"] || sha,
@@ -901,16 +903,39 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # of config completes. A full address stays as it is.
   defp log(url), do: setting(:url) |> URI.merge(url) |> URI.to_string()
 
-  # The newest commit of master when the open pull request lacks it (conductor#49): Gitea's `merge_base` of the pull
-  # request is not the newest commit of its base branch (`base.sha`). Gitea moves the merge base when it updates the
-  # branch. A merged or closed pull request is behind nothing.
-  defp behind(%{"state" => "open", "merge_base" => base, "base" => %{"sha" => master}})
-       when is_binary(base) and is_binary(master) and base != master,
-       do: master
+  # The newest commit of master when the open pull request lacks it (conductor#49), or nil. Gitea stores the pull
+  # request's `merge_base` some time after a push or an update, so a stored `merge_base` that is not the newest
+  # commit of the base branch (`base.sha`) can be old (conductor#495). Then Gitea's compare API counts the commits of
+  # master that the head lacks (`lacks/3`). A stored `merge_base` equal to `base.sha` needs no compare. A merged or
+  # closed pull request is behind nothing.
+  defp behind(repo, %{
+         "state" => "open",
+         "merge_base" => base,
+         "head" => %{"sha" => head},
+         "base" => %{"sha" => master}
+       })
+       when is_binary(head) and is_binary(master) and base != master,
+       do: lacks(repo, head, master)
 
-  # The read of a pull request after a refused merge (conductor#308): a failed read is not behind.
-  defp behind({:ok, pull}), do: behind(pull)
-  defp behind(_pull), do: nil
+  defp behind(_repo, _pull), do: {:ok, nil}
+
+  # `master` when the commit `head` lacks a commit of it, or nil: Gitea's compare of `head...master` counts the commits
+  # of master after their merge base (conductor#495). Only a count of 0 holds master: an answer with no count is behind,
+  # so the update runs, as before. A failed compare is an error: the Fact is unknown.
+  defp lacks(repo, head, master) do
+    with {:ok, compare} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/compare/#{head}...#{master}", []),
+         do: {:ok, if(compare["total_commits"] != 0, do: master)}
+  end
+
+  # Whether the read of a pull request after a refusal shows that the branch lacks master (conductor#308): a failed
+  # read is not behind.
+  defp behind_now?(repo, card) do
+    with {:ok, pull} when is_map(pull) <- find_pull(card),
+         {:ok, master} when is_binary(master) <- behind(repo, pull),
+         do: true,
+         else: (_not_behind -> false)
+  end
 
   # The open pull request on the Card's branch, which Gitea does not link to the Card, or nil.
   defp unlinked(card) do
@@ -1072,7 +1097,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
       cond do
         response.status == 200 -> :ok
-        card |> find_pull() |> behind() -> {:error, {:behind_master, head, why(response)}}
+        behind_now?(repo, card) -> {:error, {:behind_master, head, why(response)}}
         true -> {:error, {:not_merged, head, why(response)}}
       end
     end
@@ -1084,6 +1109,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   `POST /repos/{owner}/{repo}/pulls/{index}/update`, conductor#49). Gitea answers 409 when master changed the same
   lines: `{:error, {:conflict, reason}}`, with Gitea's message. A merged pull request gives `:ok`: its branch needs no
   update (conductor#307). A Card with no open or merged pull request gives `{:error, {:no_pull_request, card}}`.
+
+  Gitea answers an error, such as 500, to an update with nothing to merge (conductor#495): the branch got master
+  between the read that picked the update and the update. After any other refusal, the update reads the pull request
+  again; when that read shows the open branch holds the newest master, the update is done (`:ok`). A failed read keeps
+  the refusal.
   """
   @spec update_branch(String.t()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card) do
@@ -1093,12 +1123,22 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{pull["number"]}/update"
       response = Req.post!(req(:read_token), url: path, params: [style: "merge"])
 
-      case response do
-        %{status: 200} -> :ok
-        %{status: 409, body: %{"message" => message}} -> {:error, {:conflict, message}}
-        _other -> {:error, why(response)}
-      end
+      updated(repo, card, response)
     end
+  end
+
+  defp updated(_repo, _card, %{status: 200}), do: :ok
+
+  defp updated(_repo, _card, %{status: 409, body: %{"message" => message}}),
+    do: {:error, {:conflict, message}}
+
+  # Any other refusal: done when a fresh read shows the Card's open pull request holds the newest master
+  # (conductor#495).
+  defp updated(repo, card, response) do
+    with {:ok, %{"state" => "open"} = pull} <- find_pull(card),
+         {:ok, nil} <- behind(repo, pull),
+         do: :ok,
+         else: (_not_done -> {:error, why(response)})
   end
 
   @impl true
