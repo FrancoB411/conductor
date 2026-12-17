@@ -23,10 +23,11 @@ defmodule Conductor.Core.Stops do
      (`SpecValid`, conductor#199): `spec-invalid`. Its text names each broken rule. It waits on the TechLead, and
      becomes a Delay past its budget, so the Owner sees a Card that waits too long (conductor#122).
   4. A Card in Draft is not stopped: it waits for the Owner's move into Build.
-  5. The AI Coding Tool's own guard refused a call that the Card names, and no prompt of the TechLead or of the Owner
-     answered it yet: `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person
-     decides, even while the Engineer works on. Its text quotes the refusal and the Card's line
-     (`Conductor.Core.Refusals`).
+  5. The AI Coding Tool's own guard refused a call that the Card names, and the Engineer is stuck on it: the refusal is
+     its newest hook, or it ended its turn right after the refusal (`Conductor.Core.Stops.Known.stuck/2`,
+     conductor#512): `guard-refused` (conductor#222). No setting of Conductor lifts such a refusal, so a person decides.
+     Each later hook of the Engineer moves past the refusal, so the Card's state comes from the current Facts. Its text
+     quotes the refusal and the Card's line (`Conductor.Core.Refusals`).
   6. A Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries (conductor#309):
      `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
      (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
@@ -85,7 +86,8 @@ defmodule Conductor.Core.Stops do
   (`test/laws/support/stops_laws.ex`).
 
   A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`), so no two Stops of a Card
-  overlap (conductor#492). A `guard-refused` Stop ends at the time of its answer (`answered`).
+  overlap (conductor#492). A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
+  ended by the Engineer (conductor#512).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
   works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
@@ -205,8 +207,8 @@ defmodule Conductor.Core.Stops do
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   or stopped (nil for none), whether
   the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
-  Review breaks (`spec`, [] for none), the newest refusal of its AI Coding Tool's guard that no prompt answered yet
-  (nil for none), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
+  Review breaks (`spec`, [] for none), the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with
+  the Card's line that names it (`refused`, nil for none, conductor#512), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
   with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
   for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
   merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
@@ -215,9 +217,8 @@ defmodule Conductor.Core.Stops do
   (`starting`, nil for none, conductor#472). Two Facts come from Conductor's own Commands (conductor#491): whether
   Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
   (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
-  Three more come from conductor#492: the Command of the Card in flight (`acting`, nil for none), the end of the
-  Card's newest ended Stop (`ended_at`, nil for none), and the time at which a person answered the refusal of the
-  Card at this Clock Fact (`answered`, nil for none). Two more come from conductor#496: the Card's newest Command that
+  Two more come from conductor#492: the Command of the Card in flight (`acting`, nil for none), and the end of the
+  Card's newest ended Stop (`ended_at`, nil for none). Two more come from conductor#496: the Card's newest Command that
   moves it (`acted`, nil for none), and the time of the StateKeeper's first Clock Fact (`known_from`, nil for none).
   """
   @type view :: %{
@@ -242,7 +243,6 @@ defmodule Conductor.Core.Stops do
           optional(:starting) => DateTime.t() | nil,
           optional(:acting) => acting() | nil,
           optional(:ended_at) => DateTime.t() | nil,
-          optional(:answered) => DateTime.t() | nil,
           optional(:acted) => acted() | nil,
           optional(:known_from) => DateTime.t() | nil
         }
@@ -289,8 +289,7 @@ defmodule Conductor.Core.Stops do
   @doc """
   The changes to the Stops of the Card of `view` at `now`, with `open` its open Stop or nil: none while the Cause and
   its start stay the same, and none while an unread Fact hides the Cause (conductor#491). A Stop ends at the time that its end is known (a prompt, or the Engineer's next turn end),
-  else at `now`, and the next Stop starts at that same time. A `guard-refused` Stop ends at the time of the answer,
-  by `answered` (conductor#492). A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`),
+  else at `now`, and the next Stop starts at that same time. A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`),
   so no two Stops of a Card overlap. An open `conductor-error` Stop whose failed Command or error changed gets its new
   text.
   """
@@ -303,19 +302,18 @@ defmodule Conductor.Core.Stops do
   def changes(open, view, now) do
     {cause, since} = cause(view, now)
 
-    case answered(open, cause, view) do
-      nil -> moved(open, {cause, since}, view, now)
-      at -> [{:end, at, answered_by(at, view)} | start(cause, later(since || now, at), view)]
+    # None while an unread Fact hides the Cause, but the end of a refusal's Stop that the Engineer moved past
+    # (conductor#512).
+    case cause do
+      :unknown -> if moved_past?(open, view), do: [{:end, now, "engineer"}], else: []
+      cause -> moved(open, {cause, since}, view, now)
     end
   end
 
-  # The changes when no answer ends a refusal: none while an unread Fact hides the Cause; else the end at the time that
-  # the new state began, the new text of the same Cause, or the end now.
+  # The changes when the Cause is known: the end at the time that the new state began, the new text of the same Cause,
+  # or the end now.
   defp moved(open, {cause, since}, view, now) do
     cond do
-      cause == :unknown ->
-        []
-
       after?(since, open.began_at) ->
         [{:end, since, ended_by(open, cause, view)} | start(cause, since, view)]
 
@@ -616,24 +614,6 @@ defmodule Conductor.Core.Stops do
   defp later(at, nil), do: at
   defp later(at, floor), do: if(DateTime.compare(at, floor) == :lt, do: floor, else: at)
 
-  # The time at which a person answered the refusal of an open `guard-refused` Stop that this Clock Fact ends; nil for
-  # any other change (conductor#492). An unread Fact keeps the Stop open.
-  defp answered(%{cause: "guard-refused", began_at: began_at}, cause, %{
-         answered: %DateTime{} = at
-       })
-       when cause not in ["guard-refused", :unknown] do
-    if after?(at, began_at), do: at
-  end
-
-  defp answered(_open, _cause, _view), do: nil
-
-  # Who answered a refusal at `at`: the sender of the prompt of that time, or `answered` for a `tell_engineer`.
-  defp answered_by(at, %{engineer: %Engineer{prompted_at: at, from: from}})
-       when from in ["tech-lead", "owner"],
-       do: from
-
-  defp answered_by(_at, _view), do: "answered"
-
   # The text of a Stop that starts at `at`: each open blocker, each rule that the Card's text breaks, the refusal of the
   # guard and the Card's line, the form that links an unlinked pull request, each required check with no status once
   # "No CI started after" passed, else the Engineer's last message.
@@ -725,25 +705,34 @@ defmodule Conductor.Core.Stops do
 
   defp new_text(_open, _view), do: []
 
-  # Who or what ended `open`: a person's answer to a refusal (`answered`, in `changes/3`); the sender of the prompt that
-  # started a turn; the Owner, who answered the dialog of an
+  # Who or what ended `open`: the Engineer, which moved past the refusal of a `guard-refused` Stop (conductor#512); the
+  # sender of the prompt that started a turn; the Owner, who answered the dialog of an
   # asking Stop, after which a tool ran; the Engineer, which worked by itself and stopped again; the close of the Card
   # or the end of its session; or another Fact of the Card.
-  defp ended_by(_open, nil, %{engineer: %Engineer{hook: "UserPromptSubmit", from: from}}),
+  defp ended_by(open, cause, view) do
+    if moved_past?(open, view), do: "engineer", else: ended_by_fact(open, cause, view)
+  end
+
+  defp ended_by_fact(_open, nil, %{engineer: %Engineer{hook: "UserPromptSubmit", from: from}}),
     do: from
 
-  defp ended_by(%{cause: "owner-decision"}, nil, %{engineer: %Engineer{hook: "PostToolUse"}}),
-    do: "owner"
+  defp ended_by_fact(%{cause: "owner-decision"}, nil, %{engineer: %Engineer{hook: "PostToolUse"}}),
+       do: "owner"
 
-  defp ended_by(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
+  defp ended_by_fact(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
 
-  defp ended_by(open, cause, %{over: over, engineer: engineer}) do
+  defp ended_by_fact(open, cause, %{over: over, engineer: engineer}) do
     cond do
       cause != nil and after?(time(engineer), open.began_at) -> "engineer"
       over != nil -> closed_by(open)
       true -> "card-changed"
     end
   end
+
+  # True when `open` is the Stop of a refusal, and the Card's Engineer is stuck on no refusal: a later hook moved it
+  # past the refusal (conductor#512).
+  defp moved_past?(%{cause: "guard-refused"}, %{engineer: %Engineer{refused: nil}}), do: true
+  defp moved_past?(_open, _view), do: false
 
   defp closed_by(%{cause: "session-not-ended"}), do: "session-ended"
   defp closed_by(_open), do: "card-closed"

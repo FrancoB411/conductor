@@ -23,7 +23,7 @@ Feature: Each state of a Card names who it waits on
   Scenario: The TechLead's answer ends a refusal
     Given a Card with an open guard-refused Stop
     When the TechLead answers the Engineer, and the Engineer ends its turn before the next Clock Fact
-    Then the guard-refused Stop ends at the time of the answer
+    Then the guard-refused Stop ends at the first Clock Fact after the answer
 
   Scenario: The status pill reads "Conductor acts" as data
     Given Conductor runs the Command merge_pull_request on a Card

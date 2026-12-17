@@ -4,14 +4,14 @@ public import Lynx
 public import Elixir.Conductor.Laws.Stops
 
 /-!
-The lemmas of the laws of the Stops (conductor#491, conductor#492). Lynx checks this module after it translates
+The lemmas of the laws of the Stops (conductor#491, conductor#492, conductor#512). Lynx checks this module after it translates
 `Conductor.Core.Stops.Known` and `test/laws/support/stops_laws.ex`, and before the laws, whose proofs use these lemmas.
 
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
 fails:
 - `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
 - `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `NoStateFallsToNoReason`,
-  `ABackgroundJobIsNoPersonsDecision`: one law each.
+  `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one law each.
 
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
@@ -161,3 +161,33 @@ theorem proof (kind jobs : Lynx.Term)
   rcases boolean_cases hb with rfl | rfl <;> rfl
 
 end ABackgroundJobIsNoPersonsDecision
+
+namespace NoCardIsStoppedByARefusalTheEngineerMovedPast
+open StopsCommon
+
+theorem stuck_cases {t : Lynx.Term} (h : «stuck?/1» t = .ok Lynx.Term.true) :
+    t = .atom "nil" ∨ t = .atom "newest" ∨ t = .atom "turn_ended" := by
+  cases t <;> simp [«stuck?/1»] at h ⊢
+  rename_i a
+  by_cases h1 : a = "nil" <;> by_cases h2 : a = "newest" <;> simp_all
+
+theorem hook_kind_cases {t : Lynx.Term} (h : «hook_kind?/1» t = .ok Lynx.Term.true) :
+    t = .atom "refusal" ∨ t = .atom "turn_end" ∨ t = .atom "idle_notice" ∨ t = .atom "other" := by
+  cases t <;> simp [«hook_kind?/1»] at h ⊢
+  rename_i a
+  by_cases h1 : a = "refusal" <;> by_cases h2 : a = "turn_end" <;> by_cases h3 : a = "idle_notice" <;> simp_all
+
+/-- How the Engineer is stuck, and each kind of its next hook: each hook that moves past the refusal leaves the
+Engineer stuck on none. -/
+theorem proof (stuck kind : Lynx.Term)
+    (requires : «no_card_is_stopped_by_a_refusal_the_engineer_moved_past:requires/2» stuck kind =
+      .ok Lynx.Term.true) :
+    «no_card_is_stopped_by_a_refusal_the_engineer_moved_past:ensures/2» stuck kind = .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso (Lynx.Except.andAlso («stuck?/1» stuck) («hook_kind?/1» kind) true)
+    («moves_past?/2» stuck kind) true = _ at requires
+  obtain ⟨hl, hm⟩ := andAlso_true requires
+  obtain ⟨hs, hk⟩ := andAlso_true hl
+  rcases stuck_cases hs with rfl | rfl | rfl <;> rcases hook_kind_cases hk with rfl | rfl | rfl | rfl <;>
+  first | rfl | simp [«moves_past?/2»] at hm
+
+end NoCardIsStoppedByARefusalTheEngineerMovedPast

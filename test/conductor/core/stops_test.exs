@@ -952,43 +952,52 @@ defmodule Conductor.Core.StopsTest do
                )
     end
 
-    test "a guard-refused Stop ends at the time of the answer, and the next Stop starts no earlier" do
-      answer = DateTime.add(@before, 300)
+    # conductor#512: the Stop of a refusal holds only while the Engineer is stuck on it. Once a later hook moved the
+    # Engineer past it, the Stop ends, ended by the Engineer, and the state of the current Facts starts.
+    test "a guard-refused Stop ends once the Engineer moved past the refusal, and the current Facts give the next" do
+      refusal = %Refusal{
+        card: "conductor#1",
+        tool: "Bash",
+        command: "npm i left-pad",
+        reason: "[R]",
+        at: 0
+      }
+
+      stuck = engineer("Stop", at: @before, refused: refusal, stuck: :turn_ended)
       turn_end = DateTime.add(@before, 360)
-      idle = engineer("Stop", at: turn_end, from: "tech-lead", prompted_at: answer)
+      moved_on = engineer("Stop", at: turn_end)
 
-      assert [{:end, ^answer, "tech-lead"}, {:start, %{cause: "ci-running", began_at: ^turn_end}}] =
-               Stops.changes(
-                 open("guard-refused", @before),
-                 view(engineer: idle, ci: "pending", answered: answer),
-                 @now
-               )
-
-      # The Engineer works after the answer: the Stop ends at the answer, and none starts.
-      working = engineer("UserPromptSubmit", at: answer, from: "owner", prompted_at: answer)
-
+      # Stuck: the Stop stays.
       assert Stops.changes(
                open("guard-refused", @before),
-               view(engineer: working, answered: answer),
+               view(engineer: stuck, refused: refusal),
                @now
              ) ==
-               [{:end, answer, "owner"}]
+               []
 
-      # A tell_engineer answered it: the Stop names the answer, not a person.
-      assert [{:end, ^answer, "answered"} | _start] =
+      # Moved past, then pushed and ended its turn: the Stop ends at that turn end, and CI is the next wait.
+      assert [
+               {:end, ^turn_end, "engineer"},
+               {:start, %{cause: "ci-running", began_at: ^turn_end}}
+             ] =
                Stops.changes(
                  open("guard-refused", @before),
-                 view(engineer: engineer("Stop", at: turn_end), ci: "pending", answered: answer),
+                 view(engineer: moved_on, ci: "pending"),
                  @now
                )
 
-      # An answer from before the Stop began is no answer: the Stop ends at the Engineer's turn end, as before.
-      assert [{:end, ^turn_end, "engineer"} | _start] =
-               Stops.changes(
-                 open("guard-refused", @before),
-                 view(engineer: idle, ci: "pending", answered: DateTime.add(@before, -1)),
-                 @now
-               )
+      # Moved past while it works: the Stop ends now, and none starts.
+      working = engineer("UserPromptSubmit", at: @before, from: "tech-lead")
+
+      assert Stops.changes(open("guard-refused", @before), view(engineer: working), @now) ==
+               [{:end, @now, "engineer"}]
+
+      # Moved past while an unread Fact hides the Cause: the Stop ends, and none starts until the Fact is read.
+      assert Stops.changes(
+               open("guard-refused", @before),
+               view(engineer: moved_on, waiting?: :unknown),
+               @now
+             ) == [{:end, @now, "engineer"}]
     end
   end
 

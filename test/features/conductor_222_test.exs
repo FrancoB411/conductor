@@ -15,6 +15,8 @@ defmodule Conductor.Features.Conductor222Test do
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Clock
+  alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.Engineers
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -88,7 +90,8 @@ defmodule Conductor.Features.Conductor222Test do
     }
 
     assert HookServer.run_hook(engineer, refusal, "PermissionDenied") == {"", 0}
-    # Two refusals of the same command on the same commit give one Wait.
+
+    # Two refusals of the same command in a row keep one Wait: the Engineer is stuck on the newest (conductor#512).
     assert HookServer.run_hook(engineer, refusal, "PermissionDenied") == {"", 0}
     :ok
   end
@@ -96,6 +99,11 @@ defmodule Conductor.Features.Conductor222Test do
   defthen ~r/^Conductor records one Wait for the TechLead that quotes the refusal and the Card's line that names the package\z/,
           _,
           %{card: card} do
+    # The Engineers Sensor finds the Card's session running, as it does at each Poller pass: the Stop reads the
+    # refusal from the state of that session (conductor#512).
+    session = "card-" <> String.replace(card, "#", "-")
+    :ok = StateKeeper.update(%Engineers{engineers: [%Engineer{card: card, session: session}]})
+
     now = DateTime.add(DateTime.utc_now(), 60)
     :ok = StateKeeper.update_time(%Clock{now: now})
 

@@ -1,17 +1,16 @@
 defmodule Conductor.Inputs.API.PermissionDeniedRouteTest do
-  # conductor#222: the replies of the route of a refusal by the AI Coding Tool's guard that the scenario does not
-  # reach. A report that the route cannot read names why, only the Engineer of a Card reports one, and a reply says
-  # why a refusal starts no Wait.
+  # conductor#222, conductor#512: the replies of the route of a refusal by the AI Coding Tool's guard that the
+  # scenarios do not reach. A report that the route cannot read names why, only the Engineer of a Card reports one, and
+  # the route records each refusal as one hook of the Engineer's session.
   # Not async: the StateKeeper is a named process.
   use ExUnit.Case, async: false
-  import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1, clock_fact: 0]
 
   alias Conductor.Core.Facts.Card
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -29,7 +28,10 @@ defmodule Conductor.Inputs.API.PermissionDeniedRouteTest do
     card = card_in("Build")
     body = "- The Engineer installs the npm package `left-pad`.\n"
     :ok = StateKeeper.update(%Card{card: card, body: body, state: "open"})
-    {:ok, engineer: as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))}
+
+    {:ok,
+     card: card,
+     engineer: as(build_conn(), LinuxUserHeader.card_user(card), TokenFiles.engineer(card))}
   end
 
   defp report(conn, params) do
@@ -52,35 +54,29 @@ defmodule Conductor.Inputs.API.PermissionDeniedRouteTest do
              "only the Engineer of a Card reports"
   end
 
-  test "a Wait starts once, and each refusal that starts none says why", %{engineer: engineer} do
-    assert json_response(report(engineer, @refusal), 201) == %{"recorded" => true}
+  # conductor#512: the route records the refusal as one hook of the Engineer's session, with its sequence number, and
+  # the Engineer's state holds the refused call.
+  test "a refusal is one hook of the Engineer's session, and the Engineer's state holds the call",
+       %{
+         engineer: engineer,
+         card: card
+       } do
+    clock_fact()
 
-    assert json_response(report(engineer, @refusal), 200) == %{
-             "recorded" => false,
-             "why" => "the same call on the same commit of the Card waits already"
-           }
+    assert %{"recorded" => %{"hook" => "PermissionDenied", "seq" => 1}} =
+             json_response(report(engineer, @refusal), 200)
 
-    # A call of another tool goes as the tool and its input.
+    assert %{stuck: :newest, refused: %{command: "npm install left-pad", tool: "Bash"}} =
+             StateKeeperReads.session(card)
+
+    # A call of another tool goes as the tool and its input, and a report with no tool input as the tool alone.
     other = %{@refusal | "tool_name" => "WebFetch", "tool_input" => %{"url" => "https://x.test"}}
+    assert %{"recorded" => %{"seq" => 2}} = json_response(report(engineer, other), 200)
+    assert StateKeeperReads.session(card).refused.command == ~s(WebFetch {"url":"https://x.test"})
 
-    assert json_response(report(engineer, other), 200)["why"] ==
-             "no line of the Card names the call"
+    assert %{"recorded" => %{"seq" => 3}} =
+             json_response(report(engineer, Map.delete(@refusal, "tool_input")), 200)
 
-    # A report with no tool input goes as the tool alone.
-    bare = Map.delete(@refusal, "tool_input")
-
-    assert json_response(report(engineer, bare), 200)["why"] ==
-             "no line of the Card names the call"
-  end
-
-  test "a refusal that the StateKeeper cannot record answers 503", %{engineer: engineer} do
-    Repo.query!("""
-    CREATE TRIGGER refusals_busy BEFORE INSERT ON refusals
-    BEGIN SELECT RAISE(ABORT, 'database is busy'); END
-    """)
-
-    capture_log(fn ->
-      assert json_response(report(engineer, @refusal), 503)["reason"] =~ "could not record"
-    end)
+    assert StateKeeperReads.session(card).refused.command == "Bash {}"
   end
 end

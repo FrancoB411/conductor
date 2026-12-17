@@ -16,6 +16,10 @@ defmodule Conductor.Core.Stops.Known do
     background job still runs waits on that job: its Card gets no `owner-decision` and no `no-reason` Stop.
   - **No Card state falls to `no-reason`** (`named/2`, conductor#492). A Card that no Rule names waits on Conductor's
     next Command: it has no Stop within the acting budget, and `conductor-error` past it.
+  - **No Card is stopped by a refusal that the Engineer moved past** (`stuck/2`, conductor#512). The Engineer is stuck
+    on a refusal of the AI Coding Tool's guard only while the refusal is its newest hook, or while it waits after the
+    end of the turn right after the refusal. Each other hook moves past it, and `Conductor.Core.Stops` gives the Cause
+    `guard-refused` only to an Engineer that is stuck.
 
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
@@ -69,4 +73,29 @@ defmodule Conductor.Core.Stops.Known do
   def named("no-reason", false), do: nil
   def named("no-reason", _over?), do: "conductor-error"
   def named(cause, _over?), do: cause
+
+  @typedoc """
+  How the Engineer is stuck on a refusal of the AI Coding Tool's guard (conductor#512): the refusal is its newest hook
+  (`:newest`), or it ended its turn right after the refusal and waits since (`:turn_ended`); nil when it is not stuck.
+  """
+  @type stuck :: :newest | :turn_ended | nil
+
+  @typedoc """
+  The kind of a hook of the Engineer's session, for `stuck/2`: a refusal of the guard (`PermissionDenied`), the end of
+  a turn (`Stop`), the idle notice of Claude Code between turns (a `Notification` of the type `idle_prompt`), or any
+  other hook.
+  """
+  @type hook_kind :: :refusal | :turn_end | :idle_notice | :other
+
+  @doc """
+  How the Engineer is stuck on a refusal after a hook of the kind `kind`, when `stuck` is how it was stuck before
+  (conductor#512). A refusal makes it stuck. The end of its turn right after the refusal keeps it stuck, and so does
+  each idle notice after that end: the Engineer waits on a person. Each other hook moves past the refusal: the
+  Engineer works on, so no Stop of the refusal holds the Card.
+  """
+  @spec stuck(stuck(), hook_kind()) :: stuck()
+  def stuck(_stuck, :refusal), do: :newest
+  def stuck(:newest, :turn_end), do: :turn_ended
+  def stuck(:turn_ended, :idle_notice), do: :turn_ended
+  def stuck(_stuck, _kind), do: nil
 end

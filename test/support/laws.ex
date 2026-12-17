@@ -35,7 +35,8 @@ defmodule Conductor.Laws do
     :no_stop_contradicts_a_finished_command,
     :unknown_fact_never_says_nothing_to_wait_on,
     :no_state_falls_to_no_reason,
-    :a_background_job_is_no_persons_decision
+    :a_background_job_is_no_persons_decision,
+    :no_card_is_stopped_by_a_refusal_the_engineer_moved_past
   ]
 
   @laws @picker_laws ++ @stops_laws
@@ -63,7 +64,10 @@ defmodule Conductor.Laws do
          "NoStopContradictsAFinishedCommand" => [:no_stop_contradicts_a_finished_command],
          "UnknownFactNeverSaysNothingToWaitOn" => [:unknown_fact_never_says_nothing_to_wait_on],
          "NoStateFallsToNoReason" => [:no_state_falls_to_no_reason],
-         "ABackgroundJobIsNoPersonsDecision" => [:a_background_job_is_no_persons_decision]
+         "ABackgroundJobIsNoPersonsDecision" => [:a_background_job_is_no_persons_decision],
+         "NoCardIsStoppedByARefusalTheEngineerMovedPast" => [
+           :no_card_is_stopped_by_a_refusal_the_engineer_moved_past
+         ]
        }}
   }
 

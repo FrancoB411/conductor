@@ -5,6 +5,7 @@ defmodule Conductor.Core.EngineerStateTest do
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Core.Facts.Refusal
 
   @t0 ~U[2026-12-07 03:00:00Z]
   @card "conductor#7"
@@ -160,18 +161,56 @@ defmodule Conductor.Core.EngineerStateTest do
       after_dialog = run([dialog(0), job(4)])
       assert {after_dialog.hook, after_dialog.jobs} == {"PostToolUse", 1}
     end
+  end
 
-    test "a prompt of the TechLead or of the Owner keeps its time; a prompt of Conductor and a Stop keep the older one" do
-      prompted =
-        run([
-          hook("UserPromptSubmit", 0, from: "tech-lead"),
-          hook("Stop", 5),
-          hook("UserPromptSubmit", 9, from: "conductor"),
-          hook("Stop", 12)
-        ])
+  describe "a refusal of the guard (conductor#512)" do
+    defp refusal(seconds),
+      do:
+        hook("PermissionDenied", seconds,
+          tool: "Bash",
+          refusal: %Refusal{
+            card: @card,
+            tool: "Bash",
+            command: "npm install left-pad",
+            reason: "[R]"
+          }
+        )
 
-      assert prompted.prompted_at == @t0
-      assert run([hook("UserPromptSubmit", 0, from: "conductor")]).prompted_at == nil
+    defp idle_notice(seconds), do: hook("Notification", seconds, notification: "idle_prompt")
+
+    test "Zero: a session with no refusal is stuck on none" do
+      assert %Engineer{refused: nil, stuck: nil} =
+               run([hook("UserPromptSubmit", 0, from: "owner")])
+    end
+
+    test "One: a refusal is the newest hook, and the state keeps its call at the time of its hook" do
+      at = DateTime.to_unix(DateTime.add(@t0, 5))
+
+      assert %Engineer{
+               stuck: :newest,
+               refused: %Refusal{command: "npm install left-pad", at: ^at}
+             } =
+               run([hook("UserPromptSubmit", 0, from: "owner"), refusal(5)])
+    end
+
+    test "Many: the end of the turn right after it and the idle notices after that end keep it" do
+      assert %Engineer{stuck: :turn_ended, refused: %Refusal{}} =
+               run([refusal(5), hook("Stop", 6), idle_notice(66), idle_notice(126)])
+    end
+
+    test "Boundaries: each other later hook moves past it, and a later end of a turn brings it not back" do
+      for later <- [
+            hook("PreToolUse", 6, tool: "Bash"),
+            hook("UserPromptSubmit", 6, from: "tech-lead"),
+            hook("PreToolUse", 6, tool: "Bash", agent_id: "agent-1"),
+            dialog(6),
+            idle_notice(6)
+          ] do
+        assert %Engineer{refused: nil, stuck: nil} = run([refusal(5), later, hook("Stop", 9)])
+      end
+
+      # A turn that Claude Code starts after the end of a turn moves past it too.
+      assert %Engineer{refused: nil} = run([refusal(5), hook("Stop", 6), hook("Stop", 30)])
     end
   end
 end

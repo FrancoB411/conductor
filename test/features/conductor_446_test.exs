@@ -16,7 +16,6 @@ defmodule Conductor.Features.Conductor446Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.Card
-  alias Conductor.Core.Facts.Refusal
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
@@ -85,14 +84,12 @@ defmodule Conductor.Features.Conductor446Test do
         state: "open"
       })
 
-    assert StateKeeper.refused(%Refusal{
-             card: @card,
-             tool: "Bash",
-             command: "npm install left-pad",
-             description: "Install left-pad",
-             reason: "[Undermining Oversight]",
-             at: DateTime.to_unix(@t0)
-           }) == :recorded
+    # The Engineer's guard refuses the call, and the refusal is the Engineer's newest hook (conductor#512).
+    HookPass.send(@card, "PermissionDenied", @t0, %{
+      "tool_name" => "Bash",
+      "tool_input" => %{"command" => "npm install left-pad", "description" => "Install left-pad"},
+      "reason" => "[Undermining Oversight]"
+    })
 
     pass(later(@t0, 10))
     :ok

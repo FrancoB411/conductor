@@ -51,10 +51,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   keeps the newest Command that moves each Card, and the time of its own first Clock Fact (conductor#496): a Card that
   waits on Conductor's next Command waits from the later of the two, so a restart starts that wait again.
 
-  It hands each refusal by the AI Coding Tool's own guard to its helper `StateKeeper.RefusalRecorder` (conductor#222).
-  At each Clock Fact, the newest refusal of a Card that no prompt answered goes into the view of the Card, so
-  `Conductor.Core.Stops` gives the Wait `guard-refused`.
-
   It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.ToDoRecorder`
   (conductor#275), in memory only: at each Clock Fact the list to type and the Waits that the TechLead did not see, at
   each `Engineers` Fact the lists that the TechLead read, and at each entry of the Action log the lists that
@@ -63,7 +59,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
-  alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
   alias Conductor.Runtime.StateKeeper.SessionStates
   alias Conductor.Runtime.StateKeeper.StopTable
@@ -208,12 +203,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc "The TechLead's newest weekly refactor list (`StateKeeper.ScoreRecorder.newest/0`)."
   defdelegate refactor_list(), to: ScoreRecorder, as: :newest
-
-  @typedoc "A refusal by the AI Coding Tool's own guard (conductor#222)."
-  @type refusal :: RefusalRecorder.refusal()
-
-  @doc "Records `refusal` with the Facts of its Card (`StateKeeper.RefusalRecorder.record/2`)."
-  defdelegate record_refusal(refusal, facts), to: RefusalRecorder, as: :record
 
   @typedoc "One run of a Command for the Action log (conductor#59)."
   @type action :: ActionTable.entry()
