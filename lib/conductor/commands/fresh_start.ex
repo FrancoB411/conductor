@@ -24,7 +24,7 @@ defmodule Conductor.Commands.FreshStart do
   **Bound:** one job for each red commit after the first and for each failed review. A waiting job asks once each
   30 seconds, until its Engineer ends a turn or ends; ObanUniqueJob keeps one job for each fingerprint.
 
-  It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
+  It reads the Card, so the first prompt lists each line of its `### Enforced Rules` as a task (conductor#260), and
   holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
   """
 
@@ -75,7 +75,7 @@ defmodule Conductor.Commands.FreshStart do
            AISession.fresh_start(
              card,
              reason,
-             CardSpec.keeps(body),
+             CardSpec.enforced_rules(body),
              StartEngineer.epic(scope, card, text.milestone)
            )
   end

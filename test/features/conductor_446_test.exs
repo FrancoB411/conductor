@@ -130,7 +130,7 @@ defmodule Conductor.Features.Conductor446Test do
   end
 
   # Beyond the scenarios: a quiet item waits for no read, so the Owner hears nothing of it after 10 minutes. Once its
-  # time budget runs out, it reaches the Owner as a Delay, as each Wait does (Rules It Keeps: each item still reaches
+  # time budget runs out, it reaches the Owner as a Delay, as each Wait does (Enforced Rules: each item still reaches
   # someone before its time runs out).
   test "A quiet item reaches the Owner as a Delay once its time runs out, and not before" do
     tech_lead_line("Stop", later(@t0, -60))

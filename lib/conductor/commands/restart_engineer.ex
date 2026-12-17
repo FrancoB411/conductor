@@ -9,7 +9,7 @@ defmodule Conductor.Commands.RestartEngineer do
   prompt. `model` and `tool` name the new model and the new tool; with none, the Engineer keeps its own. A name that
   the config does not list restarts nothing, and the error names the listed values.
 
-  It reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task (conductor#260), and
+  It reads the Card, so the first prompt lists each line of its `### Enforced Rules` as a task (conductor#260), and
   holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
 
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may restart an Engineer.
@@ -49,7 +49,7 @@ defmodule Conductor.Commands.RestartEngineer do
              card,
              params[:model],
              params[:tool],
-             CardSpec.keeps(body),
+             CardSpec.enforced_rules(body),
              StartEngineer.epic(scope, card, text.milestone)
            )
   end

@@ -11,7 +11,7 @@ defmodule Conductor.Core.CodeReviewTest do
   alias Conductor.Core.CodeReview.Checklist
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.CodeReview.Diff
-  alias Conductor.Core.CodeReview.Keeps
+  alias Conductor.Core.CodeReview.EnforcedRules
   alias Conductor.Core.Facts.CodeReview, as: Review
 
   @spec_text """
@@ -40,7 +40,7 @@ defmodule Conductor.Core.CodeReviewTest do
 
   A test must fail when the change is removed.
 
-  (kept by review: the review checks each pull request against its Card's scenarios)
+  (checked by review: the review checks each pull request against its Card's scenarios)
 
   ### A Detail
 
@@ -104,23 +104,23 @@ defmodule Conductor.Core.CodeReviewTest do
       assert keys == ["DOD 1", "DOD 2", "SCENARIO 1", "SCENARIO 2"]
     end
 
-    test "each section with a kept by review line is one row, in the order of the guides (conductor#300)" do
+    test "each section with a checked by review line is one row, in the order of the guides (conductor#300)" do
       two = """
       ## First
 
-      (kept by review: one)
-      (kept by review: two)
+      (checked by review: one)
+      (checked by review: two)
 
       ### Inner
 
-      (kept by review: three)
+      (checked by review: three)
 
       ## Plain
       """
 
       assert [
                %{key: "RULE b.md#first", text: first},
-               %{key: "RULE b.md#inner", text: "### Inner\n\n(kept by review: three)"},
+               %{key: "RULE b.md#inner", text: "### Inner\n\n(checked by review: three)"},
                %{key: @rule}
              ] = Checklist.rules([{"b.md", two}, {"testing.md", @guide}, {"testing.md", @guide}])
 
@@ -128,19 +128,40 @@ defmodule Conductor.Core.CodeReviewTest do
       refute first =~ "## Plain"
     end
 
+    # Enforced Rules (conductor#502): "The code review reads a guide section with the marker checked by review". The old
+    # marker counts until conductor#500 removes it.
+    test "The code review reads a guide section with the marker checked by review, or its old form (conductor#502)" do
+      guide = """
+      ## New
+
+      Do it (checked by review: the review reads this section).
+
+      ## Old
+
+      Do that (kept by review: the review reads this section).
+
+      ## Plain
+
+      Do nothing.
+      """
+
+      assert [%{key: "RULE e.md#new"}, %{key: "RULE e.md#old"}] =
+               Checklist.rules([{"e.md", guide}])
+    end
+
     test "a mark in backticks, a mark in a code fence and a mark before the first heading make no row (conductor#300)" do
       guide = """
-      (kept by review: before any heading)
+      (checked by review: before any heading)
 
       ## Names the Mark
 
-      A rule ends with `(kept by review: <reason>)`.
+      A rule ends with `(checked by review: <reason>)`.
 
       ## Shows an Example
 
       ```markdown
       # A heading in the fence
-      (kept by review: an example)
+      (checked by review: an example)
       ```
       """
 
@@ -155,7 +176,7 @@ defmodule Conductor.Core.CodeReviewTest do
       # a shell comment
       ```
 
-      (kept by review: why)
+      (checked by review: why)
       """
 
       assert [%{key: "RULE d.md#rule", text: text}] = Checklist.rules([{"d.md", guide}])
@@ -229,77 +250,77 @@ defmodule Conductor.Core.CodeReviewTest do
     end
   end
 
-  describe "the KEEPS rows (unit, conductor#260)" do
-    @keeps "The report names its Card: `test/report_test.exs`."
-    @kept "The report reads well: kept by review: `test/report_test.exs` cannot judge prose."
+  describe "the ENFORCED rows (unit, conductor#260)" do
+    @enforced "The report names its Card: `test/report_test.exs`."
+    @by_review "The report reads well: checked by review: `test/report_test.exs` cannot judge prose."
 
-    defp keeps_items(lines) do
+    defp enforced_items(lines) do
       text =
         @spec_text <>
-          "\n### Rules It Keeps\n" <> Enum.map_join(lines, "\n", &("- " <> &1)) <> "\n"
+          "\n### Enforced Rules\n" <> Enum.map_join(lines, "\n", &("- " <> &1)) <> "\n"
 
       Checklist.items(text, [])
     end
 
-    test "one row for each line of the Card's Rules It Keeps, whose text is the line" do
-      assert [%{key: "KEEPS 1", text: @keeps}, %{key: "KEEPS 2", text: @kept}] =
-               @keeps
+    test "one row for each line of the Card's Enforced Rules, whose text is the line" do
+      assert [%{key: "ENFORCED 1", text: @enforced}, %{key: "ENFORCED 2", text: @by_review}] =
+               @enforced
                |> List.wrap()
-               |> Kernel.++([@kept])
-               |> keeps_items()
-               |> Enum.filter(&(&1.key =~ "KEEPS"))
+               |> Kernel.++([@by_review])
+               |> enforced_items()
+               |> Enum.filter(&(&1.key =~ "ENFORCED"))
 
-      assert Enum.filter(Checklist.items(@spec_text, []), &(&1.key =~ "KEEPS")) == []
+      assert Enum.filter(Checklist.items(@spec_text, []), &(&1.key =~ "ENFORCED")) == []
     end
 
     test "a Fail blocks when it quotes the line and names a check file of the line that the diff lacks" do
       result =
-        answer(["| KEEPS 1 | Fail | #{@keeps} | test/report_test.exs | Add the test. |"])
-        |> CodeReview.judge(keeps_items([@keeps]), @diff, [])
+        answer(["| ENFORCED 1 | Fail | #{@enforced} | test/report_test.exs | Add the test. |"])
+        |> CodeReview.judge(enforced_items([@enforced]), @diff, [])
 
-      assert result.blocking == ["KEEPS 1"]
+      assert result.blocking == ["ENFORCED 1"]
     end
 
-    test "a Fail is advice when the diff holds the file, the line names no such file, or the line is kept by review" do
+    test "a Fail is advice when the diff holds the file, the line names no such file, or the line is checked by review" do
       with_test =
         @diff <>
           "diff --git a/test/report_test.exs b/test/report_test.exs\n+++ b/test/report_test.exs\n"
 
       for {line, where, diff} <- [
-            {@keeps, "test/report_test.exs", with_test},
-            {@keeps, "test/other_test.exs", @diff},
-            {@keeps, "lib/report.ex:2", @diff},
-            {@kept, "test/report_test.exs", @diff}
+            {@enforced, "test/report_test.exs", with_test},
+            {@enforced, "test/other_test.exs", @diff},
+            {@enforced, "lib/report.ex:2", @diff},
+            {@by_review, "test/report_test.exs", @diff}
           ] do
         result =
-          answer(["| KEEPS 1 | Fail | #{line} | #{where} | Missing. |"])
-          |> CodeReview.judge(keeps_items([line]), diff, [])
+          answer(["| ENFORCED 1 | Fail | #{line} | #{where} | Missing. |"])
+          |> CodeReview.judge(enforced_items([line]), diff, [])
 
         assert result.blocking == [], "#{line} / #{where} blocked"
       end
     end
   end
 
-  describe "the Guide line of a kept Rule (unit, conductor#287)" do
+  describe "the Guide line of an enforced Rule (unit, conductor#287)" do
     @rule "Each report names its Card in its first line"
     @quoted ~s("#{@rule}": kept by `test/report_test.exs`.)
-    @by_review ~s("#{@rule}": kept by review: no code reads a screen.)
+    @by_review ~s("#{@rule}": checked by review: no code reads a screen.)
 
     defp guides(line),
       do: [{"guides/a.md", "# A\n\nOther text.\n"}, {"guides/b.md", "# B\n\n#{line}\n"}]
 
     test "finds the Guide line of a Rule by its quoted text, up to white space, in each Guide" do
-      items = keeps_items([@quoted, ~s(A rule "short one": `test/a_test.exs`.)])
+      items = enforced_items([@quoted, ~s(A rule "short one": `test/a_test.exs`.)])
 
-      assert {[%{key: "KEEPS 1", where: "guides/b.md:3", quote: @rule}], ["KEEPS 1"]} =
-               Keeps.check(
+      assert {[%{key: "ENFORCED 1", where: "guides/b.md:3", quote: @rule}], ["ENFORCED 1"]} =
+               EnforcedRules.check(
                  [],
                  items,
                  guides("Each report  names its Card\tin its first line.")
                )
 
       assert CodeReview.reads_guides?(items)
-      refute CodeReview.reads_guides?(keeps_items(["A rule: `test/a_test.exs`."]))
+      refute CodeReview.reads_guides?(enforced_items(["A rule: `test/a_test.exs`."]))
 
       assert CodeReview.guides([{"guides/a.md", "A"}, {"guides/a.txt", "B"}, {"lib/a.md", "C"}]) ==
                [{"guides/a.md", "A"}]
@@ -307,45 +328,45 @@ defmodule Conductor.Core.CodeReviewTest do
 
     test "a Guide line with no kept by fails the row, and names the line and the text to add" do
       result =
-        answer(["| KEEPS 1 | Pass | | | Fine. |"])
-        |> CodeReview.judge(keeps_items([@quoted]), @diff, [], guides("#{@rule}."))
+        answer(["| ENFORCED 1 | Pass | | | Fine. |"])
+        |> CodeReview.judge(enforced_items([@quoted]), @diff, [], guides("#{@rule}."))
 
-      assert result.blocking == ["KEEPS 1"]
+      assert result.blocking == ["ENFORCED 1"]
 
       assert [
                %{
-                 key: "KEEPS 1",
+                 key: "ENFORCED 1",
                  result: "Fail",
                  quote: @rule,
                  where: "guides/b.md:3",
                  reason: reason
                }
              ] =
-               Enum.filter(result.rows, &(&1.key == "KEEPS 1"))
+               Enum.filter(result.rows, &(&1.key == "ENFORCED 1"))
 
       assert reason =~ "Add `(kept by `test/report_test.exs`)` to the end of guides/b.md:3"
     end
 
-    test "a kept by review line asks for its reason in the Guide" do
+    test "a checked by review line asks for its reason in the Guide" do
       result =
         answer([])
-        |> CodeReview.judge(keeps_items([@by_review]), @diff, [], guides("#{@rule}."))
+        |> CodeReview.judge(enforced_items([@by_review]), @diff, [], guides("#{@rule}."))
 
-      assert [%{reason: reason}] = Enum.filter(result.rows, &(&1.key == "KEEPS 1"))
-      assert reason =~ "`(kept by review: no code reads a screen)`"
+      assert [%{reason: reason}] = Enum.filter(result.rows, &(&1.key == "ENFORCED 1"))
+      assert reason =~ "`(checked by review: no code reads a screen)`"
     end
 
-    test "the row passes when the Guide line names the check file or kept by review, or no Guide holds the Rule" do
+    test "the row passes when the Guide line names the check file or checked by review, or no Guide holds the Rule" do
       for {line, guide_line} <- [
             {@quoted, "#{@rule} (kept by `test/report_test.exs`)."},
-            {@quoted, "#{@rule} (kept by review: no code reads it)."},
-            {@by_review, "#{@rule} (kept by review: no code reads a screen)."},
+            {@quoted, "#{@rule} (checked by review: no code reads it)."},
+            {@by_review, "#{@rule} (checked by review: no code reads a screen)."},
             {@quoted, "Another rule."},
             {"The report names its Card: `test/report_test.exs`.", "The report names its Card."}
           ] do
         result =
-          answer(["| KEEPS 1 | Pass | | | Fine. |"])
-          |> CodeReview.judge(keeps_items([line]), @diff, [], guides(guide_line))
+          answer(["| ENFORCED 1 | Pass | | | Fine. |"])
+          |> CodeReview.judge(enforced_items([line]), @diff, [], guides(guide_line))
 
         assert result.blocking == [], "#{line} / #{guide_line} blocked"
       end
@@ -355,13 +376,13 @@ defmodule Conductor.Core.CodeReviewTest do
       result =
         answer([])
         |> CodeReview.judge(
-          keeps_items([@quoted]),
+          enforced_items([@quoted]),
           @diff,
           [],
           guides("#{@rule} (kept by `test/x_test.exs`).")
         )
 
-      assert result.blocking == ["KEEPS 1"]
+      assert result.blocking == ["ENFORCED 1"]
     end
   end
 

@@ -13,8 +13,8 @@ defmodule Conductor.Adapters.AISession do
   (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
   prompt of red CI with the failed checks that the Command read from the GitHost (conductor#274); the
   tool's module types the text it gets (conductor#103). The first prompt lists the lines of the Card's
-  `### Rules It Keeps` as tasks, with `priv/prompts/engineer/keeps.md` (conductor#260): the Command that starts the
-  Engineer reads them from the Card, since no Adapter reads the Card for another. The first prompt of an Engineer of a
+  `### Enforced Rules` as tasks, with `priv/prompts/engineer/enforced_rules.md` (conductor#260): the Command that
+  starts the Engineer reads them from the Card, since no Adapter reads the Card for another. The first prompt of an Engineer of a
   Card of an Epic holds the Epic's Feature too, with `priv/prompts/engineer/epic.md` (conductor#201): that Command
   reads it the same way. Only the delivery belongs to the tool: each tool's `tell/2`
   types a text its own way. Whether a session is between turns comes from its hooks, which reach the API
@@ -44,8 +44,8 @@ defmodule Conductor.Adapters.AISession do
   @typedoc "A session of this Adapter: the Engineer of a Card, named by its Card, or the TechLead (conductor#291)."
   @type session :: card() | :tech_lead
 
-  @typedoc "The lines of the Card's `### Rules It Keeps`, which the first prompt lists as tasks (conductor#260)."
-  @type keeps :: [String.t()]
+  @typedoc "The lines of the Card's `### Enforced Rules`, which the first prompt lists as tasks (conductor#260)."
+  @type enforced_rules :: [String.t()]
 
   @typedoc "The Epic of a Card and the text of its Feature, for the first prompt; nil for a Card of no Epic."
   @type epic :: %{epic: String.t(), feature: String.t()} | nil
@@ -159,11 +159,12 @@ defmodule Conductor.Adapters.AISession do
   def running?(card), do: Enum.any?(modules(), & &1.running?(card))
 
   @doc """
-  Starts the Engineer of `card` in its clone, with its first prompt, which lists `keeps` as tasks and holds the Feature
-  of `epic`.
+  Starts the Engineer of `card` in its clone, with its first prompt, which lists `enforced_rules` as tasks and holds
+  the Feature of `epic`.
   """
-  @spec start(card(), keeps(), epic()) :: :ok | {:error, term()}
-  def start(card, keeps, epic), do: engineer(card).start(card, first_prompt(card, keeps, epic))
+  @spec start(card(), enforced_rules(), epic()) :: :ok | {:error, term()}
+  def start(card, enforced_rules, epic),
+    do: engineer(card).start(card, first_prompt(card, enforced_rules, epic))
 
   @typedoc """
   The reason of a Fresh Start, whose prompt follows the first prompt: CI ended red on `commit` with the failed checks
@@ -179,16 +180,16 @@ defmodule Conductor.Adapters.AISession do
   @type failed_check :: %{name: String.t(), log: String.t()}
 
   @doc """
-  Clears the session of the Engineer of `card`, and gives it its first prompt again, which lists `keeps` as tasks and
-  holds the Feature of `epic`, as at the start. The prompt of the `reason` follows the first prompt: the prompt of red
-  CI, `priv/prompts/engineer/ci_red.md`, which names the red commit and each failed check with its log (conductor#274),
+  Clears the session of the Engineer of `card`, and gives it its first prompt again, which lists `enforced_rules` as
+  tasks and holds the Feature of `epic`, as at the start. The prompt of the `reason` follows the first prompt: the
+  prompt of red CI, `priv/prompts/engineer/ci_red.md`, which names the red commit and each failed check with its log (conductor#274),
   or the prompt of a failed review, `priv/prompts/engineer/review_failed.md` (conductor#165).
   """
-  @spec fresh_start(card(), reason(), keeps(), epic()) :: :ok | {:error, term()}
-  def fresh_start(card, reason, keeps, epic) do
+  @spec fresh_start(card(), reason(), enforced_rules(), epic()) :: :ok | {:error, term()}
+  def fresh_start(card, reason, enforced_rules, epic) do
     prompt =
       Enum.join(
-        [first_prompt(card, keeps, epic) | List.wrap(reason_prompt(card, reason))],
+        [first_prompt(card, enforced_rules, epic) | List.wrap(reason_prompt(card, reason))],
         "\n\n"
       )
 
@@ -322,17 +323,17 @@ defmodule Conductor.Adapters.AISession do
 
   @doc """
   Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists
-  `keeps` as tasks (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named `model`, or with its own
-  model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
+  `enforced_rules` as tasks (conductor#212): on the tool named `tool`, or on its own tool for nil, with the model named
+  `model`, or with its own model for nil. A name that the config does not list starts nothing, and the error names the listed values. A swap of
   the tool ends the session on the old tool first. The first prompt holds the Feature of `epic`, as at the start.
   """
-  @spec restart(card(), String.t() | nil, String.t() | nil, keeps(), epic()) ::
+  @spec restart(card(), String.t() | nil, String.t() | nil, enforced_rules(), epic()) ::
           :ok | {:error, String.t() | term()}
-  def restart(card, model, tool, keeps, epic) do
+  def restart(card, model, tool, enforced_rules, epic) do
     with {:ok, module} <- tool_module(card, tool),
          :ok <- model_listed(module, model),
          :ok <- end_on_other_tool(card, module),
-         do: module.restart(card, first_prompt(card, keeps, epic), model)
+         do: module.restart(card, first_prompt(card, enforced_rules, epic), model)
   end
 
   @doc "True when the TechLead's session runs on any tool (conductor#291)."
@@ -501,22 +502,25 @@ defmodule Conductor.Adapters.AISession do
   @spec first_prompt(String.t()) :: String.t()
   def first_prompt(card), do: first_prompt(card, [])
 
-  # The first prompt of `card`; with lines in `keeps`, the prompt of the checks follows it, one task for each line;
-  # for a Card of an Epic, the Feature of the Epic comes last (conductor#201).
-  defp first_prompt(card, keeps, epic), do: first_prompt(card, keeps) <> epic_prompt(card, epic)
+  # The first prompt of `card`; with lines in `enforced_rules`, the prompt of the checks follows it, one task for each
+  # line; for a Card of an Epic, the Feature of the Epic comes last (conductor#201).
+  defp first_prompt(card, enforced_rules, epic),
+    do: first_prompt(card, enforced_rules) <> epic_prompt(card, epic)
 
-  defp first_prompt(card, keeps) do
+  defp first_prompt(card, enforced_rules) do
     [_repo, number] = String.split(card, "#", parts: 2)
     first = Prompts.fill("engineer/first", card: card, number: number)
 
-    case keeps do
+    case enforced_rules do
       [] ->
         first
 
       lines ->
         first <>
           "\n\n" <>
-          Prompts.fill("engineer/keeps", keeps: Enum.map_join(lines, "\n", &("- [ ] " <> &1)))
+          Prompts.fill("engineer/enforced_rules",
+            enforced_rules: Enum.map_join(lines, "\n", &("- [ ] " <> &1))
+          )
     end
   end
 

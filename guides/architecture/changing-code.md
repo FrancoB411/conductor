@@ -21,7 +21,7 @@ simple. In step 1, the audit compares the code with [Modules](modules.md) and [B
 
 The Owner reviews every pull request for its design. Three checks find code that makes the design harder to read, so the Owner does not have to find it by eye. `mix precommit` runs the three checks. CI runs them on each push.
 
-(kept by review: Conductor's code review checks each pull request against this section)
+(checked by review: Conductor's code review checks each pull request against this section)
 
 ### Copied Code
 
@@ -51,7 +51,7 @@ rule that the change keeps, and a Lean proof through Lynx where Lynx translates 
 its law" of the job `laws` and `mix precommit` fail a pull request that changes a core file and no file of
 `test/laws/`, and name each core file (kept by `test/features/conductor_474_test.exs` and
 `test/conductor/core_change_has_law_test.exs`). When Lynx cannot translate a core change, the property law is still
-required, and the pull request text names the code with no Lean proof (kept by review: the step cannot tell what Lynx
+required, and the pull request text names the code with no Lean proof (checked by review: the step cannot tell what Lynx
 translates). The UI and the Adapters are not in the core: they keep changed-line coverage and their integration tests.
 
 ---
@@ -60,7 +60,7 @@ translates). The UI and the Adapters are not in the core: they keep changed-line
 
 Conductor is a Phoenix 1.8 app (`mix phx.new --database sqlite3`), made from the app template. It uses Tailwind v4
 and daisyUI, Oban on SQLite, Credo, Boundary and Mimic. `mix phx.server` serves the app on port 4000. `mix precommit`
-is the one list of checks: a new gate goes in it, and CI runs the same gate (kept by review: no test can tell a new
+is the one list of checks: a new gate goes in it, and CI runs the same gate (checked by review: no test can tell a new
 gate from another step of CI).
 
 - **The start logic is Elixir.** To change how Conductor starts, edit `Conductor.Start`. Do not edit

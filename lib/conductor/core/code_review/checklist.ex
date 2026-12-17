@@ -2,16 +2,13 @@ defmodule Conductor.Core.CodeReview.Checklist do
   @moduledoc """
   The closed checklist of a code review (conductor#165; guides/architecture/validation-and-review.md, section 5): one
   row for each Definition of Done line of the Card (`DOD n`), one for each scenario (`SCENARIO n`), one for each line
-  of the Card's `### Rules It Keeps` (`KEEPS n`, conductor#260), and one for each guide section that holds a line
-  `(kept by review: ...)` (`RULE <guide>#<anchor>`, conductor#300). The review drops every other row. Each row keeps its text: a
-  Fail row must quote it word for word to block. The text of a `KEEPS` row is the Card's line itself, so its Fail
+  of the Card's `### Enforced Rules` (`ENFORCED n`, conductor#260), and one for each guide section that holds a line
+  `(checked by review: ...)` (`RULE <guide>#<anchor>`, conductor#300). The review drops every other row. Each row
+  keeps its text: a Fail row must quote it word for word to block. The text of an `ENFORCED` row is the Card's line itself, so its Fail
   quotes the Card's line.
   """
 
   alias Conductor.Core.CardSpec
-
-  # A line that marks the rule of its section as kept by the code review. A mark in backticks only names the mark.
-  @kept_by_review ~r/(?<!`)\(kept by review:/
 
   # A Scenario line, with the lines after it up to the next Scenario line or the end of the gherkin fence.
   @scenario ~r/^[ \t]*Scenario(?: Outline)?:.*(?:\n(?![ \t]*(?:Scenario(?: Outline)?:|```)).*)*/m
@@ -24,30 +21,30 @@ defmodule Conductor.Core.CodeReview.Checklist do
 
   @doc """
   The RULE rows of `guides`, in order (conductor#300): one for each section that holds a line with
-  `(kept by review:`, keyed `RULE <path>#<anchor>`, with the section's text. The section of a line is the one under
+  `(checked by review:`, keyed `RULE <path>#<anchor>`, with the section's text. The section of a line is the one under
   the nearest heading above it. A line inside a code fence, a line before the first heading, and a mark in backticks
   make no row.
 
-      iex> Conductor.Core.CodeReview.Checklist.rules([{"a.md", "# A\n\n## Rule\n\nDo it.\n(kept by review: why)\n"}])
-      [%{key: "RULE a.md#rule", text: "## Rule\n\nDo it.\n(kept by review: why)"}]
+      iex> Conductor.Core.CodeReview.Checklist.rules([{"a.md", "# A\n\n## Rule\n\nDo it.\n(checked by review: why)\n"}])
+      [%{key: "RULE a.md#rule", text: "## Rule\n\nDo it.\n(checked by review: why)"}]
   """
   @spec rules([guide()]) :: [item()]
   def rules(guides) do
     rows =
       for {path, text} <- guides,
-          anchor <- kept_anchors(text),
+          anchor <- reviewed_anchors(text),
           do: %{key: "RULE #{path}##{anchor}", text: section(text, anchor)}
 
     Enum.uniq_by(rows, & &1.key)
   end
 
-  # The anchor of each section of `text` that holds a kept by review line, once each, in order.
-  defp kept_anchors(text) do
+  # The anchor of each section of `text` that holds a checked by review line, once each, in order.
+  defp reviewed_anchors(text) do
     text
     |> lines()
     |> Enum.map_reduce(nil, fn
       {line, nil, false}, anchor ->
-        {if(anchor && Regex.match?(@kept_by_review, line), do: anchor), anchor}
+        {if(anchor && CardSpec.review_mark?(line), do: anchor), anchor}
 
       {line, _level, false}, _anchor ->
         {nil, anchor(line)}
@@ -110,14 +107,14 @@ defmodule Conductor.Core.CodeReview.Checklist do
   defp below?({_line, other, _fenced}, level), do: other > level
 
   @doc """
-  The checklist of a Card with the text `spec`: each Definition of Done line, each scenario, each line of its Rules It
-  Keeps, then the RULE rows `rules` (`rules/1`).
+  The checklist of a Card with the text `spec`: each Definition of Done line, each scenario, each line of its Enforced
+  Rules, then the RULE rows `rules` (`rules/1`).
   """
   @spec items(String.t(), [item()]) :: [item()]
   def items(spec, rules) do
     numbered("DOD", dod_lines(spec)) ++
       numbered("SCENARIO", scenarios(spec)) ++
-      numbered("KEEPS", CardSpec.keeps(spec)) ++
+      numbered("ENFORCED", CardSpec.enforced_rules(spec)) ++
       rules
   end
 

@@ -20,7 +20,7 @@ defmodule Conductor.Features.Conductor260Test do
 
   @check "test/report_test.exs"
   @line "Each report names its Card: `#{@check}`."
-  @kept "The report reads well: kept by review: no code can judge prose."
+  @by_review "The report reads well: checked by review: no code can judge prose."
 
   # The diff of the pull request: lib/report.ex only, with no test file.
   @diff """
@@ -44,7 +44,7 @@ defmodule Conductor.Features.Conductor260Test do
 
   # Scenario: The Engineer gets the checks at the start
 
-  defgiven ~r/^a Card whose Rules It Keeps section names a test file\z/, _, _ do
+  defgiven ~r/^a Card whose Enforced Rules section names a test file\z/, _, _ do
     card = Twin.add_card("keeps-#{System.unique_integer([:positive])}")
     Twin.write_card(card, text(@line))
     {:ok, %{card: card}}
@@ -65,7 +65,7 @@ defmodule Conductor.Features.Conductor260Test do
   # Scenario: A named check is missing from the pull request
 
   # The Card and its pull request come in the next step, which writes @line into the Card.
-  defgiven ~r/^a Card that names a test file in Rules It Keeps\z/, _, _ do
+  defgiven ~r/^a Card that names a test file in Enforced Rules\z/, _, _ do
     :ok
   end
 
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor260Test do
     FakeReviewer.answer(card, """
     | Row | Result | Quote | Where | Reason |
     | --- | --- | --- | --- | --- |
-    | KEEPS 1 | Fail | #{line} | #{@check} | Add the test that the Card names. |
+    | ENFORCED 1 | Fail | #{line} | #{@check} | Add the test that the Card names. |
     | SCORE | 6 | | | The named check is missing. |
     """)
 
@@ -90,8 +90,8 @@ defmodule Conductor.Features.Conductor260Test do
 
   defthen ~r/^the review row fails, quotes the Card's line and names the file\z/, _, %{card: card} do
     assert [review] = reviews(card)
-    assert review =~ "round=1 blocking=KEEPS 1 verdict=fail"
-    assert [["KEEPS 1", "Fail", quote, @check, "blocks" | _rest]] = keeps_rows(review)
+    assert review =~ "round=1 blocking=ENFORCED 1 verdict=fail"
+    assert [["ENFORCED 1", "Fail", quote, @check, "blocks" | _rest]] = enforced_rows(review)
     assert quote == @line
   end
 
@@ -132,20 +132,20 @@ defmodule Conductor.Features.Conductor260Test do
     assert gap =~ "#{guide}:3"
     assert gap =~ "`test/architecture/no_such_check_test.exs`"
     assert gap =~ "add the check"
-    assert gap =~ "`kept by review:`"
+    assert gap =~ "`checked by review:`"
   end
 
-  # Scenario: Kept by review is a valid answer
+  # Scenario: Checked by review is a valid answer
 
-  defgiven ~r/^a Card line "kept by review:" with a reason\z/, _, _ do
-    card = green_card(@kept)
+  defgiven ~r/^a Card line "checked by review:" with a reason\z/, _, _ do
+    card = green_card(@by_review)
 
     # The Reviewer reads the reason as the answer. A Fail on that line would block nothing either
     # (test/conductor/core/code_review_test.exs): the line names no check file to add.
     FakeReviewer.answer(card, """
     | Row | Result | Quote | Where | Reason |
     | --- | --- | --- | --- | --- |
-    | KEEPS 1 | Pass | | | Kept by review, with a reason. |
+    | ENFORCED 1 | Pass | | | Checked by review, with a reason. |
     | SCORE | 9 | | | Fine. |
     """)
 
@@ -155,13 +155,13 @@ defmodule Conductor.Features.Conductor260Test do
   defthen ~r/^the row passes\z/, _, %{card: card} do
     assert [review] = reviews(card)
     assert review =~ "round=1 blocking= verdict=pass"
-    assert [["KEEPS 1", "Pass" | _rest]] = keeps_rows(review)
+    assert [["ENFORCED 1", "Pass" | _rest]] = enforced_rows(review)
     assert %{merged: true} = Twin.pull_request(card)
   end
 
-  defp text(line), do: CardText.valid(put: %{"Rules It Keeps" => "- " <> line})
+  defp text(line), do: CardText.valid(put: %{"Enforced Rules" => "- " <> line})
 
-  # A reversible Card whose Rules It Keeps holds `line`, moved into Build by the Owner, whose pull request at c0ffee1
+  # A reversible Card whose Enforced Rules holds `line`, moved into Build by the Owner, whose pull request at c0ffee1
   # holds @diff and passed CI.
   defp green_card(line) do
     card = Twin.add_card("keeps-#{System.unique_integer([:positive])}")
@@ -178,8 +178,8 @@ defmodule Conductor.Features.Conductor260Test do
 
   defp reviews(card), do: Enum.filter(Twin.comments(card), &(&1 =~ "<!-- code-review "))
 
-  defp keeps_rows(review) do
-    for [cells] <- Regex.scan(~r/^\| (KEEPS .*) \|$/m, review, capture: :all_but_first),
+  defp enforced_rows(review) do
+    for [cells] <- Regex.scan(~r/^\| (ENFORCED .*) \|$/m, review, capture: :all_but_first),
         do: String.split(cells, " | ")
   end
 

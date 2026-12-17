@@ -14,7 +14,7 @@ defmodule Conductor.Core.CardSpecTest do
     "Why It Matters",
     "Story",
     "Success Criteria",
-    "Rules It Keeps",
+    "Enforced Rules",
     "Implementation Plan",
     "Out of Scope"
   ]
@@ -31,7 +31,7 @@ defmodule Conductor.Core.CardSpecTest do
              "no section ### Why It Matters",
              "no section ### Story",
              "no section ### Success Criteria",
-             "no section ### Rules It Keeps",
+             "no section ### Enforced Rules",
              "no section ### Implementation Plan",
              "no section ### Out of Scope"
            ]
@@ -48,6 +48,36 @@ defmodule Conductor.Core.CardSpecTest do
   test "a cleanup Card's What It Removes counts as Now We Can" do
     text = String.replace(CardText.valid(), "### Now We Can", "### What It Removes")
     assert CardSpec.problems(text) == []
+  end
+
+  # Enforced Rules (conductor#502): "SpecValid accepts the section Enforced Rules or the section Rules It Keeps".
+  # The old heading counts until conductor#500 removes it, and no problem names it.
+  test "SpecValid accepts the section Enforced Rules or the section Rules It Keeps (conductor#502)" do
+    line = "A rule: `test/a_test.exs`."
+    new = CardText.valid(put: %{"Enforced Rules" => "- " <> line})
+    old = String.replace(new, "### Enforced Rules", "### Rules It Keeps")
+
+    for text <- [new, old] do
+      assert CardSpec.problems(text) == []
+      assert CardSpec.enforced_rules(text) == [line]
+    end
+
+    assert CardSpec.problems(CardText.valid(drop: "Enforced Rules")) == [
+             "no section ### Enforced Rules"
+           ]
+  end
+
+  test "the marker checked by review, or its old form kept by review, names no check file (conductor#502)" do
+    for marker <- ["checked by review:", "Kept by review:"] do
+      line = "A rule: #{marker} `test/a_test.exs` cannot see it."
+      assert CardSpec.by_review?(line)
+      assert CardSpec.check_files(line) == []
+      assert CardSpec.review_reason(line) == "`test/a_test.exs` cannot see it"
+      assert CardSpec.review_mark?("Do it (#{marker} why).")
+    end
+
+    refute CardSpec.by_review?("A rule: `test/a_test.exs`.")
+    assert CardSpec.review_reason("A rule.") == nil
   end
 
   test "Interfaces: a heading inside a code fence is no section, and Windows line ends read as plain ones" do

@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor287Test do
   # dendral/conductor#287: a Rule that a Card adds to a Guide names the Check that keeps it on the same line, and the
-  # `KEEPS` row of the code review checks that line by code. The steps drive the real Gitea Adapter through the Gitea
+  # `ENFORCED` row of the code review checks that line by code. The steps drive the real Gitea Adapter through the Gitea
   # twin (test/support/adapters/git_host/gitea/twin.ex); the test Reviewer (test/support/fake_reviewer.ex) gives the
   # saved answer, as the AI Coding Tool would. The Reviewer passes the row in both scenarios: only the code check fails
   # it.
@@ -49,7 +49,7 @@ defmodule Conductor.Features.Conductor287Test do
   end
 
   # The pull request comes in the next step, which needs the Card.
-  defgiven ~r/^a Card whose Rules It Keeps line names a Rule and its check file\z/, _, _ do
+  defgiven ~r/^a Card whose Enforced Rules line names a Rule and its check file\z/, _, _ do
     :ok
   end
 
@@ -70,34 +70,34 @@ defmodule Conductor.Features.Conductor287Test do
     :ok
   end
 
-  defthen ~r/^the KEEPS row of that line passes\z/, _, %{card: card} do
+  defthen ~r/^the ENFORCED row of that line passes\z/, _, %{card: card} do
     assert [review] = reviews(card)
     assert review =~ "round=1 blocking= verdict=pass"
-    assert [["KEEPS 1", "Pass" | _rest]] = keeps_rows(review)
+    assert [["ENFORCED 1", "Pass" | _rest]] = enforced_rows(review)
   end
 
-  defthen ~r/^the KEEPS row of that line fails\z/, _, %{card: card} do
+  defthen ~r/^the ENFORCED row of that line fails\z/, _, %{card: card} do
     assert [review] = reviews(card)
-    assert review =~ "round=1 blocking=KEEPS 1 verdict=fail"
-    assert [["KEEPS 1", "Fail", @rule, _where, "blocks", _reason]] = keeps_rows(review)
+    assert review =~ "round=1 blocking=ENFORCED 1 verdict=fail"
+    assert [["ENFORCED 1", "Fail", @rule, _where, "blocks", _reason]] = enforced_rows(review)
   end
 
   defthen ~r/^it names the Guide, the line and the text "kept by" with the check file\z/,
           _,
           %{card: card} do
     assert [review] = reviews(card)
-    assert [[_key, _result, _quote, where, _blocks, reason]] = keeps_rows(review)
+    assert [[_key, _result, _quote, where, _blocks, reason]] = enforced_rows(review)
     assert where == "#{@guide}:3"
     assert reason =~ "#{@guide}:3"
     assert reason =~ "(kept by `#{@check}`)"
   end
 
-  # A reversible Card whose Rules It Keeps holds @line, moved into Build by the Owner, whose pull request at c0ffee1
+  # A reversible Card whose Enforced Rules holds @line, moved into Build by the Owner, whose pull request at c0ffee1
   # adds the check file and `rule_line` to the Guide at line 3, and passed CI. The Reviewer passes every row.
   defp green_card(rule_line) do
     card = Twin.add_card("keeps-#{System.unique_integer([:positive])}")
     [repo, _number] = String.split(card, "#")
-    Twin.write_card(card, CardText.valid(put: %{"Rules It Keeps" => "- " <> @line}))
+    Twin.write_card(card, CardText.valid(put: %{"Enforced Rules" => "- " <> @line}))
     Twin.move(card, "Build")
     tick(card)
 
@@ -114,7 +114,7 @@ defmodule Conductor.Features.Conductor287Test do
     FakeReviewer.answer(card, """
     | Row | Result | Quote | Where | Reason |
     | --- | --- | --- | --- | --- |
-    | KEEPS 1 | Pass | | | The check file is in the diff. |
+    | ENFORCED 1 | Pass | | | The check file is in the diff. |
     | SCORE | 9 | | | Fine. |
     """)
 
@@ -123,8 +123,8 @@ defmodule Conductor.Features.Conductor287Test do
 
   defp reviews(card), do: Enum.filter(Twin.comments(card), &(&1 =~ "<!-- code-review "))
 
-  defp keeps_rows(review) do
-    for [cells] <- Regex.scan(~r/^\| (KEEPS .*) \|$/m, review, capture: :all_but_first),
+  defp enforced_rows(review) do
+    for [cells] <- Regex.scan(~r/^\| (ENFORCED .*) \|$/m, review, capture: :all_but_first),
         do: String.split(cells, " | ")
   end
 
