@@ -1,0 +1,42 @@
+/* The transition of the status pill (conductor#492), as the Owner approved it in the mockup of 2026-12-16
+   (https://claude.ai/artifact/XLh5SnLesmCwymQNU2TqPP). While Conductor runs a Command of the Card (`data-acting`), the
+   word fades out, the pill folds to a circle of its own height around its dot, and the dot pulses in the accent
+   color. When the new state arrives, the dot takes the color of the new state, the pill extends again, and the new
+   word fades in a little after the pill starts to open. The dot sits at the center of the round left end in both
+   shapes, so it never moves: the left padding is (pill height − dot) / 2 − border, with the pill height one line
+   (`1lh`) plus `py-px` and the border, about 5 px at the current sizes. These rules only time the change and name the folded
+   shape: Tailwind classes cannot hold several timings or a keyframe. The reduced-motion rule of app.css stops each
+   one. */
+.status-pill {
+  /* One line, `py-px` and the border on each side: 1 px each, a quarter of the spacing unit. */
+  --status-pill-height: calc(1lh + var(--spacing));
+  padding-left: calc((var(--status-pill-height) - var(--spacing) * 2) / 2 - var(--spacing) * 0.25);
+  overflow: hidden;
+  transition: width 260ms ease, padding 260ms ease, gap 260ms ease, color 300ms ease, border-color 300ms ease;
+}
+
+/* On arrival the word fades in after 120 ms. */
+.status-pill > .status-pill-label {
+  transition: opacity 160ms ease 120ms;
+}
+
+.status-pill[data-acting] {
+  width: var(--status-pill-height);
+  padding-inline: calc((var(--status-pill-height) - var(--spacing) * 2) / 2 - var(--spacing) * 0.25);
+  gap: 0;
+  color: var(--color-accent);
+}
+
+.status-pill[data-acting] > .status-pill-label {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.status-pill[data-acting] > .status-pill-dot {
+  animation: status-pill-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes status-pill-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.55); opacity: 0.45; }
+}

@@ -44,6 +44,7 @@ defmodule ConductorWeb.ProgressRows do
       number: short(lane.card, home),
       title: lane.title || lane.card,
       pill: lane.pill,
+      acting: lane[:acting] != nil,
       time: clock(lane.total),
       eta: lane.eta,
       timing: if(lane.delayed?, do: :delayed, else: :on_time),

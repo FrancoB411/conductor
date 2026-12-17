@@ -14,7 +14,8 @@ defmodule ConductorWeb.LaneComponents do
   A Card is a map that the page builds:
 
   - in the stack, a Lane: `:id` (a DOM-safe id), `:number` (the whole number, such as `"#446"` or
-    `"Dendral-Platform#758"`), `:title`, `:pill` (`{word, kind}`, as `Conductor.Core.Stops.pill/1` gives it), `:time`
+    `"Dendral-Platform#758"`), `:title`, `:pill` (`{word, kind}`, as `Conductor.Core.Stops.pill/1` gives it), `:acting`
+    (true while Conductor runs a Command of the Card, conductor#492), `:time`
     (the total time, such as `"48m"`), `:eta` or `:waits_on` (the line after the time), `:timing` (`:on_time`, `:late`
     past its ETA, `:delayed` once Conductor marks it Delayed), `:href`, `:pr` and `:pr_href`;
   - in a milestone graph, a node (`ConductorWeb.MilestoneGraph`): `:id`, `:number`, `:title`, `:pill`, `:state`
@@ -35,10 +36,21 @@ defmodule ConductorWeb.LaneComponents do
   @doc """
   A status pill: a dot and a short word in the color of its kind. `fixed` gives every pill the same width, so the
   pills of a stack line up; the text stays left-aligned.
+
+  While `acting` is true, Conductor runs a Command of the Card (the lane's `acting`, conductor#492): the word fades out,
+  the pill folds to a circle of its own height around its dot, and the dot pulses in the accent color. When `acting`
+  goes back to false, the pill extends with the word and the color of the new state. The pill reads `acting` as data,
+  never a timer. The dot sits at the center of the round left end in both shapes, so it never moves: the left padding
+  is (height − dot) / 2 − border. The timings are those of the approved mockup, in `assets/css/status_pill.css`.
   """
   attr :word, :string, required: true
   attr :kind, :atom, values: @kinds, required: true
   attr :fixed, :boolean, default: true
+
+  attr :acting, :boolean,
+    default: false,
+    doc: "Conductor runs a Command of the Card (conductor#492)"
+
   attr :dom_id, :string, default: nil, doc: "the element id of the pill, or nil for none"
 
   attr :narrow, :boolean,
@@ -51,14 +63,15 @@ defmodule ConductorWeb.LaneComponents do
     ~H"""
     <span
       id={@dom_id}
+      data-acting={@acting}
       class={[
-        "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-label",
+        "status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label",
         @fixed && "w-25",
         @fixed && @narrow && "@max-lanes:w-auto",
         kind_class(@kind)
       ]}
     >
-      <span class="size-2 flex-none rounded-full bg-current" aria-hidden="true"></span>{@word}
+      <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">{@word}</span>
     </span>
     """
   end
@@ -95,6 +108,7 @@ defmodule ConductorWeb.LaneComponents do
       <.status_pill
         word={elem(@lane.pill, 0)}
         kind={elem(@lane.pill, 1)}
+        acting={@lane[:acting] == true}
         dom_id={"#{@stack}-#{@lane.id}-pill"}
         narrow
       />

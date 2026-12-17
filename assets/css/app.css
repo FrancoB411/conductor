@@ -35,7 +35,8 @@
        warning  amber: waits (on CI, on review, on a free Engineer)
        error    red:   needs the Owner (a Delay, a failed check, an unreachable source)
        idle     grey:  stopped on purpose, or no data yet
-     accent    the Conductor green of the wing mark: the brand, never a state (the logo and the landing page buttons)
+     accent    the Conductor green of the wing mark: the brand, never a state (the logo and the landing page buttons),
+               and Conductor's own act: the pulsing dot of a status pill while Conductor runs a Command (conductor#492)
      secondary lavender: a group mark, never a state (the release Cards on the roadmap graph)
      primary   the main button: light on dark, dark on light
    Every other color is a base (surface) color, the line, the muted text or the ink: the text color of the most
@@ -164,6 +165,9 @@
 
 /* The rules of the landing page that Tailwind classes cannot hold (conductor#46). */
 @import "./landing.css";
+
+/* The transition of the status pill while Conductor acts (conductor#492). */
+@import "./status_pill.css";
 
 /* Reduced motion: nothing pulses, drifts or slides. */
 @media (prefers-reduced-motion: reduce) {
