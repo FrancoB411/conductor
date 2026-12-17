@@ -16,6 +16,11 @@ fails:
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
 splits the Build queue and the required checks only for `no-reason`, the one Cause whose result reads them.
+
+`NoStateFallsToNoReason` rests on `Known.named/2` alone. conductor#496 names the waiter of three more Card states, and
+times the wait on Conductor's next Command from the Card's newest Command, in `Conductor.Core.Stops`, which reads times
+and which Lynx does not translate. `named/2` stays, so the law holds with no new lemma: the property of
+`test/laws/stops_laws_test.exs` checks the three states.
 -/
 
 @[expose] public section

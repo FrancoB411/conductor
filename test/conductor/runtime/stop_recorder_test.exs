@@ -315,6 +315,37 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     end
   end
 
+  # conductor#496: the StopRecorder keeps the newest Command that moves each open Card, from which the Stops time a
+  # Card that waits on Conductor's next Command.
+  describe "the newest Command of a Card (conductor#496)" do
+    test "a run of a Command that moves the Card is kept, a run of another is not, and the Card's end drops it",
+         %{
+           card: card
+         } do
+      drag_into_build(card)
+      StopsPass.run(@t0)
+
+      assert log(card, "update_branch", "done", %{"head" => "commit-1"}) == :ok
+      assert StateKeeperReads.acted(card) == %{command: "update_branch", at: @t0, done?: true}
+
+      # A failed run counts too: Conductor ran it.
+      later = DateTime.add(@t0, 60)
+      StopsPass.run(later)
+      assert log(card, "start_engineer", "failed: :timeout") == :ok
+      assert StateKeeperReads.acted(card) == %{command: "start_engineer", at: later, done?: false}
+
+      # A report of a Delay moves no Card, so the newest Command stays.
+      assert log(card, "report_delay", "done") == :ok
+      assert %{command: "start_engineer"} = StateKeeperReads.acted(card)
+
+      # The Card is Done: it waits on no Command.
+      Fake.move(card, "Done")
+      reconcile()
+      StopsPass.run(DateTime.add(@t0, 120))
+      assert StateKeeperReads.acted(card) == nil
+    end
+  end
+
   defp actions(card) do
     {:ok, actions} = StateKeeper.actions_of(card)
     actions

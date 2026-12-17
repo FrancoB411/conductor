@@ -49,6 +49,8 @@ defmodule Conductor.Core.Stops do
      hook yet (`starting`, conductor#472). Within the start budget (`start_budget`, 5 minutes) it is not stopped: the
      Engineer starts. Past it, the Card waits on the TechLead, who restarts the Engineer: `engineer-not-started`, from
      the end of the start budget. Without this Rule, the gap between the queue and the first hook fell to `no-reason`.
+     The same holds from a `start_engineer` or `restart_engineer` that is done, while no `Engineers` Fact names the
+     new session yet (`acted`, conductor#496): the Card waits on its Engineer, not on Conductor.
   11. The Engineer works: not stopped.
   12. The Engineer has a dialog open: `owner-decision`. Its words do not count: an idle Engineer that asks in plain
      text gets the Cause of the Rules below (conductor#94).
@@ -61,15 +63,19 @@ defmodule Conductor.Core.Stops do
   15. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
      `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
      `ci-running` Stop starts at that time, and its text names each check with no status.
-  16. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
+  16. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`. A pull request whose newest commit has
+     no CI status yet, such as the new commit of an `update_branch`, waits on CI too: `ci-running` (conductor#496).
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
      must change AGENTS.md". An idle Engineer whose own background job still runs (`jobs`, conductor#492) waits on that
      job: its Card gets no `owner-decision` from this Rule and no Stop from Rule 18.
   18. Nothing above matches: the Card waits on Conductor's next Command (conductor#492), such as the move into Review
-     after the Engineer's last push, or the Fresh Start after a failed code review. Within the acting budget from the
-     start of its state it has no Stop; past it Conductor has a bug: `conductor-error` from the end of the budget, a
-     Delay that the TechLead acts on. So no Card state falls to `no-reason`, which stays only in the list of Causes
+     after the Engineer's last push, the Fresh Start after a failed code review, or the start of the Engineer after a
+     move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
+     `conductor-error` from the end of the budget, a Delay that the TechLead acts on. The budget runs from the latest of
+     the start of the Card's state, its newest Command that moves it (`acted`), and the StateKeeper's first Clock Fact
+     (`known_from`), so the Stop never claims a time that did not pass; a view with none of them has no Stop. Its text
+     names that Command and its time (conductor#496). So no Card state falls to `no-reason`, which stays only in the list of Causes
      for the Stops that it gave before. A Fact that the StateKeeper did not read yet is unknown (conductor#491): the
      Build queue before the first one (`waiting?`), or the required checks of an older commit (`unreported`). Then the
      Card keeps its open Stop and starts none, as a Cause would claim what nobody read.
@@ -184,6 +190,9 @@ defmodule Conductor.Core.Stops do
   # The longest text that a Stop keeps, so a row stays small.
   @text_length 4000
 
+  # The Commands that start a new session of the Card's Engineer (conductor#496).
+  @starts ~w(start_engineer restart_engineer)
+
   @working ~w(UserPromptSubmit PostToolUse)
   @asking ~w(Notification PreToolUse)
   @ci_red ~w(failure error)
@@ -208,7 +217,8 @@ defmodule Conductor.Core.Stops do
   (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
   Three more come from conductor#492: the Command of the Card in flight (`acting`, nil for none), the end of the
   Card's newest ended Stop (`ended_at`, nil for none), and the time at which a person answered the refusal of the
-  Card at this Clock Fact (`answered`, nil for none).
+  Card at this Clock Fact (`answered`, nil for none). Two more come from conductor#496: the Card's newest Command that
+  moves it (`acted`, nil for none), and the time of the StateKeeper's first Clock Fact (`known_from`, nil for none).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -232,8 +242,13 @@ defmodule Conductor.Core.Stops do
           optional(:starting) => DateTime.t() | nil,
           optional(:acting) => acting() | nil,
           optional(:ended_at) => DateTime.t() | nil,
-          optional(:answered) => DateTime.t() | nil
+          optional(:answered) => DateTime.t() | nil,
+          optional(:acted) => acted() | nil,
+          optional(:known_from) => DateTime.t() | nil
         }
+
+  @typedoc "The newest run of a Command that moves the Card: its name, its time, and whether it is done (conductor#496)."
+  @type acted :: %{command: String.t(), at: DateTime.t(), done?: boolean()}
 
   @typedoc "A Command of the Card that Oban holds to run or runs, and the time that Conductor queued it (conductor#492)."
   @type acting :: %{command: String.t(), since: DateTime.t()}
@@ -428,21 +443,31 @@ defmodule Conductor.Core.Stops do
     {cause, since} = rules(view, now)
 
     case Known.cause(cause, view) do
-      "no-reason" -> next(since, now)
+      "no-reason" -> next(since, view, now)
       ^cause -> {cause, since}
       known -> {known, nil}
     end
   end
 
-  # A Card that no Rule names waits on Conductor's next Command (conductor#492): no Stop within the acting budget from
-  # the start of its state, and `conductor-error` from the end of the budget. A state with no known start has no
-  # budget to wait.
-  defp next(since, now) do
-    over = since && DateTime.add(since, @acting_budget)
+  # A Card that no Rule names waits on Conductor's next Command (conductor#492): no Stop within the acting budget, and
+  # `conductor-error` from the end of the budget. The budget runs from the latest of the start of its state, its
+  # newest Command, and the StateKeeper's first Clock Fact (conductor#496). With none of them known, no Stop.
+  defp next(since, view, now) do
+    over = waits_from(since, view) && DateTime.add(waits_from(since, view), @acting_budget)
 
-    if over == nil or DateTime.compare(now, over) != :lt,
+    if over != nil and DateTime.compare(now, over) != :lt,
       do: {Known.named("no-reason", true), over},
       else: {Known.named("no-reason", false), nil}
+  end
+
+  # The time from which a Card waits on Conductor's next Command: the latest of `since`, the time of the Card's newest
+  # Command, and the StateKeeper's first Clock Fact; nil when none is known.
+  defp waits_from(since, view) do
+    acted = Map.get(view, :acted)
+
+    [since, acted && acted.at, Map.get(view, :known_from)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(DateTime, fn -> nil end)
   end
 
   defp rules(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
@@ -494,6 +519,26 @@ defmodule Conductor.Core.Stops do
        ),
        do: starting(since, now)
 
+  # A start of the Engineer is done, and no Engineers Fact names its new session yet, or it sent no hook: the Card waits
+  # on its Engineer from the start (conductor#496).
+  defp rules(
+         %{stage: :build, engineer: nil, acted: %{command: command, done?: true, at: at}},
+         now
+       )
+       when command in @starts,
+       do: starting(at, now)
+
+  defp rules(
+         %{
+           stage: :build,
+           engineer: %Engineer{hook: nil},
+           acted: %{command: command, done?: true, at: at}
+         },
+         now
+       )
+       when command in @starts,
+       do: starting(at, now)
+
   defp rules(%{engineer: %Engineer{hook: nil}}, _now), do: {nil, nil}
 
   defp rules(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @working,
@@ -541,6 +586,9 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
   defp waits(_engineer, %{ci: "pending"}), do: "ci-running"
   defp waits(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
+
+  # A pull request whose newest commit has no CI status yet waits on CI, such as after `update_branch` (conductor#496).
+  defp waits(_engineer, %{pull: pull, ci: nil}) when is_integer(pull), do: "ci-running"
 
   # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
   defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
@@ -645,10 +693,10 @@ defmodule Conductor.Core.Stops do
       "Conductor runs the Command `#{command}` since #{OwnerTime.format(since)}, past its time budget of " <>
         "#{div(@acting_budget, 60)} minutes: the Command hangs, or Conductor has a bug."
 
-  defp text("conductor-error", _view),
+  defp text("conductor-error", view),
     do:
-      "Conductor ran no Command on this Card, and no Rule names what the Card waits on, for " <>
-        "#{div(@acting_budget, 60)} minutes: Conductor has a bug."
+      "This Card waits on Conductor's next Command, and Conductor ran none for " <>
+        "#{div(@acting_budget, 60)} minutes" <> last_command(view) <> " Conductor has a bug."
 
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)
@@ -659,6 +707,15 @@ defmodule Conductor.Core.Stops do
 
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
+
+  # The newest Command of the Card and its time, or the StateKeeper's first Clock Fact (conductor#496).
+  defp last_command(%{acted: %{command: command, at: at}}),
+    do: ": its newest Command is `#{command}` at #{OwnerTime.format(at)}."
+
+  defp last_command(%{known_from: %DateTime{} = at}),
+    do: ": Conductor knows no Command of it since its start at #{OwnerTime.format(at)}."
+
+  defp last_command(_view), do: "."
 
   # The new text of an open `conductor-error` Stop whose failed Command or error changed; no change for any other Stop.
   defp new_text(%{cause: "conductor-error"} = open, view) do

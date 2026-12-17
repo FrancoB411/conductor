@@ -41,6 +41,13 @@ defmodule Conductor.StateKeeperReads do
   @spec done(String.t()) :: map() | nil
   def done(card), do: :sys.get_state(@state_keeper).stops.done[card]
 
+  @doc """
+  The newest run of a Command that moves `card`, as the StopRecorder keeps it for the Stops (conductor#496): its name,
+  its time and whether it is done; nil for none.
+  """
+  @spec acted(String.t()) :: map() | nil
+  def acted(card), do: :sys.get_state(@state_keeper).stops.acted[card]
+
   @doc "The time of the last `Clock` Fact: nil before the first one."
   @spec now() :: DateTime.t() | nil
   def now, do: :sys.get_state(@state_keeper).stops.now

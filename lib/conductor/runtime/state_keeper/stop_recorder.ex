@@ -47,7 +47,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   leaves Review, and the ask to end the Card's session, until no Engineer runs on the Card. An `Engineers` Fact after
   the ask that still finds the session makes the ask a Fact that the session did not end. So a Stop never contradicts
   a Command that is done, though no Sensor read its change yet. After a restart the Sensors read each change again. A
-  move or a put in Draft gives a `Column` Fact instead, which `log_action/2` hands back to the StateKeeper.
+  move or a put in Draft gives a `Column` Fact instead, which `log_action/2` hands back to the StateKeeper. It also
+  keeps the newest Command that moves each Card, and the time of its own first Clock Fact (conductor#496): a Card that
+  waits on Conductor's next Command waits from the later of the two, so a restart starts that wait again.
 
   It hands each refusal by the AI Coding Tool's own guard to its helper `StateKeeper.RefusalRecorder` (conductor#222).
   At each Clock Fact, the newest refusal of a Card that no prompt answered goes into the view of the Card, so
@@ -95,7 +97,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, and the
   results of Conductor's own Commands by Card (conductor#491): the head that Conductor merged, and the ask to end the
-  session.
+  session; and the newest Command that moves each open Card (`acted`), and the time of its first Clock Fact
+  (`known_from`): it knows no Command that ran before it (conductor#496).
   """
   @type t :: %{
           engineers: list(),
@@ -109,7 +112,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           scores: ScoreRecorder.t(),
           sensors: StopView.sensor_reads(),
           to_do: ToDoRecorder.t(),
-          done: %{binary() => StopView.done()}
+          done: %{binary() => StopView.done()},
+          acted: %{binary() => StopView.acted()},
+          known_from: DateTime.t() | nil
         }
 
   @typedoc "One row of the `stops` table."
@@ -130,7 +135,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       scores: ScoreRecorder.new(),
       sensors: %{},
       to_do: ToDoRecorder.new(),
-      done: %{}
+      done: %{},
+      acted: %{},
+      known_from: nil
     }
 
   @typedoc "One lane of the Progress page (`StateKeeper.ProgressView`, conductor#182)."
@@ -217,12 +224,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   In the same call it keeps the result of the run as a Fact of its Card (`Conductor.Core.CommandResults`,
   conductor#491), also when the write fails: the merge and the ask to end the session for the Stops, and each new
-  column as a `Column` Fact that it gives back for the StateKeeper to put.
+  column as a `Column` Fact that it gives back for the StateKeeper to put. It keeps the run as the Card's newest
+  Command when the Command moves the Card (`StateKeeper.StopView.keep_acted/3`, conductor#496).
   """
   @spec log_action(t(), action()) :: {:ok | :error, t(), [StopView.column()]}
   def log_action(stops, action) do
     {done, columns} = StopView.keep_done(stops.done, action, stops.now)
-    {result, stops} = write_action(%{stops | done: done}, action)
+    acted = StopView.keep_acted(stops.acted, action, stops.now)
+    {result, stops} = write_action(%{stops | done: done, acted: acted}, action)
     {result, stops, columns}
   end
 
@@ -303,12 +312,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     engineers = by_card(with_states(stops, stops.engineers))
     starting = starting_since(stops.starting, queue, engineers, now)
     done = StopView.still_done(stops.done, cards, engineers)
+    acted = StopView.still_acted(stops.acted, cards)
+    known_from = stops.known_from || now
 
     times = %{
       unreported: unreported,
       waiting: waiting(queue),
       starting: starting,
-      done: done
+      done: done,
+      acted: acted,
+      known_from: known_from
     }
 
     events = StopWrites.record(cards, engineers, times, now)
@@ -320,6 +333,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
        | unreported: unreported,
          starting: starting,
          done: done,
+         acted: acted,
+         known_from: known_from,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
          shown: shown,
          now: now,

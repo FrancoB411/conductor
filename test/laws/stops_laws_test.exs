@@ -13,7 +13,7 @@ defmodule Conductor.Laws.StopsTest do
     of the Stop before it, and ends at or after its own start.
 
   The property runs the whole path of a Clock Fact: the runs of the Commands go through
-  `StateKeeper.StopView.keep_done/2`, an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
+  `StateKeeper.StopView.keep_done/3` and `StateKeeper.StopView.keep_acted/3` (conductor#496), an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
   view through `StateKeeper.StopView.of/2`, and the changes through
   `Conductor.Core.Stops.changes/3`, with each open Stop or none. The Lean laws of the same names
   (`test/laws/support/stops_laws.ex`) prove the last step of the Rules, `Conductor.Core.Stops.Known.cause/2`, for every
@@ -89,11 +89,12 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of([nil | @causes]),
             max_runs: 2_000
           ) do
-      {done, _columns} = StopView.keep_done(%{}, acted_run(acted), acted_at(acted))
-
       view =
         @card
-        |> StopView.of(known(state, done))
+        |> StopView.of(%{
+          known(state, %{})
+          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted))
+        })
         |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
         |> Map.put(:acting, acting(acting))
 
@@ -323,6 +324,7 @@ defmodule Conductor.Laws.StopsTest do
       waiting: state.waiting,
       starting: %{},
       done: done,
+      acted: %{},
       known_from: @green
     }
 
