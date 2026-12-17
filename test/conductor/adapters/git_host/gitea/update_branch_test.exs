@@ -121,11 +121,58 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
       assert %{head: "pushed1"} = Twin.pull_request(card)
     end
 
-    test "an update that Gitea refuses keeps its error while the branch lacks master", %{
+    # conductor#429, folded into this Card: a short Gitea fault on a branch that truly lacks master.
+    test "Gitea answers 500 once to the update of a branch behind master: the second send updates it",
+         %{
+           card: card
+         } do
+      Twin.fail(card, :update_pull, 500)
+      assert Gitea.update_branch(card) == :ok
+      assert %{head: "update-1"} = Twin.pull_request(card)
+    end
+
+    test "Gitea answers 500 to each send: 3 sends, and the error says that a 500 is no conflict",
+         %{
+           card: card
+         } do
+      Twin.fail_times(card, :update_pull, 4, 500)
+
+      assert {:error, "Gitea answered 500: " <> why} = Gitea.update_branch(card)
+      assert why =~ "Gitea answers 409 for a conflict, so this is no conflict."
+
+      # 3 sends used 3 of the 4 failures.
+      assert Twin.fault(card, :update_pull) == {:times, 1, 500}
+      assert %{head: "c0ffee1"} = Twin.pull_request(card)
+    end
+
+    test "an answer that is no 5xx is sent once, and keeps its error while the branch lacks master",
+         %{
+           card: card
+         } do
+      Twin.fail_times(card, :update_pull, 2, 404)
+
+      assert {:error, "Gitea answered 404: " <> why} = Gitea.update_branch(card)
+      refute why =~ "no conflict"
+      assert Twin.fault(card, :update_pull) == {:times, 1, 404}
+    end
+
+    test "a refused update keeps its error when the fresh read of the pull request fails", %{
       card: card
     } do
-      Twin.fail(card, :update_pull, 500)
-      assert {:error, "Gitea answered 500: " <> _why} = Gitea.update_branch(card)
+      Twin.fail(card, :update_pull, 404)
+      # The read before the update passes; the fresh read after the refusal fails.
+      Twin.fail_after(card, :timeline, 1, 500)
+
+      assert {:error, "Gitea answered 404: " <> _why} = Gitea.update_branch(card)
+    end
+
+    test "a conflict is sent once, and goes to the Engineer as before", %{card: card} do
+      Twin.conflict(card)
+
+      assert Gitea.update_branch(card) ==
+               {:error, {:conflict, "merge failed because of conflict"}}
+
+      assert %{head: "c0ffee1"} = Twin.pull_request(card)
     end
 
     test "an update that Gitea refuses keeps its error when the fresh read fails", %{card: card} do

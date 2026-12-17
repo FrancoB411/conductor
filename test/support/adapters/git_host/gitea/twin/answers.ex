@@ -475,8 +475,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @doc "The failure on demand for this call of `route` in `repo`, removed from the state: `{kind | nil, new_state}`."
   @spec pop_fault(map(), String.t() | nil, atom()) :: {term(), map()}
   def pop_fault(state, repo, route) do
-    {kind, faults} = Map.pop(state.faults, {repo, route})
-    {kind, %{state | faults: faults}}
+    {fault, faults} = Map.pop(state.faults, {repo, route})
+
+    case use_fault(fault) do
+      {kind, nil} -> {kind, %{state | faults: faults}}
+      {kind, rest} -> {kind, %{state | faults: Map.put(faults, {repo, route}, rest)}}
+    end
+  end
+
+  # The answer of one call to a failure on demand, and the failure that waits for the next call, or nil
+  # (conductor#495): `{:times, n, kind}` fails the next `n` calls, `{:after, n, kind}` fails the call after `n` calls.
+  defp use_fault({:times, n, kind}) when n > 1, do: {kind, {:times, n - 1, kind}}
+  defp use_fault({:times, 1, kind}), do: {kind, nil}
+  defp use_fault({:after, n, kind}) when n > 0, do: {nil, {:after, n - 1, kind}}
+  defp use_fault({:after, 0, kind}), do: {kind, nil}
+  defp use_fault(kind), do: {kind, nil}
+
+  @doc "The failure on demand that waits for the next call of `route` about the Card, or nil."
+  @spec fault(map(), String.t(), atom()) :: term()
+  def fault(state, card, route) do
+    {repo, _number} = parse(card)
+    state.faults[{repo, route}]
   end
 
   @doc "The repository that a call of `route` with `params` is about, or nil for a call about the whole Board."

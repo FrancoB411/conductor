@@ -288,6 +288,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
 
+  @doc "The next `n` calls of `route` about the Card fail, as `fail/3` makes one call fail (conductor#495)."
+  @spec fail_times(String.t(), atom(), pos_integer(), 500 | 404) :: :ok
+  def fail_times(card, route, n, kind),
+    do: update(&{:ok, Answers.put_fault(&1, card, route, {:times, n, kind})})
+
+  @doc "The call of `route` about the Card after the next `n` calls fails, once (conductor#495)."
+  @spec fail_after(String.t(), atom(), non_neg_integer(), 500 | 404) :: :ok
+  def fail_after(card, route, n, kind),
+    do: update(&{:ok, Answers.put_fault(&1, card, route, {:after, n, kind})})
+
+  @doc "The failure on demand that still waits for a call of `route` about the Card, or nil."
+  @spec fault(String.t(), atom()) :: term()
+  def fault(card, route), do: read(&Answers.fault(&1, card, route))
+
   @doc """
   The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
   `:column_issues`.
