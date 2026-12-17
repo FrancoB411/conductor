@@ -108,6 +108,14 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   number, so the hook reads the number of each label of the Card from the StateKeeper. The rule for a file outside
   the clone or ignored by git is such a rule too. The settings of an Engineer deny the secret files by name, and each
   locked file that its Card does not name.
+- **An Engineer's one allow rule is the push of its own branch.** Claude Code's auto mode classifier guards each
+  command on top of the policy, and it refused Engineers' pushes with no prompt, so their Cards waited on the Owner
+  (conductor#506). So the settings of an Engineer allow `git push origin engineer/<n>-*`, with or without `-u`, for
+  the number `<n>` of its Card, and nothing more. Claude Code checks each simple command of a chained line on its
+  own, and a deny rule wins over an allow rule, so a push to master stays refused. On 2026-12-17 the Owner refused a
+  broader allow rule, or a hook that allows each call, as a security risk (kept by
+  `test/conductor/adapters/ai_session/claude_code/session_settings_test.exs`). A push of the Engineer's branch to
+  master stays refused by the policy (kept by `test/conductor/authorizer/policy_test.exs`).
 - **Each session start writes the settings again.** The SessionStart hook of each session, also after a restart and a
   `/clear`, has the API write the settings with the rules that the live grants of its account lift, and, for an
   Engineer, with the locked files of its Card. Until that write lands, the settings of a new session lift no rule:
