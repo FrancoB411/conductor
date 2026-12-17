@@ -15,9 +15,13 @@ defmodule Storybook.Screen.StatusPill do
   def layout, do: :one_column
   def container, do: ConductorWeb.Storybook.StoryBox.container()
 
-  # Each state, extended: the same width, the dot at the center of the round left end. Then the three shapes of the
-  # transition (conductor#492).
+  # `each_state`: each state, extended, in the order of the mockup's table: the same width, the dot at the center of
+  # the round left end. Then the three shapes of the transition (conductor#492).
   def variations do
+    [%VariationGroup{id: :each_state, variations: each_state()} | transition()]
+  end
+
+  defp each_state do
     [
       %Variation{id: :working, attributes: pill(:working)},
       %Variation{id: :ci_running, attributes: pill("ci-running")},
@@ -26,12 +30,7 @@ defmodule Storybook.Screen.StatusPill do
       %Variation{id: :owner_decision, attributes: pill("owner-decision")},
       %Variation{id: :blocked, attributes: pill("blocked")},
       %Variation{id: :pull_request_unlinked, attributes: pill("pull-request-unlinked")},
-      %Variation{id: :not_acknowledged, attributes: pill("not-acknowledged")}
-    ] ++ broke_and_stopped() ++ transition()
-  end
-
-  defp broke_and_stopped do
-    [
+      %Variation{id: :not_acknowledged, attributes: pill("not-acknowledged")},
       %Variation{id: :ci_failed, attributes: pill("ci-failed")},
       %Variation{id: :guard_refused, attributes: pill("guard-refused")},
       %Variation{id: :spec_invalid, attributes: pill("spec-invalid")},
