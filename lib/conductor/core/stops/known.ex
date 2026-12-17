@@ -12,7 +12,12 @@ defmodule Conductor.Core.Stops.Known do
     request's head (`unreported`). A Card with an unknown Fact never gets `no-reason`, which says that the Card waits on
     nothing known: the Cause is `:unknown`, and `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none.
 
-  The function is pure and small, so Lynx translates it, and Lean proves its laws for every input
+  - **An Engineer's own background job is no person's decision** (`job/2`, conductor#492). An idle Engineer whose
+    background job still runs waits on that job: its Card gets no `owner-decision` and no `no-reason` Stop.
+  - **No Card state falls to `no-reason`** (`named/2`, conductor#492). A Card that no Rule names waits on Conductor's
+    next Command: it has no Stop within the acting budget, and `conductor-error` past it.
+
+  The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
   """
 
@@ -45,4 +50,23 @@ defmodule Conductor.Core.Stops.Known do
   def cause("no-reason", %{waiting?: :unknown}), do: :unknown
   def cause("no-reason", %{unreported: :unknown}), do: :unknown
   def cause(cause, _view), do: cause
+
+  @doc """
+  The Cause of an idle Engineer's Card from `cause`, the Cause of the Rules, when `jobs?` tells whether a background
+  job of the Engineer still runs: nil in place of `owner-decision` and `no-reason` while it runs (conductor#492).
+  """
+  @spec job(String.t() | nil, boolean()) :: String.t() | nil
+  def job("owner-decision", true), do: nil
+  def job("no-reason", true), do: nil
+  def job(cause, _jobs?), do: cause
+
+  @doc """
+  The Cause of a Card from `cause` once the unread Facts are read (`cause/2`), when `over?` tells whether the acting
+  budget passed: a `no-reason` Card waits on Conductor's next Command, so it has no Stop within the budget, and
+  `conductor-error` past it (conductor#492). Each other Cause stays.
+  """
+  @spec named(String.t() | nil | :unknown, boolean()) :: String.t() | nil | :unknown
+  def named("no-reason", false), do: nil
+  def named("no-reason", _over?), do: "conductor-error"
+  def named(cause, _over?), do: cause
 end

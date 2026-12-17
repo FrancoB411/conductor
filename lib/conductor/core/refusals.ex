@@ -11,8 +11,9 @@ defmodule Conductor.Core.Refusals do
   is the Card's line; of two such lines, the first one. A call that no line names gives no line: the Engineer finds
   another way by itself, and no Wait starts.
 
-  **The answer.** A prompt of the TechLead or of the Owner to the Engineer, after the refusal, answers it: the person
-  decided. A prompt of Conductor answers nothing.
+  **The answer.** A prompt of the TechLead or of the Owner to the Engineer, or a `tell_engineer` that is done, after
+  the refusal, answers it: the person decided. It answers the refusal also when the Engineer ended its turn before the
+  next Clock Fact (conductor#492). A prompt of Conductor answers nothing.
   """
 
   alias Conductor.Core.Facts.Engineer
@@ -67,18 +68,17 @@ defmodule Conductor.Core.Refusals do
         "The Card names the call on this line:\n> #{refusal.line}"
 
   @doc """
-  True when `engineer`, the Card's Engineer or nil, got a prompt of the TechLead or of the Owner after `refusal`.
+  The time at which a person answered `refusal`, or nil while nobody did (conductor#492): the first answer after the
+  refusal, of the newest prompt of the TechLead or of the Owner to `engineer`, the Card's Engineer or nil
+  (`prompted_at`, whatever hook came after it), and `told`, the time of the newest `tell_engineer` that is done, or nil.
+  A prompt of Conductor answers nothing.
   """
-  @spec answered?(Refusal.t(), Engineer.t() | nil) :: boolean()
-  def answered?(%Refusal{at: at}, %Engineer{
-        hook: "UserPromptSubmit",
-        from: from,
-        at: %DateTime{} = prompt
-      })
-      when from in ["tech-lead", "owner"],
-      do: DateTime.to_unix(prompt) > at
-
-  def answered?(_refusal, _engineer), do: false
+  @spec answer(Refusal.t(), Engineer.t() | nil, DateTime.t() | nil) :: DateTime.t() | nil
+  def answer(%Refusal{at: at}, engineer, told) do
+    [engineer && engineer.prompted_at, told]
+    |> Enum.filter(&(&1 != nil and DateTime.to_unix(&1) > at))
+    |> Enum.min(DateTime, fn -> nil end)
+  end
 
   # The words of a call that can name it: those of its command but the first one and the flags, and those of its
   # description that look like a name.

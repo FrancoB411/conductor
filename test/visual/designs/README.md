@@ -123,7 +123,7 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 
 | Part | Module | Story | States |
 |---|---|---|---|
-| Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | working, ci_running, merge_not_run, engineer_waiting, owner_decision, blocked, pull_request_unlinked, not_acknowledged, ci_failed, guard_refused, spec_invalid, asking, idle, logged_out, conductor_error, no_reason, session_not_ended, draft, done |
+| Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | each_state, in_transition, arriving, broke_after_transition |
 | Lane strip (`lane_strip/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_strip.story.exs` | on_time, late, delayed |
 | Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | trimmed, long_title, other_repo |
 | Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, done, picked, hotspot, other_milestone, no_milestone |

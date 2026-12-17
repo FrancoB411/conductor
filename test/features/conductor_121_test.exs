@@ -115,7 +115,12 @@ defmodule Conductor.Features.Conductor121Test do
           %{text: text},
           %{engineer: engineer} do
     stop = Enum.find(@session, &match?(%{"hook_event_name" => "Stop"}, &1))
-    reply = hook(engineer, "stop", %{stop | "last_assistant_message" => text})
+
+    # The recorded Stop lists a background subagent that still runs: an Engineer with a background job waits on it, not
+    # on a person (conductor#492). This turn ends with no job.
+    reply =
+      hook(engineer, "stop", %{stop | "last_assistant_message" => text, "background_tasks" => []})
+
     assert reply == %{"checked" => true}
     StopsPass.run(later(10))
     {:ok, %{text: text}}

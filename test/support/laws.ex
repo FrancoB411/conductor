@@ -33,7 +33,9 @@ defmodule Conductor.Laws do
 
   @stops_laws [
     :no_stop_contradicts_a_finished_command,
-    :unknown_fact_never_says_nothing_to_wait_on
+    :unknown_fact_never_says_nothing_to_wait_on,
+    :no_state_falls_to_no_reason,
+    :a_background_job_is_no_persons_decision
   ]
 
   @laws @picker_laws ++ @stops_laws
@@ -59,7 +61,9 @@ defmodule Conductor.Laws do
        %{
          "StopsCommon" => @stops_laws,
          "NoStopContradictsAFinishedCommand" => [:no_stop_contradicts_a_finished_command],
-         "UnknownFactNeverSaysNothingToWaitOn" => [:unknown_fact_never_says_nothing_to_wait_on]
+         "UnknownFactNeverSaysNothingToWaitOn" => [:unknown_fact_never_says_nothing_to_wait_on],
+         "NoStateFallsToNoReason" => [:no_state_falls_to_no_reason],
+         "ABackgroundJobIsNoPersonsDecision" => [:a_background_job_is_no_persons_decision]
        }}
   }
 

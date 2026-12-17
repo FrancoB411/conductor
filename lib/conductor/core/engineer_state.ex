@@ -13,6 +13,14 @@ defmodule Conductor.Core.EngineerState do
     tool ran.
   - A hook of a subagent (its input has an `agent_id`) changes no state. So the end of a subagent's tool never closes a
     dialog of the main agent.
+  - The session's own background jobs (conductor#492): the `PostToolUse` of a Bash call of the main agent with
+    `run_in_background: true` opens one job. The `Stop` that ends a turn gives the number of background tasks that
+    still run, so the `Stop` of the turn that Claude Code starts at the end of a job closes it. Claude Code sends no
+    hook of its own at the end of a job: its hooks reference names none (code.claude.com/docs/en/hooks, "Stop input").
+    A `Stop` with no such list keeps the count, and the next prompt closes each job. An idle session with a job waits
+    on it, not on a person (`Conductor.Core.Stops`).
+  - A prompt of the TechLead or of the Owner keeps its time (`prompted_at`), so it answers each refusal before it
+    whatever hook comes next (`Conductor.Core.Refusals`, conductor#492).
   - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
     `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
 
@@ -43,10 +51,17 @@ defmodule Conductor.Core.EngineerState do
   defp state(engineer, %EngineerHook{agent_id: agent}) when is_binary(agent), do: engineer
 
   defp state(engineer, %EngineerHook{hook: "UserPromptSubmit"} = hook),
-    do: put(engineer, hook, text: nil, from: hook.from, list: hook.list)
+    do:
+      put(engineer, hook,
+        text: nil,
+        from: hook.from,
+        list: hook.list,
+        jobs: 0,
+        prompted_at: prompted_at(engineer, hook)
+      )
 
   defp state(engineer, %EngineerHook{hook: "Stop"} = hook),
-    do: put(engineer, hook, text: hook.text)
+    do: put(engineer, hook, text: hook.text, jobs: hook.jobs || engineer.jobs)
 
   defp state(
          engineer,
@@ -59,9 +74,23 @@ defmodule Conductor.Core.EngineerState do
 
   defp state(%Engineer{hook: open} = engineer, %EngineerHook{hook: "PostToolUse"} = hook)
        when open in @asking,
-       do: put(engineer, hook, text: nil, from: nil, list: nil)
+       do: put(engineer, hook, text: nil, from: nil, list: nil, jobs: jobs(engineer, hook))
+
+  defp state(engineer, %EngineerHook{hook: "PostToolUse", background?: true}),
+    do: %{engineer | jobs: engineer.jobs + 1}
 
   defp state(engineer, _hook), do: engineer
+
+  # The jobs of the session after a tool's end: one more for a Bash call in the background.
+  defp jobs(engineer, %EngineerHook{background?: true}), do: engineer.jobs + 1
+  defp jobs(engineer, _hook), do: engineer.jobs
+
+  # The time of the newest prompt of the TechLead or of the Owner: a prompt of Conductor answers nothing.
+  defp prompted_at(_engineer, %EngineerHook{from: from, at: at})
+       when from in ["tech-lead", "owner"],
+       do: at
+
+  defp prompted_at(engineer, _hook), do: engineer.prompted_at
 
   defp put(engineer, hook, fields),
     do: struct!(engineer, [hook: hook.hook, at: hook.at] ++ fields)

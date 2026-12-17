@@ -43,7 +43,9 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
              session: @card,
              hook: "Stop",
              at: @at,
-             text: "pong"
+             text: "pong",
+             # The real Stop lists no background task that still runs (conductor#492).
+             jobs: 0
            }
   end
 
@@ -113,5 +115,38 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
 
     assert %EngineerHook{text: nil, agent_id: nil} =
              fact(%{"hook_event_name" => "Stop", "last_assistant_message" => 1, "agent_id" => 2})
+  end
+
+  # conductor#492: the Sensor keeps two counts of background jobs, and no other part of the tool input. The Stop input
+  # follows Claude Code's hooks reference (code.claude.com/docs/en/hooks, "Stop input": `background_tasks`).
+  test "a Bash call in the background opens a job, and a Stop gives the background tasks that still run" do
+    call = %{"command" => "mix test", "run_in_background" => true}
+
+    assert %EngineerHook{hook: "PostToolUse", background?: true, jobs: nil} =
+             fact(%{
+               "hook_event_name" => "PostToolUse",
+               "tool_name" => "Bash",
+               "tool_input" => call
+             })
+
+    assert %EngineerHook{background?: false} =
+             fact(%{
+               "hook_event_name" => "PostToolUse",
+               "tool_name" => "Bash",
+               "tool_input" => %{call | "run_in_background" => false}
+             })
+
+    task = %{
+      "id" => "task-001",
+      "type" => "shell",
+      "status" => "running",
+      "command" => "mix test"
+    }
+
+    assert %EngineerHook{hook: "Stop", jobs: 1, background?: false} =
+             fact(%{"hook_event_name" => "Stop", "background_tasks" => [task]})
+
+    assert %EngineerHook{jobs: 0} = fact(%{"hook_event_name" => "Stop", "background_tasks" => []})
+    assert %EngineerHook{jobs: nil} = fact(%{"hook_event_name" => "Stop"})
   end
 end

@@ -138,7 +138,10 @@ config :conductor, Conductor.Core.Stops,
   # The seconds from the start of an Engineer to its first hook (conductor#472). Within it the Card has no Stop; past
   # it the Card gets `engineer-not-started`. Most Engineers send their first hook within a minute: the clone and the AI
   # Coding Tool start, then Conductor types the first prompt.
-  start_budget: 300
+  start_budget: 300,
+  # The seconds that a Command of a Card may stay queued or run, and that a Card may wait on Conductor's next Command,
+  # before the Card gets `conductor-error` (conductor#492). Within it the Card has no Stop: "Conductor acts".
+  acting_budget: 600
 
 # The Measures Sensor (conductor#94): the Owner's Gitea login, which tells the Owner's moves and merges from those of
 # the TechLead and Conductor. config/runtime.exs reads it from GITEA_OWNER in a release.

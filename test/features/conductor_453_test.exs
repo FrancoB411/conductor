@@ -43,10 +43,15 @@ defmodule Conductor.Features.Conductor453Test do
   defwhen ~r/^the Owner opens the story of the status pill\z/, _, _ do
     assert get("/storybook/screen/status_pill").status == 200
 
+    # The group `each_state` holds one pill per state (conductor#492). The shapes of the transition come from their own
+    # approved mockup, not from this table.
+    assert "each_state" in story_states("status_pill")
+
     pills =
-      for id <- story_states("status_pill") do
-        doc = iframe("status_pill", id)
-        [pill] = doc |> LazyHTML.query("[data-phx-main] span.rounded-field") |> Enum.to_list()
+      for pill <-
+            iframe("status_pill", "each_state")
+            |> LazyHTML.query("[data-phx-main] span.rounded-field")
+            |> Enum.to_list() do
         {LazyHTML.text(pill) |> String.trim(), classes(pill)}
       end
 

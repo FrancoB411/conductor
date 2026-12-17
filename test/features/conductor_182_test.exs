@@ -94,11 +94,9 @@ defmodule Conductor.Features.Conductor182Test do
     waits = new_card()
     pass(later(@t0, -60))
 
-    # A no-reason Stop past its 10-minute budget is a Delay.
+    # An owner-decision Stop past its 30-minute budget is a Delay: an idle Engineer with no pull request. Before
+    # conductor#492 a no-reason Stop of a pull request with no CI was the Delay; no Card state gives no-reason now.
     drag_into_build(delayed)
-    Fake.open_pull_request(delayed, "commit-1")
-    Fake.set_ci(delayed, nil)
-    reconcile()
     ends_turn(delayed, @t0, "Done for now.")
 
     # A ci-failed Stop of 5 minutes is under its 15-minute budget.
@@ -106,10 +104,10 @@ defmodule Conductor.Features.Conductor182Test do
     Fake.open_pull_request(waits, "commit-2")
     Fake.ci_failed(waits)
     reconcile()
-    ends_turn(waits, later(@t0, 6 * 60), "I read the red CI log.")
+    ends_turn(waits, later(@t0, 26 * 60), "I read the red CI log.")
 
-    pass(later(@t0, 11 * 60))
-    assert [%Stop{cause: "no-reason", delayed_at: %DateTime{}}] = stops(delayed)
+    pass(later(@t0, 31 * 60))
+    assert [%Stop{cause: "owner-decision", delayed_at: %DateTime{}}] = stops(delayed)
     assert [%Stop{cause: "ci-failed", delayed_at: nil}] = stops(waits)
     {:ok, %{waits: waits}}
   end

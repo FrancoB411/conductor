@@ -78,6 +78,8 @@ flowchart TB
   - A dialog opens at a permission notice or at a question of the main agent, and closes only at the next prompt or at the main agent's next tool end. "A subagent's tool that ends never ends the asking state of its Engineer". (kept by `test/features/conductor_121_test.exs`)
   - The StateKeeper is one process, so "Two hooks of one session at the same time are both recorded, in order". (kept by `test/features/conductor_121_test.exs`)
   - "An Engineer that waits for a person is asking, whatever its words": an idle Engineer of a Card in Build with no pull request and no CI gets a Stop of the Cause `owner-decision`. (kept by `test/features/conductor_121_test.exs`)
+  - "A background job of the main agent keeps the Engineer waiting on it": the end of a Bash call with `run_in_background: true` opens a job, and the `Stop` of each turn gives the background tasks that still run (`background_tasks` of Claude Code's `Stop` hook input). An idle Engineer with a job gets no `owner-decision` and no `no-reason` Stop ([conductor#492](http://127.0.0.1:3000/dendral/conductor/issues/492)). (kept by `test/conductor/core/engineer_state_test.exs`)
+  - "A prompt or a Command to the Engineer after a refusal answers it": the newest prompt of the TechLead or of the Owner, or a `tell_engineer` that is done, answers a refusal of the AI Coding Tool's guard, whatever hook came after it, and the `guard-refused` Stop ends at the time of the answer. (kept by `test/conductor/core/refusals_test.exs`)
 
 ---
 

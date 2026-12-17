@@ -7,7 +7,11 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact. A Card
     with an open Stop is in the state of its Cause since the start of the Stop. A Card with no open Stop is working:
     since the end of its last Stop, or, with no Stop yet, since the last hook of its Engineer that changed its state
-    (`Conductor.Core.EngineerState`). Its title comes from the newest `Dependencies` Fact, or from its pull request.
+    (`Conductor.Core.EngineerState`). A working Card whose idle Engineer waits on its own background job has
+    the words "waiting on its background job" and `job?` (conductor#492): it moves, so its pill stays "Working", the one
+    pill of the approved mockup for a Card that moves. Each lane holds `acting`: the Command of its Card that Conductor queued or
+    runs, and its start, or nil (`StateKeeper.StopTable.acting/0`, conductor#492). The status pill reads it as data, and
+    folds to a dot while it is not nil. Its title comes from the newest `Dependencies` Fact, or from its pull request.
     For the Lane card of conductor#427 it also has the parts of `StateKeeper.LaneParts`: its pill, its total time, its
     ETA, its summary and its pull request.
   - `roadmap/1`: the roadmap graph, through its helper `StateKeeper.RoadmapRecorder`.
@@ -25,7 +29,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   @typedoc """
   One lane: the Card, its title (nil when no Fact names it), the Cause of its open Stop (nil while it works) and its
-  words, whether the Stop became a Delay, the start of its state (nil when Conductor cannot tell) and its seconds in
+  words, whether its idle Engineer waits on its own background job (`job?`), the Command in flight of its Card
+  (`acting`, nil for none), whether the Stop became a Delay, the start of its state (nil when Conductor cannot tell) and its seconds in
   that state at the time of the last Clock Fact.
   """
   @type lane :: %{
@@ -33,6 +38,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
           title: String.t() | nil,
           cause: String.t() | nil,
           words: String.t(),
+          job?: boolean(),
+          acting: %{command: String.t(), since: DateTime.t()} | nil,
           delayed?: boolean(),
           since: DateTime.t() | nil,
           seconds: non_neg_integer() | nil,
@@ -56,20 +63,35 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   def lanes(cards, engineers, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})
 
-    with {:ok, stops} <- StopTable.all() do
+    with {:ok, stops} <- StopTable.all(),
+         {:ok, acting} <- StopTable.acting() do
       by_card = by_card(stops)
 
       lanes =
         for {card, facts} <- active(cards, running),
             do:
-              card
-              |> lane(by_card[card], running[card], now)
-              |> titled(facts, dependencies)
-              |> LaneParts.add(by_card[card], facts, now)
+              build(
+                card,
+                {by_card[card], running[card], acting[card]},
+                facts,
+                {dependencies, now}
+              )
 
       {:ok, %{now: now, lanes: lanes}}
     end
   end
+
+  # The lane of `card` from its Stops, its Engineer and its Command in flight, with the parts of its Lane card.
+  defp build(card, {stops, engineer, acting}, facts, {_dependencies, now} = page),
+    do:
+      card
+      |> lane(stops, engineer, now)
+      |> Map.put(:acting, acting)
+      |> parts(stops, facts, page)
+
+  # The title of a lane and the parts of its Lane card.
+  defp parts(lane, stops, facts, {dependencies, now}),
+    do: lane |> titled(facts, dependencies) |> LaneParts.add(stops, facts, now)
 
   # The Stops of each Card, the oldest start first.
   defp by_card(stops),
@@ -94,15 +116,24 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
         state(card, open.cause, open.delayed_at != nil, open.began_at, now)
 
       last ->
-        state(card, nil, false, (last && last.ended_at) || engineer.at, now)
+        card
+        |> state(nil, false, (last && last.ended_at) || engineer.at, now)
+        |> background(engineer)
     end
   end
+
+  # A working Card whose idle Engineer waits on its own background job (conductor#492).
+  defp background(lane, %{hook: "Stop", jobs: jobs}) when is_integer(jobs) and jobs > 0,
+    do: %{lane | words: Stops.words(:background), job?: true}
+
+  defp background(lane, _engineer), do: lane
 
   defp state(card, cause, delayed?, since, now),
     do: %{
       card: card,
       cause: cause,
       words: if(cause, do: Stops.words(cause), else: "working"),
+      job?: false,
       delayed?: delayed?,
       since: since,
       seconds: since && max(DateTime.diff(now, since), 0)

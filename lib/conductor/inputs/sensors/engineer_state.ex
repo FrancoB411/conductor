@@ -13,7 +13,9 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   message at `Stop`, the message of a `Notification`, the first question of an `AskUserQuestion` dialog), and the
   sender of a prompt: `tech-lead` for a prompt that holds `from=tech-lead`, `conductor` for one that holds
   `from=conductor` (the prompt files), and `owner` for any other. It keeps no tool input and no tool output (file
-  contents, command output, secrets).
+  contents, command output, secrets), but two counts of background jobs (conductor#492): whether a Bash call runs in
+  the background (`run_in_background`), and at `Stop` the number of background tasks that still run
+  (`background_tasks`).
 
   **Bound:** the Sensor keeps nothing. The StateKeeper keeps one state for each running session, the newest
   (`StateKeeper.StopRecorder`); the `SessionEnd` Fact of a Card removes it, and an `Engineers` Fact removes the state of
@@ -48,7 +50,9 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
       notification: string(input["notification_type"]),
       text: text(hook, input),
       from: from(hook, input),
-      list: list(hook, input)
+      list: list(hook, input),
+      background?: background?(hook, input),
+      jobs: jobs(hook, input)
     }
 
   defp fact(_session, _input), do: nil
@@ -77,6 +81,20 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
     do: ToDo.fingerprint_in(prompt)
 
   defp list(_hook, _input), do: nil
+
+  # True for the end of a Bash call that runs in the background (conductor#492). A subagent's hook changes no state
+  # (`Conductor.Core.EngineerState`), so only a job of the main agent counts.
+  defp background?("PostToolUse", %{
+         "tool_name" => "Bash",
+         "tool_input" => %{"run_in_background" => true}
+       }),
+       do: true
+
+  defp background?(_hook, _input), do: false
+
+  # The background tasks that still run at the end of a turn; nil for an input with no list.
+  defp jobs("Stop", %{"background_tasks" => tasks}) when is_list(tasks), do: length(tasks)
+  defp jobs(_hook, _input), do: nil
 
   defp string(text) when is_binary(text), do: text
   defp string(_other), do: nil

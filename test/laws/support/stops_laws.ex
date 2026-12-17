@@ -1,14 +1,15 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
-  Lynx translates `Conductor.Core.Stops.Known.cause/2`, the last step of the Rules: it reads the Cause of the Rules
-  against the finished Commands and the unknown Facts of the Card's view. `requires:` accepts every Cause of the Rules
+  Lynx translates `Conductor.Core.Stops.Known`, the last steps of the Rules: `cause/2` reads the Cause of the Rules
+  against the finished Commands and the unknown Facts of the Card's view; `job/2` gives an idle Engineer's background
+  job no person's Cause; `named/2` turns `no-reason` into Conductor's next Command (conductor#492). `requires:` accepts every Cause of the Rules
   (or nil), by its kind, an atom (`cause_of/1`), every Stage, and every value of the view's fields that step reads. The rest of `Conductor.Core.Stops`
-  (`changes/3`) reads times and texts, which Lynx does not translate: the property of `test/laws/stops_laws_test.exs`
-  checks the same laws there, for every generated Card state.
+  (`changes/3`) reads times and texts, which Lynx does not translate: the properties of `test/laws/stops_laws_test.exs`
+  check the same laws there, for every generated Card state, and that no two Stops of a Card overlap.
 
   Each law is also a function: it returns `true` for an input where the law holds, and it raises where it does not.
   """
@@ -52,6 +53,32 @@ defmodule Conductor.Laws.Stops do
     exact UnknownFactNeverSaysNothingToWaitOn.proof kind stage merged ending waiting unreported requires
     """
   )
+
+  # No Card state falls to no-reason (conductor#492): a Card that no Rule names waits on Conductor's next Command, so
+  # whatever the Cause of the Rules and the acting budget, the Cause is never no-reason.
+  law(no_state_falls_to_no_reason(kind, over),
+    requires: kind?(kind) and is_boolean(over),
+    expects: Known.named(cause_of(kind), over) != "no-reason",
+    proof: ~LEAN"""
+    exact NoStateFallsToNoReason.proof kind over requires
+    """
+  )
+
+  # An Engineer's own background job is no person's decision (conductor#492): while a job runs, the Cause of an idle
+  # Engineer's Card is never owner-decision or no-reason, and with no job each Cause stays.
+  law(a_background_job_is_no_persons_decision(kind, jobs),
+    requires: kind?(kind) and is_boolean(jobs),
+    expects: waits_right?(Known.job(cause_of(kind), jobs), cause_of(kind), jobs),
+    proof: ~LEAN"""
+    exact ABackgroundJobIsNoPersonsDecision.proof kind jobs requires
+    """
+  )
+
+  # True when `result` waits on no person while a job runs, and is `cause` itself with no job.
+  defp waits_right?(result, _cause, true),
+    do: result != "owner-decision" and result != "no-reason"
+
+  defp waits_right?(result, cause, false), do: result == cause
 
   # The fields of a Stop view that the last step of the Rules reads.
   defp view(stage, merged, ending, waiting, unreported),
