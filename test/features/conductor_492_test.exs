@@ -16,9 +16,11 @@ defmodule Conductor.Features.Conductor492Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.EngineerState
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
@@ -36,8 +38,25 @@ defmodule Conductor.Features.Conductor492Test do
   @hook ~U[2026-12-16 09:12:22Z]
   @ci_began ~U[2026-12-16 09:12:26Z]
   @changed ~U[2026-12-16 09:20:05Z]
-  @next ~U[2026-12-16 09:21:35Z]
   @line "- The Engineer installs the npm package `left-pad`."
+
+  # A failed code review with one blocking row and fix tries left (conductor#165).
+  @failed_review %{
+    rows: [
+      %{
+        key: "DOD 1",
+        result: "Fail",
+        quote: "the Card shows",
+        where: "lib/conductor/core/stops.ex:1",
+        reason: "Fix it.",
+        blocks?: true
+      }
+    ],
+    score: {"6", "Fix DOD 1."},
+    round: 1,
+    blocking: ["DOD 1"],
+    verdict: "fail"
+  }
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -49,16 +68,21 @@ defmodule Conductor.Features.Conductor492Test do
 
   defgiven ~r/^a Card in Review whose code review failed\z/, _, %{card: card} do
     in_review(card)
+    assert Fake.column(card) == {:ok, "Review"}
+
+    # The Reviewer writes its failed review of the newest commit on the Card, as Conductor's code review does.
+    :ok = Fake.add_comment(card, Comment.text(@failed_review, "commit-1", "v1:inputs"))
     :ok
   end
 
   defwhen ~r/^Conductor moves the Card back to Build and gives its Engineer a Fresh Start\z/,
           _,
           %{card: card} do
-    # The move runs; the Fresh Start is queued, and runs for minutes: it ends the session and starts a new one.
-    run(%{command: :move_card, card: card, fingerprint: "#{card}:build", column: "Build"})
-    assert StateKeeperReads.facts(card).column == "Build"
-    queue(%{command: :fresh_start, card: card, fingerprint: "commit-1"})
+    # Conductor reads the failed review: the Card drops back to Build, and Conductor itself queues the Fresh Start.
+    # No step runs the Fresh Start yet: it runs for minutes, as it ends the session and starts a new one.
+    :ok = Board.read_all()
+    assert StateKeeperReads.stage(card) == :build
+    assert %{args: %{"review" => "commit-1"}} = job(card, "fresh_start")
 
     for minutes <- [1, 4, 9], do: StopsPass.run(later(@t0, minutes * 60))
     :ok
@@ -288,12 +312,6 @@ defmodule Conductor.Features.Conductor492Test do
     reconcile()
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(later(@t0, 10))
-  end
-
-  # ObanUniqueJob keeps the Command and runs it, as for each Command that the CommandPicker picks.
-  defp run(command) do
-    queue(command)
-    Oban.drain_queue(queue: :default)
   end
 
   # ObanUniqueJob keeps the Command, and no step runs it yet: it is in flight.
