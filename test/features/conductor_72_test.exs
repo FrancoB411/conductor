@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor72Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Scope
+  alias Conductor.Test.ClaudeCodePatterns
   alias Conductor.Test.HookServer
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
@@ -369,16 +370,8 @@ defmodule Conductor.Features.Conductor72Test do
 
   # True when the Claude Code permission rule `rule` names the Bash command of `call`: `Bash(<pattern>)`, where `*`
   # stands for any text.
-  defp denies?(rule, %{"tool_name" => "Bash", "tool_input" => %{"command" => command}}) do
-    case Regex.run(~r/\ABash\((.*)\)\z/, rule) do
-      [_rule, pattern] ->
-        regex = pattern |> Regex.escape() |> String.replace("\\*", ".*")
-        Regex.match?(~r/\A#{regex}\z/, command)
-
-      nil ->
-        false
-    end
-  end
+  defp denies?(rule, %{"tool_name" => "Bash", "tool_input" => %{"command" => command}}),
+    do: ClaudeCodePatterns.matches?(rule, command)
 
   # Points the ClaudeCode Adapter at the folder of `tmp` and at the API of `urls`.
   defp use_api(tmp, urls) do
