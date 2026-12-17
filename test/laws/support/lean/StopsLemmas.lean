@@ -4,13 +4,14 @@ public import Lynx
 public import Elixir.Conductor.Laws.Stops
 
 /-!
-The lemmas of the laws of the Stops (conductor#491). Lynx checks this module after it translates
+The lemmas of the laws of the Stops (conductor#491, conductor#492). Lynx checks this module after it translates
 `Conductor.Core.Stops.Known` and `test/laws/support/stops_laws.ex`, and before the laws, whose proofs use these lemmas.
 
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
 fails:
 - `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
-- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`: one law each.
+- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `NoStateFallsToNoReason`,
+  `ABackgroundJobIsNoPersonsDecision`: one law each.
 
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
@@ -127,3 +128,31 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
         first | rfl | simp [Erlang.erlang.«==/2»] at hor)
 
 end UnknownFactNeverSaysNothingToWaitOn
+
+namespace NoStateFallsToNoReason
+open StopsCommon
+
+/-- Each Cause by its kind and each value of the acting budget: `Known.named/2` never gives `no-reason`. -/
+theorem proof (kind over : Lynx.Term)
+    (requires : «no_state_falls_to_no_reason:requires/2» kind over = .ok Lynx.Term.true) :
+    «no_state_falls_to_no_reason:ensures/2» kind over = .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso («kind?/1» kind) (Erlang.erlang.«is_boolean/1» over) true = _ at requires
+  obtain ⟨hk, hb⟩ := andAlso_true requires
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases boolean_cases hb with rfl | rfl <;> rfl
+
+end NoStateFallsToNoReason
+
+namespace ABackgroundJobIsNoPersonsDecision
+open StopsCommon
+
+/-- Each Cause by its kind, with and with no job: `Known.job/2` gives no person's Cause while a job runs. -/
+theorem proof (kind jobs : Lynx.Term)
+    (requires : «a_background_job_is_no_persons_decision:requires/2» kind jobs = .ok Lynx.Term.true) :
+    «a_background_job_is_no_persons_decision:ensures/2» kind jobs = .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso («kind?/1» kind) (Erlang.erlang.«is_boolean/1» jobs) true = _ at requires
+  obtain ⟨hk, hb⟩ := andAlso_true requires
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases boolean_cases hb with rfl | rfl <;> rfl
+
+end ABackgroundJobIsNoPersonsDecision

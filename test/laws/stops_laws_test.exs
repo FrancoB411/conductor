@@ -45,7 +45,7 @@ defmodule Conductor.Laws.StopsTest do
             max_runs: 2_000
           ) do
       done =
-        Enum.reduce(runs, %{}, fn run, done -> done |> StopView.keep_done(run) |> elem(0) end)
+        Enum.reduce(runs, %{}, fn run, done -> done |> StopView.keep_done(run, nil) |> elem(0) end)
 
       # An Engineers Fact after the runs, or none yet.
       done = if seen?, do: StopView.seen_running(done, Map.values(engineers(state))), else: done
@@ -83,6 +83,21 @@ defmodule Conductor.Laws.StopsTest do
              )
 
     assert Map.keys(failed) == [:no_stop_contradicts_a_finished_command]
+  end
+
+  # Unit: a copy of `Known.named/2` that keeps no-reason within the acting budget fails the law NoStateFallsToNoReason
+  # only (conductor#492).
+  @tag :laws
+  @tag timeout: 600_000
+  test "a copy of the Stops that keeps no-reason fails the law NoStateFallsToNoReason only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def named("no-reason", false), do: nil],
+               ~s[def named("no-reason", false), do: "no-reason"],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:no_state_falls_to_no_reason]
   end
 
   # One Card state: its Stage, its pull request's head, CI and the commit of its required checks, its Engineer, the
@@ -125,6 +140,9 @@ defmodule Conductor.Laws.StopsTest do
       merge_budget: 600,
       errors: %{},
       refused: %{},
+      answered: %{},
+      acting: %{},
+      ended: %{},
       waiting: state.waiting,
       starting: %{},
       done: done
