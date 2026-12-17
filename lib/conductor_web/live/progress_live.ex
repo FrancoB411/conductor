@@ -13,6 +13,11 @@ defmodule ConductorWeb.ProgressLive do
   "Milestone N: <name> ›", which opens the drawer of the Card's milestone, scrolls to it and sends `pick` too
   (`ConductorWeb.ProgressRows.tray/2`, conductor#485).
 
+  The page owns the card on top (conductor#497): `pick` patches the URL to `?top=<card>`, and the page draws
+  `data-top` and the tray from that one Card. So a reconnect after a deploy, or a reload, keeps the same card on top,
+  and the tray always names the milestone of the card above it. The browser's own move at a press is no sticky JS
+  command, so the next render of the page always wins (`ConductorWeb.LaneComponents.lane_strip/1`).
+
   The Milestones panel (`ConductorWeb.LaneComponents.milestones_panel/1`, conductor#485) shows each open milestone in
   priority order, each in a closed drawer that holds the dependency graph of all its Cards; the picked Card has the
   brand outline in its graph. The page keeps the drawings of each graph from one read to the next while the graph
@@ -46,15 +51,21 @@ defmodule ConductorWeb.ProgressLive do
      |> load()}
   end
 
+  # The card on top comes from the URL, `?top=<card>`, while its Engineer runs.
+  @impl true
+  def handle_params(params, _uri, socket),
+    do: {:noreply, assign(socket, top: top(socket.assigns.data, params["top"]))}
+
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
 
-  # A press on the strip of a Lane card: the event names the card by its element id.
+  # A press on the strip of a Lane card: the event names the card by its element id. The page puts the Card into its
+  # URL, with no new entry in the browser's history, so a reconnect or a reload keeps it on top.
   @impl true
   def handle_event("pick", %{"card" => id}, socket) do
     case Enum.find(socket.assigns.data.lanes, &(&1.id == id)) do
       nil -> {:noreply, socket}
-      lane -> {:noreply, assign(socket, top: lane.card)}
+      lane -> {:noreply, push_patch(socket, to: ~p"/progress?#{[top: lane.card]}", replace: true)}
     end
   end
 
