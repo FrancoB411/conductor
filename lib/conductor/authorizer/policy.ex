@@ -293,6 +293,9 @@ defmodule Conductor.Authorizer.Policy do
       deny refused_by: :production_command
       # Only the TechLead: the Owner waits on its chat. An Engineer's waits are conductor#121.
       deny refused_by: :long_command_in_foreground, role: :tech_lead
+
+      # Only the TechLead: the Owner's click in its session grants (conductor#507). An Engineer's click grants nothing.
+      deny refused_by: :answer_own_question, role: :tech_lead
     end
 
     # The end of an Engineer session, which the wrapper of the session sends (conductor#117): the Engineer of the Card,

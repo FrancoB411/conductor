@@ -510,7 +510,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
   end
 
   describe "deny_rules/1" do
-    test "an Engineer gets the rules of every session, the TechLead also the long command rule; no other Role gets one" do
+    test "an Engineer gets the rules of every session, the TechLead also the long command and own answer rules; no other Role gets one" do
       ids = Enum.map(Authorizer.deny_rules(:engineer), & &1.id)
 
       assert ids == [
@@ -526,7 +526,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
              ]
 
       assert Enum.map(Authorizer.deny_rules(:tech_lead), & &1.id) ==
-               Enum.take(ids, 6) ++ [:production_command, :long_command_in_foreground]
+               Enum.take(ids, 6) ++
+                 [:production_command, :long_command_in_foreground, :answer_own_question]
 
       assert Authorizer.deny_rules(:owner) == []
     end
