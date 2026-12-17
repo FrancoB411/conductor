@@ -36,7 +36,7 @@ defmodule Conductor.Core.ApprovalTest do
   ### Success Criteria
   - Given a guide, when the Owner opens it, then the Owner sees its rules.
 
-  ### Rules It Keeps
+  ### Enforced Rules
   None.
 
   ### Implementation Plan

@@ -9,8 +9,8 @@ defmodule Conductor.Commands.ReviewCode do
   conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
   as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
   with its own Event. Otherwise it reads the Card spec, the diff and the guides of dendral/guides and of the Card's repo
-  at master (each section with a `(kept by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
-  the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when a `KEEPS` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
+  at master (each section with a `(checked by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
+  the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when an `ENFORCED` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
   citation check, the shrinking blocking set and the budget. The comment ends with the marker that the GitHost Sensor
   reads back as the Card's `CodeReview` Fact.
 
@@ -89,9 +89,9 @@ defmodule Conductor.Commands.ReviewCode do
         model: answer.model
       )
 
-  # The Guides of the Card's repo at `head`, each `{path, text}`, for the code check of the Rules that the `KEEPS`
+  # The Guides of the Card's repo at `head`, each `{path, text}`, for the code check of the Rules that the `ENFORCED`
   # rows quote (conductor#287): the Guides as the pull request leaves them, so master and the diff in one read. A
-  # checklist whose `KEEPS` rows quote no Rule needs no Guide, and reads none.
+  # checklist whose `ENFORCED` rows quote no Rule needs no Guide, and reads none.
   defp rule_guides(card, head, items) do
     [repo, _number] = String.split(card, "#", parts: 2)
 
@@ -102,7 +102,7 @@ defmodule Conductor.Commands.ReviewCode do
     end
   end
 
-  # The RULE rows of the checklist (conductor#300): the sections with a kept by review line of each guide at master,
+  # The RULE rows of the checklist (conductor#300): the sections with a checked by review line of each guide at master,
   # of dendral/guides first (each Markdown file of the repo), then of the Card's repo (each Markdown file under
   # `guides/`). A guide repo that the GitHost cannot read stops the review: a rule must never be hidden from it.
   defp rules(card) do

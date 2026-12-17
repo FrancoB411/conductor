@@ -7,30 +7,36 @@ defmodule Conductor.Core.CardSpec do
 
   1. **The required sections.** The text has each section heading that the card-writing guide of dendral/guides
      requires and that the Cards of Conductor hold: `### Now We Can` (or `### What It Removes`, for a cleanup Card),
-     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Rules It Keeps` (conductor#260),
-     `### Implementation Plan` and `### Out of Scope`. A heading inside a code fence is no section.
+     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Enforced Rules` (conductor#260),
+     `### Implementation Plan` and `### Out of Scope`. A heading inside a code fence is no section. The old heading
+     of `### Enforced Rules` still counts, until conductor#500 removes it (conductor#502).
   2. **A well-formed Story.** The Story section holds a `gherkin` code block. Gherkin, the parser that Cabbage reads
      the feature tests with, reads it, so a Story that passes is a feature file that Cabbage reads. It has a `Feature:`
      line and a Scenario, and each Scenario has a Given, a When and a Then step. The Background's steps count in each
      Scenario, and an `And` or a `But` step counts as the step before it.
 
-  It reads the lines of `### Rules It Keeps` too (`keeps/1`, conductor#260): the Engineer's first prompt lists them as
-  tasks, and the code review checks each of them (`KEEPS n`). `check_files/1` reads the check files that a line
-  names, the same way for a Card and for a guide. `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
+  It reads the lines of `### Enforced Rules` too (`enforced_rules/1`, conductor#260): the Engineer's first prompt lists
+  them as tasks, and the code review checks each of them (`ENFORCED n`). `check_files/1` reads the check files that a
+  line names, the same way for a Card and for a guide. `by_review?/1`, `review_mark?/1` and `review_reason/1` read the
+  marker `checked by review:` of a rule that no code can check, and its old form (conductor#502). `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
   (`gherkin_problems/2`), and finds its section with `section/2` (conductor#201).
 
   Pure functions: the same text always gives the same result.
   """
 
-  # Each required section: one heading, or a list of headings of which one is enough.
+  # The old heading of `### Enforced Rules`: the one pattern that accepts it, until conductor#500 removes it
+  # (conductor#502). No problem names it.
+  @old_enforced_rules "Rules It Keeps"
+
+  # Each required section: the headings that its problem names, and the headings of which one is enough.
   @sections [
-    ["Now We Can", "What It Removes"],
-    "Why It Matters",
-    "Story",
-    "Success Criteria",
-    "Rules It Keeps",
-    "Implementation Plan",
-    "Out of Scope"
+    {["Now We Can", "What It Removes"], ["Now We Can", "What It Removes"]},
+    {["Why It Matters"], ["Why It Matters"]},
+    {["Story"], ["Story"]},
+    {["Success Criteria"], ["Success Criteria"]},
+    {["Enforced Rules"], ["Enforced Rules", @old_enforced_rules]},
+    {["Implementation Plan"], ["Implementation Plan"]},
+    {["Out of Scope"], ["Out of Scope"]}
   ]
 
   @steps ["Given", "When", "Then"]
@@ -38,15 +44,22 @@ defmodule Conductor.Core.CardSpec do
   # A check file: a path in backticks under one of the folders that hold checks, with a file extension.
   @check_file ~r/`((?:test|credo|scripts)\/[\w.\/-]*\.\w+)`/
 
-  # The answer of a rule that no code can check (card-writing-guide.md, `### Rules It Keeps`).
-  @kept_by_review ~r/kept by review:/i
+  # The marker of a rule that no code can check (card-writing-guide.md, `### Enforced Rules`), or its old form: the one
+  # pattern that accepts the old form, until conductor#500 removes it (conductor#502). Each reader of the marker calls
+  # this module.
+  @by_review "(?:checked by review|kept by review):"
+  @checked_by_review Regex.compile!(@by_review, "i")
+  # The marker as a guide line writes it, in parentheses. A marker in backticks only names the marker.
+  @review_mark Regex.compile!("(?<!`)\\(" <> @by_review, "i")
+  # The marker and its reason, up to the end of the line, with no last period.
+  @review_reason Regex.compile!(@by_review <> "\\s*(.*?)\\.?\\s*$", "i")
 
   @doc ~S'''
   The rules that `body`, the text of a Card, breaks, one line each, in the order of the rules: [] when it breaks none.
 
       iex> Conductor.Core.CardSpec.problems("### Now We Can\nAll.")
       ["no section ### Why It Matters", "no section ### Story", "no section ### Success Criteria",
-       "no section ### Rules It Keeps", "no section ### Implementation Plan", "no section ### Out of Scope"]
+       "no section ### Enforced Rules", "no section ### Implementation Plan", "no section ### Out of Scope"]
       iex> Conductor.Core.CardSpec.problems("### Story\n```gherkin\nFeature: F\n  Scenario: S\n    Given a\n    When b\n```\n")
       ...> |> List.last()
       ~s(Scenario "S" has no Then step)
@@ -58,17 +71,18 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S'''
-  The lines of the `### Rules It Keeps` section of `body`, the text of a Card: each bullet line, trimmed, with no
-  bullet. [] when the Card has no such section, or when it says `None.`
+  The lines of the `### Enforced Rules` section of `body`, the text of a Card, or of its old heading: each bullet
+  line, trimmed, with no bullet. [] when the Card has no such section, or when it says `None.`
 
-      iex> Conductor.Core.CardSpec.keeps("### Rules It Keeps\n- A rule: `test/a_test.exs`.\n\n### Out of Scope\n- B")
+      iex> Conductor.Core.CardSpec.enforced_rules("### Enforced Rules\n- A rule: `test/a_test.exs`.\n\n### Out of Scope\n- B")
       ["A rule: `test/a_test.exs`."]
-      iex> Conductor.Core.CardSpec.keeps("### Rules It Keeps\nNone.\n")
+      iex> Conductor.Core.CardSpec.enforced_rules("### Enforced Rules\nNone.\n")
       []
   '''
-  @spec keeps(String.t()) :: [String.t()]
-  def keeps(body) do
-    text = body |> String.replace("\r\n", "\n") |> sections() |> Map.get("Rules It Keeps", "")
+  @spec enforced_rules(String.t()) :: [String.t()]
+  def enforced_rules(body) do
+    headings = body |> String.replace("\r\n", "\n") |> sections()
+    text = headings["Enforced Rules"] || headings[@old_enforced_rules] || ""
     for [_line, item] <- Regex.scan(~r/^\s*[-*]\s+(.+)$/m, text), do: String.trim(item)
   end
 
@@ -102,25 +116,61 @@ defmodule Conductor.Core.CardSpec do
 
   @doc ~S'''
   The check files that `line` names: each path in backticks under `test/`, `credo/` or `scripts/`, with a file
-  extension, in order. A line that says `kept by review:` names no check file to build, so it gives [].
+  extension, in order. A line that says `checked by review:` names no check file to build, so it gives [].
 
       iex> Conductor.Core.CardSpec.check_files("Rule 3 (`guide.md#a`): `test/architecture/a_test.exs`.")
       ["test/architecture/a_test.exs"]
-      iex> Conductor.Core.CardSpec.check_files("Rule: kept by review: `test/a_test.exs` cannot see it.")
+      iex> Conductor.Core.CardSpec.check_files("Rule: checked by review: `test/a_test.exs` cannot see it.")
       []
   '''
   @spec check_files(String.t()) :: [String.t()]
   def check_files(line) do
-    if Regex.match?(@kept_by_review, line),
+    if by_review?(line),
       do: [],
       else:
         @check_file |> Regex.scan(line, capture: :all_but_first) |> List.flatten() |> Enum.uniq()
   end
 
+  @doc ~S"""
+  True when `line` says `checked by review:`, or its old form: a rule that no code can check.
+
+      iex> Conductor.Core.CardSpec.by_review?("A rule: checked by review: no code reads prose.")
+      true
+  """
+  @spec by_review?(String.t()) :: boolean()
+  def by_review?(line), do: Regex.match?(@checked_by_review, line)
+
+  @doc ~S"""
+  True when `line`, a line of a guide, marks the rule of its section as checked by the code review: it holds
+  `(checked by review:`, or its old form. A marker in backticks only names the marker.
+
+      iex> Conductor.Core.CardSpec.review_mark?("Do it (checked by review: no test reads it).")
+      true
+      iex> Conductor.Core.CardSpec.review_mark?("A line `(checked by review: ...)` names the marker.")
+      false
+  """
+  @spec review_mark?(String.t()) :: boolean()
+  def review_mark?(line), do: Regex.match?(@review_mark, line)
+
+  @doc ~S"""
+  The reason after `checked by review:` in `line`, or after its old form, with no last period: nil when `line` has no
+  marker.
+
+      iex> Conductor.Core.CardSpec.review_reason("A rule: checked by review: no code reads prose.")
+      "no code reads prose"
+  """
+  @spec review_reason(String.t()) :: String.t() | nil
+  def review_reason(line) do
+    case Regex.run(@review_reason, line) do
+      [_match, reason] -> reason
+      nil -> nil
+    end
+  end
+
   # Each required section that `headings` lacks.
   defp missing(headings) do
-    for section <- @sections, not Enum.any?(List.wrap(section), &Map.has_key?(headings, &1)) do
-      "no section " <> Enum.map_join(List.wrap(section), " or ", &("### " <> &1))
+    for {named, accepted} <- @sections, not Enum.any?(accepted, &Map.has_key?(headings, &1)) do
+      "no section " <> Enum.map_join(named, " or ", &("### " <> &1))
     end
   end
 
