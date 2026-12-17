@@ -144,10 +144,13 @@ defmodule Conductor.Features.Conductor453Test do
       article = LazyHTML.query(doc, "##{stack}-#{lane.id}")
       [click] = article |> LazyHTML.query("button") |> LazyHTML.attribute("phx-click")
 
-      # The press takes the mark of the top card from every card of the stack, and gives it to this one.
+      # The press asks the browser to give the mark of the top card to this one (assets/js/lane_stack.js takes it from
+      # every other card of the stack), with no sticky JS command (conductor#497).
       assert Jason.decode!(click) == [
-               ["remove_attr", %{"attr" => "data-top", "to" => "##{stack} > article"}],
-               ["set_attr", %{"attr" => ["data-top", ""], "to" => "##{stack}-#{lane.id}"}]
+               [
+                 "dispatch",
+                 %{"event" => "conductor:bring-to-top", "to" => "##{stack}-#{lane.id}"}
+               ]
              ]
 
       # The card on top shows its body: the CSS of `data-top` puts it last, over the others, and opens it.

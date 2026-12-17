@@ -15,6 +15,8 @@
 //   1440 px and 390 px, with motion allowed, and watches the menu slide in and out. It takes no picture.
 // - status_pill.spec.mjs, the transition of the status pill (conductor#492): it opens the story page of the pill at
 //   1440 px and 390 px, with motion allowed, and watches it fold and extend. It takes no picture.
+// - progress_top.spec.mjs, the card on top of the Engineers panel and its tray (conductor#497): it opens the Progress
+//   page that Conductor serves at 1440 px and 390 px, presses a Lane card and reconnects the page. It takes no picture.
 // - favicon.spec.mjs, the favicon of each page in light mode (conductor#370, scenario 2). It takes no picture.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
@@ -36,6 +38,8 @@ const startMenu = { testMatch: ["start_menu.spec.mjs"] }
 const sideMenu = { testMatch: ["side_menu.spec.mjs"] }
 // status_pill.spec.mjs (conductor#492) takes no picture: it watches the pill fold and extend, with motion allowed.
 const statusPill = { testMatch: ["status_pill.spec.mjs"] }
+// progress_top.spec.mjs (conductor#497) takes no picture: it reads the card on top and its tray after a reconnect.
+const progressTop = { testMatch: ["progress_top.spec.mjs"] }
 // favicon.spec.mjs (conductor#370) takes no picture: it reads the colors of the icon in light mode.
 const favicon = { testMatch: ["favicon.spec.mjs"] }
 // The design's picture, the reference of "the page matches its design", is taken in each run and never committed. The
@@ -86,6 +90,8 @@ export default defineConfig({
     { name: "side-menu-390", ...sideMenu, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
     { name: "status-pill-1440", ...statusPill, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
     { name: "status-pill-390", ...statusPill, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "progress-top-1440", ...progressTop, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "progress-top-390", ...progressTop, use: { viewport: { width: 390, height: 844 } } },
     { name: "favicon-light", ...favicon, use: { colorScheme: "light" } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },

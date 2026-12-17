@@ -1,26 +1,24 @@
 defmodule Conductor.Features.Conductor485Test do
   # dendral/conductor#485: the Milestones panel of the Progress page shows each open milestone in priority order, each
   # in a closed drawer that holds the dependency graph of all its Cards, and the Engineer Card links to the drawer of
-  # its milestone. The scenarios record a Dependencies Fact as the GitHost Sensor writes it, run an Engineer through the
-  # board reconcile and its hooks, as the test of conductor#427 does, and open the page through the real Endpoint
-  # (Phoenix.LiveViewTest). The phone scenario saves the page with the app's stylesheet and opens it at 390 px in the
-  # pinned browser (test/visual/drawer_fits.mjs). The Storybook scenario opens the story pages as the Storybook draws
-  # them in the test env.
+  # its milestone. The scenarios record a Dependencies Fact as the GitHost Sensor writes it (Conductor.MilestoneWorld),
+  # run an Engineer through the board reconcile and its hooks (Conductor.Inputs.EngineerRuns), and open the page through
+  # the real Endpoint (Phoenix.LiveViewTest). The phone scenario saves the page with the app's stylesheet and opens it
+  # at 390 px in the pinned browser (test/visual/drawer_fits.mjs). The Storybook scenario opens the story pages as the
+  # Storybook draws them in the test env.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-485.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.MilestoneWorld, only: [record: 1]
   import ConductorWeb.MilestonePaths
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
-  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.Dependencies
   alias Conductor.DesignValues
-  alias Conductor.Inputs.HookPass
-  alias Conductor.Inputs.StopsPass
+  alias Conductor.Inputs.EngineerRuns
   alias Conductor.Runtime.StateKeeper
   alias ConductorWeb.ProgressPages
 
@@ -200,7 +198,7 @@ defmodule Conductor.Features.Conductor485Test do
 
   defgiven ~r/^an Engineer works on a Card of milestone 2\z/, _, %{conn: conn} do
     record(@milestones)
-    run(["conductor#30"])
+    EngineerRuns.run(["conductor#30"], @t0, &drag_into_build/1)
     {:ok, view, _html} = live(conn, "/progress")
     {:ok, %{view: view}}
   end
@@ -344,85 +342,6 @@ defmodule Conductor.Features.Conductor485Test do
       end
     end
 
-    :ok
-  end
-
-  # The Dependencies Fact of `milestones`, each `{id, title, cards}`, with each Card `{open, blockers}`. Each open Card
-  # is on the Board in Draft, with the key of its milestone.
-  defp record(milestones) do
-    members = Map.new(milestones, fn {_id, title, cards} -> {title, members(cards)} end)
-    counts = Map.new(milestones, fn {id, title, cards} -> {title, count(id, title, cards)} end)
-    roadmap = counts[milestones |> hd() |> elem(1)]
-
-    fact = %Dependencies{
-      cards: %{},
-      milestone: roadmap,
-      board: board(members),
-      milestones: counts
-    }
-
-    :ok = StateKeeper.update(%{fact | members: members, other_blockers: other_blockers(members)})
-  end
-
-  defp members(cards),
-    do:
-      Map.new(cards, fn {card, {open, blockers}} ->
-        {card, %{title: "Card #{card}", open: open, blockers: blockers}}
-      end)
-
-  defp count(id, title, cards) do
-    closed = Enum.count(cards, fn {_card, {open, _}} -> not open end)
-
-    %{
-      id: id,
-      title: title,
-      description: "",
-      state: "open",
-      url: "https://git.example.org/dendral/conductor/milestone/#{id}",
-      open: map_size(cards) - closed,
-      closed: closed
-    }
-  end
-
-  # Each Card outside a milestone that one of its Cards waits on, with the title of its own milestone.
-  defp other_blockers(members) do
-    owner = for {title, held} <- members, {card, _} <- held, into: %{}, do: {card, title}
-
-    for {_title, held} <- members,
-        {_card, %{blockers: on}} <- held,
-        blocker <- on,
-        not Map.has_key?(held, blocker),
-        into: %{},
-        do: {blocker, %{title: "Card #{blocker}", milestone: owner[blocker]}}
-  end
-
-  # The open Cards on the Board, each with the key of its milestone; the test GitHost holds each one of conductor.
-  defp board(members) do
-    board =
-      for {title, held} <- members,
-          {card, %{open: true} = entry} <- held,
-          into: %{},
-          do: {card, %{title: entry.title, milestone: title, blockers: entry.blockers}}
-
-    for card <- Map.keys(board), String.starts_with?(card, "conductor#"), do: Fake.add_card(card)
-    board
-  end
-
-  # An Engineer runs on each of `cards`, with one Poller pass after it starts.
-  defp run(cards) do
-    pass(DateTime.add(@t0, -60))
-
-    for card <- cards do
-      drag_into_build(card)
-      HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go on."})
-    end
-
-    pass(DateTime.add(@t0, 5 * 60))
-  end
-
-  defp pass(now) do
-    StopsPass.run(now)
-    Oban.drain_queue(queue: :default)
     :ok
   end
 

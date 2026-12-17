@@ -78,8 +78,9 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   A Lane strip: the one line of a Lane card, in four columns: the number, a preview of the title, the total time
-  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`). With
-  `preview` false, the title column stays empty: only the top card shows the title (the Progress page, conductor#427).
+  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`) in the
+  browser at once; with `pick`, the page's next render decides the card on top (conductor#497). With `preview` false,
+  the title column stays empty: only the top card shows the title (the Progress page, conductor#427).
   """
   attr :lane, :map, required: true
   attr :preview, :boolean, default: true, doc: "the strip shows a one-line preview of the title"
@@ -149,12 +150,12 @@ defmodule ConductorWeb.LaneComponents do
   defp timing_title(:late), do: gettext("Past its ETA")
   defp timing_title(_on_time), do: nil
 
-  # A press puts the card on top of the stack in the browser; with `pick`, the page hears of it too.
+  # A press puts the card on top of the stack in the browser at once; with `pick`, the page hears of it too, and its
+  # next render draws `data-top` again (conductor#497). The event `conductor:bring-to-top` moves `data-top` in
+  # `assets/js/lane_stack.js`: no `JS.set_attribute/2` or `JS.remove_attribute/2`, as LiveView applies those again over
+  # each later render, a reconnect too, so they would keep a card on top that the page no longer puts there.
   defp bring_to_top(stack, id, pick) do
-    js =
-      JS.remove_attribute("data-top", to: "##{stack} > article")
-      |> JS.set_attribute({"data-top", ""}, to: "##{stack}-#{id}")
-
+    js = JS.dispatch("conductor:bring-to-top", to: "##{stack}-#{id}")
     if pick, do: JS.push(js, pick, value: %{card: id}), else: js
   end
 
