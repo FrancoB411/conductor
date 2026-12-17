@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Engineers
+  alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
@@ -40,6 +41,47 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
     restart()
     refute Turns.between?(card)
     assert StateKeeperReads.session(card) == nil
+  end
+
+  # conductor#512: the state keeps the refusal of the guard that the Engineer is stuck on, and how, over a restart.
+  test "a refusal that the Engineer is stuck on stays after a restart, and one that it moved past stays gone",
+       %{
+         card: card
+       } do
+    :ok =
+      HookPass.send(card, "PermissionDenied", @t0, %{
+        "tool_name" => "Bash",
+        "tool_input" => %{
+          "command" => "npm install left-pad",
+          "description" => "Install left-pad"
+        },
+        "reason" => "[Undermining Oversight]"
+      })
+
+    restart()
+    at = DateTime.to_unix(@t0)
+
+    assert %Engineer{
+             stuck: :newest,
+             refused: %Refusal{
+               card: ^card,
+               tool: "Bash",
+               command: "npm install left-pad",
+               description: "Install left-pad",
+               reason: "[Undermining Oversight]",
+               at: ^at
+             }
+           } = StateKeeperReads.session(card)
+
+    :ok =
+      HookPass.send(card, "Stop", DateTime.add(@t0, 10), %{"last_assistant_message" => "Refused."})
+
+    restart()
+    assert %Engineer{stuck: :turn_ended, refused: %Refusal{}} = StateKeeperReads.session(card)
+
+    :ok = HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 20), %{"prompt" => "Go on."})
+    restart()
+    assert %Engineer{stuck: nil, refused: nil} = StateKeeperReads.session(card)
   end
 
   test "an idle Engineer stays idle and between turns after a restart of Conductor", %{card: card} do
