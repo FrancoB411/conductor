@@ -39,6 +39,9 @@ defmodule Conductor.Inputs.PollerPassTest do
     end
 
     tick.(:board)
+
+    # The Commands that the move picked run, so the Card is no longer in the state "Conductor acts" (conductor#492).
+    Oban.drain_queue(queue: :default)
     # The Engineer ends its turn: its Stop hook reaches the API (conductor#121).
     HookPass.send(card, "Stop", @at, %{"last_assistant_message" => "Done."})
     for sensor <- [:engineers, :clock], do: tick.(sensor)

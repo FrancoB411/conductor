@@ -17,6 +17,10 @@ defmodule Conductor.Core.Facts.EngineerHook do
   - `from`: the sender of the prompt of `UserPromptSubmit`: `owner`, `tech-lead` or `conductor`; else nil.
   - `list`: the fingerprint of the TechLead's to-do list that the prompt of `UserPromptSubmit` names
     (`Conductor.Core.ToDo.fingerprint_in/1`, conductor#275), else nil.
+  - `background?`: true for the `PostToolUse` of a Bash call with `run_in_background: true`, which starts a background
+    job (conductor#492); else false.
+  - `jobs`: at `Stop`, the number of background tasks that still run, from the `background_tasks` array of the hook
+    input (conductor#492); nil when the input has no such array, and for every other hook.
   - `seq`: the sequence number of the hook in its session, from 1; nil until the StateKeeper records it.
   """
 
@@ -32,9 +36,24 @@ defmodule Conductor.Core.Facts.EngineerHook do
           text: String.t() | nil,
           from: String.t() | nil,
           list: String.t() | nil,
+          background?: boolean(),
+          jobs: non_neg_integer() | nil,
           seq: pos_integer() | nil
         }
 
   @enforce_keys [:session, :hook]
-  defstruct [:session, :hook, :at, :agent_id, :tool, :notification, :text, :from, :list, :seq]
+  defstruct [
+    :session,
+    :hook,
+    :at,
+    :agent_id,
+    :tool,
+    :notification,
+    :text,
+    :from,
+    :list,
+    :jobs,
+    :seq,
+    background?: false
+  ]
 end

@@ -44,7 +44,7 @@ defmodule Conductor.ScopeTest do
     assert Scope.card_of("card-conductor", []) == nil
   end
 
-  # conductor#327, `### Rules It Keeps`: one builder and one parser of an Engineer's name, so the name and its Card
+  # conductor#327, `### Enforced Rules`: one builder and one parser of an Engineer's name, so the name and its Card
   # never drift.
   property "the name of any Card reads back as the same Card" do
     check all(

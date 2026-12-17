@@ -7,9 +7,12 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Stops
+  alias Conductor.Core.Stops.Known
 
   @now ~U[2026-12-01 14:00:00Z]
   @before ~U[2026-12-01 13:00:00Z]
+  # The end of the acting budget after `@before` (conductor#492): a Card that no Rule names gets `conductor-error` then.
+  @past ~U[2026-12-01 13:10:00Z]
 
   defp engineer(hook, fields \\ []),
     do:
@@ -356,7 +359,7 @@ defmodule Conductor.Core.StopsTest do
             "See http://gitea/pulls?state=open for the list."
           ] do
         idle = engineer("Stop", text: text)
-        assert cause(view(engineer: idle), @now) == {"no-reason", @before}, text
+        assert cause(view(engineer: idle), @now) == {"conductor-error", @past}, text
         assert cause(view(engineer: idle, ci: "pending"), @now) == {"ci-running", @before}, text
       end
     end
@@ -392,19 +395,20 @@ defmodule Conductor.Core.StopsTest do
                {"pull-request-unlinked", @before}
 
       assert cause(view(stage: :review, engineer: engineer("Stop"), unlinked: unlinked), @now) ==
-               {"no-reason", @before}
+               {"conductor-error", @past}
     end
 
-    test "Simple: an idle Engineer that no Rule matches is no-reason" do
+    test "Simple: an idle Engineer that no Rule matches waits on Conductor, then is conductor-error (conductor#492)" do
       assert cause(view(engineer: engineer("Stop", text: "Done.")), @now) ==
-               {"no-reason", @before}
+               {"conductor-error", @past}
 
-      assert cause(view(engineer: engineer("SessionEnd")), @now) == {"no-reason", @before}
-      assert cause(view(ci: "success"), @now) == {"no-reason", @now}
+      assert cause(view(engineer: engineer("SessionEnd")), @now) == {"conductor-error", @past}
+      assert cause(view(ci: "success"), @now) == {"conductor-error", @now}
     end
 
     # conductor#359: a Card in Build that the Build queue holds waits its turn for an Engineer. The Cause has no budget,
-    # so it never becomes a Delay. A Card in Build with no Engineer that the queue does not hold stays no-reason.
+    # so it never becomes a Delay. A Card in Build with no Engineer that the queue does not hold waits on Conductor:
+    # conductor-error (conductor#492).
     test "A Card in Build that the Build queue holds is engineer-waiting, with no budget" do
       assert cause(view(waiting?: true), @now) == {"engineer-waiting", @now}
 
@@ -415,9 +419,9 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.time_left(open("engineer-waiting", @before), @now) == nil
       assert Stops.notices(open("engineer-waiting", @before), [], @now) == [:shown]
 
-      assert cause(view(waiting?: false), @now) == {"no-reason", @now}
-      assert cause(view([]), @now) == {"no-reason", @now}
-      assert cause(view(stage: :review, waiting?: true), @now) == {"no-reason", @now}
+      assert cause(view(waiting?: false), @now) == {"conductor-error", @now}
+      assert cause(view([]), @now) == {"conductor-error", @now}
+      assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @now}
     end
 
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
@@ -435,7 +439,7 @@ defmodule Conductor.Core.StopsTest do
     test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do
       idle = engineer("Stop", text: "Done.")
 
-      assert cause(view(engineer: idle, pull: 12), @now) == {"no-reason", @before}
+      assert cause(view(engineer: idle, pull: 12), @now) == {"conductor-error", @past}
 
       assert cause(view(engineer: idle, pull: nil, ci: "pending"), @now) ==
                {"ci-running", @before}
@@ -443,13 +447,13 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, pull: nil, ci: "failure"), @now) == {"ci-failed", @before}
 
       assert cause(view(engineer: idle, pull: nil, ci: "success"), @now) ==
-               {"no-reason", @before}
+               {"conductor-error", @past}
 
       assert cause(view(stage: :review, engineer: idle, pull: nil), @now) ==
-               {"no-reason", @before}
+               {"conductor-error", @past}
 
       # A Card with no session has no idle Engineer: Conductor must start one.
-      assert cause(view(pull: nil), @now) == {"no-reason", @now}
+      assert cause(view(pull: nil), @now) == {"conductor-error", @now}
       # A working Engineer is no Stop.
       assert cause(view(engineer: engineer("UserPromptSubmit"), pull: nil), @now) == nil
     end
@@ -505,7 +509,7 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(waiting?: :unknown, engineer: engineer("Stop"), pull: 12), @now) == nil
 
       # The queue is read: the Rules give their Cause again.
-      assert cause(view(waiting?: false), @now) == {"no-reason", @now}
+      assert cause(view(waiting?: false), @now) == {"conductor-error", @now}
       assert cause(view(waiting?: true), @now) == {"engineer-waiting", @now}
     end
 
@@ -570,8 +574,8 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(starting: started, conductor_error: "The Command failed."), @now) ==
                {"conductor-error", @now}
 
-      assert cause(view(stage: :review, starting: started), @now) == {"no-reason", @now}
-      assert cause(view(starting: nil), @now) == {"no-reason", @now}
+      assert cause(view(stage: :review, starting: started), @now) == {"conductor-error", @now}
+      assert cause(view(starting: nil), @now) == {"conductor-error", @now}
 
       # The start budget ends at its last second: the Stop starts there.
       assert cause(view(starting: DateTime.add(@now, -299)), @now) == nil
@@ -632,10 +636,10 @@ defmodule Conductor.Core.StopsTest do
     test "One: a new Cause starts a Stop with the Engineer, its last message and its last hook" do
       idle = engineer("Stop", text: "Done.")
 
-      assert Stops.changes(nil, view(engineer: idle), @now) == [
+      assert Stops.changes(nil, view(engineer: idle, ci: "pending"), @now) == [
                {:start,
                 %{
-                  cause: "no-reason",
+                  cause: "ci-running",
                   began_at: @before,
                   engineer: "card-conductor-1",
                   text: "Done.",
@@ -655,7 +659,9 @@ defmodule Conductor.Core.StopsTest do
 
     test "The same Cause from the same time changes nothing" do
       idle = engineer("Stop", text: "Done.")
-      assert Stops.changes(open("no-reason", @before), view(engineer: idle), @now) == []
+
+      assert Stops.changes(open("ci-running", @before), view(engineer: idle, ci: "pending"), @now) ==
+               []
     end
 
     test "A prompt ends the Stop at its time, by its sender" do
@@ -726,8 +732,172 @@ defmodule Conductor.Core.StopsTest do
 
     test "Boundaries: a long last message is cut to 4,000 characters" do
       long = engineer("Stop", text: String.duplicate("a", 5000))
-      assert [{:start, %{text: text}}] = Stops.changes(nil, view(engineer: long), @now)
+
+      assert [{:start, %{text: text}}] =
+               Stops.changes(nil, view(engineer: long, ci: "pending"), @now)
+
       assert String.length(text) == 4000
+    end
+  end
+
+  # conductor#492: each state of a Card names who it waits on. Conductor acts while a Command of the Card is in flight,
+  # an Engineer waits on its own background job, a Card that no Rule names waits on Conductor's next Command, a new Stop
+  # never starts before the end of the last one, and a refusal ends at the time of its answer.
+  describe "each state names its waiter (conductor#492)" do
+    test "Conductor acts: a Command in flight gives no Stop, then conductor-error past the acting budget" do
+      acting = %{command: "fresh_start", since: DateTime.add(@now, -60)}
+      idle = engineer("Stop", text: "Done.", at: DateTime.add(@now, -120))
+
+      # The Card of conductor#485: in Build, its Engineer idle, CI green and its pull request open.
+      state = [engineer: idle, ci: "success", pull: 12, acting: acting]
+      assert cause(view(state), @now) == nil
+      assert cause(view([stage: :review] ++ state), @now) == nil
+
+      # A merge in flight past the merge budget is no merge-not-run.
+      merging = %{command: "merge_pull_request", since: DateTime.add(@now, -30)}
+
+      assert cause(
+               view(stage: :review, ci: "success", green_since: @before, acting: merging),
+               @now
+             ) == nil
+
+      # Past the acting budget the Command hangs: conductor-error from the end of the budget, with its text.
+      hangs = %{command: "fresh_start", since: @before}
+
+      assert [{:start, %{cause: "conductor-error", began_at: @past, text: text}}] =
+               Stops.changes(nil, view(state ++ [acting: hangs]), @now)
+
+      assert text =~ "`fresh_start`"
+      assert text =~ "past its time budget of 10 minutes"
+    end
+
+    test "Conductor acts: the Rules before it still win, and an open dialog stays the Owner's" do
+      acting = %{command: "notify_engineer", since: DateTime.add(@now, -60)}
+
+      assert cause(view(engineer: engineer("Notification"), acting: acting), @now) ==
+               {"owner-decision", @before}
+
+      assert {"conductor-error", nil} =
+               cause(
+                 view(conductor_error: "The Command `review_code` failed.", acting: acting),
+                 @now
+               )
+               |> then(fn {cause, _at} -> {cause, nil} end)
+
+      assert cause(view(stage: :draft, spec: ["no section ### Story"], acting: acting), @now) ==
+               {"spec-invalid", @now}
+
+      # Zero: no Command in flight keeps every other Rule.
+      assert cause(view(engineer: engineer("Stop"), ci: "pending", acting: nil), @now) ==
+               {"ci-running", @before}
+    end
+
+    test "an Engineer that waits on its own background job gives no owner-decision and no no-reason" do
+      for jobs <- [1, 3] do
+        waits = engineer("Stop", text: "Tests run.", jobs: jobs)
+        assert cause(view(engineer: waits, pull: nil), @now) == nil
+        assert cause(view(engineer: waits, pull: 12, ci: "success"), @now) == nil
+        # CI and the other named Causes stay.
+        assert cause(view(engineer: waits, ci: "pending"), @now) == {"ci-running", @before}
+        assert cause(view(engineer: waits, ci: "failure"), @now) == {"ci-failed", @before}
+        # An open dialog stays the Owner's.
+        assert cause(view(engineer: engineer("Notification", jobs: jobs)), @now) ==
+                 {"owner-decision", @before}
+      end
+
+      # Zero: with no job the idle Engineer of a Card with no pull request waits on a person.
+      assert cause(view(engineer: engineer("Stop", jobs: 0), pull: nil), @now) ==
+               {"owner-decision", @before}
+    end
+
+    test "a Card that no Rule names waits on Conductor's next Command, then is conductor-error" do
+      idle = engineer("Stop", text: "Done.", at: DateTime.add(@now, -60))
+      assert cause(view(engineer: idle, ci: "success", pull: 12), @now) == nil
+
+      assert [{:start, %{cause: "conductor-error", began_at: @past, text: text}}] =
+               Stops.changes(nil, view(engineer: engineer("Stop"), ci: "success", pull: 12), @now)
+
+      assert text =~ "Conductor ran no Command on this Card"
+
+      # A state with no known start has no budget to wait.
+      assert cause(view(ci: "success", pull: 12), @now) == {"conductor-error", @now}
+    end
+
+    test "Known.named/2 turns only no-reason into Conductor's next Command; each other Cause stays" do
+      assert Known.named("no-reason", false) == nil
+      assert Known.named("no-reason", true) == "conductor-error"
+
+      for cause <- ["ci-running", "owner-decision", nil, :unknown],
+          over? <- [true, false],
+          do: assert(Known.named(cause, over?) == cause)
+    end
+
+    test "a new Stop never starts before the end of the newest ended Stop" do
+      # conductor#485: the ci-running Stop ended at 09:20:05, and the last hook came at 09:12:22.
+      hook = ~U[2026-12-16 09:12:22Z]
+      ended = ~U[2026-12-16 09:20:05Z]
+      now = ~U[2026-12-16 09:21:35Z]
+      idle = engineer("Stop", at: hook)
+
+      assert [{:start, %{cause: "ci-failed", began_at: ^ended}}] =
+               Stops.changes(nil, view(engineer: idle, ci: "failure", ended_at: ended), now)
+
+      # A state that began after the end keeps its own start.
+      later = engineer("Stop", at: DateTime.add(ended, 30))
+
+      assert [{:start, %{began_at: began_at}}] =
+               Stops.changes(nil, view(engineer: later, ci: "failure", ended_at: ended), now)
+
+      assert began_at == DateTime.add(ended, 30)
+
+      # With an open Stop that began at 09:12:26, the change at 09:20:05 starts the new Stop then.
+      changed = ~U[2026-12-16 09:20:05Z]
+
+      assert [{:end, ^changed, _by}, {:start, %{began_at: ^changed}}] =
+               Stops.changes(
+                 open("ci-running", ~U[2026-12-16 09:12:26Z]),
+                 view(engineer: idle, ci: "failure"),
+                 changed
+               )
+    end
+
+    test "a guard-refused Stop ends at the time of the answer, and the next Stop starts no earlier" do
+      answer = DateTime.add(@before, 300)
+      turn_end = DateTime.add(@before, 360)
+      idle = engineer("Stop", at: turn_end, from: "tech-lead", prompted_at: answer)
+
+      assert [{:end, ^answer, "tech-lead"}, {:start, %{cause: "ci-running", began_at: ^turn_end}}] =
+               Stops.changes(
+                 open("guard-refused", @before),
+                 view(engineer: idle, ci: "pending", answered: answer),
+                 @now
+               )
+
+      # The Engineer works after the answer: the Stop ends at the answer, and none starts.
+      working = engineer("UserPromptSubmit", at: answer, from: "owner", prompted_at: answer)
+
+      assert Stops.changes(
+               open("guard-refused", @before),
+               view(engineer: working, answered: answer),
+               @now
+             ) ==
+               [{:end, answer, "owner"}]
+
+      # A tell_engineer answered it: the Stop names the answer, not a person.
+      assert [{:end, ^answer, "answered"} | _start] =
+               Stops.changes(
+                 open("guard-refused", @before),
+                 view(engineer: engineer("Stop", at: turn_end), ci: "pending", answered: answer),
+                 @now
+               )
+
+      # An answer from before the Stop began is no answer: the Stop ends at the Engineer's turn end, as before.
+      assert [{:end, ^turn_end, "engineer"} | _start] =
+               Stops.changes(
+                 open("guard-refused", @before),
+                 view(engineer: idle, ci: "pending", answered: DateTime.add(@before, -1)),
+                 @now
+               )
     end
   end
 

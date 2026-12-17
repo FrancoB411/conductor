@@ -109,4 +109,69 @@ defmodule Conductor.Core.EngineerStateTest do
       assert %Engineer{hook: nil, seq: 1} = run([hook(name, 0)])
     end
   end
+
+  # conductor#492: the Engineer's own background jobs. The PostToolUse of a Bash call in the background opens one; the
+  # Stop of a turn gives the number that still run (Claude Code's `background_tasks`), so the Stop of the turn that the
+  # end of a job starts closes it; the next prompt closes each job. A subagent's job counts for no state.
+  describe "background jobs (conductor#492)" do
+    defp job(seconds, fields \\ []),
+      do: hook("PostToolUse", seconds, [tool: "Bash", background?: true] ++ fields)
+
+    test "Zero: a session has no job, and a call in the foreground opens none" do
+      assert %Engineer{jobs: 0} = run([hook("Stop", 0)])
+
+      assert %Engineer{jobs: 0} =
+               run([
+                 hook("UserPromptSubmit", 0),
+                 hook("PostToolUse", 1, tool: "Bash"),
+                 hook("Stop", 2)
+               ])
+    end
+
+    test "One: a background test run keeps the idle Engineer waiting on it" do
+      waits =
+        run([
+          hook("UserPromptSubmit", 0, from: "tech-lead"),
+          job(5),
+          hook("Stop", 6, text: "The tests run.")
+        ])
+
+      assert {waits.hook, waits.jobs} == {"Stop", 1}
+      assert EngineerState.between_turns?(waits)
+
+      # The job ends: Claude Code starts a turn by itself, and its Stop lists no task that still runs.
+      done = EngineerState.next(waits, hook("Stop", 300, text: "The tests pass.", jobs: 0))
+      assert {done.hook, done.jobs, done.text} == {"Stop", 0, "The tests pass."}
+    end
+
+    test "Many: each job counts, a Stop gives the number that still run, and a prompt closes each one" do
+      two = run([hook("UserPromptSubmit", 0, from: "owner"), job(1), job(2)])
+      assert two.jobs == 2
+
+      # A Stop with no `background_tasks` list keeps the count.
+      assert EngineerState.next(two, hook("Stop", 3)).jobs == 2
+      assert EngineerState.next(two, hook("Stop", 3, jobs: 1)).jobs == 1
+      assert EngineerState.next(two, hook("UserPromptSubmit", 4, from: "owner")).jobs == 0
+    end
+
+    test "Boundaries: a subagent's background job counts for no state, and a job after a dialog closes it" do
+      assert %Engineer{jobs: 0} = run([hook("UserPromptSubmit", 0), job(1, agent_id: "sub-1")])
+
+      after_dialog = run([dialog(0), job(4)])
+      assert {after_dialog.hook, after_dialog.jobs} == {"PostToolUse", 1}
+    end
+
+    test "a prompt of the TechLead or of the Owner keeps its time; a prompt of Conductor and a Stop keep the older one" do
+      prompted =
+        run([
+          hook("UserPromptSubmit", 0, from: "tech-lead"),
+          hook("Stop", 5),
+          hook("UserPromptSubmit", 9, from: "conductor"),
+          hook("Stop", 12)
+        ])
+
+      assert prompted.prompted_at == @t0
+      assert run([hook("UserPromptSubmit", 0, from: "conductor")]).prompted_at == nil
+    end
+  end
 end

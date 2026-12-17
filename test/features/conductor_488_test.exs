@@ -97,7 +97,8 @@ defmodule Conductor.Features.Conductor488Test do
   end
 
   defwhen ~r/^Conductor rolls back the newest migration\z/, _, context do
-    assert migrate(context, :down, to: @dropped) == [@dropped]
+    # A newer migration rolls back first (conductor#492 adds one); the drop of burn_downs rolls back last.
+    assert List.last(migrate(context, :down, to: @dropped)) == @dropped
   end
 
   defthen ~r/^the database has the table burn_downs with its old columns\z/, _, context do

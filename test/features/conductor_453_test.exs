@@ -43,10 +43,15 @@ defmodule Conductor.Features.Conductor453Test do
   defwhen ~r/^the Owner opens the story of the status pill\z/, _, _ do
     assert get("/storybook/screen/status_pill").status == 200
 
+    # The group `each_state` holds one pill per state (conductor#492). The shapes of the transition come from their own
+    # approved mockup, not from this table.
+    assert "each_state" in story_states("status_pill")
+
     pills =
-      for id <- story_states("status_pill") do
-        doc = iframe("status_pill", id)
-        [pill] = doc |> LazyHTML.query("[data-phx-main] span.rounded-field") |> Enum.to_list()
+      for pill <-
+            iframe("status_pill", "each_state")
+            |> LazyHTML.query("[data-phx-main] span.rounded-field")
+            |> Enum.to_list() do
         {LazyHTML.text(pill) |> String.trim(), classes(pill)}
       end
 
@@ -139,10 +144,13 @@ defmodule Conductor.Features.Conductor453Test do
       article = LazyHTML.query(doc, "##{stack}-#{lane.id}")
       [click] = article |> LazyHTML.query("button") |> LazyHTML.attribute("phx-click")
 
-      # The press takes the mark of the top card from every card of the stack, and gives it to this one.
+      # The press asks the browser to give the mark of the top card to this one (assets/js/lane_stack.js takes it from
+      # every other card of the stack), with no sticky JS command (conductor#497).
       assert Jason.decode!(click) == [
-               ["remove_attr", %{"attr" => "data-top", "to" => "##{stack} > article"}],
-               ["set_attr", %{"attr" => ["data-top", ""], "to" => "##{stack}-#{lane.id}"}]
+               [
+                 "dispatch",
+                 %{"event" => "conductor:bring-to-top", "to" => "##{stack}-#{lane.id}"}
+               ]
              ]
 
       # The card on top shows its body: the CSS of `data-top` puts it last, over the others, and opens it.

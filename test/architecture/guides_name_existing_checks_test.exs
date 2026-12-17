@@ -26,13 +26,13 @@ defmodule Conductor.Architecture.GuidesNameExistingChecksTest do
 
     A test keeps the rule (`test/architecture/no_such_check_test.exs`).
     A test keeps this rule too (`test/architecture/guides_name_existing_checks_test.exs`).
-    No test can see it, kept by review: `test/architecture/no_such_check_test.exs` cannot read a screen.
+    No test can see it, checked by review: `test/architecture/no_such_check_test.exs` cannot read a screen.
     """)
 
     assert [gap] = GuideChecks.gaps([guide])
     assert gap =~ "#{guide}:3"
     assert gap =~ "`test/architecture/no_such_check_test.exs`"
     assert gap =~ "add the check"
-    assert gap =~ "`kept by review:`"
+    assert gap =~ "`checked by review:`"
   end
 end

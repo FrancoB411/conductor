@@ -14,7 +14,8 @@ defmodule ConductorWeb.LaneComponents do
   A Card is a map that the page builds:
 
   - in the stack, a Lane: `:id` (a DOM-safe id), `:number` (the whole number, such as `"#446"` or
-    `"Dendral-Platform#758"`), `:title`, `:pill` (`{word, kind}`, as `Conductor.Core.Stops.pill/1` gives it), `:time`
+    `"Dendral-Platform#758"`), `:title`, `:pill` (`{word, kind}`, as `Conductor.Core.Stops.pill/1` gives it), `:acting`
+    (true while Conductor runs a Command of the Card, conductor#492), `:time`
     (the total time, such as `"48m"`), `:eta` or `:waits_on` (the line after the time), `:timing` (`:on_time`, `:late`
     past its ETA, `:delayed` once Conductor marks it Delayed), `:href`, `:pr` and `:pr_href`;
   - in a milestone graph, a node (`ConductorWeb.MilestoneGraph`): `:id`, `:number`, `:title`, `:pill`, `:state`
@@ -35,10 +36,21 @@ defmodule ConductorWeb.LaneComponents do
   @doc """
   A status pill: a dot and a short word in the color of its kind. `fixed` gives every pill the same width, so the
   pills of a stack line up; the text stays left-aligned.
+
+  While `acting` is true, Conductor runs a Command of the Card (the lane's `acting`, conductor#492): the word fades out,
+  the pill folds to a circle of its own height around its dot, and the dot pulses in the accent color. When `acting`
+  goes back to false, the pill extends with the word and the color of the new state. The pill reads `acting` as data,
+  never a timer. The dot sits at the center of the round left end in both shapes, so it never moves: the left padding
+  is (height − dot) / 2 − border. The timings are those of the approved mockup, in `assets/css/status_pill.css`.
   """
   attr :word, :string, required: true
   attr :kind, :atom, values: @kinds, required: true
   attr :fixed, :boolean, default: true
+
+  attr :acting, :boolean,
+    default: false,
+    doc: "Conductor runs a Command of the Card (conductor#492)"
+
   attr :dom_id, :string, default: nil, doc: "the element id of the pill, or nil for none"
 
   attr :narrow, :boolean,
@@ -51,22 +63,24 @@ defmodule ConductorWeb.LaneComponents do
     ~H"""
     <span
       id={@dom_id}
+      data-acting={@acting}
       class={[
-        "inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current px-2.25 py-px text-xs font-medium leading-label",
+        "status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label",
         @fixed && "w-25",
         @fixed && @narrow && "@max-lanes:w-auto",
         kind_class(@kind)
       ]}
     >
-      <span class="size-2 flex-none rounded-full bg-current" aria-hidden="true"></span>{@word}
+      <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">{@word}</span>
     </span>
     """
   end
 
   @doc """
   A Lane strip: the one line of a Lane card, in four columns: the number, a preview of the title, the total time
-  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`). With
-  `preview` false, the title column stays empty: only the top card shows the title (the Progress page, conductor#427).
+  right-aligned with the ETA, and the pill. A press brings its card to the top of the stack (`lane_stack/1`) in the
+  browser at once; with `pick`, the page's next render decides the card on top (conductor#497). With `preview` false,
+  the title column stays empty: only the top card shows the title (the Progress page, conductor#427).
   """
   attr :lane, :map, required: true
   attr :preview, :boolean, default: true, doc: "the strip shows a one-line preview of the title"
@@ -95,6 +109,7 @@ defmodule ConductorWeb.LaneComponents do
       <.status_pill
         word={elem(@lane.pill, 0)}
         kind={elem(@lane.pill, 1)}
+        acting={@lane[:acting] == true}
         dom_id={"#{@stack}-#{@lane.id}-pill"}
         narrow
       />
@@ -135,12 +150,12 @@ defmodule ConductorWeb.LaneComponents do
   defp timing_title(:late), do: gettext("Past its ETA")
   defp timing_title(_on_time), do: nil
 
-  # A press puts the card on top of the stack in the browser; with `pick`, the page hears of it too.
+  # A press puts the card on top of the stack in the browser at once; with `pick`, the page hears of it too, and its
+  # next render draws `data-top` again (conductor#497). The event `conductor:bring-to-top` moves `data-top` in
+  # `assets/js/lane_stack.js`: no `JS.set_attribute/2` or `JS.remove_attribute/2`, as LiveView applies those again over
+  # each later render, a reconnect too, so they would keep a card on top that the page no longer puts there.
   defp bring_to_top(stack, id, pick) do
-    js =
-      JS.remove_attribute("data-top", to: "##{stack} > article")
-      |> JS.set_attribute({"data-top", ""}, to: "##{stack}-#{id}")
-
+    js = JS.dispatch("conductor:bring-to-top", to: "##{stack}-#{id}")
     if pick, do: JS.push(js, pick, value: %{card: id}), else: js
   end
 

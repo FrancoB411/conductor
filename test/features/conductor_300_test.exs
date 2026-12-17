@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor300Test do
   # dendral/conductor#300: the RULE rows of the code review's checklist are the guide sections that hold a line
-  # `(kept by review: ...)`, in dendral/guides and in the Card's own repo, and no fixed list. The steps give the guide
-  # texts to `Checklist` (a pure function of them), as the ReviewCode Command does after it reads the guides at master.
+  # `(checked by review: ...)`, in dendral/guides and in the Card's own repo, and no fixed list. The steps give the
+  # guide texts to `Checklist` (a pure function of them), as the ReviewCode Command does after it reads the guides at
+  # master.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-300.feature"
 
@@ -12,14 +13,14 @@ defmodule Conductor.Features.Conductor300Test do
   - The report names the Card. Test: unit
   """
 
-  @kept """
+  @by_review """
   # Reports
 
   ## Each Report Names Its Card
 
   A report names its Card in its first line.
 
-  (kept by review: the review reads it)
+  (checked by review: the review reads it)
 
   ## Other Notes
   """
@@ -32,13 +33,14 @@ defmodule Conductor.Features.Conductor300Test do
   A note that no check keeps.
   """
 
-  defgiven ~r/^a guide section of dendral\/guides that holds a line "\(kept by review: the review reads it\)"\z/,
+  defgiven ~r/^a guide section of dendral\/guides that holds a line "\(checked by review: the review reads it\)"\z/,
            _,
            _ do
-    {:ok, %{guides: [{"reports.md", @kept}], key: "RULE reports.md#each-report-names-its-card"}}
+    {:ok,
+     %{guides: [{"reports.md", @by_review}], key: "RULE reports.md#each-report-names-its-card"}}
   end
 
-  defgiven ~r/^a guide section with no kept by review line\z/, _, _ do
+  defgiven ~r/^a guide section with no checked by review line\z/, _, _ do
     {:ok, %{guides: [{"notes.md", @not_kept}]}}
   end
 
@@ -52,7 +54,7 @@ defmodule Conductor.Features.Conductor300Test do
   } do
     assert [%{key: ^key, text: text}] = Enum.filter(items, &String.starts_with?(&1.key, "RULE "))
     assert text =~ "A report names its Card in its first line."
-    assert text =~ "(kept by review: the review reads it)"
+    assert text =~ "(checked by review: the review reads it)"
     refute text =~ "Other Notes"
   end
 

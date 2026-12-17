@@ -25,5 +25,7 @@ defmodule Conductor.Runtime.Storage.SessionState do
     field :from, :string
     field :list, :string
     field :seq, :integer
+    field :jobs, :integer, default: 0
+    field :prompted_at, :integer
   end
 end

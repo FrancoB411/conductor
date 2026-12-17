@@ -9,13 +9,13 @@ Feature: Each Card shows what it is doing, and each Delay alerts the Owner
     Then the Card shows "waiting on CI" and its 5 minutes in that state, and the Card on the Board has no label
 
   Scenario: A Stop that passes its time budget becomes one Delay
-    Given a Card with an open "no-reason" Stop
-    When the Stop passes its 10-minute time budget
+    Given a Card with an open "owner-decision" Stop
+    When the Stop passes its 30-minute time budget
     Then Conductor saves the Delay and sends the Owner one alert with the Cause and the start
     And the next Clock Fact adds no second Delay for that Card
 
   Scenario: A short Stop never alerts the Owner
-    Given a "no-reason" Stop that ends after 30 seconds
+    Given an "owner-decision" Stop that ends after 30 seconds
     Then the Owner gets no alert, and the Card no label and no comment
 
   Scenario: A Wait under its budget is on the TechLead's list only

@@ -1,7 +1,7 @@
 defmodule Conductor.Core.CodeReview.Diff do
   @moduledoc """
   Reads the diff of a pull request for the code review (conductor#165): the lines of the new side that it shows. A Fail
-  row of the review blocks only when it names one of them, as `file:line`; a Fail row of a `KEEPS` row blocks only when
+  row of the review blocks only when it names one of them, as `file:line`; a Fail row of an `ENFORCED` row blocks only when
   it names a check file that the diff does not hold (conductor#260).
   """
 
