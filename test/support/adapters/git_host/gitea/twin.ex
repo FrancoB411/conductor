@@ -252,6 +252,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec move_master(String.t()) :: :ok
   def move_master(card), do: update(&{:ok, Answers.move_master(&1, card)})
 
+  @doc """
+  Gitea has not yet stored the true merge base of the Card's newest pull request (conductor#495): its read answers an
+  older one, while the branch holds the newest master.
+  """
+  @spec stale_merge_base(String.t()) :: :ok
+  def stale_merge_base(card), do: update(&{:ok, Answers.put_stale_merge_base(&1, card)})
+
   @doc "Master changes the same lines as the Card's newest pull request, so Gitea cannot update its branch."
   @spec conflict(String.t()) :: :ok
   def conflict(card), do: update(&{:ok, Answers.put_conflict(&1, card)})

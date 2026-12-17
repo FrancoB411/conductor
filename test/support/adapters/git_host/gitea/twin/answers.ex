@@ -178,6 +178,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       diff: "",
       # The branch starts from the newest master, with no conflict (conductor#49).
       merge_base: state.repos[repo].master,
+      # The merge base that Gitea stores and answers, when it is older than the true `merge_base` (conductor#495).
+      stored_base: nil,
       conflict: false
     }
 
@@ -298,8 +300,22 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def merge_master(state, card, head) do
     {repo, _number} = parse(card)
     master = state.repos[repo].master
-    update_newest_pull(state, card, &%{&1 | head: head, merge_base: master, conflict: false})
+
+    update_newest_pull(
+      state,
+      card,
+      &%{&1 | head: head, merge_base: master, stored_base: nil, conflict: false}
+    )
   end
+
+  @doc """
+  The state in which Gitea has not yet stored the true merge base of the Card's newest pull request (conductor#495):
+  its read answers an older merge base, while the branch holds the newest master. Gitea's compare API still answers the
+  truth.
+  """
+  @spec put_stale_merge_base(map(), String.t()) :: map()
+  def put_stale_merge_base(state, card),
+    do: update_newest_pull(state, card, &%{&1 | stored_base: "stale-#{&1.merge_base}"})
 
   @doc "The state with the Card's newest pull request merged."
   @spec merge_newest(map(), String.t()) :: map()
@@ -813,6 +829,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end)
   end
 
+  # Gitea's compare of two commits as `base...head` (conductor#495): `total_commits` counts the commits of `head` that
+  # `base` lacks. The twin compares the head of a pull request with a commit of master: the count is the number of
+  # master commits after the true merge base of the pull request.
+  defp repo_answer(state, :compare, _repo, r, %{"basehead" => basehead}) do
+    with [base, head] <- String.split(basehead, "...", parts: 2),
+         %{merge_base: "master-" <> from} <- Enum.find(Map.values(r.pulls), &(&1.head == base)),
+         "master-" <> to <- head do
+      {{200, compare_json(String.to_integer(from), String.to_integer(to))}, state}
+    else
+      _unknown -> {@not_found, state}
+    end
+  end
+
   defp repo_answer(state, :pull, repo, r, %{"number" => n}),
     do: with_item(state, r.pulls, n, &{{200, pull_json(state, repo, &1)}, state})
 
@@ -1022,16 +1051,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {{409, %{"message" => "merge failed because of conflict", "url" => "/api/swagger"}},
          state}
 
+      # Gitea answers 500 to an update with nothing to merge: the branch holds the newest master already
+      # (conductor#495, the alerts of Dendral-Platform#880 and #897 on Wed 2026-12-16).
+      %{state: "open", merge_base: base} when base == r.master ->
+        {{500, %{"message" => "", "url" => "/api/swagger"}}, state}
+
       %{state: "open"} = pull ->
         r = %{r | commits: r.commits + 1}
         head = "update-#{r.commits}"
-        pull = %{pull | head: head, merge_base: r.master}
+        pull = %{pull | head: head, merge_base: r.master, stored_base: nil}
 
         {{200, ""}, put_in(state, [:repos, repo], put_in(r, [:pulls, pull.number], pull))}
 
       _closed ->
         {{422, %{"message" => "The PR is closed"}}, state}
     end
+  end
+
+  # Gitea's compare answer: the master commits after master-`from`, up to master-`to`.
+  defp compare_json(from, to) do
+    commits = for n <- (from + 1)..to//1, do: %{"sha" => "master-#{n}"}
+    %{"total_commits" => length(commits), "commits" => commits}
   end
 
   # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
@@ -1283,7 +1323,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # The twin's id of a label: the same for each name, as an org label of Gitea has one id.
   defp label_id(name), do: :erlang.phash2(name, 1_000_000) + 1
 
-  # `merge_base` and `base.sha` tell whether the branch is behind master (conductor#49).
+  # `merge_base` and `base.sha` tell whether the branch may be behind master (conductor#49); Gitea answers its stored
+  # merge base, which can be older than the true one (conductor#495).
   defp pull_json(state, repo, pull),
     do: %{
       "number" => pull.number,
@@ -1292,7 +1333,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "merged" => pull.merged,
       "merged_by" => if(pull.merged_by, do: %{"login" => pull.merged_by}),
       "mergeable" => not pull.conflict,
-      "merge_base" => pull.merge_base,
+      "merge_base" => pull.stored_base || pull.merge_base,
       "body" => pull.body,
       "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref},
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
