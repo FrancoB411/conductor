@@ -33,7 +33,6 @@ defmodule Conductor.Inputs do
       Sensors.Clock,
       Sensors.EngineerFiles,
       Sensors.EngineerState,
-      Sensors.Refusals,
       Sensors.SessionEnd
     ]
 end

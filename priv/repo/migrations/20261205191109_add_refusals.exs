@@ -7,6 +7,15 @@ defmodule Conductor.Repo.Migrations.AddRefusals do
   # own, not a key of `card_states`: a RollBack starts the old code on the database, and the old code cannot read a key
   # of `card_states` that it does not know. The unique index keeps one row for one call on one commit of a Card, so the
   # same refusal twice gives one Wait. Times are Unix seconds.
+  #
+  # No module of lib/ owns `refusals` since conductor#512: the Engineer's state holds the refusal that the Engineer is
+  # stuck on, so this migration declares the table (guides/architecture/capacity.md).
+  #
+  # **Bound:** the rows of the open Cards as the last StateKeeper that wrote the table left them, a few KB each. No code
+  # reads or writes it, so it grows no more.
+  #
+  # **Remover:** a Contract Card drops the table once no running copy of Conductor reads it
+  # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
   def change do
     create table(:refusals) do
       add :card, :string, null: false

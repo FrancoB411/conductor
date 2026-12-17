@@ -1,6 +1,7 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492), as properties over Card states and Command results:
+  The laws of the Stops (conductor#491, conductor#492, conductor#512), as properties over Card states and Command
+  results:
 
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
     `owner-decision` or `no-reason` Stop in Review, and a session that no `stop_engineer` asked to end yet starts no
@@ -11,6 +12,9 @@ defmodule Conductor.Laws.StopsTest do
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
+  - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
+    session through `Conductor.Core.EngineerState`, a Card whose Engineer sent a later hook after a refusal starts no
+    `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
 
   The property runs the whole path of a Clock Fact: the runs of the Commands go through
   `StateKeeper.StopView.keep_done/3` and `StateKeeper.StopView.keep_acted/3` (conductor#496), an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
@@ -24,8 +28,11 @@ defmodule Conductor.Laws.StopsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Stops
   alias Conductor.Laws
@@ -144,6 +151,127 @@ defmodule Conductor.Laws.StopsTest do
       for [before, next] <- Enum.chunk_every(stops, 2, 1, :discard),
           do: assert(DateTime.compare(next.began_at, before.ended_at) != :lt, inspect(stops))
     end
+  end
+
+  #   Scenario: The Engineer is stuck on a refusal
+  #   Scenario: The Engineer moves past the refusal
+  property "no Card is stopped by a refusal that the Engineer moved past" do
+    check all(
+            state <- card_state(),
+            hooks <- list_of(hook(), max_length: 8),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      engineer =
+        hooks
+        |> Enum.with_index(1)
+        |> Enum.reduce(nil, fn {hook, seq}, engineer ->
+          EngineerState.next(engineer, hook_fact(hook, seq))
+        end)
+        |> then(&(&1 && %{&1 | session: "card-conductor-491"}))
+
+      view =
+        @card
+        |> StopView.of(%{
+          known(state, %{})
+          | engineers: if(engineer, do: %{@card => engineer}, else: %{})
+        })
+        |> Map.put(:acting, nil)
+
+      started =
+        for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
+
+      kept? = open == "guard-refused" and Stops.changes(open_stop(open), view, @now) == []
+      seen = inspect({state, hooks, open})
+
+      if refused?(hooks) and moved_past?(hooks) do
+        refute "guard-refused" in started, seen
+        refute kept?, seen
+      end
+
+      if refused?(hooks) and not moved_past?(hooks) and open_build?(state),
+        do: assert(started == ["guard-refused"] or kept?, seen)
+    end
+  end
+
+  # The name and the fields of each hook of `hook/0` but the refusal.
+  @hooks %{
+    stop: {"Stop", [text: "Done."]},
+    idle_notice: {"Notification", [notification: "idle_prompt"]},
+    permission_prompt: {"Notification", [notification: "permission_prompt"]},
+    prompt: {"UserPromptSubmit", [from: "tech-lead"]},
+    pre_tool_use: {"PreToolUse", [tool: "Bash"]},
+    post_tool_use: {"PostToolUse", [tool: "Bash"]},
+    subagent_tool: {"PreToolUse", [tool: "Bash", agent_id: "agent-1"]}
+  }
+
+  # One hook of the Engineer's session: a refusal of the guard, the end of a turn, an idle notice, a permission dialog,
+  # a prompt, a tool call of the main agent, and a tool call of a subagent.
+  defp hook,
+    do:
+      member_of([
+        :refusal,
+        :stop,
+        :idle_notice,
+        :permission_prompt,
+        :prompt,
+        :pre_tool_use,
+        :post_tool_use,
+        :subagent_tool
+      ])
+
+  defp hook_fact(:refusal, seq),
+    do: %EngineerHook{
+      session: @card,
+      hook: "PermissionDenied",
+      seq: seq,
+      at: DateTime.add(@green, seq),
+      tool: "Bash",
+      refusal: %Refusal{
+        card: @card,
+        tool: "Bash",
+        command: "npm install left-pad",
+        reason: "[Undermining Oversight]"
+      }
+    }
+
+  defp hook_fact(kind, seq) do
+    {name, fields} = Map.fetch!(@hooks, kind)
+
+    struct!(
+      EngineerHook,
+      [session: @card, hook: name, seq: seq, at: DateTime.add(@green, seq)] ++ fields
+    )
+  end
+
+  defp refused?(hooks), do: :refusal in hooks
+
+  # True when a hook after the newest refusal moved the Engineer past it: any hook after it but the end of the turn
+  # right after it and the idle notices after that end (the words of conductor#512).
+  defp moved_past?(hooks) do
+    after_refusal =
+      hooks |> Enum.reverse() |> Enum.take_while(&(&1 != :refusal)) |> Enum.reverse()
+
+    case after_refusal do
+      [] -> false
+      [:stop | notices] -> Enum.any?(notices, &(&1 != :idle_notice))
+      [_moves | _rest] -> true
+    end
+  end
+
+  # Unit: a copy of `Known.stuck/2` that keeps the refusal after any hook fails the law
+  # NoCardIsStoppedByARefusalTheEngineerMovedPast only (conductor#512).
+  @tag :laws
+  @tag timeout: 600_000
+  test "a copy of the Stops that keeps a refusal fails the law NoCardIsStoppedByARefusalTheEngineerMovedPast only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def stuck(_stuck, _kind), do: nil],
+               ~s[def stuck(stuck, _kind), do: stuck],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:no_card_is_stopped_by_a_refusal_the_engineer_moved_past]
   end
 
   # Runs Clock Facts over `steps`, each a Card state, the seconds since the last Clock Fact, the age of the Engineer's
@@ -317,8 +445,6 @@ defmodule Conductor.Laws.StopsTest do
       unreported: %{},
       merge_budget: 600,
       errors: %{},
-      refused: %{},
-      answered: %{},
       acting: %{},
       ended: %{},
       waiting: state.waiting,
@@ -333,6 +459,7 @@ defmodule Conductor.Laws.StopsTest do
 
     card = %Conductor.Core.Facts.Card{
       card: @card,
+      body: "- The Engineer installs the npm package `left-pad`.\n",
       state: if(state.closed?, do: "closed", else: "open")
     }
 

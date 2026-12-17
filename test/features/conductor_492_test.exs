@@ -18,7 +18,6 @@ defmodule Conductor.Features.Conductor492Test do
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.Card
-  alias Conductor.Core.Facts.Refusal
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.EngineerState
@@ -201,7 +200,13 @@ defmodule Conductor.Features.Conductor492Test do
       })
 
     HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go. <!-- from=tech-lead -->"})
-    assert StateKeeper.refused(refusal(card, later(@t0, 10))) == :recorded
+
+    HookPass.send(card, "PermissionDenied", later(@t0, 10), %{
+      "tool_name" => "Bash",
+      "tool_input" => %{"command" => "npm install left-pad", "description" => "Install left-pad"},
+      "reason" => "[Undermining Oversight]"
+    })
+
     StopsPass.run(later(@t0, 20))
     assert %Stop{cause: "guard-refused"} = open_stop(card)
     :ok
@@ -226,10 +231,14 @@ defmodule Conductor.Features.Conductor492Test do
     :ok
   end
 
-  defthen ~r/^the guard-refused Stop ends at the time of the answer\z/, _, %{card: card} do
-    answer = later(@t0, 60)
+  # Since conductor#512 the answer is a later hook of the Engineer, which moves it past the refusal: the Stop ends at
+  # the first Clock Fact after the answer, ended by the Engineer. The Clock sends one each second.
+  defthen ~r/^the guard-refused Stop ends at the first Clock Fact after the answer\z/, _, %{
+    card: card
+  } do
+    next_clock_fact = later(@t0, 90)
 
-    assert %Stop{cause: "guard-refused", ended_at: ^answer, ended_by: "tech-lead"} =
+    assert %Stop{cause: "guard-refused", ended_at: ^next_clock_fact, ended_by: "engineer"} =
              Enum.find(all_stops(card), &(&1.cause == "guard-refused"))
 
     refute match?(%Stop{cause: "guard-refused"}, open_stop(card))
@@ -340,16 +349,6 @@ defmodule Conductor.Features.Conductor492Test do
   defp pill(card), do: "#lanes-stack-" <> String.replace(card, "#", "-") <> "-pill"
 
   defp prompt(text), do: %{"hook_event_name" => "UserPromptSubmit", "prompt" => text}
-
-  defp refusal(card, at),
-    do: %Refusal{
-      card: card,
-      tool: "Bash",
-      command: "npm install left-pad",
-      description: "Install left-pad",
-      reason: "[Undermining Oversight]",
-      at: DateTime.to_unix(at)
-    }
 
   defp all_stops(card) do
     {:ok, stops} = Stops.of_card(card)

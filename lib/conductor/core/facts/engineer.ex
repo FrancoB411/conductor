@@ -11,10 +11,15 @@ defmodule Conductor.Core.Facts.Engineer do
   (`Conductor.Core.ToDo.fingerprint_in/1`, conductor#275), or nil. `hook` is nil while no hook changed the state, such as an Engineer that started with no hooks.
 
   `jobs` is the number of the session's own background jobs that still run (conductor#492): an idle Engineer with a job
-  waits on it, not on a person. `prompted_at` is the time of the newest prompt of the TechLead or of the Owner, which
-  answers each refusal of the AI Coding Tool's guard before it (`Conductor.Core.Refusals`), whatever hook came after
-  it.
+  waits on it, not on a person.
+
+  `refused` is the refusal of the AI Coding Tool's guard that the Engineer is stuck on, and `stuck` says how
+  (`Conductor.Core.Stops.Known.stuck/2`, conductor#512): the refusal is its newest hook, or it ended its turn right
+  after the refusal. Both are nil once a later hook moves past the refusal.
   """
+
+  alias Conductor.Core.Facts.Refusal
+  alias Conductor.Core.Stops.Known
 
   @type t :: %__MODULE__{
           card: String.t(),
@@ -25,10 +30,11 @@ defmodule Conductor.Core.Facts.Engineer do
           from: String.t() | nil,
           list: String.t() | nil,
           jobs: non_neg_integer(),
-          prompted_at: DateTime.t() | nil,
+          refused: Refusal.t() | nil,
+          stuck: Known.stuck(),
           seq: non_neg_integer()
         }
 
   @enforce_keys [:card, :session]
-  defstruct [:card, :session, :hook, :at, :text, :from, :list, :prompted_at, jobs: 0, seq: 0]
+  defstruct [:card, :session, :hook, :at, :text, :from, :list, :refused, :stuck, jobs: 0, seq: 0]
 end

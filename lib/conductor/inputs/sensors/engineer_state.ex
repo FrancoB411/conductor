@@ -15,7 +15,9 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   `from=conductor` (the prompt files), and `owner` for any other. It keeps no tool input and no tool output (file
   contents, command output, secrets), but two counts of background jobs (conductor#492): whether a Bash call runs in
   the background (`run_in_background`), and at `Stop` the number of background tasks that still run
-  (`background_tasks`).
+  (`background_tasks`). Of a `PermissionDenied` hook, which reports that the AI Coding Tool's own guard refused a tool
+  call (conductor#222, conductor#512), it keeps the refused call as a `Refusal`: the tool, the command of a `Bash` call
+  (else the tool and its input as JSON), the Engineer's description of the call and the reason of the guard.
 
   **Bound:** the Sensor keeps nothing. The StateKeeper keeps one state for each running session, the newest
   (`StateKeeper.StopRecorder`); the `SessionEnd` Fact of a Card removes it, and an `Engineers` Fact removes the state of
@@ -23,6 +25,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   """
 
   alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper
 
@@ -35,7 +38,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   def record(session, input) do
     case fact(session, input) do
       nil -> :ignored
-      fact -> StateKeeper.record_hook(fact)
+      fact -> StateKeeper.record_hook(%{fact | refusal: refusal(session, fact.hook, input)})
     end
   end
 
@@ -95,6 +98,29 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   # The background tasks that still run at the end of a turn; nil for an input with no list.
   defp jobs("Stop", %{"background_tasks" => tasks}) when is_list(tasks), do: length(tasks)
   defp jobs(_hook, _input), do: nil
+
+  # The call that the guard refused, of a PermissionDenied hook with a tool and a reason; else nil. The StateKeeper
+  # stamps its time with the time of the hook.
+  defp refusal(session, "PermissionDenied", %{"tool_name" => tool, "reason" => reason} = input)
+       when is_binary(tool) and is_binary(reason) do
+    tool_input = tool_input(input)
+
+    %Refusal{
+      card: session,
+      tool: tool,
+      command: command(tool, tool_input),
+      description: string(tool_input["description"]),
+      reason: reason
+    }
+  end
+
+  defp refusal(_session, _hook, _input), do: nil
+
+  defp tool_input(%{"tool_input" => %{} = tool_input}), do: tool_input
+  defp tool_input(_input), do: %{}
+
+  defp command("Bash", %{"command" => command}) when is_binary(command), do: command
+  defp command(tool, tool_input), do: "#{tool} #{Jason.encode!(tool_input)}"
 
   defp string(text) when is_binary(text), do: text
   defp string(_other), do: nil

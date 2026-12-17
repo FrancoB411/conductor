@@ -1,12 +1,13 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492, conductor#512). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
   Lynx translates `Conductor.Core.Stops.Known`, the last steps of the Rules: `cause/2` reads the Cause of the Rules
   against the finished Commands and the unknown Facts of the Card's view; `job/2` gives an idle Engineer's background
-  job no person's Cause; `named/2` turns `no-reason` into Conductor's next Command (conductor#492). `requires:` accepts every Cause of the Rules
+  job no person's Cause; `named/2` turns `no-reason` into Conductor's next Command (conductor#492); `stuck/2` keeps a
+  refusal of the AI Coding Tool's guard only while the Engineer is stuck on it (conductor#512). `requires:` accepts every Cause of the Rules
   (or nil), by its kind, an atom (`cause_of/1`), every Stage, and every value of the view's fields that step reads. The rest of `Conductor.Core.Stops`
   (`changes/3`) reads times and texts, which Lynx does not translate: the properties of `test/laws/stops_laws_test.exs`
   check the same laws there, for every generated Card state, and that no two Stops of a Card overlap.
@@ -74,6 +75,18 @@ defmodule Conductor.Laws.Stops do
     """
   )
 
+  # No Card is stopped by a refusal that the Engineer moved past (conductor#512): after each hook that is no new
+  # refusal, no end of the turn right after the refusal, and no idle notice after that end, the Engineer is stuck on no
+  # refusal.
+  # `Conductor.Core.Stops` gives `guard-refused` only to an Engineer that is stuck.
+  law(no_card_is_stopped_by_a_refusal_the_engineer_moved_past(stuck, kind),
+    requires: stuck?(stuck) and hook_kind?(kind) and moves_past?(stuck, kind),
+    expects: Known.stuck(stuck, kind) == nil,
+    proof: ~LEAN"""
+    exact NoCardIsStoppedByARefusalTheEngineerMovedPast.proof stuck kind requires
+    """
+  )
+
   # True when `result` waits on no person while a job runs, and is `cause` itself with no job.
   defp waits_right?(result, _cause, true),
     do: result != "owner-decision" and result != "no-reason"
@@ -133,6 +146,17 @@ defmodule Conductor.Laws.Stops do
   defp cause_of(_kind), do: nil
 
   defp stage?(stage), do: stage in [nil, :draft, :build, :review, :done]
+
+  # How the Engineer is stuck on a refusal, and the kind of its next hook (`Conductor.Core.Stops.Known`).
+  defp stuck?(stuck), do: stuck in [nil, :newest, :turn_ended]
+  defp hook_kind?(kind), do: kind in [:refusal, :turn_end, :idle_notice, :other]
+
+  # True when a hook of `kind` moves the Engineer past the refusal that it was stuck on as `stuck`: each hook does, but
+  # a new refusal, the end of the turn right after the refusal, and an idle notice after that end.
+  defp moves_past?(_stuck, :refusal), do: false
+  defp moves_past?(:newest, :turn_end), do: false
+  defp moves_past?(:turn_ended, :idle_notice), do: false
+  defp moves_past?(_stuck, _kind), do: true
 
   defp waiting?(waiting), do: is_boolean(waiting) or waiting == :unknown
 

@@ -19,8 +19,10 @@ defmodule Conductor.Core.EngineerState do
     hook of its own at the end of a job: its hooks reference names none (code.claude.com/docs/en/hooks, "Stop input").
     A `Stop` with no such list keeps the count, and the next prompt closes each job. An idle session with a job waits
     on it, not on a person (`Conductor.Core.Stops`).
-  - A prompt of the TechLead or of the Owner keeps its time (`prompted_at`), so it answers each refusal before it
-    whatever hook comes next (`Conductor.Core.Refusals`, conductor#492).
+  - A refusal of the AI Coding Tool's guard (`PermissionDenied`, of the main agent or of a subagent) makes the session
+    stuck on it, and the state keeps the refused call (`refused`, conductor#512). The end of the turn right after the
+    refusal keeps it, and so does each idle notice after that end (`Conductor.Core.Stops.Known.stuck/2`). Each other
+    hook moves past it, and the state drops it.
   - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
     `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
 
@@ -29,6 +31,7 @@ defmodule Conductor.Core.EngineerState do
 
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Core.Stops.Known
 
   @asking ~w(Notification PreToolUse)
 
@@ -39,8 +42,16 @@ defmodule Conductor.Core.EngineerState do
   def next(nil, %EngineerHook{session: session} = hook),
     do: next(%Engineer{card: card(session), session: nil}, hook)
 
-  def next(%Engineer{} = engineer, %EngineerHook{seq: seq} = hook),
-    do: %{state(engineer, hook) | seq: seq || engineer.seq + 1}
+  def next(%Engineer{} = engineer, %EngineerHook{seq: seq} = hook) do
+    stuck = Known.stuck(engineer.stuck, kind(hook))
+
+    %{
+      state(engineer, hook)
+      | seq: seq || engineer.seq + 1,
+        stuck: stuck,
+        refused: refused(stuck, engineer, hook)
+    }
+  end
 
   @doc "True when the session of `engineer` ended its turn and waits for a prompt: the state of `Stop`."
   @spec between_turns?(Engineer.t() | nil) :: boolean()
@@ -56,8 +67,7 @@ defmodule Conductor.Core.EngineerState do
         text: nil,
         from: hook.from,
         list: hook.list,
-        jobs: 0,
-        prompted_at: prompted_at(engineer, hook)
+        jobs: 0
       )
 
   defp state(engineer, %EngineerHook{hook: "Stop"} = hook),
@@ -85,12 +95,24 @@ defmodule Conductor.Core.EngineerState do
   defp jobs(engineer, %EngineerHook{background?: true}), do: engineer.jobs + 1
   defp jobs(engineer, _hook), do: engineer.jobs
 
-  # The time of the newest prompt of the TechLead or of the Owner: a prompt of Conductor answers nothing.
-  defp prompted_at(_engineer, %EngineerHook{from: from, at: at})
-       when from in ["tech-lead", "owner"],
-       do: at
+  # The kind of a hook for the refusal that the session is stuck on (conductor#512).
+  defp kind(%EngineerHook{hook: "PermissionDenied", refusal: %{}}), do: :refusal
+  defp kind(%EngineerHook{hook: "Stop", agent_id: nil}), do: :turn_end
+  defp kind(%EngineerHook{hook: "Notification", notification: "idle_prompt"}), do: :idle_notice
+  defp kind(_hook), do: :other
 
-  defp prompted_at(engineer, _hook), do: engineer.prompted_at
+  # The refusal that the session is stuck on after `hook`: the call of a new refusal, stamped with the time of its hook;
+  # the one before while the session stays stuck; nil once it moved past.
+  defp refused(nil, _engineer, _hook), do: nil
+
+  defp refused(
+         _stuck,
+         _engineer,
+         %EngineerHook{hook: "PermissionDenied", refusal: %{} = refusal} = hook
+       ),
+       do: %{refusal | at: hook.at && DateTime.to_unix(hook.at)}
+
+  defp refused(_stuck, engineer, _hook), do: engineer.refused
 
   defp put(engineer, hook, fields),
     do: struct!(engineer, [hook: hook.hook, at: hook.at] ++ fields)

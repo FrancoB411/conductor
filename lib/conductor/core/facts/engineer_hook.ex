@@ -21,6 +21,8 @@ defmodule Conductor.Core.Facts.EngineerHook do
     job (conductor#492); else false.
   - `jobs`: at `Stop`, the number of background tasks that still run, from the `background_tasks` array of the hook
     input (conductor#492); nil when the input has no such array, and for every other hook.
+  - `refusal`: for a `PermissionDenied` hook, the call that the AI Coding Tool's guard refused, its reason and the
+    Engineer's description of it (conductor#512), with no time yet; else nil.
   - `seq`: the sequence number of the hook in its session, from 1; nil until the StateKeeper records it.
   """
 
@@ -38,6 +40,7 @@ defmodule Conductor.Core.Facts.EngineerHook do
           list: String.t() | nil,
           background?: boolean(),
           jobs: non_neg_integer() | nil,
+          refusal: Conductor.Core.Facts.Refusal.t() | nil,
           seq: pos_integer() | nil
         }
 
@@ -54,6 +57,7 @@ defmodule Conductor.Core.Facts.EngineerHook do
     :list,
     :jobs,
     :seq,
+    :refusal,
     background?: false
   ]
 end

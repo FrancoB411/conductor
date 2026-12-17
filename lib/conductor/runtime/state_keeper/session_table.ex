@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.Refusal
   alias Conductor.Runtime.StateKeeper.Safely
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.SessionState
@@ -40,7 +41,7 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
           list: engineer.list,
           seq: engineer.seq,
           jobs: engineer.jobs,
-          prompted_at: engineer.prompted_at && DateTime.to_unix(engineer.prompted_at)
+          refused: refused_row(engineer)
         },
         on_conflict: :replace_all,
         conflict_target: :session
@@ -74,6 +75,37 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
       list: row.list,
       seq: row.seq,
       jobs: row.jobs,
-      prompted_at: row.prompted_at && DateTime.from_unix!(row.prompted_at)
+      refused: refusal(row.session, row.refused),
+      stuck: stuck(row.refused)
     }
+
+  # The refusal that the session is stuck on, and how, as the JSON of the column `refused` (conductor#512); nil for
+  # none.
+  defp refused_row(%Engineer{refused: %Refusal{} = refusal, stuck: stuck}) when stuck != nil,
+    do: %{
+      "tool" => refusal.tool,
+      "command" => refusal.command,
+      "description" => refusal.description,
+      "reason" => refusal.reason,
+      "at" => refusal.at,
+      "stuck" => Atom.to_string(stuck)
+    }
+
+  defp refused_row(_engineer), do: nil
+
+  defp refusal(session, %{"tool" => tool, "command" => command, "reason" => reason} = row),
+    do: %Refusal{
+      card: session,
+      tool: tool,
+      command: command,
+      description: row["description"],
+      reason: reason,
+      at: row["at"]
+    }
+
+  defp refusal(_session, _row), do: nil
+
+  defp stuck(%{"stuck" => "newest"}), do: :newest
+  defp stuck(%{"stuck" => "turn_ended"}), do: :turn_ended
+  defp stuck(_row), do: nil
 end

@@ -3,10 +3,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   The helper of `StateKeeper.StopRecorder` that reads what the Stops need, and gives no write of the `stops` table
   (conductor#53, conductor#222). Only the StopRecorder calls it.
 
-  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again or stopped, the Command
-    in flight of each Card and the end of its newest ended Stop (conductor#492), and the newest refusal of the AI
-    Coding Tool's guard of each Card that nobody answered (`StateKeeper.RefusalRecorder`).
-  - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows.
+  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again or stopped, and the
+    Command in flight of each Card and the end of its newest ended Stop (conductor#492).
+  - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows. It holds the
+    refusal of the AI Coding Tool's guard that the Card's Engineer is stuck on, when a line of the Card names its call
+    (`Conductor.Core.Refusals.named/2`, conductor#512).
   - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
   - `keep_done/3`, `seen_running/2` and `still_done/3`: the results of Conductor's own Commands that no Sensor read
     yet (conductor#491).
@@ -18,9 +19,9 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.CommandResults
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
+  alias Conductor.Core.Refusals
   alias Conductor.Core.ToDo
   alias Conductor.Core.Work
-  alias Conductor.Runtime.StateKeeper.RefusalRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc "What the StateKeeper knows at a Clock Fact, for the view of each Card."
@@ -31,8 +32,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           unreported: map(),
           merge_budget: pos_integer(),
           errors: %{binary() => FailedCommands.t()},
-          refused: map(),
-          answered: %{binary() => DateTime.t()},
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
           ended: %{binary() => DateTime.t()},
           waiting: [binary()] | :unknown,
@@ -45,13 +44,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @typedoc """
   The results of Conductor's own Commands of one Card that no Sensor read yet (conductor#491): the head that Conductor
   merged, and the ask of `stop_engineer` to end the Card's session: `:asked`, then `true` once an `Engineers` Fact
-  after the ask still finds the session; and the time of the newest `tell_engineer` that is done (`told`,
-  conductor#492), until the Card's session ends.
+  after the ask still finds the session.
   """
   @type done :: %{
           optional(:merged) => binary(),
-          optional(:ending) => :asked | true,
-          optional(:told) => DateTime.t()
+          optional(:ending) => :asked | true
         }
 
   @typedoc """
@@ -66,8 +63,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @doc """
   Keeps the result of `action`, one run of a Command at `at`, in `done`, the results of Conductor's own Commands by
   Card (`Conductor.Core.CommandResults`, conductor#491): the head of a merge, the ask to end the session, which a new
-  session ends, and the time of a `tell_engineer` (conductor#492). Gives `done` and each `Column` Fact of the run, for
-  the StateKeeper to put.
+  session ends. Gives `done` and each `Column` Fact of the run, for the StateKeeper to put.
   """
   @spec keep_done(%{binary() => done()}, CommandResults.run(), DateTime.t() | nil) ::
           {%{binary() => done()}, [column()]}
@@ -86,9 +82,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp keep(kept, {:merged, head}, _at), do: Map.put(kept, :merged, head)
   defp keep(kept, :ending, _at), do: Map.put(kept, :ending, :asked)
   defp keep(kept, :started, _at), do: Map.delete(kept, :ending)
-  # A run before the first Clock Fact has no time, so it answers no refusal.
-  defp keep(kept, :told, nil), do: kept
-  defp keep(kept, :told, at), do: Map.put(kept, :told, at)
   defp keep(kept, _column, _at), do: kept
 
   @doc """
@@ -127,7 +120,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp read?({:merged, _head}, walk, _engineer), do: not match?(%{stage: :review}, walk)
   defp read?({:ending, _ending}, _walk, engineer), do: engineer == nil
-  defp read?({:told, _at}, _walk, engineer), do: engineer == nil
 
   @doc """
   Keeps `action`, one run of a Command at `at`, as the newest Command of its Card in `acted` (conductor#496), when the
@@ -195,14 +187,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         }) ::
           {:ok, %{binary() => StopTable.stop()}, known()} | :error
   def known(cards, engineers, times) do
-    told = for {card, %{told: at}} <- times.done, into: %{}, do: {card, at}
-
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, acting} <- StopTable.acting(),
-         {:ok, ended} <- StopTable.ended(),
-         {:ok, refused, answered} <- RefusalRecorder.unanswered(engineers, told) do
-      read = %{errors: errors, acting: acting, ended: ended, refused: refused, answered: answered}
+         {:ok, ended} <- StopTable.ended() do
+      read = %{errors: errors, acting: acting, ended: ended}
       {:ok, open, known_of(cards, engineers, times, read)}
     end
   end
@@ -247,8 +236,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       conductor_error: failed_text(known.errors[card]),
       review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
       spec: spec(get_in(known.cards, [card, :facts])),
-      refused: known.refused[card],
-      answered: known.answered[card],
+      refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
       acting: known.acting[card],
       ended_at: known.ended[card],
       blockers: blockers(get_in(known.cards, [card, :facts])),
@@ -362,6 +350,12 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # move, and a Card in Done is closed.
   defp spec(%{column: column, spec: spec}) when column in ["Build", "Review"], do: spec
   defp spec(_facts), do: []
+
+  # The refusal of the guard that the Card's Engineer is stuck on, with the line of the Card that names its call; nil
+  # when the Engineer is not stuck, or no line names the call (conductor#512).
+  defp refused(%{refused: %{} = refusal}, %Card{body: body}), do: Refusals.named(refusal, body)
+
+  defp refused(_engineer, _card), do: nil
 
   # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
   defp review_spent?(%{

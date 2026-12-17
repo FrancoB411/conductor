@@ -2,11 +2,14 @@ defmodule Conductor.Runtime.Storage.SessionState do
   @moduledoc """
   The state of one running AI session from its hooks: one row of the `session_states` table (conductor#121). The key is
   the Card of an Engineer, or `tech-lead`. It holds the fields of a `Conductor.Core.Facts.Engineer` but its tmux
-  session, which the `Engineers` Fact gives. Only the StateKeeper reads and writes the table
+  session, which the `Engineers` Fact gives. `refused` holds the refusal of the AI Coding Tool's guard that the session
+  is stuck on and how it is stuck (conductor#512), or nil. The column `prompted_at` of conductor#492 stays in the table
+  for the old copy of a blue and green deploy, and this schema no longer reads it. Only the StateKeeper reads and writes
+  the table
   (guides/architecture/boundary.md, rule 11), so the state of each session survives a restart of Conductor.
 
   **Bound:** one row for each running session, of at most a few KB (its `text` is the session's last message, cut to
-  4,000 characters). 10 running Engineers and the TechLead hold 11 rows, under 50 KB, after any number of Card runs
+  4,000 characters, and `refused` holds one refused call). 10 running Engineers and the TechLead hold 11 rows, under 50 KB, after any number of Card runs
   (guides/architecture/capacity.md).
 
   **Remover:** `StateKeeper.SessionStates` deletes the row of a session whose `SessionEnd` Fact comes, and of each
@@ -26,6 +29,6 @@ defmodule Conductor.Runtime.Storage.SessionState do
     field :list, :string
     field :seq, :integer
     field :jobs, :integer, default: 0
-    field :prompted_at, :integer
+    field :refused, :map
   end
 end

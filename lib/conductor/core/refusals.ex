@@ -1,7 +1,6 @@
 defmodule Conductor.Core.Refusals do
   @moduledoc """
-  The rules of a refusal by the AI Coding Tool's own guard (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md), as pure functions: the line of the Card that names the refused call, the text of its Wait, and the
-  prompt that answers it.
+  The rules of a refusal by the AI Coding Tool's own guard (conductor#222; docs/decisions/20261205191436-a-guard-refusal-is-a-wait.md), as pure functions: the line of the Card that names the refused call, and the text of its Wait.
 
   **The Card's line.** A line of the Card names the call when it holds a word of the call. The words of the call are
   the words of its command, but its first word (the program, such as `npm`), its flags, the words of fewer than 3
@@ -11,12 +10,12 @@ defmodule Conductor.Core.Refusals do
   is the Card's line; of two such lines, the first one. A call that no line names gives no line: the Engineer finds
   another way by itself, and no Wait starts.
 
-  **The answer.** A prompt of the TechLead or of the Owner to the Engineer, or a `tell_engineer` that is done, after
-  the refusal, answers it: the person decided. It answers the refusal also when the Engineer ended its turn before the
-  next Clock Fact (conductor#492). A prompt of Conductor answers nothing.
+  **No answer.** Conductor keeps no record of a refusal and waits on no answer (conductor#512;
+  docs/decisions/20261217230830-a-refusal-holds-only-while-the-engineer-is-stuck.md): the Engineer's state holds the
+  refusal while the Engineer is stuck on it (`Conductor.Core.EngineerState`), and each later hook that moves past it
+  drops it.
   """
 
-  alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
 
   @verbs ~w(install add get run update upgrade remove the and for with from into)
@@ -24,20 +23,8 @@ defmodule Conductor.Core.Refusals do
   # A word: a letter, digit or one of `_ @ /` first and a letter or digit last, with `. : + -` between.
   @word ~r/[\w@\/](?:[\w@\/.:+-]*\w)?/u
 
-  @doc ~S"""
-  The line of `body`, the text of a Card, that names the refused `call`, trimmed; nil when no line names it.
-
-      iex> body = "### Plan\n- Run `mix test`.\n- Install the npm package `left-pad`.\n"
-      iex> Conductor.Core.Refusals.line(body, %{command: "npm install --save left-pad", description: nil})
-      "- Install the npm package `left-pad`."
-      iex> Conductor.Core.Refusals.line(body, %{command: "npm install", description: "Get left-pad"})
-      "- Install the npm package `left-pad`."
-      iex> Conductor.Core.Refusals.line(body, %{command: "rm -rf /tmp/x", description: "Clean up"})
-      nil
-  """
-  @spec line(String.t(), %{command: String.t(), description: String.t() | nil}) ::
-          String.t() | nil
-  def line(body, call) do
+  # The line of `body`, the text of a Card, that names the refused `call`, trimmed; nil when no line names it.
+  defp line(body, call) do
     words = call_words(call)
 
     {line, count} =
@@ -67,17 +54,26 @@ defmodule Conductor.Core.Refusals do
         "No setting of Conductor lifts this refusal, so a person decides. " <>
         "The Card names the call on this line:\n> #{refusal.line}"
 
-  @doc """
-  The time at which a person answered `refusal`, or nil while nobody did (conductor#492): the first answer after the
-  refusal, of the newest prompt of the TechLead or of the Owner to `engineer`, the Card's Engineer or nil
-  (`prompted_at`, whatever hook came after it), and `told`, the time of the newest `tell_engineer` that is done, or nil.
-  A prompt of Conductor answers nothing.
+  @doc ~S"""
+  `refusal` with the line of `body`, the text of its Card, that names its call; nil when no line names it, as such a
+  refusal gives no Wait (conductor#512). The line is the one with the most words of the call (see above), trimmed.
+
+      iex> refusal = %Conductor.Core.Facts.Refusal{card: "c#1", tool: "Bash", command: "npm install --save left-pad",
+      ...>   reason: "[Undermining Oversight]", at: 0}
+      iex> body = "### Plan\n- Run `mix test`.\n- Install the npm package `left-pad`.\n"
+      iex> Conductor.Core.Refusals.named(refusal, body).line
+      "- Install the npm package `left-pad`."
+      iex> Conductor.Core.Refusals.named(%{refusal | command: "npm install", description: "Get left-pad"}, body).line
+      "- Install the npm package `left-pad`."
+      iex> Conductor.Core.Refusals.named(%{refusal | command: "rm -rf /tmp/x", description: "Clean up"}, body)
+      nil
   """
-  @spec answer(Refusal.t(), Engineer.t() | nil, DateTime.t() | nil) :: DateTime.t() | nil
-  def answer(%Refusal{at: at}, engineer, told) do
-    [engineer && engineer.prompted_at, told]
-    |> Enum.filter(&(&1 != nil and DateTime.to_unix(&1) > at))
-    |> Enum.min(DateTime, fn -> nil end)
+  @spec named(Refusal.t(), String.t()) :: Refusal.t() | nil
+  def named(%Refusal{} = refusal, body) do
+    case line(body, refusal) do
+      nil -> nil
+      line -> %{refusal | line: line}
+    end
   end
 
   # The words of a call that can name it: those of its command but the first one and the flags, and those of its

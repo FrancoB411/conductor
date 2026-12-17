@@ -114,11 +114,6 @@ defmodule Conductor.Runtime.StateKeeper do
   in the Action log of the key `tech-lead`, and publishes a `StopChanged` Event (`:not_acknowledged`) for each Wait that
   the TechLead did not see in time. It keeps what it knows in memory only.
 
-  It records each refusal by the AI Coding Tool's own guard of a call that its Card names, a `Refusal` Fact of the
-  Card, in the `refusals` table, through its helper `StateKeeper.StopRecorder` (conductor#222). The Fact changes no
-  walk and publishes no Event: at the next `Clock` Fact the helper gives the Card the Wait `guard-refused`. When the
-  Card steps into Done, its refusals go with its row.
-
   It serves what the Progress page shows and only it knows (conductor#182), through its helper
   `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
   `Dependencies` Fact (`roadmap/0`), and the weeks of the trend of the measures (`weeks/2`).
@@ -333,14 +328,6 @@ defmodule Conductor.Runtime.StateKeeper do
     do: GenServer.call(__MODULE__, {:record_hook, hook})
 
   @doc """
-  Records `refusal`, a refusal by the AI Coding Tool's own guard of a call of the Card's Engineer, when a line of the
-  Card names the call (conductor#222): `:recorded`, `:repeat` for the same call on the same commit again, or
-  `:not_named`. `:error` when the write fails.
-  """
-  @spec refused(StopRecorder.refusal()) :: :recorded | :repeat | :not_named | :error
-  def refused(refusal), do: GenServer.call(__MODULE__, {:refused, refusal})
-
-  @doc """
   Runs the Check named `name`, such as `CodeReviewPassed`, of `card` again, at the request of the Owner or the
   TechLead at `at` (conductor#204): `:ok` when its fix runs, or the Check ran again and passes;
   `{:error, {:not_run, reason}}` when nothing runs, with the reason (conductor#473);
@@ -478,14 +465,6 @@ defmodule Conductor.Runtime.StateKeeper do
       {stops, hook} -> {:reply, {:ok, hook}, %{state | stops: stops}}
     end
   end
-
-  # A refusal of the AI Coding Tool's guard: a Fact of its Card, in a table of its own, so it changes no walk
-  # (conductor#222).
-  def handle_call({:refused, refusal}, _from, state),
-    do:
-      {:reply,
-       StopRecorder.record_refusal(refusal, get_in(state.cards, [refusal.card, :facts]) || %{}),
-       state}
 
   # The Score rows of a Card's code reviews: no Fact of its walk. They wait for the next Clock Fact (conductor#210). It
   # names the Fact by its field `scores`, which no other Fact has.
