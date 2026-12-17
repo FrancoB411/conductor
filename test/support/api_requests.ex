@@ -106,6 +106,41 @@ defmodule Conductor.Test.APIRequests do
         "stop_hook_active" => false
       })
 
+  @doc """
+  Sends the answer to one question of the question tool, as the PostToolUse hook of a session does, through the real
+  Endpoint (conductor#507): the question offers `options`, and `answer` is the label that the Owner clicked. The form
+  is the output of `AskUserQuestion` of Claude Code 2.1.316: `questions` and `answers` (question text to answer), and
+  `afkTimeoutMs` only when the dialog ended by itself. `output` adds to or replaces fields of that output, and `fields`
+  adds fields of the hook input, such as `agent_id`.
+  """
+  @spec question_answer(Plug.Conn.t(), [String.t()], String.t(), map(), map()) :: Plug.Conn.t()
+  def question_answer(conn, options, answer, output \\ %{}, fields \\ %{}) do
+    question = %{
+      "question" => "Which Card do I start?",
+      "header" => "Next Card",
+      "multiSelect" => false,
+      "options" => for(label <- options, do: %{"label" => label, "description" => label})
+    }
+
+    answers = %{"Which Card do I start?" => answer}
+
+    post_json(
+      conn,
+      "/api/hooks/post_tool_use",
+      Map.merge(
+        %{
+          "hook_event_name" => "PostToolUse",
+          "tool_name" => "AskUserQuestion",
+          "tool_input" => %{"questions" => [question], "answers" => answers},
+          "tool_response" =>
+            Map.merge(%{"questions" => [question], "answers" => answers}, output),
+          "tool_use_id" => "toolu_#{System.unique_integer([:positive])}"
+        },
+        fields
+      )
+    )
+  end
+
   @doc "The result of the MCP tool call `name` with `arguments`, through the real Endpoint's MCP route."
   @spec call_tool(Plug.Conn.t(), String.t(), map()) :: map()
   def call_tool(conn, name, arguments) do

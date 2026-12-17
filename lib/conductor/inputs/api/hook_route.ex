@@ -8,7 +8,7 @@ defmodule Conductor.Inputs.API.HookRoute do
     or deny with the `use` line of the rule; and for an Engineer's comment, the comment with the mark from=engineer
     (conductor#350).
   - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat: a line that names a
-    grant or a withdraw is the Owner's (`Conductor.Inputs.API.Grants`); any other line, and a line of a subagent,
+    grant or a withdraw is the Owner's (`Conductor.Inputs.API.OwnerLine`); any other line, and a line of a subagent,
     grants nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
     line of the Owner is the reminder of the detail levels (`Conductor.Inputs.SessionStart.reminder/0`, conductor#310)
     in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is; the line still grants. For an
@@ -31,7 +31,9 @@ defmodule Conductor.Inputs.API.HookRoute do
   The hook `session_end` of an Engineer session has a route of its own, `Conductor.Inputs.API.SessionEndRoute`
   (conductor#117), and so has its hook `permission_denied`, `Conductor.Inputs.API.PermissionDeniedRoute`
   (conductor#222). This route hands the hooks `stop` and `post_tool_use` to `Conductor.Inputs.API.OutputScanRoute`
-  (conductor#226).
+  (conductor#226). Before that, a `post_tool_use` of the question tool in the TechLead's own session hands each option
+  that the Owner clicked to `Conductor.Inputs.API.OwnerLine`, which reads the question tool (conductor#507); the reply
+  stays the scan's.
 
   It hands each hook of a session of the TechLead or of an Engineer that it answers with success to the EngineerState
   Sensor (`Conductor.Inputs.API.SessionHooks`, conductor#121), for the session of the token: the Card of an
@@ -41,8 +43,8 @@ defmodule Conductor.Inputs.API.HookRoute do
   """
 
   alias Conductor.Authorizer
-  alias Conductor.Inputs.API.Grants
   alias Conductor.Inputs.API.OutputScanRoute
+  alias Conductor.Inputs.API.OwnerLine
   alias Conductor.Inputs.API.PreToolUseRoute
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.API.SessionHooks
@@ -78,9 +80,14 @@ defmodule Conductor.Inputs.API.HookRoute do
   defp route(conn, "session_start", _opts), do: session_start(conn, conn.assigns.scope)
   defp route(conn, "subagent_start", _opts), do: subagent_start(conn, conn.assigns.scope)
 
-  # The scan of a reply and of a tool output (conductor#226).
-  defp route(conn, name, opts) when name in ["stop", "post_tool_use"],
-    do: OutputScanRoute.call(conn, opts)
+  # The scan of a reply and of a tool output (conductor#226). The Owner's click on an option of the question tool in the
+  # TechLead's session grants first (conductor#507); the reply is the scan's alone.
+  defp route(conn, "post_tool_use", opts) do
+    OwnerLine.clicked(conn.assigns.scope, conn.params)
+    OutputScanRoute.call(conn, opts)
+  end
+
+  defp route(conn, "stop", opts), do: OutputScanRoute.call(conn, opts)
 
   defp route(conn, name, _opts), do: Reply.refuse(conn, 404, "no hook named #{name}")
 
@@ -96,7 +103,7 @@ defmodule Conductor.Inputs.API.HookRoute do
         nothing(conn, "a subagent's line is not the Owner's: it grants nothing")
 
       {:ok, %{"prompt" => line}} when is_binary(line) ->
-        owner_line(conn, Grants.record(Grants.owner(), line, "tech lead chat"))
+        owner_line(conn, OwnerLine.typed(line))
 
       {:ok, _params} ->
         Reply.refuse(conn, 422, "the hook user_prompt_submit needs the field prompt")

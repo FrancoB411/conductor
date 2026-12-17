@@ -1,11 +1,14 @@
 defmodule Conductor.Inputs.API.Grants do
   @moduledoc """
   Records the Owner's grant line (guides/architecture/tool-policy.md, section 4; conductor#72). The line comes on one
-  of two paths, and `via` names it:
+  of three paths, and `via` names it:
 
   - `terminal`: the Owner sends it with the Command `grant` (`POST /api/commands/grant`, `{"line": ...}`).
   - `tech lead chat`: the Owner types it in the TechLead's chat, and the TechLead's UserPromptSubmit hook sends it
     (`Conductor.Inputs.API.HookRoute`). The grant is the Owner's: the line acts with the Owner's Scope.
+  - `tech lead click`: the Owner clicks an option of the TechLead's question, such as "start conductor#506", and the
+    TechLead's PostToolUse hook sends the option's label (`Conductor.Inputs.API.OwnerLine`, conductor#507). The same
+    reader reads the label as a typed line.
 
   The Authorizer refuses the Command `grant` for every Role but the Owner, and reads the line into its fields. The
   StateKeeper records the grant with the Owner's line as written. It lasts `write_grant_max_min` minutes at most

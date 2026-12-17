@@ -190,6 +190,15 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   `Stop` and saves it, so the offer outlives a restart of Conductor. Each line typed into the chat, also one that
   Conductor types, starts a turn and ends the offer, so a second "yes" or an old offer grants nothing. (kept by
   `test/features/conductor_461_test.exs` and `test/conductor/inputs/api/offer_test.exs`)
+- **Only the Owner's click in the TechLead's session grants.** The TechLead offers a Card with the question tool, and
+  one option is a grant line, such as "start conductor#506". The TechLead's PostToolUse hook sends the answer to
+  `POST /api/hooks/post_tool_use`, and Conductor reads the clicked label as the Owner's typed line, with `via` "tech
+  lead click". Only an option that the Owner clicked counts: an answer typed in place of an option, a skipped
+  question, a dialog that ended while the Owner was away, a subagent's question and an Engineer's question grant
+  nothing. The deny rule `answer_own_question` refuses a question of the TechLead whose input already holds answers,
+  so the model cannot click. Only the hook route knows the question tool, so the grant lines and the Commands stay the
+  same for each AI Coding Tool, and every typed path still grants. (kept by
+  `test/conductor/inputs/api/hook_route_test.exs`)
 - **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`,
   the `move` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
   space, for example "move conductor#81 into Build, next". Those words do not count. After the Cards of the `build`

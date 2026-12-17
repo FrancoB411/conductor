@@ -198,6 +198,17 @@ defmodule Conductor.Authorizer.ToolPolicy do
       # Claude Code's patterns cannot see run_in_background, so only the hook refuses the command.
       settings: [],
       grant: ~r/\bforeground\b/i
+    },
+    # conductor#507: the Owner's click on an option of the question tool grants, so only the Owner fills the answers.
+    # Claude Code keeps answers that the call's input holds already, and shows them as the Owner's.
+    %{
+      id: :answer_own_question,
+      use:
+        "ask the question tool with questions only, and leave out answers: the Owner clicks the answer, and a click " <>
+          "on a grant line, such as \"start <repo>#<n>\", grants as the Owner's typed line does.",
+      # Claude Code's patterns cannot see the fields of a tool's input, so only the hook refuses the call.
+      settings: [],
+      grant: nil
     }
   ]
 
@@ -236,6 +247,13 @@ defmodule Conductor.Authorizer.ToolPolicy do
         )
 
   def refuses?(:long_command_in_foreground, _call), do: false
+
+  # A call of the question tool whose input holds answers or a typed response: the model wrote them, not the Owner
+  # (conductor#507).
+  def refuses?(:answer_own_question, %{tool: "AskUserQuestion", input: input}),
+    do: Map.has_key?(input, "answers") or Map.has_key?(input, "response")
+
+  def refuses?(:answer_own_question, _call), do: false
 
   # A read or a change of a secret file: `.envrc`, `.env` or the token folder, by any file tool, or a shell command
   # that names `.envrc` or `.env` as a file (conductor#126). `.env.example` is no secret: git tracks it.
