@@ -16,7 +16,8 @@ defmodule Conductor.Inputs.API.OwnerLine do
   Engineer's question grant nothing. The model cannot write the answers: the deny rule `answer_own_question` refuses a
   call of the TechLead whose input holds them.
 
-  Only this module knows the question tool; `Grants` and the Authorizer read a line, as for any AI Coding Tool.
+  Only this module, which reads the answer, and the deny rule `answer_own_question` know the question tool; `Grants`
+  and the grant line reader read a line, as for any AI Coding Tool.
   """
 
   alias Conductor.Authorizer
