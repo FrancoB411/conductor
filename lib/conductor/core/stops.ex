@@ -31,6 +31,11 @@ defmodule Conductor.Core.Stops do
      `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
      (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
      text.
+  6a. Conductor acts (conductor#492): a Command that moves the Card is queued or runs (`acting`; the list is
+     `StateKeeper.StopTable`'s). It takes the place of the Cause that the Rules below give, so the Card has no Stop
+     until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
+     `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
+     state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
   7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
      `owner-decision` (conductor#165).
   8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
@@ -59,15 +64,22 @@ defmodule Conductor.Core.Stops do
   16. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`.
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
-     must change AGENTS.md".
-  18. Nothing above matches: `no-reason`, a Delay. Each other Rule names what the Card waits on, so a
-     `no-reason` Stop is a Card that waits on nothing known: Conductor has a bug. A Fact that the StateKeeper did not
-     read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks of
-     an older commit (`unreported`). Then the Card keeps its open Stop and starts none, as `no-reason` would claim what
-     nobody read.
+     must change AGENTS.md". An idle Engineer whose own background job still runs (`jobs`, conductor#492) waits on that
+     job: its Card gets no `owner-decision` from this Rule and no Stop from Rule 18.
+  18. Nothing above matches: the Card waits on Conductor's next Command (conductor#492), such as the move into Review
+     after the Engineer's last push, or the Fresh Start after a failed code review. Within the acting budget from the
+     start of its state it has no Stop; past it Conductor has a bug: `conductor-error` from the end of the budget, a
+     Delay that the TechLead acts on. So no Card state falls to `no-reason`, which stays only in the list of Causes
+     for the Stops that it gave before. A Fact that the StateKeeper did not read yet is unknown (conductor#491): the
+     Build queue before the first one (`waiting?`), or the required checks of an older commit (`unreported`). Then the
+     Card keeps its open Stop and starts none, as a Cause would claim what nobody read.
 
-  `Conductor.Core.Stops.Known` holds the parts of Rules 1, 9 and 18 that read the finished Commands and the unknown
-  Facts, so Lean proves their laws (`test/laws/support/stops_laws.ex`).
+  `Conductor.Core.Stops.Known` holds the parts of Rules 1, 9, 17 and 18 that read the finished Commands, the unknown
+  Facts and the background jobs, and that name the Card that no Rule names, so Lean proves their laws
+  (`test/laws/support/stops_laws.ex`).
+
+  A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`), so no two Stops of a Card
+  overlap (conductor#492). A `guard-refused` Stop ends at the time of its answer (`answered`).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
   works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
