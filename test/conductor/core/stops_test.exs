@@ -7,6 +7,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Stops
+  alias Conductor.Core.Stops.Known
 
   @now ~U[2026-12-01 14:00:00Z]
   @before ~U[2026-12-01 13:00:00Z]
@@ -820,6 +821,15 @@ defmodule Conductor.Core.StopsTest do
 
       # A state with no known start has no budget to wait.
       assert cause(view(ci: "success", pull: 12), @now) == {"conductor-error", @now}
+    end
+
+    test "Known.named/2 turns only no-reason into Conductor's next Command; each other Cause stays" do
+      assert Known.named("no-reason", false) == nil
+      assert Known.named("no-reason", true) == "conductor-error"
+
+      for cause <- ["ci-running", "owner-decision", nil, :unknown],
+          over? <- [true, false],
+          do: assert(Known.named(cause, over?) == cause)
     end
 
     test "a new Stop never starts before the end of the newest ended Stop" do
