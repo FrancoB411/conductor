@@ -128,26 +128,30 @@ defmodule Conductor.Laws.StopsTest do
   # last hook, and whether a Command is in flight. It applies each change to the Stops, and gives them, the oldest
   # first.
   defp run(steps) do
-    {stops, _now} =
-      Enum.reduce(steps, {[], @green}, fn {state, gap, hook_age, acting?}, {stops, now} ->
-        now = DateTime.add(now, gap)
-
-        ended =
-          for(%{ended_at: %DateTime{} = at} <- stops, do: at) |> Enum.max(DateTime, fn -> nil end)
-
-        view =
-          @card
-          |> StopView.of(known(state, %{}))
-          |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age, now))
-          |> Map.put(:acting, if(acting?, do: %{command: "fresh_start", since: now}))
-          |> Map.put(:ended_at, ended)
-
-        open = Enum.find(stops, &(&1.ended_at == nil))
-        {apply_changes(stops, open, Stops.changes(open, view, now)), now}
-      end)
-
+    {stops, _now} = Enum.reduce(steps, {[], @green}, &step/2)
     stops
   end
+
+  # One Clock Fact of the run: the changes of the Card's open Stop, applied to its Stops.
+  defp step({state, gap, hook_age, acting?}, {stops, now}) do
+    now = DateTime.add(now, gap)
+    view = run_view(state, {hook_age, acting?}, last_end(stops), now)
+    open = Enum.find(stops, &(&1.ended_at == nil))
+    {apply_changes(stops, open, Stops.changes(open, view, now)), now}
+  end
+
+  # The view of the Card at `now`: its Engineer's last hook `hook_age` seconds before, a Command in flight or none, and
+  # the end of its newest ended Stop.
+  defp run_view(state, {hook_age, acting?}, ended, now),
+    do:
+      @card
+      |> StopView.of(known(state, %{}))
+      |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age, now))
+      |> Map.put(:acting, if(acting?, do: %{command: "fresh_start", since: now}))
+      |> Map.put(:ended_at, ended)
+
+  defp last_end(stops),
+    do: for(%{ended_at: %DateTime{} = at} <- stops, do: at) |> Enum.max(DateTime, fn -> nil end)
 
   defp apply_changes(stops, open, changes) do
     Enum.reduce(changes, stops, fn
