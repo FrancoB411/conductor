@@ -16,6 +16,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
   - for the TechLead, the `conductor` MCP server, so it sends Conductor's Commands and Queries as tools with its token,
     as its hooks send theirs (`conductor_server/1`, conductor#311). An Engineer gets the same server from its Card's
     home (`ClaudeCode.CardHome`, conductor#341), with the Engineer token of its Card;
+  - for an Engineer, the one allow rule of the push of its own branch (`SessionSettings.own_push/1`, conductor#506);
   - for an Engineer, prompt suggestions off (conductor#223). The TechLead's suggestions stay as Claude Code sets them:
     the Owner decides them.
 
@@ -80,7 +81,12 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
 
     SessionSettings.write(
       place.dir,
-      %{deny: deny(role, lifted) ++ locked(locked), hooks: hooks, values: values(role)},
+      %{
+        deny: deny(role, lifted) ++ locked(locked),
+        allow: allow(session),
+        hooks: hooks,
+        values: values(role)
+      },
       place.user
     )
   end
@@ -92,6 +98,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
         pattern <- rule.settings,
         do: pattern
   end
+
+  # The allow patterns of `session`: none for the TechLead, the push of its own branch for an Engineer (conductor#506).
+  defp allow(:tech_lead), do: []
+  defp allow(card), do: SessionSettings.own_push(card)
 
   # The Claude Code patterns that deny each edit of the locked files `files`, in any folder of the clone
   # (conductor#126).
