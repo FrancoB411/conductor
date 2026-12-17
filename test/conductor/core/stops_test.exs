@@ -6,6 +6,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
+  alias Conductor.Core.OwnerTime
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
 
@@ -22,7 +23,8 @@ defmodule Conductor.Core.StopsTest do
       )
 
   # A view of the Card, with `over` as `Conductor.Core.Work.over/2` gives it for the Stage: `:done` in Done, and
-  # `:not_open` for a Card that the StateKeeper holds no Facts of (Stage nil), unless the fields name it.
+  # `:not_open` for a Card that the StateKeeper holds no Facts of (Stage nil), unless the fields name it. The
+  # StateKeeper's first Clock Fact came at `@before` (`known_from`, conductor#496).
   defp view(fields) do
     fields = Map.new(fields)
     stage = Map.get(fields, :stage, :build)
@@ -34,7 +36,8 @@ defmodule Conductor.Core.StopsTest do
         ci: nil,
         engineer: nil,
         green_since: nil,
-        conductor_error: nil
+        conductor_error: nil,
+        known_from: @before
       },
       fields
     )
@@ -403,7 +406,7 @@ defmodule Conductor.Core.StopsTest do
                {"conductor-error", @past}
 
       assert cause(view(engineer: engineer("SessionEnd")), @now) == {"conductor-error", @past}
-      assert cause(view(ci: "success"), @now) == {"conductor-error", @now}
+      assert cause(view(ci: "success"), @now) == {"conductor-error", @past}
     end
 
     # conductor#359: a Card in Build that the Build queue holds waits its turn for an Engineer. The Cause has no budget,
@@ -419,9 +422,9 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.time_left(open("engineer-waiting", @before), @now) == nil
       assert Stops.notices(open("engineer-waiting", @before), [], @now) == [:shown]
 
-      assert cause(view(waiting?: false), @now) == {"conductor-error", @now}
-      assert cause(view([]), @now) == {"conductor-error", @now}
-      assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @now}
+      assert cause(view(waiting?: false), @now) == {"conductor-error", @past}
+      assert cause(view([]), @now) == {"conductor-error", @past}
+      assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @past}
     end
 
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
@@ -439,7 +442,8 @@ defmodule Conductor.Core.StopsTest do
     test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do
       idle = engineer("Stop", text: "Done.")
 
-      assert cause(view(engineer: idle, pull: 12), @now) == {"conductor-error", @past}
+      # A pull request whose newest commit has no CI status waits on CI (conductor#496).
+      assert cause(view(engineer: idle, pull: 12), @now) == {"ci-running", @before}
 
       assert cause(view(engineer: idle, pull: nil, ci: "pending"), @now) ==
                {"ci-running", @before}
@@ -453,7 +457,7 @@ defmodule Conductor.Core.StopsTest do
                {"conductor-error", @past}
 
       # A Card with no session has no idle Engineer: Conductor must start one.
-      assert cause(view(pull: nil), @now) == {"conductor-error", @now}
+      assert cause(view(pull: nil), @now) == {"conductor-error", @past}
       # A working Engineer is no Stop.
       assert cause(view(engineer: engineer("UserPromptSubmit"), pull: nil), @now) == nil
     end
@@ -506,16 +510,19 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.changes(open("no-reason", @before), unread, @now) == []
 
       # An idle Engineer whose Card would be no-reason waits for the first queue too.
-      assert cause(view(waiting?: :unknown, engineer: engineer("Stop"), pull: 12), @now) == nil
+      assert cause(
+               view(waiting?: :unknown, engineer: engineer("Stop"), pull: 12, ci: "success"),
+               @now
+             ) == nil
 
       # The queue is read: the Rules give their Cause again.
-      assert cause(view(waiting?: false), @now) == {"conductor-error", @now}
+      assert cause(view(waiting?: false), @now) == {"conductor-error", @past}
       assert cause(view(waiting?: true), @now) == {"engineer-waiting", @now}
     end
 
     test "required checks of an older commit give no no-reason, and keep the open Stop" do
       idle = engineer("Stop", text: "Updated the branch.")
-      stale = view(engineer: idle, pull: 12, unreported: :unknown)
+      stale = view(engineer: idle, pull: 12, ci: "success", unreported: :unknown)
 
       assert cause(stale, @now) == nil
       assert Stops.changes(open("ci-running", @before), stale, @now) == []
@@ -574,8 +581,8 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(starting: started, conductor_error: "The Command failed."), @now) ==
                {"conductor-error", @now}
 
-      assert cause(view(stage: :review, starting: started), @now) == {"conductor-error", @now}
-      assert cause(view(starting: nil), @now) == {"conductor-error", @now}
+      assert cause(view(stage: :review, starting: started), @now) == {"conductor-error", @past}
+      assert cause(view(starting: nil), @now) == {"conductor-error", @past}
 
       # The start budget ends at its last second: the Stop starts there.
       assert cause(view(starting: DateTime.add(@now, -299)), @now) == nil
@@ -740,6 +747,90 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#496: the moments after a move into Build, a start and a branch update name their waiter, and the no-Rule
+  # fallback waits its full budget from the Card's newest Command.
+  describe "the moments after a Command name their waiter (conductor#496)" do
+    defp acted(command, ago, done? \\ true),
+      do: %{command: command, at: DateTime.add(@now, -ago), done?: done?}
+
+    test "the no-Rule fallback waits its full budget from the newest Command, and names it" do
+      # alton-atland-site#32: a Card in Build with no Engineer, which the Build queue does not hold.
+      moved = [waiting?: false, acted: acted("move_into_build", 5)]
+      assert cause(view(moved), @now) == nil
+      assert cause(view(moved ++ [acted: acted("move_into_build", 599)]), @now) == nil
+
+      # 600 seconds after the move the budget ends: the Stop starts then, and its text names the move and its time.
+      moved_at = DateTime.add(@now, -600)
+
+      assert [{:start, %{cause: "conductor-error", began_at: @now, text: text}}] =
+               Stops.changes(nil, view(moved ++ [acted: acted("move_into_build", 600)]), @now)
+
+      assert text =~ "its newest Command is `move_into_build` at " <> OwnerTime.format(moved_at)
+
+      # The latest known time wins: a newer state start, or a newer first Clock Fact after a restart.
+      idle = engineer("Stop", at: DateTime.add(@now, -60))
+
+      assert cause(
+               view(engineer: idle, ci: "success", pull: 12, acted: acted("move_card", 900)),
+               @now
+             ) == nil
+
+      assert cause(view(waiting?: false, known_from: DateTime.add(@now, -60)), @now) == nil
+
+      # Zero: with no time known at all, the fallback claims no time and starts no Stop.
+      assert cause(view(waiting?: false, known_from: nil), @now) == nil
+
+      # A state start alone, with no Command and no first Clock Fact: the text names no Command.
+      long_idle = engineer("Stop", at: DateTime.add(@now, -700))
+
+      assert [{:start, %{cause: "conductor-error", text: alone}}] =
+               Stops.changes(
+                 nil,
+                 view(engineer: long_idle, ci: "success", pull: 12, known_from: nil),
+                 @now
+               )
+
+      assert alone =~ "for 10 minutes. Conductor has a bug."
+    end
+
+    test "a start of the Engineer that is done waits on the Engineer, within the start budget" do
+      started = [waiting?: false, acted: acted("start_engineer", 240)]
+      assert cause(view(started), @now) == nil
+      assert cause(view(started ++ [engineer: engineer(nil)]), @now) == nil
+      assert cause(view(started ++ [acted: acted("restart_engineer", 60)]), @now) == nil
+
+      # Past the start budget the Engineer did not start, from the end of the budget.
+      late = acted("start_engineer", 400)
+      over = DateTime.add(late.at, 300)
+      assert cause(view(waiting?: false, acted: late), @now) == {"engineer-not-started", over}
+
+      # Boundaries: a start that is not done, or a Command that starts no session, keeps the fallback.
+      assert cause(view(waiting?: false, acted: acted("start_engineer", 240, false)), @now) == nil
+
+      assert cause(view(waiting?: false, acted: acted("start_engineer", 700, false)), @now) ==
+               {"conductor-error", DateTime.add(@now, -100)}
+
+      # In Review the start names no Engineer's wait: the fallback runs from that Command, 400 seconds ago.
+      assert cause(view(stage: :review, acted: acted("start_engineer", 400)), @now) == nil
+    end
+
+    test "a pull request whose newest commit has no CI status waits on CI" do
+      # Dendral-Platform#891: Conductor updated the branch of a Card in Review, and CI has not reported yet.
+      update = acted("update_branch", 120)
+
+      assert cause(view(stage: :review, pull: 12, ci: nil, acted: update), @now) ==
+               {"ci-running", @now}
+
+      idle = engineer("Stop")
+      assert cause(view(engineer: idle, pull: 12, ci: nil), @now) == {"ci-running", @before}
+
+      # Boundaries: no pull request, or a CI status, keeps the other Rules.
+      assert cause(view(engineer: idle, pull: nil, ci: nil), @now) == {"owner-decision", @before}
+      assert cause(view(engineer: idle, pull: 12, ci: "failure"), @now) == {"ci-failed", @before}
+      assert Stops.words("ci-running") == "waiting on CI"
+    end
+  end
+
   # conductor#492: each state of a Card names who it waits on. Conductor acts while a Command of the Card is in flight,
   # an Engineer waits on its own background job, a Card that no Rule names waits on Conductor's next Command, a new Stop
   # never starts before the end of the last one, and a refusal ends at the time of its answer.
@@ -817,10 +908,10 @@ defmodule Conductor.Core.StopsTest do
       assert [{:start, %{cause: "conductor-error", began_at: @past, text: text}}] =
                Stops.changes(nil, view(engineer: engineer("Stop"), ci: "success", pull: 12), @now)
 
-      assert text =~ "Conductor ran no Command on this Card"
+      assert text =~ "waits on Conductor's next Command, and Conductor ran none for 10 minutes"
 
-      # A state with no known start has no budget to wait.
-      assert cause(view(ci: "success", pull: 12), @now) == {"conductor-error", @now}
+      # A state with no known start waits from the StateKeeper's first Clock Fact (conductor#496).
+      assert cause(view(ci: "success", pull: 12), @now) == {"conductor-error", @past}
     end
 
     test "Known.named/2 turns only no-reason into Conductor's next Command; each other Cause stays" do

@@ -29,6 +29,13 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
 
+  @doc """
+  True when `command` moves a Card from one state to the next (`@acting_commands`, conductor#492): its run is the
+  Card's newest Command for `StateKeeper.StopView.keep_done/3` (conductor#496).
+  """
+  @spec acting_command?(String.t()) :: boolean()
+  def acting_command?(command), do: command in @acting_commands
+
   @doc "The open Stop of each Card, by Card."
   @spec open() :: {:ok, %{String.t() => Stop.t()}} | :error
   def open do

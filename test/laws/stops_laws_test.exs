@@ -13,7 +13,7 @@ defmodule Conductor.Laws.StopsTest do
     of the Stop before it, and ends at or after its own start.
 
   The property runs the whole path of a Clock Fact: the runs of the Commands go through
-  `StateKeeper.StopView.keep_done/2`, an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
+  `StateKeeper.StopView.keep_done/3` and `StateKeeper.StopView.keep_acted/3` (conductor#496), an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
   view through `StateKeeper.StopView.of/2`, and the changes through
   `Conductor.Core.Stops.changes/3`, with each open Stop or none. The Lean laws of the same names
   (`test/laws/support/stops_laws.ex`) prove the last step of the Rules, `Conductor.Core.Stops.Known.cause/2`, for every
@@ -76,29 +76,51 @@ defmodule Conductor.Laws.StopsTest do
 
   #   Scenario: Conductor acts after a failed code review
   #   Scenario: The Engineer waits on its own background test run
+  #   Scenario: An Engineer has just started (conductor#496)
+  #   Scenario: A branch update has just finished (conductor#496)
+  #   Scenario: A Card has just moved into Build (conductor#496)
   property "no Card state falls to no-reason" do
     check all(
             state <- card_state(),
             jobs <- member_of([0, 1]),
             acting <- member_of([nil, :fresh, :hangs]),
             hook_age <- integer(0..3600),
+            acted <- acted(),
             open <- member_of([nil | @causes]),
             max_runs: 2_000
           ) do
       view =
         @card
-        |> StopView.of(known(state, %{}))
+        |> StopView.of(%{
+          known(state, %{})
+          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted))
+        })
         |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
         |> Map.put(:acting, acting(acting))
 
       started =
         for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
 
-      refute "no-reason" in started, inspect({state, jobs, acting, hook_age, open})
+      seen = inspect({state, jobs, acting, hook_age, acted, open})
+      refute "no-reason" in started, seen
 
       # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs.
       if jobs > 0 and state.hook == "Stop" and acting == nil,
         do: refute("owner-decision" in started, inspect({state, hook_age}))
+
+      # The moments after a Command name their waiter (conductor#496): within the acting budget from the Card's newest
+      # Command, no Rule falls back to conductor-error.
+      if fresh?(acted) and acting != :hangs, do: refute("conductor-error" in started, seen)
+
+      # An Engineer that has just started waits on itself: no Stop within the start budget.
+      if just_started?(state, acted) and acting != :hangs, do: assert(started == [], seen)
+
+      # A pull request whose head has no CI status waits on CI.
+      if no_ci_yet?(state) and acting == nil,
+        do: refute(Enum.any?(started, &(&1 in ["no-reason", "conductor-error"])), seen)
+
+      # A Card that has just moved into Build, with no pull request and no Engineer, waits on Conductor: no Stop.
+      if just_moved?(state, acted) and acting != :hangs, do: assert(started == [], seen)
     end
   end
 
@@ -172,6 +194,54 @@ defmodule Conductor.Laws.StopsTest do
 
   defp with_jobs(engineer, jobs, age, now),
     do: %{engineer | jobs: jobs, at: DateTime.add(now, -age)}
+
+  # The newest Command of the Card that the Action log wrote (conductor#496): none, or one of the Commands before the
+  # three moments of conductor#496 or another Command that moves the Card, with its age in seconds at @now.
+  defp acted do
+    one_of([
+      constant(nil),
+      tuple({
+        member_of(~w(move_into_build start_engineer update_branch fresh_start move_card)),
+        member_of([5, 240, 3600])
+      })
+    ])
+  end
+
+  defp acted_run(nil), do: %{card: @card, command: "review_code", result: "done", args: %{}}
+
+  defp acted_run({command, _age}),
+    do: %{card: @card, command: command, result: "done", args: %{"column" => "Build"}}
+
+  defp acted_at(nil), do: nil
+  defp acted_at({_command, age}), do: DateTime.add(@now, -age)
+
+  # True when the Card's newest Command ran within the acting budget, 10 minutes.
+  defp fresh?({_command, age}), do: age < 600
+  defp fresh?(nil), do: false
+
+  # A Card in Build whose Engineer Conductor started within the start budget, and that sent no hook yet.
+  defp just_started?(state, {"start_engineer", age}),
+    do:
+      age < 300 and open_build?(state) and state.hook in [:none, nil] and
+        state.waiting != :unknown
+
+  defp just_started?(_state, _acted), do: false
+
+  # A Card in Build or Review whose pull request's head has no CI status yet.
+  defp no_ci_yet?(state),
+    do:
+      state.stage in [:build, :review] and not state.closed? and state.head != nil and
+        state.ci == nil
+
+  # A Card that has just moved into Build, with no Engineer, no pull request and no place in the Build queue.
+  defp just_moved?(state, {"move_into_build", age}),
+    do:
+      age < 600 and open_build?(state) and state.hook == :none and state.head == nil and
+        state.waiting == []
+
+  defp just_moved?(_state, _acted), do: false
+
+  defp open_build?(state), do: state.stage == :build and not state.closed?
 
   # A Command in flight: none, one queued a minute ago, or one past the acting budget.
   defp acting(nil), do: nil
@@ -253,7 +323,9 @@ defmodule Conductor.Laws.StopsTest do
       ended: %{},
       waiting: state.waiting,
       starting: %{},
-      done: done
+      done: done,
+      acted: %{},
+      known_from: @green
     }
 
   defp facts(state) do
