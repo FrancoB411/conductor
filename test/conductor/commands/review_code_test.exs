@@ -90,16 +90,16 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert Fake.comments(card) == {:ok, []}
   end
 
-  test "the checklist holds a RULE row for each section with a kept by review line, of dendral/guides and then of the Card's repo, at master (conductor#300)",
+  test "the checklist holds a RULE row for each section with a checked by review line, of dendral/guides and then of the Card's repo, at master (conductor#300)",
        %{card: card} do
     Fake.put_archive("guides", "master", [
-      {"testing.md", "## Scenarios\n\nRun them.\n(kept by review: one)\n"},
-      {"notes.txt", "## Not a Guide\n(kept by review: no)\n"}
+      {"testing.md", "## Scenarios\n\nRun them.\n(checked by review: one)\n"},
+      {"notes.txt", "## Not a Guide\n(checked by review: no)\n"}
     ])
 
     Fake.put_archive("conductor", "master", [
-      {"guides/architecture/simple.md", "## Simple\n\n(kept by review: two)\n"},
-      {"README.md", "## Not Under guides\n(kept by review: no)\n"}
+      {"guides/architecture/simple.md", "## Simple\n\n(checked by review: two)\n"},
+      {"README.md", "## Not Under guides\n(checked by review: no)\n"}
     ])
 
     assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok

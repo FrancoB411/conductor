@@ -56,8 +56,8 @@ defmodule Conductor.Features.Conductor165Test do
    end
   """
 
-  # The guide section of the checklist, in the twin's dendral/guides repo: its kept by review line makes it a RULE row
-  # (conductor#300).
+  # The guide section of the checklist, in the twin's dendral/guides repo: its checked by review line makes it a RULE
+  # row (conductor#300).
   @testing """
   # Testing
 
@@ -67,7 +67,7 @@ defmodule Conductor.Features.Conductor165Test do
 
   A test must fail when the change is removed.
 
-  (kept by review: the review checks each pull request against its Card's scenarios)
+  (checked by review: the review checks each pull request against its Card's scenarios)
   """
 
   @pass_all """

@@ -63,4 +63,12 @@ defmodule Conductor.Core.MasterCurrentTest do
     refute Enum.any?(CommandPicker.pick(event), &(&1.command == :update_branch))
     assert CommandPicker.update(%{event | fix: :tell_engineer}) == []
   end
+
+  # conductor#495: the GitHost names no master commit for a branch that holds master, even when Gitea's stored merge
+  # base is old; the walk then picks no update. A branch that lacks master still gets its update (the test above).
+  test "a branch with the newest master passes MasterCurrent, and the walk picks no update of the branch" do
+    current = put_in(@behind.pull_request.behind, nil)
+    assert {stop, _results} = ValidSpec.walk("c#1", current, %{})
+    refute match?(%{fix: :update_branch}, stop)
+  end
 end

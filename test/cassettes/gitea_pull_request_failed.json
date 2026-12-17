@@ -1860,6 +1860,142 @@
       }
     },
     {
+      "recorded_at": "2026-12-04T05:12:12.917757Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/compare/7942df97342fcd90d16040095c314c3058241d07...4bc6146c9746c15835465594843c9f209050e9c4"
+      },
+      "response": {
+        "body_json": {
+          "total_commits": 37,
+          "commits": [
+            {
+              "sha": "9644c3c3aa5788168ac32bc7ff80c6f074f24aa3"
+            },
+            {
+              "sha": "5359cf93ed3e7bfe342ae592749660c2828ff2e0"
+            },
+            {
+              "sha": "7182d1082b5904321953ddef101715b042452792"
+            },
+            {
+              "sha": "148e235de23741550727cc7038197cde7c3adf80"
+            },
+            {
+              "sha": "ea82baaed705bc8e66af7c57c902839cc8f5f5b5"
+            },
+            {
+              "sha": "548dd7d17aa6b22fe1f1c6df8246bea63f5abf2e"
+            },
+            {
+              "sha": "6f0f7c82d742fba7dce5dc8c0dbacda274204c12"
+            },
+            {
+              "sha": "d525b903f86170efc826e216803e1bf158ea2d05"
+            },
+            {
+              "sha": "44bbcafdf032e50a0c797de2682cd2e6d93cd32d"
+            },
+            {
+              "sha": "2d6dfb57e9a240e43ccc1182150e65091bfc2836"
+            },
+            {
+              "sha": "550c19df0e338fa7ce2f6e2ac7c6a34a6e0e5002"
+            },
+            {
+              "sha": "5b5a5b302791e6a255b68eadef9540354be2d684"
+            },
+            {
+              "sha": "7d83f20153e0af6684066ade3184f755f1509a11"
+            },
+            {
+              "sha": "ca7247646868e494f0f3e9322443e098c7ab94de"
+            },
+            {
+              "sha": "8d82cf885fed4d7785df4d8910a3323898a9dda0"
+            },
+            {
+              "sha": "1da389086e3238f222285d079bf04a830450e8d8"
+            },
+            {
+              "sha": "02c45eee1bf7f241bee1cf0f8f7f8c32f07134f7"
+            },
+            {
+              "sha": "d62208c92cb727b75ac87a6cb7a59adb21cc3478"
+            },
+            {
+              "sha": "2432f97921671f9076d28e18a003077d04328294"
+            },
+            {
+              "sha": "c91c7e27710394e1399bb819ac434d52bb888dbd"
+            },
+            {
+              "sha": "2f29bd7b7e55f589e840eada11c08a3da516bb06"
+            },
+            {
+              "sha": "18568cab9632c58172b705db744ee6f1a3b1f52e"
+            },
+            {
+              "sha": "743346fc43fc32db0f306f5da2676b255409f7d5"
+            },
+            {
+              "sha": "eaff0c388c0da1421a94df07a04b69913edbfeb1"
+            },
+            {
+              "sha": "ba80b682ce36fccbb6616af1989b9fe0c9a2c073"
+            },
+            {
+              "sha": "55d24c152665fbf67ad2a4f600404c5a7ebb8948"
+            },
+            {
+              "sha": "387567426c7e51d7ba9a0a7448b9adfe23b8f5d6"
+            },
+            {
+              "sha": "8c2e663597a63a9ec2cc9cb61d62bcf347a5efbd"
+            },
+            {
+              "sha": "b762f49f16e372b154c26ad5eb7b028526c1aa72"
+            },
+            {
+              "sha": "f3c7377ddde8648917f0decde7bde2fd8c7148e0"
+            },
+            {
+              "sha": "dc6dbc1c2f866dd285cae1a31fa10f65c23165f4"
+            },
+            {
+              "sha": "048a4dd3095988c20eb533d94df189a13f187cbd"
+            },
+            {
+              "sha": "c19c73b813cef3bf03cf840791a4c292f447a778"
+            },
+            {
+              "sha": "d8623c99d8ee4ad3884934b864b63221c91e3c90"
+            },
+            {
+              "sha": "546a7cace9049a7e05cc7e62bef5ead35e79ff43"
+            },
+            {
+              "sha": "8cdd7c254ac0d9b403c66f1a13e8cb5da209c331"
+            },
+            {
+              "sha": "4bc6146c9746c15835465594843c9f209050e9c4"
+            }
+          ]
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
       "recorded_at": "2026-12-04T05:12:12.983920Z",
       "request": {
         "body": "",

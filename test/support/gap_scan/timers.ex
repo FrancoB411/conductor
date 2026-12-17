@@ -33,6 +33,9 @@ defmodule Conductor.GapScan.Timers do
     # A wait for the Engineer's session, with a time limit; it runs on its own copy of Poller.wait_until/2.
     {"Conductor.Adapters.AISession.ClaudeCode.Programs", "wait_until/3", "Process.sleep", nil} =>
       :wait_in_action,
+    # The pause between two sends of a branch update after a 5xx of Gitea, at most 3 sends, inside the one update
+    # (conductor#429, conductor#495).
+    {"Conductor.Adapters.GitHost.Gitea", "updated/5", ":timer.sleep", nil} => :wait_in_action,
     # The one shared wait function, Poller.wait_until/2.
     {"Conductor.Runtime.Poller", "tries/3", "Process.sleep", nil} => :wait_in_action,
     # make start waits for the old Conductor to stop, with a time limit, on its own loop, not Poller.wait_until/2.

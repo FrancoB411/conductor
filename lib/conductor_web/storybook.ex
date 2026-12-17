@@ -14,6 +14,8 @@ if Code.ensure_loaded?(PhoenixStorybook) do
       content_path: Path.expand("../../storybook", __DIR__),
       # URL paths that the app serves: the app's own stylesheet, so the stories use the one theme.
       css_path: "/assets/css/app.css",
+      # The browser's move of a Lane card to the top of its stack at a press (conductor#497); no LiveSocket of the app.
+      js_path: "/assets/js/lane_stack.js",
       sandbox_class: "conductor-web",
       title: "Conductor"
   end

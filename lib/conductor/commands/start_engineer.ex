@@ -7,7 +7,7 @@ defmodule Conductor.Commands.StartEngineer do
   The Adapter's module in config knows the tool; this Command knows none. It asks the Authorizer first; only the
   system Scope and the Owner may start an Engineer.
 
-  Before a start it reads the Card, so the first prompt lists each line of its `### Rules It Keeps` as a task
+  Before a start it reads the Card, so the first prompt lists each line of its `### Enforced Rules` as a task
   (conductor#260), and, for a Card of an Epic, holds the Epic's Feature (conductor#201, conductor#425; guides/
   architecture/card-lifecycle.md, "Epic done"). `epic/3` reads the Feature from the Card's milestone; FreshStart,
   RestartEngineer and NotifyEngineer read it the same way.
@@ -39,7 +39,8 @@ defmodule Conductor.Commands.StartEngineer do
 
   defp start(scope, card) do
     with {:ok, %{body: body} = text} <- GitHost.card(card),
-         do: AISession.start(card, CardSpec.keeps(body), epic(scope, card, text.milestone))
+         do:
+           AISession.start(card, CardSpec.enforced_rules(body), epic(scope, card, text.milestone))
   end
 
   @doc """
