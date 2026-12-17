@@ -299,6 +299,34 @@
       }
     },
     {
+      "recorded_at": "2026-12-06T00:34:46.960997Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/compare/3420b726469a30b3d4193bab4c1287777c063c2c...e94881cc92a1409905a4b7d975dc9408cadf06b5"
+      },
+      "response": {
+        "body_json": {
+          "total_commits": 1,
+          "commits": [
+            {
+              "sha": "e94881cc92a1409905a4b7d975dc9408cadf06b5"
+            }
+          ]
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
       "recorded_at": "2026-12-06T00:34:47.094219Z",
       "request": {
         "body_json": {

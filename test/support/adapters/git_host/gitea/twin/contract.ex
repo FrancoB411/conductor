@@ -96,6 +96,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     add: [],
     merge: [],
     update_pull: [],
+    compare: [["total_commits"]],
     branches: [["name"], ["commit", "id"]],
     delete_branch: [],
     run_jobs: [["jobs"], ["total_count"]],
@@ -372,6 +373,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:update_pull, recorded, seed) do
     Twin.move_master(seed.card)
     post_query(repo_path(seed.repo, "/pulls/#{seed.pull}/update"), recorded.query)
+  end
+
+  # The compare of a pull request's head with master (conductor#495): a recorded count above 0 is a branch behind
+  # master.
+  defp send_call(:compare, recorded, seed) do
+    if recorded.body["total_commits"] > 0, do: Twin.move_master(seed.card)
+    {200, pull} = get(repo_path(seed.repo, "/pulls/#{seed.pull}"), %{})
+    get(repo_path(seed.repo, "/compare/#{pull["head"]["sha"]}...#{pull["base"]["sha"]}"), %{})
   end
 
   defp workflows(%{call: "GET " <> path} = recorded, seed) do

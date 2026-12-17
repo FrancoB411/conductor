@@ -9,6 +9,10 @@ defmodule Conductor.Commands.UpdateBranch do
   CommandPicker keys the Command by that commit, so the Engineer gets one line for each commit. With no Engineer
   running on the Card, it fails, and ObanUniqueJob tries it again, as TellEngineer does.
 
+  The GitHost ends a refused update as done when a fresh read shows the branch holds master, and sends it again within
+  seconds on a short fault of the Git host while the branch lacks master (conductor#495, conductor#429). So a branch
+  that holds master gives no Conductor error.
+
   A merged pull request gives `:ok` from the GitHost, so the Command succeeds: a merged branch needs no update
   (conductor#307). A Card with no pull request stops the Command (`{:cancel, {:no_pull_request, card}}`): the walk stops
   at PullRequestOpen first, and the Engineer opens one.

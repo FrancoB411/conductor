@@ -59,7 +59,8 @@ defmodule Conductor.Commands.BoardDraftTest do
     card = Twin.add_card()
     Twin.open_pull_request(card, "c0ffee1")
     Twin.move_master(card)
-    Twin.fail(card, :update_pull, 500)
+    # The GitHost sends the update 3 times on a 5xx (conductor#429): each send fails.
+    Twin.fail_times(card, :update_pull, 3, 500)
 
     assert {:error, "Gitea answered 500: " <> _body} =
              UpdateBranch.run(Scope.system(), %{card: card, head: "c0ffee1"})

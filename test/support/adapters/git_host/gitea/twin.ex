@@ -252,6 +252,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec move_master(String.t()) :: :ok
   def move_master(card), do: update(&{:ok, Answers.move_master(&1, card)})
 
+  @doc """
+  Gitea has not yet stored the true merge base of the Card's newest pull request (conductor#495): its read answers an
+  older one, while the branch holds the newest master.
+  """
+  @spec stale_merge_base(String.t()) :: :ok
+  def stale_merge_base(card), do: update(&{:ok, Answers.put_stale_merge_base(&1, card)})
+
   @doc "Master changes the same lines as the Card's newest pull request, so Gitea cannot update its branch."
   @spec conflict(String.t()) :: :ok
   def conflict(card), do: update(&{:ok, Answers.put_conflict(&1, card)})
@@ -280,6 +287,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok
   def fail(card, route, kind), do: update(&{:ok, Answers.put_fault(&1, card, route, kind)})
+
+  @doc "The next `n` calls of `route` about the Card fail, as `fail/3` makes one call fail (conductor#495)."
+  @spec fail_times(String.t(), atom(), pos_integer(), 500 | 404) :: :ok
+  def fail_times(card, route, n, kind),
+    do: update(&{:ok, Answers.put_fault(&1, card, route, {:times, n, kind})})
+
+  @doc "The call of `route` about the Card after the next `n` calls fails, once (conductor#495)."
+  @spec fail_after(String.t(), atom(), non_neg_integer(), 500 | 404) :: :ok
+  def fail_after(card, route, n, kind),
+    do: update(&{:ok, Answers.put_fault(&1, card, route, {:after, n, kind})})
+
+  @doc "The failure on demand that still waits for a call of `route` about the Card, or nil."
+  @spec fault(String.t(), atom()) :: term()
+  def fault(card, route), do: read(&Answers.fault(&1, card, route))
 
   @doc """
   The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
