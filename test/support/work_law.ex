@@ -70,6 +70,9 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       merge_budget: 600,
       errors: %{},
       refused: %{},
+      answered: %{},
+      acting: %{},
+      ended: %{},
       waiting: [],
       starting: %{},
       done: if(Map.get(state, :ending?, false), do: %{@card => %{ending: true}}, else: %{})

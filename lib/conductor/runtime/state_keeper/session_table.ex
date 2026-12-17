@@ -38,7 +38,9 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
           text: engineer.text && String.slice(engineer.text, 0, @text_length),
           from: engineer.from,
           list: engineer.list,
-          seq: engineer.seq
+          seq: engineer.seq,
+          jobs: engineer.jobs,
+          prompted_at: engineer.prompted_at && DateTime.to_unix(engineer.prompted_at)
         },
         on_conflict: :replace_all,
         conflict_target: :session
@@ -70,6 +72,8 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
       text: row.text,
       from: row.from,
       list: row.list,
-      seq: row.seq
+      seq: row.seq,
+      jobs: row.jobs,
+      prompted_at: row.prompted_at && DateTime.from_unix!(row.prompted_at)
     }
 end

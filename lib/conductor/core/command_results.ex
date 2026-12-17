@@ -9,7 +9,9 @@ defmodule Conductor.Core.CommandResults do
     merge or a move that found the Card on no column put it in Draft (`Conductor.Commands.Board.Draft`,
     `stopped: :not_on_board`);
   - a `stop_engineer` that is done: the Card's session is asked to end (`:ending`). A `label_only` run ends no session;
-  - a `start_engineer` that is done: a new session runs, so the earlier ask to end is over (`:started`).
+  - a `start_engineer` that is done: a new session runs, so the earlier ask to end is over (`:started`);
+  - a `tell_engineer` that is done: the Engineer got the words of a person, which answer a refusal of the AI Coding
+    Tool's guard before them (`:told`, conductor#492).
 
   Each other run, and each run that failed, changes no Fact.
   """
@@ -26,7 +28,7 @@ defmodule Conductor.Core.CommandResults do
         }
 
   @typedoc "One change of the Facts of the run's Card."
-  @type result :: {:merged, String.t()} | Column.t() | :ending | :started
+  @type result :: {:merged, String.t()} | Column.t() | :ending | :started | :told
 
   @doc """
   The changes of the Facts of the Card of `run`.
@@ -58,5 +60,6 @@ defmodule Conductor.Core.CommandResults do
   def of(%{command: "stop_engineer", result: "done", args: %{"label_only" => true}}), do: []
   def of(%{command: "stop_engineer", result: "done"}), do: [:ending]
   def of(%{command: "start_engineer", result: "done"}), do: [:started]
+  def of(%{command: "tell_engineer", result: "done"}), do: [:told]
   def of(_run), do: []
 end

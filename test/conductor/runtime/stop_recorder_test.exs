@@ -11,6 +11,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
   import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
+  import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest, only: [get: 2, json_response: 2]
 
@@ -19,6 +20,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
@@ -38,14 +40,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   test "a refused start keeps the open Stop open, logs the error, and the StateKeeper goes on", %{
     card: card
   } do
-    # A pull request with no CI yet: no Rule finds a Cause (conductor#121).
+    # A pull request whose CI runs: the idle Engineer waits on CI.
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
-    Fake.set_ci(card, nil)
+    Fake.set_ci(card, "pending")
     reconcile()
     stop_line(card, @t0, "Done.")
     StopsPass.run(DateTime.add(@t0, 10))
-    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
+    assert [%Stop{cause: "ci-running", ended_at: nil}] = stops(card)
 
     Repo.query!("""
     CREATE TRIGGER stops_busy BEFORE INSERT ON stops
@@ -54,8 +56,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     keeper = Process.whereis(StateKeeper)
 
-    # The Engineer stops again: the no-reason Stop ends, and the next one starts. Its words do not count (conductor#94),
-    # so the next one is no-reason too.
+    # The Engineer stops again: the ci-running Stop ends, and the next one starts. Its words do not count
+    # (conductor#94), so the next one is ci-running too.
     stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
 
     log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
@@ -63,14 +65,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert log =~ "The StateKeeper could not record the Stops of #{card}: database is busy"
     assert Process.whereis(StateKeeper) == keeper
     # The end did not go without the start.
-    assert [%Stop{cause: "no-reason", ended_at: nil}] = stops(card)
+    assert [%Stop{cause: "ci-running", ended_at: nil}] = stops(card)
 
     Repo.query!("DROP TRIGGER stops_busy")
     StopsPass.run(DateTime.add(@t0, 80))
 
     assert [
-             %Stop{cause: "no-reason", ended_by: "engineer"},
-             %Stop{cause: "no-reason", text: "Which one do you want?"}
+             %Stop{cause: "ci-running", ended_by: "engineer"},
+             %Stop{cause: "ci-running", text: "Which one do you want?"}
            ] = stops(card)
   end
 
@@ -112,6 +114,57 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     assert [%Stop{ended_by: "owner"}, %Stop{cause: "owner-decision", ended_at: nil}] =
              stops(card)
+  end
+
+  # conductor#492: the lane of a Card holds `acting`, the Command that Conductor queued or runs and its start, so the
+  # status pill reads "Conductor acts" as data. A Command that waits for the Engineer's turn to end is no Command in
+  # flight, and a Command that ran leaves the lane with no `acting`.
+  test "the lane holds the field acting while a Command of its Card is queued or runs", %{
+    card: card
+  } do
+    drag_into_build(card)
+    Fake.open_pull_request(card, "commit-1")
+    Fake.ci_passed(card)
+    reconcile()
+    stop_line(card, @t0, "Done.")
+    StopsPass.run(DateTime.add(@t0, 10))
+    assert %{acting: nil} = lane(card)
+
+    :ok =
+      ObanUniqueJob.enqueue(
+        %{command: :merge_pull_request, card: card, fingerprint: "commit-1", head: "commit-1"},
+        "A test of conductor#492 runs it."
+      )
+
+    queued =
+      Repo.one!(
+        from(job in Oban.Job,
+          where: fragment("json_extract(?, '$.card')", job.args) == ^card,
+          where: fragment("json_extract(?, '$.command')", job.args) == "merge_pull_request"
+        )
+      )
+
+    since = DateTime.truncate(queued.inserted_at, :second)
+    assert %{acting: %{command: "merge_pull_request", since: ^since}} = lane(card)
+
+    # A report of a Delay moves no Card: it is no Command in flight, so the Delay that it reports stays open.
+    :ok =
+      ObanUniqueJob.enqueue(
+        %{command: :report_delay, card: card, fingerprint: "#{card}:delay:1", text: "A Delay."},
+        "A test of conductor#492 runs it."
+      )
+
+    assert %{acting: %{command: "merge_pull_request"}} = lane(card)
+
+    # A job that waits for the Engineer's turn (Oban's snooze) is no Command in flight.
+    Repo.update_all(from(job in Oban.Job, where: job.id == ^queued.id),
+      set: [meta: %{"snoozed" => 1}]
+    )
+
+    assert %{acting: nil} = lane(card)
+
+    Repo.update_all(from(job in Oban.Job, where: job.id == ^queued.id), set: [state: "completed"])
+    assert %{acting: nil} = lane(card)
   end
 
   test "a table that cannot be read logs the error, and the StateKeeper goes on", %{card: card} do
@@ -200,6 +253,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     do: HookPass.send(card, input["hook_event_name"], at, input)
 
   # The Stops of `card`, from a read that must not fail.
+  defp lane(card) do
+    {:ok, %{lanes: lanes}} = StateKeeper.lanes()
+    Enum.find(lanes, &(&1.card == card))
+  end
+
   defp stops(card) do
     {:ok, stops} = Stops.of_card(card)
     stops

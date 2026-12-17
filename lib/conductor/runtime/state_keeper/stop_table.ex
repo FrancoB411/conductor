@@ -19,6 +19,13 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   @worker "Conductor.Runtime.ObanUniqueJob"
 
+  # The Commands that move a Card from one state to the next (conductor#492): its moves, its merge, the update of its
+  # branch, its code review, and each start, restart, end or message of its Engineer. A report of a Delay or of a
+  # change, a note to the TechLead and the other Commands move no Card: the Delay that `report_delay` reports must stay
+  # open while the report runs.
+  @acting_commands ~w(move_card move_into_build put_in_draft merge_pull_request update_branch review_code fresh_start
+                      start_engineer restart_engineer stop_engineer tell_engineer notify_engineer)
+
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
 
@@ -97,6 +104,53 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
           fragment("json_extract(?, '$.command')", parent_as(:job).args),
       select: 1
     )
+  end
+
+  @doc """
+  The Command in flight of each Card, by Card: the Command of its oldest job that Oban holds to run or runs, and the
+  time that Conductor queued it (conductor#492). Only a Command that moves a Card counts (`@acting_commands`): a
+  report of a Delay moves none. A job that waits for its Engineer's turn to end (Oban's snooze) is no Command in
+  flight: it waits on the Engineer, not on Conductor. A Card with a Command in flight is in the state "Conductor acts"
+  (`Conductor.Core.Stops`).
+  """
+  @spec acting() :: {:ok, %{String.t() => %{command: String.t(), since: DateTime.t()}}} | :error
+  def acting do
+    commands = @acting_commands
+
+    safely("read the Commands in flight", fn ->
+      from(job in "oban_jobs",
+        where: job.worker == @worker and job.state in ["available", "executing"],
+        where: fragment("json_extract(?, '$.command')", job.args) in ^commands,
+        where: fragment("coalesce(json_extract(?, '$.snoozed'), 0) = 0", job.meta),
+        # The oldest job wins: Map.new keeps the last value of each key.
+        order_by: [desc: job.inserted_at, desc: job.id],
+        select:
+          {fragment("json_extract(?, '$.card')", job.args),
+           fragment("json_extract(?, '$.command')", job.args),
+           type(job.inserted_at, :utc_datetime_usec)}
+      )
+      |> Repo.all()
+      |> Map.new(fn {card, command, at} ->
+        {card, %{command: command, since: DateTime.truncate(at, :second)}}
+      end)
+    end)
+  end
+
+  @doc """
+  The end of the newest Stop that ended of each Card, by Card (conductor#492): a new Stop of the Card never starts
+  before it, so no two Stops of a Card overlap.
+  """
+  @spec ended() :: {:ok, %{String.t() => DateTime.t()}} | :error
+  def ended do
+    safely("read the ends of the Stops", fn ->
+      from(stop in Stop,
+        where: not is_nil(stop.ended_at),
+        group_by: stop.card,
+        select: {stop.card, max(stop.ended_at)}
+      )
+      |> Repo.all()
+      |> Map.new()
+    end)
   end
 
   @doc "Writes the changes of `Conductor.Core.Stops` to the Stops of `card`, with `open` its open Stop or nil."

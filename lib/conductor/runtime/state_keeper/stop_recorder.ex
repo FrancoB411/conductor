@@ -221,7 +221,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   """
   @spec log_action(t(), action()) :: {:ok | :error, t(), [StopView.column()]}
   def log_action(stops, action) do
-    {done, columns} = StopView.keep_done(stops.done, action)
+    {done, columns} = StopView.keep_done(stops.done, action, stops.now)
     {result, stops} = write_action(%{stops | done: done}, action)
     {result, stops, columns}
   end

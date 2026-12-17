@@ -80,21 +80,21 @@ defmodule Conductor.Features.Conductor83Test do
 
   # Scenario: A Stop that passes its time budget becomes one Delay
 
-  defgiven ~r/^a Card with an open "no-reason" Stop\z/, _, %{card: card} do
-    open_no_reason(card)
+  defgiven ~r/^a Card with an open "owner-decision" Stop\z/, _, %{card: card} do
+    open_owner_decision(card)
   end
 
-  defwhen ~r/^the Stop passes its 10-minute time budget\z/, _, _context do
-    Flow.with_flow(fn -> pass(later(@t0, 10 * 60 + 10)) end)
+  defwhen ~r/^the Stop passes its 30-minute time budget\z/, _, _context do
+    Flow.with_flow(fn -> pass(later(@t0, 30 * 60 + 10)) end)
   end
 
   defthen ~r/^Conductor saves the Delay and sends the Owner one alert with the Cause and the start\z/,
           _,
           %{card: card} do
-    assert [%Stop{cause: "no-reason", delayed_at: delayed}] = stops(card)
-    assert delayed == later(@t0, 10 * 60 + 10)
+    assert [%Stop{cause: "owner-decision", delayed_at: delayed}] = stops(card)
+    assert delayed == later(@t0, 30 * 60 + 10)
     assert [text] = Flow.alerts(card)
-    assert text =~ "no-reason"
+    assert text =~ "owner-decision"
     assert text =~ "2026-12-04 10:00 AM EST"
     assert Fake.labels(card) == ["Building"]
     assert Fake.comments(card) == {:ok, []}
@@ -104,7 +104,7 @@ defmodule Conductor.Features.Conductor83Test do
   defthen ~r/^the next Clock Fact adds no second Delay for that Card\z/,
           _,
           %{card: card, delayed: delayed} do
-    Flow.with_flow(fn -> pass(later(@t0, 12 * 60)) end)
+    Flow.with_flow(fn -> pass(later(@t0, 32 * 60)) end)
     assert [%Stop{delayed_at: ^delayed}] = stops(card)
     assert [_one] = Flow.alerts(card)
     :ok
@@ -112,12 +112,12 @@ defmodule Conductor.Features.Conductor83Test do
 
   # Scenario: A short Stop never alerts the Owner
 
-  defgiven ~r/^a "no-reason" Stop that ends after 30 seconds\z/, _, %{card: card} do
-    open_no_reason(card)
+  defgiven ~r/^an "owner-decision" Stop that ends after 30 seconds\z/, _, %{card: card} do
+    open_owner_decision(card)
     prompt(card, later(@t0, 30))
     pass(later(@t0, 40))
-    pass(later(@t0, 15 * 60))
-    assert [%Stop{cause: "no-reason", ended_at: ended}] = stops(card)
+    pass(later(@t0, 35 * 60))
+    assert [%Stop{cause: "owner-decision", ended_at: ended}] = stops(card)
     assert ended == later(@t0, 30)
     :ok
   end
@@ -172,10 +172,10 @@ defmodule Conductor.Features.Conductor83Test do
   # Scenario: A Delay saved before a crash survives it
 
   defgiven ~r/^a Delay saved before Conductor stops\z/, _, %{card: card} do
-    open_no_reason(card)
-    pass(later(@t0, 11 * 60))
+    open_owner_decision(card)
+    pass(later(@t0, 31 * 60))
     assert [%Stop{delayed_at: %DateTime{}}] = stops(card)
-    assert {:ok, %{items: [%{card: ^card, cause: "no-reason"}]}} = owner_list()
+    assert {:ok, %{items: [%{card: ^card, cause: "owner-decision"}]}} = owner_list()
     :ok
   end
 
@@ -185,11 +185,11 @@ defmodule Conductor.Features.Conductor83Test do
     reconcile()
 
     # The first pass after the start sees the open Delay again: ObanUniqueJob drops the repeated Commands.
-    pass(later(@t0, 20 * 60))
-    prompt(card, later(@t0, 21 * 60))
-    pass(later(@t0, 21 * 60 + 10))
+    pass(later(@t0, 40 * 60))
+    prompt(card, later(@t0, 41 * 60))
+    pass(later(@t0, 41 * 60 + 10))
     assert [%Stop{ended_at: ended}] = stops(card)
-    assert ended == later(@t0, 21 * 60)
+    assert ended == later(@t0, 41 * 60)
     :ok
   end
 
@@ -228,16 +228,13 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  # The Card is in Build with a pull request and no CI yet, and its Engineer ends its turn at t0 with a message that
-  # asks nothing: no Rule finds a Cause. With no pull request, the Engineer would wait for a person (conductor#121).
-  defp open_no_reason(card) do
+  # The Card is in Build with no pull request, and its Engineer ends its turn at t0: it waits for a person
+  # (conductor#121). Before conductor#492 these scenarios used a no-reason Stop, which no Card state gives now.
+  defp open_owner_decision(card) do
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.set_ci(card, nil)
-    reconcile()
     ends_turn(card, @t0, "Done for now.")
     pass(later(@t0, 10))
-    assert [%Stop{cause: "no-reason", delayed_at: nil}] = stops(card)
+    assert [%Stop{cause: "owner-decision", delayed_at: nil}] = stops(card)
     :ok
   end
 

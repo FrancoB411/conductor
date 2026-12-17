@@ -7,7 +7,8 @@ defmodule Conductor.Runtime.StateKeeper.RefusalRecorder do
 
   At each Clock Fact, the StopRecorder puts the newest refusal of a Card that no prompt answered into the view of the
   Card, so `Conductor.Core.Stops` gives the Wait `guard-refused`. A prompt of the TechLead or of the Owner after the
-  refusal answers it: this helper marks it answered, and the Wait ends.
+  refusal, or a `tell_engineer` that is done, answers it: this helper marks it answered, and the Wait ends at the time
+  of the answer (conductor#492).
   """
 
   alias Conductor.Core.Facts.Engineer
@@ -36,25 +37,26 @@ defmodule Conductor.Runtime.StateKeeper.RefusalRecorder do
   end
 
   @doc """
-  The newest refusal that no prompt answered of each Card, by Card, with `engineers` the Engineers by Card. Each one
-  that a prompt answered is marked answered at the time of the prompt; a failed mark keeps it, and the next Clock Fact
-  tries again.
+  The newest refusal that nobody answered of each Card, by Card, with `engineers` the Engineers by Card and `told` the
+  time of the newest `tell_engineer` that is done, by Card (conductor#492). Each one that a person answered is marked
+  answered at the time of the answer (`Conductor.Core.Refusals.answer/3`), and its Card is in the second map with that
+  time, so its `guard-refused` Stop ends then. A failed mark keeps it, and the next Clock Fact tries again.
   """
-  @spec unanswered(%{String.t() => Engineer.t()}) :: {:ok, %{String.t() => refusal()}} | :error
-  def unanswered(engineers) do
+  @spec unanswered(%{String.t() => Engineer.t()}, %{String.t() => DateTime.t()}) ::
+          {:ok, %{String.t() => refusal()}, %{String.t() => DateTime.t()}} | :error
+  def unanswered(engineers, told) do
     with {:ok, waiting} <- RefusalTable.waiting() do
-      unanswered =
+      answers =
         for {card, refusal} <- waiting,
-            not (Refusals.answered?(refusal, engineers[card]) and
-                   answer(card, engineers[card]) == :ok),
+            answer = Refusals.answer(refusal, engineers[card], told[card]),
+            answer != nil,
+            RefusalTable.answer(card, DateTime.to_unix(answer)) == :ok,
             into: %{},
-            do: {card, refusal}
+            do: {card, answer}
 
-      {:ok, unanswered}
+      {:ok, Map.drop(waiting, Map.keys(answers)), answers}
     end
   end
-
-  defp answer(card, engineer), do: RefusalTable.answer(card, DateTime.to_unix(engineer.at))
 
   defp body(%{card: %{body: body}}) when is_binary(body), do: body
   defp body(_facts), do: ""
