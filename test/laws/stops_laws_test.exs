@@ -1,12 +1,16 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
-  The laws of the Stops (conductor#491), as a property over Card states and Command results:
+  The laws of the Stops (conductor#491, conductor#492), as properties over Card states and Command results:
 
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
     `owner-decision` or `no-reason` Stop in Review, and a session that no `stop_engineer` asked to end yet starts no
     `session-not-ended` Stop.
   - An unread Fact never gives a Stop that says "nothing to wait on": an unknown Build queue, or required checks of an
     older commit than the pull request's head, start no `no-reason` Stop.
+  - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
+    Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
+  - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
+    of the Stop before it, and ends at or after its own start.
 
   The property runs the whole path of a Clock Fact: the runs of the Commands go through
   `StateKeeper.StopView.keep_done/2`, an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
@@ -69,6 +73,106 @@ defmodule Conductor.Laws.StopsTest do
         do: refute("no-reason" in started, inspect({state, runs}))
     end
   end
+
+  #   Scenario: Conductor acts after a failed code review
+  #   Scenario: The Engineer waits on its own background test run
+  property "no Card state falls to no-reason" do
+    check all(
+            state <- card_state(),
+            jobs <- member_of([0, 1]),
+            acting <- member_of([nil, :fresh, :hangs]),
+            hook_age <- integer(0..3600),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      view =
+        @card
+        |> StopView.of(known(state, %{}))
+        |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
+        |> Map.put(:acting, acting(acting))
+
+      started =
+        for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
+
+      refute "no-reason" in started, inspect({state, jobs, acting, hook_age, open})
+
+      # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs.
+      if jobs > 0 and state.hook == "Stop" and acting == nil,
+        do: refute("owner-decision" in started, inspect({state, hook_age}))
+    end
+  end
+
+  #   Scenario: A new Stop never starts before the open Stop ends
+  property "no two Stops of one Card overlap" do
+    check all(
+            steps <-
+              list_of(
+                tuple({card_state(), integer(1..900), integer(0..1800), boolean()}),
+                min_length: 2,
+                max_length: 12
+              ),
+            max_runs: 500
+          ) do
+      stops = run(steps)
+
+      for %{began_at: began, ended_at: ended} <- stops,
+          ended != nil,
+          do: assert(DateTime.compare(ended, began) != :lt, inspect(stops))
+
+      for [before, next] <- Enum.chunk_every(stops, 2, 1, :discard),
+          do: assert(DateTime.compare(next.began_at, before.ended_at) != :lt, inspect(stops))
+    end
+  end
+
+  # Runs Clock Facts over `steps`, each a Card state, the seconds since the last Clock Fact, the age of the Engineer's
+  # last hook, and whether a Command is in flight. It applies each change to the Stops, and gives them, the oldest
+  # first.
+  defp run(steps) do
+    {stops, _now} =
+      Enum.reduce(steps, {[], @green}, fn {state, gap, hook_age, acting?}, {stops, now} ->
+        now = DateTime.add(now, gap)
+
+        ended =
+          for(%{ended_at: %DateTime{} = at} <- stops, do: at) |> Enum.max(DateTime, fn -> nil end)
+
+        view =
+          @card
+          |> StopView.of(known(state, %{}))
+          |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age, now))
+          |> Map.put(:acting, if(acting?, do: %{command: "fresh_start", since: now}))
+          |> Map.put(:ended_at, ended)
+
+        open = Enum.find(stops, &(&1.ended_at == nil))
+        {apply_changes(stops, open, Stops.changes(open, view, now)), now}
+      end)
+
+    stops
+  end
+
+  defp apply_changes(stops, open, changes) do
+    Enum.reduce(changes, stops, fn
+      {:end, at, _by}, stops ->
+        List.replace_at(stops, Enum.find_index(stops, &(&1 == open)), %{open | ended_at: at})
+
+      {:start, fields}, stops ->
+        stops ++ [Map.put(fields, :ended_at, nil)]
+
+      {:text, _text}, stops ->
+        stops
+    end)
+  end
+
+  # The Engineer of the view with `jobs` background jobs and its last hook `age` seconds before `now`.
+  defp with_jobs(engineer, jobs, age, now \\ @now)
+  defp with_jobs(nil, _jobs, _age, _now), do: nil
+
+  defp with_jobs(engineer, jobs, age, now),
+    do: %{engineer | jobs: jobs, at: DateTime.add(now, -age)}
+
+  # A Command in flight: none, one queued a minute ago, or one past the acting budget.
+  defp acting(nil), do: nil
+  defp acting(:fresh), do: %{command: "fresh_start", since: DateTime.add(@now, -60)}
+  defp acting(:hangs), do: %{command: "fresh_start", since: DateTime.add(@now, -3600)}
 
   # Unit: the Lean proofs of the laws of the Stops hold, and a copy of `Known.cause/2` that gives `session-not-ended`
   # before the stop_engineer is done fails the law NoStopContradictsAFinishedCommand only.
@@ -180,13 +284,15 @@ defmodule Conductor.Laws.StopsTest do
   defp open_stop(nil), do: nil
   defp open_stop(cause), do: %{cause: cause, began_at: @green}
 
-  # True when one of `runs` merged the head of the Card's pull request.
-  defp merged?(runs, state), do: state.head != nil and Enum.any?(runs, &merges?(&1, state.head))
+  # True when the newest merge of `runs` that is done merged the head of the Card's pull request: a later merge of an
+  # older head is the newest result, as the StateKeeper keeps it.
+  defp merged?(runs, state) do
+    merges =
+      for %{command: "merge_pull_request", result: "done", args: %{"head" => head}} <- runs,
+          do: head
 
-  defp merges?(%{command: "merge_pull_request", result: "done", args: %{"head" => head}}, head),
-    do: true
-
-  defp merges?(_run, _head), do: false
+    state.head != nil and List.last(merges) == state.head
+  end
 
   # True when the newest stop_engineer that is done, and not label_only, asked the session to end after the newest
   # start.
