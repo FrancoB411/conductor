@@ -17,7 +17,7 @@ The [decision log](../docs/decisions/README.md) holds why each term is as it is.
 ## Rules
 
 The rules for the ubiquitous language are in
-[dendral/guides `ubiquitous-language.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). This file lists the words Conductor uses.
+[dendral/guides `ubiquitous-language.md`](https://git.dendral.net/dendral/guides/src/branch/master/ubiquitous-language.md). This file lists the words Conductor uses.
 
 ---
 
@@ -146,9 +146,9 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Stops
 
 - **Stop** (Thing): One time a Card does not move: its Cause, start, end and who ended it.
-- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting`, `engineer-not-started` or `no-reason`. Since [conductor#492](http://127.0.0.1:3000/dendral/conductor/issues/492) no Card state gives `no-reason`: a Card that no other Cause names waits on Conductor. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
-- **Conductor acts** (Thing): The state of a Card while a Command of Conductor that moves it is queued or runs, or while it waits on Conductor's next Command. The Card has no Stop, and its status pill folds to a dot that pulses. Past the acting budget it gets `conductor-error` ([conductor#492](http://127.0.0.1:3000/dendral/conductor/issues/492)).
-- **Background job** (Thing): A command that an Engineer runs in the background, such as its tests. An idle Engineer whose background job runs waits on that job, not on a person ([conductor#492](http://127.0.0.1:3000/dendral/conductor/issues/492)).
+- **Cause** (Thing): Why a Card stops: `owner-decision`, `blocked`, `spec-invalid`, `pull-request-unlinked`, `ci-running`, `ci-failed`, `merge-not-run`, `session-not-ended`, `conductor-error`, `guard-refused`, `engineer-waiting`, `engineer-not-started` or `no-reason`. Since [conductor#492](https://git.dendral.net/dendral/conductor/issues/492) no Card state gives `no-reason`: a Card that no other Cause names waits on Conductor. The Owner's to-do list also has the Cause `not-acknowledged`: a Wait that the TechLead did not see in time, with no Stop of its own.
+- **Conductor acts** (Thing): The state of a Card while a Command of Conductor that moves it is queued or runs, or while it waits on Conductor's next Command. The Card has no Stop, and its status pill folds to a dot that pulses. Past the acting budget it gets `conductor-error` ([conductor#492](https://git.dendral.net/dendral/conductor/issues/492)).
+- **Background job** (Thing): A command that an Engineer runs in the background, such as its tests. An idle Engineer whose background job runs waits on that job, not on a person ([conductor#492](https://git.dendral.net/dendral/conductor/issues/492)).
 - **Wait** (Thing): An open Stop under the Time budget of its Cause, such as `ci-running`. The TechLead's to-do list shows it, so the TechLead can end it before it becomes a Delay.
 - **Delay** (Thing): A Stop past the Time budget of its Cause. The StateKeeper saves it once, and Conductor alerts the Owner with one message. The Progress page shows it on the Owner's to-do list until the Stop ends. The message names who must act: the Owner, or the TechLead, or Conductor has a bug.
 - **Time budget** (Thing): How long a Stop of one Cause may last before it becomes a Delay. Config sets a fixed budget for each Cause; `session-not-ended` and `engineer-waiting` have none, so they are never a Delay.
@@ -182,5 +182,5 @@ A guide uses each word below, but no built part has it yet. The open Card that b
 - MISSING: Card spec (card 199 builds the validation of a Card's spec).
 - MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
 - MISSING: TokenCounter (card 117 builds the token count).
-- MISSING: Expand (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
-- MISSING: Contract (the shared [changing-code guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
+- MISSING: Expand (the shared [changing-code guide](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
+- MISSING: Contract (the shared [changing-code guide](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).

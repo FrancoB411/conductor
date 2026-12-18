@@ -3,7 +3,7 @@
 **Status:** accepted. The Owner decided on Sat 2026-12-05, with the TechLead, that Conductor types the TechLead's
 whole to-do list into the TechLead's session at each change, as it tells an Engineer, that the list has a fingerprint,
 and that the TechLead's turn of the list acknowledges it, in
-[card 275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded](http://127.0.0.1:3000/dendral/conductor/issues/275).
+[card 275: The TechLead's to-do list is typed into the TechLead's session on each change, and its reading is recorded](https://git.dendral.net/dendral/conductor/issues/275).
 The Engineer of that Card chose items 2 to 4, against the alternatives below. The Owner checks them at the pull
 request review.
 

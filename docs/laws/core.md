@@ -2,7 +2,7 @@
 
 This catalog writes down each law of `Conductor.Core` (`lib/conductor/core/`), where it lives in the code, and the one
 check that proves it at the lowest cost. Card 135 builds the checks from it, split into Cards by module group. The
-Owner reviews the catalog first ([card 137](http://127.0.0.1:3000/dendral/conductor/issues/137)). It reads the code
+Owner reviews the catalog first ([card 137](https://git.dendral.net/dendral/conductor/issues/137)). It reads the code
 of `origin/master` at commit `9dbe916` (2026-12-05).
 
 A law is a rule that holds for any input, not only for the inputs a test picks. A Check of the lifecycle is one module;
@@ -26,7 +26,7 @@ Each law gets one check, and one line that says why. The kinds, from cheapest to
 The rule: a Lynx proof where the code is in that subset today, with no rewrite, and the law guards a Command that acts
 outside Conductor (a merge, a move, a start, a Fresh Start). A unit test where the input is finite. A property test
 otherwise. Only `Conductor.Core.CommandPicker.pick/1` and the functions it calls are in the subset today, so only
-CommandPicker laws take a Lynx proof. The 30-day trial of [card 64](http://127.0.0.1:3000/dendral/conductor/issues/64)
+CommandPicker laws take a Lynx proof. The 30-day trial of [card 64](https://git.dendral.net/dendral/conductor/issues/64)
 decides whether Lynx stays (about 2027-01-02). Until the Owner decides, card 135 writes each law marked "Lynx" as a
 property test with the same text; if Lynx stays, the Engineer moves it to `command_picker_laws.ex`. The text of a law
 for a Lynx proof is a proposal only: the Owner approves it first ([ADR 0023](../decisions/0023-commandpicker-laws-with-lynx.md)).
@@ -307,7 +307,7 @@ the Command's `card`, `head` and fingerprint are the Event's.
 gives `:review_code` if and only if `stage` is `:review` or `:build`, `fix == :review_code` and the fingerprint is a
 binary; then `head` and `fingerprint` of the Command are both that fingerprint. The walk names the review in Build only
 for a request to run `CodeReviewPassed` again that sets a failed review aside
-([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)).
+([conductor#473](https://git.dendral.net/dendral/conductor/issues/473)).
 - Where: `command_picker.ex`, the two clauses of `fix/1` for `:review_code`.
 - Check: Lynx proof. Why: the review spends a model call outside Conductor; one clause in the subset.
 
@@ -367,7 +367,7 @@ ends of one Card give two fingerprints.
 run a Check again that is newer than that Check's saved result runs the Check's fix, keyed with the time of the
 request, at each Stage where the Check stops the Card: its own Stage, and Build for `CodeReviewPassed`, whose failed
 review stops the Card at `ReviewNotFailed`. While CI failed on two or more commits, the Fresh Start that replaces the
-tell of red CI or of a stale Epic test runs ([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)).
+tell of red CI or of a stale Epic test runs ([conductor#473](https://git.dendral.net/dendral/conductor/issues/473)).
 - Where: `lifecycle.ex`, `stop/4`; `events/check_ran_again.ex`; `command_picker.ex`, `fix/1` and `update/1`.
 - Check: Lynx proof of the CommandPicker's part, the law `run_again_runs_the_fix`, over the table `stops/0` that the
   laws test compares with the Transitions; and a property test of the walk, its Events and the CommandPicker together,
@@ -377,7 +377,7 @@ tell of red CI or of a stale Epic test runs ([conductor#473](http://127.0.0.1:30
 **Law 2.2.13. One column order: `later?/2` follows the order of the Stages, and Events reads the same order
 (`LaterFollowsTheStageOrder`).** For any two of the four Stages, `later?(stage, column_of(other))` is true if and only if
 `stage` comes after `other` in Draft, Build, Review, Done. For any Stage and any column, `Events.behind?/2` gives what
-`later?/2` gives ([conductor#525](http://127.0.0.1:3000/dendral/conductor/issues/525)).
+`later?/2` gives ([conductor#525](https://git.dendral.net/dendral/conductor/issues/525)).
 - Where: `command_picker.ex`, `later?/2` and `@columns`; `events.ex`, `behind?/2`.
 - Check: Lynx proof of the law `later_follows_the_stage_order`, and a property test of `behind?/2` in
   `test/laws/command_picker_laws_test.exs`. Why: a second copy of the order in Events could drift from the move; Lynx
@@ -668,7 +668,7 @@ next one or to a fence end, trimmed, with empty lines removed.
 **Law 6.4.1. The marker round-trips.** For any result, commit and inputs with checklist-shaped keys (no comma, no
 space-`verdict=`): `reviews(card, [text(result, commit, inputs)])` gives one review whose `commit`, `round`,
 `blocking` and `verdict` equal the result's, and its `again` names the time that `text/4` got, or nil
-([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)). A comment with no marker gives none, and
+([conductor#473](https://git.dendral.net/dendral/conductor/issues/473)). A comment with no marker gives none, and
 comments keep their order.
 - Where: `comment.ex:11,15-33,61-71`.
 - Check: property test. Why: the marker is the saved form of a review that the GitHost Sensor reads back; a change to

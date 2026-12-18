@@ -2,13 +2,13 @@
 
 ## Context
 
-On 2026-12-15 the code review of commit 544dfbab of [conductor#470](http://127.0.0.1:3000/dendral/conductor/issues/470)
+On 2026-12-15 the code review of commit 544dfbab of [conductor#470](https://git.dendral.net/dendral/conductor/issues/470)
 failed one row with fix tries left, and Conductor showed the Card in Build. The Engineer answered the row in the pull
 request text, with no new commit. The TechLead ran `CodeReviewPassed` again twice and `ReviewNotFailed` again once.
 Each request answered `ran_again`, and no review ran. The Card waited for 25 minutes, until an Engineer pushed a commit
 only to get a review.
 
-The cause ([conductor#473](http://127.0.0.1:3000/dendral/conductor/issues/473)): a failed review with fix tries left
+The cause ([conductor#473](https://git.dendral.net/dendral/conductor/issues/473)): a failed review with fix tries left
 stops the walk at `ReviewNotFailed`, in `BuildToReview`. So the walk never reached `CodeReviewPassed` in `ReviewToDone`,
 and never read the request. The CommandPicker also picked the review for a Card in Review only.
 

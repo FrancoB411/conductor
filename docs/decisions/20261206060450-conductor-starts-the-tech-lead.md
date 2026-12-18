@@ -2,7 +2,7 @@
 
 **Status:** accepted. The Owner decided that Conductor starts and restarts the TechLead with the tools that start an
 Engineer, and that `TECH_LEAD=off` is the one flag, in
-[card 291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs](http://127.0.0.1:3000/dendral/conductor/issues/291).
+[card 291: Conductor starts the TechLead and restarts it from its hand-off with the same tools as an Engineer, so a TechLead runs wherever Conductor runs](https://git.dendral.net/dendral/conductor/issues/291).
 The Engineer of that Card chose items 2 to 4, against the alternatives below. The Owner checks them at the pull
 request review.
 

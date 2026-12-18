@@ -1,7 +1,7 @@
 # An Engineer's File Rules Follow Git and Its Card, and a New Session Gets the Live Grants
 
 **Status:** accepted. The Owner approved the git rule in
-[card 126: The tool policy closes the gaps of its first build](http://127.0.0.1:3000/dendral/conductor/issues/126)
+[card 126: The tool policy closes the gaps of its first build](https://git.dendral.net/dendral/conductor/issues/126)
 ("Wouldn't it make sense to just no let it change files that aren't in version control?", then "yes" to the
 combined design, Sat 2026-12-05). The TechLead amended the Card for item 2 on the Engineer's question, Sat 2026-12-05.
 The Engineer of card 126 chose items 5 to 7, against the alternatives below. The Owner checks them at the pull request
@@ -10,7 +10,7 @@ review.
 ## Context
 
 A deny rule of the settings named `AGENTS.md`, and the only deliverable of a Card was a change to `AGENTS.md`: the
-Card stopped for 210 minutes ([Concept-Garden#37](http://127.0.0.1:3000/dendral/Concept-Garden/issues/37#issuecomment-46665)).
+Card stopped for 210 minutes ([Concept-Garden#37](https://git.dendral.net/dendral/Concept-Garden/issues/37#issuecomment-46665)).
 A list of names cannot know which file a Card may change. ADR 0034 also left four gaps: a new session lifted no rule
 of a live grant, the rule for the label Irreversible refused every label removal on such a Card, the API read the
 Clock, and the Authorizer keyed each LetMe rule by its action on a guess.
