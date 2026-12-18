@@ -8,7 +8,8 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
     through `StateKeeper.CardMarks.mark_engineers/2`, then `Conductor.Core.CommandPicker.stop/1` of each `WorkEnded`).
 
   The law: the Stops give `session-not-ended` if and only if the pass picks `stop_engineer` and that Command is done
-  (`ending?`, conductor#491): until its result is in, Conductor still ends the session, so no Stop starts. The property
+  (`ending?`, conductor#491): until its result is in, Conductor still ends the session, so no Stop starts. It holds for
+  each Card that the StateKeeper holds; the pass ends no Engineer of a Card that it does not hold (conductor#541). The property
   test (`test/conductor/runtime/work_over_law_test.exs`) and the feature test of conductor#464 read it. Both reads are pure,
   so the law needs no running StateKeeper. It lives here, not in lib/ (docs/decisions/0016-no-test-helpers-in-lib.md).
   """

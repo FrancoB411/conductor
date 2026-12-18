@@ -1,7 +1,8 @@
 defmodule Conductor.Commands.StopEngineer do
   @moduledoc """
   Ends the Engineer of a Card whose work ended (`Conductor.Core.Work.over/2`): the Card got to Done, the Owner took it
-  off the Board, its issue is closed, or the StateKeeper does not keep it (conductor#58, conductor#464).
+  off the Board, or its issue is closed (conductor#58, conductor#464). It ends no Engineer of a Card that the
+  StateKeeper does not hold: the Board Sensor reads that Card from Gitea first (conductor#541).
 
   It asks the Authorizer first; only the system Scope and the Owner may end an Engineer. Then the AI Session Adapter ends
   the Engineer the way a person does, when it runs, and deletes the Card's Linux user with its clone (conductor#478). The
