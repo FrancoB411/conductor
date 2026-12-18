@@ -18,6 +18,8 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
 
 ---
 
+## The Parts
+
 ### 1. `Conductor.Inputs` (`lib/conductor/inputs/`)
 
 1. **API (`inputs/api/`):** Takes every action that needs authorization. Callers send three kinds through it: a Command, a query, and a webhook that an outside system pushes in.
