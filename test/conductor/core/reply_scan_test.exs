@@ -152,7 +152,7 @@ defmodule Conductor.Core.ReplyScanTest do
     end
   end
 
-  describe "the checked rule of the TechLead (conductor#310)" do
+  describe "the checked rule of the TechLead (conductor#310, conductor#539)" do
     @file_text "line one\n  defp   reply_rules(reply, allowed) do\nline three\n"
     @files %{{"conductor", "lib/x.ex"} => @file_text, {"handoff", "note.md"} => nil}
     @proposal "I propose a fix: one list of rules."
@@ -165,23 +165,23 @@ defmodule Conductor.Core.ReplyScanTest do
             ~s(**Checked:** `conductor/lib/x.ex:2` "defp reply_rules(reply,"; conductor/lib/x.ex:1 "line one"),
             ~s(Checked: `conductor/lib/x.ex:2 "defp reply_rules"`)
           ] do
-        assert scan(line <> "\n\n" <> @proposal) == nil, line
+        assert scan(@proposal <> "\n\n" <> line <> "\n") == nil, line
       end
     end
 
-    test "cited names each file of a leading Checked line once, and none for a reply that proposes nothing" do
+    test "cited names each file of a closing Checked line once, and none for a reply that proposes nothing" do
       reply =
-        ~s(Checked: conductor/lib/x.ex:1 "a"; conductor/lib/x.ex:2 "b"; https://x.org/y "z"\n#{@proposal})
+        ~s(#{@proposal}\n\nChecked: conductor/lib/x.ex:1 "a"; conductor/lib/x.ex:2 "b"; https://x.org/y "z"\n)
 
       assert ReplyScan.cited(reply, :tech_lead) == [{"conductor", "lib/x.ex"}]
-      assert ReplyScan.cited(~s(Checked: conductor/lib/x.ex:1 "a"\nAll done.), :tech_lead) == []
+      assert ReplyScan.cited(~s(All done.\nChecked: conductor/lib/x.ex:1 "a"), :tech_lead) == []
       assert ReplyScan.cited(reply, :engineer) == []
     end
 
     test "each wrong item gets its own line, and the reason names it" do
       reply =
-        ~s(Checked: conductor/lib/x.ex:3 "defp"; conductor/lib/x.ex:9 "x"; handoff/note.md:1 "y"; ) <>
-          ~s(https://x.org/a "z"\n\n#{@proposal})
+        ~s(#{@proposal}\n\nChecked: conductor/lib/x.ex:3 "defp"; conductor/lib/x.ex:9 "x"; handoff/note.md:1 "y"; ) <>
+          ~s(https://x.org/a "z")
 
       reason = scan(reply)
 
@@ -194,16 +194,23 @@ defmodule Conductor.Core.ReplyScanTest do
     end
 
     test "an item whose file was not read passes" do
-      assert scan(~s(Checked: other/lib/y.ex:1 "q"\n#{@proposal})) == nil
+      assert scan(~s(#{@proposal}\nChecked: other/lib/y.ex:1 "q")) == nil
     end
 
     test "a Checked line with no item is refused" do
-      assert scan("Checked:\n" <> @proposal) =~ "the Checked line names no item"
+      assert scan(@proposal <> "\nChecked:") =~ "the Checked line names no item"
     end
 
-    test "only the first line counts as the Checked line" do
-      reply = @proposal <> "\n\n" <> ~s(Checked: conductor/lib/x.ex:2 "defp reply_rules")
-      assert scan(reply) =~ "does not start with a Checked line"
+    test "only the last non-blank line counts as the Checked line" do
+      checked = ~s(Checked: conductor/lib/x.ex:2 "defp reply_rules")
+
+      for reply <- [
+            @proposal,
+            checked <> "\n\n" <> @proposal,
+            @proposal <> "\n" <> checked <> "\nThat is all."
+          ] do
+        assert scan(reply) =~ "does not end with a Checked line", reply
+      end
     end
 
     test "a word of a proposal in code, or a status word, needs no Checked line" do
