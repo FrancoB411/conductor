@@ -137,14 +137,15 @@ defmodule Conductor.Adapters.AISession do
   """
   @callback token_use(card(), since :: integer()) :: {:ok, tokens()} | {:error, term()}
 
-  @typedoc "One line that the Owner typed in the TechLead's session: its time in Unix seconds, and its text."
-  @type owner_line :: %{at: integer(), text: String.t()}
+  @typedoc "One prompt of the TechLead's session: its time in Unix seconds, and its text."
+  @type prompt :: %{at: integer(), text: String.t()}
 
   @doc """
-  The lines that the Owner typed in the TechLead's session since `since` (Unix seconds), from the tool's own chat log
-  (conductor#94): only what a person typed, never tool output, file text or a prompt that Conductor or the TechLead sent.
+  The prompts of the TechLead's session since `since` (Unix seconds), from the tool's own chat log (conductor#94): only
+  prompts, never tool output or file text. The tool decides no sender: `Conductor.Core.EngineerState.from/2` names it
+  (conductor#524).
   """
-  @callback owner_lines(since :: integer()) :: {:ok, [owner_line()]} | {:error, term()}
+  @callback prompts(since :: integer()) :: {:ok, [prompt()]} | {:error, term()}
 
   @doc """
   Renews the login of the AI coding tool of each running Engineer, when the tool keeps a copy of it for each Engineer
@@ -315,11 +316,11 @@ defmodule Conductor.Adapters.AISession do
   def token_use(card, since), do: default().token_use(card, since)
 
   @doc """
-  The lines that the Owner typed in the TechLead's session since `since` (Unix seconds), from the default tool, which
-  runs the TechLead (conductor#94).
+  The prompts of the TechLead's session since `since` (Unix seconds), from the default tool, which runs the TechLead
+  (conductor#94).
   """
-  @spec owner_lines(integer()) :: {:ok, [owner_line()]} | {:error, term()}
-  def owner_lines(since), do: default().owner_lines(since)
+  @spec prompts(integer()) :: {:ok, [prompt()]} | {:error, term()}
+  def prompts(since), do: default().prompts(since)
 
   @doc """
   Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists

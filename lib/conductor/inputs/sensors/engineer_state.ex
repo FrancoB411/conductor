@@ -11,8 +11,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   nothing. From the hook input of Claude Code it keeps the hook's name,
   the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said (its last
   message at `Stop`, the message of a `Notification`, the first question of an `AskUserQuestion` dialog), and the
-  sender of a prompt: `tech-lead` for a prompt that holds `from=tech-lead`, `conductor` for one that holds
-  `from=conductor` (the prompt files), and `owner` for any other. It keeps no tool input and no tool output (file
+  sender of a prompt, as the one rule `Conductor.Core.EngineerState.from/2` names it (conductor#524). It keeps no tool input and no tool output (file
   contents, command output, secrets), but two counts of background jobs (conductor#492): whether a Bash call runs in
   the background (`run_in_background`), and at `Stop` the number of background tasks that still run
   (`background_tasks`). Of a `PermissionDenied` hook, which reports that the AI Coding Tool's own guard refused a tool
@@ -24,6 +23,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   each session that no longer runs.
   """
 
+  alias Conductor.Core
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.ToDo
@@ -42,6 +42,14 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
     end
   end
 
+  @doc """
+  The sender of the prompt of the hook `hook` with the hook input `input`, by the one rule
+  `Conductor.Core.EngineerState.from/2` (conductor#524), for the API, which calls no Core module:
+  `Conductor.Inputs.API.OwnerLine` hands only an Owner line of the TechLead's chat to the grant reader.
+  """
+  @spec from(String.t(), map()) :: Core.EngineerState.sender() | nil
+  defdelegate from(hook, input), to: Core.EngineerState
+
   # The `EngineerHook` Fact of the hook input `input` of Claude Code for `session`, with no time yet: the StateKeeper
   # stamps it. Nil for an input with no hook name.
   defp fact(session, %{"hook_event_name" => hook} = input) when is_binary(hook),
@@ -52,7 +60,7 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
       tool: string(input["tool_name"]),
       notification: string(input["notification_type"]),
       text: text(hook, input),
-      from: from(hook, input),
+      from: Core.EngineerState.from(hook, input),
       list: list(hook, input),
       background?: background?(hook, input),
       jobs: jobs(hook, input)
@@ -67,18 +75,6 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
        do: string(question)
 
   defp text(_hook, _input), do: nil
-
-  defp from("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt) do
-    cond do
-      prompt =~ "from=tech-lead" -> "tech-lead"
-      prompt =~ "from=conductor" -> "conductor"
-      true -> "owner"
-    end
-  end
-
-  # A prompt with no text comes from the Owner.
-  defp from("UserPromptSubmit", _input), do: "owner"
-  defp from(_hook, _input), do: nil
 
   defp list("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt),
     do: ToDo.fingerprint_in(prompt)

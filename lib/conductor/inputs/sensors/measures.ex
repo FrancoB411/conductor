@@ -3,8 +3,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
   Reads what the Performance measures need from the outside world (conductor#94; `Conductor.Core.Measures`), on its own
   Poller. At each read it asks the StateKeeper which periods are due and not saved yet: the UTC day before the last
   Clock Fact, and the ISO week before its week. For each one it reads, through the GitHost Adapter, who moved each Card
-  merged in the period and who merged it, and through the AI Session Adapter, the lines that the Owner typed in the
-  TechLead chat log in the period. It sends them as one `MeasureInputs` Fact, from which the StateKeeper computes the
+  merged in the period and who merged it, and through the AI Session Adapter, the prompts of the TechLead chat log in
+  the period, of which it counts those that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It sends them as one `MeasureInputs` Fact, from which the StateKeeper computes the
   measures and saves them. It takes the time from the StateKeeper, never from the system: the Clock is the one reader
   of the time (conductor#126).
 
@@ -19,6 +19,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
+  alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Runtime.StateKeeper
 
@@ -68,11 +69,11 @@ defmodule Conductor.Inputs.Sensors.Measures do
     %{owner_moves: Enum.count(moves, &(&1 == owner)), owner_merged?: merged_by == owner}
   end
 
-  # The lines that the Owner typed in the TechLead chat log from `from` (included) to `to` (excluded).
+  # The prompts of the Owner in the TechLead chat log from `from` (included) to `to` (excluded).
   defp owner_messages(from, to) do
-    case AISession.owner_lines(DateTime.to_unix(from)) do
-      {:ok, lines} ->
-        Enum.count(lines, &(&1.at < DateTime.to_unix(to)))
+    case AISession.prompts(DateTime.to_unix(from)) do
+      {:ok, prompts} ->
+        Enum.count(prompts, &(&1.at < DateTime.to_unix(to) and owner?(&1.text)))
 
       {:error, reason} ->
         Logger.error(
@@ -83,6 +84,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
     end
   end
 
+  defp owner?(text), do: EngineerState.from("UserPromptSubmit", %{"prompt" => text}) == "owner"
+
   defp owner_login,
-    do: Application.fetch_env!(:conductor, __MODULE__) |> Keyword.fetch!(:owner_login)
+    do: Application.fetch_env!(:conductor, __MODULE__)[:owner_login] || raise("no owner_login")
 end

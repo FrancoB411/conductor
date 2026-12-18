@@ -160,17 +160,19 @@ defmodule Conductor.FakeAISession do
   @impl true
   def token_use(_card, _since), do: {:ok, %{input: 0, cache_write: 0, output: 0, cache_read: 0}}
 
-  # The lines that the Owner typed in the TechLead's session, as the test set them, from `since` on (conductor#94).
+  # The prompts of the TechLead's session, as the test set them, from `since` on (conductor#94).
   @impl true
-  def owner_lines(since) do
-    lines = Agent.get(__MODULE__, &Enum.find_value(&1, [], fn event -> match_lines(event) end))
-    {:ok, for(line <- lines, line.at >= since, do: line)}
+  def prompts(since) do
+    prompts =
+      Agent.get(__MODULE__, &Enum.find_value(&1, [], fn event -> match_prompts(event) end))
+
+    {:ok, for(prompt <- prompts, prompt.at >= since, do: prompt)}
   end
 
-  defp match_lines({:owner_lines, lines}), do: lines
-  defp match_lines(_event), do: nil
+  defp match_prompts({:prompts, prompts}), do: prompts
+  defp match_prompts(_event), do: nil
 
-  @doc "Sets the lines that the Owner typed in the TechLead's session (conductor#94)."
-  @spec set_owner_lines([%{at: integer(), text: String.t()}]) :: :ok
-  def set_owner_lines(lines), do: Agent.update(__MODULE__, &[{:owner_lines, lines} | &1])
+  @doc "Sets the prompts of the TechLead's session (conductor#94)."
+  @spec set_prompts([%{at: integer(), text: String.t()}]) :: :ok
+  def set_prompts(prompts), do: Agent.update(__MODULE__, &[{:prompts, prompts} | &1])
 end
