@@ -128,9 +128,9 @@ defmodule Conductor.Core.CodeReviewTest do
       refute first =~ "## Plain"
     end
 
-    # Enforced Rules (conductor#502): "The code review reads a guide section with the marker checked by review". The old
-    # marker counts until conductor#500 removes it.
-    test "The code review reads a guide section with the marker checked by review, or its old form (conductor#502)" do
+    # Enforced Rules (conductor#502): "The code review reads a guide section with the marker checked by review".
+    # conductor#500 removes the old marker kept by review.
+    test "The code review reads a guide section with the marker checked by review, not its old form (conductor#500)" do
       guide = """
       ## New
 
@@ -145,7 +145,7 @@ defmodule Conductor.Core.CodeReviewTest do
       Do nothing.
       """
 
-      assert [%{key: "RULE e.md#new"}, %{key: "RULE e.md#old"}] =
+      assert [%{key: "RULE e.md#new"}] =
                Checklist.rules([{"e.md", guide}])
     end
 

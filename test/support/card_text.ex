@@ -1,7 +1,7 @@
 defmodule Conductor.Test.CardText do
   @moduledoc """
   The text of a test Card that passes the rules of `Conductor.Core.CardSpec` (conductor#199): each required section of
-  the card-writing guide, and a Story that parses. The test GitHost and the Gitea twin give it to each new Card, so a
+  the card-writing guide, an Audit with a `Reuse:` line (conductor#500), and a Story that parses. The test GitHost and the Gitea twin give it to each new Card, so a
   test Card in Build passes `SpecValid` unless the test writes a broken text.
   """
 
@@ -32,6 +32,8 @@ defmodule Conductor.Test.CardText do
       {"Why It Matters", "A test needs a Card."},
       {"Story", "```gherkin\n" <> Keyword.get(opts, :story, @story) <> "```"},
       {"Success Criteria", "- Given a Card, when it builds, then its test passes."},
+      {"Audit",
+       "- **Reuse:** None: the plan adds no new module, table, Command, Check, Cause or Stage."},
       {"Enforced Rules", "None."},
       {"Implementation Plan", "- `test/support/card_text.ex`"},
       {"Out of Scope", "- Nothing."}
