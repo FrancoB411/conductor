@@ -81,8 +81,10 @@ defmodule Conductor.Features.Conductor464Test do
   # Scenario: Stops and stopping agree
 
   defgiven ~r/^any Card state\z/, _, _context do
+    # conductor#541: the law holds for each Card that the StateKeeper holds. The Stops of an unheld Card are
+    # card conductor#542, and its Engineer ends only after the Board Sensor reads it.
     states =
-      for held? <- [true, false],
+      for held? <- [true],
           column <- [:none, nil, "Draft", "Build", "Review", "Done"],
           stage <- [:draft, :build, :review, :done],
           issue <- ["open", "closed", nil],

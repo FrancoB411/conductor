@@ -29,13 +29,7 @@ defmodule Conductor.Core.WorkTest do
     "off the Board" => %{column: nil, stage: :build, issue: "open"},
     "closed in Draft" => %{column: "Draft", stage: :draft, issue: "closed"},
     "closed in Build" => %{column: "Build", stage: :build, issue: "closed"},
-    "closed in Review" => %{column: "Review", stage: :review, issue: "closed"},
-    "not open in the StateKeeper" => %{
-      held?: false,
-      column: "Build",
-      stage: :build,
-      issue: "open"
-    }
+    "closed in Review" => %{column: "Review", stage: :review, issue: "closed"}
   }
 
   # conductor#491: the Stop session-not-ended starts once the stop_engineer that the pass picks is done.
@@ -46,6 +40,20 @@ defmodule Conductor.Core.WorkTest do
       assert WorkLaw.cause(state) == nil, route
       assert WorkLaw.cause(Map.put(state, :ending?, true)) == "session-not-ended", route
     end
+  end
+
+  # conductor#541: a Card that the StateKeeper does not hold is no route: the Board Sensor reads it from Gitea first.
+  test "a Card that the StateKeeper does not hold makes the pass pick no stop_engineer" do
+    state = %{
+      held?: false,
+      engineer?: true,
+      hook: "Stop",
+      column: "Build",
+      stage: :build,
+      issue: "open"
+    }
+
+    refute WorkLaw.stops?(state)
   end
 
   test "a Card whose work ended before Conductor started gets stop_engineer at the first pass" do

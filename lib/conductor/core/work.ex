@@ -2,13 +2,14 @@ defmodule Conductor.Core.Work do
   @moduledoc """
   The one rule that says when the work of a Card is over (conductor#464). `Conductor.Core.Stops` (Rule 1,
   `session-not-ended`) and `Conductor.Core.Events` (`WorkEnded`) both read it, and neither keeps its own copy. So a
-  Card whose Stops give `session-not-ended` is a Card whose Engineer the next Poller pass stops: the law of
-  `test/conductor/runtime/work_over_law_test.exs` holds it.
+  Card that the StateKeeper holds and whose Stops give `session-not-ended` is a Card whose Engineer the next Poller
+  pass stops: the law of `test/conductor/runtime/work_over_law_test.exs` holds it.
 
   The work of a Card is over by one of four routes, in this order:
 
   1. `:not_open`: the StateKeeper holds no Facts of the Card. It deletes the row of a Card that steps into Done, so
-     after a restart such a Card is not open.
+     after a restart such a Card is not open. Only the Stops read this route (card conductor#542): no Engineer ends by
+     it. The Board Sensor first reads the Card of a running Engineer from Gitea, and its Facts decide (conductor#541).
   2. `:done`: the walk of the Card gives Done, or the Card is in the Done column with no merge: the Owner moved it
      there by hand, so the walk does not reach Done (Dendral-Platform#805).
   3. `:off_board`: the Board Sensor read no column for the Card: the Owner took it off the Board.
