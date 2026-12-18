@@ -9,8 +9,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
   adds an issue in no column to a column by its global id too.
 
-  For the roadmap graph (conductor#73), `open_cards/1` lists the open issues of a repo, `open_cards/2` those of one
-  of its milestones, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
+  For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of one milestone of a repo, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
   closes it (conductor#425), `blockers/1` reads the
   dependencies of an issue (`link_blocker/2` and `unlink_blocker/2` write and remove one, conductor#338), `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
@@ -30,9 +29,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (conductor#54). The CI result that `pull_request/1` reads leaves those statuses out, so Conductor's own post never
   changes CIGreen.
 
-  A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160). For the one-time
-  repair of conductor#160, `merged_on_branch/1` finds a merged pull request on the Card's branch, and `close/1` closes
-  the Card's issue.
+  A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160).
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
   the label, the move, the add, the comment, the write of the roadmap graph file and of a dependency),
@@ -309,16 +306,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The open issues of `repo`, not its pull requests, as `<repo>#<number>` with their titles, page by page, for the
-  repair of conductor#160 (`mix conductor.repair_links`).
-  """
-  @spec open_cards(String.t()) :: {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
-  def open_cards(repo), do: read_open_cards(repo, [])
-
-  @impl true
-  @doc """
-  The open issues of the milestone titled `milestone` of `repo`, as `open_cards/1` gives them: Gitea's `milestones`
-  filter (conductor#302).
+  The open issues of the milestone titled `milestone` of `repo`, not its pull requests, as `<repo>#<number>` with their
+  titles, page by page: Gitea's `milestones` filter (conductor#302).
   """
   @spec open_cards(String.t(), String.t()) ::
           {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
@@ -996,31 +985,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  @impl true
-  @doc """
-  The number of the newest merged pull request on the Card's branch (`*/<n>-*` or `<n>-*`), or nil. Gitea lists the
-  closed pull requests newest first. Only the repair of conductor#160 reads it, once.
-  """
-  @spec merged_on_branch(String.t()) :: {:ok, pos_integer() | nil} | {:error, term()}
-  def merged_on_branch(card) do
-    {repo, number} = parse(card)
-    path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls"
-
-    with {:ok, pull} <-
-           find(path, [state: "closed"], &(&1["merged"] == true and on_branch?(&1, number))),
-         do: {:ok, pull && pull["number"]}
-  end
-
-  @impl true
-  @doc "Closes the Card's issue."
-  @spec close(String.t()) :: :ok | {:error, term()}
-  def close(card) do
-    {repo, number} = parse(card)
-    path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}"
-    response = Req.patch!(req(:read_token), url: path, json: %{state: "closed"})
-    if response.status == 201, do: :ok, else: {:error, why(response)}
-  end
-
   # Whether the pull request's branch is the branch of Card `number`: `<anything>/<number>-<anything>` or
   # `<number>-<anything>`. Gitea names a deleted branch `refs/pull/<n>/head` in `ref`, and keeps its name in `label`.
   defp on_branch?(pull, number),
@@ -1208,37 +1172,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     do: why(response) <> ". Gitea answers 409 for a conflict, so this is no conflict."
 
   defp refusal(response), do: why(response)
-
-  @impl true
-  @doc "Each branch of `repo`, with its newest commit, page by page (Gitea's `GET /repos/{owner}/{repo}/branches`)."
-  @spec branches(String.t()) :: {:ok, [GitHost.branch()]} | {:error, term()}
-  def branches(repo) do
-    with {:ok, items} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/branches"),
-         do: {:ok, Enum.map(items, &%{name: &1["name"], commit: get_in(&1, ["commit", "id"])})}
-  end
-
-  @impl true
-  @doc "The name of the head branch of each open pull request of `repo`, page by page."
-  @spec open_pull_branches(String.t()) :: {:ok, [String.t()]} | {:error, term()}
-  def open_pull_branches(repo) do
-    with {:ok, pulls} <- all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls", state: "open"),
-         do: {:ok, Enum.map(pulls, &get_in(&1, ["head", "ref"]))}
-  end
-
-  @impl true
-  @doc """
-  Deletes the branch `name` of `repo` (Gitea's `DELETE /repos/{owner}/{repo}/branches/{branch}`), with the read token
-  (`:read_token`), the same token with which `write_file/5` writes a file on a branch. Gitea answers 204. A name keeps its slashes in the path, as Gitea's route
-  takes them; each other character that a path cannot hold is escaped.
-  """
-  @spec delete_branch(String.t(), String.t()) :: :ok | {:error, term()}
-  def delete_branch(repo, name) do
-    path = "/api/v1/repos/#{setting(:org)}/#{repo}/branches/#{URI.encode(name, &path_char?/1)}"
-    response = Req.delete!(req(:read_token), url: path)
-    if response.status == 204, do: :ok, else: {:error, why(response)}
-  end
-
-  defp path_char?(char), do: char == ?/ or URI.char_unreserved?(char)
 
   defp in_project(card) do
     with {:ok, board} <- board(), do: in_board(board, card)

@@ -17,7 +17,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
 
   test "Zero: a Card with no pull request has none", %{card: card} do
     assert Gitea.pull_request(card) == {:ok, nil}
-    assert Gitea.merged_on_branch(card) == {:ok, nil}
   end
 
   test "Interfaces: each form of Gitea's rule links, on any line and in any case", %{card: card} do
@@ -101,20 +100,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     assert {:error, "Gitea answered 500: " <> _message} = Gitea.pull_request(card)
   end
 
-  test "merged_on_branch/1 finds the merged pull request on the Card's branch, linked or not", %{
-    card: card
-  } do
-    Twin.open_pull_request(card, "c0ffee1", [],
-      body: "Closes conductor#2",
-      branch: "feature/2-work"
-    )
-
-    assert Gitea.merged_on_branch(card) == {:ok, nil}
-
-    Twin.owner_merges(card)
-    assert Gitea.merged_on_branch(card) == {:ok, Twin.pull_request(card).number}
-  end
-
   test "the merge merges the open pull request that Gitea links, and Gitea closes the Card", %{
     card: card
   } do
@@ -128,11 +113,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     Twin.open_pull_request(card, "c0ffee2")
     assert Gitea.merge(card, "c0ffee2") == :ok
     assert %{head: "c0ffee2", merged: true} = Twin.pull_request(card)
-    assert Twin.state(card) == "closed"
-  end
-
-  test "close/1 closes the Card's issue", %{card: card} do
-    assert Gitea.close(card) == :ok
     assert Twin.state(card) == "closed"
   end
 end
