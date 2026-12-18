@@ -15,6 +15,7 @@ defmodule Conductor.Commands.StartEngineer do
 
   use Conductor.Command,
     name: :start_engineer,
+    moves_card: true,
     tool: [
       args: [card: "the Card, as <repo>#<n>"]
     ]

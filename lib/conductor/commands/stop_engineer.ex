@@ -18,6 +18,7 @@ defmodule Conductor.Commands.StopEngineer do
 
   use Conductor.Command,
     name: :stop_engineer,
+    moves_card: true,
     optional: [label_only: "label_only"],
     run_off_board: true
 
