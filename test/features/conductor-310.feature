@@ -20,23 +20,8 @@ Feature: The TechLead starts with its homework rule and the style guide, and sho
     Then the UserPromptSubmit hook adds the reminder as context
     And a line that names a grant still grants
 
-  Scenario: A proposal with a true Checked line passes
-    Given line 88 of lib/conductor/core/reply_scan.ex at master of conductor holds "defp reply_rules"
-    When the TechLead ends a turn with a reply that starts "Checked: conductor/lib/conductor/core/reply_scan.ex:88 "defp reply_rules"" and proposes a fix
-    Then the Stop scan lets the reply through
-
-  Scenario: A quote that is not at its line is refused
-    Given line 87 of lib/conductor/core/reply_scan.ex does not hold "defp reply_rules"
-    When the TechLead's proposal starts "Checked: conductor/lib/conductor/core/reply_scan.ex:87 "defp reply_rules""
-    Then the Stop scan refuses the reply and names the item
-
-  Scenario: A proposal with no leading Checked line is refused
-    Given a TechLead reply that proposes a fix
-    When its first line is not a Checked line, or its Checked line is at the end
-    Then the Stop scan refuses the reply
-
   Scenario: A Checked item that is not a repo file is refused
-    Given a TechLead proposal that starts "Checked: handoff/2026-12-07-0939-tech-lead.md:3 "the next step""
+    Given a TechLead proposal that ends with "Checked: handoff/2026-12-07-0939-tech-lead.md:3 "the next step""
     When the turn ends
     Then the Stop scan refuses the reply and says that each item names a file of a repo
 

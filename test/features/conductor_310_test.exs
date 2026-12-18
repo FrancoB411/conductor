@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor310Test do
   # dendral/conductor#310: each TechLead session starts with the homework rule, then the communication style guide of
   # dendral/guides, then the Commands of its start text; each line of the Owner gets a reminder of the detail levels;
-  # and the Stop scan refuses a TechLead proposal with no true `Checked:` line.
+  # and the Stop scan refuses a TechLead proposal with no true `Checked:` line. The scenarios of where the Checked line
+  # stands and of its quotes are in conductor-539.feature.
   #
   # The steps run the real hooks: the ClaudeCode Adapter writes the settings of the TechLead's session, and each step
   # runs the hook command of those settings, as Claude Code runs it, with the hook input on stdin. The hook calls a real
@@ -33,10 +34,6 @@ defmodule Conductor.Features.Conductor310Test do
            "Push detail down. "
          )
 
-  # A stand-in for lib/conductor/core/reply_scan.ex at master of conductor: line 88 holds "defp reply_rules".
-  @reply_scan Enum.map_join(1..87, "\n", &"  # line #{&1}") <>
-                "\n  defp reply_rules(reply, allowed) do\n    {prose, code} = split(reply)\n  end\n"
-
   @proposal "I propose a fix: the scan reads each rule from one list, so a new rule needs one line."
 
   setup tags do
@@ -46,7 +43,6 @@ defmodule Conductor.Features.Conductor310Test do
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     Twin.commit_file("guides", "communication-style-guide.md", @guide)
-    Twin.commit_file("conductor", "lib/conductor/core/reply_scan.ex", @reply_scan)
 
     tmp = Path.join(System.tmp_dir!(), "conductor-310-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
@@ -162,73 +158,12 @@ defmodule Conductor.Features.Conductor310Test do
     assert [%{rule: "push_master", count: 2}] = live
   end
 
-  # Scenario: A proposal with a true Checked line passes
-
-  defgiven ~r/^line 88 of lib\/conductor\/core\/reply_scan.ex at master of conductor holds "defp reply_rules"\z/,
-           _,
-           _state do
-    lines =
-      String.split(Twin.file("conductor", "master", "lib/conductor/core/reply_scan.ex"), "\n")
-
-    assert Enum.at(lines, 87) =~ "defp reply_rules"
-    :ok
-  end
-
-  defwhen ~r/^the TechLead ends a turn with a reply that starts "(?<checked>.+)" and proposes a fix\z/,
-          %{checked: checked},
-          %{tech_lead: tech_lead} do
-    {:ok, %{hook: stop(tech_lead, checked <> "\n\n" <> @proposal)}}
-  end
-
-  defthen ~r/^the Stop scan lets the reply through\z/, _, %{hook: hook} do
-    assert hook == {"", 0}
-  end
-
-  # Scenario: A quote that is not at its line is refused
-
-  defgiven ~r/^line 87 of lib\/conductor\/core\/reply_scan.ex does not hold "defp reply_rules"\z/,
-           _,
-           _state do
-    lines =
-      String.split(Twin.file("conductor", "master", "lib/conductor/core/reply_scan.ex"), "\n")
-
-    refute Enum.at(lines, 86) =~ "defp reply_rules"
-    :ok
-  end
-
-  defwhen ~r/^the TechLead's proposal starts "(?<checked>.+)"\z/,
-          %{checked: checked},
-          %{tech_lead: tech_lead} do
-    {:ok, %{hook: stop(tech_lead, checked <> "\n\n" <> @proposal)}}
-  end
-
-  defthen ~r/^the Stop scan refuses the reply and names the item\z/, _, %{hook: hook} do
-    reason = refused(hook)
-    assert reason =~ ~s(conductor/lib/conductor/core/reply_scan.ex:87 "defp reply_rules")
-    assert reason =~ "line 87"
-  end
-
-  # Scenario: A proposal with no leading Checked line is refused
-
-  defgiven ~r/^a TechLead reply that proposes a fix\z/, _, _state do
-    {:ok, %{reply: @proposal}}
-  end
-
-  defwhen ~r/^its first line is not a Checked line, or its Checked line is at the end\z/,
-          _,
-          %{tech_lead: tech_lead, reply: reply} do
-    checked = ~s(Checked: conductor/lib/conductor/core/reply_scan.ex:88 "defp reply_rules")
-    {:ok, %{hooks: [stop(tech_lead, reply), stop(tech_lead, reply <> "\n\n" <> checked)]}}
-  end
-
-  defthen ~r/^the Stop scan refuses the reply\z/, _, %{hooks: hooks} do
-    for hook <- hooks, do: assert(refused(hook) =~ "does not start with a Checked line")
-  end
-
   # Scenario: A Checked item that is not a repo file is refused
 
-  defgiven ~r/^a TechLead proposal that starts "(?<checked>.+)"\z/, %{checked: checked}, _state do
-    {:ok, %{reply: checked <> "\n\n" <> @proposal}}
+  defgiven ~r/^a TechLead proposal that ends with "(?<checked>.+)"\z/,
+           %{checked: checked},
+           _state do
+    {:ok, %{reply: @proposal <> "\n\n" <> checked}}
   end
 
   defwhen ~r/^the turn ends\z/, _, %{tech_lead: tech_lead, reply: reply} do
@@ -253,6 +188,10 @@ defmodule Conductor.Features.Conductor310Test do
        reply:
          "The Engineer opened the pull request, and CI passed. The Card waits for your review in the Review column."
      }}
+  end
+
+  defthen ~r/^the Stop scan lets the reply through\z/, _, %{hook: hook} do
+    assert hook == {"", 0}
   end
 
   # The start text of a TechLead session: the context of the SessionStart hook, as Claude Code reads it.
