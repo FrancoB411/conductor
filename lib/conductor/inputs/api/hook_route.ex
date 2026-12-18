@@ -7,9 +7,11 @@ defmodule Conductor.Inputs.API.HookRoute do
   - `pre_tool_use`: before each tool call of the session. `Conductor.Inputs.API.PreToolUseRoute` answers it: allow,
     or deny with the `use` line of the rule; and for an Engineer's comment, the comment with the mark from=engineer
     (conductor#350).
-  - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat: a line that names a
-    grant or a withdraw is the Owner's (`Conductor.Inputs.API.OwnerLine`); any other line, and a line of a subagent,
-    grants nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
+  - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat, which it hands to
+    `Conductor.Inputs.API.OwnerLine`: only a line whose sender is the Owner, as `Conductor.Core.EngineerState.from/2`
+    names it (conductor#524), reaches the grant reader, and grants when it names a grant or a withdraw. A line of
+    Conductor, of the TechLead or of the AI Coding Tool, a line of a subagent, and an Owner line that names no grant
+    grant nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
     line of the Owner is the reminder of the detail levels (`Conductor.Inputs.SessionStart.reminder/0`, conductor#310)
     in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is; the line still grants. For an
     Engineer the reply names the hook that the EngineerState Sensor recorded (conductor#121).
@@ -112,7 +114,11 @@ defmodule Conductor.Inputs.API.HookRoute do
 
   # The hook script asks with `answer=claude_code`: each line of the Owner then gets the reminder of the detail levels
   # as context, in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is (conductor#310).
-  # The grant of the line is recorded already. Any other caller gets the reply of the grant.
+  # The grant of the line is recorded already. A line of another sender gets no reminder (conductor#524). Any other
+  # caller gets the reply of the grant.
+  defp owner_line(conn, {:not_owner, sender}),
+    do: nothing(conn, "a line of the sender #{sender} is not the Owner's: it grants nothing")
+
   defp owner_line(%{query_params: %{"answer" => "claude_code"}} = conn, _granted),
     do:
       Reply.json(conn, 200, %{

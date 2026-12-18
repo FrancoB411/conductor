@@ -275,12 +275,14 @@ defmodule Conductor.Features.Conductor94Test do
     for card <- [b, c, d],
         do: Fake.set_history(card, %{moves: ["dendral-tech-lead"], merged_by: @merger})
 
-    # 8 lines that the Owner typed in the TechLead chat log during the week, and one of the week before.
+    # 8 lines that the Owner typed in the TechLead chat log during the week, and one of the week before. A prompt of
+    # Conductor in the week is no line of the Owner (conductor#524).
     lines =
       for n <- 1..8, do: %{at: DateTime.to_unix(at(rem(n, 5), 11, n)), text: "Owner line #{n}"}
 
     last_week = %{at: DateTime.to_unix(DateTime.add(@monday, -3600)), text: "Last week"}
-    FakeAISession.set_owner_lines([last_week | lines])
+    to_do = %{at: DateTime.to_unix(at(1, 12, 0)), text: "TODO LIST <!-- from=conductor -->"}
+    FakeAISession.set_prompts([last_week, to_do | lines])
     :ok
   end
 
