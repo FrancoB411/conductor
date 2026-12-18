@@ -316,11 +316,15 @@ defmodule Conductor.Adapters.AISession do
   def token_use(card, since), do: default().token_use(card, since)
 
   @doc """
-  The prompts of the TechLead's session since `since` (Unix seconds), from the default tool, which runs the TechLead
-  (conductor#94).
+  The prompts of the TechLead's session from `from` (included) to `to` (excluded), from the default tool, which runs
+  the TechLead (conductor#94).
   """
-  @spec prompts(integer()) :: {:ok, [prompt()]} | {:error, term()}
-  def prompts(since), do: default().prompts(since)
+  @spec prompts(DateTime.t(), DateTime.t()) :: {:ok, [prompt()]} | {:error, term()}
+  def prompts(from, to) do
+    with {:ok, prompts} <- default().prompts(DateTime.to_unix(from)) do
+      {:ok, Enum.filter(prompts, &(&1.at < DateTime.to_unix(to)))}
+    end
+  end
 
   @doc """
   Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists

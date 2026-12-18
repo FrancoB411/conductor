@@ -4,9 +4,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
   Poller. At each read it asks the StateKeeper which periods are due and not saved yet: the UTC day before the last
   Clock Fact, and the ISO week before its week. For each one it reads, through the GitHost Adapter, who moved each Card
   merged in the period and who merged it, and through the AI Session Adapter, the prompts of the TechLead chat log in
-  the period, of which it counts those that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It sends them as one `MeasureInputs` Fact, from which the StateKeeper computes the
-  measures and saves them. It takes the time from the StateKeeper, never from the system: the Clock is the one reader
-  of the time (conductor#126).
+  the period, of which it counts those that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524).
+  It sends them as one `MeasureInputs` Fact, from which the StateKeeper computes the measures and saves them. It takes
+  the time from the StateKeeper, never from the system: the Clock is the one reader of the time (conductor#126).
 
   The Owner's Gitea login (`config :conductor, Conductor.Inputs.Sensors.Measures, owner_login:`) tells the Owner's moves
   and merges from those of the TechLead and Conductor.
@@ -71,9 +71,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
 
   # The prompts of the Owner in the TechLead chat log from `from` (included) to `to` (excluded).
   defp owner_messages(from, to) do
-    case AISession.prompts(DateTime.to_unix(from)) do
+    case AISession.prompts(from, to) do
       {:ok, prompts} ->
-        Enum.count(prompts, &(&1.at < DateTime.to_unix(to) and owner?(&1.text)))
+        Enum.count(prompts, &owner?(&1.text))
 
       {:error, reason} ->
         Logger.error(
@@ -87,5 +87,5 @@ defmodule Conductor.Inputs.Sensors.Measures do
   defp owner?(text), do: EngineerState.from("UserPromptSubmit", %{"prompt" => text}) == "owner"
 
   defp owner_login,
-    do: Application.fetch_env!(:conductor, __MODULE__)[:owner_login] || raise("no owner_login")
+    do: Application.fetch_env!(:conductor, __MODULE__) |> Keyword.fetch!(:owner_login)
 end

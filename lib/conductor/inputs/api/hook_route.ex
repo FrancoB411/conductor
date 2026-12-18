@@ -9,9 +9,9 @@ defmodule Conductor.Inputs.API.HookRoute do
     (conductor#350).
   - `user_prompt_submit`: each prompt of a session. For the TechLead it is each line of its chat, which it hands to
     `Conductor.Inputs.API.OwnerLine`: only a line whose sender is the Owner, as `Conductor.Core.EngineerState.from/2`
-    names it (conductor#524), reaches the grant reader, and grants when it names a grant or a withdraw. A line of Conductor, of the
-    TechLead or of the AI Coding Tool, a line of a subagent, and an Owner line that names no grant grant nothing, and
-    the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
+    names it (conductor#524), reaches the grant reader, and grants when it names a grant or a withdraw. A line of
+    Conductor, of the TechLead or of the AI Coding Tool, a line of a subagent, and an Owner line that names no grant
+    grant nothing, and the reply says why. With the query `answer=claude_code`, as the hook script asks, the reply to a
     line of the Owner is the reminder of the detail levels (`Conductor.Inputs.SessionStart.reminder/0`, conductor#310)
     in the form of a Claude Code UserPromptSubmit hook, which the script prints as it is; the line still grants. For an
     Engineer the reply names the hook that the EngineerState Sensor recorded (conductor#121).
