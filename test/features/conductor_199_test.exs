@@ -9,8 +9,8 @@ defmodule Conductor.Features.Conductor199Test do
   use Cabbage.Feature, async: false, file: "conductor-199.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Conductor.Test.APIRequests, only: [as: 3]
-  import Phoenix.ConnTest
+  import Conductor.Test.APIRequests, only: [tech_lead_to_do: 2]
+  import Phoenix.ConnTest, only: [build_conn: 0]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -19,10 +19,6 @@ defmodule Conductor.Features.Conductor199Test do
   alias Conductor.Inputs.StopsPass
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
-  alias Conductor.Test.LinuxUserHeader
-  alias Conductor.Tokens
-
-  @endpoint ConductorWeb.Endpoint
 
   # Sat 2026-12-05, 1:00 PM EST: the Clock's time of the Poller pass after the move.
   @now ~U[2026-12-05 18:00:00Z]
@@ -64,12 +60,7 @@ defmodule Conductor.Features.Conductor199Test do
     assert FakeAISession.starts() == []
 
     StopsPass.run(@now)
-    tech_lead = as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())
-
-    assert %{"role" => "tech_lead", "items" => items} =
-             json_response(get(tech_lead, "/api/queries/to_do"), 200)
-
-    assert [item] = for(%{"card" => ^card} = item <- items, do: item)
+    assert [item] = tech_lead_to_do(conn, card)
     assert item["cause"] == "spec-invalid"
     assert item["text"] =~ ~s(Scenario "No outcome" has no Then step)
     :ok
