@@ -28,6 +28,7 @@ defmodule Conductor.Laws do
     :merge_only_in_review_at_head,
     :at_most_one_command_of_each_kind,
     :move_carries_its_column,
+    :later_follows_the_stage_order,
     :run_again_runs_the_fix
   ]
 
@@ -55,6 +56,7 @@ defmodule Conductor.Laws do
          "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
          "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
          "MoveCarriesItsColumn" => [:move_carries_its_column],
+         "LaterFollowsTheStageOrder" => [:later_follows_the_stage_order],
          "RunAgainRunsTheFix" => [:run_again_runs_the_fix]
        }},
     "StopsLemmas" =>

@@ -11,7 +11,10 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   import Ecto.Query, only: [from: 2]
 
+  # The specs name a Card and a Command as `binary()`, not `String.t()`, so the module stays within the limit of its
+  # dependencies.
   alias Conductor.Core.FailedCommands
+  alias Conductor.Runtime.CommandModules
   alias Conductor.Runtime.StateKeeper.Safely
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -19,25 +22,18 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   @worker "Conductor.Runtime.ObanUniqueJob"
 
-  # The Commands that move a Card from one state to the next (conductor#492): its moves, its merge, the update of its
-  # branch, its code review, and each start, restart, end or message of its Engineer. A report of a Delay or of a
-  # change, a note to the TechLead and the other Commands move no Card: the Delay that `report_delay` reports must stay
-  # open while the report runs.
-  @acting_commands ~w(move_card move_into_build put_in_draft merge_pull_request update_branch review_code fresh_start
-                      start_engineer restart_engineer stop_engineer tell_engineer notify_engineer)
-
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
 
   @doc """
-  True when `command` moves a Card from one state to the next (`@acting_commands`, conductor#492): its run is the
+  True when `command` moves a Card from one state to the next (`CommandModules.moves_card/0`, conductor#492, conductor#525): its run is the
   Card's newest Command for `StateKeeper.StopView.keep_done/3` (conductor#496).
   """
-  @spec acting_command?(String.t()) :: boolean()
-  def acting_command?(command), do: command in @acting_commands
+  @spec acting_command?(binary()) :: boolean()
+  def acting_command?(command), do: command in CommandModules.moves_card()
 
   @doc "The open Stop of each Card, by Card."
-  @spec open() :: {:ok, %{String.t() => Stop.t()}} | :error
+  @spec open() :: {:ok, %{binary() => Stop.t()}} | :error
   def open do
     safely("read the open Stops", fn ->
       Map.new(Repo.all(from(stop in Stop, where: is_nil(stop.ended_at))), &{&1.card, &1})
@@ -57,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   @doc "The Stops of `card`, the oldest start first, with the open Stop last."
-  @spec of_card(String.t()) :: {:ok, [Stop.t()]} | :error
+  @spec of_card(binary()) :: {:ok, [Stop.t()]} | :error
   def of_card(card) do
     safely("read the Stops of #{card}", fn ->
       Repo.all(from(stop in Stop, where: stop.card == ^card, order_by: stop.began_at))
@@ -71,7 +67,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   completes (conductor#309). The StateKeeper reads Oban's jobs table as the store's only reader
   (guides/architecture/boundary.md, rule 11).
   """
-  @spec failed_cards() :: {:ok, %{String.t() => FailedCommands.t()}} | :error
+  @spec failed_cards() :: {:ok, %{binary() => FailedCommands.t()}} | :error
   def failed_cards do
     safely("read the failed Commands", fn ->
       from(job in "oban_jobs",
@@ -115,14 +111,14 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   @doc """
   The Command in flight of each Card, by Card: the Command of its oldest job that Oban holds to run or runs, and the
-  time that Conductor queued it (conductor#492). Only a Command that moves a Card counts (`@acting_commands`): a
+  time that Conductor queued it (conductor#492). Only a Command that moves a Card counts (`CommandModules.moves_card/0`): a
   report of a Delay moves none. A job that waits for its Engineer's turn to end (Oban's snooze) is no Command in
   flight: it waits on the Engineer, not on Conductor. A Card with a Command in flight is in the state "Conductor acts"
   (`Conductor.Core.Stops`).
   """
-  @spec acting() :: {:ok, %{String.t() => %{command: String.t(), since: DateTime.t()}}} | :error
+  @spec acting() :: {:ok, %{binary() => %{command: binary(), since: DateTime.t()}}} | :error
   def acting do
-    commands = @acting_commands
+    commands = CommandModules.moves_card()
 
     safely("read the Commands in flight", fn ->
       from(job in "oban_jobs",
@@ -147,7 +143,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   The end of the newest Stop that ended of each Card, by Card (conductor#492): a new Stop of the Card never starts
   before it, so no two Stops of a Card overlap.
   """
-  @spec ended() :: {:ok, %{String.t() => DateTime.t()}} | :error
+  @spec ended() :: {:ok, %{binary() => DateTime.t()}} | :error
   def ended do
     safely("read the ends of the Stops", fn ->
       from(stop in Stop,
@@ -161,7 +157,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   @doc "Writes the changes of `Conductor.Core.Stops` to the Stops of `card`, with `open` its open Stop or nil."
-  @spec write(String.t(), Stop.t() | nil, list()) :: :ok | :error
+  @spec write(binary(), Stop.t() | nil, list()) :: :ok | :error
   def write(_card, _open, []), do: :ok
 
   def write(card, open, changes) do

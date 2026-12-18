@@ -17,6 +17,7 @@ defmodule Conductor.Commands.MoveIntoBuild do
 
   use Conductor.Command,
     name: :move_into_build,
+    moves_card: true,
     tool: [
       args: [card: "the Card, as <repo>#<n>"]
     ]

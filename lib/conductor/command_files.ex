@@ -14,6 +14,8 @@ defmodule Conductor.CommandFiles do
   - `:exports`: the last part of each module name, as the Boundary `exports` of `Conductor.Commands`.
   - `:run_off_board`: the name of each Command that declares `run_off_board: true`, which a removal of its Card from the
     Board does not cancel.
+  - `:moves_card`: the name of each Command that declares `moves_card: true`, which moves a Card from one state to the
+    next (`StateKeeper.StopTable`, conductor#525).
   - `:tools`: the name and the `tool` option of each Command that declares one, as `{name, tool}`: the MCP tools of the
     API (`Conductor.Inputs.API.Tools`, conductor#311).
 
@@ -54,6 +56,7 @@ defmodule Conductor.CommandFiles do
   defp attribute_name(:modules), do: :command_modules
   defp attribute_name(:exports), do: :command_exports
   defp attribute_name(:run_off_board), do: :command_run_off_board
+  defp attribute_name(:moves_card), do: :command_moves_card
   defp attribute_name(:tools), do: :command_tools
 
   defp part(:names, commands), do: Enum.map(commands, & &1.name)
@@ -66,7 +69,10 @@ defmodule Conductor.CommandFiles do
   defp part(:tools, commands),
     do: for(command <- commands, tool = command.opts[:tool], do: {command.name, tool})
 
-  defp part(:run_off_board, commands),
-    do:
-      for(command <- commands, Keyword.get(command.opts, :run_off_board, false), do: command.name)
+  defp part(:run_off_board, commands), do: declaring(commands, :run_off_board)
+  defp part(:moves_card, commands), do: declaring(commands, :moves_card)
+
+  # The name of each Command that declares `option: true`.
+  defp declaring(commands, option),
+    do: for(command <- commands, Keyword.get(command.opts, option, false), do: command.name)
 end
