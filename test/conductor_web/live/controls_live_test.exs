@@ -3,6 +3,11 @@ defmodule ConductorWeb.ControlsLiveTest do
   The Controls page, `/controls` (conductor#203): it shows the Settings of the Engineer limit read only, in each of its
   states (the start values, saved values, and a StateKeeper that does not answer), and reads them again at each Event
   of the Build queue and of a move of the limit.
+
+  The page reads through the controls Query of the API and gets each Event from the EventBus (conductor#535;
+  guides/architecture/boundary.md, rule 7). So each Event here goes through the EventBus: the StateKeeper publishes the
+  `BuildQueue` Event at a real pass, and the test publishes the other Events with `EventBus.publish/1`. A test never
+  sends an Event to the page by hand, so a page that listens past the EventBus fails it.
   """
 
   # Not async: the StateKeeper is a named process.
@@ -12,15 +17,16 @@ defmodule ConductorWeb.ControlsLiveTest do
 
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.LimitChanged
-  alias Conductor.Core.Events.StopChanged
+  alias Conductor.Core.Facts.Engineers
+  alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
 
   test "before the first save, the page shows the start values and no count yet", %{conn: conn} do
     # A new StateKeeper has counted no Engineers yet.
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    new_state_keeper()
 
     {:ok, view, _html} = live(conn, "/controls")
 
@@ -38,6 +44,9 @@ defmodule ConductorWeb.ControlsLiveTest do
 
   test "after a save, the page shows the saved values, the queue and the rate of the newest week",
        %{conn: conn} do
+    # An earlier test can leave Cards in Build in the StateKeeper, which would wait in the queue of this one.
+    new_state_keeper()
+
     {:ok, _settings} =
       StateKeeper.save_settings(%{"max_running_cards" => 2, "rate_up_below" => 5})
 
@@ -49,9 +58,11 @@ defmodule ConductorWeb.ControlsLiveTest do
     assert has_element?(view, "#rate-now", "12%")
     assert has_element?(view, "#failure-rate", "between the thresholds")
 
-    send(view.pid, {:event, %BuildQueue{waiting: ["c#2", "c#3"], running: 2, limit: 2}})
+    # A pass with two kept starts: the StateKeeper publishes the BuildQueue Event of two running Engineers.
+    start_engineers(2)
+    :ok = StateKeeper.update(%Engineers{engineers: []})
     assert has_element?(view, "#engineers-running", "2")
-    assert has_element?(view, "#engineers", "2 Cards wait")
+    assert has_element?(view, "#engineers", "0 Cards wait")
   end
 
   test "the page names a rate over the high threshold and under the low one", %{conn: conn} do
@@ -62,30 +73,20 @@ defmodule ConductorWeb.ControlsLiveTest do
     {:ok, _settings} =
       StateKeeper.save_settings(%{"rate_up_below" => 50, "rate_down_above" => 60})
 
-    send(view.pid, {:event, %LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."}})
+    :ok = EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
     assert has_element?(view, "#failure-rate", "under the low threshold")
   end
 
-  test "a move of the limit shows its sentence at the next Event, and other Events change nothing",
-       %{conn: conn} do
+  test "a move of the limit shows its sentence and the new limit at its Event", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/controls")
     refute has_element?(view, "#limit-change")
 
     {:ok, _settings} = StateKeeper.save_settings(%{"max_running_cards" => 1})
-
-    send(
-      view.pid,
-      {:event, %StopChanged{card: "c#1", stop: 1, change: :shown}}
-    )
-
+    Repo.insert!(%Conductor.Runtime.Storage.Setting{name: "limit_change", value: "Lowered: 40%."})
     assert has_element?(view, "#engineer-limit", "6")
 
-    Repo.insert!(%Conductor.Runtime.Storage.Setting{name: "limit_change", value: "Lowered: 40%."})
-
-    send(
-      view.pid,
-      {:event, %LimitChanged{from: 3, to: 2, period: "2026-W49", text: "Lowered: 40%."}}
-    )
+    :ok =
+      EventBus.publish(%LimitChanged{from: 3, to: 2, period: "2026-W49", text: "Lowered: 40%."})
 
     assert has_element?(view, "#limit-change", "Lowered: 40%.")
     assert has_element?(view, "#engineer-limit", "1")
@@ -100,9 +101,38 @@ defmodule ConductorWeb.ControlsLiveTest do
       assert has_element?(view, "[role=alert]", "could not read the Settings")
       refute has_element?(view, "#engineers")
 
-      send(view.pid, {:event, %BuildQueue{waiting: [], running: 1, limit: 3}})
+      :ok = EventBus.publish(%BuildQueue{waiting: [], running: 1, limit: 3})
       assert has_element?(view, "[role=alert]", "could not read the Settings")
     end)
+  end
+
+  test "when the StateKeeper does not answer, the page says so", %{conn: conn} do
+    # The StateKeeper is gone; the next test gets it back, whether this one passes or not.
+    on_exit(fn -> Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper) end)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+
+    {:ok, view, _html} = live(conn, "/controls")
+    assert has_element?(view, "[role=alert]", "could not read the Settings")
+    refute has_element?(view, "#engineers")
+  end
+
+  # A new StateKeeper, with no Card and no count of the Engineers.
+  defp new_state_keeper do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+  end
+
+  # `count` starts that wait in ObanUniqueJob, each of its own Card: the StateKeeper counts each as a running Engineer.
+  defp start_engineers(count) do
+    for _n <- 1..count do
+      card = "conductor##{System.unique_integer([:positive])}"
+
+      :ok =
+        ObanUniqueJob.enqueue(
+          %{command: :start_engineer, card: card, fingerprint: "#{card}:start_engineer"},
+          "A test enqueues it."
+        )
+    end
   end
 
   # The measures of the week 2026-W49, as the StateKeeper saves them (conductor#94): the lead time first, then the
