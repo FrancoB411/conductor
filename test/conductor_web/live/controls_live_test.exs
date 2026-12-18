@@ -26,8 +26,7 @@ defmodule ConductorWeb.ControlsLiveTest do
 
   test "before the first save, the page shows the start values and no count yet", %{conn: conn} do
     # A new StateKeeper has counted no Engineers yet.
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    new_state_keeper()
 
     {:ok, view, _html} = live(conn, "/controls")
 
@@ -45,6 +44,9 @@ defmodule ConductorWeb.ControlsLiveTest do
 
   test "after a save, the page shows the saved values, the queue and the rate of the newest week",
        %{conn: conn} do
+    # An earlier test can leave Cards in Build in the StateKeeper, which would wait in the queue of this one.
+    new_state_keeper()
+
     {:ok, _settings} =
       StateKeeper.save_settings(%{"max_running_cards" => 2, "rate_up_below" => 5})
 
@@ -112,6 +114,12 @@ defmodule ConductorWeb.ControlsLiveTest do
     {:ok, view, _html} = live(conn, "/controls")
     assert has_element?(view, "[role=alert]", "could not read the Settings")
     refute has_element?(view, "#engineers")
+  end
+
+  # A new StateKeeper, with no Card and no count of the Engineers.
+  defp new_state_keeper do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
   end
 
   # `count` starts that wait in ObanUniqueJob, each of its own Card: the StateKeeper counts each as a running Engineer.
