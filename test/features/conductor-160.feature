@@ -19,8 +19,3 @@ Feature: A pull request reaches its Card by the GitHost's own link
     Given a pull request whose link the GitHost set to "neutered"
     When Conductor reads the Card
     Then the Card's Facts name no pull request
-
-  Scenario: The repair closes a Card whose merged pull request lost its link
-    Given an open Card with a merged pull request on branch "*/<n>-*" and no "closes" link
-    When the repair runs
-    Then the Card is closed with a comment that names the pull request, and it reaches Done

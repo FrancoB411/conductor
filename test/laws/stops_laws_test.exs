@@ -15,6 +15,8 @@ defmodule Conductor.Laws.StopsTest do
     starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
+  - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
+    its text, since no code reads the other two columns.
   - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
     session through `Conductor.Core.EngineerState`, a Card whose Engineer sent a later hook after a refusal starts no
     `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
@@ -184,6 +186,21 @@ defmodule Conductor.Laws.StopsTest do
 
       for [before, next] <- Enum.chunk_every(stops, 2, 1, :discard),
           do: assert(DateTime.compare(next.began_at, before.ended_at) != :lt, inspect(stops))
+    end
+  end
+
+  #   Scenario: A new Stop (conductor#528)
+  property "a Stop holds no engineer and no last_hook" do
+    check all(
+            state <- one_of([card_state(), no_ci_state()]),
+            open <- member_of([nil | @causes]),
+            max_runs: 1_000
+          ) do
+      view = StopView.of(@card, known(state, %{}))
+
+      for {:start, fields} <- Stops.changes(open_stop(open), view, @now),
+          do:
+            assert(Map.keys(fields) |> Enum.sort() == [:began_at, :cause, :text], inspect(fields))
     end
   end
 
