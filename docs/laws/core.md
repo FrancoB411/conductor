@@ -373,6 +373,15 @@ tell of red CI or of a stale Epic test runs ([conductor#473](http://127.0.0.1:30
   laws test compares with the Transitions; and a property test of the walk, its Events and the CommandPicker together,
   `test/laws/run_again_runs_the_fix_test.exs`. Why: a request that answers done and runs nothing left conductor#470
   stopped for 25 minutes; the walk uses `Enum`, so the property covers it, and Lean proves the picker for every Event.
+
+**Law 2.2.13. One column order: `later?/2` follows the order of the Stages, and Events reads the same order
+(`LaterFollowsTheStageOrder`).** For any two of the four Stages, `later?(stage, column_of(other))` is true if and only if
+`stage` comes after `other` in Draft, Build, Review, Done. For any Stage and any column, `Events.behind?/2` gives what
+`later?/2` gives ([conductor#525](http://127.0.0.1:3000/dendral/conductor/issues/525)).
+- Where: `command_picker.ex`, `later?/2` and `@columns`; `events.ex`, `behind?/2`.
+- Check: Lynx proof of the law `later_follows_the_stage_order`, and a property test of `behind?/2` in
+  `test/laws/command_picker_laws_test.exs`. Why: a second copy of the order in Events could drift from the move; Lynx
+  translates `later?/2`, but not Events, so the property covers the call.
 ---
 
 ## 3. The Facts

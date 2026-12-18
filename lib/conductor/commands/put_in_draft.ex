@@ -13,6 +13,7 @@ defmodule Conductor.Commands.PutInDraft do
 
   use Conductor.Command,
     name: :put_in_draft,
+    moves_card: true,
     tool: [
       args: [card: "the Card, as <repo>#<n>"]
     ]

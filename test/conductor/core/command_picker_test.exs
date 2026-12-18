@@ -14,6 +14,8 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  doctest CommandPicker, only: [later?: 2]
+
   test "an Event that names the merge as its fix gives one merge Command of its newest commit" do
     event = %CardChanged{
       card: "c#1",
@@ -147,6 +149,24 @@ defmodule Conductor.Core.CommandPickerTest do
              %{command: :merge_pull_request, card: "c#1", fingerprint: "abc", head: "c0ffee1"},
              %{command: :move_card, card: "c#1", fingerprint: "c#1:review", column: "Review"}
            ]
+  end
+
+  test "later?/2 puts each Stage after the columns of the earlier Stages, the one column order of Conductor (conductor#525)" do
+    stages = [:draft, :build, :review, :done]
+
+    for {stage, stage_rank} <- Enum.with_index(stages),
+        {column_stage, column_rank} <- Enum.with_index(stages) do
+      assert CommandPicker.later?(stage, column(column_stage)) == stage_rank > column_rank,
+             "#{stage} against the column #{column(column_stage)}"
+    end
+
+    # A column of no Stage, a column that the Board Sensor has not read, and a Stage that is not one of the four.
+    for stage <- stages,
+        column <- ["Backlog", nil],
+        do: refute(CommandPicker.later?(stage, column))
+
+    for column <- ["Draft", "Build", "Review", "Done"],
+        do: refute(CommandPicker.later?(:gone, column))
   end
 
   test "a Stage that is not one of the four gives no move" do
