@@ -625,19 +625,9 @@ defmodule Conductor.Core.Stops do
   defp start(nil, _at, _view), do: []
   defp start(:unknown, _at, _view), do: []
 
-  defp start(cause, at, %{engineer: engineer} = view) when cause in @causes do
+  defp start(cause, at, view) when cause in @causes do
     at = at |> later(Map.get(view, :ended_at)) |> from_start(Map.get(view, :known_from))
-
-    [
-      {:start,
-       %{
-         cause: cause,
-         began_at: at,
-         engineer: engineer && engineer.session,
-         text: text(cause, view, at),
-         last_hook: engineer && engineer.hook
-       }}
-    ]
+    [{:start, %{cause: cause, began_at: at, text: text(cause, view, at)}}]
   end
 
   # The start of a Stop at `at`, no earlier than Conductor's start `from` (`Known.began/2`, conductor#516).

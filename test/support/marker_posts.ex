@@ -14,11 +14,9 @@ defmodule Conductor.MarkerPosts do
 
   alias Conductor.Check.Calls
 
-  # Each module outside the Commands that may post a comment, with its reason.
-  @allowed %{
-    "Mix.Tasks.Conductor.RepairLinks" =>
-      "the one-time repair of conductor#160, an Owner tool outside the loop; its comments hold no marker"
-  }
+  # Each module outside the Commands that may post a comment, with its reason. None now: the one-time repair of
+  # conductor#160 was the last, and conductor#528 deleted it.
+  @allowed %{}
 
   @doc "The modules outside the Commands that may post a comment, each with its reason."
   def allowed, do: @allowed

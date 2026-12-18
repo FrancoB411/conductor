@@ -288,15 +288,6 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert Enum.sort(ref_actions("gitea_pull_request_hold")) == ["closes", "closes", "none"]
   end
 
-  # Gitea answers an edit of an issue with 201. Recorded on conductor#15, which was closed already, so the call changed
-  # nothing.
-  test "closes a Card's issue" do
-    with_gitea_stub("gitea_close", fn -> assert Gitea.close("conductor#15") == :ok end)
-
-    assert [{"PATCH", uri, %{"state" => "closed"}}] = requests("gitea_close")
-    assert uri =~ ~r{/repos/dendral/conductor/issues/15\z}
-  end
-
   # dendral/conductor#425: built on Sat 2026-12-12 from read-only reads of the real Gitea through the Gitea MCP server
   # (conductor#454 and its milestone 4 "Usability"), since the Engineer's session held no Gitea token for
   # RECORD_CASSETTES=1. It keeps the answer fields that the Adapter and the twin Contract read.

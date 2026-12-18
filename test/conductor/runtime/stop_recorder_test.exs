@@ -92,8 +92,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     StopsPass.run(DateTime.add(@t0, 40))
 
-    assert [%Stop{cause: "owner-decision", ended_at: nil, last_hook: "Notification"}] =
-             stops(card)
+    assert [%Stop{cause: "owner-decision", ended_at: nil}] = stops(card)
+
+    # The row holds no engineer and no last_hook: no code reads them (conductor#528).
+    assert Repo.query!("SELECT engineer, last_hook FROM stops WHERE card = ?", [card]).rows == [
+             [nil, nil]
+           ]
 
     # The Owner approves 5 minutes later, and the tool runs: the PostToolUse hook writes the line.
     approved = DateTime.add(@t0, 330)
