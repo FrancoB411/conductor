@@ -160,13 +160,12 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   @impl true
   @doc """
-  The lines that the Owner typed in the TechLead's session since `since` (Unix seconds), from the transcripts of
-  Claude Code for the TechLead's folder, which Conductor's own user reads (`ClaudeCode.Wrapper.owner_lines/3`,
-  conductor#94).
+  The prompts of the TechLead's session since `since` (Unix seconds), from the transcripts of Claude Code for the
+  TechLead's folder, which Conductor's own user reads (`ClaudeCode.Wrapper.prompts/3`, conductor#94).
   """
-  @spec owner_lines(integer()) :: {:ok, [map()]} | {:error, term()}
-  def owner_lines(since),
-    do: Wrapper.owner_lines(Place.projects(:tech_lead), Place.dir(:tech_lead), since)
+  @spec prompts(integer()) :: {:ok, [map()]} | {:error, term()}
+  def prompts(since),
+    do: Wrapper.prompts(Place.projects(:tech_lead), Place.dir(:tech_lead), since)
 
   @impl true
   @doc """

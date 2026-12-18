@@ -193,4 +193,75 @@ defmodule Conductor.Inputs.API.HookRouteTest do
     assert [%{via: via}] = grants(command)
     assert via != "tech lead click"
   end
+
+  # conductor#524, the rule "Only an Owner line reaches the grant reader" (guides/architecture/tool-policy.md, section
+  # 4): the route hands a line of the TechLead's chat to the grant reader only when `EngineerState.from/2` names the
+  # Owner as its sender. The hook script asks with `answer=claude_code`.
+  defp typed(tech_lead, line),
+    do:
+      tech_lead
+      |> put_req_header("content-type", "application/json")
+      |> dispatch(
+        ConductorWeb.Endpoint,
+        :post,
+        "/api/hooks/user_prompt_submit?answer=claude_code",
+        Jason.encode!(%{"hook_event_name" => "UserPromptSubmit", "prompt" => line})
+      )
+      |> json_response(200)
+
+  test "Conductor types the to-do list into the TechLead's chat: no grant line, no grant reply",
+       %{
+         tech_lead: tech_lead
+       } do
+    card = card_in("Ready")
+    [_repo, number] = String.split(card, "#")
+
+    to_do =
+      Conductor.Prompts.fill("tech_lead/to_do",
+        fingerprint: "v1:abc",
+        time: "Fri 18 Dec 14:00",
+        count: "1 item.",
+        items: "1. #{card} waits on you."
+      )
+
+    # The second line of Conductor would name a grant, were it the Owner's.
+    for line <- [to_do, "build #{number}. <!-- from=conductor -->"] do
+      assert %{"granted" => nil, "reason" => reason} = typed(tech_lead, line)
+      assert reason =~ "conductor"
+    end
+
+    assert grants(card) == []
+  end
+
+  test "an Engineer's wake-up and a line of the TechLead grant nothing", %{tech_lead: tech_lead} do
+    card = card_in("Ready")
+    [_repo, number] = String.split(card, "#")
+
+    for line <- [
+          "<task-notification>\n<status>completed</status>\n</task-notification>",
+          "build #{number}. <!-- from=tech-lead -->"
+        ] do
+      assert %{"granted" => nil} = typed(tech_lead, line)
+    end
+
+    assert grants(card) == []
+  end
+
+  test "the Owner types a grant line: the grant reader records it, and the reply holds the reminder",
+       %{
+         tech_lead: tech_lead
+       } do
+    card = card_in("Ready")
+    [_repo, number] = String.split(card, "#")
+    reminder = Conductor.Inputs.SessionStart.reminder()
+
+    assert %{
+             "hookSpecificOutput" => %{
+               "hookEventName" => "UserPromptSubmit",
+               "additionalContext" => ^reminder
+             }
+           } = typed(tech_lead, "build #{number}")
+
+    assert [%{via: "tech lead chat"}] = grants(card)
+  end
 end

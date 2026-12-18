@@ -1,0 +1,12 @@
+{
+  "note": "The UserPromptSubmit input of the turn that Claude Code 2.1.316 starts at the end of a background Bash call (conductor#524), with the paths and the session id replaced.",
+  "input": {
+    "session_id": "31fd1166-c041-4433-9d48-4f218c94ebc7",
+    "transcript_path": "/home/engineer/.claude/projects/-home-engineer-clone/31fd1166-c041-4433-9d48-4f218c94ebc7.jsonl",
+    "cwd": "/home/engineer/clone",
+    "prompt_id": "7c01dccd-fdb2-41b3-9aca-5f22d3d1c72b",
+    "permission_mode": "default",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "<task-notification>\n<task-id>b00rmphn3</task-id>\n<tool-use-id>toolu_01SqjK1vweEoYHYN1rNQ9MVn</tool-use-id>\n<output-file>/tmp/claude/tasks/b00rmphn3.output</output-file>\n<status>completed</status>\n<summary>Background command \"Run sleep 8 then echo probe-done in background\" completed (exit code 0)</summary>\n</task-notification>"
+  }
+}
