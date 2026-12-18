@@ -16,6 +16,10 @@ defmodule Conductor.Command do
   - `optional`: more params in the same form, which a job may lack. A job that has them all gives them all; a job that
     lacks one gives only `params`. A job that lacks a param of `params` gives only `card`.
   - `run_off_board`: `true` when a removal of the Card from the Board does not cancel the Command's job.
+  - `moves_card`: `true` when the Command moves a Card from one state to the next: its moves, its merge, the update of
+    its branch, its code review, and each start, restart, end or message of its Engineer (conductor#492). A queued job
+    of such a Command is the Card's Command in flight, "Conductor acts" (`StateKeeper.StopTable.acting/0`). A report of
+    a Delay or of a change, a note to the TechLead and the other Commands move no Card (conductor#525).
   - `tool`: the MCP tool of a Command that a Role sends through the API (conductor#311), as `[args: [arg: "..."],
     optional: [arg: "..."]]`: each argument that it needs or may take, with its meaning, each one string literal, since
     `Conductor.CommandFiles` reads it from the source. Its text, what it does and when to call it, is the prompt

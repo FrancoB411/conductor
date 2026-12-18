@@ -19,6 +19,7 @@ defmodule Conductor.Commands.ReviewCode do
 
   use Conductor.Command,
     name: :review_code,
+    moves_card: true,
     params: [card: "card", head: "head"],
     optional: [again: "again"]
 
