@@ -40,8 +40,7 @@ defmodule Conductor.Core.Lifecycle.Checks.RequiredChecksReported do
 
   def check(_facts), do: :pass
 
-  defp behind?(%{behind: behind}), do: is_binary(behind)
-  defp behind?(_pull_request), do: false
+  defp behind?(pull_request), do: is_binary(Map.get(pull_request, :behind))
 
   @impl true
   def fix, do: nil

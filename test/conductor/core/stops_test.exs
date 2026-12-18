@@ -621,6 +621,23 @@ defmodule Conductor.Core.StopsTest do
   end
 
   # conductor#446: who ends the Cause of an item decides whether it makes Conductor type the TechLead's to-do list.
+  # conductor#516: a Stop starts no earlier than Conductor's start, and each Cause names who ends it.
+  describe "Known.began/2 and Known.ender/2" do
+    test "a Stop starts no earlier than Conductor's start, and at its own time when that start is unknown" do
+      assert Known.began(100, nil) == 100
+      assert Known.began(100, 160) == 160
+      assert Known.began(200, 160) == 200
+    end
+
+    test "no Stop names no ender; CI ends ci-running only within its wait" do
+      assert Known.ender(nil, true) == nil
+      assert Known.ender("ci-running", false) == "ci"
+      assert Known.ender("ci-running", true) == "tech-lead"
+      assert Known.ender("engineer-waiting", true) == "build-queue"
+      assert Known.ender("merge-not-run", false) == "tech-lead"
+    end
+  end
+
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
       refute Stops.needs_action?(%{cause: "ci-running", text: "Pushed."})
