@@ -6,16 +6,16 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
   prompt from a file in that folder (`--system-prompt-file`), so a large diff never meets the length limit of one
   argument; the ask is the one message.
 
-  `timeout` from coreutils limits the call to `timeout_secs` seconds, and kills `claude` 10 seconds after that when it
-  has not quit. A call that runs out of time gives `{:error, :timeout}`.
+  `timeout` from coreutils limits the call to `timeout_secs` seconds, and kills `claude` `kill_after_secs` seconds
+  (its grace time) after that when it has not quit. A call that runs out of time gives `{:error, :timeout}`.
 
   The model is the `model` of the config, the Engineer's model when it names none: `claude` then uses its default,
   and the answer names the model that wrote it.
 
   The module builds the command as a program and its argument list, with no shell.
 
-  Config (`config :conductor, Conductor.Adapters.Reviewer.ClaudeCode`): `claude` (the program), `timeout_secs` and
-  `model`, with fixed defaults in config/config.exs.
+  Config (`config :conductor, Conductor.Adapters.Reviewer.ClaudeCode`): `claude` (the program), `timeout_secs`,
+  `kill_after_secs` and `model`, with fixed defaults in config/config.exs.
 
   **Bound:** one folder with one prompt file for each review that runs, at most the size of the prompt, a few MB with a
   large diff. No folder stays after its review (guides/architecture/capacity.md).
@@ -66,7 +66,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
   defp arguments(file, ask) do
     model = if model = setting(:model), do: ["--model", model], else: []
 
-    ["--kill-after=10", "#{setting(:timeout_secs)}", setting(:claude)] ++
+    ["--kill-after=#{setting(:kill_after_secs)}", "#{setting(:timeout_secs)}", setting(:claude)] ++
       ~w(-p --max-turns 1 --tools) ++
       [""] ++
       ~w(--no-session-persistence --output-format json --system-prompt-file) ++

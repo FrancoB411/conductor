@@ -143,7 +143,9 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   so the marker alone tells Conductor not to send the Engineer its own comment back. (kept by
   `test/features/conductor_350_test.exs`)
 - **The hook waits 2 seconds at most.** When the API does not answer in time, the hook gives no answer, and the coding
-  tool's settings decide. The deny rules of the settings still refuse each refused command.
+  tool's settings decide. The deny rules of the settings still refuse each refused command. The hook of a live session
+  gives up before the 5-second limit that the settings give Claude Code, so Claude Code never stops a hook that still
+  waits (kept by `test/conductor/adapters/ai_session/claude_code/session_settings_test.exs`).
 
 - **The hook scans each reply and each tool output.** At the end of each turn, the Stop hook sends the session's
   reply to `POST /api/hooks/stop`. A reply that holds a secret form of the secret redaction

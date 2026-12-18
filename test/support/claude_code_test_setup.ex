@@ -29,6 +29,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TestSetup do
 
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Tokens
 
   @envs ~w(FAKE_TMUX_LOG FAKE_TMUX_SESSIONS FAKE_TMUX_SCREENS FAKE_SUDO_LOG SESSION_USER_TEST
            SESSION_USER_HOMEBASE SESSION_USER_EXIT_WAIT SESSION_USER_GRACE)
@@ -181,6 +182,32 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TestSetup do
       System.put_env("PATH", path)
       Enum.each(@envs, &System.delete_env/1)
     end)
+  end
+
+  @doc """
+  Writes the settings of the TechLead's session in `tmp`, with its hook on the API at `api_url` and the give-up time
+  `hook_secs`, and gives the settings and the session folder, as `Conductor.Test.HookServer.run_hook/3` takes them.
+  `write` writes the settings, as `ClaudeCode.write_settings(:tech_lead, [], [])` does: the caller names it, since
+  ClaudeCode is inside the boundary of the Adapters. The caller saves the config of ClaudeCode and puts it back after.
+  """
+  def tech_lead_hooks(tmp, api_url, hook_secs, write) do
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.merge(config,
+        folder: Path.join(tmp, "engineers"),
+        api_urls: [api_url],
+        hook_secs: hook_secs
+      )
+    )
+
+    :ok = Tokens.write_tech_lead()
+    :ok = write.()
+    dir = Path.join([tmp, "engineers", "tech-lead"])
+    settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
+    %{settings: settings, dir: dir}
   end
 
   # ClaudeCode as the Engineer and the only tool of the app, with `settings` over its config.

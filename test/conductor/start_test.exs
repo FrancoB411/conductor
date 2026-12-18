@@ -6,6 +6,7 @@ defmodule Conductor.StartTest do
   alias Conductor.Start
   alias Conductor.Start.Boot
   alias Conductor.StartCommand
+  alias Conductor.Test.OldSession
 
   @moduletag :tmp_dir
 
@@ -169,9 +170,9 @@ defmodule Conductor.StartTest do
       {:os_pid, live} = Port.info(old, :os_pid)
       on_exit(fn -> System.cmd("sh", ["-c", "kill #{live}"]) end)
 
-      gone = Port.open({:spawn_executable, System.find_executable("true")}, [:exit_status])
-      {:os_pid, dead} = Port.info(gone, :os_pid)
-      assert_receive {^gone, {:exit_status, 0}}
+      # The child waits for one line, so its port is still open when the test reads its number (conductor#445).
+      {gone, dead} = OldSession.child_that_waits()
+      OldSession.end_child(gone)
 
       assert :ok = start(tmp, cmd: old_session([dead]), wait_ms: 0)
       assert {:error, reason} = start(tmp, cmd: old_session([dead, live]), wait_ms: 0)

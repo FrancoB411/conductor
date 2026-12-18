@@ -203,12 +203,14 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
   ]
 
 # The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). claude is the
-# program; timeout_secs limits one review; model nil runs the default model of claude, as the Engineer does.
+# program; timeout_secs limits one review, and kill_after_secs is the grace time after it before KILL; model nil
+# runs the default model of claude, as the Engineer does.
 config :conductor, :reviewer, Conductor.Adapters.Reviewer.ClaudeCode
 
 config :conductor, Conductor.Adapters.Reviewer.ClaudeCode,
   claude: "claude",
   timeout_secs: 600,
+  kill_after_secs: 10,
   model: nil
 
 # At each start of the copy that does the work, ObanUniqueJob writes the settings of the TechLead's session with the

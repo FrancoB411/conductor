@@ -9,6 +9,7 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Reviewer.ClaudeCode
+  alias Conductor.Test.ReviewTimeout
 
   setup do
     saved = Application.fetch_env!(:conductor, ClaudeCode)
@@ -67,18 +68,17 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
   end
 
   test "a call that `timeout` must KILL after its grace time (exit 137) also gives a timeout" do
-    # The stand-in is an Elixir script: its VM must start and ignore TERM before `timeout` sends TERM. On a loaded CI
-    # runner the VM can take more than 1 s to start, and then TERM ends the call (exit 124), so the limit is 5 s. A call
-    # that TERM ends still takes about 5 s, under the 10 s that the test asserts.
+    # The limits leave the stand-in's VM time to start and ignore TERM before TERM comes (Conductor.Test.ReviewTimeout,
+    # conductor#445).
     config = Application.fetch_env!(:conductor, ClaudeCode)
-    Application.put_env(:conductor, ClaudeCode, Keyword.put(config, :timeout_secs, 5))
+    Application.put_env(:conductor, ClaudeCode, Keyword.merge(config, ReviewTimeout.settings()))
     System.put_env("FAKE_REVIEW_SLEEP", "30")
     System.put_env("FAKE_REVIEW_IGNORE_TERM", "1")
 
     {micros, result} = :timer.tc(fn -> ClaudeCode.review("conductor#416", "prompt", "ask") end)
     assert result == {:error, :timeout}
-    # The 10 seconds of `--kill-after` passed, so KILL ended the call, not TERM.
-    assert micros > 10_000_000
+    # The grace time passed, so KILL ended the call, not TERM.
+    assert micros > ReviewTimeout.killed_after_micros()
   end
 
   test "a call that exits with an error gives its exit code and its output" do
