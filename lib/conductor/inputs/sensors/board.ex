@@ -25,9 +25,14 @@ defmodule Conductor.Inputs.Sensors.Board do
   it. A Gitea error stops the run; the next tick reads the board again.
 
   Then `read/1` reads each Card that the StateKeeper last saw in Build or Review and that left them, such as a Card that
-  the Owner moved back to Draft or into Done (conductor#98). A Card that the Owner took off the Board gets a `Column`
-  Fact of no column, so the StateKeeper ends its work and no longer names it in Build or Review (conductor#58). Any
-  other Gitea error stops the run, as above. It reads no other Card in Draft or Done (conductor#49).
+  the Owner moved back to Draft or into Done (conductor#98), and each Card whose Engineer runs and that the StateKeeper
+  does not hold, such as after a start with no saved copy (conductor#541). So only Gitea's answer ends that Engineer.
+  A Card that the Owner took off the Board gets a `Column` Fact of no column, so the StateKeeper ends its work and no
+  longer names it in Build or Review (conductor#58). Any other Gitea error stops the run, as above. It reads no other
+  Card in Draft or Done (conductor#49).
+
+  The Card of an Engineer comes from its session name, which holds the repo in lowercase. So a Card of Build or Review
+  that the read of those columns named, with any capitals, is not read again under the lowercase name.
   """
   @spec read_all() :: :ok
   def read_all do
@@ -39,8 +44,17 @@ defmodule Conductor.Inputs.Sensors.Board do
       end
 
     :ok = StateKeeper.update(%BuildOrder{order: columns |> List.keyfind!("Build", 0) |> elem(1)})
-    seen = Enum.flat_map(columns, &elem(&1, 1))
-    Enum.each(StateKeeper.cards_in(@columns) -- seen, &read_left/1)
+    read_all_left(Enum.flat_map(columns, &elem(&1, 1)))
+  end
+
+  # Reads each Card that the StateKeeper names (`StateKeeper.cards_in/1`) and that the read of Build and Review did
+  # not name, `seen`, compared without case (see `read_all/0`).
+  defp read_all_left(seen) do
+    seen = MapSet.new(seen, &String.downcase/1)
+
+    StateKeeper.cards_in(@columns)
+    |> Enum.reject(&MapSet.member?(seen, String.downcase(&1)))
+    |> Enum.each(&read_left/1)
   end
 
   defp read_left(card) do
