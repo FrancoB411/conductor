@@ -824,9 +824,45 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          mergeable: pull["mergeable"],
          ci_commit: status["sha"] || sha,
          base: get_in(pull, ["base", "sha"]),
-         reported: reported(statuses)
+         reported: reported(statuses),
+         merge_commit: merge_commit(pull)
        }}
     end
+  end
+
+  # The commit that the merge made on master (conductor#514); nil before the merge. Gitea answers it as
+  # `merge_commit_sha`.
+  defp merge_commit(%{"merged" => true, "merge_commit_sha" => sha}) when is_binary(sha), do: sha
+  defp merge_commit(_pull), do: nil
+
+  @impl true
+  @doc """
+  The statuses on the merge commit `commit` of the Card's repo, but those that Conductor posted (conductor#514): each
+  status of a CI job of master, and each status that a script posts, such as the smoke test that `dendral infra apply`
+  posts. Their combined state counts them as `ci/1` counts the jobs of a pull request, and `failed` names each red one
+  by its context.
+  """
+  @spec merge_statuses(String.t(), String.t()) ::
+          {:ok, Conductor.Adapters.GitHost.merge_statuses()} | {:error, term()}
+  def merge_statuses(card, commit) do
+    {repo, _number} = parse(card)
+
+    with {:ok, statuses} <- commit_statuses(repo, commit) do
+      statuses = Enum.reject(statuses, &own?/1)
+
+      {:ok,
+       %{
+         ci: combined(statuses),
+         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name)
+       }}
+    end
+  end
+
+  # Each status on the commit `commit` of `repo`, of any account.
+  defp commit_statuses(repo, commit) do
+    with {:ok, status} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{commit}/status", []),
+         do: {:ok, status["statuses"] || []}
   end
 
   @impl true
@@ -868,9 +904,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # The red statuses of the Gitea Actions jobs of the commit `commit` of `repo`.
   defp red_jobs(repo, commit) do
-    with {:ok, status} <-
-           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits/#{commit}/status", []),
-         do: {:ok, Enum.filter(jobs(status["statuses"] || []), &red?/1)}
+    with {:ok, statuses} <- commit_statuses(repo, commit),
+         do: {:ok, Enum.filter(jobs(statuses), &red?/1)}
   end
 
   # The log of each job of `statuses`, in order; the first read that fails stops the reads.

@@ -48,7 +48,8 @@ defmodule Conductor.Core.Facts.RunAgain do
   What `request` did, from the walk `walk` and the results `results` of the Card's Facts with the request, and the
   Events `events` of that walk:
 
-  - `:ran`: the Events hold the Check's fix, keyed with the time of the request; or the Check ran again and passes.
+  - `:ran`: the Events hold the Check's fix, keyed with the time of the request; or the Check ran again and passes; or
+    the walk is done and ran the Check again, as it runs `Shipped` after a merge, whatever it gives (conductor#514).
   - `{:not_run, reason}`: the walk stops at the Check, but its fix has nothing to run on these Facts.
   - `{:not_reached, reason}`: the walk stops before the Check, or the Card is done, so the Check does not run.
   """
@@ -58,19 +59,24 @@ defmodule Conductor.Core.Facts.RunAgain do
     cond do
       fix_runs?(events, at) -> :ran
       match?(%{check: ^check, again: ^at}, walk) -> {:not_run, nothing_to_run(check)}
-      ran?(request, results, :pass) -> :ran
+      ran?(request, results, wanted(walk)) -> :ran
       true -> {:not_reached, not_reached(check, walk)}
     end
   end
+
+  # The result of a Check that ran again that runs the request: a pass; any result once the walk is done, as a merged
+  # Card runs Shipped (conductor#514).
+  defp wanted(%{stage: :done}), do: :any
+  defp wanted(_walk), do: :pass
 
   # True when the CheckRanAgain Event of the request holds a Command.
   defp fix_runs?(events, at),
     do: Enum.any?(events, &match?(%CheckRanAgain{again: ^at, commands: [_ | _]}, &1))
 
-  # True when the walk ran the Check of the request again, with the result `result`.
+  # True when the walk ran the Check of the request again, with the result `result`, or with any result for `:any`.
   defp ran?(%__MODULE__{check: check, at: at}, results, result) do
     case results do
-      %{^check => %{fingerprint: fingerprint, result: ^result}} ->
+      %{^check => %{fingerprint: fingerprint, result: ran}} when result in [ran, :any] ->
         String.ends_with?(fingerprint, Fingerprinter.again("", at))
 
       _none ->

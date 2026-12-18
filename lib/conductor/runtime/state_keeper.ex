@@ -160,6 +160,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def card(card), do: GenServer.call(__MODULE__, {:card, card})
 
   @doc """
+  The result of the Check `Shipped` of the merged `card` (`Conductor.Core.Lifecycle.shipped/2`, conductor#514). Nil
+  before the merge, for a Card it holds no Facts of, and after a restart until the next read of the Card: it keeps the
+  results in memory only. `StateKeeper.Stops.shipped/1` gives it to the `card` query with the word of its pill.
+  """
+  @spec shipped(binary()) :: :pass | :fail | :wait | nil
+  def shipped(card), do: GenServer.call(__MODULE__, {:shipped, card})
+
+  @doc """
   The time of the last `Clock` Fact, in Unix seconds (conductor#126). The API reads the time here, not from the Clock
   (guides/architecture/loop-and-state.md). The start sends the first `Clock` Fact before the work that asks
   (`Conductor.Inputs.Sensors.Clock.first_read/0`). Before the first `Clock` Fact, as right after a restart of the
@@ -406,6 +414,16 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
+
+  def handle_call({:shipped, card}, _from, state) do
+    case state.cards do
+      %{^card => %{facts: facts, results: results}} ->
+        {:reply, Lifecycle.shipped(facts, results), state}
+
+      _none ->
+        {:reply, nil, state}
+    end
+  end
 
   def handle_call(:now, _from, state), do: {:reply, clock(state.stops), state}
 

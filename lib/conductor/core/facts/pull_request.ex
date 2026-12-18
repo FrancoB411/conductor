@@ -11,6 +11,11 @@ defmodule Conductor.Core.Facts.PullRequest do
   conflict with master (`NoConflicts`), and `ci_commit` is the commit whose statuses gave `ci` (`CommitMatches`)
   (conductor#122). Each is nil in a row saved before conductor#122, and in a Fact of the test GitHost that does not
   set it.
+
+  `merge_commit` is the commit that the merge of the pull request made on master, nil before the merge (conductor#514).
+  `merge_ci` is the combined state of the statuses on that commit (`success`, `failure` or `pending`; nil for none), and
+  `merge_failed` names each red status, such as a smoke test. The GitHost Sensor reads them only for a merged Card whose
+  text names a smoke test (`Conductor.Core.CardSpec.smoke?/1`): the Check `Shipped` passes any other Card at once.
   """
 
   @type t :: %__MODULE__{
@@ -24,7 +29,10 @@ defmodule Conductor.Core.Facts.PullRequest do
           behind: String.t() | nil,
           title: String.t() | nil,
           mergeable: boolean() | nil,
-          ci_commit: String.t() | nil
+          ci_commit: String.t() | nil,
+          merge_commit: String.t() | nil,
+          merge_ci: String.t() | nil,
+          merge_failed: [String.t()]
         }
 
   @enforce_keys [:card]
@@ -38,7 +46,10 @@ defmodule Conductor.Core.Facts.PullRequest do
     :title,
     :mergeable,
     :ci_commit,
+    :merge_commit,
+    :merge_ci,
     merged: false,
-    files: []
+    files: [],
+    merge_failed: []
   ]
 end

@@ -13,7 +13,9 @@ defmodule Conductor.Core.Facts do
 
   A `Card` Fact also puts the Card's `:spec` Fact: the syntactic rules of the Card's spec that its text breaks
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
-  (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules.
+  (guides/architecture/boundary.md, rule 13); the `spec-invalid` Stop names its rules. It also puts `:smoke`, true,
+  when the Card's text names a smoke test (`Conductor.Core.CardSpec.smoke?/1`, conductor#514), for the `Shipped`
+  Check; a Card with no smoke test has no `:smoke` key, so its Facts stay as before.
 
   An `Epic` Fact is the Epic that the Card names, its Feature, and the Epic test on the newest commit of the Card's
   pull request (conductor#201). A Card of no Epic has no `:epic` key, so its Facts stay as before. A Feature that is
@@ -50,6 +52,7 @@ defmodule Conductor.Core.Facts do
           optional(:card) => Card.t(),
           optional(:approved) => Card.t(),
           optional(:spec) => [String.t()],
+          optional(:smoke) => true,
           optional(:column) => String.t() | nil,
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t(),
@@ -131,7 +134,8 @@ defmodule Conductor.Core.Facts do
   @spec put(t(), fact()) :: t()
   def put(facts, fact), do: facts |> put_fact(fact) |> Approval.approve()
 
-  defp put_fact(facts, %Card{} = card), do: facts |> Map.put(:card, card) |> put_spec()
+  defp put_fact(facts, %Card{} = card),
+    do: facts |> Map.put(:card, card) |> put_spec() |> put_smoke()
 
   defp put_fact(facts, %{epic: nil, scenarios: _scenarios}),
     do: facts |> Map.delete(:epic) |> put_spec()
@@ -184,6 +188,11 @@ defmodule Conductor.Core.Facts do
   end
 
   defp put_spec(facts), do: facts
+
+  # `:smoke` true when the text of the Card names a smoke test, and no `:smoke` key otherwise (conductor#514).
+  defp put_smoke(%{card: %Card{body: body}} = facts) do
+    if CardSpec.smoke?(body), do: Map.put(facts, :smoke, true), else: Map.delete(facts, :smoke)
+  end
 
   @doc "The commits of the Card's pull request on which CI failed, oldest first: an empty list for none."
   @spec failed_commits(t()) :: [String.t()]

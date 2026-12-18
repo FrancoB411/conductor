@@ -5,26 +5,30 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   Card's `PullRequest` Fact; every comment on the Card and on that pull request gives its `Comments` Fact, which keeps
   those of the Owner and the TechLead (conductor#57). With the newest commit of the pull request, `EpicReader` reads the
   Card's `Epic` Fact from the Card's milestone (conductor#201, conductor#425). With the newest commit of master, it reads the checks that the repo's CI files
-  require, for the Card's `RequiredChecks` Fact (conductor#122). It reads through the GitHost Adapter and changes nothing.
+  require, for the Card's `RequiredChecks` Fact (conductor#122). For a merged pull request of a Card whose text names a
+  smoke test (`Conductor.Core.CardSpec.smoke?/1`), it reads the statuses of the merge commit on master, for the Check
+  `Shipped` (conductor#514); it reads none for any other Card, which `Shipped` passes at once. It reads through the
+  GitHost Adapter and changes nothing.
   """
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Core.CardSpec
   alias Conductor.Core.Facts.Comments
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Inputs.Sensors.GitHost.EpicReader
 
   @doc """
-  The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, which is in the
-  milestone with the id `milestone`, or in none for nil. The `RequiredChecks` Fact is nil for a Card with no open pull
-  request.
+  The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, whose text is
+  `body`, and which is in the milestone with the id `milestone`, or in none for nil. The `RequiredChecks` Fact is nil
+  for a Card with no open pull request.
   """
-  @spec read(String.t(), pos_integer() | nil) ::
+  @spec read(String.t(), String.t(), pos_integer() | nil) ::
           {PullRequest.t(), Conductor.Core.Facts.Epic.t(), Comments.t(), RequiredChecks.t() | nil}
-  def read(card, milestone) do
+  def read(card, body, milestone) do
     {:ok, pull_request} = GitHost.pull_request(card)
     files = files(card, pull_request)
-    fact = fact(card, pull_request, files)
+    fact = card |> fact(pull_request, files) |> shipped(body)
     {:ok, comments} = GitHost.discussion(card, fact.number)
 
     {fact, EpicReader.read(card, milestone, fact.head), Comments.of(card, comments),
@@ -65,8 +69,23 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
       title: Map.get(pull_request, :title),
       mergeable: Map.get(pull_request, :mergeable),
       ci_commit: Map.get(pull_request, :ci_commit),
+      merge_commit: Map.get(pull_request, :merge_commit),
       files: files
     }
+
+  # The statuses of the merge commit, for a merged Card whose text names a smoke test (conductor#514). A failed read
+  # raises, as each read of the GitHost Sensor does.
+  defp shipped(%PullRequest{merged: true, merge_commit: commit} = fact, body)
+       when is_binary(commit) do
+    if CardSpec.smoke?(body) do
+      {:ok, %{ci: ci, failed: failed}} = GitHost.merge_statuses(fact.card, commit)
+      %{fact | merge_ci: ci, merge_failed: failed}
+    else
+      fact
+    end
+  end
+
+  defp shipped(fact, _body), do: fact
 
   # The files that the Card's pull request changes, read once for both Facts. A failed read raises, as each read of the
   # GitHost Sensor does: then the Sensor sends no Fact, and no RequiredChecks Fact leaves out a job on files that

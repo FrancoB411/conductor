@@ -33,6 +33,7 @@ defmodule Conductor.Core.Lifecycle.WaitTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.Lifecycle.ValidSpec
 
@@ -90,7 +91,15 @@ defmodule Conductor.Core.Lifecycle.WaitTest do
         card: %Card{card: "c#1", labels: ["change/" <> "irreversible"]}
       }
     ],
-    PullRequestMerged => [%{pull_request: @open}]
+    PullRequestMerged => [%{pull_request: @open}],
+    # The smoke tests on the merge commit have not reported, or still run (conductor#514).
+    Shipped => [
+      %{smoke: true, pull_request: %{@open | merged: true, merge_commit: "m1"}},
+      %{
+        smoke: true,
+        pull_request: %{@open | merged: true, merge_commit: "m1", merge_ci: "pending"}
+      }
+    ]
   }
 
   # The Checks that read only Facts that Conductor or a person set, so none of them waits on outside work.

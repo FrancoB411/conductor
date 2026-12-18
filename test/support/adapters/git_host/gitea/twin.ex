@@ -244,6 +244,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
          })}
       )
 
+  @doc """
+  A CI job of master, or the smoke test of `dendral infra apply`, posts the status `context` with the state `state`,
+  such as `failure`, on the merge commit of the Card's pull request (conductor#514).
+  """
+  @spec post_merge_status(String.t(), String.t(), String.t()) :: :ok
+  def post_merge_status(card, context, state),
+    do:
+      update(
+        &{:ok,
+         Answers.post_merge_status(&1, card, %{
+           "context" => context,
+           "status" => state,
+           "description" => "",
+           "target_url" => ""
+         })}
+      )
+
+  @doc "The newest state of each status context on the merge commit of the Card's pull request (conductor#514)."
+  @spec merge_statuses(String.t()) :: %{String.t() => String.t()}
+  def merge_statuses(card), do: read(&Answers.merge_statuses(&1, card))
+
   @doc "How many commit statuses Conductor posted on the Card's repo, on any commit (conductor#54)."
   @spec status_posts(String.t()) :: non_neg_integer()
   def status_posts(card), do: read(&Answers.status_posts(&1, card))

@@ -71,7 +71,7 @@ read a record for the why.
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
-| A merged pull request | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |  |
+| A merged pull request | [Shipped only warns after the merge](20261218020136-shipped-only-warns.md) | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |
 | An Epic and its Epic test | [The milestone is the Epic](20261212224205-the-milestone-is-the-epic.md) | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |

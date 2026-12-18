@@ -39,6 +39,8 @@ defmodule Conductor.Test.CoreGenerators do
   @irreversible "change/irreversible"
   # The times of the requests to run a Check again, and of the requests that a review answers.
   @times ["2026-12-09T10:00:00Z", "2026-12-09T11:00:00Z"]
+  # A Card text whose Definition of Done names a smoke test (conductor#514).
+  @smoke_text CardText.valid(put: %{"Success Criteria" => "- It runs live. Test: smoke"})
 
   @doc "The Card of every generated Fact: one Card, so all the Facts of a history are its Facts."
   @spec card() :: String.t()
@@ -138,11 +140,19 @@ defmodule Conductor.Test.CoreGenerators do
     end
   end
 
-  @doc "The `Card` Fact: a text that passes the rules or an empty one, with or without the Irreversible label."
+  @doc """
+  The `Card` Fact: a text that passes the rules, one that also names a smoke test (conductor#514), or an empty one,
+  with or without the Irreversible label.
+  """
   @spec card_fact() :: StreamData.t(Card.t())
   def card_fact do
     gen all(
-          body <- frequency([{5, constant(CardText.valid())}, {1, constant("")}]),
+          body <-
+            frequency([
+              {4, constant(CardText.valid())},
+              {2, constant(@smoke_text)},
+              {1, constant("")}
+            ]),
           labels <-
             frequency([
               {4, member_of([["Building"], []])},
@@ -155,13 +165,16 @@ defmodule Conductor.Test.CoreGenerators do
 
   @doc """
   The `PullRequest` Fact: no pull request, or one with a head, a CI result, the commit of that result, merged or not,
-  and the fields of conductor#122 (title, mergeable, behind) set, nil or bad.
+  and the fields of conductor#122 (title, mergeable, behind) set, nil or bad. A merged one may name its merge commit,
+  with any combined state of its statuses and red statuses (conductor#514).
   """
   @spec pull_request() :: StreamData.t(PullRequest.t())
   def pull_request do
     open =
-      gen all(fields <- open_pull_request_fields()) do
-        struct!(PullRequest, %{fields | ci_commit: ci_commit(fields)} |> Map.put(:card, @card))
+      gen all(fields <- open_pull_request_fields(), merge <- merge_fields()) do
+        fields = %{fields | ci_commit: ci_commit(fields)} |> Map.put(:card, @card)
+        fields = if fields.merged, do: Map.merge(fields, merge), else: fields
+        struct!(PullRequest, fields)
       end
 
     frequency([{1, constant(%PullRequest{card: @card})}, {8, open}])
@@ -183,6 +196,21 @@ defmodule Conductor.Test.CoreGenerators do
       mergeable: frequency([{4, member_of([true, nil])}, {1, constant(false)}]),
       behind: frequency([{4, constant(nil)}, {1, constant("9999999")}])
     })
+  end
+
+  @doc """
+  The fields of a merge commit on master (conductor#514): none, or a commit with any combined state of its statuses,
+  and the red statuses.
+  """
+  @spec merge_fields() :: StreamData.t(map())
+  def merge_fields do
+    gen all(
+          commit <- frequency([{4, constant("merge-1")}, {1, constant(nil)}]),
+          ci <- member_of(["success", "failure", "error", "pending", nil]),
+          failed <- member_of([[], ["verify-app"]])
+        ) do
+      %{merge_commit: commit, merge_ci: ci, merge_failed: failed}
+    end
   end
 
   # `:head` stands for the head of the same pull request: CI reported on the newest commit.

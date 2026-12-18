@@ -10,6 +10,9 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
 
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
+  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
   alias Conductor.Test.HookServer
@@ -55,6 +58,24 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
 
       # The saved row of the Card holds no request: a RollBack's older code reads each key of the row.
       refute Map.has_key?(CardState.new(card, facts).facts, "run_again")
+    end
+
+    # conductor#514: a request for Shipped reads the Card again first; a Card that the Board does not hold keeps the
+    # Facts the StateKeeper has, and the Check runs on them.
+    test "a request for Shipped of a merged Card that the Board does not hold runs it on the Facts it has",
+         %{
+           owner: owner
+         } do
+      start_supervised!(Fake)
+      card = card_in("Done")
+      :ok = StateKeeper.update(%PullRequest{card: card, number: 1, head: "c0ffee1", merged: true})
+
+      assert json_response(run_again(owner, %{card: card, check: "Shipped"}), 202) == %{
+               "ran_again" => "Shipped",
+               "card" => card
+             }
+
+      assert StateKeeper.shipped(card) == :pass
     end
 
     # conductor#473: a request that runs nothing names why, and a Check that the walk does not reach keeps no request.

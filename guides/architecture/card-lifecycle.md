@@ -25,7 +25,7 @@ The Conductor tracks each piece of work as a Card on the GitHost. Every Card has
 3. **Review:** The Stage in which the Conductor reviews the pull request.
 4. **Done:** The Stage of a Card after its pull request merged, by the Conductor or by a person.
 
-The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition with a Check that does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)).
+The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition with a Check that does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)); the walk then runs only `Shipped`, whose result does not change the Stage ([Shipped](#shipped)).
 
 ---
 
@@ -41,9 +41,21 @@ A Check gives one of three results: Pass; Fail, when a party must fix something;
 
 ### A merged pull request ends the walk
 
-A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other Check: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
+A merge is the Owner's approval ([The Owner's Two Approvals](#the-owners-two-approvals)). So when the Card's pull request merged and `DraftToBuild` passes, the Conductor runs no other Check that gates the Card: the Card is in `Done`. This is true for every merge: the Conductor's merge, or the Owner's merge by hand in `Build` or `Review`, with any CI result. A merged Card in `Draft` stays in `Draft`: the Owner's move into Build comes first. The Conductor then moves the Card into the `Done` column and ends its Engineer. It sends no fix after a merge: no red-CI message, and no Fresh Start.
 
 For example, the Owner merges the pull request of a Card in `Build` before CI reports. At its next read, the Conductor moves the Card to `Done` and ends its Engineer.
+
+### Shipped
+
+A merge does not tell the Owner whether the change works live. So after the merge, the walk runs one more Check, `Shipped`, and keeps its result ([conductor#514](http://127.0.0.1:3000/dendral/conductor/issues/514)):
+
+1. The GitHost Sensor reads the merge commit of the pull request on master. For a Card whose `Success Criteria` name a smoke test (`Test: smoke`), it also reads the statuses on that commit: those of the CI jobs of master and those that a script posts, such as the smoke test that `dendral infra apply` posts. It reads no `conductor/` status.
+2. `Shipped` passes a Card with no smoke test at once. It passes a green merge commit, fails a red one, and waits while the statuses are pending or none reported yet. No Command fixes it.
+3. The Conductor posts its result on the merge commit as `conductor/Shipped`. A Fail also writes one warning on the Card that names each red status, once for each merge commit and set of red statuses.
+4. The `card` query shows the result with the word of the Card's status pill: `Deploying` while `Shipped` waits, and `Shipped` when it passes.
+5. The Board Sensor reads no Card in `Done`, and the Conductor runs `Shipped` again only when the Owner or the TechLead sends `run_check_again` with `Shipped`. That request reads the Card again first, so a smoke status that reported after the merge reaches the Check ([Run a Check Again](#run-a-check-again)).
+
+"A merged Card ends its Engineer, and Shipped only warns in the Expand step": the result of `Shipped` never changes the Stage, so a merged Card is in `Done` and its Engineer ends at the merge, whatever its smoke tests give (kept by `test/laws/lifecycle_laws_test.exs`). A later Card makes a red `Shipped` keep the Card out of `Done`.
 
 A Command whose goal is done succeeds. A merge job or an update job that runs after the pull request merged ends as a success at that try, so Oban does not run it again ([conductor#307](http://127.0.0.1:3000/dendral/conductor/issues/307)). A newer job of a newer commit may have merged it, or Gitea may have merged it and answered an error. A merge job of a Card with no pull request stops: the walk stops at `PullRequestOpen` first, and the Engineer opens one (kept by `test/features/conductor_307_test.exs`).
 
@@ -207,7 +219,7 @@ Moves a Card from `Review` to `Done`.
 | 2 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Review` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
 | 3 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
 
-`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts.
+`Reversible` waits on the Owner, so it comes last. The Owner merges only when no other Check can change the code. `CodeReviewPassed`, `Reversible` and the merge wait on outside work, so the walk runs them after the Checks that only read Facts. After the merge, the walk runs one more Check, `Shipped`, which reads the merge commit on master ([Shipped](#shipped)).
 
 When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again. When a failed Check moves a Card back to an earlier Stage, the Conductor writes one comment on the Card with the Reason of the move back, such as "Moved back to Build: the code review failed on rows DOD 2 and SCENARIO 1." The Board column does not move back, because the Board moves forward only. A new commit in `Review` only waits for CI, so it gives no comment. The Reason also goes into the Action log of the Card ([Capacity](capacity.md#the-action-log)).
 

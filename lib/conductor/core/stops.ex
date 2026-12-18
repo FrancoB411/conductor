@@ -172,7 +172,11 @@ defmodule Conductor.Core.Stops do
     {"no-reason", "Stopped", :not_running},
     {"session-not-ended", "Ended", :not_running},
     {:draft, "Draft", :not_running},
-    {:done, "Done", :not_running}
+    {:done, "Done", :not_running},
+    # A merged Card, by the result of its Check Shipped (conductor#514): its smoke tests on master have not reported
+    # yet, or they passed. They come after the mockup's table, which has no row for them.
+    {:deploying, "Deploying", :machine},
+    {:shipped, "Shipped", :not_running}
   ]
   @pill_of Map.new(@pills, fn {state, word, kind} -> {state, {word, kind}} end)
 
@@ -384,7 +388,16 @@ defmodule Conductor.Core.Stops do
   def words(cause), do: Map.fetch!(@words, cause)
 
   @typedoc "A state of a status pill: a Cause, or a state of a Card that no Stop holds."
-  @type pill_state :: String.t() | :working | :asking | :idle | :logged_out | :draft | :done
+  @type pill_state ::
+          String.t()
+          | :working
+          | :asking
+          | :idle
+          | :logged_out
+          | :draft
+          | :done
+          | :deploying
+          | :shipped
 
   @typedoc "The kind of a status pill, which sets its color."
   @type pill_kind :: :moving | :machine | :person | :broke | :not_running

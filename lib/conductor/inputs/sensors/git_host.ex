@@ -49,7 +49,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     :ok = read_markers(card, text.body)
 
     # The Epic Fact comes before the pull request, so the merge of a Card of an Epic finds it (conductor#201).
-    {pull_request, epic, comments, required} = PullRequestReader.read(card, text.milestone)
+    {pull_request, epic, comments, required} =
+      PullRequestReader.read(card, text.body, text.milestone)
+
     :ok = StateKeeper.update(epic)
     if required, do: :ok = StateKeeper.update(required)
     :ok = StateKeeper.update(pull_request)

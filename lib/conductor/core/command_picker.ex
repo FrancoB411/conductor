@@ -201,9 +201,19 @@ defmodule Conductor.Core.CommandPicker do
   with its result (`:checks`). Its fingerprint is `<card>:checks:<commit>:<hash of the results>`, so ObanUniqueJob
   posts each set of results once for each commit. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
   The Event goes by its fields here, so the module stays within the limit of its dependencies.
+
+  An Event with a `warning`, a failed `Shipped` on a merge commit (conductor#514), also gives `:report_change`, which
+  writes the warning on the Card. Its fingerprint is `<card>:shipped-red:<commit>:<hash>`, so the Card gets one warning
+  for each merge commit and set of red statuses.
   """
-  @spec post(%{card: binary(), head: binary(), checks: [map()], hash: binary()}) :: [command()]
-  def post(%{card: card, head: head, checks: checks, hash: hash}),
+  @spec post(%{
+          required(:card) => binary(),
+          required(:head) => binary(),
+          required(:checks) => [map()],
+          required(:hash) => binary(),
+          optional(:warning) => binary() | nil
+        }) :: [command()]
+  def post(%{card: card, head: head, checks: checks, hash: hash} = event),
     do: [
       %{
         command: @post_checks,
@@ -212,7 +222,21 @@ defmodule Conductor.Core.CommandPicker do
         head: head,
         checks: checks
       }
+      | warn(event)
     ]
+
+  # The warning of a failed Shipped on the Card (conductor#514); none for an Event with no warning.
+  defp warn(%{card: card, head: head, hash: hash, warning: warning}) when is_binary(warning),
+    do: [
+      %{
+        command: @report_change,
+        card: card,
+        fingerprint: card <> ":shipped-red:" <> head <> ":" <> hash,
+        text: warning
+      }
+    ]
+
+  defp warn(_event), do: []
 
   @doc """
   The Command for `event`, a change of the dependencies of the open Cards (conductor#73): `:redraw_roadmap`, which

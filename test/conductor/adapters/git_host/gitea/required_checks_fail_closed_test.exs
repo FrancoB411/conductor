@@ -56,6 +56,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.RequiredChecksFailClosedTest do
     :ok = Fake.open_pull_request("conductor#449", "c0ffee1")
     :ok = Fake.fail_changed_files("conductor#449", "Gitea answered 500")
 
-    assert_raise MatchError, fn -> PullRequestReader.read("conductor#449", "") end
+    assert_raise MatchError, fn -> PullRequestReader.read("conductor#449", "", "") end
   end
 end

@@ -324,6 +324,35 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     merge_pull(state, repo, newest_pull(state, card), @owner)
   end
 
+  @doc """
+  The commit that the merge of `pull` made on master (conductor#514): `merge-<head>` once it is merged, nil before.
+  """
+  @spec merge_commit(map()) :: String.t() | nil
+  def merge_commit(%{merged: true, head: head}), do: "merge-" <> head
+  def merge_commit(_pull), do: nil
+
+  @doc """
+  The state with the commit status `status` (`context`, `status`, `description`, `target_url`) posted on the merge
+  commit of the Card's newest pull request, as a CI job of master or the smoke test of `dendral infra apply` posts it
+  (conductor#514).
+  """
+  @spec post_merge_status(map(), String.t(), map()) :: map()
+  def post_merge_status(state, card, status) do
+    {repo, _number} = parse(card)
+    put_posted(state, repo, merge_commit(newest_pull(state, card)), status)
+  end
+
+  @doc """
+  The newest posted state of each status context on the merge commit of the Card's newest pull request, such as
+  `%{"conductor/Shipped" => "pending"}` (conductor#514).
+  """
+  @spec merge_statuses(map(), String.t()) :: %{String.t() => String.t()}
+  def merge_statuses(state, card) do
+    {repo, _number} = parse(card)
+    posted = Map.get(state.repos[repo].posted, merge_commit(newest_pull(state, card)), %{})
+    Map.new(posted, fn {context, status} -> {context, status["status"]} end)
+  end
+
   @doc "The state with the Card's newest pull request closed with no merge."
   @spec close_newest(map(), String.t()) :: map()
   def close_newest(state, card) do
@@ -1353,6 +1382,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "merged_by" => if(pull.merged_by, do: %{"login" => pull.merged_by}),
       "mergeable" => not pull.conflict,
       "merge_base" => pull.stored_base || pull.merge_base,
+      # The commit that the merge made on master (conductor#514): the twin names it after the head; null before the
+      # merge, as Gitea answers it.
+      "merge_commit_sha" => merge_commit(pull),
       "body" => pull.body,
       "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref},
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
