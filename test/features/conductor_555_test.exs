@@ -38,7 +38,9 @@ defmodule Conductor.Features.Conductor555Test do
   defthen ~r/^Gitea cancels the run of commit A and runs commit B\z/, _, %{groups: groups} do
     for {path, workflow, a, b} <- groups do
       assert a == b, "#{path}: a push of commit B has another group than the run of commit A"
-      assert workflow["concurrency"]["cancel-in-progress"] == true, "#{path}: no cancel-in-progress"
+
+      assert workflow["concurrency"]["cancel-in-progress"] == true,
+             "#{path}: no cancel-in-progress"
     end
   end
 
@@ -54,7 +56,9 @@ defmodule Conductor.Features.Conductor555Test do
 
   defthen ~r/^the run of commit B goes on and is not cancelled\z/, _, %{groups: groups} do
     for {path, b, rerun_of_a} <- groups do
-      assert b != rerun_of_a, "#{path}: a re-run of commit A joins the group of the run of commit B"
+      assert b != rerun_of_a,
+             "#{path}: a re-run of commit A joins the group of the run of commit B"
+
       assert rerun_of_a =~ @a, "#{path}: the group of a re-run does not name its own commit"
     end
   end
@@ -85,12 +89,15 @@ defmodule Conductor.Features.Conductor555Test do
           "mix hex.audit",
           "scripts/code-scan-selfcheck.sh"
         ] do
-      assert Enum.any?(gated, &(&1 =~ wanted)), "#{@code_scan}: #{wanted} runs on a text-only push"
+      assert Enum.any?(gated, &(&1 =~ wanted)),
+             "#{@code_scan}: #{wanted} runs on a text-only push"
     end
 
     # The job still reports, so its required check passes: no `paths-ignore` stops the workflow, and no job waits.
     refute File.read!(@code_scan) =~ ~r/paths(-ignore)?:/
-    for {name, job} <- code_scan_jobs(), do: refute(job["needs"], "#{@code_scan}: the job #{name} waits")
+
+    for {name, job} <- code_scan_jobs(),
+        do: refute(job["needs"], "#{@code_scan}: the job #{name} waits")
   end
 
   test "each step of Code Scan after the step Code changed? runs only for a code change" do
@@ -117,7 +124,9 @@ defmodule Conductor.Features.Conductor555Test do
     assert {_out, 0} = PrQa.sh(PrQa.step!("lint-workflows", @lint))
   end
 
-  test "the lint step fails and names a workflow on pull_request with another group", %{tmp_dir: tmp} do
+  test "the lint step fails and names a workflow on pull_request with another group", %{
+    tmp_dir: tmp
+  } do
     old = "#{@d}{{ gitea.workflow }}-#{@d}{{ gitea.ref }}"
 
     write_workflows!(tmp, %{
@@ -161,20 +170,29 @@ defmodule Conductor.Features.Conductor555Test do
   # only the terms of the shared group, and fails on any other term.
   defp group(workflow, sha, attempt) do
     text = workflow["concurrency"]["group"]
-    assert text == @shared, "the group #{inspect(text)} is not the shared group #{inspect(@shared)}"
+
+    assert text == @shared,
+           "the group #{inspect(text)} is not the shared group #{inspect(@shared)}"
 
     Regex.replace(~r/\x24\{\{ (.*?) \}\}/, text, fn _match, term ->
-      case term do
-        "gitea.workflow" -> workflow["name"]
-        "gitea.ref" -> "refs/pull/7/head"
-        "gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || ''" ->
-          if attempt > 1, do: "-" <> sha, else: ""
-      end
+      term(term, workflow, sha, attempt)
     end)
   end
 
+  defp term("gitea.workflow", workflow, _sha, _attempt), do: workflow["name"]
+  defp term("gitea.ref", _workflow, _sha, _attempt), do: "refs/pull/7/head"
+
+  defp term(
+         "gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || ''",
+         _workflow,
+         sha,
+         attempt
+       ),
+       do: if(attempt > 1, do: "-" <> sha, else: "")
+
   defp workflow(event, group),
-    do: "name: W\non:\n  #{event}:\n\nconcurrency:\n  group: #{group}\n  cancel-in-progress: true\n"
+    do:
+      "name: W\non:\n  #{event}:\n\nconcurrency:\n  group: #{group}\n  cancel-in-progress: true\n"
 
   defp write_workflows!(tmp, files) do
     dir = Path.join(tmp, ".gitea/workflows")
@@ -198,7 +216,8 @@ defmodule Conductor.Features.Conductor555Test do
     Enum.drop(steps, index + 1)
   end
 
-  defp label(step), do: Enum.join([step["name"], step["uses"], step["run"]] |> Enum.reject(&is_nil/1), " ")
+  defp label(step),
+    do: Enum.join([step["name"], step["uses"], step["run"]] |> Enum.reject(&is_nil/1), " ")
 
   # A repo whose master holds a code file, and a clone on a branch that changes each file of `changed`.
   defp branch!(tmp, changed) do
@@ -223,17 +242,6 @@ defmodule Conductor.Features.Conductor555Test do
   end
 
   # Runs the step "Code changed?" of Code Scan in `clone`, and returns its outputs.
-  defp code_changed!(clone, tmp) do
-    output = Path.join(tmp, "github_output")
-
-    {out, code} =
-      PrQa.sh(code_scan_step!("Code changed?")["run"], cd: clone, env: [{"GITHUB_OUTPUT", output}])
-
-    assert code == 0, out
-
-    for line <- output |> File.read!() |> String.split("\n", trim: true), into: %{} do
-      [key, value] = String.split(line, "=", parts: 2)
-      {key, value}
-    end
-  end
+  defp code_changed!(clone, tmp),
+    do: PrQa.outputs!(code_scan_step!("Code changed?")["run"], clone, tmp)
 end
