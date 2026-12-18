@@ -49,8 +49,10 @@ defmodule Conductor.Features.Conductor438Test do
     assert "test/conductor_web/storybook_visual_test.exs" in files
     assert "test/features/conductor_364_test.exs" in files
 
+    files_of = Map.new(E2eParts.numbers(), &{&1, E2eParts.files(&1)})
+
     for file <- files do
-      parts = for number <- E2eParts.numbers(), file in E2eParts.files(number), do: number
+      parts = for number <- E2eParts.numbers(), file in files_of[number], do: number
 
       assert length(parts) == 1,
              "#{file} is in the parts #{inspect(parts)}, not in exactly one part"
