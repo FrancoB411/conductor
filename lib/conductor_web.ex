@@ -19,17 +19,16 @@ defmodule ConductorWeb do
   below. Instead, define additional modules and import
   those modules here.
 
-  The pages (Displays) may call Inputs, Runtime, the Authorizer and the Scope (guides/architecture/boundary.md, rule 7).
+  The pages (Displays) read through the Queries of the API, listen to the EventBus of Runtime, and use the Scope
+  (guides/architecture/boundary.md, rule 7).
   """
 
   use Conductor.Boundaries.Declare,
     top_level?: true,
     deps: [
       {Conductor, :compile},
-      Conductor.Inputs,
       Conductor.Inputs.API,
       Conductor.Runtime,
-      Conductor.Authorizer,
       Conductor.Scope
     ],
     exports: [Endpoint, Telemetry]
