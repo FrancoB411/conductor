@@ -74,7 +74,8 @@ defmodule Conductor.Runtime.StateKeeper do
   (conductor#58). When the work of a Card ends (`Conductor.Core.Work.over/2`: Done, off the Board, or its issue
   closed), it publishes a `WorkEnded` Event (`Conductor.Core.Events.of_ending/4`), from which the CommandPicker picks
   the Stop Command. At each `Engineers` Fact it publishes the Event again for each running Engineer of a Card whose work
-  is over, and of a Card it does not keep (`of_running/4`, conductor#464). So an end that Conductor missed, while it
+  is over (`of_running/4`, conductor#464). A Card it does not keep gets none: the Board Sensor reads it from Gitea
+  first, as `cards_in/1` names it (conductor#541). So an end that Conductor missed, while it
   was down or a Sensor failed, still stops the Engineer at the next Poller pass; ObanUniqueJob drops the repeat.
 
   It also keeps the time of the last hook of each running Engineer that changed its state. When a new `Engineers` Fact no longer names
@@ -373,8 +374,10 @@ defmodule Conductor.Runtime.StateKeeper do
   def cards, do: GenServer.call(__MODULE__, :cards)
 
   @doc """
-  The Cards whose last `Column` Fact names one of `columns`. The Board Sensor reads them to see a Card that left those
-  columns (conductor#98).
+  The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact that the
+  StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns (conductor#98), and the
+  Card of each running Engineer that a start with no Facts of it does not know (conductor#541): only that read of Gitea
+  may end the Engineer.
   """
   @spec cards_in([binary()]) :: [binary()]
   def cards_in(columns), do: GenServer.call(__MODULE__, {:cards_in, columns})
@@ -465,8 +468,8 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:cards_in, columns}, _from, state),
     do:
       {:reply,
-       for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card),
-       state}
+       for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card) ++
+         unheld_engineers(state), state}
 
   # The end of an Engineer session: a Fact of its Card, in a table of its own, so it changes no walk (conductor#117).
   # It names the Fact by its field `exit_code`, which no other Fact has.
@@ -678,6 +681,18 @@ defmodule Conductor.Runtime.StateKeeper do
     publish_all(events)
     %{state | turns: turns}
   end
+
+  # The Card of each running Engineer of the newest Engineers Fact that the StateKeeper does not hold (conductor#541). A
+  # session of no Card (nil) has none.
+  defp unheld_engineers(%{cards: cards, stops: %{engineers: engineers}}),
+    do:
+      for(
+        %{card: card} <- engineers,
+        is_binary(card),
+        not is_map_key(cards, card),
+        uniq: true,
+        do: card
+      )
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first.
   defp clock(%{now: nil}), do: nil

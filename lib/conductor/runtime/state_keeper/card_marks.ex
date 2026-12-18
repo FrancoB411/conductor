@@ -8,8 +8,8 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
 
   - a `WorkEnded` Event for each Card whose work is over (`Conductor.Core.Work.over/2`) and whose Engineer runs, at
     each Fact (conductor#58, conductor#464). It is a level, not a change, so an end that Conductor missed still stops
-    the Engineer at the next Poller pass. A running Engineer of a Card that the StateKeeper does not hold gets it too:
-    that Card is not open;
+    the Engineer at the next Poller pass. A running Engineer of a Card that the StateKeeper does not hold gets none: the
+    Board Sensor reads that Card from Gitea first (`StateKeeper.cards_in/1`, conductor#541);
   - an `EngineerEnded` Event for a Card whose work goes on and whose Engineer ran and runs no more (conductor#202).
 
   It also marks whether the TechLead's session runs, and gives a `TechLeadMissing` Event when a Fact first finds it
@@ -46,17 +46,7 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
          events ++ new}
       end)
 
-    {Map.new(marked), events ++ not_open(cards, Map.keys(running))}
-  end
-
-  # The `WorkEnded` Event of each running Engineer of a Card that the StateKeeper does not hold (conductor#464). A
-  # session whose name names no Card has no Card (nil), and gets none.
-  defp not_open(cards, running) do
-    for card <- Enum.sort(running),
-        is_binary(card),
-        not Map.has_key?(cards, card),
-        event <- Events.of_running(card, nil, nil, true),
-        do: event
+    {Map.new(marked), events}
   end
 
   @doc """
