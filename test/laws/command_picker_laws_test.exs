@@ -6,7 +6,10 @@ defmodule Conductor.Laws.CommandPickerTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
+  alias Conductor.Core.CommandPicker
+  alias Conductor.Core.Events
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
@@ -51,5 +54,26 @@ defmodule Conductor.Laws.CommandPickerTest do
              )
 
     assert Map.keys(failed) == [:run_again_runs_the_fix]
+  end
+
+  # Unit: a copy of the CommandPicker that puts Review before Build in its column order (conductor#525).
+  test "a copy of the CommandPicker with a wrong column order fails the law LaterFollowsTheStageOrder only" do
+    assert {:error, failed} =
+             Laws.verify_broken(~s({:review, "Review", 2}), ~s({:review, "Review", 0}))
+
+    assert Map.keys(failed) == [:later_follows_the_stage_order]
+  end
+
+  # conductor#525: "Events and the CommandPicker use one column order". Events marks a saved Card as behind exactly when
+  # `later?/2` puts its Stage after its column, for any Stage and any column, a Board column or not.
+  property "Events.behind?/2 gives what CommandPicker.later?/2 gives, for every Stage and column" do
+    check all(
+            stage <- member_of([:draft, :build, :review, :done]),
+            column <-
+              one_of([member_of(["Draft", "Build", "Review", "Done", nil]), string(:printable)])
+          ) do
+      assert Events.behind?(%{column: column}, %{stage: stage}) ==
+               CommandPicker.later?(stage, column)
+    end
   end
 end
