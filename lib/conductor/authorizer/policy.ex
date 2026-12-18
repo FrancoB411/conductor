@@ -226,6 +226,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the Controls page: the Settings of the Engineer limit and the Build queue (conductor#535).
+    action :read_controls do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The Query of the roadmap graph, for the Progress page (conductor#182).
     action :read_roadmap do
       allow role: :owner

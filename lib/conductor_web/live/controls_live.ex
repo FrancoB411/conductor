@@ -11,22 +11,23 @@ defmodule ConductorWeb.ControlsLive do
   pass, so Conductor does not restart. The page follows the layout of the approved screen
   `test/visual/designs/controls.html`, without its form; `test/visual/controls.spec.mjs` keeps its look.
 
-  It reads the StateKeeper when it mounts, and again at each `BuildQueue` and `LimitChanged` Event of the EventBus, so
-  it shows a saved Setting and a move of the limit within one Poller pass.
+  It reads the controls Query of the API (`Queries.Controls`, conductor#535) when it mounts, and again at each Event of
+  the EventBus, as the Progress page does (guides/architecture/boundary.md, rule 7). The StateKeeper sets the Build
+  queue in the call that publishes the `BuildQueue` Event, so the read after a `BuildQueue` or `LimitChanged` Event
+  shows the new counts, a saved Setting and a move of the limit within one Poller pass.
   """
 
   use ConductorWeb, :live_view
 
   import ConductorWeb.ScreenComponents
 
-  alias Conductor.Runtime.StateKeeper
-
-  # The topic of Conductor.Runtime.EventBus.
-  @events "events"
+  alias Conductor.Inputs.API.Authenticator
+  alias Conductor.Inputs.API.Queries.Controls
+  alias Conductor.Runtime.EventBus
 
   @impl true
   def mount(params, _session, socket) do
-    if connected?(socket), do: Phoenix.PubSub.subscribe(Conductor.PubSub, @events)
+    if connected?(socket), do: :ok = EventBus.subscribe()
 
     {:ok,
      socket
@@ -34,25 +35,11 @@ defmodule ConductorWeb.ControlsLive do
      |> read()}
   end
 
-  # The Build queue of a pass: the counts come from the Event, and the Settings from the StateKeeper.
   @impl true
-  def handle_info({:event, %{waiting: waiting, running: running, limit: _limit}}, socket) do
-    socket = read(socket)
-
-    {:noreply,
-     if(socket.assigns.controls,
-       do: update(socket, :controls, &%{&1 | running: running, waiting: length(waiting)}),
-       else: socket
-     )}
-  end
-
-  def handle_info({:event, %{from: _from, to: _to, period: _period}}, socket),
-    do: {:noreply, read(socket)}
-
-  def handle_info({:event, _other}, socket), do: {:noreply, socket}
+  def handle_info({:event, _event}, socket), do: {:noreply, read(socket)}
 
   defp read(socket) do
-    case StateKeeper.controls() do
+    case Controls.run(Authenticator.page_scope()) do
       {:ok, controls} -> assign(socket, controls: controls, error?: false)
       {:error, _reason} -> assign(socket, controls: nil, error?: true)
     end
