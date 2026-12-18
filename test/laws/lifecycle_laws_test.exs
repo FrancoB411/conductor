@@ -8,6 +8,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   - `ShippedOnlyWarns`: in the Expand step of the Check `Shipped`, its result never keeps a Card out of Done. The walk of
     a merged Card is the same whatever the statuses of its merge commit are, and no walk stops at `Shipped`. Its Fail
     gives only the post of its result and one warning on the Card.
+  - `BehindBranchReachesMasterCurrent` (conductor#516; card-lifecycle.md, `RequiredChecksReported`): a branch behind
+    master never waits on a required job that only master's CI files name. `RequiredChecksReported` passes it, and a
+    green branch then stops the walk at `MasterCurrent`, whose fix is `update_branch`. A branch whose own CI did not
+    end still waits at `CIEnded`, and the same branch, current with master, still waits on that job.
   """
 
   use ExUnit.Case, async: true
@@ -18,6 +22,9 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Work
   alias Conductor.Test.CoreGenerators
@@ -101,6 +108,67 @@ defmodule Conductor.Laws.LifecycleLawsTest do
                  for(command <- CommandPicker.post(event), do: command.command)
       end
     end
+  end
+
+  #   Rule: A branch behind master lacks a new required job
+  #     Given any Card state whose open pull request is behind master, and lacks one required job on its head
+  #     When the walk runs RequiredChecksReported
+  #     Then it passes, and the walk stops at MasterCurrent with the fix update_branch once the branch's CI is green,
+  #     and at CIEnded while it runs
+  property "BehindBranchReachesMasterCurrent: a branch behind master never waits on a job of master's CI files" do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            head <- member_of(["a1b2c3d", "0f9e8d7"]),
+            ci <- member_of(["success", "pending", nil]),
+            max_runs: 2_000
+          ) do
+      behind = lacks_a_job(facts, {head, ci}, "9999999")
+      {walk, results} = Lifecycle.walk(card, behind, saved)
+      ran = Lifecycle.ran(behind, results)
+
+      refute match?(%{check: RequiredChecksReported}, walk), inspect(walk)
+
+      if List.keymember?(ran, RequiredChecksReported, 0) do
+        assert {RequiredChecksReported, :pass} in ran
+
+        if ci == "success",
+          do: assert(%{stage: :build, check: MasterCurrent, fix: :update_branch} = walk),
+          else: assert(%{stage: :build, check: CIEnded, fix: nil} = walk)
+      end
+
+      # The same branch, current with master, waits on the job: only the update to master ends that wait.
+      current = lacks_a_job(facts, {head, ci}, nil)
+      {walk, results} = Lifecycle.walk(card, current, saved)
+
+      refute {RequiredChecksReported, :pass} in Lifecycle.ran(current, results)
+      refute match?(%{check: MasterCurrent}, walk), inspect(walk)
+    end
+  end
+
+  # `facts` with an open pull request whose CI on `head` is `ci`, `behind` master or not, and whose required checks of
+  # `head` name a job that never reported, as when master's CI files add a job after the branch's base.
+  defp lacks_a_job(facts, {head, ci}, behind) do
+    pull_request =
+      facts[:pull_request] ||
+        %Conductor.Core.Facts.PullRequest{card: CoreGenerators.card(), number: 1}
+
+    facts
+    |> Facts.put(
+      struct!(pull_request,
+        number: pull_request.number || 1,
+        head: head,
+        ci: ci,
+        ci_commit: head,
+        merged: false,
+        behind: behind
+      )
+    )
+    |> Facts.put(%Conductor.Core.Facts.RequiredChecks{
+      card: CoreGenerators.card(),
+      commit: head,
+      required: ["PR QA / test (pull_request)", "PR QA / new-job (pull_request)"],
+      reported: ["PR QA / test (pull_request)"]
+    })
   end
 
   # `facts` with a merged pull request, with the merge commit and its statuses of `merge`; a Card with no pull request

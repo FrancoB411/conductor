@@ -103,7 +103,7 @@ defmodule Conductor.Laws.StopsTest do
   #   Scenario: A Card has just moved into Build (conductor#496)
   property "no Card state falls to no-reason" do
     check all(
-            state <- card_state(),
+            state <- one_of([card_state(), no_ci_state()]),
             jobs <- member_of([0, 1]),
             acting <- member_of([nil, :fresh, :hangs]),
             hook_age <- integer(0..3600),
@@ -134,9 +134,9 @@ defmodule Conductor.Laws.StopsTest do
       # Conductor's start, and a wait past its time reaches the TechLead's to-do list.
       for stop <- starts do
         if known_from, do: assert(DateTime.compare(stop.began_at, known_from) != :lt, seen)
-        assert Known.ender(stop.cause, past_wait?(stop)) != nil, seen
+        assert Known.ender(stop.cause, past_wait?(stop, view)) != nil, seen
 
-        if past_wait?(stop),
+        if past_wait?(stop, view),
           do: assert(Stops.needs_action?(%{cause: stop.cause, text: stop.text}), seen)
       end
 
@@ -358,9 +358,13 @@ defmodule Conductor.Laws.StopsTest do
 
   defp no_ci(_state, _age), do: %{}
 
-  # True when the wait of a ci-running Stop passed "No CI started after": its text names the checks with no status.
-  defp past_wait?(%{cause: "ci-running", text: "No CI started on commit " <> _checks}), do: true
-  defp past_wait?(_stop), do: false
+  # True when the wait of a ci-running Stop passed "No CI started after": it starts at or after the time the view
+  # gives. The law reads the time, not the words of the Stop, so a change of the words that makes the item quiet fails
+  # `Stops.needs_action?/1` here.
+  defp past_wait?(%{cause: "ci-running", began_at: at}, %{unreported: %{over: over}}),
+    do: DateTime.compare(at, over) != :lt
+
+  defp past_wait?(_stop, _view), do: false
 
   # The Engineer of the view with `jobs` background jobs and its last hook `age` seconds before `now`.
   defp with_jobs(engineer, jobs, age, now \\ @now)
@@ -491,6 +495,15 @@ defmodule Conductor.Laws.StopsTest do
       green?: boolean()
     })
   end
+
+  # A Card state of conductor#516: an open Card in Build whose pull request's head has no CI status, and whose required
+  # checks name that head, so "No CI started after" times them.
+  defp no_ci_state,
+    do:
+      map(
+        card_state(),
+        &%{&1 | stage: :build, closed?: false, head: "head-2", ci: nil, checks: "head-2"}
+      )
 
   # One run of a Command that ObanUniqueJob logs, with its result.
   defp run do
