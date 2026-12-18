@@ -5,7 +5,7 @@ defmodule Conductor.Core.EngineerState do
   of each session, an `Engineer`, and gives each new `EngineerHook` Fact to `next/2` in the order of their sequence
   numbers.
 
-  - `UserPromptSubmit` starts a turn: the session works, and the state names the sender of the prompt.
+  - `UserPromptSubmit` starts a turn: the session works, and the state names the sender of the prompt (`from/2`).
   - `Stop` ends a turn: the session is idle, between turns, and the state holds its last message.
   - A dialog opens at a `Notification` of a permission dialog (`permission_prompt`), and at the `PreToolUse` of an
     `AskUserQuestion` dialog: the session asks.
@@ -35,6 +35,17 @@ defmodule Conductor.Core.EngineerState do
 
   @asking ~w(Notification PreToolUse)
 
+  # The tags that start a prompt that the AI Coding Tool typed, not a person.
+  @typed_by_tool [
+    "<task-notification>",
+    "<command-",
+    "<local-command-",
+    "<system-reminder>",
+    "<bash-",
+    "<user-prompt-submit-hook>",
+    "Caveat:"
+  ]
+
   @doc """
   The state of the session after `hook`, where `engineer` is its state before the hook, or nil before its first hook.
   """
@@ -52,6 +63,45 @@ defmodule Conductor.Core.EngineerState do
         refused: refused(stuck, engineer, hook)
     }
   end
+
+  @typedoc """
+  The sender of a prompt: the Owner, the TechLead, Conductor, or the Engineer, which names the session itself, the AI
+  Coding Tool and its harness.
+  """
+  @type sender :: String.t()
+
+  @doc """
+  The sender of the prompt of the hook `hook` with the hook input `input` (conductor#524), the one rule of it, which the
+  EngineerState Sensor, the hook route of the TechLead's chat and the Measures Sensor call; nil for a hook that is no
+  prompt.
+
+  - `tech-lead` for a prompt that holds the marker `from=tech-lead`, and `conductor` for one that holds `from=conductor`
+    (the prompt files of `priv/prompts/`).
+  - `engineer` for a prompt that holds any other `<!-- from=` marker, and for a prompt that the AI Coding Tool typed: the
+    turn that Claude Code starts at the end of a background job (`<task-notification>`, as
+    `test/fixtures/hooks/wake_up.json` holds it), a slash command or its output, a reminder, a shell line, or the
+    output of a hook. Its tag starts the prompt.
+  - `owner` for any other prompt, and for a prompt with no text.
+
+      iex> Conductor.Core.EngineerState.from("UserPromptSubmit", %{"prompt" => "build 446"})
+      "owner"
+
+      iex> Conductor.Core.EngineerState.from("UserPromptSubmit", %{"prompt" => "<task-notification>"})
+      "engineer"
+  """
+  @spec from(String.t(), map()) :: sender() | nil
+  def from("UserPromptSubmit", %{"prompt" => prompt}) when is_binary(prompt) do
+    cond do
+      prompt =~ "from=tech-lead" -> "tech-lead"
+      prompt =~ "from=conductor" -> "conductor"
+      prompt =~ "<!-- from=" -> "engineer"
+      String.starts_with?(String.trim_leading(prompt), @typed_by_tool) -> "engineer"
+      true -> "owner"
+    end
+  end
+
+  def from("UserPromptSubmit", _input), do: "owner"
+  def from(_hook, _input), do: nil
 
   @doc "True when the session of `engineer` ended its turn and waits for a prompt: the state of `Stop`."
   @spec between_turns?(Engineer.t() | nil) :: boolean()

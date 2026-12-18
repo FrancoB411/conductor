@@ -151,9 +151,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
              {:error, {unreadable, :eisdir}}
   end
 
-  describe "owner_lines/3 (conductor#94)" do
-    # Conductor reads only the lines that the Owner typed in the TechLead chat log, never tool output or file text.
-    test "it gives each line that a person typed, and no tool output, file text, harness prompt or subagent line",
+  describe "prompts/3 (conductor#94, conductor#524)" do
+    # Conductor reads only the prompts of the TechLead chat log, never tool output or file text. The Adapter decides no
+    # sender: `Conductor.Core.EngineerState.from/2` does.
+    test "it gives each prompt with its time, and no tool output, file text, meta, compact or subagent line",
          %{projects: projects, folder: folder} do
       entries = [
         user("2026-12-05T17:00:00.000Z", "yes on 10 minutes"),
@@ -200,11 +201,27 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
         Jason.encode!(user("2026-12-05T17:12:00.000Z", "x"))
       )
 
-      assert Transcript.owner_lines(projects, @clone, 0) ==
+      assert Transcript.prompts(projects, @clone, 0) ==
                {:ok,
                 [
                   %{at: DateTime.to_unix(~U[2026-12-05 17:00:00Z]), text: "yes on 10 minutes"},
-                  %{at: DateTime.to_unix(~U[2026-12-05 17:01:00Z]), text: "Ship it."}
+                  %{at: DateTime.to_unix(~U[2026-12-05 17:01:00Z]), text: "Ship it."},
+                  %{
+                    at: DateTime.to_unix(~U[2026-12-05 17:06:00Z]),
+                    text: "<command-name>/clear</command-name>"
+                  },
+                  %{
+                    at: DateTime.to_unix(~U[2026-12-05 17:07:00Z]),
+                    text: "<local-command-stdout>output</local-command-stdout>"
+                  },
+                  %{
+                    at: DateTime.to_unix(~U[2026-12-05 17:08:00Z]),
+                    text: "This is your to-do list. <!-- from=conductor -->"
+                  },
+                  %{
+                    at: DateTime.to_unix(~U[2026-12-05 17:09:00Z]),
+                    text: "<bash-stdout>printed</bash-stdout>"
+                  }
                 ]}
     end
 
@@ -228,7 +245,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
       since = DateTime.to_unix(~U[2026-12-05 00:00:00Z])
 
       assert {:ok, [%{text: "earlier"}, %{text: "later"}]} =
-               Transcript.owner_lines(projects, @clone, since)
+               Transcript.prompts(projects, @clone, since)
     end
 
     test "a file that changed before `since` is not read, and a folder with no transcript gives none",
@@ -237,10 +254,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
       File.write!(file, Jason.encode!(user("2030-01-01T00:00:00Z", "future")))
       File.touch!(file, {{2020, 1, 1}, {0, 0, 0}})
 
-      assert Transcript.owner_lines(projects, @clone, DateTime.to_unix(~U[2026-01-01 00:00:00Z])) ==
+      assert Transcript.prompts(projects, @clone, DateTime.to_unix(~U[2026-01-01 00:00:00Z])) ==
                {:ok, []}
 
-      assert Transcript.owner_lines(projects, "/no/such/folder", 0) == {:ok, []}
+      assert Transcript.prompts(projects, "/no/such/folder", 0) == {:ok, []}
     end
 
     test "a transcript that cannot be read gives the file and the reason", %{
@@ -249,7 +266,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
     } do
       unreadable = Path.join(folder, "session.jsonl")
       File.mkdir_p!(unreadable)
-      assert Transcript.owner_lines(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
+      assert Transcript.prompts(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
     end
   end
 

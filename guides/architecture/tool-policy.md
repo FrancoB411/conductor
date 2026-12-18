@@ -195,6 +195,11 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
 
   Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs`,
   `test/features/conductor_447_test.exs` and `test/features/conductor_461_test.exs`)
+- **Only an Owner line reaches the grant reader.** (kept by `test/conductor/inputs/api/hook_route_test.exs`)
+  The hook route hands a line of the TechLead's chat to the grant reader only when the sender rule of section 3 of
+  [Loop and State](loop-and-state.md#3-sensors) names the Owner as its sender. The to-do list that Conductor types, a
+  prompt of the TechLead and the wake-up of a background job grant nothing, also when their text names a grant, and get
+  no reminder.
 - **An offer lasts while the TechLead waits between turns.** "yes" reads the TechLead's last reply only while its
   session state is `Stop`, the end of a turn. The StateKeeper derives that state from the `EngineerHook` Fact of the
   `Stop` and saves it, so the offer outlives a restart of Conductor. Each line typed into the chat, also one that
