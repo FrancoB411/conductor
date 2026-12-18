@@ -21,6 +21,11 @@ defmodule Conductor.Core.Stops.Known do
     end of the turn right after the refusal. Each other hook moves past it, and `Conductor.Core.Stops` gives the Cause
     `guard-refused` only to an Engineer that is stuck.
 
+  - **Each stopped state is true now and names someone who can end it** (`began/2` and `ender/2`, conductor#516). A
+    Stop never starts before Conductor's start, as Conductor saw nothing before it. Each Cause names who ends it: CI
+    while CI may still start, the Build queue for a Card that waits its turn, and else the TechLead, whose to-do list
+    holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
+
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
   """
@@ -73,6 +78,32 @@ defmodule Conductor.Core.Stops.Known do
   def named("no-reason", false), do: nil
   def named("no-reason", _over?), do: "conductor-error"
   def named(cause, _over?), do: cause
+
+  @doc """
+  The start of a Stop that the Rules start at `at`, when Conductor started at `from`, both in Unix seconds, `from` nil
+  for unknown (conductor#516): no earlier than `from`, since Conductor saw nothing before its start.
+  """
+  @spec began(integer(), integer() | nil) :: integer()
+  def began(at, nil), do: at
+  def began(at, from) when at < from, do: from
+  def began(at, _from), do: at
+
+  @typedoc """
+  Who can end a Stop (conductor#516): CI, which reports on the newest commit; the Build queue, which releases the Card
+  when an Engineer ends; or the TechLead, whose to-do list holds the Stop, and who ends it or asks the Owner.
+  """
+  @type ender :: String.t()
+
+  @doc """
+  Who can end a Stop of `cause`, when `past?` tells whether its wait passed (conductor#516): nil for no Stop. CI ends a
+  `ci-running` Stop only while CI may still start: past "No CI started after", the TechLead must act. The Build queue
+  ends `engineer-waiting`: the Engineer limit bounds that wait. The TechLead ends each other Stop.
+  """
+  @spec ender(String.t() | nil, boolean()) :: ender() | nil
+  def ender(nil, _past?), do: nil
+  def ender("ci-running", false), do: "ci"
+  def ender("engineer-waiting", _past?), do: "build-queue"
+  def ender(_cause, _past?), do: "tech-lead"
 
   @typedoc """
   How the Engineer is stuck on a refusal of the AI Coding Tool's guard (conductor#512): the refusal is its newest hook

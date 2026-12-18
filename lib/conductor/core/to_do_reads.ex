@@ -9,8 +9,8 @@ defmodule Conductor.Core.ToDoReads do
      list goes on to be typed (one `ToDoChanged` Event) when it holds an item that needs the TechLead to act
      (`Conductor.Core.Stops.needs_action?/1`, conductor#446) and that the TechLead did not read and no list handed on
      held, the TechLead's state line shows the `Stop` of a turn, and no typed list waits for its read. So a list that
-     changes again during a turn is typed once, as its newest form. A quiet item, such as `ci-running`, and an item
-     that leaves the list type nothing: the TechLead reads them with `to_do` when it wants.
+     changes again during a turn is typed once, as its newest form. A quiet item, such as `ci-running` within "No CI
+     started after", and an item that leaves the list type nothing: the TechLead reads them with `to_do` when it wants.
   2. **Typed** (`typed/3`): the run of `tell_tech_lead` that ended `done` for the list handed on.
   3. **Read** (`line/2`): the TechLead's state line shows the `UserPromptSubmit` of the fingerprint of the list handed
      on, then the `Stop` of that turn. The Engineers Sensor reads the line every Poller pass, so a turn shorter than a
@@ -114,7 +114,7 @@ defmodule Conductor.Core.ToDoReads do
 
   # The keys of the items that need the TechLead to act (conductor#446).
   defp action_keys(items),
-    do: for(item <- items, Stops.needs_action?(item.cause), do: ToDo.key(item))
+    do: for(item <- items, Stops.needs_action?(item), do: ToDo.key(item))
 
   # Each item that needs action and that no read list holds waits for a read from the first Clock Fact that shows it. A
   # list that is still the last list read counts as read.

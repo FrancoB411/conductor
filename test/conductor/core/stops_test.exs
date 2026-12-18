@@ -566,7 +566,7 @@ defmodule Conductor.Core.StopsTest do
 
       assert Stops.words("engineer-not-started") == "Engineer did not start"
       assert Stops.time_left(open("engineer-not-started", over), @now) == 600 - 300
-      assert Stops.needs_action?("engineer-not-started")
+      assert Stops.needs_action?(%{cause: "engineer-not-started"})
       assert Stops.alert(open("engineer-not-started", over)) =~ "The TechLead must act"
     end
 
@@ -620,18 +620,44 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
-  # conductor#446: one list of Causes decides whether an item makes Conductor type the TechLead's to-do list.
+  # conductor#446: who ends the Cause of an item decides whether it makes Conductor type the TechLead's to-do list.
+  # conductor#516: a Stop starts no earlier than Conductor's start, and each Cause names who ends it.
+  describe "Known.began/2 and Known.ender/2" do
+    test "a Stop starts no earlier than Conductor's start, and at its own time when that start is unknown" do
+      assert Known.began(100, nil) == 100
+      assert Known.began(100, 160) == 160
+      assert Known.began(200, 160) == 200
+    end
+
+    test "no Stop names no ender; CI ends ci-running only within its wait" do
+      assert Known.ender(nil, true) == nil
+      assert Known.ender("ci-running", false) == "ci"
+      assert Known.ender("ci-running", true) == "tech-lead"
+      assert Known.ender("engineer-waiting", true) == "build-queue"
+      assert Known.ender("merge-not-run", false) == "tech-lead"
+    end
+  end
+
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
-      refute Stops.needs_action?("ci-running")
-      refute Stops.needs_action?("engineer-waiting")
+      refute Stops.needs_action?(%{cause: "ci-running", text: "Pushed."})
+      refute Stops.needs_action?(%{cause: "engineer-waiting", text: nil})
+    end
+
+    # conductor#516: no CI ends a wait past "No CI started after", so the TechLead must act.
+    test "a ci-running Stop past No CI started after needs action" do
+      assert Stops.needs_action?(%{
+               cause: "ci-running",
+               text:
+                 "No CI started on commit c0ffee1 in time: these required checks have no status: ci."
+             })
     end
 
     test "each other Cause, and an item that is no Stop, needs action" do
       for cause <-
             ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-failed
                       merge-not-run session-not-ended conductor-error no-reason deploy-failed),
-          do: assert(Stops.needs_action?(cause), cause)
+          do: assert(Stops.needs_action?(%{cause: cause}), cause)
     end
   end
 
