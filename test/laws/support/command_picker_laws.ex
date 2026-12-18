@@ -83,6 +83,18 @@ defmodule Conductor.Laws.CommandPicker do
     """
   )
 
+  # conductor#525, the law LaterFollowsTheStageOrder: `later?/2` puts a Stage after the column of each earlier Stage,
+  # and never after its own column or the column of a later Stage. It is the one column order of Conductor:
+  # `Conductor.Core.Events.behind?/2` reads it too, and `test/laws/command_picker_laws_test.exs` checks that with a
+  # property.
+  law(later_follows_the_stage_order(stage, other),
+    requires: stage?(stage) and stage?(other),
+    expects: CommandPicker.later?(stage, column_of(other)) == place(stage) > place(other),
+    proof: ~LEAN"""
+    exact LaterFollowsTheStageOrder.proof stage other requires
+    """
+  )
+
   # conductor#473, the law RunAgainRunsTheFix: at each Stage where a Check stops a Card, an Event that names the Check's
   # fix with a fingerprint and a commit gives that fix, so a request to run the Check again runs it, keyed with the time
   # of the request (`Conductor.Core.Events.CheckRanAgain`). While CI failed on two or more commits, the Fresh Start
@@ -204,6 +216,12 @@ defmodule Conductor.Laws.CommandPicker do
 
   defp moves_carry?([%{command: :move_card} | _rest], _column), do: false
   defp moves_carry?([_command | rest], column), do: moves_carry?(rest, column)
+
+  # The place of each Stage in the order of the Stages, as the Board shows its columns from left to right.
+  defp place(:draft), do: 0
+  defp place(:build), do: 1
+  defp place(:review), do: 2
+  defp place(:done), do: 3
 
   defp column_of(:draft), do: "Draft"
   defp column_of(:build), do: "Build"

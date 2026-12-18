@@ -17,6 +17,7 @@ defmodule Conductor.Commands.RestartEngineer do
 
   use Conductor.Command,
     name: :restart_engineer,
+    moves_card: true,
     optional: [model: "model", tool: "tool"],
     tool: [
       args: [card: "the Card, as <repo>#<n>"],

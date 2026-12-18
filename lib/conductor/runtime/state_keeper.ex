@@ -120,8 +120,8 @@ defmodule Conductor.Runtime.StateKeeper do
   `Dependencies` Fact (`roadmap/0`), and the weeks of the trend of the measures (`weeks/2`).
 
   It gives the Engineers their turns (conductor#203): it keeps the Cards of the Build column in Board order, in memory
-  only: the newest `BuildOrder` Fact sets it, and each `Column` Fact adds a Card that enters Build at its end or drops
-  a Card that leaves. At each `Engineers` Fact, each `BuildOrder` Fact, and each Fact that steps a Card's walk into
+  only. Only the newest `BuildOrder` Fact sets it (conductor#525): a Card that a webhook reads into Build waits for the
+  next board reconcile, which puts it at its place on the Board. At each `Engineers` Fact, each `BuildOrder` Fact, and each Fact that steps a Card's walk into
   Build, its helper `StateKeeper.EngineerQueue` (through `StateKeeper.CardMarks`) reads
   the Settings that the Owner saved in the `settings` table, moves the Engineer limit by the change failure rate once
   for each week, and publishes the `BuildQueue` Event, from which the CommandPicker picks the start of the Engineer of
@@ -500,9 +500,6 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # A Column Fact also keeps the Board order of the Build column between two reconciles (conductor#203).
   # It names the Fact by its field `column`, which no other Fact has.
-  def handle_call({:update, %{card: _card, column: _column} = fact}, _from, state),
-    do: {:reply, :ok, column_fact(state, fact)}
-
   def handle_call({:update, %{card: _card} = fact}, _from, state),
     do: {:reply, :ok, card_fact(state, fact)}
 
@@ -573,7 +570,7 @@ defmodule Conductor.Runtime.StateKeeper do
     state =
       for column <- columns,
           reduce: %{state | stops: stops},
-          do: (state -> column_fact(state, column))
+          do: (state -> card_fact(state, column))
 
     {:reply, result, state}
   end
@@ -657,12 +654,9 @@ defmodule Conductor.Runtime.StateKeeper do
     RunAgain.answer(fact, walk, results, Events.of_update(card, entry.facts, facts, before, walk))
   end
 
-  # Puts the Column Fact `fact` in the Facts of its Card, and keeps the Board order of the Build column (conductor#203).
-  defp column_fact(state, %{card: card, column: column} = fact),
-    do: card_fact(%{state | build_order: CardMarks.order(state.build_order, card, column)}, fact)
-
   # Puts `fact` in the Facts of its Card. When the Card's walk steps into Build, the Engineers get their turns at once,
-  # so a Card that a webhook read does not wait for the next pass (conductor#203).
+  # so a Card of the Board order whose walk a new Fact moves into Build does not wait for the next pass (conductor#203).
+  # A Card new to the Build column waits for the next board reconcile (conductor#525).
   defp card_fact(state, %{card: card} = fact) do
     was = get_in(state.cards, [card, :walk])
     state = %{state | cards: put_fact(state.cards, fact)}

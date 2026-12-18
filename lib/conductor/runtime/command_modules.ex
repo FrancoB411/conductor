@@ -6,7 +6,7 @@ defmodule Conductor.Runtime.CommandModules do
   Command modules do not hold exactly the names of that list. ObanUniqueJob calls it for each job it runs.
   """
 
-  use Conductor.CommandFiles, [:modules, :run_off_board]
+  use Conductor.CommandFiles, [:modules, :run_off_board, :moves_card]
 
   alias Conductor.Core.CommandNames
   alias Conductor.Scope
@@ -40,4 +40,11 @@ defmodule Conductor.Runtime.CommandModules do
   """
   @spec run_off_board() :: [String.t()]
   def run_off_board, do: Enum.map(@command_run_off_board, &Atom.to_string/1)
+
+  @doc """
+  The name of each Command that declares `moves_card: true`, as its job names it: it moves a Card from one state to the
+  next, so its queued job is the Card's Command in flight (conductor#525). `StateKeeper.StopTable` reads it.
+  """
+  @spec moves_card() :: [String.t()]
+  def moves_card, do: Enum.map(@command_moves_card, &Atom.to_string/1)
 end
