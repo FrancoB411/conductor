@@ -1,6 +1,6 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512), as properties over Card states and Command
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516), as properties over Card states and Command
   results:
 
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
@@ -10,6 +10,9 @@ defmodule Conductor.Laws.StopsTest do
     older commit than the pull request's head, start no `no-reason` Stop.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
+  - Each stopped state is true now and names someone who can end it (conductor#516): each Stop starts no earlier than
+    Conductor's start, a `ci-running` Stop past "No CI started after" needs the TechLead, a restart right after a merge
+    starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
@@ -35,12 +38,15 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Stops
+  alias Conductor.Core.Stops.Known
   alias Conductor.Laws
   alias Conductor.Runtime.StateKeeper.StopView
 
   @card "conductor#491"
   @now ~U[2026-12-16 17:06:52Z]
   @green ~U[2026-12-16 16:56:51Z]
+  # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
+  @restart ~U[2026-12-16 17:05:52Z]
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
 
@@ -52,6 +58,7 @@ defmodule Conductor.Laws.StopsTest do
             state <- card_state(),
             runs <- list_of(run(), max_length: 4),
             seen? <- boolean(),
+            restarted? <- boolean(),
             open <- member_of([nil | @causes]),
             max_runs: 2_000
           ) do
@@ -61,19 +68,27 @@ defmodule Conductor.Laws.StopsTest do
       # An Engineers Fact after the runs, or none yet.
       done = if seen?, do: StopView.seen_running(done, Map.values(engineers(state))), else: done
 
-      view = StopView.of(@card, known(state, done))
+      # A restart after the runs forgets them (conductor#516): Conductor starts a minute before the Clock Fact.
+      view =
+        if restarted?,
+          do: StopView.of(@card, %{known(state, %{}) | known_from: @restart}),
+          else: StopView.of(@card, known(state, done))
 
       started =
         for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
 
-      if merged?(runs, state) and state.stage == :review,
+      if merged?(runs, state) and state.stage == :review and not restarted?,
         do:
           assert(
             started -- ~w(merge-not-run owner-decision no-reason) == started,
             inspect({state, runs})
           )
 
-      if not (ending?(runs) and seen?),
+      # A restart right after a merge: the merge budget counts from Conductor's start, so no merge-not-run starts before
+      # the GitHost Sensor reads the merge (conductor#516).
+      if restarted?, do: refute("merge-not-run" in started, inspect({state, runs}))
+
+      if not (ending?(runs) and seen? and not restarted?),
         do: refute("session-not-ended" in started, inspect({state, runs}))
 
       if state.waiting == :unknown or stale?(state),
@@ -94,22 +109,41 @@ defmodule Conductor.Laws.StopsTest do
             hook_age <- integer(0..3600),
             acted <- acted(),
             open <- member_of([nil | @causes]),
+            known_from <- member_of([nil, @green, @restart]),
+            no_ci_for <- member_of([nil, 60, 3600]),
             max_runs: 2_000
           ) do
       view =
         @card
         |> StopView.of(%{
           known(state, %{})
-          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted))
+          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
+            known_from: known_from,
+            unreported: no_ci(state, no_ci_for)
         })
         |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
         |> Map.put(:acting, acting(acting))
 
-      started =
-        for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
+      starts = for {:start, fields} <- Stops.changes(open_stop(open), view, @now), do: fields
+      started = for %{cause: cause} <- starts, do: cause
 
-      seen = inspect({state, jobs, acting, hook_age, acted, open})
+      seen = inspect({state, jobs, acting, hook_age, acted, open, known_from, no_ci_for})
       refute "no-reason" in started, seen
+
+      # Each stopped state is true now and names someone who can end it (conductor#516): it starts no earlier than
+      # Conductor's start, and a wait past its time reaches the TechLead's to-do list.
+      for stop <- starts do
+        if known_from, do: assert(DateTime.compare(stop.began_at, known_from) != :lt, seen)
+        assert Known.ender(stop.cause, past_wait?(stop)) != nil, seen
+
+        if past_wait?(stop),
+          do: assert(Stops.needs_action?(%{cause: stop.cause, text: stop.text}), seen)
+      end
+
+      # A Command still running in Review gives no Stop of a merge or of Conductor within the acting budget
+      # (conductor#516).
+      if state.stage == :review and not state.closed? and acting == :fresh,
+        do: refute(Enum.any?(started, &(&1 in ~w(merge-not-run conductor-error no-reason))), seen)
 
       # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs.
       if jobs > 0 and state.hook == "Stop" and acting == nil,
@@ -316,6 +350,17 @@ defmodule Conductor.Laws.StopsTest do
     end)
   end
 
+  # The time since the required checks of the Card's commit have no status, `age` seconds before @now: within
+  # "No CI started after" (10 minutes), or past it; none for a Card with no required checks.
+  defp no_ci(%{checks: commit}, age) when is_binary(commit) and is_integer(age),
+    do: %{@card => {commit, DateTime.add(@now, -age)}}
+
+  defp no_ci(_state, _age), do: %{}
+
+  # True when the wait of a ci-running Stop passed "No CI started after": its text names the checks with no status.
+  defp past_wait?(%{cause: "ci-running", text: "No CI started on commit " <> _checks}), do: true
+  defp past_wait?(_stop), do: false
+
   # The Engineer of the view with `jobs` background jobs and its last hook `age` seconds before `now`.
   defp with_jobs(engineer, jobs, age, now \\ @now)
   defp with_jobs(nil, _jobs, _age, _now), do: nil
@@ -400,6 +445,31 @@ defmodule Conductor.Laws.StopsTest do
              Laws.verify_broken(
                ~s[def named("no-reason", false), do: nil],
                ~s[def named("no-reason", false), do: "no-reason"],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:no_state_falls_to_no_reason]
+  end
+
+  # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after", and a copy of
+  # `Known.began/2` that starts a Stop before Conductor's start, each fail the law NoStateFallsToNoReason only
+  # (conductor#516).
+  @tag :laws
+  @tag timeout: 600_000
+  test "a copy of the Stops whose stopped state nobody ends, or that starts before Conductor, fails NoStateFallsToNoReason only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def ender("ci-running", false), do: "ci"],
+               ~s[def ender("ci-running", _past?), do: "ci"],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:no_state_falls_to_no_reason]
+
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def began(at, from) when at < from, do: from],
+               ~s[def began(at, from) when at < from, do: at],
                "conductor/core/stops/known.ex"
              )
 

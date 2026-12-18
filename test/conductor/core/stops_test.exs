@@ -566,7 +566,7 @@ defmodule Conductor.Core.StopsTest do
 
       assert Stops.words("engineer-not-started") == "Engineer did not start"
       assert Stops.time_left(open("engineer-not-started", over), @now) == 600 - 300
-      assert Stops.needs_action?("engineer-not-started")
+      assert Stops.needs_action?(%{cause: "engineer-not-started"})
       assert Stops.alert(open("engineer-not-started", over)) =~ "The TechLead must act"
     end
 
@@ -620,18 +620,27 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
-  # conductor#446: one list of Causes decides whether an item makes Conductor type the TechLead's to-do list.
+  # conductor#446: who ends the Cause of an item decides whether it makes Conductor type the TechLead's to-do list.
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
-      refute Stops.needs_action?("ci-running")
-      refute Stops.needs_action?("engineer-waiting")
+      refute Stops.needs_action?(%{cause: "ci-running", text: "Pushed."})
+      refute Stops.needs_action?(%{cause: "engineer-waiting", text: nil})
+    end
+
+    # conductor#516: no CI ends a wait past "No CI started after", so the TechLead must act.
+    test "a ci-running Stop past No CI started after needs action" do
+      assert Stops.needs_action?(%{
+               cause: "ci-running",
+               text:
+                 "No CI started on commit c0ffee1 in time: these required checks have no status: ci."
+             })
     end
 
     test "each other Cause, and an item that is no Stop, needs action" do
       for cause <-
             ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-failed
                       merge-not-run session-not-ended conductor-error no-reason deploy-failed),
-          do: assert(Stops.needs_action?(cause), cause)
+          do: assert(Stops.needs_action?(%{cause: cause}), cause)
     end
   end
 

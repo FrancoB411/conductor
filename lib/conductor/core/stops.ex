@@ -45,7 +45,9 @@ defmodule Conductor.Core.Stops do
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
      Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The merge
      budget is the 90th percentile of the time from green CI to merge over the last 100 merges of reversible pull
-     requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94).
+     requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the later of the
+     green CI and the StateKeeper's first Clock Fact (`known_from`, conductor#516): a restart forgets the merges that
+     Conductor ran, so the GitHost Sensor gets a whole budget to read them.
   10. The Card is in Build, and Conductor starts its Engineer: the Build queue released it, and its session sent no
      hook yet (`starting`, conductor#472). Within the start budget (`start_budget`, 5 minutes) it is not stopped: the
      Engineer starts. Past it, the Card waits on the TechLead, who restarts the Engineer: `engineer-not-started`, from
@@ -63,7 +65,8 @@ defmodule Conductor.Core.Stops do
      links it, `Closes #<n>`.
   15. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
      `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
-     `ci-running` Stop starts at that time, and its text names each check with no status.
+     `ci-running` Stop starts at that time, and its text names each check with no status. Past that time no CI ends
+     the Stop, so it needs the TechLead (`needs_action?/1`, conductor#516).
   16. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`. A pull request whose newest commit has
      no CI status yet, such as the new commit of an `update_branch`, waits on CI too: `ci-running` (conductor#496).
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
@@ -86,7 +89,8 @@ defmodule Conductor.Core.Stops do
   (`test/laws/support/stops_laws.ex`).
 
   A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`), so no two Stops of a Card
-  overlap (conductor#492). A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
+  overlap (conductor#492), and never before the StateKeeper's first Clock Fact (`known_from`,
+  `Conductor.Core.Stops.Known.began/2`, conductor#516): Conductor saw nothing before its start. A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
   ended by the Engineer (conductor#512).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
@@ -186,9 +190,8 @@ defmodule Conductor.Core.Stops do
   # TechLead can end each other Delay.
   @owner_causes ~w(guard-refused blocked not-acknowledged)
 
-  # The quiet Causes (conductor#446): the TechLead has nothing to do for them yet. CI runs, or the Card waits its turn
-  # for an Engineer. Conductor does not type the TechLead's to-do list for such an item (`Conductor.Core.ToDoReads`).
-  @quiet_causes ~w(ci-running engineer-waiting)
+  # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
+  @no_ci_started "No CI started on commit "
 
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
@@ -407,12 +410,20 @@ defmodule Conductor.Core.Stops do
   def pill(state), do: Map.fetch!(@pill_of, state)
 
   @doc """
-  Whether an item of `cause` needs the TechLead to act (conductor#446): false for a quiet Cause (`@quiet_causes`), true
-  for each other Cause, also for an item that is no Stop, such as `deploy-failed`. Only an item that needs action makes
-  Conductor type the TechLead's to-do list. A quiet item reaches the Owner as a Delay when its time budget runs out.
+  Whether `item`, an item of the TechLead's to-do list, needs the TechLead to act (conductor#446): true when the
+  TechLead ends its Cause (`Known.ender/2`), also for an item that is no Stop, such as `deploy-failed`. An item is quiet
+  while a machine ends it: CI runs, or the Card waits its turn for an Engineer. A `ci-running` Stop past "No CI started
+  after" needs action: no CI ends it (conductor#516). Only an item that needs action makes Conductor type the
+  TechLead's to-do list. A quiet item reaches the Owner as a Delay when its time budget runs out.
   """
-  @spec needs_action?(String.t()) :: boolean()
-  def needs_action?(cause), do: cause not in @quiet_causes
+  @spec needs_action?(%{required(:cause) => String.t(), optional(atom()) => term()}) :: boolean()
+  def needs_action?(%{cause: cause} = item),
+    do: Known.ender(cause, past_wait?(item)) == "tech-lead"
+
+  # True when the wait of the Stop of `item` passed: its text names the checks that no CI started past
+  # "No CI started after".
+  defp past_wait?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
+  defp past_wait?(_item), do: false
 
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
@@ -515,8 +526,14 @@ defmodule Conductor.Core.Stops do
        ),
        do: {"owner-decision", green}
 
+  # The merge budget counts from the green CI, or from Conductor's start when that is later (conductor#516): a restart
+  # forgets the merges that Conductor ran, so it waits a whole budget for the GitHost Sensor to read them.
   defp rules(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
-    over = DateTime.add(green, Map.get(view, :merge_budget, @default_merge_budget))
+    over =
+      green
+      |> later(Map.get(view, :known_from))
+      |> DateTime.add(Map.get(view, :merge_budget, @default_merge_budget))
+
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
 
@@ -609,7 +626,7 @@ defmodule Conductor.Core.Stops do
   defp start(:unknown, _at, _view), do: []
 
   defp start(cause, at, %{engineer: engineer} = view) when cause in @causes do
-    at = later(at, Map.get(view, :ended_at))
+    at = at |> later(Map.get(view, :ended_at)) |> from_start(Map.get(view, :known_from))
 
     [
       {:start,
@@ -622,6 +639,15 @@ defmodule Conductor.Core.Stops do
        }}
     ]
   end
+
+  # The start of a Stop at `at`, no earlier than Conductor's start `from` (`Known.began/2`, conductor#516).
+  defp from_start(at, %DateTime{} = from) do
+    if Known.began(DateTime.to_unix(at), DateTime.to_unix(from)) == DateTime.to_unix(at),
+      do: at,
+      else: from
+  end
+
+  defp from_start(at, nil), do: at
 
   # The later of two times; `at` when `floor` is nil.
   defp later(at, nil), do: at
@@ -638,7 +664,8 @@ defmodule Conductor.Core.Stops do
       do: text("ci-running", view),
       else:
         String.slice(
-          "No CI started on commit #{commit} in time: these required checks have no status: " <>
+          @no_ci_started <>
+            "#{commit} in time: these required checks have no status: " <>
             Enum.join(checks, ", ") <> ".",
           0,
           @text_length
