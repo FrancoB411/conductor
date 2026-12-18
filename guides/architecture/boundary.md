@@ -37,7 +37,7 @@ When more than one module writes to storage, operators cannot trace which module
 4. Only a Sensor reads the OutsideWorld. A pull Sensor reads through an outbound Adapter and changes nothing.
 5. Only ObanUniqueJob changes the OutsideWorld by running a Command. The CommandPicker selects the Command, and ObanUniqueJob runs it through an outbound adapter.
 6. The StateKeeper records every Fact and answers every query. The StateKeeper changes nothing in the OutsideWorld.
-7. The API sends each reply back on the caller's connection. The Displays receive each Event from the EventBus, and send the Owner's Commands through the API.
+7. The API sends each reply back on the caller's connection. The Displays receive each Event from the EventBus, and send the Owner's Commands through the API. (kept by `test/conductor_web/live/controls_live_test.exs`)
 8. Only the Clock Sensor reads the system clock, and every other module of Conductor gets the time from the Clock.
 9. The core (`Conductor.Core`) calls no adapter, no Sensor, and no shell command.
 10. External code reaches Conductor only through the API. The Owner, the TechLead, and external tools use no remote shell, no RPC, and no direct reads of Conductor files or database.
