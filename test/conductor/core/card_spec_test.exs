@@ -14,6 +14,7 @@ defmodule Conductor.Core.CardSpecTest do
     "Why It Matters",
     "Story",
     "Success Criteria",
+    "Audit",
     "Enforced Rules",
     "Implementation Plan",
     "Out of Scope"
@@ -31,6 +32,7 @@ defmodule Conductor.Core.CardSpecTest do
              "no section ### Why It Matters",
              "no section ### Story",
              "no section ### Success Criteria",
+             "no section ### Audit",
              "no section ### Enforced Rules",
              "no section ### Implementation Plan",
              "no section ### Out of Scope"
@@ -50,34 +52,80 @@ defmodule Conductor.Core.CardSpecTest do
     assert CardSpec.problems(text) == []
   end
 
-  # Enforced Rules (conductor#502): "SpecValid accepts the section Enforced Rules or the section Rules It Keeps".
-  # The old heading counts until conductor#500 removes it, and no problem names it.
-  test "SpecValid accepts the section Enforced Rules or the section Rules It Keeps (conductor#502)" do
+  # conductor#500 ends the old words of conductor#502: Conductor reads only `### Enforced Rules` and
+  # `checked by review:`.
+  test "SpecValid accepts only the section Enforced Rules, not its old heading Rules It Keeps (conductor#500)" do
     line = "A rule: `test/a_test.exs`."
     new = CardText.valid(put: %{"Enforced Rules" => "- " <> line})
     old = String.replace(new, "### Enforced Rules", "### Rules It Keeps")
 
-    for text <- [new, old] do
-      assert CardSpec.problems(text) == []
-      assert CardSpec.enforced_rules(text) == [line]
-    end
-
-    assert CardSpec.problems(CardText.valid(drop: "Enforced Rules")) == [
-             "no section ### Enforced Rules"
-           ]
+    assert CardSpec.problems(new) == []
+    assert CardSpec.enforced_rules(new) == [line]
+    assert CardSpec.problems(old) == ["no section ### Enforced Rules"]
+    assert CardSpec.enforced_rules(old) == []
   end
 
-  test "the marker checked by review, or its old form kept by review, names no check file (conductor#502)" do
-    for marker <- ["checked by review:", "Kept by review:"] do
-      line = "A rule: #{marker} `test/a_test.exs` cannot see it."
-      assert CardSpec.by_review?(line)
-      assert CardSpec.check_files(line) == []
-      assert CardSpec.review_reason(line) == "`test/a_test.exs` cannot see it"
-      assert CardSpec.review_mark?("Do it (#{marker} why).")
-    end
+  test "only the marker checked by review names no check file, not its old form kept by review (conductor#500)" do
+    line = "A rule: checked by review: `test/a_test.exs` cannot see it."
+    assert CardSpec.by_review?(line)
+    assert CardSpec.check_files(line) == []
+    assert CardSpec.review_reason(line) == "`test/a_test.exs` cannot see it"
+    assert CardSpec.review_mark?("Do it (checked by review: why).")
+
+    old = "A rule: kept by review: `test/a_test.exs` cannot see it."
+    refute CardSpec.by_review?(old)
+    assert CardSpec.check_files(old) == ["test/a_test.exs"]
+    assert CardSpec.review_reason(old) == nil
+    refute CardSpec.review_mark?("Do it (kept by review: why).")
 
     refute CardSpec.by_review?("A rule: `test/a_test.exs`.")
     assert CardSpec.review_reason("A rule.") == nil
+  end
+
+  # Enforced Rules (conductor#500): "A Card names its Reuse answers before an Engineer starts".
+  describe "A Card names its Reuse answers before an Engineer starts (conductor#500)" do
+    @no_reuse "the Audit has no line that starts with Reuse: (the answers to the reuse rule)"
+
+    defp audit(text), do: CardText.valid(put: %{"Audit" => text})
+
+    test "an Audit with no Reuse line breaks the rule, and the problem names the Reuse line" do
+      assert CardSpec.problems(audit("- **Gaps:** None.")) == [@no_reuse]
+    end
+
+    test "an Audit with a Reuse line passes, in each form a Card writes it" do
+      for line <- [
+            "- **Reuse:** None: the plan adds no new module, table, Command, Check, Cause or Stage.",
+            "- **Reuse**: question 3 says yes: `lib/a.ex:1`.",
+            "* Reuse: the reuse rule.",
+            "Reuse: the reuse rule."
+          ] do
+        assert CardSpec.problems(audit("- **Gaps:** None.\n" <> line)) == [], line
+      end
+    end
+
+    test "a Reuse line inside a code fence does not count" do
+      assert CardSpec.problems(audit("```\n- **Reuse:** None.\n```\n- **Gaps:** None.")) == [
+               @no_reuse
+             ]
+
+      assert CardSpec.problems(audit("  ```text\nReuse: None.\n  ```")) == [@no_reuse]
+    end
+
+    test "a Reuse line in another section does not count, and no Audit gives only the missing section" do
+      text =
+        CardText.valid(
+          put: %{"Audit" => "- **Gaps:** None.", "Out of Scope" => "- **Reuse:** None."}
+        )
+
+      assert CardSpec.problems(text) == [@no_reuse]
+      assert CardSpec.problems(CardText.valid(drop: "Audit")) == ["no section ### Audit"]
+    end
+
+    test "a word that only starts with Reuse is no Reuse line" do
+      assert CardSpec.problems(audit("- Reused: nothing.\n- The Reuse: line is missing.")) == [
+               @no_reuse
+             ]
+    end
   end
 
   test "Interfaces: a heading inside a code fence is no section, and Windows line ends read as plain ones" do
