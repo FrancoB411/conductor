@@ -1,7 +1,6 @@
 defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
   # dendral/conductor#73: the Gitea module reads the dependencies of the open Cards and the roadmap graph file from
-  # recorded real Gitea answers (test/cassettes/gitea_open_cards.json, gitea_blockers.json, gitea_file.json and
-  # gitea_file_none.json), each recorded with read-only calls on Fri 2026-12-04. It writes a graph file on a branch
+  # recorded real Gitea answers (test/cassettes/gitea_blockers.json, gitea_file.json and gitea_file_none.json), each recorded with read-only calls on Fri 2026-12-04. It writes a graph file on a branch
   # through the Gitea twin, since a recorded write would change the real repo (conductor#161).
   use ExUnit.Case, async: true
 
@@ -9,17 +8,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
-
-  test "reads the open issues of a repo with their titles, and no pull request" do
-    with_gitea_stub("gitea_open_cards", fn ->
-      assert {:ok, cards} = Gitea.open_cards("conductor")
-
-      assert %{card: "conductor#73", title: "When a Card merges" <> _} =
-               Enum.find(cards, &(&1.card == "conductor#73"))
-
-      assert Enum.all?(cards, &(&1.card =~ ~r/\Aconductor#\d+\z/))
-    end)
-  end
 
   # dendral/conductor#302: built on Sun 2026-12-06 from two read-only reads of the real Gitea through the Gitea MCP
   # server (the open issues of the milestone "Feature parity", and the milestone), since the Engineer's session held no

@@ -117,8 +117,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def posted_statuses(card, commit),
     do: Agent.get(__MODULE__, &Map.get(&1, {:statuses, card, commit}, %{}))
 
-  # A person closes the Card's issue, with no merge (conductor#171), or the repair of conductor#160 closes it.
-  @impl true
+  @doc "A person closes the Card's issue, with no merge (conductor#171)."
+  @spec close(String.t()) :: :ok
   def close(card), do: change(card, &%{&1 | state: "closed"})
 
   @doc "The labels of the Card."
@@ -325,9 +325,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
     do: Agent.update(__MODULE__, &Map.put(&1, {:job_logs, card}, logs))
 
   @impl true
-  def merged_on_branch(_card), do: {:ok, nil}
-
-  @impl true
   def merge(card, head) do
     Agent.get_and_update(__MODULE__, fn cards ->
       case cards[card].pull_request do
@@ -410,12 +407,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
     do: change(card, &%{&1 | labels: List.delete(&1.labels, label)})
 
   # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
-  # no dependencies and no files, and writes nothing.
-  @impl true
-  def open_cards(_repo), do: {:ok, []}
-
-  # The open Cards of a milestone that a test made (`add_milestone/4`), each its own title (conductor#465); none for
-  # any other milestone.
+  # no dependencies and no files, and writes nothing. The open Cards of a milestone that a test made
+  # (`add_milestone/4`), each its own title (conductor#465); none for any other milestone.
   @impl true
   def open_cards(repo, title) do
     Agent.get(__MODULE__, fn state ->
@@ -685,17 +678,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec set_history(String.t(), %{moves: [String.t()], merged_by: String.t() | nil}) :: :ok
   def set_history(card, history),
     do: Agent.update(__MODULE__, &Map.put(&1, {:history, card}, history))
-
-  # A repo of the test GitHost has only master, and no open pull request; a delete of another branch finds none
-  # (conductor#390). The tests of the cleanup use the Gitea twin.
-  @impl true
-  def branches(_repo), do: {:ok, [%{name: "master", commit: "master-0"}]}
-
-  @impl true
-  def open_pull_branches(_repo), do: {:ok, []}
-
-  @impl true
-  def delete_branch(_repo, name), do: {:error, "the test GitHost has no branch #{name}"}
 
   # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
   @impl true

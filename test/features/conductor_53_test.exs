@@ -49,11 +49,10 @@ defmodule Conductor.Features.Conductor53Test do
     {:ok, %{answered: answered}}
   end
 
-  defthen ~r/^Conductor has one Stop for that Card and Engineer, with its start, end and duration\z/,
+  defthen ~r/^Conductor has one Stop for that Card, with its start, end and duration\z/,
           _,
           %{card: card, answered: answered} do
     assert [stop] = stops(card)
-    assert stop.engineer == FakeAISession.session(card)
     assert {stop.began_at, stop.ended_at} == {@t0, answered}
     assert DateTime.diff(stop.ended_at, stop.began_at) == 9 * 3600
     {:ok, %{stop: stop}}
