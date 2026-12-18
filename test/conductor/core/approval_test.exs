@@ -36,6 +36,9 @@ defmodule Conductor.Core.ApprovalTest do
   ### Success Criteria
   - Given a guide, when the Owner opens it, then the Owner sees its rules.
 
+  ### Audit
+  - **Reuse:** None: the plan adds no new module, table, Command, Check, Cause or Stage.
+
   ### Enforced Rules
   None.
 

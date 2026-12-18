@@ -20,8 +20,9 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 Before an Engineer builds a Card, Conductor validates the **Card spec**: the text of the Card. The `SpecValid` Check of [`DraftToBuild`](card-lifecycle.md#drafttobuild) runs plain code rules ([conductor#199](http://127.0.0.1:3000/dendral/conductor/issues/199)):
 
-1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Implementation Plan` and the section of what is out of scope.
+1. **The required sections.** The Card has each section that the [card-writing guide](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md) requires and that Conductor's Cards hold: `### Now We Can` (or `### What It Removes`), `### Why It Matters`, `### Story`, `### Success Criteria`, `### Audit`, `### Enforced Rules`, `### Implementation Plan` and the section of what is out of scope.
 2. **A well-formed Story.** The Story holds a `gherkin` code block. Gherkin, the parser of the feature tests, reads it. The Story has a `Feature:` line and a Scenario, and each Scenario has a Given, a When and a Then step.
+3. **The Reuse answers.** A Card names its Reuse answers before an Engineer starts: its `### Audit` holds a line that starts with `Reuse:`, such as `- **Reuse:** None: ...`. A line in a code fence does not count. `SpecValid` checks only that the answers exist; the code review judges whether they are true ([conductor#500](http://127.0.0.1:3000/dendral/conductor/issues/500)) (kept by `test/conductor/core/card_spec_test.exs`).
 
 ### How Conductor Uses Validation Results
 

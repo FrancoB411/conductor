@@ -25,6 +25,7 @@ defmodule Conductor.Test.APIRequests do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Tokens
   alias Phoenix.ConnTest
 
   @doc "The request `conn` of the caller with Linux user `user` and the bearer `token` (none for nil), to this machine's API."
@@ -36,6 +37,21 @@ defmodule Conductor.Test.APIRequests do
       |> LinuxUserHeader.put(user)
 
     if token, do: put_req_header(conn, "authorization", "Bearer " <> token), else: conn
+  end
+
+  @doc """
+  The items of `card` on the TechLead's to-do list, as the TechLead reads them through the to-do Query on `conn`
+  (conductor#199, conductor#500).
+  """
+  @spec tech_lead_to_do(Plug.Conn.t(), String.t()) :: [map()]
+  def tech_lead_to_do(conn, card) do
+    %{"role" => "tech_lead", "items" => items} =
+      conn
+      |> as(LinuxUserHeader.conductor(), Tokens.tech_lead())
+      |> ConnTest.dispatch(ConductorWeb.Endpoint, :get, "/api/queries/to_do", nil)
+      |> ConnTest.json_response(200)
+
+    for %{"card" => ^card} = item <- items, do: item
   end
 
   @doc """
@@ -60,7 +76,7 @@ defmodule Conductor.Test.APIRequests do
   @spec tech_lead_chat() :: Plug.Conn.t()
   def tech_lead_chat do
     :ok = clock_fact()
-    as(ConnTest.build_conn(), LinuxUserHeader.conductor(), Conductor.Tokens.tech_lead())
+    as(ConnTest.build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())
   end
 
   @doc """
