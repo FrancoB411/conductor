@@ -41,7 +41,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["mergeable"],
       ["head", "sha"],
       ["merge_base"],
-      ["base", "sha"]
+      ["base", "sha"],
+      ["merge_commit_sha"]
     ],
     timeline: [
       ["type"],
@@ -229,6 +230,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:timeline, recorded, seed),
     do: get(repo_path(seed.repo, "/issues/1/timeline"), recorded.query)
+
+  # A merged pull request names its merge commit, and an open one none (conductor#514): the twin merges the seed's pull
+  # request when the recorded one is merged.
+  defp send_call(:pull, %{body: %{"merged" => true}}, seed) do
+    Twin.owner_merges(seed.card)
+    get(repo_path(seed.repo, "/pulls/#{seed.pull}"), %{})
+  end
 
   defp send_call(:pull, _recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}"), %{})

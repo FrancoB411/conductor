@@ -51,8 +51,15 @@ defmodule Conductor.Adapters.GitHost do
           optional(:mergeable) => boolean() | nil,
           optional(:ci_commit) => String.t() | nil,
           optional(:base) => String.t() | nil,
-          optional(:reported) => [String.t()]
+          optional(:reported) => [String.t()],
+          optional(:merge_commit) => String.t() | nil
         }
+
+  @typedoc """
+  The statuses of a merge commit on master (conductor#514): their combined state (`success`, `failure` or `pending`;
+  nil for none), and the name of each red status, such as a smoke test.
+  """
+  @type merge_statuses :: %{ci: String.t() | nil, failed: [String.t()]}
 
   @typedoc "A CI check that failed on a commit: its name and the address of its log (conductor#274)."
   @type failed_check :: %{name: String.t(), log: String.t()}
@@ -148,6 +155,14 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback failed_job_logs(card(), commit :: String.t()) ::
               {:ok, [job_log()]} | {:error, term()}
+
+  @doc """
+  The statuses on the merge commit `commit` of the Card's repo, but Conductor's own `conductor/` statuses
+  (conductor#514): those of the CI jobs of master and those that a script posts, such as the smoke test of
+  `dendral infra apply`. The Check `Shipped` reads them.
+  """
+  @callback merge_statuses(card(), commit :: String.t()) ::
+              {:ok, merge_statuses()} | {:error, term()}
 
   @doc "The number of the newest merged pull request on the Card's branch, linked or not, or nil (conductor#160)."
   @callback merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
@@ -465,6 +480,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The pull request of the Card, or nil."
   @spec pull_request(card()) :: {:ok, pull_request() | nil} | {:error, term()}
   def pull_request(card), do: host().pull_request(card)
+
+  @doc "The statuses on the merge commit `commit` of the Card's repo, but Conductor's own (conductor#514)."
+  @spec merge_statuses(card(), String.t()) :: {:ok, merge_statuses()} | {:error, term()}
+  def merge_statuses(card, commit), do: host().merge_statuses(card, commit)
 
   @doc "Each CI check that failed on the commit `commit` of the Card's repo, with the address of its log (conductor#274)."
   @spec failed_checks(card(), String.t()) :: {:ok, [failed_check()]} | {:error, term()}

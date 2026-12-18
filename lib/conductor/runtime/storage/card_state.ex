@@ -80,6 +80,7 @@ defmodule Conductor.Runtime.Storage.CardState do
           :shortcuts,
           :epic,
           :spec,
+          :smoke,
           :run_again,
           :comments,
           :required_checks,
@@ -98,8 +99,12 @@ defmodule Conductor.Runtime.Storage.CardState do
       |> put_spec()
       |> SavedCardText.read(card, saved)
 
-  defp put_spec(%{card: %Card{body: body}} = facts),
-    do: Map.put(facts, :spec, CardSpec.problems(body))
+  # The rules that the Card's text breaks, and whether it names a smoke test (conductor#514), as
+  # `Conductor.Core.Facts.put/2` puts them.
+  defp put_spec(%{card: %Card{body: body}} = facts) do
+    facts = Map.put(facts, :spec, CardSpec.problems(body))
+    if CardSpec.smoke?(body), do: Map.put(facts, :smoke, true), else: facts
+  end
 
   defp put_spec(facts), do: facts
 
@@ -148,7 +153,12 @@ defmodule Conductor.Runtime.Storage.CardState do
        # A row saved before conductor#122 holds none of these three: each Check that reads them passes nil.
        title: saved["title"],
        mergeable: saved["mergeable"],
-       ci_commit: saved["ci_commit"]
+       ci_commit: saved["ci_commit"],
+       # A row saved before conductor#514 holds none of these three: Shipped then waits, or passes a Card with no
+       # smoke test.
+       merge_commit: saved["merge_commit"],
+       merge_ci: saved["merge_ci"],
+       merge_failed: saved["merge_failed"] || []
      }}
   end
 

@@ -210,7 +210,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                     "Secret Scan / secret-scan (pull_request)",
                     "Code Scan / code-scan (pull_request)",
                     "PR QA / test (pull_request)"
-                  ]
+                  ],
+                  # The commit that the merge made on master (conductor#514).
+                  merge_commit: "9da63d71ae17251ca91f8e7898857533d9917f17"
                 }}
     end)
   end

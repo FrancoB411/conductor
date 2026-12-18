@@ -7,8 +7,11 @@ defmodule Conductor.Core.Lifecycle do
 
   A merged pull request ends the walk once `DraftToBuild` passes: the Card is `done`, with no fix, whoever merged it,
   whatever its CI result, in Build, Review or Done (conductor#171; docs/decisions/20261204203015-a-merge-ends-the-card.md).
-  The Owner's move into Build and the merge are the Owner's two approvals, so no Check runs after the merge. A
-  Card in Draft stays the Owner's.
+  The Owner's move into Build and the merge are the Owner's two approvals, so no Check that gates the Card runs after
+  the merge. A Card in Draft stays the Owner's. The walk of a merged Card then runs one Check, `Shipped`, and keeps its
+  result with the others, but the result never changes the Stage: in this Expand step `Shipped` only warns
+  (conductor#514; docs/decisions/20261218020136-shipped-only-warns.md). So the work of a merged Card ends at the merge,
+  and its Engineer with it.
 
   The walk runs the Checks of each Transition that only read Facts before those that wait on outside work, and keeps
   the order inside each group (`Conductor.Core.Lifecycle.CheckTemplate`).
@@ -69,7 +72,8 @@ defmodule Conductor.Core.Lifecycle do
   stays the same, and runs the Check again when it changes (conductor#71). The results it gives hold `saved` with
   the result of each Check it walked, so they hold at most one result for each Check.
 
-  A merged pull request gives `done` with no fix once `DraftToBuild` passes, and runs no later Check.
+  A merged pull request gives `done` with no fix once `DraftToBuild` passes. The walk then runs only `Shipped`, whose
+  result the results hold and the Stage does not read (conductor#514).
 
   No fingerprint names the Card since conductor#103, so the walk does not read `card`; the callers name it still.
   """
@@ -78,8 +82,8 @@ defmodule Conductor.Core.Lifecycle do
     merged? = match?(%{pull_request: %{merged: true}}, facts)
 
     Enum.reduce_while(@transitions, {%{stage: :done, fix: nil, fingerprint: nil}, saved}, fn
-      transition, {done, results} when merged? and transition != DraftToBuild ->
-        {:halt, {done, results}}
+      transition, walked when merged? and transition != DraftToBuild ->
+        {:halt, after_merge(facts, walked)}
 
       transition, {done, results} ->
         case first_fail(transition.checks(), facts, results) do
@@ -93,14 +97,37 @@ defmodule Conductor.Core.Lifecycle do
   end
 
   @doc """
+  The result of `Shipped` for a merged pull request in `facts`, from `results`, the results of its walk; nil before the
+  merge, and before the walk ran it (conductor#514). The `card` query shows it.
+  """
+  @spec shipped(facts(), results()) :: CheckTemplate.result() | nil
+  def shipped(%{pull_request: %{merged: true}}, results),
+    do: get_in(results, [ReviewToDone.after_merge(), :result])
+
+  def shipped(_facts, _results), do: nil
+
+  # The walk of a merged Card once `DraftToBuild` passes: `done`, with the result of `Shipped`, the one Check that it
+  # runs after the merge (conductor#514). Its result never stops the walk: the Card is `done` whatever it gives.
+  defp after_merge(facts, {done, results}) do
+    {_fail, results} = first_fail([ReviewToDone.after_merge()], facts, results)
+    {done, results}
+  end
+
+  @doc """
   The Checks that the walk of `facts` ran after `DraftToBuild`, in the order it ran them, each with its result in
   `results`, the results that `walk/3` gave for the same Facts. The walk stops at the first Check that does not pass,
-  so the list ends there. It is empty when a Check of `DraftToBuild` does not pass, and when the pull request is
-  merged: then no Check after `DraftToBuild` runs. The Checks of `DraftToBuild` have no commit, so the list leaves
-  them out (conductor#54). A Check of two Transitions, such as `CIGreen`, is in the list once.
+  so the list ends there. It is empty when a Check of `DraftToBuild` does not pass. When the pull request is merged it
+  holds only `Shipped`, the one Check that the walk runs after the merge, once the walk ran it (conductor#514). The
+  Checks of `DraftToBuild` have no commit, so the list leaves them out (conductor#54). A Check of two Transitions, such
+  as `CIGreen`, is in the list once.
   """
   @spec ran(facts(), results()) :: [{module(), CheckTemplate.result()}]
-  def ran(%{pull_request: %{merged: true}}, _results), do: []
+  def ran(%{pull_request: %{merged: true}} = facts, results) do
+    case shipped(facts, results) do
+      nil -> []
+      result -> [{ReviewToDone.after_merge(), result}]
+    end
+  end
 
   def ran(_facts, results) do
     @transitions

@@ -53,8 +53,9 @@ defmodule Conductor.Features.Conductor122Test do
   # and card 201 EpicTestMatchesFeature, so no row is left.
   @built_elsewhere %{}
 
-  # `PullRequestMerged` is "the merge" under the ReviewToDone table, not a row of it: it stays last in the code.
-  @after_the_table %{ReviewToDone => ["PullRequestMerged"]}
+  # `PullRequestMerged` is "the merge" under the ReviewToDone table, not a row of it, and `Shipped` reads the merge
+  # commit after it (conductor#514): both stay last in the code.
+  @after_the_table %{ReviewToDone => ["PullRequestMerged", "Shipped"]}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)

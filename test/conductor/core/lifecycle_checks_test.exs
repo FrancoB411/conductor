@@ -32,6 +32,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.ValidSpec
 
@@ -112,12 +113,12 @@ defmodule Conductor.Core.LifecycleChecksTest do
            ]
   end
 
-  test "ran/2 gives no Check for a Card in Draft, nor for a merged pull request" do
+  test "ran/2 gives no Check for a Card in Draft, and only Shipped for a merged pull request (conductor#514)" do
     draft = %{@red | column: "Draft"}
     assert Lifecycle.ran(draft, results(draft)) == []
 
     merged = put_in(@red.pull_request.merged, true)
-    assert Lifecycle.ran(merged, results(merged)) == []
+    assert Lifecycle.ran(merged, results(merged)) == [{Shipped, :pass}]
   end
 
   test "of_checks/3 gives one ChecksRan when the results or the commit change, and none when they stay" do

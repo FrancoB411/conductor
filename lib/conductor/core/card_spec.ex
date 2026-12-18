@@ -71,6 +71,27 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S'''
+  True when a line of a `### Success Criteria` section of `body`, the text of a Card, names a smoke test (`Test:
+  smoke`), such as the section `### Success Criteria (Definition of Done)`. The Check `Shipped` waits on the statuses
+  of the merge commit only for such a Card, and passes any other Card at once (conductor#514).
+
+      iex> Conductor.Core.CardSpec.smoke?("### Success Criteria\n- The page answers. Test: smoke\n\n### Out of Scope\n- B")
+      true
+      iex> Conductor.Core.CardSpec.smoke?("### Success Criteria\n- A test passes. Test: unit\n\n### Out of Scope\n- Test: smoke")
+      false
+  '''
+  @spec smoke?(String.t()) :: boolean()
+  def smoke?(body) do
+    body
+    |> String.replace("\r\n", "\n")
+    |> sections()
+    |> Enum.any?(fn {heading, text} ->
+      String.starts_with?(heading, "Success Criteria") and
+        Regex.match?(~r/Test:\s*smoke\b/i, text)
+    end)
+  end
+
+  @doc ~S'''
   The lines of the `### Enforced Rules` section of `body`, the text of a Card, or of its old heading: each bullet
   line, trimmed, with no bullet. [] when the Card has no such section, or when it says `None.`
 

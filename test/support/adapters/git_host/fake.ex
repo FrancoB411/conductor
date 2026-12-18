@@ -77,6 +77,46 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def owner_merges(card),
     do: change(card, &%{put_in(&1, [:pull_request, :merged], true) | state: "closed"})
 
+  @doc """
+  The merge of the Card's pull request made the commit `commit` on master, and the statuses on it give the combined
+  state `ci` (nil for none), with the red statuses `failed` (conductor#514): such as a smoke test of master that passed,
+  failed, or has not run yet. A test that does not call it has a merged pull request with no merge commit.
+  """
+  @spec put_merge_commit(String.t(), String.t(), String.t() | nil, [String.t()]) :: :ok
+  def put_merge_commit(card, commit, ci, failed \\ []),
+    do:
+      change(card, fn held ->
+        held
+        |> put_in([:pull_request, :merge_commit], commit)
+        |> Map.put(:merge_statuses, %{ci: ci, failed: failed})
+      end)
+
+  @doc "How many times the GitHost Sensor read the statuses of the Card's merge commit (conductor#514)."
+  @spec merge_reads(String.t()) :: non_neg_integer()
+  def merge_reads(card), do: reads({:merge_statuses, card})
+
+  # The statuses of the Card's merge commit, as `put_merge_commit/4` set them; none for another commit.
+  @impl true
+  def merge_statuses(card, commit) do
+    Agent.get_and_update(__MODULE__, fn cards ->
+      key = {:reads, {:merge_statuses, card}}
+      cards = Map.update(cards, key, 1, &(&1 + 1))
+
+      case cards[card] do
+        %{pull_request: %{merge_commit: ^commit}, merge_statuses: statuses} ->
+          {{:ok, statuses}, cards}
+
+        _other ->
+          {{:ok, %{ci: nil, failed: []}}, cards}
+      end
+    end)
+  end
+
+  @doc "The commit statuses that Conductor posted on `commit` of the Card's repo, by Check: the newest result of each."
+  @spec posted_statuses(String.t(), String.t()) :: %{String.t() => atom()}
+  def posted_statuses(card, commit),
+    do: Agent.get(__MODULE__, &Map.get(&1, {:statuses, card, commit}, %{}))
+
   # A person closes the Card's issue, with no merge (conductor#171), or the repair of conductor#160 closes it.
   @impl true
   def close(card), do: change(card, &%{&1 | state: "closed"})
@@ -161,9 +201,18 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec set_files(String.t(), [String.t()]) :: :ok
   def set_files(card, files), do: change(card, &Map.put(&1, :files, files))
 
-  # The test GitHost keeps no commit status: the Gitea twin does (conductor#54).
+  # The test GitHost keeps the newest result of each Check on each commit (conductor#54, conductor#514).
   @impl true
-  def post_status(_card, _head, _check, _result), do: :ok
+  def post_status(card, head, check, result),
+    do:
+      Agent.update(__MODULE__, fn cards ->
+        Map.update(
+          cards,
+          {:statuses, card, head},
+          %{check => result},
+          &Map.put(&1, check, result)
+        )
+      end)
 
   @impl true
   def add_comment(card, body) do
