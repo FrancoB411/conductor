@@ -11,8 +11,8 @@ Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify
 lemma fails:
 - `Common`: Lynx terms and the helpers of the laws module; no CommandPicker function. Every law.
 - `Picker`: CommandPicker functions that several laws read. Every law.
-- `MergeOnlyInReviewAtHead`, `AtMostOneCommandOfEachKind`, `MoveCarriesItsColumn`, `RunAgainRunsTheFix`
-  (conductor#473): one law each.
+- `MergeOnlyInReviewAtHead`, `AtMostOneCommandOfEachKind`, `MoveCarriesItsColumn`, `LaterFollowsTheStageOrder`
+  (conductor#525), `RunAgainRunsTheFix` (conductor#473): one law each.
 
 Most proofs evaluate the translated code with `simp` after a case split on the inputs: the four Stages, the shape of
 the failed commits, and whether a fingerprint is `nil` or a binary.
@@ -26,6 +26,7 @@ open Elixir.Conductor.Laws.CommandPicker (
   «merge_only_in_review_at_head:requires/7» «merge_only_in_review_at_head:ensures/7»
   «at_most_one_command_of_each_kind:requires/7» «at_most_one_command_of_each_kind:ensures/7»
   «move_carries_its_column:requires/3» «move_carries_its_column:ensures/3» «moves_carry?/2»
+  «later_follows_the_stage_order:requires/2» «later_follows_the_stage_order:ensures/2» «place/1»
   «run_again_runs_the_fix:requires/7» «run_again_runs_the_fix:ensures/7» «stops?/2» «fix_commands/1» «runs?/2»
   «replaced?/1»)
 open Elixir.Conductor.Core.CommandPicker (
@@ -610,6 +611,22 @@ theorem proof (card stage column : Lynx.Term)
     Elixir.Conductor.Core.CommandPicker.«column_of/1», Lynx.Term.getMapKeys]
 
 end MoveCarriesItsColumn
+
+namespace LaterFollowsTheStageOrder
+open Common Picker
+
+/-- For each pair of the four Stages, `later?/2` of the column of the second gives what the places of the law give. -/
+theorem proof (stage other : Lynx.Term)
+    (requires : «later_follows_the_stage_order:requires/2» stage other = .ok Lynx.Term.true) :
+    «later_follows_the_stage_order:ensures/2» stage other = .ok Lynx.Term.true := by
+  have hs := (andAlso_true requires).1
+  have ho := (andAlso_true requires).2
+  rcases stage_cases stage hs with rfl | rfl | rfl | rfl <;>
+  rcases stage_cases other ho with rfl | rfl | rfl | rfl <;>
+  simp [«later_follows_the_stage_order:ensures/2», «later?/2», «stage_rank/1», «column_rank/1», «place/1»,
+    Elixir.Conductor.Laws.CommandPicker.«column_of/1», Erlang.erlang.«is_integer/1», Except.bind] <;> decide
+
+end LaterFollowsTheStageOrder
 
 namespace RunAgainRunsTheFix
 open Common Picker AtMostOneCommandOfEachKind

@@ -21,6 +21,7 @@ defmodule Conductor.BoardActions do
   import ExUnit.Callbacks, only: [on_exit: 1, start_supervised!: 1]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
@@ -66,10 +67,13 @@ defmodule Conductor.BoardActions do
   @doc """
   Reads the column of one Card from the GitHost that config names, and sends it to the StateKeeper as a `Column` Fact.
   The Board Sensor of lib/ reads the columns of the Board only (`Board.read_all/0`); the tests read one Card in any
-  column.
+  column. A Card in Build also gets the `BuildOrder` Fact that names it alone, as the board reconcile of a Board with
+  this one Card in Build gives: only that Fact sets the Build order (conductor#525). The other Cards that the test
+  GitHost holds, such as those of other tests on the Gitea twin, get no Engineer.
   """
   def read_column(card) do
     {:ok, column} = Application.fetch_env!(:conductor, :git_host).column(card)
-    StateKeeper.update(%Column{card: card, column: column})
+    :ok = StateKeeper.update(%Column{card: card, column: column})
+    if column == "Build", do: StateKeeper.update(%BuildOrder{order: [card]}), else: :ok
   end
 end

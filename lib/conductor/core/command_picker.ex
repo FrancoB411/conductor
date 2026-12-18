@@ -485,9 +485,19 @@ defmodule Conductor.Core.CommandPicker do
       else: []
   end
 
-  # True when `stage` comes after `column`; false for a column of no Stage, or one the Board Sensor has not read, and
-  # for a Stage that is not one of the four.
-  defp later?(stage, column) do
+  @doc """
+  True when `stage` comes after `column` in the one order of the Stages and their columns (`@columns`): the
+  CommandPicker then moves the Card to the column of its Stage. False for a column of no Stage, or one the Board Sensor
+  has not read, and for a Stage that is not one of the four. `Conductor.Core.Events.behind?/2` reads the same order
+  (conductor#525).
+
+      iex> Conductor.Core.CommandPicker.later?(:review, "Build")
+      true
+      iex> Conductor.Core.CommandPicker.later?(:build, "Review")
+      false
+  """
+  @spec later?(atom(), String.t() | nil) :: boolean()
+  def later?(stage, column) do
     case {stage_rank(stage), column_rank(column)} do
       {stage_rank, column_rank} when is_integer(stage_rank) and is_integer(column_rank) ->
         stage_rank > column_rank

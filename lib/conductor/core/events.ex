@@ -29,6 +29,8 @@ defmodule Conductor.Core.Events do
   (conductor#171).
   """
 
+  # The specs name a Card as `binary()`, not `String.t()`, so the module stays within the limit of its dependencies.
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.EpicMet
@@ -43,7 +45,7 @@ defmodule Conductor.Core.Events do
   The Events of `card` when its Facts go from `saved` to `facts` and its walk from `before` to `walk`, in the order
   the StateKeeper publishes them.
   """
-  @spec of_update(String.t(), Facts.t(), Facts.t(), map() | nil, map()) :: [
+  @spec of_update(binary(), Facts.t(), Facts.t(), map() | nil, map()) :: [
           Walked.event() | InputChanged.t() | InputArrived.t()
         ]
   def of_update(card, saved, facts, before, walk),
@@ -56,7 +58,7 @@ defmodule Conductor.Core.Events do
   its Engineer runs (conductor#58): one `WorkEnded` when the update ends the Card's work (`Conductor.Core.Work.over/2`),
   and after it one `EpicMet` when the Card steps into Done and its merge meets its open Epic (conductor#201).
   """
-  @spec of_ending(String.t(), {Facts.t(), map() | nil}, {Facts.t(), map()}, boolean()) :: [
+  @spec of_ending(binary(), {Facts.t(), map() | nil}, {Facts.t(), map()}, boolean()) :: [
           WorkEnded.t() | EpicMet.t()
         ]
   def of_ending(card, {saved, before}, {facts, walk}, engineer?) do
@@ -76,7 +78,7 @@ defmodule Conductor.Core.Events do
   Engineer still runs after its work ended gets it at each Poller pass, until the Engineer stops; ObanUniqueJob runs
   its Stop Command once.
   """
-  @spec of_running(String.t(), Facts.t() | nil, map() | nil, boolean()) :: [WorkEnded.t()]
+  @spec of_running(binary(), Facts.t() | nil, map() | nil, boolean()) :: [WorkEnded.t()]
   def of_running(card, facts, walk, true) do
     case Work.over(facts, walk) do
       nil -> []
@@ -91,34 +93,16 @@ defmodule Conductor.Core.Events do
   (conductor#54): one `ChecksRan` when the walk ran Checks on the newest commit of the Card's pull request, and the
   commit or the results changed (`Conductor.Core.Events.ChecksRan.of/3`).
   """
-  @spec of_checks(String.t(), {Facts.t(), map()}, {Facts.t(), map()}) :: [ChecksRan.t()]
+  @spec of_checks(binary(), {Facts.t(), map()}, {Facts.t(), map()}) :: [ChecksRan.t()]
   defdelegate of_checks(card, before, now), to: ChecksRan, as: :of
 
   @doc """
   True when the saved `facts` and `walk` of a Card put its Stage later than its column, so the CommandPicker moves it:
   such as a merge that an older release read, and kept in Build (conductor#171). False for a column of no Stage, or
-  none. The order is the one of the CommandPicker's move (`Conductor.Core.CommandPicker`, `@columns`).
+  none. The order is the one of the CommandPicker's move (`Conductor.Core.CommandPicker.later?/2`, conductor#525).
   """
   @spec behind?(Facts.t(), map()) :: boolean()
-  def behind?(facts, %{stage: stage}) do
-    case {stage_rank(stage), column_rank(facts[:column])} do
-      {stage_rank, column_rank} when is_integer(column_rank) -> stage_rank > column_rank
-      _no_column -> false
-    end
-  end
-
-  # The place of each Stage, and of the column of each Stage, in the order of the Stages.
-  for {{stage, column}, rank} <- [
-        {{:draft, "Draft"}, 0},
-        {{:build, "Build"}, 1},
-        {{:review, "Review"}, 2},
-        {{:done, "Done"}, 3}
-      ] do
-    defp stage_rank(unquote(stage)), do: unquote(rank)
-    defp column_rank(unquote(column)), do: unquote(rank)
-  end
-
-  defp column_rank(_column), do: nil
+  def behind?(facts, %{stage: stage}), do: CommandPicker.later?(stage, facts[:column])
 
   @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one

@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor502Test do
   # dendral/conductor#502: Conductor reads the section `### Enforced Rules` of a Card and the marker
-  # `(checked by review: ...)` of a guide, and still reads the old heading until conductor#500 removes it. The first two
-  # scenarios drive the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex); the third gives
+  # `(checked by review: ...)` of a guide. conductor#500 removed the scenario of the old heading. The first
+  # scenario drives the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex); the second gives
   # the guide text to `Checklist`, as the ReviewCode Command does after it reads the guides at master.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -46,14 +46,6 @@ defmodule Conductor.Features.Conductor502Test do
     :ok
   end
 
-  # The old heading, the one form of it that this Card keeps until conductor#500.
-  defgiven ~r/^a Card with the section "### Rules It Keeps"\z/, _, %{card: card} do
-    text = String.replace(CardText.valid(), "### Enforced Rules", "### Rules It Keeps")
-    refute text =~ "Enforced Rules"
-    Fake.write_card(card, text)
-    :ok
-  end
-
   defwhen ~r/^Conductor walks the Card\z/, _, %{card: card} do
     drag_into_build(card)
   end
@@ -65,11 +57,6 @@ defmodule Conductor.Features.Conductor502Test do
     assert [{^card, prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "### Enforced Rules"
     assert prompt =~ "- [ ] " <> @line
-  end
-
-  defthen ~r/^SpecValid passes the Card\z/, _, %{card: card} do
-    assert %{result: :pass} = StateKeeperReads.results(card)[SpecValid]
-    assert FakeAISession.starts() == [card]
   end
 
   defgiven ~r/^a guide section that ends with "\(checked by review: the review reads this section\)"\z/,
