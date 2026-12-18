@@ -5,6 +5,9 @@ defmodule Conductor.Inputs.API.OwnerLine do
   names it:
 
   - `tech lead chat`: the line that the Owner types, which the TechLead's UserPromptSubmit hook sends (conductor#72).
+    The hook sends each prompt of the chat, so only a line that the one sender rule `Conductor.Core.EngineerState.from/2`
+    names as the Owner's reaches `Grants` (conductor#524): the to-do list that Conductor types, a prompt of the TechLead
+    and the wake-up at the end of a background job never do.
   - `tech lead click`: each option that the Owner clicks in the TechLead's question, which the TechLead's PostToolUse
     hook sends (conductor#507). The Owner reads the label before the click, so a label that names a grant, such as
     "start conductor#506", grants as the typed line does; any other label records nothing.
@@ -22,11 +25,20 @@ defmodule Conductor.Inputs.API.OwnerLine do
 
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Grants
+  alias Conductor.Inputs.Sensors.EngineerState
   alias Conductor.Scope
 
-  @doc "Records the grant or the withdraw of the line `line` that the Owner typed in the TechLead's chat; or why not."
-  @spec typed(String.t()) :: Grants.result()
-  def typed(line), do: Grants.record(Grants.owner(), line, "tech lead chat")
+  @doc """
+  Records the grant or the withdraw of the line `line` of the TechLead's chat when the Owner typed it; or why not.
+  `{:not_owner, sender}` names the sender of a line that the Owner did not type: such a line never reaches `Grants`.
+  """
+  @spec typed(String.t()) :: Grants.result() | {:not_owner, String.t()}
+  def typed(line) do
+    case EngineerState.from("UserPromptSubmit", %{"prompt" => line}) do
+      "owner" -> Grants.record(Grants.owner(), line, "tech lead chat")
+      sender -> {:not_owner, sender}
+    end
+  end
 
   @doc "Records the grant of each option that the Owner clicked, from the PostToolUse hook input `params` of `scope`."
   @spec clicked(Scope.t(), map()) :: :ok

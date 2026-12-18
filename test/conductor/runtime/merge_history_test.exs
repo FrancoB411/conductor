@@ -137,7 +137,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   end
 
   test "a chat log that cannot be read gives the Owner's messages as not measured" do
-    Mimic.stub(Conductor.FakeAISession, :owner_lines, fn _since -> {:error, :eacces} end)
+    Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:error, :eacces} end)
 
     log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
     assert log =~ "could not read the TechLead chat log"
