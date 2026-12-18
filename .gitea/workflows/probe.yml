@@ -1,0 +1,20 @@
+name: Probe
+
+# conductor#555 step 1: does Gitea fill run_attempt and evaluate the group again on a re-run? Never merged.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}${{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "run_attempt=${{ gitea.run_attempt }} head=${{ gitea.event.pull_request.head.sha }} sha=${{ gitea.sha }}"
+          echo "group=${{ gitea.workflow }}-${{ gitea.ref }}${{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}"
+          sleep 150
