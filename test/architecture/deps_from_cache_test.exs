@@ -9,7 +9,9 @@ defmodule Conductor.Architecture.DepsFromCacheTest do
   - the step `<id>` comes earlier in the job, uses `actions/cache`, holds `deps`, `~/.mix` and `~/.hex`, and has a key
     of `hashFiles` that names `mix.lock`;
   - a step that runs `mix deps.get` runs it up to 3 times, with a pause of 15 and 30 seconds, and runs no other mix
-    task.
+    task;
+  - in a workflow on `pull_request`, each such step also has `steps.changes.outputs.code == 'true'` in its `if:`, so a
+    pull request that changes only text fetches no deps (conductor#555).
 
   `mix test` runs this check, and the `lint-workflows` job of PR QA runs it with plain elixir, with no deps:
   `elixir -e ExUnit.start -r test/architecture/deps_from_cache_test.exs`. So it reads each workflow as lines, not with
@@ -93,18 +95,67 @@ defmodule Conductor.Architecture.DepsFromCacheTest do
     assert skip =~ "cache-hit"
   end
 
+  test "the check finds a deps step of a pull request job that runs on a text-only push" do
+    workflow = """
+    on:
+      pull_request:
+        branches: [master]
+
+    jobs:
+      scan:
+        steps:
+          - id: deps
+            uses: actions/cache@v3
+            with:
+              path: |
+                deps
+                ~/.mix
+                ~/.hex
+              key: os-mix-{{ hashFiles('mix.lock') }}
+          - if: steps.deps.outputs.cache-hit != 'true'
+            run: mix local.hex --force
+          - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+            run: #{@retry}
+    """
+
+    assert [
+             "w.yml: the job scan: the step at line 16 fetches deps on a text-only push" <> gate
+           ] = faults("w.yml", workflow)
+
+    assert gate =~ "steps.changes.outputs.code == 'true'"
+
+    # The same steps in a workflow on push only: no text gate is needed.
+    assert faults("w.yml", String.replace(workflow, "pull_request:", "push:")) == []
+  end
+
   # Each fault of the workflow `text` at `path`, as a line that names the job and the line of the step.
   defp faults(path, text) do
+    pull_request? = text =~ ~r/^  pull_request:/m
+
     for {job, steps} <- jobs(text),
-        fault <- job_faults(steps),
+        fault <- job_faults(steps, pull_request?),
         do: "#{path}: the job #{job}: #{fault}"
   end
 
-  defp job_faults(steps) do
+  defp job_faults(steps, pull_request?) do
     Enum.flat_map(Enum.with_index(steps), fn {step, index} ->
-      if mix_network?(step), do: step_faults(step, Enum.take(steps, index)), else: []
+      if mix_network?(step),
+        do: text_faults(step, pull_request?) ++ step_faults(step, Enum.take(steps, index)),
+        else: []
     end)
   end
+
+  # A pull request that changes only text fetches no deps (conductor#555).
+  defp text_faults(step, true) do
+    if (field(step, "if") || "") =~ "steps.changes.outputs.code == 'true'",
+      do: [],
+      else: [
+        "the step at line #{step.line} fetches deps on a text-only push: " <>
+          "add `steps.changes.outputs.code == 'true'` to its `if:`"
+      ]
+  end
+
+  defp text_faults(_step, false), do: []
 
   defp step_faults(step, earlier) do
     skip =
