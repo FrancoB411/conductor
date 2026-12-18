@@ -1,13 +1,14 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
   Lynx translates `Conductor.Core.Stops.Known`, the last steps of the Rules: `cause/2` reads the Cause of the Rules
   against the finished Commands and the unknown Facts of the Card's view; `job/2` gives an idle Engineer's background
   job no person's Cause; `named/2` turns `no-reason` into Conductor's next Command (conductor#492); `stuck/2` keeps a
-  refusal of the AI Coding Tool's guard only while the Engineer is stuck on it (conductor#512). `requires:` accepts every Cause of the Rules
+  refusal of the AI Coding Tool's guard only while the Engineer is stuck on it (conductor#512); `began/2` starts no Stop
+  before Conductor's start, and `ender/2` names who ends each Stop (conductor#516). `requires:` accepts every Cause of the Rules
   (or nil), by its kind, an atom (`cause_of/1`), every Stage, and every value of the view's fields that step reads. The rest of `Conductor.Core.Stops`
   (`changes/3`) reads times and texts, which Lynx does not translate: the properties of `test/laws/stops_laws_test.exs`
   check the same laws there, for every generated Card state, and that no two Stops of a Card overlap.
@@ -55,13 +56,19 @@ defmodule Conductor.Laws.Stops do
     """
   )
 
-  # No Card state falls to no-reason (conductor#492): a Card that no Rule names waits on Conductor's next Command, so
-  # whatever the Cause of the Rules and the acting budget, the Cause is never no-reason.
-  law(no_state_falls_to_no_reason(kind, over),
-    requires: kind?(kind) and is_boolean(over),
-    expects: Known.named(cause_of(kind), over) != "no-reason",
+  # No Card state falls to no-reason (conductor#492), and each stopped state is true now and names someone who can end
+  # it (conductor#516). A Card that no Rule names waits on Conductor's next Command, so whatever the Cause of the Rules
+  # and whether its wait passed (`over`), the Cause is never no-reason. Its Stop names who ends it: CI only while its
+  # wait runs, else the Build queue or the TechLead. A Stop that the Rules start at `start` starts no earlier than
+  # Conductor's start `known` (Unix seconds, nil for unknown).
+  law(no_state_falls_to_no_reason(kind, over, start, known),
+    requires: kind?(kind) and is_boolean(over) and is_integer(start) and integer_or_nil?(known),
+    expects:
+      Known.named(cause_of(kind), over) != "no-reason" and
+        ends?(Known.named(cause_of(kind), over), over) and
+        not_before?(Known.began(start, known), known),
     proof: ~LEAN"""
-    exact NoStateFallsToNoReason.proof kind over requires
+    exact NoStateFallsToNoReason.proof kind over start known requires
     """
   )
 
@@ -86,6 +93,20 @@ defmodule Conductor.Laws.Stops do
     exact NoCardIsStoppedByARefusalTheEngineerMovedPast.proof stuck kind requires
     """
   )
+
+  # True when the Stop of `cause` names who can end it, when `over` tells whether its wait passed: none for no Stop, CI
+  # only while its wait runs, else the Build queue or the TechLead (conductor#516).
+  defp ends?(cause, over), do: ends_right?(cause, Known.ender(cause, over), over)
+
+  defp ends_right?(nil, ender, _over), do: ender == nil
+  defp ends_right?(_cause, "ci", over), do: not over
+  defp ends_right?(_cause, ender, _over), do: ender == "build-queue" or ender == "tech-lead"
+
+  # True when `began` is no earlier than Conductor's start `from`, or `from` is unknown (conductor#516).
+  defp not_before?(_began, nil), do: true
+  defp not_before?(began, from), do: began >= from
+
+  defp integer_or_nil?(from), do: is_nil(from) or is_integer(from)
 
   # True when `result` waits on no person while a job runs, and is `cause` itself with no job.
   defp waits_right?(result, _cause, true),
