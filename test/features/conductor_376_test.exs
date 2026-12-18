@@ -113,8 +113,11 @@ defmodule Conductor.Features.Conductor376Test do
   end
 
   # An AWS access key of the form that gitleaks finds: AKIA and 16 random letters or digits of base 32.
+  # Sixteen distinct characters, so the key's entropy is at least 3.88 bits. gitleaks drops an `aws-access-token`
+  # whose entropy is below 3, and a draw with repeats fell below it about once in 4,000 keys, so CI missed one
+  # (conductor#541).
   defp aws_key do
     alphabet = ~c"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
-    "AKIA" <> for(_ <- 1..16, into: "", do: <<Enum.random(alphabet)>>)
+    "AKIA" <> List.to_string(Enum.take_random(alphabet, 16))
   end
 end
