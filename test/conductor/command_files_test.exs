@@ -8,24 +8,33 @@ defmodule Conductor.CommandFilesTest do
   alias Conductor.Runtime.CommandModules
 
   describe "use Conductor.CommandFiles" do
-    test "gives the caller the names, modules, exports, off-Board Commands and tools of lib/conductor/commands/" do
+    test "gives the caller the names, modules, exports, off-Board Commands, Commands that move a Card and tools of lib/conductor/commands/" do
       [{module, _bytecode}] =
         Code.compile_string("""
         defmodule Conductor.CommandFilesTest.Caller do
-          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board, :tools]
+          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board, :moves_card, :tools]
 
           def parts,
-            do: {@command_names, @command_modules, @command_exports, @command_run_off_board, @command_tools}
+            do:
+              {@command_names, @command_modules, @command_exports, @command_run_off_board, @command_moves_card,
+               @command_tools}
         end
         """)
 
-      {names, modules, exports, run_off_board, tools} = module.parts()
+      {names, modules, exports, run_off_board, moves_card, tools} = module.parts()
 
       assert names == CommandNames.all()
       assert Keyword.keys(modules) == names
       assert {:move_card, Conductor.Commands.MoveCard} in modules
       assert :MoveCard in exports
       assert run_off_board == [:stop_engineer]
+
+      # The Commands that move a Card from one state to the next (conductor#492, conductor#525), in the order of their
+      # file names: a report of a Delay or of a change, a note to the TechLead and the other Commands move no Card.
+      assert moves_card ==
+               ~w(fresh_start merge_pull_request move_card move_into_build notify_engineer put_in_draft
+                  restart_engineer review_code start_engineer stop_engineer tell_engineer update_branch)a
+
       assert [card: _about] = tools[:put_in_draft][:args]
       refute Keyword.has_key?(tools, :move_card)
       refute module.__mix_recompile__?()

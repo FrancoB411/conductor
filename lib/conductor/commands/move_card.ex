@@ -8,7 +8,10 @@ defmodule Conductor.Commands.MoveCard do
   (`Conductor.Commands.Board.Draft`, conductor#49): the Owner's move into Build approves it again.
   """
 
-  use Conductor.Command, name: :move_card, params: [card: "card", column: "column"]
+  use Conductor.Command,
+    name: :move_card,
+    moves_card: true,
+    params: [card: "card", column: "column"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

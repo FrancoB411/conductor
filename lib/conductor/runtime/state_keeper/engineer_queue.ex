@@ -13,8 +13,8 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
 
   A Card waits when its Stage is Build, no Engineer runs on it, and ObanUniqueJob keeps no start of its Engineer
   (`ObanUniqueJob.Remover.kept/1`). So a Card whose Engineer ended while its work goes on does not wait: its Engineer
-  started once, as before this Card (`StartEngineer`). The Cards wait in the Board order that the StateKeeper keeps
-  (`order/3`).
+  started once, as before this Card (`StartEngineer`). The Cards wait in the Board order of the newest `BuildOrder` Fact
+  alone (conductor#525).
 
   An Engineer counts as running when the newest `Engineers` Fact names it, while the start of its Card waits in
   ObanUniqueJob, and when its start ran after that Fact: the next `Engineers` Fact has not seen it yet. So the board
@@ -132,18 +132,4 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   defp running?(:waiting, _card, _seen), do: true
   defp running?(:ran, _card, :all), do: false
   defp running?(:ran, card, seen), do: not MapSet.member?(seen, card)
-
-  @doc """
-  The Board order after the `Column` Fact of `card` names `column`: the newest `BuildOrder` Fact sets the whole order,
-  and between two reconciles a Card that a webhook read into Build waits after the others, and a Card that left Build
-  leaves the order.
-
-      iex> Conductor.Runtime.StateKeeper.EngineerQueue.order(["c#1"], "c#2", "Build")
-      ["c#1", "c#2"]
-      iex> Conductor.Runtime.StateKeeper.EngineerQueue.order(["c#1", "c#2"], "c#1", "Review")
-      ["c#2"]
-  """
-  @spec order([String.t()], String.t(), String.t() | nil) :: [String.t()]
-  def order(order, card, "Build"), do: if(card in order, do: order, else: order ++ [card])
-  def order(order, card, _column), do: order -- [card]
 end

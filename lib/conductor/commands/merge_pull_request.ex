@@ -24,7 +24,10 @@ defmodule Conductor.Commands.MergePullRequest do
   again.
   """
 
-  use Conductor.Command, name: :merge_pull_request, params: [card: "card", head: "head"]
+  use Conductor.Command,
+    name: :merge_pull_request,
+    moves_card: true,
+    params: [card: "card", head: "head"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

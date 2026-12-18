@@ -23,6 +23,7 @@ defmodule Conductor.Commands.NotifyEngineer do
 
   use Conductor.Command,
     name: :notify_engineer,
+    moves_card: true,
     params: [card: "card", input: "input", text: "text"]
 
   alias Conductor.Adapters.AISession

@@ -16,6 +16,7 @@ defmodule Conductor.Commands.TellEngineer do
 
   use Conductor.Command,
     name: :tell_engineer,
+    moves_card: true,
     params: [card: "card", commit: "fingerprint"],
     optional: [again: "again"]
 
