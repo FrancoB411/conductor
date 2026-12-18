@@ -3,11 +3,9 @@ defmodule Conductor.Core.ToDoTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.DeployFailed
-  alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ToDo
 
   doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1]
-  doctest Redact
 
   @now ~U[2026-12-04 15:30:00Z]
 

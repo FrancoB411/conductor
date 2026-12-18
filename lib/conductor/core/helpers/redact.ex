@@ -10,7 +10,8 @@ defmodule Conductor.Core.Helpers.Redact do
     `apikey` or `key_base`, before `=` or `:`, as an environment variable, a query parameter or a log line gives it;
   - the password of a URL (`scheme://user:password@host`).
 
-  A secret of no such form, such as a bare random string, stays in the text.
+  A secret of no such form, such as a bare random string, stays in the text. A reference to another variable after a
+  secret name, `$NAME` or `${NAME}`, is no value, so it stays too (conductor#518).
 
   `scan/2` finds the same forms, and each session path, and names each form that it finds, never the text found: the
   hooks of a session refuse a reply or flag a tool output with it (conductor#226).
@@ -31,8 +32,10 @@ defmodule Conductor.Core.Helpers.Redact do
       {"the value of an Authorization header",
        ~r/\b(Authorization\s*:\s*)(?!Bearer\b|Basic\b)[^\s,;]+/i, "\\1#{@mask}"},
       # NAME=value, NAME: value, "name": "value": a secret by its name, a name that holds one of the secret words.
+      # A whole reference to another variable, `$NAME` or `${NAME}`, holds no value, so the rule skips it
+      # (conductor#518); a value that only starts with `$`, such as a hash `$2b$12$...`, stays a value.
       {"the value of a secret name",
-       ~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b)[^\s"',;&]+/i,
+       ~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b|\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})(?![^\s"',;&]))[^\s"',;&]+/i,
        "\\1\\2#{@mask}"},
       # The password of a URL.
       {"the password of a URL", ~r/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:)[^\s@\/]+@/i,

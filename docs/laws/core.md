@@ -845,6 +845,9 @@ allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic
 - Limit, not a bug: a value with a sign the form does not allow is cut at that sign: `redact("TOKEN=ab,cd;ef&gh")`
   gives `"TOKEN=[REDACTED],cd;ef&gh"`. The doc says a secret of no listed form stays; the law's generator uses the
   rule's class.
+- Limit, not a bug: a whole reference to another variable after a secret name, `$NAME` or `${NAME}`, is no value, so
+  it stays (conductor#518). A value that only starts with `$`, such as `$2b$12$...`, is still gone. Check:
+  `test/conductor/core/helpers/redact_test.exs`.
 
 ---
 
