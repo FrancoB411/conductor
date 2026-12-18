@@ -666,18 +666,12 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.changes(nil, view(engineer: engineer("UserPromptSubmit")), @now) == []
     end
 
-    test "One: a new Cause starts a Stop with the Engineer, its last message and its last hook" do
+    # A Stop holds no engineer and no last_hook: no code reads them (conductor#528).
+    test "One: a new Cause starts a Stop with the Engineer's last message, and no engineer and no last hook" do
       idle = engineer("Stop", text: "Done.")
 
       assert Stops.changes(nil, view(engineer: idle, ci: "pending"), @now) == [
-               {:start,
-                %{
-                  cause: "ci-running",
-                  began_at: @before,
-                  engineer: "card-conductor-1",
-                  text: "Done.",
-                  last_hook: "Stop"
-                }}
+               {:start, %{cause: "ci-running", began_at: @before, text: "Done."}}
              ]
     end
 
@@ -747,7 +741,7 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "A Card with no session whose Cause changes ends the Stop now, by card-changed" do
-      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", engineer: nil}}] =
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed"}}] =
                Stops.changes(open("ci-running", @before), view(ci: "failure"), @now)
     end
 

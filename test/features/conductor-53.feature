@@ -6,7 +6,7 @@ Feature: Conductor records each Stop of a Card with its Cause
   Scenario: A Stop on an Owner's decision is recorded with its Cause and its end
     Given the Engineer of a Card ends its turn with a question to the Owner
     When the Owner answers 9 hours later and the Engineer starts a new turn
-    Then Conductor has one Stop for that Card and Engineer, with its start, end and duration
+    Then Conductor has one Stop for that Card, with its start, end and duration
     And its Cause is "owner-decision", its text is the Engineer's last message, and it ended by "owner"
 
   Scenario: A green pull request that nobody merges is a Stop

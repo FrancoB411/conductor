@@ -17,10 +17,7 @@ defmodule Conductor.Adapters.GitHost do
   log of each failed job (`failed_job_logs/2`, conductor#341). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
-  and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49). The one-time repair of
-  conductor#160 (`mix conductor.repair_links`) reads `merged_on_branch/1`, and closes a Card and moves or adds it to
-  Done, through it. The one-time cleanup of conductor#390 (`mix conductor.prune_branches`) reads the branches of a repo
-  and the branches of its open pull requests, and deletes each branch that master contains, through it.
+  and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49).
 
   Each Git host is one module that implements this behaviour. The config names the one in use
   (`config :conductor, :git_host`): `Conductor.Adapters.GitHost.Gitea` (`git_host/gitea.ex`), which reads and merges
@@ -164,12 +161,6 @@ defmodule Conductor.Adapters.GitHost do
   @callback merge_statuses(card(), commit :: String.t()) ::
               {:ok, merge_statuses()} | {:error, term()}
 
-  @doc "The number of the newest merged pull request on the Card's branch, linked or not, or nil (conductor#160)."
-  @callback merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
-
-  @doc "Closes the Card's issue (conductor#160)."
-  @callback close(card()) :: :ok | {:error, term()}
-
   @doc """
   Merges the Card's pull request when its newest commit is still `head`. A refused merge of a branch that lacks the
   newest master gives `{:error, {:behind_master, head, why}}` (conductor#49); a Card in no column of the Board gives
@@ -227,9 +218,6 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback archive(repo :: String.t(), ref :: String.t()) ::
               {:ok, [{String.t(), binary()}]} | {:error, term()}
-
-  @doc "The open Cards of the repo `repo` of the org, each with its title (conductor#73)."
-  @callback open_cards(repo :: String.t()) :: {:ok, [titled()]} | {:error, term()}
 
   @doc """
   The open Cards of the milestone titled `milestone` of the repo `repo`, each with its title: the Cards of the roadmap
@@ -361,31 +349,9 @@ defmodule Conductor.Adapters.GitHost do
             ) ::
               :ok | {:error, term()}
 
-  @typedoc "A branch of a repo: its name and its newest commit (conductor#390)."
-  @type branch :: %{name: String.t(), commit: String.t()}
-
-  @doc "Each branch of `repo`, with its newest commit (conductor#390)."
-  @callback branches(repo :: String.t()) :: {:ok, [branch()]} | {:error, term()}
-
-  @doc "The name of the head branch of each open pull request of `repo` (conductor#390)."
-  @callback open_pull_branches(repo :: String.t()) :: {:ok, [String.t()]} | {:error, term()}
-
-  @doc """
-  Deletes the branch `name` of `repo` (conductor#390). Only the one-time cleanup (`mix conductor.prune_branches`)
-  calls it, and only for a branch that master contains.
-  """
-  @callback delete_branch(repo :: String.t(), name :: String.t()) :: :ok | {:error, term()}
-
   @doc "The files of the commit or branch `ref` of `repo`, each `{path, text}`."
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
-
-  @doc """
-  The open Cards of `repo`, each with its title. The repair of conductor#160 (`mix conductor.repair_links`) calls it:
-  it reads every open Card of a repo, in any milestone or none.
-  """
-  @spec open_cards(String.t()) :: {:ok, [titled()]} | {:error, term()}
-  def open_cards(repo), do: host().open_cards(repo)
 
   @doc "The open Cards of the milestone titled `milestone` of `repo`, each with its title."
   @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
@@ -493,14 +459,6 @@ defmodule Conductor.Adapters.GitHost do
   @spec failed_job_logs(card(), String.t()) :: {:ok, [job_log()]} | {:error, term()}
   def failed_job_logs(card, commit), do: host().failed_job_logs(card, commit)
 
-  @doc "The number of the newest merged pull request on the Card's branch, or nil."
-  @spec merged_on_branch(card()) :: {:ok, pos_integer() | nil} | {:error, term()}
-  def merged_on_branch(card), do: host().merged_on_branch(card)
-
-  @doc "Closes the Card's issue."
-  @spec close(card()) :: :ok | {:error, term()}
-  def close(card), do: host().close(card)
-
   @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}
   def column(card), do: host().column(card)
@@ -532,18 +490,6 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Adds the Card, which is in no column of the Board, to `column`."
   @spec add(card(), String.t()) :: :ok | {:error, term()}
   def add(card, column), do: host().add(card, column)
-
-  @doc "Each branch of `repo`, with its newest commit."
-  @spec branches(String.t()) :: {:ok, [branch()]} | {:error, term()}
-  def branches(repo), do: host().branches(repo)
-
-  @doc "The name of the head branch of each open pull request of `repo`."
-  @spec open_pull_branches(String.t()) :: {:ok, [String.t()]} | {:error, term()}
-  def open_pull_branches(repo), do: host().open_pull_branches(repo)
-
-  @doc "Deletes the branch `name` of `repo`."
-  @spec delete_branch(String.t(), String.t()) :: :ok | {:error, term()}
-  def delete_branch(repo, name), do: host().delete_branch(repo, name)
 
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end

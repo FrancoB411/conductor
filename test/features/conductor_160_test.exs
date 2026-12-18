@@ -103,41 +103,6 @@ defmodule Conductor.Features.Conductor160Test do
     assert stop.text =~ "`Closes ##{n}`"
   end
 
-  # Scenario: The repair closes a Card whose merged pull request lost its link
-
-  defgiven ~r/^an open Card with a merged pull request on branch "\*\/<n>-\*" and no "closes" link\z/,
-           _,
-           %{card: card} do
-    open_unlinked(card)
-    Twin.owner_merges(card)
-    assert Twin.state(card) == "open"
-    {:ok, %{pull: Twin.pull_request(card).number}}
-  end
-
-  # The repair prints its result to the test's Mix shell, not to the terminal.
-  defwhen ~r/^the repair runs\z/, _, _ do
-    shell = Mix.shell()
-    Mix.shell(Mix.Shell.Process)
-
-    try do
-      Mix.Tasks.Conductor.RepairLinks.run([])
-    after
-      Mix.shell(shell)
-    end
-
-    assert_received {:mix_shell, :info, ["The repair of conductor#160 ran." <> _]}
-    :ok
-  end
-
-  defthen ~r/^the Card is closed with a comment that names the pull request, and it reaches Done\z/,
-          _,
-          %{card: card, pull: pull} do
-    assert Twin.state(card) == "closed"
-    assert [comment] = Twin.comments(card)
-    assert comment =~ ~r/pull request ##{pull}\b/i
-    assert Twin.column(card) == "Done"
-  end
-
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
   defp tick(card) do
     :ok = BoardActions.read_column(card)
