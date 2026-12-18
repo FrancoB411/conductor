@@ -20,7 +20,10 @@ defmodule Conductor.Commands.UpdateBranch do
   It asks the Authorizer first; only the system Scope and the Owner may update a branch.
   """
 
-  use Conductor.Command, name: :update_branch, params: [card: "card", head: "head"]
+  use Conductor.Command,
+    name: :update_branch,
+    moves_card: true,
+    params: [card: "card", head: "head"]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

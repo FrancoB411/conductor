@@ -111,9 +111,6 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   @doc "The Events and the new turns of one pass (`StateKeeper.EngineerQueue.pass/5`)."
   defdelegate turns(cards, order, seen, turns, now), to: EngineerQueue, as: :pass
 
-  @doc "The Board order of the Build column after a `Column` Fact (`StateKeeper.EngineerQueue.order/3`)."
-  defdelegate order(order, card, column), to: EngineerQueue
-
   @doc "What the Controls page shows (`StateKeeper.Settings.controls/1`)."
   defdelegate controls(queue), to: Settings
 

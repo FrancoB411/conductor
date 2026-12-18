@@ -15,7 +15,9 @@ defmodule Conductor.Features.Conductor97Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Inputs.API.Queries
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
@@ -258,8 +260,16 @@ defmodule Conductor.Features.Conductor97Test do
           _,
           %{reply: reply, card: card} do
     assert json_response(reply, 202) == %{"read" => card}
-    # No Poller runs in the tests: the Fact and the picked start come from the webhook alone.
+
+    # No Poller runs in the tests: the Fact and the walk into Build, the source of the Event, come from the webhook
+    # alone.
     assert StateKeeperReads.facts(card).column == "Build"
+    assert StateKeeperReads.stage(card) == :build
+
+    # Only the newest BuildOrder Fact sets the Build order (conductor#525): the start of the Card's Engineer comes with
+    # the next board reconcile, here one whose Build column holds this Card alone.
+    assert jobs_of(card) == []
+    :ok = StateKeeper.update(%BuildOrder{order: [card]})
     assert [%{"command" => "start_engineer"}] = jobs_of(card)
   end
 

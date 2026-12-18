@@ -30,6 +30,7 @@ defmodule Conductor.Commands.FreshStart do
 
   use Conductor.Command,
     name: :fresh_start,
+    moves_card: true,
     params: [card: "card", fingerprint: "fingerprint"],
     optional: [review: "review"]
 
