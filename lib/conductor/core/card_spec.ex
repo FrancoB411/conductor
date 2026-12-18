@@ -7,26 +7,24 @@ defmodule Conductor.Core.CardSpec do
 
   1. **The required sections.** The text has each section heading that the card-writing guide of dendral/guides
      requires and that the Cards of Conductor hold: `### Now We Can` (or `### What It Removes`, for a cleanup Card),
-     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Enforced Rules` (conductor#260),
-     `### Implementation Plan` and `### Out of Scope`. A heading inside a code fence is no section. The old heading
-     of `### Enforced Rules` still counts, until conductor#500 removes it (conductor#502).
+     `### Why It Matters`, `### Story`, `### Success Criteria`, `### Audit` (conductor#500), `### Enforced Rules`
+     (conductor#260), `### Implementation Plan` and `### Out of Scope`. A heading inside a code fence is no section.
   2. **A well-formed Story.** The Story section holds a `gherkin` code block. Gherkin, the parser that Cabbage reads
      the feature tests with, reads it, so a Story that passes is a feature file that Cabbage reads. It has a `Feature:`
      line and a Scenario, and each Scenario has a Given, a When and a Then step. The Background's steps count in each
      Scenario, and an `And` or a `But` step counts as the step before it.
+  3. **The Reuse answers** (conductor#500). The `### Audit` section holds a line that starts with `Reuse:`, after a
+     list bullet and bold marks, such as `- **Reuse:** None: ...`. A line inside a code fence does not count. This rule
+     checks only that the answers exist: the code review judges them.
 
   It reads the lines of `### Enforced Rules` too (`enforced_rules/1`, conductor#260): the Engineer's first prompt lists
   them as tasks, and the code review checks each of them (`ENFORCED n`). `check_files/1` reads the check files that a
   line names, the same way for a Card and for a guide. `by_review?/1`, `review_mark?/1` and `review_reason/1` read the
-  marker `checked by review:` of a rule that no code can check, and its old form (conductor#502). `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
+  marker `checked by review:` of a rule that no code can check. `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
   (`gherkin_problems/2`), and finds its section with `section/2` (conductor#201).
 
   Pure functions: the same text always gives the same result.
   """
-
-  # The old heading of `### Enforced Rules`: the one pattern that accepts it, until conductor#500 removes it
-  # (conductor#502). No problem names it.
-  @old_enforced_rules "Rules It Keeps"
 
   # Each required section: the headings that its problem names, and the headings of which one is enough.
   @sections [
@@ -34,20 +32,23 @@ defmodule Conductor.Core.CardSpec do
     {["Why It Matters"], ["Why It Matters"]},
     {["Story"], ["Story"]},
     {["Success Criteria"], ["Success Criteria"]},
-    {["Enforced Rules"], ["Enforced Rules", @old_enforced_rules]},
+    {["Audit"], ["Audit"]},
+    {["Enforced Rules"], ["Enforced Rules"]},
     {["Implementation Plan"], ["Implementation Plan"]},
     {["Out of Scope"], ["Out of Scope"]}
   ]
 
   @steps ["Given", "When", "Then"]
 
+  # The Reuse line of the Audit (rule 3): `Reuse:` at the start of a line, after a list bullet and bold marks.
+  @reuse ~r/^\s*(?:[-*+]\s+)?(?:\*\*|__)?Reuse(?:\*\*|__)?:/m
+
   # A check file: a path in backticks under one of the folders that hold checks, with a file extension.
   @check_file ~r/`((?:test|credo|scripts)\/[\w.\/-]*\.\w+)`/
 
-  # The marker of a rule that no code can check (card-writing-guide.md, `### Enforced Rules`), or its old form: the one
-  # pattern that accepts the old form, until conductor#500 removes it (conductor#502). Each reader of the marker calls
-  # this module.
-  @by_review "(?:checked by review|kept by review):"
+  # The marker of a rule that no code can check (card-writing-guide.md, `### Enforced Rules`). Each reader of the marker
+  # calls this module.
+  @by_review "checked by review:"
   @checked_by_review Regex.compile!(@by_review, "i")
   # The marker as a guide line writes it, in parentheses. A marker in backticks only names the marker.
   @review_mark Regex.compile!("(?<!`)\\(" <> @by_review, "i")
@@ -59,7 +60,8 @@ defmodule Conductor.Core.CardSpec do
 
       iex> Conductor.Core.CardSpec.problems("### Now We Can\nAll.")
       ["no section ### Why It Matters", "no section ### Story", "no section ### Success Criteria",
-       "no section ### Enforced Rules", "no section ### Implementation Plan", "no section ### Out of Scope"]
+       "no section ### Audit", "no section ### Enforced Rules", "no section ### Implementation Plan",
+       "no section ### Out of Scope"]
       iex> Conductor.Core.CardSpec.problems("### Story\n```gherkin\nFeature: F\n  Scenario: S\n    Given a\n    When b\n```\n")
       ...> |> List.last()
       ~s(Scenario "S" has no Then step)
@@ -67,7 +69,7 @@ defmodule Conductor.Core.CardSpec do
   @spec problems(String.t()) :: [String.t()]
   def problems(body) do
     headings = body |> String.replace("\r\n", "\n") |> sections()
-    missing(headings) ++ story(headings)
+    missing(headings) ++ story(headings) ++ reuse(headings)
   end
 
   @doc ~S'''
@@ -92,7 +94,7 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S'''
-  The lines of the `### Enforced Rules` section of `body`, the text of a Card, or of its old heading: each bullet
+  The lines of the `### Enforced Rules` section of `body`, the text of a Card: each bullet
   line, trimmed, with no bullet. [] when the Card has no such section, or when it says `None.`
 
       iex> Conductor.Core.CardSpec.enforced_rules("### Enforced Rules\n- A rule: `test/a_test.exs`.\n\n### Out of Scope\n- B")
@@ -103,7 +105,7 @@ defmodule Conductor.Core.CardSpec do
   @spec enforced_rules(String.t()) :: [String.t()]
   def enforced_rules(body) do
     headings = body |> String.replace("\r\n", "\n") |> sections()
-    text = headings["Enforced Rules"] || headings[@old_enforced_rules] || ""
+    text = headings["Enforced Rules"] || ""
     for [_line, item] <- Regex.scan(~r/^\s*[-*]\s+(.+)$/m, text), do: String.trim(item)
   end
 
@@ -153,7 +155,7 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S"""
-  True when `line` says `checked by review:`, or its old form: a rule that no code can check.
+  True when `line` says `checked by review:`: a rule that no code can check.
 
       iex> Conductor.Core.CardSpec.by_review?("A rule: checked by review: no code reads prose.")
       true
@@ -163,7 +165,7 @@ defmodule Conductor.Core.CardSpec do
 
   @doc ~S"""
   True when `line`, a line of a guide, marks the rule of its section as checked by the code review: it holds
-  `(checked by review:`, or its old form. A marker in backticks only names the marker.
+  `(checked by review:`. A marker in backticks only names the marker.
 
       iex> Conductor.Core.CardSpec.review_mark?("Do it (checked by review: no test reads it).")
       true
@@ -174,7 +176,7 @@ defmodule Conductor.Core.CardSpec do
   def review_mark?(line), do: Regex.match?(@review_mark, line)
 
   @doc ~S"""
-  The reason after `checked by review:` in `line`, or after its old form, with no last period: nil when `line` has no
+  The reason after `checked by review:` in `line`, with no last period: nil when `line` has no
   marker.
 
       iex> Conductor.Core.CardSpec.review_reason("A rule: checked by review: no code reads prose.")
@@ -204,6 +206,31 @@ defmodule Conductor.Core.CardSpec do
   end
 
   defp story(_headings), do: []
+
+  # The problem of the Reuse answers (rule 3); none when the Card has no Audit section, which `missing/1` names.
+  defp reuse(%{"Audit" => text}) do
+    if Regex.match?(@reuse, unfenced(text)),
+      do: [],
+      else: ["the Audit has no line that starts with Reuse: (the answers to the reuse rule)"]
+  end
+
+  defp reuse(_headings), do: []
+
+  # `text` with no line of a code fence, and no fence line.
+  defp unfenced(text) do
+    {lines, _fence} =
+      text
+      |> String.split("\n")
+      |> Enum.flat_map_reduce(false, fn line, fence ->
+        cond do
+          String.starts_with?(String.trim_leading(line), "```") -> {[], not fence}
+          fence -> {[], fence}
+          true -> {[line], fence}
+        end
+      end)
+
+    Enum.join(lines, "\n")
+  end
 
   @doc "The text of the first `gherkin` code block of `text`, or nil when it has none."
   @spec gherkin(String.t()) :: String.t() | nil
