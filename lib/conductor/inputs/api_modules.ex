@@ -34,6 +34,7 @@ defmodule Conductor.Inputs.API do
       Queries.Performance,
       Queries.ActionLog,
       Queries.Lanes,
+      Queries.Controls,
       Queries.Roadmap
     ]
 end

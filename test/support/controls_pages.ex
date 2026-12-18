@@ -6,8 +6,8 @@ defmodule ConductorWeb.ControlsPages do
   `test/visual/designs/controls.html` is a form; the page shows its panels without the form, so each state of the page
   stands next to a state of the design (`design_state/1`).
 
-  The real LiveView draws each page (`ConductorWeb.ControlsLive.render/1`) from what `StateKeeper.controls/0` would
-  give in that state, so the picture shows the built page, not a copy of it. Each page loads the app's stylesheet, so
+  The real LiveView draws each page (`ConductorWeb.ControlsLive.render/1`) from what the controls Query
+  (`Conductor.Inputs.API.Queries.Controls`) would give in that state, so the picture shows the built page, not a copy of it. Each page loads the app's stylesheet, so
   the static server of `test/visual/serve.mjs` serves it next to the story pages of `Conductor.StoryPages`.
   `test/visual/controls.spec.mjs` takes the pictures. Run it after `Conductor.StoryPages.save/0`, which empties the
   folder.
