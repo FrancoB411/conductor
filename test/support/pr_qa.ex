@@ -49,11 +49,17 @@ defmodule Conductor.PrQa do
   Runs the step "Code changed?" of the job `job` in the clone `ci`, and returns its outputs as a map. It writes the
   output file in `tmp`, and asserts that the step passes.
   """
-  def code_changed!(ci, tmp, job \\ "suite") do
+  def code_changed!(ci, tmp, job \\ "suite"), do: outputs!(step!(job, "Code changed?"), ci, tmp)
+
+  @doc """
+  Runs the step text `script` in the clone `ci`, and returns its outputs as a map. It writes the output file in `tmp`,
+  and asserts that the step passes. The step "Code changed?" of Code Scan runs here too (conductor#555).
+  """
+  def outputs!(script, ci, tmp) do
     output = Path.join(tmp, "github_output")
 
     {out, code} =
-      System.cmd("sh", ["-e", "-c", step!(job, "Code changed?")],
+      System.cmd("sh", ["-e", "-c", script],
         cd: ci,
         env: [{"GITHUB_OUTPUT", output}],
         stderr_to_stdout: true
