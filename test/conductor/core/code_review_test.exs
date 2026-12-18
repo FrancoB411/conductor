@@ -184,15 +184,13 @@ defmodule Conductor.Core.CodeReviewTest do
     end
 
     test "the purpose section of the modules guide ends before the list of parts (conductor#521)" do
-      reproducibility =
-        "- **Reproducibility.** Modules in `Conductor.Core` contain only pure functions"
-
       guide =
         "guides/architecture/modules.md"
         |> File.read!()
         |> String.replace(
-          reproducibility,
-          "(checked by review: a pure function shows no side effect)\n" <> reproducibility
+          "## Purpose and Goals\n",
+          "## Purpose and Goals\n\n(checked by review: a pure function shows no side effect)\n",
+          global: false
         )
 
       assert %{text: text} =
@@ -201,7 +199,9 @@ defmodule Conductor.Core.CodeReviewTest do
                  &(&1.key == "RULE modules.md#purpose-and-goals")
                )
 
-      assert text =~ reproducibility
+      # The row holds the purpose and the principles, and no heading of the parts below them.
+      assert text =~ "Conductor.Core"
+      refute text =~ ~r/\n#+ /
       refute text =~ "### 1."
     end
 
