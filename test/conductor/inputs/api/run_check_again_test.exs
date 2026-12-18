@@ -62,9 +62,10 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
 
     # conductor#514: a request for Shipped reads the Card again first; a Card that the Board does not hold keeps the
     # Facts the StateKeeper has, and the Check runs on them.
-    test "a request for Shipped of a merged Card that the Board does not hold runs it on the Facts it has", %{
-      owner: owner
-    } do
+    test "a request for Shipped of a merged Card that the Board does not hold runs it on the Facts it has",
+         %{
+           owner: owner
+         } do
       start_supervised!(Fake)
       card = card_in("Done")
       :ok = StateKeeper.update(%PullRequest{card: card, number: 1, head: "c0ffee1", merged: true})
