@@ -4,7 +4,19 @@
 # its arguments, its folder and the text of its system prompt file, one line each. With FAKE_REVIEW_SLEEP set, it first
 # sleeps that many seconds, so the test sees the time limit end the call. With FAKE_REVIEW_IGNORE_TERM set, it also
 # ignores TERM, so `timeout` must KILL it after `--kill-after`, as a loaded CI runner can make it do.
-# FAKE_REVIEW_ANSWER picks a failed answer, below.
+# FAKE_REVIEW_ANSWER picks a failed answer, below. With FAKE_REVIEW_START_SECS set, it stands in for a runner that needs
+# that many seconds to start it (conductor#445): it ignores TERM only that long after its process started, or at once
+# when its VM took longer to start.
+if secs = System.get_env("FAKE_REVIEW_START_SECS") do
+  # The start of the process, in clock ticks of 10 ms after the boot: field 22 of /proc/self/stat, the 20th after the
+  # name in parentheses. The process keeps its number through each exec from `env` to the VM.
+  [_pid_and_name, fields] = String.split(File.read!("/proc/self/stat"), ") ", parts: 2)
+  started = fields |> String.split(" ") |> Enum.at(19) |> String.to_integer()
+  {uptime, _rest} = Float.parse(File.read!("/proc/uptime"))
+  ran_ms = round(uptime * 1000) - started * 10
+  Process.sleep(max(String.to_integer(secs) * 1000 - ran_ms, 0))
+end
+
 if System.get_env("FAKE_REVIEW_IGNORE_TERM"), do: :os.set_signal(:sigterm, :ignore)
 if secs = System.get_env("FAKE_REVIEW_SLEEP"), do: Process.sleep(String.to_integer(secs) * 1000)
 

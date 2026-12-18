@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor310Test do
   use Cabbage.Feature, async: false, file: "conductor-310.feature"
 
   alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -58,20 +59,17 @@ defmodule Conductor.Features.Conductor310Test do
 
     server = start_supervised!(HookServer)
 
-    Application.put_env(
-      :conductor,
-      ClaudeCode,
-      Keyword.merge(config,
-        folder: Path.join(tmp, "engineers"),
-        api_urls: [HookServer.url(server)]
+    # The hook gives up after the test's give-up time, not a live session's 2 s: a loaded runner can answer later
+    # (conductor#445).
+    tech_lead =
+      TestSetup.tech_lead_hooks(
+        tmp,
+        HookServer.url(server),
+        HookServer.hook_secs(),
+        &write_settings/0
       )
-    )
 
-    :ok = Conductor.Tokens.write_tech_lead()
-    :ok = ClaudeCode.write_settings(:tech_lead, [], [])
-    dir = Path.join([tmp, "engineers", "tech-lead"])
-    settings = dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
-    {:ok, %{tech_lead: %{settings: settings, dir: dir}, tmp: tmp}}
+    {:ok, %{tech_lead: tech_lead, tmp: tmp}}
   end
 
   # Scenario: The start text holds the homework rule, then the style guide
@@ -260,7 +258,10 @@ defmodule Conductor.Features.Conductor310Test do
   # The start text of a TechLead session: the context of the SessionStart hook, as Claude Code reads it.
   defp start(tech_lead, source) do
     input = %{"session_id" => "s-#{source}", "source" => source, "cwd" => tech_lead.dir}
-    {out, 0} = HookServer.run_hook(tech_lead, input, "SessionStart")
+    {out, status} = HookServer.run_hook(tech_lead, input, "SessionStart")
+    # A hook that gives up prints nothing and exits 0: say so, not a decode error (conductor#445).
+    assert status == 0
+    assert out != "", "the SessionStart hook printed nothing: it gave up on the API"
 
     assert %{
              "hookSpecificOutput" => %{
@@ -293,4 +294,7 @@ defmodule Conductor.Features.Conductor310Test do
       :nomatch -> flunk("the start text does not hold #{inspect(String.slice(part, 0, 60))}")
     end
   end
+
+  # The settings of the TechLead's session, written by the ClaudeCode Adapter.
+  defp write_settings, do: ClaudeCode.write_settings(:tech_lead, [], [])
 end

@@ -9,6 +9,10 @@ defmodule Conductor.Test.HookServer do
 
   `silent/0` opens a port that takes each connection and never answers: an API that does not answer in time.
   `run_hook/2` runs the hook of a session as Claude Code runs it.
+
+  A test that needs the hook's answer sets `hook_secs/0` as the hook's give-up time: a live session's hook gives up
+  after 2 s, and on a loaded CI runner the API can take longer (conductor#445). The option `delay_ms` of the server
+  makes it answer each request that much later: an API on a loaded runner.
   """
 
   # Its own top-level boundary: only the tests call it.
@@ -22,10 +26,23 @@ defmodule Conductor.Test.HookServer do
   alias Conductor.Test.LinuxUserHeader
   alias ConductorWeb.Endpoint
 
-  @doc "The child spec of the server on a free port; `url/1` names its URL once it runs."
-  @spec child_spec(term()) :: Supervisor.child_spec()
-  def child_spec(_arg),
-    do: Supervisor.child_spec({Bandit, plug: __MODULE__, ip: :loopback, port: 0}, id: __MODULE__)
+  # The hook's give-up time in a test: more than twice the 4 s of a slow API in the scenario of conductor#445.
+  @hook_secs 10
+
+  @doc "The give-up time, in seconds, of the hook of a test that needs the hook's answer."
+  @spec hook_secs() :: pos_integer()
+  def hook_secs, do: @hook_secs
+
+  @doc """
+  The child spec of the server on a free port, with the options `opts` (`delay_ms`); `url/1` names its URL once it
+  runs.
+  """
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts) do
+    Supervisor.child_spec({Bandit, plug: {__MODULE__, opts}, ip: :loopback, port: 0},
+      id: __MODULE__
+    )
+  end
 
   @doc "The URL of the running server `pid`."
   @spec url(pid()) :: String.t()
@@ -83,7 +100,9 @@ defmodule Conductor.Test.HookServer do
   def init(opts), do: opts
 
   @impl true
-  def call(conn, _opts) do
+  def call(conn, opts) do
+    Process.sleep(Keyword.get(opts, :delay_ms, 0))
+
     conn
     |> LinuxUserHeader.put(user(conn))
     |> Endpoint.call(Endpoint.init([]))

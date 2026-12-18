@@ -5,6 +5,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionSettingsTest do
 
   import Conductor.Test.ClaudeCodePatterns, only: [covers?: 2]
 
+  alias Conductor.Adapters.AISession.ClaudeCode
+  alias Conductor.Adapters.AISession.ClaudeCode.Hook
   alias Conductor.Adapters.AISession.ClaudeCode.SessionSettings
 
   @moduletag :tmp_dir
@@ -74,6 +76,31 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionSettingsTest do
     test "with no allow patterns, as for the TechLead, writes no allow entry", %{tmp_dir: dir} do
       assert SessionSettings.write(dir, @policy, :conductor) == :ok
       refute Map.has_key?(read(dir)["permissions"], "allow")
+    end
+  end
+
+  describe "the hook's give-up time" do
+    # conductor#445: Claude Code stops a hook after the timeout that the settings give it, and then the hook's reply is
+    # lost. So the hook of a live session gives up on the API before that limit. The test reads the production config,
+    # not the app's: other tests give the hook a longer give-up time.
+    test "a live session's hook gives up on every API address before Claude Code's 5 s limit", %{
+      tmp_dir: dir
+    } do
+      config = Config.Reader.read!("config/config.exs", env: :prod)[:conductor][ClaudeCode]
+      command = Hook.command("/hooks/api_hook.sh", "pre_tool_use", "/tokens/t", config)
+
+      assert SessionSettings.write(
+               dir,
+               %{@policy | hooks: %{"PreToolUse" => command}},
+               :conductor
+             ) ==
+               :ok
+
+      assert [%{"hooks" => [%{"command" => ^command, "timeout" => 5}]}] =
+               read(dir)["hooks"]["PreToolUse"]
+
+      [_script, _route, _token, seconds | urls] = OptionParser.split(command)
+      assert String.to_float(seconds) * length(urls) < 5
     end
   end
 
