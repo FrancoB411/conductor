@@ -18,7 +18,8 @@ defmodule Conductor.Commands.TellEngineer do
   use Conductor.Command,
     name: :tell_engineer,
     moves_card: true,
-    params: [card: "card", commit: "commit"]
+    params: [card: "card", commit: "commit"],
+    input: [:commit]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

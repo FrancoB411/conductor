@@ -15,15 +15,21 @@ fixes. Each other hand-written key was right by care, not by construction.
 ## Decision
 
 The Owner decided on Sat 2026-12-19, and the TechLead wrote card conductor#574: each fix Command's fingerprint is the
-Fingerprinter's hash of the Command's name and params. The params hold every input that the Command gets. This
-replaces point 4 of [0021](0021-fingerprinter.md).
+Fingerprinter's hash of the Command's name and its input params. The params hold every input that the Command gets.
+This replaces point 4 of [0021](0021-fingerprinter.md).
 
+- **Each fix Command names its input params in one place.** The TechLead decided this in a comment on the Card, from
+  the guide's definition "A fix's fingerprint names the input of one fix Command": a Command declares its input with
+  `use Conductor.Command, input: [...]`. Each other param is context, such as the Card text and the Epic that card
+  conductor#526 adds to the params of each Command. Context never enters the key, so an edit of the Card runs no fix
+  again, such as a second Fresh Start.
 - **The CommandPicker gives each fix every input, with `fix: true`.** `update_branch` names `master`, `find_shortcuts`
   names `listed`, the notice of a stale Epic test names `scenarios`, `tell_engineer` names `commit`, and the Fresh
   Start of a failed review names `review`. Each commit comes from the Event's `head`.
-- **ObanUniqueJob keys it.** `ObanUniqueJob.enqueue/2` gives a fix Command the key `Fingerprinter.key/1`: the hash of
-  its name and params, with `:again-<at>` for a request to run its Check again. The Card asked the CommandPicker to
-  hash, but Lynx models no SHA-256, so a hash in `pick/1` would leave its laws unproven. The Card named this fallback.
+- **ObanUniqueJob keys it.** `ObanUniqueJob.enqueue/2` gives a fix Command the key `Fingerprinter.key/2`: the hash of
+  its name and input params, with `:again-<at>` for a request to run its Check again. The Card asked the CommandPicker
+  to hash, but Lynx models no SHA-256, so a hash in `pick/1` would leave its laws unproven. The Card named this
+  fallback.
 - **The walk decides whether a fix runs, not its key.** `Lifecycle.fingerprint/3` keeps only the clauses that give
   nil. Each other stop gives the Check's fingerprint, which only says that the fix runs.
 

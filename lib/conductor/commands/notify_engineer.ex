@@ -26,7 +26,8 @@ defmodule Conductor.Commands.NotifyEngineer do
     name: :notify_engineer,
     moves_card: true,
     params: [card: "card", input: "input", text: "text"],
-    optional: [scenarios: "scenarios"]
+    optional: [scenarios: "scenarios"],
+    input: [:scenarios]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

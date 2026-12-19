@@ -15,6 +15,10 @@ defmodule Conductor.Command do
     `[card: "card"]`.
   - `optional`: more params in the same form, which a job may lack. A job that has them all gives them all; a job that
     lacks one gives only `params`. A job that lacks a param of `params` gives only `card`.
+  - `input`: the params of a fix Command that are its input, as `[:param]` (conductor#574). ObanUniqueJob keys the fix
+    by the hash of the Command's name and these params, so it runs once for each input. Each other param is context,
+    such as the text of a notice: a change of it gives the same key. Each one must be a param of `params` or
+    `optional`, or the compile fails and names it.
   - `run_off_board`: `true` when a removal of the Card from the Board does not cancel the Command's job.
   - `moves_card`: `true` when the Command moves a Card from one state to the next: its moves, its merge, the update of
     its branch, its code review, and each start, restart, end or message of its Engineer (conductor#492). A queued job
@@ -41,6 +45,15 @@ defmodule Conductor.Command do
 
     params = Keyword.get(opts, :params, card: "card")
     optional = Keyword.get(opts, :optional, [])
+
+    case Keyword.get(opts, :input, []) -- Keyword.keys(params ++ optional) do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "#{inspect(__CALLER__.module)} names #{inspect(unknown)} as input, which is no param of it"
+    end
 
     # The last clause gives the Card alone, as ObanUniqueJob did for a job of an older form before conductor#249.
     clauses = Enum.uniq([params ++ optional, params, [card: "card"]])

@@ -8,20 +8,20 @@ defmodule Conductor.CommandFilesTest do
   alias Conductor.Runtime.CommandModules
 
   describe "use Conductor.CommandFiles" do
-    test "gives the caller the names, modules, exports, off-Board Commands, Commands that move a Card and tools of lib/conductor/commands/" do
+    test "gives the caller the names, modules, exports, off-Board Commands, Commands that move a Card, tools and inputs of lib/conductor/commands/" do
       [{module, _bytecode}] =
         Code.compile_string("""
         defmodule Conductor.CommandFilesTest.Caller do
-          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board, :moves_card, :tools]
+          use Conductor.CommandFiles, [:names, :modules, :exports, :run_off_board, :moves_card, :tools, :inputs]
 
           def parts,
             do:
               {@command_names, @command_modules, @command_exports, @command_run_off_board, @command_moves_card,
-               @command_tools}
+               @command_tools, @command_inputs}
         end
         """)
 
-      {names, modules, exports, run_off_board, moves_card, tools} = module.parts()
+      {names, modules, exports, run_off_board, moves_card, tools, inputs} = module.parts()
 
       assert names == CommandNames.all()
       assert Keyword.keys(modules) == names
@@ -36,6 +36,11 @@ defmodule Conductor.CommandFilesTest do
                   restart_engineer review_code start_engineer stop_engineer tell_engineer update_branch)a
 
       assert [card: _about] = tools[:put_in_draft][:args]
+
+      # The input of each fix Command (conductor#574), and none for a Command that is no fix.
+      assert inputs[:update_branch] == [:head, :master]
+      assert inputs[:tell_engineer] == [:commit]
+      refute Keyword.has_key?(inputs, :move_card)
       refute Keyword.has_key?(tools, :move_card)
       refute module.__mix_recompile__?()
     end

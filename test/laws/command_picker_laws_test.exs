@@ -21,6 +21,7 @@ defmodule Conductor.Laws.CommandPickerTest do
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Laws
+  alias Conductor.Runtime.CommandModules
   alias Conductor.Test.CoreGenerators
 
   @moduletag :laws
@@ -102,11 +103,13 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   # conductor#574, the law FixKeyNamesEveryInput: "A fix Command runs once for each new input (its fingerprint)". Each
-  # fix Command that `pick/1`, `update/1` or `admit/1` gives carries `fix: true`, so ObanUniqueJob keys it with the
-  # Fingerprinter's hash of its name and params (`Fingerprinter.key/1`): a change of any one param gives a new key, and
-  # the same params give the same key. A fix Command with no mark would keep the key it carries, which no param
-  # changes. Lynx models no SHA-256, so this law is a property, not a Lean theorem.
-  property "FixKeyNamesEveryInput: each fix Command of pick/1 and update/1 has a key that each of its params changes" do
+  # fix Command that `pick/1`, `update/1` or `admit/1` gives carries `fix: true` and each param that its module declares
+  # as its input (`use Conductor.Command, input:`). ObanUniqueJob keys it with the Fingerprinter's hash of its name and
+  # those params (`Fingerprinter.key/2`): a change of any one input param gives a new key, and the same params give the
+  # same key. Each other param is context, such as the Card text that card conductor#526 adds: a change of it gives the
+  # same key, so an edit of the Card runs no fix again. A fix Command with no mark would keep the key it carries, which
+  # no input changes. Lynx models no SHA-256, so this law is a property, not a Lean theorem.
+  property "FixKeyNamesEveryInput: each fix Command of pick/1 and update/1 has a key that each input changes, and no context" do
     check all(event <- card_changed(), max_runs: 1_000) do
       for command <- CommandPicker.pick(event) ++ CommandPicker.update(event),
           command.command == event.fix,
@@ -114,7 +117,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     end
   end
 
-  property "FixKeyNamesEveryInput: each update of the merge queue of admit/1 has a key that each of its params changes" do
+  property "FixKeyNamesEveryInput: each update of the merge queue of admit/1 has a key that each input changes, and no context" do
     check all(merging <- list_of(repo(), max_length: 3), max_runs: 500) do
       for command <-
             CommandPicker.admit(%{waiting: [], running: 0, limit: 1, merging: merging}),
@@ -138,16 +141,36 @@ defmodule Conductor.Laws.CommandPickerTest do
     end
   end
 
-  # Each fix Command carries the mark, and each of its params, but the fingerprint it carries and the mark, is in its
-  # key.
-  defp assert_keys_every_param(command) do
+  # Each fix Command carries the mark and each of its input params. Each input param is in its key, and no other param:
+  # the Card names the job, and the fingerprint it carries only says that the fix runs.
+  defp assert_keys_every_param(%{command: name} = command) do
     assert command[:fix] == true, "the fix Command #{inspect(command)} carries no `fix: true`"
-    key = Fingerprinter.key(command)
-    assert Fingerprinter.key(command) == key
+    inputs = CommandModules.inputs(name)
+    assert inputs != [], "the fix Command #{name} declares no input"
 
-    for param <- Map.keys(command) -- [:fingerprint, :fix] do
-      refute Fingerprinter.key(Map.update!(command, param, &other/1)) == key,
+    assert inputs -- Map.keys(command) == [],
+           "the fix Command #{inspect(command)} lacks an input of #{inspect(inputs)}"
+
+    key = Fingerprinter.key(command, inputs)
+    assert Fingerprinter.key(command, inputs) == key
+    assert_inputs_change(command, inputs, key)
+    assert_context_keeps(command, inputs, key)
+  end
+
+  defp assert_inputs_change(command, inputs, key) do
+    for param <- inputs do
+      refute Fingerprinter.key(Map.update!(command, param, &other/1), inputs) == key,
              "a new #{param} of #{inspect(command)} gives the same key"
+    end
+  end
+
+  # A change of each context param, and a new one such as the Card text, gives the same key.
+  defp assert_context_keeps(command, inputs, key) do
+    context = Map.put(command, :text, "The Card text, edited.")
+
+    for param <- Map.keys(context) -- [:command, :card, :fix | inputs] do
+      assert Fingerprinter.key(Map.update!(context, param, &other/1), inputs) == key,
+             "a new #{param} of #{inspect(command)}, which is no input, gives a new key"
     end
   end
 
@@ -213,6 +236,7 @@ defmodule Conductor.Laws.CommandPickerTest do
           CommandPicker.admit(%{waiting: [], running: 0, limit: 1, merging: merging})
       end
 
-    for %{command: :update_branch} = command <- commands, do: Fingerprinter.key(command)
+    for %{command: :update_branch} = command <- commands,
+        do: Fingerprinter.key(command, CommandModules.inputs(:update_branch))
   end
 end

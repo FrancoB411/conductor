@@ -17,6 +17,7 @@ defmodule Conductor.Core.NoShortcutsTest do
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.ValidSpec
+  alias Conductor.Runtime.CommandModules
 
   # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
   @approved %Card{card: "c#1"}
@@ -143,7 +144,7 @@ defmodule Conductor.Core.NoShortcutsTest do
       assert [%{head: "c0ffee1", listed: [@tag_, "harness/sc-0000000a"]} = more_search] =
                searches(more)
 
-      refute Fingerprinter.key(newer_search) == Fingerprinter.key(more_search)
+      refute key(newer_search) == key(more_search)
     end
   end
 
@@ -173,4 +174,8 @@ defmodule Conductor.Core.NoShortcutsTest do
       assert CommandPicker.pick(%{event | stage: :build}) == []
     end
   end
+
+  # The key by which ObanUniqueJob keeps `command`: the hash of its name and of the params that its module declares as
+  # its input (conductor#574).
+  defp key(command), do: Fingerprinter.key(command, CommandModules.inputs(command.command))
 end

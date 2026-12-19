@@ -21,7 +21,8 @@ defmodule Conductor.Commands.ReviewCode do
     name: :review_code,
     moves_card: true,
     params: [card: "card", head: "head"],
-    optional: [again: "again"]
+    optional: [again: "again"],
+    input: [:head]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.Reviewer

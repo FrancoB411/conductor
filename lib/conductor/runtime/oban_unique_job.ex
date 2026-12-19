@@ -72,14 +72,18 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   @doc """
   Keeps `command` as a job, with `reason`, the Reason of the Command (conductor#59): `:ok`. When a job of the same Card,
   Command and fingerprint is kept already, it drops `command` and gives `:dropped`, so the API can say that the request
-  did nothing. A fix Command gets its fingerprint here, the Fingerprinter's hash of its name and params
-  (`Fingerprinter.key/1`, conductor#574), so it runs once for each input: the CommandPicker cannot hash, as Lynx models
-  no SHA-256.
+  did nothing. A fix Command gets its fingerprint here, the Fingerprinter's hash of its name and of the params that its
+  module declares as its input (`Fingerprinter.key/2`, conductor#574), so it runs once for each input: the
+  CommandPicker cannot hash, as Lynx models no SHA-256.
   """
   @spec enqueue(command(), String.t()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
       when is_binary(reason) do
-    command = %{command | fingerprint: Fingerprinter.key(command)}
+    command = %{
+      command
+      | fingerprint: Fingerprinter.key(command, CommandModules.inputs(command.command))
+    }
+
     {:ok, job} = Oban.insert(new(put_in(command[:reason], reason)))
     if job.conflict?, do: :dropped, else: :ok
   end

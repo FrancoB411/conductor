@@ -34,4 +34,21 @@ defmodule Conductor.MarkersTest do
     assert name.__params__(%{"card" => "c#1", "review" => "abc"}) == %{card: "c#1", review: "abc"}
     assert name.__params__(%{"card" => "c#1", "command" => "marked"}) == %{card: "c#1"}
   end
+
+  # conductor#574: ObanUniqueJob keys a fix Command by the params it declares as its input, so each one must be a param.
+  test "Conductor.Command fails the compile on an input that is no param, and names it" do
+    error =
+      assert_raise ArgumentError, fn ->
+        Code.eval_quoted(
+          quote do
+            defmodule Conductor.MarkersTest.WrongInput do
+              use Conductor.Command, name: :wrong_input, params: [card: "card"], input: [:head]
+            end
+          end
+        )
+      end
+
+    assert Exception.message(error) =~ "[:head]"
+    assert Exception.message(error) =~ "WrongInput"
+  end
 end

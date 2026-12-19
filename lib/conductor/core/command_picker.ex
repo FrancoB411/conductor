@@ -56,7 +56,7 @@ defmodule Conductor.Core.CommandPicker do
   A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
   commit it merges, for the move the column it moves the Card into, and for the Stop Command at the end of an Engineer
   whose work goes on, `label_only` (conductor#202). A fix Command carries `fix: true`: ObanUniqueJob keys it by the
-  hash of its name and params (`Conductor.Core.Fingerprinter.key/1`, conductor#574), and the fingerprint it carries
+  hash of its name and input params (`Conductor.Core.Fingerprinter.key/2`, conductor#574), and the fingerprint it carries
   until then only says that the fix runs.
   """
   @type command :: %{
@@ -461,7 +461,8 @@ defmodule Conductor.Core.CommandPicker do
   def show(%StopChanged{}), do: []
 
   # Each fix Command carries `fix: true` and every input it acts on as its params (conductor#574), so ObanUniqueJob keys
-  # it by the hash of its name and params (`Conductor.Core.Fingerprinter.key/1`) and runs it once for each input. The
+  # it by the hash of its name and input params (`Conductor.Core.Fingerprinter.key/2`) and runs it once for each input.
+  # Its module declares which params are its input (`use Conductor.Command, input:`); each other param is context. The
   # hash cannot run here: Lynx translates each function that `pick/1` calls, and models no SHA-256. Each commit comes
   # from the Event's `head`.
 

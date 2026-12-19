@@ -9,8 +9,8 @@ defmodule Conductor.Core.Fingerprinter do
   does not name never changes it. `Lifecycle.walk/3` compares the fingerprints, and the StateKeeper keeps the saved
   results.
 
-  It also makes the fingerprint of each fix Command from the Command's name and params (`key/1`, conductor#574), so
-  ObanUniqueJob runs the fix once for each input.
+  It also makes the fingerprint of each fix Command from the Command's name and its input params (`key/2`,
+  conductor#574), so ObanUniqueJob runs the fix once for each input.
   """
 
   @again ":again-"
@@ -33,25 +33,30 @@ defmodule Conductor.Core.Fingerprinter do
   def again(fingerprint, at), do: fingerprint <> @again <> at
 
   @doc """
-  The fingerprint of `command`, a picked Command (conductor#574). A fix Command (`fix: true`) gets the hash of its name
-  and its params, so it runs once for each input and no input is left out of its key; a request to run its Check again
+  The fingerprint of `command`, a picked Command, whose input is the params `inputs` (conductor#574). A fix Command
+  (`fix: true`) gets the hash of its name and of those params, so it runs once for each input, and no input is left out
+  of its key. Each other param is context, so a change of it gives the same key. A request to run its Check again
   (`again`) adds `:again-<at>`, so the fix runs once more. Each other Command keeps the fingerprint it carries.
 
-      iex> Conductor.Core.Fingerprinter.key(%{command: :move_card, card: "c#1", fingerprint: "c#1:build"})
+      iex> Conductor.Core.Fingerprinter.key(%{command: :move_card, card: "c#1", fingerprint: "c#1:build"}, [])
       "c#1:build"
   """
-  @spec key(%{required(:fingerprint) => String.t(), optional(atom()) => term()}) :: String.t()
-  def key(%{fix: true} = command) do
-    {at, params} = Map.pop(command, :again)
-    key = hash(Map.drop(params, [:fingerprint, :fix]))
-    if is_binary(at), do: again(key, at), else: key
+  @spec key(%{required(:fingerprint) => String.t(), optional(atom()) => term()}, [atom()]) ::
+          String.t()
+  def key(%{fix: true, command: name} = command, inputs) do
+    key = hash([name, Map.take(command, inputs)])
+
+    case command do
+      %{again: at} when is_binary(at) -> again(key, at)
+      _plain -> key
+    end
   end
 
-  def key(%{fingerprint: fingerprint}), do: fingerprint
+  def key(%{fingerprint: fingerprint}, _inputs), do: fingerprint
 
   @doc """
   The fingerprint, `v1:<hex>`, of `value` written as canonical JSON, as for a Check: the CommandPicker's redraw of
-  the roadmap graph keys its Command with it (conductor#73), and `key/1` each fix Command (conductor#574).
+  the roadmap graph keys its Command with it (conductor#73), and `key/2` each fix Command (conductor#574).
   """
   @spec hash(term()) :: String.t()
   def hash(value) do

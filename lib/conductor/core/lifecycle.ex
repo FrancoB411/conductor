@@ -213,8 +213,8 @@ defmodule Conductor.Core.Lifecycle do
   defp saved_as(fingerprint, at), do: Fingerprinter.again(fingerprint, at)
 
   # The fingerprint of a fix says only whether the fix runs: nil, or the fingerprint of the Check that stops the walk.
-  # The key of each fix Command is the hash of its name and params, which the Command gets from the Event
-  # (`Conductor.Core.Fingerprinter.key/1`, conductor#574), so ObanUniqueJob runs it once for each input. Each clause
+  # The key of each fix Command is the hash of its name and input params, which the Command gets from the Event
+  # (`Conductor.Core.Fingerprinter.key/2`, conductor#574), so ObanUniqueJob runs it once for each input. Each clause
   # here but the last gives nil, where the fix must not run on the walk's Facts; the last gives the Check's. No Check
   # starts the Engineer: the CommandPicker starts it from the Stage (conductor#103).
   defp fingerprint(nil, _facts, _fingerprint), do: nil

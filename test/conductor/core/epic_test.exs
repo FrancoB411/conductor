@@ -22,6 +22,7 @@ defmodule Conductor.Core.EpicTest do
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.SpecValid
+  alias Conductor.Runtime.CommandModules
   alias Conductor.Test.CardText
 
   @feature """
@@ -195,7 +196,7 @@ defmodule Conductor.Core.EpicTest do
         |> put_in([:pull_request, Access.key(:ci_commit)], "c0ffee2")
 
       assert [same] = notices(pushed)
-      assert Fingerprinter.key(same) == Fingerprinter.key(notice)
+      assert key(same) == key(notice)
 
       # An Epic test of an older commit gives no fix until the Sensor reads the newest.
       behind =
@@ -207,6 +208,12 @@ defmodule Conductor.Core.EpicTest do
                Lifecycle.walk("conductor#7", behind, %{})
 
       assert notices(behind) == []
+
+      # A Card of the Epic with no Epic test yet gives no fix either, until the Sensor reads one.
+      untested = put_in(base, [:epic, Access.key(:test)], nil)
+
+      assert {%{fix: :notify_engineer, fingerprint: nil}, _} =
+               Lifecycle.walk("conductor#7", untested, %{})
 
       event = %CardChanged{
         card: "conductor#7",
@@ -300,4 +307,8 @@ defmodule Conductor.Core.EpicTest do
     assert Epic.feature_path("app-template#m12") == "test/features/epic-app-template-m12.feature"
     assert Epic.runner_path("app-template#m12") == "test/features/epic_app_template_m12_test.exs"
   end
+
+  # The key by which ObanUniqueJob keeps `command`: the hash of its name and of the params that its module declares as
+  # its input (conductor#574).
+  defp key(command), do: Fingerprinter.key(command, CommandModules.inputs(command.command))
 end

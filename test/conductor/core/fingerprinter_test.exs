@@ -2,7 +2,7 @@ defmodule Conductor.Core.FingerprinterTest do
   @moduledoc """
   The Fingerprinter is pure (conductor#71): the same Check and Facts always give the same `v1:` hash, a change of a
   named Fact gives a new one, and a Fact the Check does not name changes nothing (lib/conductor/core/fingerprinter.ex).
-  The key of a fix Command changes with each of its params, and with nothing else (conductor#574).
+  The key of a fix Command changes with each of its input params, and with nothing else (conductor#574).
   """
 
   use ExUnit.Case, async: true
@@ -85,37 +85,37 @@ defmodule Conductor.Core.FingerprinterTest do
   end
 
   # conductor#574: a fix Command runs once for each new input (its fingerprint).
-  test "Many: two fix Commands whose params differ in one value give two keys; the same params give one" do
-    update = %{
-      command: :update_branch,
-      card: "c#1",
-      fingerprint: "v1:check",
-      head: "34af8445",
-      master: "5cdb0c65",
-      fix: true
-    }
+  @update %{
+    command: :update_branch,
+    card: "c#1",
+    fingerprint: "v1:check",
+    head: "34af8445",
+    master: "5cdb0c65",
+    fix: true
+  }
+  @input [:head, :master]
 
-    key = Fingerprinter.key(update)
+  test "Many: two fix Commands whose input params differ in one value give two keys; the same params give one" do
+    key = Fingerprinter.key(@update, @input)
     assert key =~ ~r/\Av1:[0-9a-f]{64}\z/
-    assert Fingerprinter.key(%{update | fingerprint: "v1:other check"}) == key
-    refute Fingerprinter.key(%{update | master: "d8074a4c"}) == key
-    refute Fingerprinter.key(%{update | head: "c2"}) == key
-    refute Fingerprinter.key(%{update | command: :merge_pull_request}) == key
+    assert Fingerprinter.key(@update, @input) == key
+    refute Fingerprinter.key(%{@update | master: "d8074a4c"}, @input) == key
+    refute Fingerprinter.key(%{@update | head: "c2"}, @input) == key
+    refute Fingerprinter.key(%{@update | command: :merge_pull_request}, @input) == key
+  end
+
+  test "Simple: a param that is no input, such as the Card text, and the fingerprint the Command carries change nothing" do
+    key = Fingerprinter.key(@update, @input)
+
+    assert Fingerprinter.key(%{@update | fingerprint: "v1:other check"}, @input) == key
+    assert Fingerprinter.key(Map.put(@update, :text, "The Card text, edited."), @input) == key
   end
 
   test "Interfaces: a request to run the Check again adds its time to the key; a Command that is no fix keeps its key" do
-    update = %{
-      command: :update_branch,
-      card: "c#1",
-      fingerprint: "v1:check",
-      head: "c1",
-      fix: true
-    }
+    assert Fingerprinter.key(Map.put(@update, :again, "1766124240"), @input) ==
+             Fingerprinter.key(@update, @input) <> ":again-1766124240"
 
-    assert Fingerprinter.key(Map.put(update, :again, "1766124240")) ==
-             Fingerprinter.key(update) <> ":again-1766124240"
-
-    assert Fingerprinter.key(Map.delete(update, :fix)) == "v1:check"
+    assert Fingerprinter.key(Map.delete(@update, :fix), @input) == "v1:check"
   end
 
   test "no shortcut of the fingerprint of MergePullRequest stays in lib/ (ADR 0003)" do

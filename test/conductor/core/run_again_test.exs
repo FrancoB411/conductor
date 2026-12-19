@@ -22,6 +22,7 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
+  alias Conductor.Runtime.CommandModules
 
   # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
   @approved %Card{card: "c#1"}
@@ -109,8 +110,8 @@ defmodule Conductor.Core.RunAgainTest do
       assert %{command: :tell_engineer, commit: "abc", again: "100", fix: true} = command
 
       # ObanUniqueJob keys the tell by its commit, with the time of the request (conductor#574).
-      assert Fingerprinter.key(command) ==
-               Fingerprinter.key(Map.delete(command, :again)) <> ":again-100"
+      assert key(command) ==
+               key(Map.delete(command, :again)) <> ":again-100"
 
       assert [%CardChanged{}] = Events.of_update("c#1", %{}, facts, nil, before)
     end
@@ -179,8 +180,8 @@ defmodule Conductor.Core.RunAgainTest do
              }
 
       # ObanUniqueJob keys the review by its commit, with the time of the request (conductor#574).
-      assert Fingerprinter.key(command) ==
-               Fingerprinter.key(Map.delete(command, :again)) <> ":again-1765837000"
+      assert key(command) ==
+               key(Map.delete(command, :again)) <> ":again-1765837000"
 
       assert RunAgain.answer(request, walk, results, events) == :ran
     end
@@ -216,8 +217,8 @@ defmodule Conductor.Core.RunAgainTest do
       assert fresh_start.review == @head
 
       # ObanUniqueJob keys the Fresh Start by the reviewed commit, with the time of the request (conductor#574).
-      assert Fingerprinter.key(fresh_start) ==
-               Fingerprinter.key(Map.delete(fresh_start, :again)) <> ":again-1765837000"
+      assert key(fresh_start) ==
+               key(Map.delete(fresh_start, :again)) <> ":again-1765837000"
     end
 
     test "a later review that answers no request does not wake the ended request" do
@@ -312,4 +313,8 @@ defmodule Conductor.Core.RunAgainTest do
                 "the walk stops at no Check, so CIGreen does not run, and Conductor keeps no request"}
     end
   end
+
+  # The key by which ObanUniqueJob keeps `command`: the hash of its name and of the params that its module declares as
+  # its input (conductor#574).
+  defp key(command), do: Fingerprinter.key(command, CommandModules.inputs(command.command))
 end

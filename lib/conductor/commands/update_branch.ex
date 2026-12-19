@@ -26,7 +26,8 @@ defmodule Conductor.Commands.UpdateBranch do
     name: :update_branch,
     moves_card: true,
     params: [card: "card", head: "head"],
-    optional: [master: "master"]
+    optional: [master: "master"],
+    input: [:head, :master]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

@@ -21,7 +21,8 @@ defmodule Conductor.Commands.FindShortcuts do
   use Conductor.Command,
     name: :find_shortcuts,
     params: [card: "card", head: "head"],
-    optional: [listed: "listed"]
+    optional: [listed: "listed"],
+    input: [:head, :listed]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
