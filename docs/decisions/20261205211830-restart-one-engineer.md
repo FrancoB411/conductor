@@ -1,7 +1,7 @@
 # The Restart of One Engineer Is an API Command, and Its Tool Is the Tool That Runs It
 
 **Status:** accepted. The Engineer of
-[card 212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running](http://127.0.0.1:3000/dendral/conductor/issues/212)
+[card 212: The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running](https://git.dendral.net/dendral/conductor/issues/212)
 chose items 1 to 4, against the alternatives below. The Owner checks them at the pull request review.
 
 ## Context
@@ -24,7 +24,7 @@ and `claude` started with its default model.
    runs gets the default tool. Rejected: a Fact of the tool of each Card in the StateKeeper, which the Adapter may not
    read, and which every Command would have to pass. The ceiling is a shortcut tag: a Card whose Engineer ended goes
    back to the default tool. The upgrade path is
-   [card 159: A developer or their agent builds a new Conductor Adapter from the docs alone](http://127.0.0.1:3000/dendral/conductor/issues/159),
+   [card 159: A developer or their agent builds a new Conductor Adapter from the docs alone](https://git.dendral.net/dendral/conductor/issues/159),
    which adds the second tool.
 4. **The model of a Card is a file beside its clone.** ClaudeCode writes `<repo>-<n>.model` at a restart that names a
    model, and each start reads it, so a start after a crash keeps the model. The Stop deletes it. Rejected: the model

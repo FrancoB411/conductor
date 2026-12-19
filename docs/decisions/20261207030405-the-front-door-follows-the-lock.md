@@ -1,7 +1,7 @@
 # The Front Door Follows the Lock
 
 **Status:** accepted. The TechLead wrote this design in the Implementation Plan of
-[card 132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)](http://127.0.0.1:3000/dendral/conductor/issues/132)
+[card 132: Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)](https://git.dendral.net/dendral/conductor/issues/132)
 (2026-12-06). It replaces the line "No front door exists on port 4010" of
 [0034](0034-tool-policy-build.md).
 

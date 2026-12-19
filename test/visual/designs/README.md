@@ -1,6 +1,6 @@
 # The screen designs
 
-The four screens of the open-source release share one design ([card 248](http://127.0.0.1:3000/dendral/conductor/issues/248)).
+The four screens of the open-source release share one design ([card 248](https://git.dendral.net/dendral/conductor/issues/248)).
 Each design is a whole page in fake data, at desktop and phone width, in each of its data states. The Owner approves
 each screen in the side doc; the parts that repeat across the approved screens then become Phoenix function components,
 each with its story page of states. Each screen Card builds its page and tests it against its design.
@@ -16,7 +16,7 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 | Public board | `board.html` | empty, one, short, long, error | a Card after the release | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 
-The data states ([dendral/guides `testing.md`, "The Data States"](http://127.0.0.1:3000/dendral/guides/src/branch/master/testing.md#the-data-states-zombies)):
+The data states ([dendral/guides `testing.md`, "The Data States"](https://git.dendral.net/dendral/guides/src/branch/master/testing.md#the-data-states-zombies)):
 `empty` is no data, `one` one item, `short` a few, `long` more than a screen holds, with long titles, and `error` a
 source that does not answer. The landing page has no data. The Controls page is a form: `empty` is the start values
 before the first save, `saved`, `invalid` a value out of range, and `error` a save that failed. The built Controls

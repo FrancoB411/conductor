@@ -1,7 +1,7 @@
 # A Command Whose Check Fails Tries to Pass It; Conductor Stops a Card Only for a Person's Decision
 
 **Status:** accepted. The Owner decided the rule on Mon 2026-11-30 and approved the design on Wed 2026-12-02, in
-[card 49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make](http://127.0.0.1:3000/dendral/conductor/issues/49).
+[card 49: A Command whose check fails tries to pass it; Conductor stops a Card only for a decision a person must make](https://git.dendral.net/dendral/conductor/issues/49).
 On Fri 2026-12-04 the Owner folded card 197 (MasterCurrent in Build) into card 49. The Engineer of card 49 chose the
 order of MasterCurrent and the fingerprint of its fix, against the alternatives below. The Owner checks them at the
 pull request review.

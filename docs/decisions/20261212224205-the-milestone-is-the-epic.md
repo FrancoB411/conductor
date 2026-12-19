@@ -1,7 +1,7 @@
 # The Milestone of the GitHost Is the Epic, and Conductor Closes the Milestone
 
 **Status:** accepted. The Owner chose it on Wed 2026-12-09, in
-[card 425: The milestone of the GitHost is the Epic, so the Owner groups Cards in a milestone and Conductor closes the milestone when its Epic test passes](http://127.0.0.1:3000/dendral/conductor/issues/425):
+[card 425: The milestone of the GitHost is the Epic, so the Owner groups Cards in a milestone and Conductor closes the milestone when its Epic test passes](https://git.dendral.net/dendral/conductor/issues/425):
 "we don't have to keep track of the checkboxes on the epic card. the cards are the checkboxes." It replaces items 1, 2
 and 4 of [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md). Item 3 stays: the
 merged commit is the newest commit of the pull request.

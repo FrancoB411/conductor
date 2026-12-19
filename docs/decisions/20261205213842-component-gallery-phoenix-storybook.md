@@ -3,7 +3,7 @@
 ## Context
 
 The four release screens (the landing page, the Progress page, the public board and the Controls page) share one
-design ([card 248](http://127.0.0.1:3000/dendral/conductor/issues/248)). The Owner approved the screens as whole pages
+design ([card 248](https://git.dendral.net/dendral/conductor/issues/248)). The Owner approved the screens as whole pages
 first; then each part that repeats across them became a function component of `ConductorWeb.ScreenComponents`. The
 Owner, Sat 2026-12-05: "Yes we want to design and move components to storybook. it makes the testing much easier. each
 component has it's states in one design page." Conductor had no component gallery: no page drew a component in each

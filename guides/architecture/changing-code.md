@@ -10,7 +10,7 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 ## How to Change Code
 
-The steps of a code change are in [dendral/guides `changing-code.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md). That guide also tells
+The steps of a code change are in [dendral/guides `changing-code.md`](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md). That guide also tells
 when a change needs one pull request and when it needs two Cards. This guide holds the rules that apply only to
 Conductor: the data and the callers that make a change need two Cards, and the checks that keep the code of Conductor
 simple. In step 1, the audit compares the code with [Modules](modules.md) and [Boundary](boundary.md).
@@ -37,7 +37,7 @@ The `mix_unused` compiler finds a public function in `lib/` that no other code o
 
 The compiler runs in the `dev` compile of `mix precommit` and CI, which compiles `lib/` alone. So a call from a test or from `test/support/` never counts. The compiler does not see some calls: a call from outside `lib/`, such as an operator's `bin/conductor eval` or a supervisor's call of `start_link/1`, and a call that a framework makes by name, such as Phoenix, Ecto or LetMe. Each such function goes on the `unused` list of `mix.exs`, with its reason in a comment above it. A function with no reason fails the build.
 
-Production code in `lib/` holds no test helpers: code that only tests call lives in `test/support/`. [dendral/guides `how-we-work.md`, section 2](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design) tells why.
+Production code in `lib/` holds no test helpers: code that only tests call lives in `test/support/`. [dendral/guides `how-we-work.md`, section 2](https://git.dendral.net/dendral/guides/src/branch/master/how-we-work.md#2-code-that-explains-the-design) tells why.
 
 ---
 
@@ -74,10 +74,15 @@ gate from another step of CI).
 - **`mix precommit` fails on a changed line that no test runs, as CI does.** The one script
   `scripts/changed-lines-covered.exs` holds the diff-cover command line, and both call it with their own base:
   `mix precommit` gives `origin/master`, and CI gives the master commit that its step "Code changed?" read. The devShell
-  of `flake.nix` holds diff-cover ([conductor#415](http://127.0.0.1:3000/dendral/conductor/issues/415)) (kept by
+  of `flake.nix` holds diff-cover ([conductor#415](https://git.dendral.net/dendral/conductor/issues/415)) (kept by
   `test/features/conductor_415_test.exs` and `test/conductor/changed_lines_gate_test.exs`).
 - **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into
   `priv/static/docs`, and the Docs open on the README (kept by `test/architecture/readme_in_docs_test.exs`).
+- **Each Gitea link of a Markdown file opens on any device.** Each Gitea link in a tracked Markdown file starts with
+  `https://git.dendral.net/`, never with `127.0.0.1:3000`, `localhost:3000` or `gitea:3000`, as
+  [communication-style-guide.md](https://git.dendral.net/dendral/guides/src/branch/master/communication-style-guide.md#link-each-thing-you-name)
+  asks ([conductor#557](https://git.dendral.net/dendral/conductor/issues/557)) (kept by
+  `test/architecture/markdown_links_public_gitea_test.exs`).
 - **The public site is static.** `mix site.build` builds the public site, the landing page and the Docs, as static
   files. `site/Dockerfile` serves them with nginx.
 - **The template names.** In the template repo, the Git host fills the repo name in the files that `.gitea/template`
@@ -119,7 +124,7 @@ removes the tag from the repo.
 ## Applying Expand and Contract to New Checks
 
 To add a new `Check` or to make a validation rule stricter, follow
-[Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+[Expand and Contract for a New Check](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
 In Conductor, the Expand Card makes the `Check` post a warning on the Card instead of recording `Fail`. When
 Conductor records no warnings on open Cards, the Owner starts the Contract Card.
 
@@ -134,10 +139,10 @@ Pick the check tool that matches the scope of the rule:
 
 In one pull request, the Engineer adds the rule so that it fails at once. Then the compiler or Credo fails the build
 on every crossing that is left. In the audit of step 1 of
-[How to Change Code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#how-to-change-code), the TechLead lists every crossing
+[How to Change Code](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#how-to-change-code), the TechLead lists every crossing
 or pattern match of the rule.
 
 When the change needs two Cards, both tools follow
-[Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+[Expand and Contract for a New Check](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
 In Credo, the Expand Card sets `exit_status: 0`, so the rule only warns. After the Contract Card, the rule stays in
 the `boundary` file or in Credo, so a later crossing fails the build.
