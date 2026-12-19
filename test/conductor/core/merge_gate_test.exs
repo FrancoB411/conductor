@@ -20,11 +20,12 @@ defmodule Conductor.Core.MergeGateTest do
   alias Conductor.Test.CoreGenerators
 
   # The gate of the merge, one named condition each (ADR 0024 items 2-3; guides/architecture/card-lifecycle.md). The
-  # Owner's move into Build approves the merge of a reversible Card, so a Card in Build, Review or Done is approved:
-  # `MovedIntoBuild` and `Conductor.Core.Approval` read the same three columns.
+  # Owner's move into Build approves the merge of a reversible Card: a Card on the Board, not in Draft, whose text
+  # Conductor read is approved. `Conductor.Core.Approval` alone decides it, and `MovedIntoBuild` reads its approval
+  # (conductor#560).
   defp gate(facts) do
     [
-      moved_into_build: facts[:column] in ["Build", "Review", "Done"],
+      moved_into_build: facts[:column] not in [nil, "Draft"] and match?(%Card{}, facts[:card]),
       reversible: reversible?(facts),
       open_and_not_merged: open?(facts[:pull_request]),
       ci_green_on_head: ci_green?(facts[:pull_request]),

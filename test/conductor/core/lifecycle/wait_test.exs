@@ -37,10 +37,13 @@ defmodule Conductor.Core.Lifecycle.WaitTest do
   alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending", ci_commit: "abc"}
 
   # A Card in Build whose CI waits in the queue on the newest commit; every other Check before CIEnded passes.
-  @queued %{column: "Build", pull_request: @open}
+  @queued %{column: "Build", approved: @approved, pull_request: @open}
 
   test "a Wait stops the walk as a Fail does, and a Pass in its place lets the walk go on" do
     {walk, results} = ValidSpec.walk("c#1", @queued, %{})

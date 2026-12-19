@@ -13,6 +13,7 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   table (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes the jobs through Oban.
   """
 
+  alias Conductor.Core.Approval
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.Storage.CardState
@@ -23,7 +24,9 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   @type session_end :: SessionEnd.t()
 
   @doc """
-  The saved Facts of each open Card, by Card. An empty map when the test sandbox has no owner
+  The saved Facts of each open Card, by Card, with the Owner's approval decided again by its one rule
+  (`Conductor.Core.Approval.approve/1`, conductor#560): a row whose column a migration removed has no approval, so the
+  next Column Fact changes the walk of its Card (conductor#79). An empty map when the test sandbox has no owner
   (`Repo.unless_unowned/2`, conductor#336): the StateKeeper then starts empty between two tests, and the next test
   that is not async restarts it on its own sandbox (`Conductor.DataCase`).
   """
@@ -31,7 +34,7 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   def all,
     do:
       Repo.unless_unowned(%{}, fn ->
-        Map.new(Repo.all(CardState), &{&1.card, CardState.facts(&1)})
+        Map.new(Repo.all(CardState), &{&1.card, &1 |> CardState.facts() |> Approval.approve()})
       end)
 
   @doc "Saves `facts` as the row of `card`."

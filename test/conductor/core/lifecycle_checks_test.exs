@@ -36,8 +36,12 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @red %{
     column: "Build",
+    approved: @approved,
     pull_request: %PullRequest{
       card: "c#1",
       number: 1,
@@ -114,7 +118,8 @@ defmodule Conductor.Core.LifecycleChecksTest do
   end
 
   test "ran/2 gives no Check for a Card in Draft, and only Shipped for a merged pull request (conductor#514)" do
-    draft = %{@red | column: "Draft"}
+    # The move back to Draft drops the Owner's approval (conductor#560).
+    draft = @red |> Map.put(:column, "Draft") |> Map.delete(:approved)
     assert Lifecycle.ran(draft, results(draft)) == []
 
     merged = put_in(@red.pull_request.merged, true)
@@ -134,7 +139,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
     assert [%ChecksRan{head: "def"}] = Events.of_checks("c#1", now, {pushed, results(pushed)})
 
     # No commit, no Event.
-    none = %{column: "Build"}
+    none = %{column: "Build", approved: @approved}
     assert Events.of_checks("c#1", now, {none, results(none)}) == []
   end
 

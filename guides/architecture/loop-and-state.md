@@ -9,7 +9,7 @@ This document explains how the Conductor reads the OutsideWorld, calculates the 
 This design moves three goals forward:
 
 - **Legibility.** Every Actor has one clear job on one path.
-- **Reliability.** One Actor, the StateKeeper, records all state, so no two parts disagree.
+- **Reliability.** One Actor, the StateKeeper, records all state, so no two parts disagree. (kept by `test/conductor/core/approval_test.exs` and `test/conductor/core/lifecycle/moved_into_build_test.exs`)
 - **Reproducibility.** The StateKeeper calculates every Stage from recorded Facts, so a restart rebuilds the same state.
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.

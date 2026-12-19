@@ -8,11 +8,15 @@ defmodule Conductor.Commands.StartEngineerTest do
   alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle
   alias Conductor.FakeAISession
   alias Conductor.Scope
   alias Conductor.Test.CardText
+
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
 
   setup do
     start_supervised!(Fake)
@@ -88,13 +92,20 @@ defmodule Conductor.Commands.StartEngineerTest do
     FakeAISession.start(card, "The first prompt.")
 
     merged = %PullRequest{card: card, number: 1, head: "abc", ci: "success", merged: true}
-    {done, _results} = Lifecycle.walk(card, %{column: "Done", pull_request: merged}, %{})
+
+    {done, _results} =
+      Lifecycle.walk(card, %{column: "Done", approved: @approved, pull_request: merged}, %{})
+
     assert done.stage == :done
 
     reopened = %PullRequest{card: card, number: 2, head: "def", ci: "pending"}
 
     {walk, _results} =
-      Lifecycle.walk(card, %{column: "Build", spec: [], pull_request: reopened}, %{})
+      Lifecycle.walk(
+        card,
+        %{column: "Build", approved: @approved, spec: [], pull_request: reopened},
+        %{}
+      )
 
     assert walk.stage == :build
 
