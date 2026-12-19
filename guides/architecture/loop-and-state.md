@@ -47,10 +47,12 @@ flowchart TB
     SG[GitHost]
     SB[Board]
     SC[Clock]
-    ST[TokenCounter]
+    SN[Engineers]
+    SM[Measures]
   end
   subgraph PUSH[push Sensors]
     SE[EngineerState]
+    SS[SessionEnd]
   end
 
   subgraph API[API]
@@ -58,6 +60,7 @@ flowchart TB
   end
   AI[AI Coding Tool]-->|webhooks|API
   API-->|webhooks|SE
+  API-->|session ends|SS
 
   SK[(StateKeeper)]
   PULL-->|Facts|SK
