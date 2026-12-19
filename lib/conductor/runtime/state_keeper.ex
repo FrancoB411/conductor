@@ -701,18 +701,13 @@ defmodule Conductor.Runtime.StateKeeper do
   # its Stop stays open until the Board Sensor reads the Card. A failed read of the table names none, and the next
   # pass reads it again.
   defp unheld_stops(%{cards: cards} = state) do
-    case StopRecorder.open() do
-      {:ok, open} ->
-        engineers = unheld_engineers(state)
+    engineers = unheld_engineers(state)
 
-        for {card, _stop} <- open,
-            not is_map_key(cards, card),
-            card not in engineers,
-            do: card
-
-      :error ->
-        []
-    end
+    for {:ok, open} <- [StopRecorder.open()],
+        {card, _stop} <- open,
+        not is_map_key(cards, card),
+        card not in engineers,
+        do: card
   end
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first.
