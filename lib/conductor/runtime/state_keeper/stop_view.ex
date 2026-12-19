@@ -8,7 +8,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows. It holds the
     refusal of the AI Coding Tool's guard that the Card's Engineer is stuck on, when a line of the Card names its call
     (`Conductor.Core.Refusals.named/2`, conductor#512).
-  - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
   - `keep_done/3`, `seen_running/2` and `still_done/3`: the results of Conductor's own Commands that no Sensor read
     yet (conductor#491).
   - `keep_acted/3` and `still_acted/2`: the newest Command that moves each open Card (conductor#496).
@@ -20,7 +19,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Refusals
-  alias Conductor.Core.ToDo
   alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -156,19 +154,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         Work.over(get_in(cards, [card, :facts]), get_in(cards, [card, :walk])) == nil
       end)
 
-  @typedoc "The Role of a to-do list."
-  @type role :: ToDo.role()
-
-  @typedoc "One item of a to-do list."
-  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()
-
-  @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
-  @type sensor_reads :: ToDo.sensor_reads()
-
-  @doc "Puts the result of one read of a pull Sensor into `reads` (`Conductor.Core.ToDo.put_read/2`, conductor#205)."
-  @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
-  defdelegate put_read(reads, read), to: ToDo
-
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
@@ -289,11 +274,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # The count of the Cards ahead of `card` in the build queue, the list that starts the Engineers in its order; nil for
   # a Card that the queue does not hold (conductor#575).
   defp place(_card, :unknown), do: nil
-  defp place(card, waiting), do: index(waiting, card, 0)
-
-  defp index([card | _rest], card, at), do: at
-  defp index([_other | rest], card, at), do: index(rest, card, at + 1)
-  defp index([], _card, _at), do: nil
+  defp place(card, waiting), do: Enum.find_index(waiting, &(&1 == card))
 
   # True when the Card's pull request is merged: the GitHost Sensor read it, or Conductor merged its head
   # (conductor#491).
@@ -362,24 +343,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # The seconds after which a check that has no status names itself on the Card's Stop: the setting
   # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
   defp no_ci_started_after, do: Application.get_env(:conductor, :no_ci_started_after) || 600
-
-  @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last
-  failed Deploy `deploy_failed` (conductor#213) first, then the open Stops at `now`, the time of the last Clock Fact; no
-  Stop before the first one. `:error` when the read fails.
-  """
-  @spec to_do(DateTime.t() | nil, map() | nil, sensor_reads(), role()) ::
-          {:ok, [item()]} | :error
-  def to_do(now, deploy_failed, sensors, role) do
-    with {:ok, items} <- stop_items(now, role),
-         do: {:ok, ToDo.sensors(sensors, role) ++ ToDo.deploy(deploy_failed, role) ++ items}
-  end
-
-  defp stop_items(nil, _role), do: {:ok, []}
-
-  defp stop_items(now, role) do
-    with {:ok, open} <- StopTable.open(), do: {:ok, ToDo.for_role(Map.values(open), role, now)}
-  end
 
   # The rules that the text of a Card in Build or Review breaks (conductor#199): a Card in Draft waits for the Owner's
   # move, and a Card in Done is closed.

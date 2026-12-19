@@ -5,9 +5,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   StateKeeper calls it, so the StateKeeper stays the one owner of its tables (guides/architecture/boundary.md, rule 11).
 
   - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact, then one
-    for each Card of the build queue with an open `engineer-waiting` Stop, in the order of the queue (conductor#575). A
-    Card
-    with an open Stop is in the state of its Cause since the start of the Stop. A Card with no open Stop is working:
+    for each Card of the build queue with an open `engineer-waiting` Stop, in the order of the queue (conductor#575).
+    A Card with an open Stop is in the state of its Cause since the start of the Stop. A Card with no open Stop is working:
     since the end of its last Stop, or, with no Stop yet, since the last hook of its Engineer that changed its state
     (`Conductor.Core.EngineerState`). A working Card whose idle Engineer waits on its own background job has
     the words "waiting on its background job" and `job?` (conductor#492): it moves, so its pill stays "Working", the one
