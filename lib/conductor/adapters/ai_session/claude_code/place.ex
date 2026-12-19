@@ -80,6 +80,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
     "#{Config.setting(:repo_base)}/#{repo}.git"
   end
 
+  @doc "The Claude login of the Linux user of Conductor (`claude_login`), which each Engineer gets a copy of."
+  @spec claude_login() :: Path.t()
+  def claude_login, do: Path.expand(Config.setting(:claude_login))
+
   @doc "The settings file of Claude Code of the Linux user of Conductor (`claude_settings`)."
   @spec claude_settings() :: Path.t()
   def claude_settings, do: Path.expand(Config.setting(:claude_settings))

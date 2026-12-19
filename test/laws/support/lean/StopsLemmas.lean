@@ -59,7 +59,7 @@ theorem kind_cases {t : Lynx.Term} (h : «kind?/1» t = .ok Lynx.Term.true) :
     t = .atom "spec_invalid" ∨ t = .atom "pull_request_unlinked" ∨ t = .atom "ci_running" ∨
     t = .atom "ci_failed" ∨ t = .atom "merge_not_run" ∨ t = .atom "merge_waiting" ∨ t = .atom "session_not_ended" ∨
     t = .atom "conductor_error" ∨ t = .atom "engineer_waiting" ∨ t = .atom "engineer_not_started" ∨
-    t = .atom "no_reason" := by
+    t = .atom "logged_out" ∨ t = .atom "no_reason" := by
   by_cases hn : t = .atom "nil"
   · exact Or.inl hn
   · right
@@ -106,7 +106,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       .ok Lynx.Term.true := by
   change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
   obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
   first
     | rfl
@@ -128,7 +128,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       (Erlang.erlang.«==/2» unreported (.atom "unknown"))) true = _ at requires
   obtain ⟨hi, hor⟩ := andAlso_true requires
   obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts hi
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
   first
     | rfl
@@ -149,7 +149,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       .ok Lynx.Term.true := by
   change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
   obtain ⟨hk, _hs, _hm, _he, _hw, _hu⟩ := inputs_facts requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 end AnUnreadCardKeepsItsOpenStop
 
@@ -192,7 +192,7 @@ theorem proof (kind over start known : Lynx.Term)
   have hc := began_not_before hs hk
   unfold «no_state_falls_to_no_reason:ensures/4»
   rw [hc]
-  rcases kind_cases hkind with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hkind with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases boolean_cases hb with rfl | rfl <;> rfl
 
 end NoStateFallsToNoReason
@@ -206,7 +206,7 @@ theorem proof (kind jobs : Lynx.Term)
     «a_background_job_is_no_persons_decision:ensures/2» kind jobs = .ok Lynx.Term.true := by
   change Lynx.Except.andAlso («kind?/1» kind) (Erlang.erlang.«is_boolean/1» jobs) true = _ at requires
   obtain ⟨hk, hb⟩ := andAlso_true requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases boolean_cases hb with rfl | rfl <;> rfl
 
 end ABackgroundJobIsNoPersonsDecision

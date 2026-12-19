@@ -25,8 +25,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   the `claude` program and login, Claude Code's settings with its one-time dialogs answered for the clone, because
   nobody answers a dialog in an Engineer's session (`ai_session/claude_code/settings.ex`), the scripts of the session,
   and a new Engineer token of the Card, so the Engineer proves itself to the API (conductor#97). The token holds while
-  its Card is in Build or Review. `renew_logins/0` writes the login again into the home of each running Engineer, as
-  the Claude login of Conductor's user renews.
+  its Card is in Build or Review. `renew_logins/0` writes the login again into the home of each running Engineer, at
+  each change of the Claude login of Conductor's user (`login_files/0`, `Conductor.Runtime.LoginWatch`, conductor#564).
 
   `fresh_start/2` types into the running session, with `tmux send-keys`: Escape, which empties the input line, then
   `/clear`, then the first prompt it gets (the FreshStart Command calls it only between turns, conductor#274), with a pause of `keys_pause` milliseconds before each key after the first
@@ -287,6 +287,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   """
   @spec renew_logins() :: :ok
   def renew_logins, do: Engineers.renew_logins(setting(:homes))
+
+  @impl true
+  @doc "The Claude login of Conductor's user (`claude_login`): a change of it renews the login of each Engineer."
+  @spec login_files() :: [String.t()]
+  def login_files, do: [Place.claude_login()]
 
   # The `tmux send-keys` commands of the Fresh Start of `card`, in order. Only fresh_start/2 calls it; the tests read
   # the keys from the log of the stand-in tmux (docs/decisions/0016-no-test-helpers-in-lib.md).

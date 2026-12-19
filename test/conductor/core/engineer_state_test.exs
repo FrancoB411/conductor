@@ -1,6 +1,7 @@
 defmodule Conductor.Core.EngineerStateTest do
   # conductor#121: the rules that give the state of an AI session from its hooks: working, idle, or asking in a dialog.
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
@@ -214,6 +215,83 @@ defmodule Conductor.Core.EngineerStateTest do
 
       # A turn that Claude Code starts after the end of a turn moves past it too.
       assert %Engineer{refused: nil} = run([refusal(5), hook("Stop", 6), hook("Stop", 30)])
+    end
+  end
+
+  # conductor#564, the rule "A StopFailure with a login error makes the session logged out until its next prompt"
+  # (guides/architecture/card-lifecycle.md, "Stop Causes"). Claude Code sends `StopFailure` with the error
+  # `authentication_failed` in place of `Stop` when the login of the session fails (test/fixtures/hooks/stop_failure_login.json).
+  # The hooks of the law of a lost login: the login errors, another error, a subagent's, and the hooks around them.
+  @login_hooks %{
+    login_failure: {"StopFailure", [error: "authentication_failed"]},
+    org_failure: {"StopFailure", [error: "oauth_org_not_allowed"]},
+    other_failure: {"StopFailure", [error: "rate_limit"]},
+    subagent_failure: {"StopFailure", [error: "authentication_failed", agent_id: "agent-1"]},
+    prompt: {"UserPromptSubmit", [from: "conductor"]},
+    subagent_prompt: {"UserPromptSubmit", [from: "owner", agent_id: "agent-1"]},
+    stop: {"Stop", []},
+    idle_notice: {"Notification", [notification: "idle_prompt"]},
+    dialog: {"Notification", [notification: "permission_prompt"]},
+    tool: {"PostToolUse", [tool: "Bash"]}
+  }
+
+  describe "a lost login (conductor#564)" do
+    defp login_failure(seconds, error \\ "authentication_failed"),
+      do: hook("StopFailure", seconds, error: error, text: "Failed to authenticate.")
+
+    test "Zero: a session with no StopFailure is not logged out" do
+      refute run([hook("UserPromptSubmit", 0, from: "owner"), hook("Stop", 5)]).logged_out
+    end
+
+    test "One: a StopFailure with a login error ends the turn logged out, with the message of the session" do
+      state = run([hook("UserPromptSubmit", 0, from: "conductor"), login_failure(5)])
+
+      assert %Engineer{logged_out: true, hook: "StopFailure", text: "Failed to authenticate."} =
+               state
+
+      assert state.at == DateTime.add(@t0, 5)
+      refute EngineerState.between_turns?(state)
+    end
+
+    test "Many: each hook but a prompt keeps it, and the next prompt clears it" do
+      kept =
+        run([
+          login_failure(5),
+          hook("Notification", 6, notification: "idle_prompt"),
+          hook("PostToolUse", 7, tool: "Bash"),
+          login_failure(8, "oauth_org_not_allowed")
+        ])
+
+      assert kept.logged_out
+      refute EngineerState.next(kept, hook("UserPromptSubmit", 9, from: "conductor")).logged_out
+    end
+
+    test "Boundaries: a StopFailure of another error, and one of a subagent, log no session out" do
+      for other <- [
+            login_failure(5, "rate_limit"),
+            login_failure(5, nil),
+            hook("StopFailure", 5, error: "authentication_failed", agent_id: "agent-1")
+          ] do
+        refute run([hook("UserPromptSubmit", 0, from: "owner"), other]).logged_out
+      end
+    end
+
+    # The law of the rule: over any order of hooks, the session is logged out exactly when a StopFailure of the main
+    # agent with a login error came after its newest prompt.
+    property "any order of hooks: logged out from a login StopFailure until the next prompt" do
+      check all(kinds <- list_of(member_of(Map.keys(@login_hooks)), max_length: 10)) do
+        hooks =
+          for {kind, at} <- Enum.with_index(kinds) do
+            {name, fields} = @login_hooks[kind]
+            hook(name, at, fields)
+          end
+
+        after_prompt = kinds |> Enum.reverse() |> Enum.take_while(&(&1 != :prompt))
+        logged_out? = Enum.any?(after_prompt, &(&1 in [:login_failure, :org_failure]))
+        state = run(hooks)
+
+        assert (state != nil and state.logged_out) == logged_out?, inspect(kinds)
+      end
     end
   end
 

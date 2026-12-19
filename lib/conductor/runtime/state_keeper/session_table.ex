@@ -41,7 +41,8 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
           list: engineer.list,
           seq: engineer.seq,
           jobs: engineer.jobs,
-          refused: refused_row(engineer)
+          refused: refused_row(engineer),
+          logged_out: engineer.logged_out
         },
         on_conflict: :replace_all,
         conflict_target: :session
@@ -76,7 +77,8 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
       seq: row.seq,
       jobs: row.jobs,
       refused: refusal(row.session, row.refused),
-      stuck: stuck(row.refused)
+      stuck: stuck(row.refused),
+      logged_out: row.logged_out
     }
 
   # The refusal that the session is stuck on, and how, as the JSON of the column `refused` (conductor#512); nil for

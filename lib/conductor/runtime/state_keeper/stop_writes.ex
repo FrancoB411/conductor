@@ -6,8 +6,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   For each Card it reads the view through `StateKeeper.StopView`, asks `Conductor.Core.Stops` for the changes and the
   notices, and writes them through `StateKeeper.StopTable`: the end and the start of a Stop, and `delayed_at` once, when
-  the open Stop passes its time budget. It gives one `StopChanged` Event for each notice, and the StateKeeper publishes
-  them. A failed read or write gives no Event, and the next Clock Fact tries again.
+  the open Stop passes its time budget. It gives one `StopChanged` Event for each notice, with the Cause of the Stop and
+  who ends it (conductor#564), and the StateKeeper publishes them. A failed read or write gives no Event, and the next Clock Fact tries again.
   """
 
   alias Conductor.Core.Events.StopChanged
@@ -92,7 +92,9 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
             card: card,
             stop: open.id,
             change: notice,
-            comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view)))
+            comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view))),
+            cause: open.cause,
+            ender: Stops.ender(with_text(open, changes))
           }
     else
       :error -> []
