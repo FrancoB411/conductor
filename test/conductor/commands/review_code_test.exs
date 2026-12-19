@@ -13,7 +13,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
   alias Conductor.Commands.ReviewCode
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeReviewer
-  alias Conductor.Inputs.Sensors
+  alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -24,6 +24,25 @@ defmodule Conductor.Commands.ReviewCodeTest do
   @text CardText.valid(
           put: %{"Enforced Rules" => "- A rule of the read text: `test/a_test.exs`."}
         )
+
+  # A diff that changes one file of the pull request.
+  @diff """
+  diff --git a/lib/report.ex b/lib/report.ex
+  --- a/lib/report.ex
+  +++ b/lib/report.ex
+  @@ -1,2 +1,3 @@
+   defmodule Report do
+  +  def lines(card), do: [card]
+   end
+  """
+
+  # A verified Fail of DOD 1 of CardText.valid/1: its quote is the DOD 1 line, and it names a new line of @diff.
+  @fail """
+  | Row | Result | Quote | Where | Reason |
+  | --- | --- | --- | --- | --- |
+  | DOD 1 | Fail | Given a Card, when it builds, then its test passes. | lib/report.ex:2 | It has no test. |
+  | SCORE | 5 | | | The test is missing. |
+  """
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -61,7 +80,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert comment =~ "<!-- code-review commit=c0ffee1 "
 
     # The GitHost Sensor reads the review: the walk passes the review, and the CommandPicker picks no second one.
-    :ok = Sensors.GitHost.read(card)
+    :ok = GitHostSensor.read(card)
     :ok = StateKeeper.update(%Column{card: card, column: "Review"})
     assert %{fix: :merge_pull_request} = StateKeeperReads.walk(card)
   end
@@ -69,6 +88,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
   test "a new commit gets its own review, which reads the reviews before it", %{card: card} do
     assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     Fake.push(card, "c0ffee2")
+    Fake.set_diff(card, @diff)
     assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
 
     assert length(FakeReviewer.calls(card)) == 2
@@ -153,5 +173,87 @@ defmodule Conductor.Commands.ReviewCodeTest do
     refute prompt =~ "A newer rule."
     assert Fake.reads(:card) == 0
     assert Fake.reads(:milestone) == 0
+  end
+
+  # The Enforced Rule of conductor#590: "A newest commit with the inputs of a passed review gets that pass again, with
+  # no call to the Reviewer." An update of the branch from master gives a new commit with the same diff.
+  test "a newest commit with the inputs of a passed review gets that pass again, with no call to the Reviewer",
+       %{card: card} do
+    Fake.set_diff(card, @diff)
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    Fake.push(card, "c0ffee2")
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
+
+    assert [{_prompt, ask}] = FakeReviewer.calls(card)
+    assert ask =~ "at commit c0ffee1"
+    assert {:ok, [pass, carried]} = Fake.comments(card)
+    assert carried =~ "Pass, carried from commit c0ffee1."
+    refute carried =~ "| SCORE |"
+
+    # The carried pass holds the fingerprint and the round of the pass, so the GitHost Sensor reads a pass of c0ffee2.
+    [_all, inputs] = Regex.run(~r/inputs=(\S+)/, pass)
+
+    assert carried =~
+             "<!-- code-review commit=c0ffee2 inputs=#{inputs} round=1 blocking= verdict=pass -->"
+
+    :ok = GitHostSensor.read(card)
+
+    assert %{commit: "c0ffee2", verdict: "pass", inputs: ^inputs} =
+             StateKeeperReads.facts(card).code_review
+  end
+
+  test "a request to run the Check again reviews a commit with the inputs of a pass", %{
+    card: card
+  } do
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    Fake.push(card, "c0ffee2")
+
+    assert ReviewCode.run(Scope.system(), %{
+             card: card,
+             card_text: @text,
+             head: "c0ffee2",
+             again: "2026-12-19T12:00:00Z"
+           }) == :ok
+
+    assert length(FakeReviewer.calls(card)) == 2
+  end
+
+  test "a changed Card spec gets its own review", %{card: card} do
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    Fake.push(card, "c0ffee2")
+    text = CardText.valid(put: %{"Enforced Rules" => "- Another rule: `test/b_test.exs`."})
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: text, head: "c0ffee2"}) == :ok
+
+    assert length(FakeReviewer.calls(card)) == 2
+  end
+
+  test "a failed review never carries: a commit with its inputs gets a call to the Reviewer", %{
+    card: card
+  } do
+    Fake.set_diff(card, @diff)
+    FakeReviewer.answer(card, @fail)
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    Fake.push(card, "c0ffee2")
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
+    assert length(FakeReviewer.calls(card)) == 2
+    assert {:ok, [failed, second]} = Fake.comments(card)
+    assert failed =~ "verdict=fail"
+    refute second =~ "carried"
+  end
+
+  # A marker that Conductor wrote before conductor#590 holds a fingerprint of the commit, the prompt and the model.
+  test "a pass with an old marker gets one call to the Reviewer for the newest commit", %{
+    card: card
+  } do
+    Fake.add_comment(
+      card,
+      "<!-- code-review commit=c0ffee0 inputs=v1:0ld0ld round=1 blocking= verdict=pass -->"
+    )
+
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+
+    assert [{_prompt, ask}] = FakeReviewer.calls(card)
+    assert ask =~ "at commit c0ffee1"
   end
 end

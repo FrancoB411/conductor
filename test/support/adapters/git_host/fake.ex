@@ -271,9 +271,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
        for(%{on: :pull_request} = post <- posts, number != nil, do: post)}
   end
 
-  # The pull requests of the test GitHost change no file.
+  # The diff of the Card's pull request: empty unless a test set one (`set_diff/2`).
   @impl true
-  def diff(_card, _number), do: {:ok, ""}
+  def diff(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:diff] || ""))}
+
+  @doc "The diff of the Card's pull request becomes `diff`, such as after a push that changes a file (conductor#590)."
+  @spec set_diff(String.t(), String.t()) :: :ok
+  def set_diff(card, diff), do: change(card, &Map.put(&1, :diff, diff))
 
   # A Card in no column, or one the test GitHost does not hold, is not on the Board, as the Gitea module answers.
   @impl true
