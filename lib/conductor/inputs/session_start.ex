@@ -14,9 +14,9 @@ defmodule Conductor.Inputs.SessionStart do
   style guide, the ubiquitous language guide, and the section "Know the Why First" of `how-we-work.md`, which
   `Conductor.Core.CodeReview.Checklist.section/2` cuts. Then one line links Conductor's own term list, from the prompt
   `priv/prompts/guides/terms.md`. The TechLead runs in its own folder, not in a clone of a repo, so no project hook
-  gives it the guides. A part that the GitHost does not give becomes one line that names its file. When the reads take
-  longer than 1 second, or when the parts would make the text reach 9,500 characters, one line that names the three
-  files takes the place of the parts: Claude Code keeps a hook's output up to 10,000 characters only.
+  gives it the guides. A part that the GitHost does not give becomes one line that names its file. A read can take
+  longer than 1 second, or the parts can make the text reach 9,500 characters. Then one line that names the three
+  files takes the place of the parts. Claude Code keeps a hook's output up to 10,000 characters only.
 
   `reminder/0` is the short text that each line of the Owner gets, from `priv/prompts/tech_lead/reminder.md`.
 
