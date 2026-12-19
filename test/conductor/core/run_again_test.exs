@@ -77,7 +77,7 @@ defmodule Conductor.Core.RunAgainTest do
       assert walk == %{
                stage: :build,
                fix: :tell_engineer,
-               fingerprint: "abc",
+               fingerprint: plain,
                check: CIGreen,
                again: "100"
              }
@@ -106,7 +106,12 @@ defmodule Conductor.Core.RunAgainTest do
                Events.of_update("c#1", facts, again, before, walk)
 
       assert %CheckRanAgain{card: "c#1", again: "100", commands: [command]} = ran_again
-      assert %{command: :tell_engineer, fingerprint: "abc:again-100", again: "100"} = command
+      assert %{command: :tell_engineer, commit: "abc", again: "100", fix: true} = command
+
+      # ObanUniqueJob keys the tell by its commit, with the time of the request (conductor#574).
+      assert Fingerprinter.key(command) ==
+               Fingerprinter.key(Map.delete(command, :again)) <> ":again-100"
+
       assert [%CardChanged{}] = Events.of_update("c#1", %{}, facts, nil, before)
     end
   end
@@ -153,13 +158,13 @@ defmodule Conductor.Core.RunAgainTest do
       again = Facts.put(facts, request)
       {walk, results} = ValidSpec.walk("c#1", again, saved)
 
-      assert walk == %{
+      assert %{
                stage: :build,
                fix: :review_code,
-               fingerprint: @head,
+               fingerprint: "v1:" <> _,
                check: CodeReviewPassed,
                again: "1765837000"
-             }
+             } = walk
 
       events = Events.of_update("c#1", facts, again, before, walk)
       assert [%CardChanged{fix: :review_code}, %CheckRanAgain{commands: [command]}] = events
@@ -167,10 +172,15 @@ defmodule Conductor.Core.RunAgainTest do
       assert command == %{
                command: :review_code,
                card: "c#1",
-               fingerprint: @head <> ":again-1765837000",
+               fingerprint: walk.fingerprint <> ":again-1765837000",
                head: @head,
-               again: "1765837000"
+               again: "1765837000",
+               fix: true
              }
+
+      # ObanUniqueJob keys the review by its commit, with the time of the request (conductor#574).
+      assert Fingerprinter.key(command) ==
+               Fingerprinter.key(Map.delete(command, :again)) <> ":again-1765837000"
 
       assert RunAgain.answer(request, walk, results, events) == :ran
     end
@@ -186,18 +196,28 @@ defmodule Conductor.Core.RunAgainTest do
       {walk, _results} = ValidSpec.walk("c#1", first, %{})
       assert {^walk, _results} = ValidSpec.walk("c#1", last, %{})
 
-      assert walk == %{
+      assert %{
                stage: :build,
                fix: :fresh_start,
-               fingerprint: @head,
+               fingerprint: "v1:" <> _,
                check: ReviewNotFailed,
                again: "1765837000"
-             }
+             } = walk
 
-      changed = %CardChanged{card: "c#1", stage: :build, fix: :fresh_start, fingerprint: @head}
+      changed = %CardChanged{
+        card: "c#1",
+        stage: :build,
+        fix: :fresh_start,
+        fingerprint: walk.fingerprint,
+        head: @head
+      }
+
       assert [%CheckRanAgain{commands: [fresh_start]}] = CheckRanAgain.of([changed], walk)
-      assert fresh_start.fingerprint == "c#1:review-failed:" <> @head <> ":again-1765837000"
       assert fresh_start.review == @head
+
+      # ObanUniqueJob keys the Fresh Start by the reviewed commit, with the time of the request (conductor#574).
+      assert Fingerprinter.key(fresh_start) ==
+               Fingerprinter.key(Map.delete(fresh_start, :again)) <> ":again-1765837000"
     end
 
     test "a later review that answers no request does not wake the ended request" do
@@ -216,7 +236,7 @@ defmodule Conductor.Core.RunAgainTest do
         })
         |> Facts.put(later)
 
-      assert {%{check: ReviewNotFailed, fix: :fresh_start, fingerprint: "c0ffee2"} = walk,
+      assert {%{check: ReviewNotFailed, fix: :fresh_start, fingerprint: "v1:" <> _} = walk,
               _results} =
                ValidSpec.walk("c#1", facts, %{})
 

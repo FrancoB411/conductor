@@ -40,7 +40,12 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
       "head" => "abc"
     }
 
-    tell = %{"command" => "tell_engineer", "card" => card, "fingerprint" => "c0ffee1"}
+    tell = %{
+      "command" => "tell_engineer",
+      "card" => card,
+      "fingerprint" => "v1:x",
+      "commit" => "c0ffee1"
+    }
 
     assert ObanUniqueJob.perform(%Oban.Job{args: merge}) == :ok
     assert ObanUniqueJob.perform(%Oban.Job{args: tell}) == :ok

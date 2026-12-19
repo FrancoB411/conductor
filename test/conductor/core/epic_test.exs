@@ -18,6 +18,7 @@ defmodule Conductor.Core.EpicTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Epic, as: EpicFact
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.SpecValid
@@ -126,6 +127,15 @@ defmodule Conductor.Core.EpicTest do
   end
 
   describe "EpicTestMatchesFeature" do
+    # The notices of a stale Epic test that the walk of `facts` picks, from the Card's own Event.
+    defp notices(facts) do
+      {walk, _results} = Lifecycle.walk("conductor#7", facts, %{})
+
+      for %CardChanged{} = event <- Events.of_update("conductor#7", %{}, facts, nil, walk),
+          %{command: :notify_engineer} = command <- CommandPicker.pick(event),
+          do: command
+    end
+
     defp facts(test, opts \\ []) do
       %{
         epic: %EpicFact{
@@ -174,15 +184,18 @@ defmodule Conductor.Core.EpicTest do
       {walk, _results} = Lifecycle.walk("conductor#7", base, %{})
       assert %{stage: :build, fix: :notify_engineer, fingerprint: "v1:" <> _} = walk
 
-      # A new commit with the same Epic test keeps the fingerprint.
+      # The notice names the hash of the Scenarios of the Feature and of the Epic test, and ObanUniqueJob keys it by its
+      # params (conductor#574). A new commit with the same Epic test keeps the key.
+      assert [%{input: "epic_test", scenarios: "v1:" <> _} = notice] = notices(base)
+
       pushed =
         base
         |> put_in([:epic, Access.key(:test)], %{stale | commit: "c0ffee2"})
         |> put_in([:pull_request, Access.key(:head)], "c0ffee2")
         |> put_in([:pull_request, Access.key(:ci_commit)], "c0ffee2")
 
-      assert {%{fingerprint: same}, _} = Lifecycle.walk("conductor#7", pushed, %{})
-      assert same == walk.fingerprint
+      assert [same] = notices(pushed)
+      assert Fingerprinter.key(same) == Fingerprinter.key(notice)
 
       # An Epic test of an older commit gives no fix until the Sensor reads the newest.
       behind =
@@ -193,20 +206,14 @@ defmodule Conductor.Core.EpicTest do
       assert {%{fix: :notify_engineer, fingerprint: nil}, _} =
                Lifecycle.walk("conductor#7", behind, %{})
 
+      assert notices(behind) == []
+
       event = %CardChanged{
         card: "conductor#7",
         stage: :build,
         fix: :notify_engineer,
-        fingerprint: same
+        fingerprint: walk.fingerprint
       }
-
-      assert [
-               %{
-                 command: :notify_engineer,
-                 input: "epic_test",
-                 fingerprint: "conductor#7:epic-test:" <> ^same
-               }
-             ] = CommandPicker.pick(event)
 
       # From the second red commit the Fresh Start gives the first prompt, with the Feature, in place of the notice.
       red = %{event | failed_commits: ["c0ffee0", "c0ffee1"]}

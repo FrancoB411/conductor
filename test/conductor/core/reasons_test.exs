@@ -56,11 +56,12 @@ defmodule Conductor.Core.ReasonsTest do
        %{@in_build | stage: :review}},
     move_card:
       {%{command: :move_card, card: @card, column: "Review"}, %{@in_build | stage: :review}},
-    tell_engineer: {%{command: :tell_engineer, card: @card, fingerprint: "c0ffee1"}, @in_build},
+    tell_engineer: {%{command: :tell_engineer, card: @card, commit: "c0ffee1"}, @in_build},
     fresh_start: {%{command: :fresh_start, card: @card, review: "c0ffee1"}, @in_build},
     review_code: {%{command: :review_code, card: @card, head: "c0ffee1"}, @in_build},
     find_shortcuts: {%{command: :find_shortcuts, card: @card, head: "c0ffee1"}, @in_build},
-    update_branch: {%{command: :update_branch, card: @card, head: "c0ffee1"}, @in_build},
+    update_branch:
+      {%{command: :update_branch, card: @card, head: "c0ffee1", master: "d8074a4c"}, @in_build},
     notify_engineer:
       {%{command: :notify_engineer, card: @card, input: "comment"},
        %{card: @card, key: "k", input: "comment", detail: "The Owner asks for a test.\nMore."}},

@@ -215,8 +215,8 @@ defmodule Conductor.Core.Lifecycle do
   # The fingerprint of a fix says only whether the fix runs: nil, or the fingerprint of the Check that stops the walk.
   # The key of each fix Command is the hash of its name and params, which the Command gets from the Event
   # (`Conductor.Core.Fingerprinter.key/1`, conductor#574), so ObanUniqueJob runs it once for each input. Each clause
-  # here gives nil, where the fix must not run on the walk's Facts. No Check starts the Engineer: the CommandPicker
-  # starts it from the Stage (conductor#103).
+  # here but the last gives nil, where the fix must not run on the walk's Facts; the last gives the Check's. No Check
+  # starts the Engineer: the CommandPicker starts it from the Stage (conductor#103).
   defp fingerprint(nil, _facts, _fingerprint), do: nil
 
   # The code review runs once for each commit (conductor#165): no second review of a commit that a review answered. A
@@ -240,16 +240,17 @@ defmodule Conductor.Core.Lifecycle do
        ),
        do: nil
 
-  # The notice of a stale Epic test waits while the Epic test is of an older commit than the newest (conductor#201):
-  # the Sensor reads the newest commit at its next pass.
+  # The notice of a stale Epic test waits while no Epic test of the newest commit exists (conductor#201): the Sensor
+  # reads the newest commit at its next pass.
+  defp fingerprint(:notify_engineer, %{epic: %{test: nil}}, _fp), do: nil
+
   defp fingerprint(
          :notify_engineer,
-         %{epic: %{test: %{commit: head}}, pull_request: %{head: head}},
-         fingerprint
-       ),
-       do: fingerprint
-
-  defp fingerprint(:notify_engineer, _facts, _fingerprint), do: nil
+         %{epic: %{test: %{commit: commit}}, pull_request: %{head: head}},
+         _fp
+       )
+       when commit != head,
+       do: nil
 
   defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
 end

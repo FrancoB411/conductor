@@ -92,6 +92,11 @@ defmodule Conductor.CommandFilesTest do
     assert CommandModules.run_off_board() == ["stop_engineer"]
   end
 
+  # conductor#574: ObanUniqueJob makes one `perform/1` clause for each name that CommandModules lists.
+  test "CommandModules lists each Command name of CommandNames, for the perform clauses of ObanUniqueJob" do
+    assert Enum.sort(CommandModules.names()) == Enum.sort(CommandNames.all())
+  end
+
   defp write(dir, name, source) do
     path = Path.join(dir, name)
     File.write!(path, source)

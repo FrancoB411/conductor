@@ -37,7 +37,6 @@ defmodule Conductor.Core.Facts.RunAgain do
     end
   end
 
-
   @doc """
   What `request` did, from the walk `walk` and the results `results` of the Card's Facts with the request, and the
   Events `events` of that walk:

@@ -35,6 +35,13 @@ defmodule Conductor.Runtime.CommandModules do
   end
 
   @doc """
+  The name of each Command, as `Conductor.Core.CommandNames` lists it: ObanUniqueJob calls it when it compiles, and
+  makes one `perform/1` clause for each.
+  """
+  @spec names() :: [atom()]
+  def names, do: CommandNames.all()
+
+  @doc """
   The name of each Command that declares `run_off_board: true`, as its job names it: a removal of its Card from the
   Board does not cancel it. ObanUniqueJob calls it when it compiles.
   """

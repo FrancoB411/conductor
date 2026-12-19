@@ -37,6 +37,7 @@ defmodule Conductor.Runtime.EventBus do
 
   Each Command goes to ObanUniqueJob with its Reason, which `Conductor.Core.Reasons` gives from the Event that picked it
   (conductor#59). The Reason of the fix that a `CheckRanAgain` Event holds names the request to run its Check again.
+  ObanUniqueJob keys each fix Command by the hash of its name and params (conductor#574).
 
   The CommandPicker may pick the merge. The Check `Reversible` holds an Irreversible Card for the Owner's merge, so
   only a Card whose merge the Owner's move into Build approved reaches the merge (conductor#84).

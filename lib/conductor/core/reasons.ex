@@ -131,7 +131,8 @@ defmodule Conductor.Core.Reasons do
 
   defp sentence(%{command: :update_branch, head: head, master: master}, _changed)
        when is_binary(master),
-       do: "Updated the branch at commit #{head} from master #{master}: the branch is behind master."
+       do:
+         "Updated the branch at commit #{head} from master #{master}: the branch is behind master."
 
   defp sentence(%{command: :update_branch, head: head}, _changed),
     do: "Updated the branch at commit #{head} from master: the branch is behind master."

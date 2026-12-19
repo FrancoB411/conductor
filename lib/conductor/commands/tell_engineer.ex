@@ -34,6 +34,7 @@ defmodule Conductor.Commands.TellEngineer do
          {:ok, checks} <- GitHost.failed_checks(card, commit),
          do: AISession.tell_red_ci(card, commit, checks)
   end
+
   # A job kept from before conductor#574 names the red commit only in its old key, so it tells nothing.
   def run(%Scope{}, %{card: _card}), do: :ok
 end

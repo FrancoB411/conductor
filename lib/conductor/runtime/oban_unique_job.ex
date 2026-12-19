@@ -14,7 +14,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   docs/decisions/20261205235729-commands-try-to-pass-their-checks.md).
 
   Oban keeps the job's args as JSON, so a kept Command names itself as text. ObanUniqueJob has one `perform/1` clause
-  for each name of `Conductor.Core.CommandNames`, and that clause runs the Command module of the name through
+  for each name of `Conductor.Core.CommandNames`, which `Conductor.Runtime.CommandModules` lists, and that clause runs the Command module of the name through
   `Conductor.Runtime.CommandModules`; no job text becomes an atom (conductor#64). Each Command module turns the job's
   args into its own params (`use Conductor.Command`, option `params`), so ObanUniqueJob names no Command (conductor#249).
 
@@ -51,7 +51,6 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Conductor.Core.CommandNames
   alias Conductor.Core.Fingerprinter
   alias Conductor.Runtime.CommandModules
   alias Conductor.Runtime.ObanUniqueJob.Log
@@ -73,8 +72,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   @doc """
   Keeps `command` as a job, with `reason`, the Reason of the Command (conductor#59): `:ok`. When a job of the same Card,
   Command and fingerprint is kept already, it drops `command` and gives `:dropped`, so the API can say that the request
-  did nothing. A fix Command gets its fingerprint here, from its name and params (`Fingerprinter.key/1`,
-  conductor#574): the CommandPicker cannot hash, as Lynx models no SHA-256.
+  did nothing. A fix Command gets its fingerprint here, the Fingerprinter's hash of its name and params
+  (`Fingerprinter.key/1`, conductor#574), so it runs once for each input: the CommandPicker cannot hash, as Lynx models
+  no SHA-256.
   """
   @spec enqueue(command(), String.t()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
@@ -112,7 +112,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   @impl Oban.Worker
   def perform(job)
 
-  for name <- CommandNames.all() do
+  for name <- CommandModules.names() do
     def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args}),
       do: Log.write(args, CommandModules.run(unquote(name), Scope.system(), args))
   end
