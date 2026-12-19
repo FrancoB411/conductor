@@ -306,7 +306,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
-    unreported = unreported_since(cards, stops.unreported, now)
+    unreported = StopWrites.unreported_since(cards, stops.unreported, now)
     engineers = by_card(with_states(stops, stops.engineers))
     starting = starting_since(stops.starting, queue, engineers, now)
     done = StopView.still_done(stops.done, cards, engineers)
@@ -416,19 +416,4 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # The open Cards of `cards`, the StateKeeper's Cards: each one that is not Done.
   defp open(cards),
     do: for({card, %{walk: walk}} <- cards, not match?(%{stage: :done}, walk), do: card)
-
-  # The time since each Card in Build waits on a required check with no status on its newest commit (conductor#122):
-  # kept from the last Clock Fact for the same commit, else now. The key is the Card; the value its commit and time.
-  # It lives in memory: a restart starts "No CI started after" again.
-  defp unreported_since(cards, unreported, now) do
-    for {card, %{facts: facts, walk: %{stage: :build}}} <- cards,
-        commit = StopView.unreported_commit(facts),
-        commit != nil,
-        into: %{} do
-      case unreported[card] do
-        {^commit, since} -> {card, {commit, since}}
-        _new -> {card, {commit, now}}
-      end
-    end
-  end
 end

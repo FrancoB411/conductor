@@ -162,6 +162,12 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec merges(String.t()) :: non_neg_integer()
   def merges(card), do: Agent.get(__MODULE__, &get_in(&1, [card, :merges]))
 
+  @impl true
+  def card_link(card) do
+    [repo, number] = String.split(card, "#", parts: 2)
+    "http://git.test/dendral/#{repo}/issues/#{number}"
+  end
+
   # A Card that the test GitHost does not hold answers an error, as Gitea answers 404, such as a Card of an earlier
   # test that the StateKeeper still keeps.
   @impl true

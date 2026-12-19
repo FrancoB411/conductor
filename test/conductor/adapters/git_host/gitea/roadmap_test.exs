@@ -35,8 +35,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
       assert {:ok, milestone} = Gitea.milestone("conductor", "4")
       assert %{id: 4, title: "Usability", state: "open", open: 5, closed: 3} = milestone
       assert milestone.description =~ "no friction"
-      # The stub serves the Gitea URL of config on a local port.
-      assert milestone.url =~ ~r{\Ahttp://127\.0\.0\.1:\d+/dendral/conductor/milestone/4\z}
+
+      # The address names the public url of config, not the address that Conductor calls (conductor#505).
+      assert milestone.url == "https://git.dendral.net/dendral/conductor/milestone/4"
     end)
   end
 

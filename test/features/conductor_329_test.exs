@@ -83,7 +83,10 @@ defmodule Conductor.Features.Conductor329Test do
           _,
           %{list: list} do
     assert [heading, text] = item(list, 1)
-    assert heading == "1. NEW conductor#322 waiting on CI (ci-running), 25 min left:"
+    # The link of the Card's page follows the Card (conductor#505): the test GitHost gives it.
+    assert heading ==
+             "1. NEW conductor#322 (#{Fake.card_link("conductor#322")}) waiting on CI (ci-running), 25 min left:"
+
     assert text != ""
   end
 
@@ -92,7 +95,8 @@ defmodule Conductor.Features.Conductor329Test do
 
     assert String.starts_with?(
              heading,
-             "2. NEW Dendral-Platform#716 Conductor error (conductor-error), 30 min left:"
+             "2. NEW Dendral-Platform#716 (#{Fake.card_link("Dendral-Platform#716")}) Conductor error " <>
+               "(conductor-error), 30 min left:"
            )
 
     assert Enum.join(text, "\n") =~ "failed after 1 try"

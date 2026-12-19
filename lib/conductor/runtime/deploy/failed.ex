@@ -25,7 +25,8 @@ defmodule Conductor.Runtime.Deploy.Failed do
 
   @doc """
   Records that `commit` failed its Deploy in `copy` at `step`, because of `why`, with the end of the build log of
-  `copy`. A Deploy writes the file new, so it holds the last failed commit only.
+  `copy`. A Deploy writes the file new, so it holds the last failed commit only. It writes a new file and renames it
+  over the old one, so a reader never reads half of it.
   """
   @spec record(Copy.t(), String.t(), String.t(), String.t()) :: :ok
   # The paths come from the app's config, never from a Card or a user.
@@ -33,7 +34,9 @@ defmodule Conductor.Runtime.Deploy.Failed do
   def record(copy, commit, step, why) do
     max = Copy.config(:error_chars)
     tail = tail(Copy.build_log(copy), max)
-    File.write!(Copy.failed_file(), Decision.failed_text(commit, step, why, tail, max))
+    path = Copy.failed_file()
+    File.write!(path <> ".new", Decision.failed_text(commit, step, why, tail, max))
+    File.rename!(path <> ".new", path)
   end
 
   # The last `bytes` bytes of the file at `path`, with a character that the cut split replaced; "" for no file.

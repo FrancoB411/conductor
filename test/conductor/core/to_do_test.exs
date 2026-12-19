@@ -5,7 +5,8 @@ defmodule Conductor.Core.ToDoTest do
   alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.ToDo
 
-  doctest ToDo, only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1]
+  doctest ToDo,
+    only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1, with_links: 2]
 
   @now ~U[2026-12-04 15:30:00Z]
 
@@ -222,6 +223,31 @@ defmodule Conductor.Core.ToDoTest do
       [item] = ToDo.for_role([stop("conductor#1", "ci-failed", 5)], :tech_lead, @now)
       text = ToDo.text([%{item | text: "  Red\r\n\n\n  log  \n"}])
       assert text == "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog"
+    end
+
+    # dendral/conductor#505: the TechLead gives the Owner the link that the list names, so it opens on any device.
+    test "Each block of a Card names the link of the Card's page after the Card, and a NEW mark stays first" do
+      # The TechLead's list puts the least time left first: harness#2, then conductor#1.
+      [harness, conductor] =
+        ToDo.for_role(
+          [stop("conductor#1", "ci-failed", 5), stop("harness#2", "no-reason", 2)],
+          :tech_lead,
+          @now
+        )
+
+      text =
+        ToDo.text([harness, Map.merge(conductor, %{text: "conductor#3 blocks it", new: true})])
+
+      linked =
+        ToDo.with_links(
+          text,
+          &"https://git.dendral.net/dendral/#{String.replace(&1, "#", "/issues/")}"
+        )
+
+      assert linked ==
+               "1. harness#2 (https://git.dendral.net/dendral/harness/issues/2) stopped (no-reason), 8 min left." <>
+                 "\n\n2. NEW conductor#1 (https://git.dendral.net/dendral/conductor/issues/1) CI failed " <>
+                 "(ci-failed), 10 min left:\nconductor#3 blocks it"
     end
 
     test "A failed Deploy puts its error on the next lines" do
