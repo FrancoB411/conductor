@@ -119,7 +119,11 @@ defmodule Conductor.Features.Conductor574Test do
     assert [%{"head" => @head, "master" => @m2}] = updates(card, @m2)
 
     run(card, @m2)
-    assert Enum.any?(FakeAISession.notices(), fn {to, text} -> to == card and text =~ @conflict end)
+
+    assert Enum.any?(FakeAISession.notices(), fn {to, text} ->
+             to == card and text =~ @conflict
+           end)
+
     :ok
   end
 
@@ -200,7 +204,8 @@ defmodule Conductor.Features.Conductor574Test do
 
     query =
       if master,
-        do: from(job in query, where: fragment("json_extract(?, '$.master')", job.args) == ^master),
+        do:
+          from(job in query, where: fragment("json_extract(?, '$.master')", job.args) == ^master),
         else: query
 
     Repo.all(query)

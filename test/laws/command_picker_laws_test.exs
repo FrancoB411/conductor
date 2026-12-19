@@ -10,10 +10,18 @@ defmodule Conductor.Laws.CommandPickerTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events
+  alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts
+  alias Conductor.Core.Fingerprinter
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.NoConflicts
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Laws
+  alias Conductor.Test.CoreGenerators
 
   @moduletag :laws
   # Lean takes about 15 seconds for the laws, and longer with no cache.
@@ -91,5 +99,120 @@ defmodule Conductor.Laws.CommandPickerTest do
       assert Events.behind?(%{column: column}, %{stage: stage}) ==
                CommandPicker.later?(stage, column)
     end
+  end
+
+  # conductor#574, the law FixKeyNamesEveryInput: "A fix Command runs once for each new input (its fingerprint)". Each
+  # fix Command that `pick/1`, `update/1` or `admit/1` gives carries `fix: true`, so ObanUniqueJob keys it with the
+  # Fingerprinter's hash of its name and params (`Fingerprinter.key/1`): a change of any one param gives a new key, and
+  # the same params give the same key. A fix Command with no mark would keep the key it carries, which no param
+  # changes. Lynx models no SHA-256, so this law is a property, not a Lean theorem.
+  property "FixKeyNamesEveryInput: each fix Command of pick/1 and update/1 has a key that each of its params changes" do
+    check all(event <- card_changed(), max_runs: 1_000) do
+      for command <- CommandPicker.pick(event) ++ CommandPicker.update(event),
+          command.command == event.fix,
+          do: assert_keys_every_param(command)
+    end
+  end
+
+  property "FixKeyNamesEveryInput: each update of the merge queue of admit/1 has a key that each of its params changes" do
+    check all(merging <- list_of(repo(), max_length: 3), max_runs: 500) do
+      for command <-
+            CommandPicker.admit(%{waiting: [], running: 0, limit: 1, merging: merging}),
+          do: assert_keys_every_param(command)
+    end
+  end
+
+  # conductor#574: the update of a branch names the newest commit of master that the branch lacks. For any Facts whose
+  # walk stops at NoConflicts, whose fix the Card's own Event picks, or at MasterCurrent, whose fix the merge queue
+  # picks (conductor#548), a change of only `behind` of the `pull_request` Fact gives a new key of the update.
+  property "FixKeyNamesEveryInput: a new master commit gives the update of the branch a new key" do
+    check all({card, facts, saved} <- CoreGenerators.history(), max_runs: 2_000) do
+      {walk, _results} = Lifecycle.walk(card, facts, saved)
+
+      if walk[:check] in [NoConflicts, MasterCurrent] and is_binary(Facts.head(facts)) do
+        newer = %{facts | pull_request: %{facts.pull_request | behind: newer(facts)}}
+        assert [key] = update_keys(card, facts, saved)
+        assert [newer_key] = update_keys(card, newer, saved)
+        refute newer_key == key
+      end
+    end
+  end
+
+  # Each fix Command carries the mark, and each of its params, but the fingerprint it carries and the mark, is in its
+  # key.
+  defp assert_keys_every_param(command) do
+    assert command[:fix] == true, "the fix Command #{inspect(command)} carries no `fix: true`"
+    key = Fingerprinter.key(command)
+    assert Fingerprinter.key(command) == key
+
+    for param <- Map.keys(command) -- [:fingerprint, :fix] do
+      refute Fingerprinter.key(Map.update!(command, param, &other/1)) == key,
+             "a new #{param} of #{inspect(command)} gives the same key"
+    end
+  end
+
+  # A value other than `value`, of the same kind where it can be.
+  defp other(value) when is_binary(value), do: value <> "'"
+  defp other(value) when is_list(value), do: ["other" | value]
+  defp other(nil), do: "other"
+  defp other(value) when is_atom(value), do: :other_command
+
+  # Any CardChanged Event with the fix of a Check at a Stage where it stops a Card, and any input of each fix.
+  defp card_changed do
+    gen(
+      all(
+        {stage, fix} <- member_of(Laws.stops()),
+        fields <-
+          fixed_map(%{
+            card: text(),
+            fingerprint: text(),
+            head: maybe_text(),
+            behind: maybe_text(),
+            listed: list_of(text(), max_length: 3),
+            scenarios: maybe_text(),
+            failed_commits: list_of(text(), max_length: 2)
+          })
+      ),
+      do: struct!(CardChanged, Map.merge(fields, %{stage: stage, fix: fix}))
+    )
+  end
+
+  defp maybe_text, do: one_of([constant(nil), text()])
+
+  # The merge queue of one repo, as `BuildQueue.merging/3` gives it.
+  defp repo do
+    gen(
+      all(
+        repo <- text(),
+        order <- list_of(fixed_map(%{card: text(), head: text(), master: text()}), max_length: 2),
+        held <- boolean()
+      ),
+      do: %{repo: repo, order: order, held: held}
+    )
+  end
+
+  defp text, do: string(:alphanumeric, min_length: 1, max_length: 8)
+
+  # A master commit newer than the one the branch lacks in `facts`.
+  defp newer(%{pull_request: %{behind: behind}}), do: (behind || "master") <> "-newer"
+
+  # The keys of the update of the branch that the walk of `facts` picks: from the Card's own Event at NoConflicts, or
+  # from the merge queue at MasterCurrent.
+  defp update_keys(card, facts, saved) do
+    {walk, _results} = Lifecycle.walk(card, facts, saved)
+
+    commands =
+      case walk do
+        %{check: NoConflicts} ->
+          for %CardChanged{} = event <- Events.of_update(card, %{}, facts, nil, walk),
+              command <- CommandPicker.update(event),
+              do: command
+
+        %{check: MasterCurrent} ->
+          merging = BuildQueue.merging(%{card => %{walk: walk, facts: facts}}, [card], %{})
+          CommandPicker.admit(%{waiting: [], running: 0, limit: 1, merging: merging})
+      end
+
+    for %{command: :update_branch} = command <- commands, do: Fingerprinter.key(command)
   end
 end
