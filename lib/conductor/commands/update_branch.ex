@@ -6,7 +6,9 @@ defmodule Conductor.Commands.UpdateBranch do
 
   When the GitHost cannot update the branch, as master changed the same lines, the conflict is the Engineer's to fix:
   the AI Session Adapter types the GitHost's reason into the Engineer's session, with the commit it names (`head`). The
-  CommandPicker keys the Command by that commit, so the Engineer gets one line for each commit. With no Engineer
+  Command also names the newest commit of master that the branch lacks (`master`), and ObanUniqueJob keys it by both
+  (conductor#574): the Engineer gets one line for each commit and master commit, and an update that changed nothing
+  never drops the update for a newer master. A job kept from before conductor#574 names no master. With no Engineer
   running on the Card, it fails, and ObanUniqueJob tries it again, as TellEngineer does.
 
   The GitHost ends a refused update as done when a fresh read shows the branch holds master, and sends it again within
@@ -23,7 +25,9 @@ defmodule Conductor.Commands.UpdateBranch do
   use Conductor.Command,
     name: :update_branch,
     moves_card: true,
-    params: [card: "card", head: "head"]
+    params: [card: "card", head: "head"],
+    optional: [master: "master"],
+    input: [:head, :master]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost

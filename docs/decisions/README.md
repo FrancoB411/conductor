@@ -41,7 +41,7 @@ read a record for the why.
 | The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
-| The Fingerprinter | [0021](0021-fingerprinter.md) | [0003](0003-walking-skeleton-loop.md) |
+| The Fingerprinter | [A fix is keyed by its Command's params](20261219075802-a-fix-is-keyed-by-its-command-params.md) | [0021](0021-fingerprinter.md), [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
 | The results of a Check: Pass, Fail and Wait | [A Check that waits gives Wait](20261215214509-a-check-that-waits-gives-wait.md) | [Check and the Check template](20261205071115-check-and-check-template.md) |
 | A dependency bump that fixes a red `master` check | [phoenix_live_view 1.2.17 in a feature pull request](20261215224356-phoenix-live-view-1-2-17-in-a-feature-pull-request.md) |  |

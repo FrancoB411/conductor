@@ -53,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         }
 
   @typedoc """
-  The newest run of a Command that moves a Card (`StateKeeper.StopTable.acting_command?/1`, conductor#496): its name,
+  The newest run of a Command that moves a Card (`StateKeeper.StopTable.acting_run?/2`, conductor#496): its name,
   the time of the Clock Fact before it, and whether it is done.
   """
   @type acted :: %{command: binary(), at: DateTime.t(), done?: boolean()}
@@ -124,13 +124,17 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   @doc """
   Keeps `action`, one run of a Command at `at`, as the newest Command of its Card in `acted` (conductor#496), when the
-  Command moves a Card (`StateKeeper.StopTable.acting_command?/1`), whatever its result. A run before the first Clock
+  Command moves a Card (`StateKeeper.StopTable.acting_run?/2`), whatever its result. A run before the first Clock
   Fact has no time, so it keeps nothing.
   """
   @spec keep_acted(%{binary() => acted()}, CommandResults.run(), DateTime.t() | nil) ::
           %{binary() => acted()}
-  def keep_acted(acted, %{card: card, command: command, result: result}, %DateTime{} = at) do
-    if StopTable.acting_command?(command),
+  def keep_acted(
+        acted,
+        %{card: card, command: command, result: result} = action,
+        %DateTime{} = at
+      ) do
+    if StopTable.acting_run?(command, Map.get(action, :args, %{})),
       do: Map.put(acted, card, %{command: command, at: at, done?: done?(result)}),
       else: acted
   end

@@ -856,28 +856,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Each CI check that failed on the commit `commit` of the Card's repo (conductor#274): each red status of a Gitea
-  Actions job, as `ci/1` counts it, by its context, with the address of its job's log. Gitea writes the address as a
-  path; the url of config completes it, so the Engineer opens it.
-  """
-  @spec failed_checks(String.t(), String.t()) ::
-          {:ok, [Conductor.Adapters.GitHost.failed_check()]} | {:error, term()}
-  def failed_checks(card, commit) do
-    {repo, _number} = parse(card)
-
-    with {:ok, red} <- red_jobs(repo, commit),
-         do:
-           {:ok,
-            for(
-              %{"context" => name, "target_url" => url} <- red,
-              do: %{name: name, log: log(url)}
-            )}
-  end
-
-  @impl true
-  @doc """
   The log of each CI job that failed on the commit `commit` of the Card's repo (conductor#341): each red status of a
-  Gitea Actions job that `failed_checks/2` names, but a cancelled one, by its context. The address of the status
+  Gitea Actions job, as `ci/1` counts it, but a cancelled one, by its context. The address of the status
   names the run and the job by their ids, `/<org>/<repo>/actions/runs/<run>/jobs/<job>`. The read lists the jobs of the
   run (`/actions/runs/<run>/jobs`), so a job that the run does not hold is an error, then reads the text of the job's
   log (`/actions/jobs/<job>/logs`) with the read token. Stops at the first read that fails.

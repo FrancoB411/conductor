@@ -21,6 +21,9 @@ defmodule Conductor.Core do
       CILog,
       CommandNames,
       CommandPicker,
+      # ObanUniqueJob keys each fix Command with `Fingerprinter.key/2`: Lynx models no SHA-256, so the CommandPicker
+      # cannot hash (conductor#574).
+      Fingerprinter,
       Reasons,
       Lifecycle,
       Approval,

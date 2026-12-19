@@ -263,9 +263,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec last_reply(t()) :: binary() | nil
   def last_reply(stops), do: SessionStates.last_reply(stops.sessions)
 
-  @doc "The running Engineers `engineers`, each with the state of its session (`StateKeeper.SessionStates`)."
-  @spec with_states(t(), list()) :: list()
-  def with_states(stops, engineers), do: SessionStates.with_states(stops.sessions, engineers)
+  # The running Engineers `engineers`, each with the state of its session (`StateKeeper.SessionStates`).
+  defp with_states(stops, engineers), do: SessionStates.with_states(stops.sessions, engineers)
 
   @doc """
   Keeps the Engineers of an `Engineers` Fact, for the next Clock Fact, and removes the state of each session that no

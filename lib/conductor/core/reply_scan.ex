@@ -29,14 +29,20 @@ defmodule Conductor.Core.ReplyScan do
     module stays pure. The rule refuses a proposal with no closing `Checked:` line, an item
     that is not a file of a repo (a vault note, a link), and an item whose quote is not in its line, with spaces
     folded. It proves that the cited line exists and holds the quote, not that the session understood it.
+  - `sentence-length` (conductor#540): a prose sentence of more than 25 words, the limit of the communication guide.
+    A table row, a link and a bare URL never count. A line break ends a sentence, so each list item and each heading
+    is a sentence of its own.
 
-  Style (length, lists, headings) never counts. The hook refuses a reply once per turn: a reply written again after a
+  No other style (lists, headings, where the answer stands) counts: `reply_rules/2` says why. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
   """
 
   alias Conductor.Core.Helpers.Redact
 
   @eastern ~w(EST EDT ET)
+
+  # The most words of a prose sentence (conductor#540), as the communication guide sets for a description.
+  @max_words 25
 
   # A clock time, then a zone: Z, an offset, UTC or GMT, or a zone abbreviation that ends in T (PST, CET, EST).
   @time ~r/(?<!\d)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s?(?:[AaPp]\.?[Mm]\.?\s?)?(Z|[+-]\d{2}:?\d{2}|(?:UTC|GMT)(?:[+-]\d{1,2})?|[A-Z]{1,4}T)\b/
@@ -132,6 +138,11 @@ defmodule Conductor.Core.ReplyScan do
 
   # Each reply rule that `reply` breaks, in order: its name and the words found. `allowed` are the command prefixes
   # that the session may run.
+  #
+  # `sentence-length` is the one style rule of the communication guide here (conductor#540). A word count is exact:
+  # the same reply always gets the same result, and the rule refuses only a real long sentence. The other style rules,
+  # such as "the first sentence gives the answer", need a reader's judgment. Plain code cannot make it, and a model
+  # check on each reply costs time and tokens and could refuse a good reply. The Owner judges those by reading.
   defp reply_rules(reply, allowed) do
     {prose, code} = split(reply)
 
@@ -139,7 +150,8 @@ defmodule Conductor.Core.ReplyScan do
       {"time-zone", time(prose)},
       {"cleanup", first(@cleanup, prose)},
       {"allowlist", allowed_command(code, allowed)},
-      {"card-title", untitled_card(prose)}
+      {"card-title", untitled_card(prose)},
+      {"sentence-length", long_sentence(prose)}
     ]
     |> Enum.filter(fn {_rule, found} -> found end)
   end
@@ -152,7 +164,9 @@ defmodule Conductor.Core.ReplyScan do
     "allowlist" =>
       "the reply hands the Owner a command that the session's own settings allow it to run. Run it, then say what changed.",
     "card-title" =>
-      "the reply names a Card by its number alone. Write \"card <number>: <Title>\"."
+      "the reply names a Card by its number alone. Write \"card <number>: <Title>\".",
+    "sentence-length" =>
+      "the reply has a prose sentence of more than #{@max_words} words. Split it into sentences of at most #{@max_words} words."
   }
 
   defp rule_lines(:tech_lead, reply, allowed, files) do
@@ -295,6 +309,25 @@ defmodule Conductor.Core.ReplyScan do
       found -> found
     end
   end
+
+  # The first prose sentence of more than `@max_words` words, without its links, its URLs and the mark of a list item,
+  # a heading or a quote. Table rows never count.
+  defp long_sentence(prose) do
+    prose
+    |> String.split("\n")
+    |> Enum.reject(&(&1 =~ ~r/^\s*\|/))
+    |> Enum.map(&String.replace(&1, ~r/^\s*(?:(?:[-*+>]|\d+[.)]|#+)\s+)*/, ""))
+    |> Enum.map(&String.replace(&1, ~r/!?\[[^\]\n]*\]\([^)\n]*\)|<?https?:\/\/[^\s>]+>?/, ""))
+    |> Enum.flat_map(&String.split(&1, ~r/(?<=[.!?])\s+/))
+    |> Enum.find(&(words(&1) > @max_words))
+    |> case do
+      nil -> nil
+      sentence -> String.trim(sentence)
+    end
+  end
+
+  # The words of `sentence`: each part between spaces with a letter or a digit, so a dash or a list mark is no word.
+  defp words(sentence), do: sentence |> String.split() |> Enum.count(&(&1 =~ ~r/[\p{L}\p{N}]/u))
 
   # The first line of code that starts with an allowed prefix, after a `$ ` prompt or a `cd <dir> && `.
   defp allowed_command(code, allowed) do

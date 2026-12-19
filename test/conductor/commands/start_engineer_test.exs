@@ -31,48 +31,77 @@ defmodule Conductor.Commands.StartEngineerTest do
     assert Fake.labels("conductor#7") == ["Building"]
   end
 
-  test "the first prompt lists each line of the Card's Enforced Rules as a task (conductor#260)" do
+  test "the first prompt lists each line of the Enforced Rules of the job's Card text as a task (conductor#260)" do
     line = "Each report names its Card: `test/report_test.exs`."
+    text = CardText.valid(put: %{"Enforced Rules" => "- " <> line})
 
-    Fake.write_card(
-      "conductor#7",
-      CardText.valid(put: %{"Enforced Rules" => "- " <> line})
-    )
-
-    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert StartEngineer.run(Scope.system(), params(card_text: text)) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "read AGENTS.md"
     assert prompt =~ "### Enforced Rules"
     assert prompt =~ "- [ ] " <> line
   end
 
-  test "the first prompt of a Card of an Epic holds the Feature of its milestone (conductor#201, conductor#425)" do
+  test "the first prompt of a Card of an Epic holds the Feature of the job (conductor#201, conductor#526)" do
     feature = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n"
 
-    Fake.add_milestone("conductor", 3, "Dates.\n```gherkin\n" <> feature <> "```\n", [
-      "conductor#7"
-    ])
+    assert StartEngineer.run(Scope.system(), params(epic: "conductor#m3", feature: feature)) ==
+             :ok
 
-    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     assert prompt =~ "Epic conductor#m3"
     assert prompt =~ feature
   end
 
-  test "the first prompt of a Card in a plain milestone holds no Epic" do
-    Fake.add_milestone("conductor", 1, "The Cards of the Known breaks list.", ["conductor#7"])
-
-    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+  test "the first prompt of a Card of no Epic holds no Epic" do
+    assert StartEngineer.run(Scope.system(), params([])) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     refute prompt =~ "Epic"
   end
 
   test "a Card whose Enforced Rules says None gets the first prompt alone" do
-    Fake.write_card("conductor#7", CardText.valid())
-
-    assert StartEngineer.run(Scope.system(), %{card: "conductor#7"}) == :ok
+    assert StartEngineer.run(Scope.system(), params(card_text: CardText.valid())) == :ok
     assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
     refute prompt =~ "Enforced Rules"
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds a newer Card text and a milestone of an Epic, so a read of either would change the first prompt.
+  test "reads no Card and no milestone from the GitHost: the job holds the Card text and the Epic" do
+    Fake.write_card("conductor#7", CardText.valid(put: %{"Enforced Rules" => "- A newer rule."}))
+    Fake.add_milestone("conductor", 3, "```gherkin\nFeature: Newer\n```\n", ["conductor#7"])
+
+    assert StartEngineer.run(Scope.system(), params(card_text: CardText.valid())) == :ok
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
+    refute prompt =~ "A newer rule."
+    refute prompt =~ "Epic"
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
+  end
+
+  test "the CommandPicker puts the Card text and the Epic of the Build queue into the start (conductor#526)" do
+    text = CardText.valid(put: %{"Enforced Rules" => "- A rule: `test/a_test.exs`."})
+
+    queue = %BuildQueue{
+      waiting: ["conductor#7"],
+      running: 0,
+      limit: 3,
+      card_texts: %{
+        "conductor#7" => %{card_text: text, epic: "conductor#m3", feature: "Feature: F\n"}
+      }
+    }
+
+    assert [start] = queue |> CommandPicker.admit() |> CommandPicker.with_card_text(queue)
+
+    assert %{card_text: ^text, epic: "conductor#m3", feature: "Feature: F\n"} = start
+
+    # The job keeps its args as JSON text, as ObanUniqueJob keeps them.
+    args = start |> Jason.encode!() |> Jason.decode!()
+    assert StartEngineer.run(Scope.system(), StartEngineer.__params__(args)) == :ok
+    assert [{"conductor#7", prompt}] = FakeAISession.first_prompts()
+    assert prompt =~ "- [ ] A rule: `test/a_test.exs`."
+    assert prompt =~ "Epic conductor#m3"
+    assert Fake.reads(:card) == 0
   end
 
   test "starts nothing when an Engineer runs on the Card, and still adds the label" do
@@ -130,4 +159,13 @@ defmodule Conductor.Commands.StartEngineerTest do
 
     assert Application.fetch_env!(:conductor, :ai_session) == Conductor.FakeAISession
   end
+
+  # The params of a start of conductor#7, as the CommandPicker gives them: with no Card text and no Epic but those of
+  # `given`.
+  defp params(given),
+    do:
+      Map.merge(
+        %{card: "conductor#7", card_text: nil, epic: nil, feature: nil},
+        Map.new(given)
+      )
 end

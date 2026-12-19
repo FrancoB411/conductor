@@ -8,7 +8,9 @@ defmodule Conductor.Commands.ReviewCode do
   saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
   conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
   as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
-  with its own Event. Otherwise it reads the Card spec, the diff and the guides of dendral/guides and of the Card's repo
+  with its own Event. Otherwise it takes the Card spec from the job, the Card text of the Facts
+  (`CommandPicker.with_card_text/2`, conductor#526), so it reviews against the text that the Checks passed, and reads
+  the diff and the guides of dendral/guides and of the Card's repo
   at master (each section with a `(checked by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
   the fingerprint read the same diff), calls the Reviewer once, reads the Guides at the commit when an `ENFORCED` row quotes a Rule (conductor#287), and judges the answer with `Conductor.Core.CodeReview`: the closed checklist, the
   citation check, the shrinking blocking set and the budget. The comment ends with the marker that the GitHost Sensor
@@ -20,8 +22,9 @@ defmodule Conductor.Commands.ReviewCode do
   use Conductor.Command,
     name: :review_code,
     moves_card: true,
-    params: [card: "card", head: "head"],
-    optional: [again: "again"]
+    params: [card: "card", head: "head", card_text: "card_text"],
+    optional: [again: "again"],
+    input: [:head]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.Reviewer
@@ -35,12 +38,13 @@ defmodule Conductor.Commands.ReviewCode do
   @guides_repo "guides"
 
   @doc """
-  Reviews the pull request of `card` at `head` once, and writes the review on the Card, when `scope` may. With
-  `again`, it reviews `head` even when a review of it exists.
+  Reviews the pull request of `card` at `head` once against `card_text`, the Card text of the Facts, and writes the
+  review on the Card, when `scope` may. With `again`, it reviews `head` even when a review of it exists.
   """
   @spec run(Scope.t(), %{
           required(:card) => String.t(),
           required(:head) => String.t(),
+          required(:card_text) => String.t(),
           optional(:again) => String.t()
         }) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head} = params) do
@@ -49,7 +53,7 @@ defmodule Conductor.Commands.ReviewCode do
          history = Comment.reviews(card, comments),
          false <- reviewed?(history, params),
          {:ok, %{number: number, head: ^head}} <- GitHost.pull_request(card) do
-      review(card, head, number, history, params[:again])
+      review(params, number, history)
     else
       # A review of this commit exists and no request asks for another, or the pull request moved on: nothing to review.
       true -> :ok
@@ -62,21 +66,38 @@ defmodule Conductor.Commands.ReviewCode do
   defp reviewed?(_history, %{again: _at}), do: false
   defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
-  defp review(card, head, number, history, again) do
-    with {:ok, %{body: spec}} <- GitHost.card(card),
-         {:ok, diff} <- GitHost.diff(card, number),
-         diff = CodeReview.reviewable_diff(diff),
-         {:ok, rules} <- rules(card),
-         items = Checklist.items(spec, rules),
-         inputs = %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff},
+  defp review(%{card: card, head: head} = params, number, history) do
+    with {:ok, %{items: items, inputs: inputs} = prepared} <- prepare(params, number),
          {:ok, answer} <- Reviewer.review(card, inputs),
-         {:ok, rule_guides} <- rule_guides(card, head, items) do
-      result = CodeReview.judge(answer.text, items, diff, history, rule_guides)
+         {:ok, rule_guides} <- rule_guides(card, head, items),
+         do: write(params, prepared, answer, history, rule_guides)
+  end
 
-      GitHost.add_comment(
-        card,
-        Comment.text(result, head, fingerprint(inputs, rules, answer), again)
-      )
+  # Judges the Reviewer's answer, and writes the review on the Card with its marker.
+  defp write(%{card: card, head: head} = params, prepared, answer, history, rule_guides) do
+    %{items: items, inputs: inputs, rules: rules} = prepared
+    result = CodeReview.judge(answer.text, items, inputs.diff, history, rule_guides)
+
+    GitHost.add_comment(
+      card,
+      Comment.text(result, head, fingerprint(inputs, rules, answer), params[:again])
+    )
+  end
+
+  # The RULE rows, the checklist of the Card text of the job and of those rows, and the inputs of the Reviewer: the
+  # commit, the Card spec, the checklist and the reviewable diff.
+  defp prepare(%{card: card, head: head, card_text: spec}, number) do
+    with {:ok, diff} <- GitHost.diff(card, number),
+         {:ok, rules} <- rules(card) do
+      items = Checklist.items(spec, rules)
+      diff = CodeReview.reviewable_diff(diff)
+
+      {:ok,
+       %{
+         items: items,
+         rules: rules,
+         inputs: %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff}
+       }}
     end
   end
 

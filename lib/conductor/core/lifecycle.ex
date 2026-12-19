@@ -190,12 +190,11 @@ defmodule Conductor.Core.Lifecycle do
     if at, do: Map.put(stop, :again, at), else: stop
   end
 
-  # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again keeps the newest commit
-  # as the fingerprint of the review, even when a review of that commit exists (conductor#322): CheckRanAgain keys the
-  # review with the time of the request, so ObanUniqueJob runs it once more, and drops the plain one.
-  defp fix_fingerprint(_check, :review_code, %{pull_request: %{head: head}}, {_fingerprint, at})
-       when is_binary(at),
-       do: head
+  # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again gives the Check's
+  # fingerprint, even when a review of the newest commit exists (conductor#322): CheckRanAgain keys the review with the
+  # time of the request, so ObanUniqueJob runs it once more.
+  defp fix_fingerprint(_check, :review_code, _facts, {fingerprint, at}) when is_binary(at),
+    do: fingerprint
 
   # A stop at MasterCurrent with no request to run it again gives no fingerprint (`ReviewAgain.queued?/2`), so the
   # Card's own Event updates no branch: the merge queue of the Build queue pass updates only the next green branch of
@@ -213,24 +212,15 @@ defmodule Conductor.Core.Lifecycle do
   defp saved_as(fingerprint, nil), do: fingerprint
   defp saved_as(fingerprint, at), do: Fingerprinter.again(fingerprint, at)
 
-  # TellEngineer tells the Engineer once for each red commit, so its fingerprint is the newest commit, which
-  # TellEngineer names (conductor#66). ObanUniqueJob runs every other fix Command once for each fingerprint of the Facts
-  # that its Check reads. No Check starts the Engineer: the CommandPicker starts it from the Stage
-  # (conductor#103).
+  # The fingerprint of a fix says only whether the fix runs: nil, or the fingerprint of the Check that stops the walk.
+  # The key of each fix Command is the hash of its name and input params, which the Command gets from the Event
+  # (`Conductor.Core.Fingerprinter.key/2`, conductor#574), so ObanUniqueJob runs it once for each input. Each clause
+  # here but the last gives nil, where the fix must not run on the walk's Facts; the last gives the Check's. No Check
+  # starts the Engineer: the CommandPicker starts it from the Stage (conductor#103).
   defp fingerprint(nil, _facts, _fingerprint), do: nil
 
-  defp fingerprint(:tell_engineer, facts, _fingerprint),
-    do: head(facts)
-
-  # The update of a branch behind master runs once for each newest commit (conductor#49): an update gives a new commit,
-  # and a conflict goes to the Engineer once for that commit, however often master moves before its push.
-  defp fingerprint(:update_branch, facts, _fingerprint),
-    do: head(facts)
-
-  # The code review runs once for each commit (conductor#165): its fingerprint is the newest commit while no review of
-  # that commit exists, and nil after, so the CommandPicker never picks a second review of one commit. A request to run
-  # CodeReviewPassed again keeps the newest commit (`fix_fingerprint/4`). The Fresh Start of a failed review names the
-  # reviewed commit, so the Engineer gets one for each failed review.
+  # The code review runs once for each commit (conductor#165): no second review of a commit that a review answered. A
+  # request to run CodeReviewPassed again still runs it (`fix_fingerprint/4`).
   defp fingerprint(
          :review_code,
          %{code_review: %{commit: head}, pull_request: %{head: head}},
@@ -238,12 +228,8 @@ defmodule Conductor.Core.Lifecycle do
        ),
        do: nil
 
-  defp fingerprint(:review_code, facts, _fingerprint),
-    do: head(facts)
-
-  # The search for the shortcut tags that the Card fixes runs once for each commit and list (conductor#198): its
-  # fingerprint is the newest commit and the listed tags while no search of both exists, and nil after, so the
-  # CommandPicker never picks a second search of one commit and list. The walk reaches ReviewToDone only with a commit.
+  # The search for the shortcut tags that the Card fixes runs once for each commit and list (conductor#198): no second
+  # search of a commit and list that a search answered.
   defp fingerprint(
          :find_shortcuts,
          %{
@@ -254,35 +240,17 @@ defmodule Conductor.Core.Lifecycle do
        ),
        do: nil
 
-  defp fingerprint(
-         :find_shortcuts,
-         %{shortcuts: %{listed: listed}, pull_request: %{head: head}},
-         _fp
-       ),
-       do: head <> ":" <> Enum.join(listed, ",")
+  # The notice of a stale Epic test waits while no Epic test of the newest commit exists (conductor#201): the Sensor
+  # reads the newest commit at its next pass.
+  defp fingerprint(:notify_engineer, %{epic: %{test: nil}}, _fp), do: nil
 
-  # The notice of a stale Epic test goes once for each Feature and Epic test (conductor#201): its fingerprint hashes the
-  # Scenarios of both, so a push that leaves the Epic test as it was tells the Engineer nothing again. While the Epic
-  # test is of an older commit than the newest, it is nil: the Sensor reads the newest commit at its next pass.
   defp fingerprint(
          :notify_engineer,
-         %{
-           epic: %{scenarios: scenarios, test: %{commit: head} = test},
-           pull_request: %{head: head}
-         },
+         %{epic: %{test: %{commit: commit}}, pull_request: %{head: head}},
          _fp
-       ),
-       do: Fingerprinter.hash([scenarios, test.scenarios])
-
-  defp fingerprint(:notify_engineer, _facts, _fingerprint), do: nil
-
-  defp fingerprint(:fresh_start, facts, _fingerprint),
-    do: reviewed(facts)
+       )
+       when commit != head,
+       do: nil
 
   defp fingerprint(_fix, _facts, fingerprint), do: fingerprint
-
-  # The newest commit of the pull request, and the commit of the newest code review; nil before each exists.
-  defp head(facts), do: facts[:pull_request] && facts.pull_request.head
-
-  defp reviewed(facts), do: facts[:code_review] && facts.code_review.commit
 end

@@ -13,6 +13,7 @@ defmodule Conductor.Core.Events.Walked do
   alias Conductor.Core.Events.CheckRanAgain
   alias Conductor.Core.Events.MovedBack
   alias Conductor.Core.Facts
+  alias Conductor.Core.Fingerprinter
 
   @typedoc "An Event of a new walk."
   @type event :: CardChanged.t() | CheckRanAgain.t() | MovedBack.t()
@@ -33,16 +34,35 @@ defmodule Conductor.Core.Events.Walked do
 
     if moved?(before, walk) or failed != Facts.failed_commits(saved),
       do: [
-        %CardChanged{
-          card: card,
-          stage: walk.stage,
-          fix: walk.fix,
-          fingerprint: walk.fingerprint,
-          column: facts[:column],
-          head: Facts.head(facts),
-          failed_commits: failed
-        }
+        struct!(
+          %CardChanged{
+            card: card,
+            stage: walk.stage,
+            fix: walk.fix,
+            fingerprint: walk.fingerprint,
+            column: facts[:column],
+            head: Facts.head(facts),
+            failed_commits: failed,
+            behind: behind(facts),
+            listed: listed(facts),
+            scenarios: scenarios(facts)
+          },
+          Facts.card_text_and_epic(facts)
+        )
       ],
       else: []
   end
+
+  # The other inputs of a fix Command (conductor#574): the newest commit of master that the branch lacks, the listed
+  # shortcut tags, and the hash of the Scenarios of the Epic's Feature and of the Epic test.
+  defp behind(%{pull_request: %{behind: behind}}), do: behind
+  defp behind(_facts), do: nil
+
+  defp listed(%{shortcuts: %{listed: listed}}), do: listed
+  defp listed(_facts), do: []
+
+  defp scenarios(%{epic: %{scenarios: scenarios, test: %{scenarios: tested}}}),
+    do: Fingerprinter.hash([scenarios, tested])
+
+  defp scenarios(_facts), do: nil
 end

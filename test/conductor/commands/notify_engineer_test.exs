@@ -55,14 +55,10 @@ defmodule Conductor.Commands.NotifyEngineerTest do
            ]
   end
 
-  test "the notice of a stale Epic test names the Epic and the two files of its Epic test (conductor#201)" do
-    start_supervised!(Conductor.Adapters.GitHost.Fake)
-    Fake.add_card(@card)
-    Fake.add_milestone("conductor", 3, "```gherkin\nFeature: F\n```\n", [@card])
-
+  test "the notice of a stale Epic test names the Epic of the job and the two files of its Epic test (conductor#201)" do
     FakeAISession.start(@card, "The first prompt.")
     hook("Stop")
-    stale = %{card: @card, input: "epic_test", text: @card}
+    stale = %{card: @card, input: "epic_test", text: @card, epic: "conductor#m3"}
 
     assert NotifyEngineer.run(Scope.system(), stale) == :ok
     assert [{@card, notice}] = FakeAISession.notices()
@@ -71,10 +67,27 @@ defmodule Conductor.Commands.NotifyEngineerTest do
     assert notice =~ "test/features/epic_conductor_m3_test.exs"
     refute notice =~ "\n"
 
-    # A Card in no milestone any more gets no notice.
-    Fake.put_milestone(@card, nil)
-    assert NotifyEngineer.run(Scope.system(), stale) == :ok
+    # A job that names no Epic, such as one of an older form, gives no notice.
+    assert NotifyEngineer.run(Scope.system(), %{stale | epic: nil}) == :ok
+    assert NotifyEngineer.run(Scope.system(), Map.delete(stale, :epic)) == :ok
     assert length(FakeAISession.notices()) == 1
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds the Card in the milestone of another Epic, so a read of the Card or the milestone would name it.
+  test "the notice of a stale Epic test reads no Card and no milestone from the GitHost" do
+    start_supervised!(Fake)
+    Fake.add_card(@card)
+    Fake.add_milestone("conductor", 4, "```gherkin\nFeature: F\n```\n", [@card])
+    FakeAISession.start(@card, "The first prompt.")
+    hook("Stop")
+
+    stale = %{card: @card, input: "epic_test", text: @card, epic: "conductor#m3"}
+    assert NotifyEngineer.run(Scope.system(), stale) == :ok
+    assert [{@card, notice}] = FakeAISession.notices()
+    refute notice =~ "conductor#m4"
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
   end
 
   test "the prompts name the Card and the Input, on one line, from Conductor" do

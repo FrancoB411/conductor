@@ -13,6 +13,7 @@ defmodule Conductor.Commands.RestartEngineerTest do
   alias Conductor.FakeAISession
   alias Conductor.Scope
   alias Conductor.SecondFakeAISession
+  alias Conductor.Test.CardText
 
   setup do
     start_supervised!(Fake)
@@ -38,6 +39,38 @@ defmodule Conductor.Commands.RestartEngineerTest do
 
     assert prompt =~ "You are the Engineer of Card conductor#7."
     assert FakeAISession.running?("conductor#8")
+  end
+
+  test "the first prompt lists the Enforced Rules of the job's Card text and holds its Epic (conductor#526)" do
+    FakeAISession.start("conductor#7", "The first prompt.")
+
+    params = %{
+      card: "conductor#7",
+      card_text: CardText.valid(put: %{"Enforced Rules" => "- A rule: `test/a_test.exs`."}),
+      epic: "conductor#m3",
+      feature: "Feature: F\n"
+    }
+
+    assert RestartEngineer.run(Scope.system(), params) == :ok
+    assert {:start, "conductor#7", prompt} = List.last(FakeAISession.calls())
+    assert prompt =~ "- [ ] A rule: `test/a_test.exs`."
+    assert prompt =~ "Epic conductor#m3"
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds a newer Card text and a milestone of an Epic, so a read of either would change the first prompt.
+  test "reads no Card and no milestone from the GitHost" do
+    Fake.write_card("conductor#7", CardText.valid(put: %{"Enforced Rules" => "- A newer rule."}))
+    Fake.add_milestone("conductor", 3, "```gherkin\nFeature: Newer\n```\n", ["conductor#7"])
+    FakeAISession.start("conductor#7", "The first prompt.")
+
+    params = %{card: "conductor#7", card_text: CardText.valid(), epic: nil, feature: nil}
+    assert RestartEngineer.run(Scope.system(), params) == :ok
+    assert {:start, "conductor#7", prompt} = List.last(FakeAISession.calls())
+    refute prompt =~ "A newer rule."
+    refute prompt =~ "Epic"
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
   end
 
   test "with no model, the Engineer keeps its model" do

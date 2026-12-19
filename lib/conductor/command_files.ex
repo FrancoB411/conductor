@@ -18,6 +18,8 @@ defmodule Conductor.CommandFiles do
     next (`StateKeeper.StopTable`, conductor#525).
   - `:tools`: the name and the `tool` option of each Command that declares one, as `{name, tool}`: the MCP tools of the
     API (`Conductor.Inputs.API.Tools`, conductor#311).
+  - `:inputs`: the name and the `input` option of each Command that declares one, as `{name, params}`: the params by
+    which ObanUniqueJob keys a fix Command (conductor#574).
 
   It fails the compile when a file holds no Command module with a name, or when two modules declare one Command name
   (`Conductor.CommandFiles.Source`). The caller compiles again when a file of the folder changes, comes or goes.
@@ -58,6 +60,7 @@ defmodule Conductor.CommandFiles do
   defp attribute_name(:run_off_board), do: :command_run_off_board
   defp attribute_name(:moves_card), do: :command_moves_card
   defp attribute_name(:tools), do: :command_tools
+  defp attribute_name(:inputs), do: :command_inputs
 
   defp part(:names, commands), do: Enum.map(commands, & &1.name)
 
@@ -68,6 +71,9 @@ defmodule Conductor.CommandFiles do
 
   defp part(:tools, commands),
     do: for(command <- commands, tool = command.opts[:tool], do: {command.name, tool})
+
+  defp part(:inputs, commands),
+    do: for(command <- commands, input = command.opts[:input], do: {command.name, input})
 
   defp part(:run_off_board, commands), do: declaring(commands, :run_off_board)
   defp part(:moves_card, commands), do: declaring(commands, :moves_card)
