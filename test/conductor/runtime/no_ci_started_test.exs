@@ -4,8 +4,8 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   "No CI started after" passes for that commit, the Card's `ci-running` Stop names each such check. The test drives
   the real Gitea Adapter through the Gitea twin, which holds the repo's CI file at the base of the pull request and no status.
 
-  conductor#527: while a job of the newest commit runs, the StateKeeper times no commit. A job that needs other jobs of
-  the same run, such as `e2e` of `pr-qa.yml`, has no status until those jobs end, and that wait is no "No CI started".
+  conductor#527: while a job of the newest commit runs, the StateKeeper times no commit. A job that needs other jobs,
+  such as `e2e` of `pr-qa.yml`, has no status until those jobs end. That wait is not "No CI started".
   """
 
   # Not async: the test names the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper and the
@@ -37,7 +37,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
       runs-on: ubuntu-latest
   """
 
-  # The shape of `.gitea/workflows/pr-qa.yml`: `e2e` needs the two parts of the end-to-end tests, so Gitea gives it no
+  # The shape of `.gitea/workflows/pr-qa.yml`: `e2e` needs the two parts of the end-to-end tests. Gitea gives `e2e` no
   # status until both parts end.
   @needs_ci_file """
   name: PR QA
@@ -61,6 +61,9 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   end
 
   # Scenario: No job of the commit runs
+  #   Given a Card in Build whose required check has no status, and no job of the commit reports
+  #   When the time "No CI started after" passes
+  #   Then the Card's ci-running Stop names the check with no status
   test "a required check with no status past No CI started after is named on the ci-running Stop" do
     card = Twin.add_card()
     Twin.write_card(card, CardText.valid())
@@ -96,6 +99,10 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   end
 
   # Scenario: A job waits on other jobs of the same run
+  #   Given a Card in Build whose CI file has the jobs e2e-1, e2e-2 and e2e, and e2e needs e2e-1 and e2e-2
+  #   And Gitea reports e2e-1 as pending, and e2e has no status
+  #   When the time "No CI started after" passes
+  #   Then the Card's Stop is ci-running, and its text does not start with "No CI started"
   test "a job that needs a pending job of the same run gives no No CI started past No CI started after" do
     card = Twin.add_card()
     Twin.write_card(card, CardText.valid())

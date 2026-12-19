@@ -298,9 +298,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp failed_text(failed), do: FailedCommands.text(failed)
 
   @doc """
-  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
-  and no job of it runs, as a job that needs other jobs has no status until they end (conductor#527), else nil: the
-  commit that `StateKeeper.StopRecorder` keys the time since by.
+  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122).
+  Else nil. `StateKeeper.StopRecorder` keys the time since by this commit.
+
+  It also gives nil while a job of the commit runs (conductor#527). A job that needs other jobs has no status until
+  they end.
   """
   @spec unreported_commit(map()) :: binary() | nil
   def unreported_commit(%{
