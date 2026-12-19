@@ -26,17 +26,18 @@ defmodule Conductor.Commands.FindShortcutsTest do
     {:ok, card: card}
   end
 
-  defp run(card, head \\ "c0ffee1"),
-    do: FindShortcuts.run(Scope.system(), %{card: card, head: head})
+  # The Command with the Card text `text` in its job, as the CommandPicker gives it from the Facts (conductor#526).
+  defp run(card, text, head \\ "c0ffee1"),
+    do: FindShortcuts.run(Scope.system(), %{card: card, head: head, card_text: text})
 
   defp searches(card), do: Enum.filter(Twin.comments(card), &(&1 =~ "<!-- shortcuts "))
 
   test "the Card's own repo is searched at the commit, another repo at its master, and each tag that stays is named",
        %{card: card} do
-    Twin.write_card(card, """
+    text = """
     Fixes shortcuts: [sc-0000000a] [sc-0000000b] (conductor)
     Fixes shortcuts: [sc-0000000c] (harness)
-    """)
+    """
 
     Twin.commit_tree("conductor", "c0ffee1", %{
       "lib/a.ex" => "# #{@mark} [sc-0000000a] x; the upgrade path is conductor#198\n",
@@ -51,7 +52,7 @@ defmodule Conductor.Commands.FindShortcutsTest do
       "\n-- #{@mark} [sc-0000000c] x; the upgrade path is harness#1\n"
     )
 
-    assert run(card) == :ok
+    assert run(card, text) == :ok
 
     assert [comment] = searches(card)
     assert comment =~ "- [sc-0000000a] (conductor): lib/a.ex:1"
@@ -62,25 +63,22 @@ defmodule Conductor.Commands.FindShortcutsTest do
   end
 
   test "a second run for the same commit and list searches nothing", %{card: card} do
-    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
+    text = "Fixes shortcuts: [sc-0000000a] (conductor)"
     Twin.commit_tree("conductor", "c0ffee1", %{"lib/a.ex" => "x\n"})
 
-    assert run(card) == :ok
-    assert run(card) == :ok
+    assert run(card, text) == :ok
+    assert run(card, text) == :ok
     assert [comment] = searches(card)
     assert comment =~ "stays= -->"
 
     # A new list is a new search.
-    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] [sc-0000000d] (conductor)")
-    assert run(card) == :ok
+    assert run(card, "Fixes shortcuts: [sc-0000000a] [sc-0000000d] (conductor)") == :ok
     assert length(searches(card)) == 2
   end
 
   test "a Card that lists no tag, and a pull request that moved on, give no search", %{card: card} do
-    assert run(card) == :ok
-
-    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
-    assert run(card, "0ld") == :ok
+    assert run(card, "") == :ok
+    assert run(card, "Fixes shortcuts: [sc-0000000a] (conductor)", "0ld") == :ok
 
     assert searches(card) == []
   end
@@ -88,26 +86,40 @@ defmodule Conductor.Commands.FindShortcutsTest do
   test "a failed read of the code stops the Command with no comment, so Oban runs it again", %{
     card: card
   } do
-    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
-
     # The twin has no files of c0ffee1: Gitea answers 404.
-    assert {:error, _why} = run(card)
+    assert {:error, _why} = run(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
     assert searches(card) == []
   end
 
   test "files too big to search give a comment with no marker, and the Command ends", %{
     card: card
   } do
-    Twin.write_card(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
     Twin.commit_tree("conductor", "c0ffee1", %{"lib/a.ex" => String.duplicate("x", 2_000)})
 
-    assert Cassette.with_archive_limit(1_000, fn -> run(card) end) == :ok
+    assert Cassette.with_archive_limit(1_000, fn ->
+             run(card, "Fixes shortcuts: [sc-0000000a] (conductor)")
+           end) == :ok
+
     assert searches(card) == []
     assert Enum.any?(Twin.comments(card), &(&1 =~ "did not search commit c0ffee1"))
   end
 
   test "an Engineer's Scope may not search", %{card: card} do
     engineer = %Scope{account: "engineer-1", role: :engineer}
-    assert FindShortcuts.run(engineer, %{card: card, head: "c0ffee1"}) == {:error, :unauthorized}
+
+    assert FindShortcuts.run(engineer, %{card: card, head: "c0ffee1", card_text: ""}) ==
+             {:error, :unauthorized}
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The Card on the
+  # twin lists another tag, so a read of the Card would search for it.
+  test "lists the tags of the job's Card text, and reads no Card from the GitHost", %{card: card} do
+    Twin.write_card(card, "Fixes shortcuts: [sc-0000000e] (conductor)")
+    Twin.commit_tree("conductor", "c0ffee1", %{"lib/a.ex" => "x\n"})
+
+    assert run(card, "Fixes shortcuts: [sc-0000000a] (conductor)") == :ok
+    assert [comment] = searches(card)
+    assert comment =~ "listed=conductor/sc-0000000a "
+    refute comment =~ "sc-0000000e"
   end
 end

@@ -1,12 +1,13 @@
 defmodule Conductor.Inputs.Sensors.GitHost do
   @moduledoc """
   Reads a Card (guides/architecture/modules.md, section 1): first the open Cards that it waits on, each with its
-  column and the time it entered that column, which it sends as a `Blockers` Fact (conductor#122), then its text, its labels and the state of its issue, which it
+  column and the time it entered that column, which it sends as a `Blockers` Fact (conductor#122), then the Epic of its
+  milestone, with the text of its Feature and the Epic test on the newest commit of its pull request, which it sends as
+  an `Epic` Fact (conductor#201, conductor#526), then its text, its labels and the state of its issue, which it
   sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
   which it sends as a `CodeReview` Fact (conductor#165), the Score rows of its reviews, which it sends as a
   `ReviewScores` Fact (conductor#210), and the shortcut tags that its text lists with the newest search for them, which
-  it sends as a `Shortcuts` Fact (conductor#198), then the Epic of its milestone, with the Epic test on the newest
-  commit of its pull request, which it sends as an `Epic` Fact (conductor#201), then its pull request, its CI result
+  it sends as a `Shortcuts` Fact (conductor#198), then its pull request, its CI result
   and the files it changes, which it sends as a `PullRequest` Fact, after the checks that master requires of it and
   those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122), then the Comments of the Owner and the TechLead on the Card and its pull
   request, which it sends as a `Comments` Fact (conductor#57). The text and the review come first, so the StateKeeper knows the Card's label
@@ -36,6 +37,13 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     :ok = StateKeeper.update(read_blockers(card))
     {:ok, text} = GitHost.card(card)
 
+    {pull_request, epic, comments, required} =
+      PullRequestReader.read(card, text.body, text.milestone)
+
+    # The Epic Fact comes before the text, so the start of an Engineer that the text moves into Build holds the Epic
+    # (conductor#526), and before the pull request, so the merge of a Card of an Epic finds it (conductor#201).
+    :ok = StateKeeper.update(epic)
+
     :ok =
       StateKeeper.update(%Card{
         card: card,
@@ -47,12 +55,6 @@ defmodule Conductor.Inputs.Sensors.GitHost do
       })
 
     :ok = read_markers(card, text.body)
-
-    # The Epic Fact comes before the pull request, so the merge of a Card of an Epic finds it (conductor#201).
-    {pull_request, epic, comments, required} =
-      PullRequestReader.read(card, text.body, text.milestone)
-
-    :ok = StateKeeper.update(epic)
     if required, do: :ok = StateKeeper.update(required)
     :ok = StateKeeper.update(pull_request)
     StateKeeper.update(comments)

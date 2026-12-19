@@ -8,7 +8,8 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   1. moves the Engineer limit by the change failure rate of the newest saved week (`Conductor.Core.EngineerLimit.follow/3`),
      once for each week, saves the new limit, and gives one `LimitChanged` Event for the move;
   2. gives the `BuildQueue` Event: the Cards in Build that wait for an Engineer, in the Board order of the newest
-     `BuildOrder` Fact, the count of the Engineers that run, and the limit. From it the CommandPicker picks the start of
+     `BuildOrder` Fact, with the Card text and the Epic of each from its Facts (conductor#526), the count of the
+     Engineers that run, and the limit. From it the CommandPicker picks the start of
      the Engineer of each top waiting Card while fewer Engineers than the limit run (`CommandPicker.admit/1`).
 
   A Card waits when its Stage is Build, no Engineer runs on it, and ObanUniqueJob keeps no start of its Engineer
@@ -80,9 +81,14 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
     end
   end
 
-  # `queue` with the merge queue of each repo (conductor#548).
+  # `queue` with the merge queue of each repo (conductor#548), and the Card text and the Epic of each waiting Card
+  # (conductor#526).
   defp with_merging(queue, cards, order, updates),
-    do: %{queue | merging: BuildQueue.merging(cards, order, updates)}
+    do: %{
+      queue
+      | merging: BuildQueue.merging(cards, order, updates),
+        card_texts: BuildQueue.card_texts(cards, queue.waiting)
+    }
 
   # The kept jobs of the Command `name` by Card, or `:error` when the read fails.
   defp kept(name, what), do: Safely.run(what, fn -> Remover.kept(name) end)

@@ -4,7 +4,8 @@ defmodule Conductor.Commands.FindShortcuts do
   (conductor#198; guides/architecture/validation-and-review.md, section 6). It is the fix Command of the Check
   `NoShortcuts`. The CommandPicker picks it once for each commit and list of tags, and ObanUniqueJob drops a repeat.
 
-  It reads the Card's text and lists its tags with `Conductor.Core.Shortcuts`. It runs no search when the Card lists
+  It lists the tags of the Card text with `Conductor.Core.Shortcuts`: the job holds the Card text of the Facts
+  (`CommandPicker.with_card_text/2`, conductor#526), so the Command reads no Card from the GitHost. It runs no search when the Card lists
   none, when a search of that commit and list exists already, or when the pull request has a newer commit: the search
   of that commit comes with its own Event. Otherwise it reads the files of each listed repo through the GitHost: the
   Card's own repo at the newest commit of the pull request, and any other repo at its master. It finds each tag with
@@ -16,7 +17,9 @@ defmodule Conductor.Commands.FindShortcuts do
   It asks the Authorizer first; only the system Scope and the Owner may run the search.
   """
 
-  use Conductor.Command, name: :find_shortcuts, params: [card: "card", head: "head"]
+  use Conductor.Command,
+    name: :find_shortcuts,
+    params: [card: "card", head: "head", card_text: "card_text"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
@@ -24,11 +27,15 @@ defmodule Conductor.Commands.FindShortcuts do
   alias Conductor.Scope
   alias Conductor.ShortcutTags
 
-  @doc "Searches the newest commit `head` of `card` once for the tags the Card fixes, and writes the result on the Card."
-  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) :: :ok | {:error, term()}
-  def run(%Scope{} = scope, %{card: card, head: head}) do
+  @doc """
+  Searches the newest commit `head` of `card` once for the tags that `card_text`, the Card text of the Facts, lists,
+  and writes the result on the Card.
+  """
+  @spec run(Scope.t(), %{card: String.t(), head: String.t(), card_text: String.t()}) ::
+          :ok | {:error, term()}
+  def run(%Scope{} = scope, %{card: card, head: head} = params) do
     with :ok <- Authorizer.authorize(scope, :find_shortcuts, card),
-         {:search, listed} <- to_search(card, head),
+         {:search, listed} <- to_search(params),
          {:ok, %{head: ^head}} <- GitHost.pull_request(card),
          {:ok, found} <- find(card, head, listed) do
       GitHost.add_comment(card, Shortcuts.text(head, listed, found))
@@ -47,12 +54,11 @@ defmodule Conductor.Commands.FindShortcuts do
 
   defp ended(_card, _head, error), do: error
 
-  # The tags that the Card's text lists, from one read of its text and its comments; `:searched` when it lists none,
-  # or when a search of `head` for them exists.
-  defp to_search(card, head) do
-    with {:ok, %{body: body}} <- GitHost.card(card),
-         {:ok, comments} <- GitHost.comments(card) do
-      listed = Shortcuts.listed(card, body)
+  # The tags that the Card's text lists, and one read of its comments; `:searched` when it lists none, or when a
+  # search of `head` for them exists.
+  defp to_search(%{card: card, head: head, card_text: card_text}) do
+    with {:ok, comments} <- GitHost.comments(card) do
+      listed = Shortcuts.listed(card, card_text)
       searches = Shortcuts.searches(comments)
       searched? = Enum.any?(searches, &(&1.commit == head and &1.listed == listed))
       if listed == [] or searched?, do: :searched, else: {:search, listed}

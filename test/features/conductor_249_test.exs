@@ -14,6 +14,9 @@ defmodule Conductor.Features.Conductor249Test do
   alias Conductor.Scope
   alias Conductor.SharedCommandFiles
 
+  # The Card text and the Epic of a job, as the CommandPicker puts them in from the Facts (conductor#526).
+  @texts %{"card_text" => "Text.", "epic" => "c#m1", "feature" => "Feature: F"}
+
   # Scenario: A new Command edits no shared list
 
   defgiven ~r/^the Command modules in lib\/conductor\/commands\/\z/, _, _ do
@@ -76,8 +79,11 @@ defmodule Conductor.Features.Conductor249Test do
     # Each job's args as the CommandPicker and the API keep them, and the params that ObanUniqueJob gave each Command
     # module before this Card.
     jobs = [
-      {%{"command" => "start_engineer", "card" => "c#1", "fingerprint" => "c#1:start_engineer"},
-       %{card: "c#1"}},
+      # conductor#526: a start, a Fresh Start and a code review hold the Card text and the Epic from the Facts.
+      {Map.merge(
+         %{"command" => "start_engineer", "card" => "c#1", "fingerprint" => "c#1:start_engineer"},
+         @texts
+       ), %{card: "c#1", card_text: "Text.", epic: "c#m1", feature: "Feature: F"}},
       {%{
          "command" => "merge_pull_request",
          "card" => "c#1",
@@ -86,14 +92,34 @@ defmodule Conductor.Features.Conductor249Test do
        }, %{card: "c#1", head: "abc"}},
       {%{"command" => "tell_engineer", "card" => "c#1", "fingerprint" => "c0ffee1"},
        %{card: "c#1", commit: "c0ffee1"}},
-      {%{"command" => "fresh_start", "card" => "c#1", "fingerprint" => "c#1:fresh-start:b"},
-       %{card: "c#1", fingerprint: "c#1:fresh-start:b"}},
-      {%{
-         "command" => "fresh_start",
-         "card" => "c#1",
-         "fingerprint" => "c#1:review-failed:abc",
-         "review" => "abc"
-       }, %{card: "c#1", fingerprint: "c#1:review-failed:abc", review: "abc"}},
+      {Map.merge(
+         %{"command" => "fresh_start", "card" => "c#1", "fingerprint" => "c#1:fresh-start:b"},
+         @texts
+       ),
+       %{
+         card: "c#1",
+         fingerprint: "c#1:fresh-start:b",
+         card_text: "Text.",
+         epic: "c#m1",
+         feature: "Feature: F"
+       }},
+      {Map.merge(
+         %{
+           "command" => "fresh_start",
+           "card" => "c#1",
+           "fingerprint" => "c#1:review-failed:abc",
+           "review" => "abc"
+         },
+         @texts
+       ),
+       %{
+         card: "c#1",
+         fingerprint: "c#1:review-failed:abc",
+         review: "abc",
+         card_text: "Text.",
+         epic: "c#m1",
+         feature: "Feature: F"
+       }},
       {%{
          "command" => "move_card",
          "card" => "c#1",
@@ -120,8 +146,13 @@ defmodule Conductor.Features.Conductor249Test do
        }, %{card: "roadmap", text: "graph"}},
       {%{"command" => "stop_engineer", "card" => "c#1", "fingerprint" => "c#1:stop"},
        %{card: "c#1"}},
-      {%{"command" => "review_code", "card" => "c#1", "fingerprint" => "abc", "head" => "abc"},
-       %{card: "c#1", head: "abc"}},
+      {%{
+         "command" => "review_code",
+         "card" => "c#1",
+         "fingerprint" => "abc",
+         "head" => "abc",
+         "card_text" => "Text."
+       }, %{card: "c#1", head: "abc", card_text: "Text."}},
       {%{
          "command" => "report_delay",
          "card" => "c#1",

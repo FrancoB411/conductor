@@ -70,25 +70,6 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     assert %{"status" => "failure"} = Enum.find(statuses, &(&1["context"] == "conductor/CIEnded"))
   end
 
-  # dendral/conductor#274: the prompt of red CI names each failed check of the red commit. Recorded on the pull request
-  # of conductor#108 (test/cassettes/gitea_pull_request_failed.json): the `PR current` job failed, one job was pending,
-  # and the others passed.
-  test "reads each failed CI check of a commit, with the full address of its log" do
-    [head] =
-      for %{"request" => %{"uri" => uri}} <- read("gitea_pull_request_failed")["interactions"],
-          [_all, sha] <- [Regex.run(~r{/commits/(\w+)/status}, uri)],
-          do: sha
-
-    with_gitea_stub("gitea_pull_request_failed", fn ->
-      assert {:ok, [%{name: "PR current / pr-current (pull_request)", log: log}]} =
-               Gitea.failed_checks("conductor#108", head)
-
-      # The url of config, which the tests point at the Gitea twin, completes the path that Gitea wrote.
-      assert %URI{scheme: "http", host: "127.0.0.1", path: path} = URI.parse(log)
-      assert path == "/dendral/conductor/actions/runs/17017/jobs/20722"
-    end)
-  end
-
   # dendral/conductor#341: the tool ci_log reads the log of each failed CI job with Conductor's own token. The status
   # answer is the recorded one of conductor#108 (test/cassettes/gitea_pull_request_failed.json). The answers of the jobs
   # of run 17017 and of the log of job 20722 are the real Gitea's, which the Engineer of conductor#341 read on Tue

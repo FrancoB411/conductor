@@ -33,15 +33,18 @@ defmodule Conductor.Core.Events.Walked do
 
     if moved?(before, walk) or failed != Facts.failed_commits(saved),
       do: [
-        %CardChanged{
-          card: card,
-          stage: walk.stage,
-          fix: walk.fix,
-          fingerprint: walk.fingerprint,
-          column: facts[:column],
-          head: Facts.head(facts),
-          failed_commits: failed
-        }
+        struct!(
+          %CardChanged{
+            card: card,
+            stage: walk.stage,
+            fix: walk.fix,
+            fingerprint: walk.fingerprint,
+            column: facts[:column],
+            head: Facts.head(facts),
+            failed_commits: failed
+          },
+          Facts.card_text_and_epic(facts)
+        )
       ],
       else: []
   end

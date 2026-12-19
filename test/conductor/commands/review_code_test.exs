@@ -18,6 +18,12 @@ defmodule Conductor.Commands.ReviewCodeTest do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
+
+  # The Card text of the job: the text that the GitHost Sensor read, which the Checks passed (conductor#526).
+  @text CardText.valid(
+          put: %{"Enforced Rules" => "- A rule of the read text: `test/a_test.exs`."}
+        )
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -35,13 +41,20 @@ defmodule Conductor.Commands.ReviewCodeTest do
        %{
          card: card
        } do
-    command = %{command: :review_code, card: card, fingerprint: "c0ffee1", head: "c0ffee1"}
+    command = %{
+      command: :review_code,
+      card: card,
+      fingerprint: "c0ffee1",
+      head: "c0ffee1",
+      card_text: @text
+    }
+
     assert ObanUniqueJob.enqueue(command, "A test enqueues it.") == :ok
     assert ObanUniqueJob.enqueue(command, "A test enqueues it.") == :dropped
     assert %{success: 1} = Oban.drain_queue(queue: :default)
 
     # A second run of the Command, such as a retry after a restart, finds the saved result and reviews nothing.
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
 
     assert length(FakeReviewer.calls(card)) == 1
     assert {:ok, [comment]} = Fake.comments(card)
@@ -54,9 +67,9 @@ defmodule Conductor.Commands.ReviewCodeTest do
   end
 
   test "a new commit gets its own review, which reads the reviews before it", %{card: card} do
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     Fake.push(card, "c0ffee2")
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee2"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
 
     assert length(FakeReviewer.calls(card)) == 2
     assert {:ok, [_first, second]} = Fake.comments(card)
@@ -66,7 +79,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
 
   test "a pull request with a newer commit is not reviewed at the older one", %{card: card} do
     Fake.push(card, "c0ffee2")
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     assert FakeReviewer.calls(card) == []
     assert Fake.comments(card) == {:ok, []}
   end
@@ -74,7 +87,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
   test "the Reviewer reads the Card spec, the checklist and the diff in its one prompt", %{
     card: card
   } do
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     assert [{prompt, ask}] = FakeReviewer.calls(card)
     assert prompt =~ "## The checklist"
     assert prompt =~ "## The diff"
@@ -85,7 +98,9 @@ defmodule Conductor.Commands.ReviewCodeTest do
        %{card: card} do
     Fake.fail_files(:not_found)
 
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == {:error, :not_found}
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) ==
+             {:error, :not_found}
+
     assert FakeReviewer.calls(card) == []
     assert Fake.comments(card) == {:ok, []}
   end
@@ -102,7 +117,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
       {"README.md", "## Not Under guides\n(checked by review: no)\n"}
     ])
 
-    assert ReviewCode.run(Scope.system(), %{card: card, head: "c0ffee1"}) == :ok
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     assert [{prompt, _ask}] = FakeReviewer.calls(card)
     assert prompt =~ "RULE testing.md#scenarios:\n## Scenarios\n\nRun them."
     assert prompt =~ "RULE guides/architecture/simple.md#simple:"
@@ -119,7 +134,24 @@ defmodule Conductor.Commands.ReviewCodeTest do
   test "an Engineer's Scope may not run the code review", %{card: card} do
     engineer = %Scope{account: "engineer-1", role: :engineer}
 
-    assert ReviewCode.run(engineer, %{card: card, head: "c0ffee1"}) == {:error, :unauthorized}
+    assert ReviewCode.run(engineer, %{card: card, card_text: @text, head: "c0ffee1"}) ==
+             {:error, :unauthorized}
+
     assert FakeReviewer.calls(card) == []
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds a newer Card text, so a read of the Card would change the spec of the review.
+  test "reviews against the Card text of the job, and reads no Card from the GitHost", %{
+    card: card
+  } do
+    Fake.write_card(card, CardText.valid(put: %{"Enforced Rules" => "- A newer rule."}))
+
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    assert [{prompt, _ask}] = FakeReviewer.calls(card)
+    assert prompt =~ "A rule of the read text"
+    refute prompt =~ "A newer rule."
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
   end
 end

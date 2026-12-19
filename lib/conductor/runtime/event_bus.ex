@@ -87,13 +87,19 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%CardChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
-    hand_all(CommandPicker.pick(event) ++ CommandPicker.update(event), event)
+    (CommandPicker.pick(event) ++ CommandPicker.update(event))
+    |> CommandPicker.with_card_text(event)
+    |> hand_all(event)
   end
 
   # The BuildQueue Event, named by its field `waiting`, which no other Event has (conductor#203).
   def publish(%{waiting: _waiting} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    hand_all(CommandPicker.admit(event), event)
+
+    event
+    |> CommandPicker.admit()
+    |> CommandPicker.with_card_text(event)
+    |> hand_all(event)
   end
 
   # The LimitChanged Event, named by its field `period`, which no other Event has (conductor#203): it goes to the
@@ -138,7 +144,11 @@ defmodule Conductor.Runtime.EventBus do
 
   def publish(%StopChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    hand_all(CommandPicker.show(event), event)
+
+    event
+    |> CommandPicker.show()
+    |> CommandPicker.with_card_text(event)
+    |> hand_all(event)
   end
 
   # The cancel comes before the Stop Command, and spares it.

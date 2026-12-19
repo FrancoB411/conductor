@@ -250,7 +250,9 @@ its pull request. A milestone that the Sensor cannot read gives one problem, and
 of an Epic never builds against a Feature that the Conductor has not read (kept by `test/conductor/inputs/sensors/git_host/epic_reader_test.exs`).
 Syntactic validation fails each Card of an Epic whose Feature is not well formed, by the rule of a Card's Story
 (kept by `test/conductor/core/epic_test.exs`). Every Engineer of a Card of the Epic gets the Feature in its first
-instructions.
+instructions: the Feature that the Sensor read, which the CommandPicker puts into the start
+([conductor#526](https://git.dendral.net/dendral/conductor/issues/526)). The Sensor sends the Epic before the Card
+text, so the start that the text moves into Build holds the Epic (kept by `test/features/conductor_526_test.exs`).
 
 The Scenarios run as the Epic test, named after the milestone: the feature file `test/features/epic-<repo>-m<id>.feature`
 and its runner `test/features/epic_<repo>_m<id>_test.exs`, in the repo of the Card. A Scenario that does not pass yet
@@ -314,7 +316,7 @@ When CI ends red on a commit of a Card's pull request, the Conductor tells the C
 1. While CI runs, the Walk stops at `CIEnded`. It has no fix, so the CommandPicker picks no Command, and the Conductor waits.
    A cancelled job is no result while a newer job goes on: the GitHost Adapter then reports CI as `pending`.
 2. When CI ends red (`failure` or `error`), the Walk stops at `CIGreen`. Its fix is **TellEngineer**, and its fingerprint is the newest commit. ObanUniqueJob keeps one TellEngineer for each Card and commit, however many Walks pick it.
-3. The AI Session Adapter types a prompt into the Engineer's session. The prompt names the red commit and each failed check of it, with the address of its log, which the Command reads from the GitHost Adapter. It tells the Engineer to call the tool `ci_log` with its Card, fix the cause and push. It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
+3. The AI Session Adapter types a prompt into the Engineer's session. The prompt names the red commit, and tells the Engineer to call the tool `ci_log` with its Card, fix the cause and push. The tool answers the failed lines of each failed check, so the Command reads no status from the GitHost Adapter ([conductor#526](https://git.dendral.net/dendral/conductor/issues/526)). It tells the Engineer to skip the prompt when it pushed a newer commit already. The Adapter does not stop the Engineer's turn and does not clear its session, so a busy Engineer reads the prompt after its turn.
    The tool `ci_log` reads each log of a failed job with Conductor's own Git host token, and answers the test result line, each failure block and the last 50 lines of each (conductor#341). So the Engineer needs no Git host login or token, and no person reads a log by hand. Its answer is 40,000 characters or less, whatever size the logs are (kept by `test/features/conductor_341_test.exs`).
 4. A push starts CI on the new commit, so the Walk stops at `CIEnded` again, with no extra rule.
 5. The CommandPicker picks TellEngineer only while CI failed on fewer than two commits. From the second red commit, the Fresh Start replaces it, so the Engineer never gets both for one Event.
@@ -327,7 +329,7 @@ When CI fails on one commit of a Card's pull request, the Engineer fixes it, as 
 2. When CI fails on a new commit, the StateKeeper publishes a `CardChanged` Event with the failed commits, also when the Walk does not change.
 3. When the Card is in Build and CI failed on two or more commits, the CommandPicker picks the **Fresh Start**. Its fingerprint names the newest failed commit, so the Engineer gets one Fresh Start for each failed commit after the first.
 4. The Fresh Start waits until the Engineer ends its turn, so it never stops a turn. Then the AI Session Adapter clears the Engineer's session and gives it its first prompt again. The first prompt tells the Engineer to read AGENTS.md first, then the Card in full: its story, its scenarios and its Definition of Done. Only then does the Engineer look at the code. Its branch and pull request may hold earlier work. The Engineer judges that work against the Card: it keeps what serves the Card and changes what does not.
-5. Each Fresh Start names the reason for it. The prompt of red CI ([Red CI](#red-ci), step 3) follows the first prompt and names the newest failed commit and each failed check with its log. So the Engineer fixes the red checks, and never starts again from the Card alone while CI is red.
+5. Each Fresh Start names the reason for it. The prompt of red CI ([Red CI](#red-ci), step 3) follows the first prompt, names the newest failed commit and tells the Engineer to read the failed checks with `ci_log`. So the Engineer fixes the red checks, and never starts again from the Card alone while CI is red.
 
 A failed code review also gives the Engineer a Fresh Start, once for each failed review: the first prompt comes with a second prompt that names the review comment ([Validation and Review](validation-and-review.md#5-code-review)). That Fresh Start replaces the Fresh Start of red CI for the same Event.
 

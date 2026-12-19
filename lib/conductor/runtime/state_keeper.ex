@@ -161,6 +161,21 @@ defmodule Conductor.Runtime.StateKeeper do
   def card(card), do: GenServer.call(__MODULE__, {:card, card})
 
   @doc """
+  `command` with the Card text and the Epic of its Card, from its Facts (`Conductor.Core.Facts.card_text_and_epic/1`,
+  conductor#526): each nil when the StateKeeper holds none. The API puts them into the start and the restart of an
+  Engineer, as the CommandPicker puts them into its own, so StartEngineer and RestartEngineer read no Card and no
+  milestone from the GitHost.
+  """
+  @spec with_card_text(%{required(:card) => binary(), optional(atom()) => term()}) :: map()
+  def with_card_text(%{card: card} = command),
+    do:
+      for(
+        pair <- GenServer.call(__MODULE__, {:card_text_and_epic, card}),
+        into: command,
+        do: pair
+      )
+
+  @doc """
   The result of the Check `Shipped` of the merged `card` (`Conductor.Core.Lifecycle.shipped/2`, conductor#514). Nil
   before the merge, for a Card it holds no Facts of, and after a restart until the next read of the Card: it keeps the
   results in memory only. `StateKeeper.Stops.shipped/1` gives it to the `card` query with the word of its pill.
@@ -419,6 +434,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
+
+  def handle_call({:card_text_and_epic, card}, _from, state),
+    do: {:reply, Facts.card_text_and_epic(get_in(state.cards, [card, :facts]) || %{}), state}
 
   def handle_call({:shipped, card}, _from, state) do
     case state.cards do

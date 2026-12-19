@@ -43,7 +43,8 @@ pair in front of the old one. -/
 def ev (card stage fix fp column head failed : Lynx.Term) : Lynx.Term :=
   .map [(.atom "failed_commits", failed), (.atom "head", head), (.atom "column", column),
     (.atom "fingerprint", fp), (.atom "fix", fix), (.atom "stage", stage), (.atom "card", card),
-    (.atom "head", .atom "nil"), (.atom "failed_commits", .nil), (.atom "column", .atom "nil"),
+    (.atom "head", .atom "nil"), (.atom "feature", .atom "nil"), (.atom "failed_commits", .nil),
+    (.atom "epic", .atom "nil"), (.atom "column", .atom "nil"), (.atom "card_text", .atom "nil"),
     (.atom "__struct__", .atom "Elixir.Conductor.Core.Events.CardChanged")]
 
 /-- A Command whose `command` key is `name`. -/

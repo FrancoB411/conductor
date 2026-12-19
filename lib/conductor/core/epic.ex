@@ -50,6 +50,22 @@ defmodule Conductor.Core.Epic do
   end
 
   @doc ~S'''
+  The Epic `epic` with the text of its Feature `feature`, as the first prompt of an Engineer holds it; nil when either
+  is nil, as for a Card of no Epic. A Command gets both from the Facts (conductor#526).
+
+      iex> Conductor.Core.Epic.with_feature("conductor#m7", "Feature: F\n")
+      %{epic: "conductor#m7", feature: "Feature: F\n"}
+      iex> Conductor.Core.Epic.with_feature(nil, nil)
+      nil
+  '''
+  @spec with_feature(String.t() | nil, String.t() | nil) ::
+          %{epic: String.t(), feature: String.t()} | nil
+  def with_feature(epic, feature) when is_binary(epic) and is_binary(feature),
+    do: %{epic: epic, feature: feature}
+
+  def with_feature(_epic, _feature), do: nil
+
+  @doc ~S'''
   The repo and the id of the milestone of `epic`.
 
       iex> Conductor.Core.Epic.milestone("app-template#m12")

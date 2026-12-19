@@ -6,6 +6,10 @@ defmodule Conductor.Core.Events.CardChanged do
   Board column of the Card (nil before the Board Sensor reads it), the newest commit of its pull request, which the
   merge names (nil before the Card has one), and the commits of its pull request on which CI
   failed, oldest first. The StateKeeper publishes it too when CI fails on a new commit, with no change of the walk.
+
+  It also holds the Card text and the Epic of the Card with the text of its Feature, from the Facts
+  (`Conductor.Core.Facts.card_text_and_epic/1`, conductor#526): `CommandPicker.with_card_text/2` puts them into the
+  Commands that read them, so no Command reads the Card or its milestone from the GitHost again.
   """
 
   alias Conductor.Core.Lifecycle
@@ -17,9 +21,23 @@ defmodule Conductor.Core.Events.CardChanged do
           fingerprint: String.t() | nil,
           column: String.t() | nil,
           head: String.t() | nil,
-          failed_commits: [String.t()]
+          failed_commits: [String.t()],
+          card_text: String.t() | nil,
+          epic: String.t() | nil,
+          feature: String.t() | nil
         }
 
   @enforce_keys [:card, :stage]
-  defstruct [:card, :stage, :fix, :fingerprint, :column, :head, failed_commits: []]
+  defstruct [
+    :card,
+    :stage,
+    :fix,
+    :fingerprint,
+    :column,
+    :head,
+    :card_text,
+    :epic,
+    :feature,
+    failed_commits: []
+  ]
 end
