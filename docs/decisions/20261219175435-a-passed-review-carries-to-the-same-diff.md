@@ -1,5 +1,7 @@
 # A Passed Code Review Carries to a Commit with the Same Inputs
 
+**Date:** Sat 2026-12-19
+
 ## Context
 
 [The code review never loops](20261204205500-code-review-never-loops.md) keys each review on its commit alone. Its
