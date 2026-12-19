@@ -13,12 +13,16 @@ defmodule Conductor.Runtime.RedCITest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Lifecycle
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.Poller
   alias Conductor.Runtime.Storage.Repo
+
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -43,7 +47,13 @@ defmodule Conductor.Runtime.RedCITest do
     {walk, _results} =
       Lifecycle.walk(
         card,
-        %{column: "Build", spec: [], pull_request: pull_request, required_checks: required},
+        %{
+          column: "Build",
+          approved: @approved,
+          spec: [],
+          pull_request: pull_request,
+          required_checks: required
+        },
         %{}
       )
 

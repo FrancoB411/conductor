@@ -15,20 +15,25 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     the green branch gets no update from its own Event: its stop at `MasterCurrent` has no fingerprint, so
     `CommandPicker.update/1` picks nothing, and only the merge queue of the Build queue pass updates it in its turn.
     A request to run `MasterCurrent` again still updates it at once.
+  - `ApprovalDecidesMovedIntoBuild` (conductor#560; docs/laws/core.md, Law 1.4.5): `Conductor.Core.Approval` alone
+    decides that the Owner moved a Card out of Draft, by one rule, and `MovedIntoBuild` passes exactly on that approval.
   """
 
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.Approval
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Work
@@ -179,6 +184,32 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
   # `facts` with an open pull request whose CI on `head` is `ci`, `behind` master or not, and whose required checks of
   # `head` name a job that never reported, as when master's CI files add a job after the branch's base.
+  #   Rule: One rule decides the Owner's approval (conductor#560; docs/laws/core.md, Law 1.4.5)
+  #     Given any Card state, and any Column Fact after it
+  #     When the StateKeeper puts the Fact
+  #     Then the Card holds the approval if and only if its column is after Draft and Conductor read its text,
+  #     MovedIntoBuild passes if and only if the approval exists, and a Card in Draft or off the Board stays in Draft
+  property "ApprovalDecidesMovedIntoBuild: MovedIntoBuild passes exactly when the one rule of Approval approves" do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            column <- CoreGenerators.column(),
+            max_runs: 2_000
+          ) do
+      facts = Facts.put(facts, column)
+      approved? = Map.has_key?(facts, :approved)
+      after_draft? = column.column not in [nil, "Draft"]
+
+      assert approved? == (after_draft? and match?(%Card{}, facts[:card]))
+      assert MovedIntoBuild.check(facts) == if(approved?, do: :pass, else: :fail)
+
+      {walk, _results} = Lifecycle.walk(card, facts, saved)
+      if not after_draft?, do: assert(%{stage: :draft, check: MovedIntoBuild} = walk)
+
+      # The restore of a saved row with no column, as the migration of conductor#79 leaves it, holds no approval.
+      refute Map.has_key?(Approval.approve(Map.delete(facts, :column)), :approved)
+    end
+  end
+
   defp lacks_a_job(facts, {head, ci}, behind) do
     pull_request =
       facts[:pull_request] ||

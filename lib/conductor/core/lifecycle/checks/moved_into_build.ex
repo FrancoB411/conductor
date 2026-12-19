@@ -1,14 +1,18 @@
 defmodule Conductor.Core.Lifecycle.Checks.MovedIntoBuild do
-  @moduledoc "Passes when the Owner has moved the Card out of Draft, into Build or a later column. No Command fixes it."
+  @moduledoc """
+  Passes when the Owner has moved the Card out of Draft: the Card has the `:approved` Fact, which
+  `Conductor.Core.Approval.approve/1` alone records (conductor#560). The Check holds no list of columns, so it asks the
+  question no second time. No Command fixes it.
+  """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
 
-  # The Board column.
+  # The Owner's approval.
   @impl true
-  def facts, do: [:column]
+  def facts, do: [:approved]
 
   @impl true
-  def check(%{column: column}) when column in ["Build", "Review", "Done"], do: :pass
+  def check(%{approved: _approved}), do: :pass
   def check(_facts), do: :fail
 
   @impl true
