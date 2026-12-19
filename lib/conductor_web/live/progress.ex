@@ -9,8 +9,8 @@ defmodule ConductorWeb.Progress do
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
   - The roadmap graph, with the neighbours of each open Card for the dependency tray: `Queries.Roadmap`.
-  - The nine Performance measures and their trend over the last 4 weeks: `Queries.Performance.weeks/2`, in the words
-    of `ConductorWeb.ProgressMeasures`.
+  - Today's six Performance measures by the hour: `Queries.Performance.today/1`, in the words of
+    `ConductorWeb.ProgressMeasures` (conductor#581).
   """
 
   alias Conductor.Inputs.API.Queries.Lanes
@@ -21,9 +21,6 @@ defmodule ConductorWeb.Progress do
   alias ConductorWeb.ProgressRows
 
   require Logger
-
-  # The weeks of the trend of each measure.
-  @weeks 4
 
   # A load that takes longer, in ms, logs one warning line.
   @slow 2_000
@@ -45,7 +42,7 @@ defmodule ConductorWeb.Progress do
           cards: %{},
           draft: {"Draft", :not_running}
         },
-        weeks: []
+        today: %{period: nil, hours: []}
       })
 
   @doc """
@@ -63,7 +60,7 @@ defmodule ConductorWeb.Progress do
           lanes: fn -> lanes(scope) end,
           roadmap: fn -> roadmap(scope) end,
           to_do: fn -> to_do(scope) end,
-          measures: fn -> measures(scope) end
+          today: fn -> today(scope) end
         ],
         %{},
         []
@@ -99,9 +96,9 @@ defmodule ConductorWeb.Progress do
     :ok
   end
 
-  # The nine measures of each of the last weeks.
-  defp measures(scope) do
-    with {:ok, weeks} <- Performance.weeks(scope, @weeks), do: {:ok, %{weeks: weeks}}
+  # Today's six measures by the hour.
+  defp today(scope) do
+    with {:ok, today} <- Performance.today(scope), do: {:ok, %{today: today}}
   end
 
   # The lanes, and the time of the last Clock Fact.

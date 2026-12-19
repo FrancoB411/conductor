@@ -21,6 +21,110 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   @recorded_comment "The Engineer of conductor#84 wrote this comment to record the Gitea Adapter's comment call " <>
                       "(test/cassettes/gitea_add_comment.json). No approved input of this Card changed."
 
+  # dendral/conductor#581: the merged pull requests that Gitea updated since a time, each with its Card, Gitea's time of
+  # the merge and its merge commit. Recorded on Sat 2026-12-19 since 16:00 UTC: the search of the org's closed pull
+  # requests gives five, in Gitea's order. Each body's first line is `Closes #<n>`. The read of pull request 583 came
+  # later the same day through the Gitea MCP tool, because this session had no Gitea token to record it. It holds the
+  # fields that the Adapter and the Gitea twin's contract read. Its `merge_base` is the first parent of its merge
+  # commit, as in the four recorded reads.
+  test "merged_since gives each merged pull request updated since the time, with its Card and merge commit" do
+    with_gitea_stub("gitea_merges", fn ->
+      assert {:ok, merges} = Gitea.merged_since("2026-12-19T16:00:00Z")
+
+      assert Enum.sort_by(merges, & &1.merged_at) ==
+               [
+                 %{
+                   card: "conductor#589",
+                   merged_at: "2026-12-19T16:01:27Z",
+                   merge_commit: "ba354a2bcd2bd446465a6bfbb2056157c1587d89"
+                 },
+                 %{
+                   card: "conductor#505",
+                   merged_at: "2026-12-19T16:22:34Z",
+                   merge_commit: "29dd0ed8f578f18612720c328b92312e9d493a98"
+                 },
+                 %{
+                   card: "conductor#531",
+                   merged_at: "2026-12-19T16:37:53Z",
+                   merge_commit: "bfbfc726b905ae51c2265a93febb51a731c3df02"
+                 },
+                 %{
+                   card: "conductor#595",
+                   merged_at: "2026-12-19T16:53:47Z",
+                   merge_commit: "20cdba54d540092a7c790e7c8926c864332f65f0"
+                 },
+                 # Merged after 17:00: the Measures Sensor leaves it out of the 16:00 to 17:00 period.
+                 %{
+                   card: "conductor#529",
+                   merged_at: "2026-12-19T17:06:42Z",
+                   merge_commit: "270fc6d4d023245404c4d0e13356e84096e79bbf"
+                 }
+               ]
+    end)
+  end
+
+  # dendral/conductor#581: the forms of a body's first line, and the pull requests that count in no measure. A stub
+  # stands in for Gitea, since no recorded period holds each form.
+  test "merged_since reads the Card of each body form, and leaves out a pull request with no Card or no merge" do
+    pull = fn repo, number, merged_at, body ->
+      %{
+        "number" => number,
+        "repository" => %{"full_name" => repo},
+        "pull_request" => %{"merged" => merged_at != nil, "merged_at" => merged_at},
+        "body" => body
+      }
+    end
+
+    pulls = [
+      pull.("dendral/conductor", 1, "2026-12-19T16:10:00Z", "Closes dendral/harness#7\nmore"),
+      pull.("dendral/conductor", 2, "2026-12-19T16:20:00Z", "closes other-org/tool#8"),
+      # No Card on the first line, no merge, a word other than Closes, a repo of another org, and no body.
+      pull.("dendral/conductor", 3, "2026-12-19T16:30:00Z", "Fixes the build\nCloses #9"),
+      pull.("dendral/conductor", 4, nil, "Closes #10"),
+      pull.("dendral/conductor", 5, "2026-12-19T15:59:59Z", "Closes: #11"),
+      pull.("other-org/conductor", 6, "2026-12-19T16:40:00Z", "Closes #12"),
+      pull.("dendral/conductor", 7, "2026-12-19T16:50:00Z", nil),
+      # A repo path of three names and an issue with no number name no Card.
+      pull.("dendral/conductor", 8, "2026-12-19T16:55:00Z", "Closes a/b/c#13"),
+      pull.("dendral/conductor", 9, "2026-12-19T16:56:00Z", "Closes #x")
+    ]
+
+    Test.stub(Gitea, fn conn ->
+      case conn.request_path do
+        "/api/v1/repos/issues/search" ->
+          Test.json(conn, pulls)
+
+        "/api/v1/repos/dendral/conductor/pulls/1" ->
+          Test.json(conn, %{"merged" => true, "merge_commit_sha" => "c1"})
+
+        "/api/v1/repos/dendral/conductor/pulls/2" ->
+          Test.json(conn, %{"merged" => true})
+      end
+    end)
+
+    assert Route.cassette(fn ->
+             Gitea.merged_since("2026-12-19T16:00:00Z")
+           end) ==
+             {:ok,
+              [
+                %{card: "harness#7", merged_at: "2026-12-19T16:10:00Z", merge_commit: "c1"},
+                %{card: "other-org/tool#8", merged_at: "2026-12-19T16:20:00Z", merge_commit: nil}
+              ]}
+
+    # A failed read of a pull request fails the read.
+    Test.stub(Gitea, fn conn ->
+      case conn.request_path do
+        "/api/v1/repos/issues/search" -> Test.json(conn, Enum.take(pulls, 1))
+        _pull -> conn |> Plug.Conn.put_status(500) |> Test.json(%{"message" => "down"})
+      end
+    end)
+
+    assert {:error, _why} =
+             Route.cassette(fn ->
+               Gitea.merged_since("2026-12-19T16:00:00Z")
+             end)
+  end
+
   test "reads the column of a Card from the columns of the Conductor project" do
     with_gitea_stub("gitea_column_build", fn ->
       assert Gitea.column("conductor#17") == {:ok, "Build"}

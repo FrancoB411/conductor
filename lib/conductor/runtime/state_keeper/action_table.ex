@@ -1,8 +1,8 @@
 defmodule Conductor.Runtime.StateKeeper.ActionTable do
   @moduledoc """
   The helper of the StateKeeper that reads and writes the `actions` table, the Action log (conductor#59). Only the
-  StateKeeper and its StopRecorder call it, so the StateKeeper stays the one owner of the table
-  (guides/architecture/boundary.md, rule 11).
+  StateKeeper and its helpers call it: the StopRecorder, and `StateKeeper.PerformanceRecorder` for the starts of the
+  merged Cards. So the StateKeeper stays the one owner of the table (guides/architecture/boundary.md, rule 11).
 
   No function raises. A failed read or write (a busy SQLite, for one) gives `:error` and one error line in the log
   (`StateKeeper.Safely`), so the StateKeeper goes on.
@@ -48,6 +48,35 @@ defmodule Conductor.Runtime.StateKeeper.ActionTable do
     Safely.run("read the Action log of #{card}", fn ->
       Repo.all(from(action in Action, where: action.card == ^card, order_by: action.id))
     end)
+  end
+
+  @doc """
+  The start of each Card of `cards`, in one read, for the lead time of the Performance measures (conductor#581): its
+  first `move_into_build` that is done, else, for a Card that the Owner dragged into Build, its first `start_engineer`
+  that is done. A Card with neither has no start.
+  """
+  @spec starts([String.t()]) :: {:ok, %{String.t() => DateTime.t()}} | :error
+  def starts(cards) do
+    Safely.run("read the starts of the merged Cards", fn ->
+      from(action in Action,
+        where:
+          action.card in ^cards and action.result == "done" and
+            action.command in ["move_into_build", "start_engineer"],
+        order_by: action.id,
+        select: {action.card, action.command, action.at}
+      )
+      |> Repo.all()
+      |> Enum.group_by(&elem(&1, 0), &Tuple.delete_at(&1, 0))
+      |> Map.new(fn {card, entries} -> {card, start(entries)} end)
+    end)
+  end
+
+  # The first move into Build of a Card's entries, else its first start of its Engineer.
+  defp start(entries) do
+    case List.keyfind(entries, "move_into_build", 0) do
+      {_command, at} -> at
+      nil -> entries |> hd() |> elem(1)
+    end
   end
 
   @doc """
