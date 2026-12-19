@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.CardMarks do
   @moduledoc """
   The helper of the StateKeeper that keeps the marks of each Card it keeps, in memory only: whether the Card's
-  Engineer runs, the time of the Engineer's last state line, and whether the Card's Events may have given it jobs.
+  Engineer runs, and whether the Card's Events may have given it jobs.
 
   From each `Engineers` Fact it marks whether the Engineer of each Card runs, and gives the Events of the marks for the
   StateKeeper to publish:
@@ -10,7 +10,9 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
     each Fact (conductor#58, conductor#464). It is a level, not a change, so an end that Conductor missed still stops
     the Engineer at the next Poller pass. A running Engineer of a Card that the StateKeeper does not hold gets none: the
     Board Sensor reads that Card from Gitea first (`StateKeeper.cards_in/1`, conductor#541);
-  - an `EngineerEnded` Event for a Card whose work goes on and whose Engineer ran and runs no more (conductor#202).
+  - an `EngineerEnded` Event for each Card in Build or Review whose work goes on, with no running Engineer and no
+    Command in flight, at each Fact (conductor#202, conductor#538). It is a level too, so an Engineer that ended while
+    Conductor was down loses its `Building` label at the first Poller pass after the start.
 
   It also marks whether the TechLead's session runs, and gives a `TechLeadMissing` Event when a Fact first finds it
   missing (conductor#291).
@@ -25,29 +27,38 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   alias Conductor.Core.Events
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.TechLeadMissing
-  alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.CardTable
   alias Conductor.Runtime.StateKeeper.EngineerQueue
   alias Conductor.Runtime.StateKeeper.Settings
+  alias Conductor.Runtime.StateKeeper.StopTable
 
-  @doc "The Cards with their new Engineer marks from `fact`, and the Events of the marks."
-  @spec mark_engineers(%{String.t() => map()}, %{engineers: [map()]}) ::
+  @doc """
+  The Cards with their new Engineer marks from `fact`, and the Events of the marks. `acting` holds the Commands in
+  flight by Card (`StateKeeper.StopTable.acting/0`), or `:error` when the read failed: then no Card gives an
+  `EngineerEnded` Event this pass.
+  """
+  @spec mark_engineers(%{String.t() => map()}, %{engineers: [map()]}, map() | :error) ::
           {%{String.t() => map()}, [struct()]}
-  def mark_engineers(cards, %{engineers: engineers}) do
-    running = Map.new(engineers, &{&1.card, &1.at})
+  def mark_engineers(cards, %{engineers: engineers}, acting) do
+    running = Map.new(engineers, &{&1.card, true})
 
     {marked, events} =
       Enum.map_reduce(cards, [], fn {card, entry}, events ->
         now = Map.has_key?(running, card)
-        new = events(card, entry, now)
+        new = events(card, entry, now, acting == :error or Map.has_key?(acting, card))
 
-        {{card,
-          %{entry | engineer?: now, line_at: running[card], jobs?: entry.jobs? or new != []}},
-         events ++ new}
+        {{card, %{entry | engineer?: now, jobs?: entry.jobs? or new != []}}, events ++ new}
       end)
 
     {Map.new(marked), events}
   end
+
+  @doc """
+  The Commands in flight by Card, for `mark_engineers/3` (`StateKeeper.StopTable.acting/0`, conductor#538), or
+  `:error` when the read failed.
+  """
+  @spec acting() :: %{binary() => map()} | :error
+  def acting, do: with({:ok, acting} <- StopTable.acting(), do: acting)
 
   @doc """
   The new mark of the TechLead's session from `fact`, where the last Fact gave `was`, at the Clock time `at` (Unix
@@ -87,10 +98,10 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
     end
   end
 
-  defp events(card, %{facts: facts, walk: walk, engineer?: was, line_at: line_at}, now),
+  defp events(card, %{facts: facts, walk: walk}, now, acting?),
     do:
       Events.of_running(card, facts, walk, now) ++
-        EngineerEnded.of(card, {was, line_at}, now, Work.over?(facts, walk))
+        EngineerEnded.of(card, {facts, walk}, now, acting?)
 
   @doc "The turns of a new StateKeeper (`StateKeeper.EngineerQueue.new/0`)."
   defdelegate new_turns(), to: EngineerQueue, as: :new

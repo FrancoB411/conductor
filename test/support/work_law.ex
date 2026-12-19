@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
   - `cause/1`: the Cause that the Stops give the Card at a Clock Fact (`StateKeeper.StopView.of/2`, then
     `Conductor.Core.Stops.changes/3`);
   - `stops?/1`: whether one Poller pass picks the Stop Command that ends the Card's Engineer (the `Engineers` Fact
-    through `StateKeeper.CardMarks.mark_engineers/2`, then `Conductor.Core.CommandPicker.stop/1` of each `WorkEnded`).
+    through `StateKeeper.CardMarks.mark_engineers/3`, then `Conductor.Core.CommandPicker.stop/1` of each `WorkEnded`).
 
   The law: the Stops give `session-not-ended` if and only if the pass picks `stop_engineer` and that Command is done
   (`ending?`, conductor#491): until its result is in, Conductor still ends the session, so no Stop starts. It holds for
@@ -53,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
   @doc "True when one Poller pass picks the Stop Command that ends the Engineer of the Card of `state`."
   @spec stops?(state()) :: boolean()
   def stops?(state) do
-    {_cards, events} = CardMarks.mark_engineers(cards(state), %{engineers: engineers(state)})
+    {_cards, events} = CardMarks.mark_engineers(cards(state), %{engineers: engineers(state)}, %{})
 
     Enum.any?(
       for(%WorkEnded{} = event <- events, command <- CommandPicker.stop(event), do: command),
@@ -88,7 +88,6 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
         walk: %{stage: state.stage},
         results: %{},
         engineer?: state.engineer?,
-        line_at: nil,
         behind?: false,
         jobs?: false
       }

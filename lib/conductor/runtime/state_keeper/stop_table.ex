@@ -26,11 +26,15 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   @type stop :: Stop.t()
 
   @doc """
-  True when `command` moves a Card from one state to the next (`CommandModules.moves_card/0`, conductor#492, conductor#525): its run is the
-  Card's newest Command for `StateKeeper.StopView.keep_done/3` (conductor#496).
+  True when the run of `command` with the job's `args` moves a Card from one state to the next
+  (`CommandModules.moves_card/0`, conductor#492, conductor#525): its run is the Card's newest Command for
+  `StateKeeper.StopView.keep_acted/3` (conductor#496). A Stop Command with
+  `label_only` only removes the `Building` label, so it moves no Card: the StateKeeper picks it at each Poller pass for
+  a Card with no Engineer, such as a Card that waits for its turn (conductor#538).
   """
-  @spec acting_command?(binary()) :: boolean()
-  def acting_command?(command), do: command in CommandModules.moves_card()
+  @spec acting_run?(binary(), map()) :: boolean()
+  def acting_run?(command, args),
+    do: command in CommandModules.moves_card() and args["label_only"] != true
 
   @doc "The open Stop of each Card, by Card."
   @spec open() :: {:ok, %{binary() => Stop.t()}} | :error
@@ -113,7 +117,8 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   The Command in flight of each Card, by Card: the Command of its oldest job that Oban holds to run or runs, and the
   time that Conductor queued it (conductor#492). Only a Command that moves a Card counts (`CommandModules.moves_card/0`): a
   report of a Delay moves none. A job that waits for its Engineer's turn to end (Oban's snooze) is no Command in
-  flight: it waits on the Engineer, not on Conductor. A Card with a Command in flight is in the state "Conductor acts"
+  flight: it waits on the Engineer, not on Conductor. A removal of the `Building` label alone moves no Card either
+  (`acting_run?/2`, conductor#538). A Card with a Command in flight is in the state "Conductor acts"
   (`Conductor.Core.Stops`).
   """
   @spec acting() :: {:ok, %{binary() => %{command: binary(), since: DateTime.t()}}} | :error
@@ -125,6 +130,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
         where: job.worker == @worker and job.state in ["available", "executing"],
         where: fragment("json_extract(?, '$.command')", job.args) in ^commands,
         where: fragment("coalesce(json_extract(?, '$.snoozed'), 0) = 0", job.meta),
+        where: fragment("coalesce(json_extract(?, '$.label_only'), 0) = 0", job.args),
         # The oldest job wins: Map.new keeps the last value of each key.
         order_by: [desc: job.inserted_at, desc: job.id],
         select:
