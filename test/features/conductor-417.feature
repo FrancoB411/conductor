@@ -9,3 +9,8 @@ Feature: Pages count days in the Owner's time zone
     Given a day in July in America/New_York
     When Conductor counts that day
     Then the day starts at 04:00 UTC, not 05:00
+
+  Scenario: Today's hours start at the Owner's midnight
+    Given the time is 2026-12-10 15:30 UTC
+    When Conductor slices today into hours
+    Then the first hour starts at 2026-12-10 00:00 in America/New_York, and the last at 10:00

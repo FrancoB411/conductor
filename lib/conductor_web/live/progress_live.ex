@@ -1,8 +1,8 @@
 defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2): the Owner's
-  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the Milestones panel, and the
-  nine Performance measures with their trend over the last 4 weeks. Its look is the
+  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the Milestones panel, and
+  today's six Performance measures with their line over today's hours (conductor#581). Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -158,7 +158,7 @@ defmodule ConductorWeb.ProgressLive do
         rows={@data.shipped}
         picked={@top}
       />
-      <.panel id="performance" title={gettext("Performance")} count={gettext("the last 4 weeks")}>
+      <.panel id="performance" title={gettext("Performance")} count={gettext("today")}>
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           <.measure :for={measure <- @data.measures} {measure} />
         </div>

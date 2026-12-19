@@ -148,10 +148,6 @@ config :conductor, Conductor.Core.Stops,
   # before the Card gets `conductor-error` (conductor#492). Within it the Card has no Stop: "Conductor acts".
   acting_budget: 600
 
-# The Measures Sensor (conductor#94): the Owner's Gitea login, which tells the Owner's moves and merges from those of
-# the TechLead and Conductor. config/runtime.exs reads it from GITEA_OWNER in a release.
-config :conductor, Conductor.Inputs.Sensors.Measures, owner_login: "the-owner"
-
 # The AI Session Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.
 config :conductor, :ai_session, Conductor.Adapters.AISession.ClaudeCode
