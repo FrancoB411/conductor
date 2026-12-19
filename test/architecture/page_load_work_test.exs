@@ -72,19 +72,8 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
     :ok
   end
 
-  # The paths of the live routes of Conductor's pages, with no parameter: one test for each, so each starts with no
-  # expectation of Mimic.
-  @routes for(
-            %{
-              plug: Phoenix.LiveView.Plug,
-              path: path,
-              metadata: %{phoenix_live_view: {module, _, _, _}}
-            } <-
-              ConductorWeb.Router.__routes__(),
-            module |> inspect() |> String.starts_with?("ConductorWeb."),
-            not String.contains?(path, [":", "*"]),
-            do: path
-          )
+  # The paths of the live routes of Conductor's pages: one test for each, so each starts with no expectation of Mimic.
+  @routes ConductorWeb.DisplayLoads.page_routes()
 
   test "the router holds the live routes of the Progress and the Controls page" do
     assert "/progress" in @routes and "/controls" in @routes

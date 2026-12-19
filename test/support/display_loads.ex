@@ -35,6 +35,25 @@ defmodule ConductorWeb.DisplayLoads do
   def loading?(view), do: Phoenix.LiveView.Channel.async_pids(view.pid) != {:ok, []}
 
   @doc """
+  The paths of the live routes of Conductor's pages, with no parameter (conductor#603). The Storybook routes show the
+  parts, not a page of Conductor, so they are not in it.
+  """
+  @spec page_routes() :: [String.t()]
+  def page_routes,
+    do:
+      for(
+        %{
+          plug: Phoenix.LiveView.Plug,
+          path: path,
+          metadata: %{phoenix_live_view: {module, _, _, _}}
+        } <-
+          ConductorWeb.Router.__routes__(),
+        module |> inspect() |> String.starts_with?("ConductorWeb."),
+        not String.contains?(path, [":", "*"]),
+        do: path
+      )
+
+  @doc """
   Counts from now on the calls of `{module, function, arity}`, such as `ConductorWeb.Progress.load/1`, in each process
   that starts after this call, such as the task of a load. The trace ends with the test. `started/1` gives the count.
   """

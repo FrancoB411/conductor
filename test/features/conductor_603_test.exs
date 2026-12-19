@@ -347,21 +347,6 @@ defmodule Conductor.Features.Conductor603Test do
     view
   end
 
-  # The paths of the live routes of Conductor's pages, with no parameter.
-  defp page_routes,
-    do:
-      for(
-        %{
-          plug: Phoenix.LiveView.Plug,
-          path: path,
-          metadata: %{phoenix_live_view: {module, _, _, _}}
-        } <-
-          ConductorWeb.Router.__routes__(),
-        module |> inspect() |> String.starts_with?("ConductorWeb."),
-        not String.contains?(path, [":", "*"]),
-        do: path
-      )
-
   # A stub of `module.function/arity` that tells the test its process and its read, then calls the real function.
   defp noting(test, module, function, 0),
     do: fn -> note(test, module, function, []) end

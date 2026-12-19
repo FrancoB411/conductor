@@ -92,8 +92,8 @@ defmodule ConductorWeb.ProgressLive do
   def handle_async(:load, result, socket),
     do: {:noreply, socket |> loaded(result) |> load_ended(&load/1) |> draw_shown()}
 
-  # The drawings of the graphs `keys`, which `draw_shown/1` started. A crashed drawing, whose task logs the crash, leaves
-  # its drawer on its skeleton until the next load.
+  # The drawings of the graphs `keys`, which `draw_shown/1` started. A crashed drawing, whose task logs the crash,
+  # leaves its drawer on its skeleton until the next load.
   def handle_async({:draw, keys}, result, socket) do
     drawings = MilestoneDrawings.drawn(socket.assigns.drawings, keys, result)
     data = MilestoneDrawings.put(socket.assigns.data, drawings)
