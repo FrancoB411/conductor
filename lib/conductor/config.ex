@@ -1,6 +1,7 @@
 defmodule Conductor.Config do
   @moduledoc """
-  Loads the lifecycle rules and holds the settings that the Owner saves (guides/architecture/modules.md, section 4).
+  The Config boundary (guides/architecture/modules.md, section 4). It holds no code: the Transition and Check modules of
+  `Conductor.Core.Lifecycle` are the lifecycle rules, and `Conductor.Runtime.StateKeeper.Settings` saves each Setting.
 
   Config may call Core, the Authorizer and the Scope.
   """

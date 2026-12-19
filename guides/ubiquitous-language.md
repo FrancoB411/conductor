@@ -84,6 +84,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 
 - **Card** (Thing): One piece of work. The TechLead writes it as a GitHost issue.
 - **Card text** (Thing): The body of a Card's issue: its sections, such as its Story and the list of what it leaves out.
+- **Card spec** (Thing): The Card text as the Check `SpecValid` validates it: its required sections, its Story and its Reuse answers ([Validation and Review](architecture/validation-and-review.md#2-card-validation), `Conductor.Core.CardSpec`).
 - **Comment** (Thing): A comment on a Card or on its pull request. The Owner, the TechLead, an Engineer and Conductor each write Comments; a marker such as `from=engineer` names the writer. The Engineer's PreToolUse hook adds `from=engineer` to each Comment that an Engineer writes with the Gitea tools, so Conductor tells an Engineer only of Comments by others (kept by `test/features/conductor_350_test.exs`).
 - **Card state** (Thing): The Facts that the StateKeeper holds for a Card: its Card text, the Comments of the Owner and the TechLead, the results of its Checks and its CI result.
 - **Input** (Thing): A change of the Card state that the Engineer must act on: a change of the Card text, or a new Comment of the Owner or the TechLead. NotifyEngineer tells the Engineer of each Input once.
@@ -181,8 +182,5 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 
 A guide uses each word below, but no built part has it yet. The open Card that builds the part adds the term back.
 
-- MISSING: Card spec (card 199 builds the validation of a Card's spec).
-- MISSING: Rules (no Card builds the module; the Owner defines the word or removes it from the guides).
-- MISSING: TokenCounter (card 117 builds the token count).
 - MISSING: Expand (the shared [changing-code guide](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).
 - MISSING: Contract (the shared [changing-code guide](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check) defines it).

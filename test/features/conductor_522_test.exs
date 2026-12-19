@@ -45,7 +45,10 @@ defmodule Conductor.Features.Conductor522Test do
     {:ok, %{table: table(text, "### ReviewToDone"), code: code}}
   end
 
-  defthen ~r/^the table lists the same 5 Checks in the same order\z/, _, %{table: table, code: code} do
+  defthen ~r/^the table lists the same 5 Checks in the same order\z/, _, %{
+    table: table,
+    code: code
+  } do
     assert length(code) == 5
     assert table == code, "#{@card_lifecycle}: the ReviewToDone table lists #{inspect(table)}"
   end
@@ -67,12 +70,14 @@ defmodule Conductor.Features.Conductor522Test do
           _,
           %{texts: texts, withdraw: withdraw} do
     for {name, text} <- texts do
-      refute text =~ ~r/stays, with a warning|asks a person to push|unpushed work|push comes first/,
+      refute text =~
+               ~r/stays, with a warning|asks a person to push|unpushed work|push comes first/,
              "#{name} keeps a Card's user, or pushes its work, at the end of the Card's work"
     end
 
     for text <- [withdraw, moduledoc(ClaudeCode), moduledoc(CardUser)] do
-      assert text =~ "whatever the clone holds", "a text does not delete the user whatever the clone holds"
+      assert text =~ "whatever the clone holds",
+             "a text does not delete the user whatever the clone holds"
     end
   end
 

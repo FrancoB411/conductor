@@ -42,11 +42,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   `stop/1` ends the Engineer the way a person does (conductor#58): it types `/exit` and Enter into the session, so
   Claude Code quits and tells claude.ai that the session ended, and the Engineer leaves the Owner's sidebar. A signal
   that ends Claude Code tells claude.ai nothing, and the sidebar entry stays for a long time. So it waits up to
-  `stop_wait` milliseconds for the session to end, and only then ends it with `tmux kill-session`. Then it removes the
-  Card's user with its home and clone, unless the clone holds work that is not pushed: a change that is not committed,
-  or a commit that no branch of the remote holds. It judges the work by what the clone pushed, never by the commit IDs
-  of the merge, so a rebase does not keep a clone. A user whose clone holds such work stays, with a warning. `stop/1`
-  reads what is on the machine before each step, so a second call changes nothing.
+  `stop_wait` milliseconds for the session to end, and only then ends it with `tmux kill-session`. Then it deletes the
+  Card's user with its home and clone, whatever the clone holds: the Card's work lives in its pushed branch and its
+  pull request (conductor#478). No user stays for its work. `stop/1` reads what is on the machine before each step, so
+  a second call changes nothing.
 
   `restart/3` ends the session as `stop/1` does, keeps the user and its clone, and starts the session again in it, as
   `start/2` does (conductor#212). A restart that names a model writes it to the model file of the Card,
