@@ -15,7 +15,8 @@ defmodule ConductorWeb.LaneComponents do
 
   - in the stack, a Lane: `:id` (a DOM-safe id), `:number` (the whole number, such as `"#446"` or
     `"Dendral-Platform#758"`), `:title`, `:pill` (`{word, kind}`, as `Conductor.Core.Stops.pill/1` gives it), `:acting`
-    (true while Conductor runs a Command of the Card, conductor#492), `:time`
+    (true while Conductor runs a Command of the Card, conductor#492), `:on_deck` (true for a Card of the build queue,
+    which no Engineer runs yet, conductor#575), `:time`
     (the total time, such as `"48m"`), `:eta` or `:waits_on` (the line after the time), `:timing` (`:on_time`, `:late`
     past its ETA, `:delayed` once Conductor marks it Delayed), `:href`, `:pr` and `:pr_href`;
   - in a milestone graph, a node (`ConductorWeb.MilestoneGraph`): `:id`, `:number`, `:title`, `:pill`, `:state`
@@ -654,7 +655,7 @@ defmodule ConductorWeb.LaneComponents do
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 class="m-0 text-lg font-bold">{gettext("Engineers")}</h2>
           <p class="m-0 text-sm text-muted">
-            {gettext("%{count} running", count: length(@lanes))}
+            {count(@lanes)}
           </p>
         </div>
       </header>
@@ -677,6 +678,16 @@ defmodule ConductorWeb.LaneComponents do
       <% end %>
     </section>
     """
+  end
+
+  # The count of the running Lane cards, and of those of the build queue, `:on_deck` (conductor#575).
+  defp count(lanes) do
+    on_deck = length(for %{on_deck: true} <- lanes, do: true)
+    running = gettext("%{count} running", count: length(lanes) - on_deck)
+
+    if on_deck > 0,
+      do: gettext("%{running}, %{count} on deck", running: running, count: on_deck),
+      else: running
   end
 
   defp kind_class(:moving), do: "text-success"

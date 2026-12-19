@@ -64,7 +64,9 @@ defmodule Conductor.Core.Stops do
      text gets the Cause of the Rules below (conductor#94).
   13. The Card is in Build, no Engineer runs on it, and the Build queue holds it: it waits its turn while the Engineer
      limit is full (`Conductor.Core.Events.BuildQueue`, conductor#359): `engineer-waiting`. The Cause has no budget, so
-     it is no Delay: the wait is the design of the Engineer limit, and no person must act.
+     it is no Delay: the wait is the design of the Engineer limit, and no person must act. Its text names its place in
+     the build queue (`place`, the count of the Cards ahead of it, conductor#575): "next" or "2 ahead in the build
+     queue". The text changes when the place changes.
   13a. The Card is in Build, its Engineer is idle or ended, and it waits its turn in the merge queue of its repo: a green
      branch behind master with other Cards ahead of it (`queued`, the count of those Cards; `merging` of
      `Conductor.Core.Events.BuildQueue`, conductor#548): `merge-waiting`. Its text names its place, "2 ahead in the
@@ -174,7 +176,7 @@ defmodule Conductor.Core.Stops do
     {"ci-running", "CI", :machine},
     {"merge-not-run", "Merging", :machine},
     {"merge-waiting", "Queued", :machine},
-    {"engineer-waiting", "Starting", :machine},
+    {"engineer-waiting", "On deck", :machine},
     {"owner-decision", "Owner", :person},
     {"blocked", "Blocked", :person},
     {"pull-request-unlinked", "No PR", :person},
@@ -237,7 +239,8 @@ defmodule Conductor.Core.Stops do
   for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
   merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
   whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`, `:unknown` before
-  the first Build queue), the count of the Cards ahead of it in the merge queue of its repo (`queued`, nil for none,
+  the first Build queue), the count of the Cards ahead of it in that queue (`place`, nil for none, conductor#575), the
+  count of the Cards ahead of it in the merge queue of its repo (`queued`, nil for none,
   conductor#548), and the time since Conductor starts the Card's Engineer while no hook of its session came
   (`starting`, nil for none, conductor#472). Two Facts come from Conductor's own Commands (conductor#491): whether
   Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
@@ -263,6 +266,7 @@ defmodule Conductor.Core.Stops do
           optional(:irreversible?) => boolean(),
           optional(:merge_budget) => pos_integer(),
           optional(:waiting?) => boolean() | :unknown,
+          optional(:place) => non_neg_integer() | nil,
           optional(:queued) => pos_integer() | nil,
           optional(:merged?) => boolean(),
           optional(:ending?) => boolean(),
@@ -761,6 +765,12 @@ defmodule Conductor.Core.Stops do
 
   defp text("merge-waiting", %{queued: ahead}), do: "#{ahead} ahead in the queue"
 
+  # The place of a Card in the build queue (conductor#575): the head of the queue gets the next free Engineer.
+  defp text("engineer-waiting", %{place: 0}), do: "next"
+
+  defp text("engineer-waiting", %{place: ahead}) when is_integer(ahead),
+    do: "#{ahead} ahead in the build queue"
+
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)
 
@@ -793,10 +803,11 @@ defmodule Conductor.Core.Stops do
 
   defp last_command(_view), do: "."
 
-  # The new text of an open `conductor-error` Stop whose failed Command or error changed, and of an open `merge-waiting`
-  # Stop whose place changed (conductor#548); no change for any other Stop.
+  # The new text of an open `conductor-error` Stop whose failed Command or error changed, of an open `merge-waiting`
+  # Stop whose place changed (conductor#548), and of an open `engineer-waiting` Stop whose place in the build queue
+  # changed (conductor#575); no change for any other Stop.
   defp new_text(%{cause: cause} = open, view)
-       when cause in ["conductor-error", "merge-waiting"] do
+       when cause in ["conductor-error", "merge-waiting", "engineer-waiting"] do
     text = text(cause, view)
     if text == Map.get(open, :text), do: [], else: [{:text, text}]
   end

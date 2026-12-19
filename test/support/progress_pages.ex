@@ -120,7 +120,10 @@ defmodule ConductorWeb.ProgressPages do
           lane(46, "ci-running", 18 * 60, "Pushed commit 9b0e7d4: CI runs."),
           lane(182, nil, 12 * 60, "Ran start_engineer: the Owner moved the Card into Build."),
           lane(203, "merge-not-run", 5 * 60, "Posted 14 Check results on commit 3f2a1c0."),
-          lane(216, "owner-decision", 26 * 60, "Saved a Delay: the code review asks the Owner.")
+          lane(216, "owner-decision", 26 * 60, "Saved a Delay: the code review asks the Owner."),
+          # Two Cards of the build queue, after the running Cards, in Board order (conductor#575).
+          lane(231, "engineer-waiting", 7 * 60, nil),
+          lane(225, "engineer-waiting", 3 * 60, nil)
         ],
         owner: [
           delay(117, "owner-decision", "waiting on the Owner", 130 * 60),
@@ -186,7 +189,7 @@ defmodule ConductorWeb.ProgressPages do
       total: seconds + 31 * 60,
       eta: eta(cause),
       summary: summary(n),
-      pr: if(cause, do: n + 400)
+      pr: if(cause not in [nil, "engineer-waiting"], do: n + 400)
     }
 
   # The words of each Cause of the states, as `Conductor.Core.Stops.words/1` gives them.
@@ -195,6 +198,7 @@ defmodule ConductorWeb.ProgressPages do
   defp words("ci-failed"), do: "CI failed"
   defp words("merge-not-run"), do: "waiting on the merge"
   defp words("owner-decision"), do: "waiting on the Owner"
+  defp words("engineer-waiting"), do: "waiting for an Engineer"
 
   # The pill of each state, as `Conductor.Core.Stops.pill/1` gives it.
   defp pill(nil), do: {"Working", :moving}
@@ -202,9 +206,12 @@ defmodule ConductorWeb.ProgressPages do
   defp pill("ci-failed"), do: {"CI red", :broke}
   defp pill("merge-not-run"), do: {"Merging", :machine}
   defp pill("owner-decision"), do: {"Owner", :person}
+  defp pill("engineer-waiting"), do: {"On deck", :machine}
 
-  # The clock time at which each open Stop spends its time budget, in the Owner's zone; none while the Card works.
+  # The clock time at which each open Stop spends its time budget, in the Owner's zone; none while the Card works, and
+  # none for a Cause with no budget.
   defp eta(nil), do: nil
+  defp eta("engineer-waiting"), do: nil
   defp eta(_cause), do: "4:27 PM"
 
   # The first paragraph of the "Now We Can" of each Card: a long one for every fifth Card.

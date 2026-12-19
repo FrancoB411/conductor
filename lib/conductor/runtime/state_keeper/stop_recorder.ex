@@ -141,16 +141,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`) at the time of the last Clock Fact: each Card of
-  `cards` in Build or Review whose Engineer runs, by the newest `Engineers` Fact, with the state of its session, and its
-  title from `dependencies`, the newest `Dependencies` Fact or nil.
+  `cards` in Build or Review whose Engineer runs, by the newest `Engineers` Fact, with the state of its session, then
+  each Card of `waiting`, the build queue, in its order (conductor#575), and its title from `dependencies`, the newest
+  `Dependencies` Fact or nil.
   """
-  @spec lanes(t(), map(), map() | nil) ::
+  @spec lanes(t(), map(), [binary()], map() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
-  def lanes(stops, cards, dependencies),
+  def lanes(stops, cards, waiting, dependencies),
     do:
       PerformanceRecorder.lanes(
         cards,
-        with_states(stops, stops.engineers),
+        {with_states(stops, stops.engineers), waiting},
         dependencies,
         stops.now
       )

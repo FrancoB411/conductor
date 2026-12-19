@@ -270,6 +270,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     %{
       unreported: unreported(entry[:walk][:stage], entry[:facts], known.unreported[card]),
       waiting?: waiting?(card, known.waiting),
+      place: place(card, known.waiting),
       queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
       ending?: Map.get(done, :ending) == true,
@@ -280,6 +281,15 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp waiting?(_card, :unknown), do: :unknown
   defp waiting?(card, waiting), do: card in waiting
+
+  # The count of the Cards ahead of `card` in the build queue, the list that starts the Engineers in its order; nil for
+  # a Card that the queue does not hold (conductor#575).
+  defp place(_card, :unknown), do: nil
+  defp place(card, waiting), do: index(waiting, card, 0)
+
+  defp index([card | _rest], card, at), do: at
+  defp index([_other | rest], card, at), do: index(rest, card, at + 1)
+  defp index([], _card, _at), do: nil
 
   # True when the Card's pull request is merged: the GitHost Sensor read it, or Conductor merged its head
   # (conductor#491).

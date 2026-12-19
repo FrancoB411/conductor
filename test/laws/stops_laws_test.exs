@@ -1,8 +1,10 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542), as properties over
-  Card states and Command results:
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575), as
+  properties over Card states and Command results:
 
+  - A Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay
+    (conductor#575): its place is its place in the list from which `CommandPicker.admit/1` starts the Engineers.
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
     `owner-decision` or `no-reason` Stop in Review, and a session that no `stop_engineer` asked to end yet starts no
     `session-not-ended` Stop.
@@ -37,6 +39,7 @@ defmodule Conductor.Laws.StopsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
@@ -98,6 +101,59 @@ defmodule Conductor.Laws.StopsTest do
         assert Known.ender(stop.cause, false) == "build-queue", seen
         refute Stops.needs_action?(stop), seen
       end
+    end
+  end
+
+  #   Rule: A Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay
+  #   (conductor#575)
+  #     Given any Board order of the Build column, any Engineer limit and any count of running Engineers, and an open
+  #     Card in Build with no Engineer that the Build queue holds
+  #     When a Clock Fact comes, with any open Stop
+  #     Then its Stop is engineer-waiting, its text names its place in the waiting list of the Build queue, and it has
+  #     no time budget, so it is no Delay; an open engineer-waiting Stop keeps its id and gets the new text
+  #     And CommandPicker.admit/1 starts the Cards of that list in that order, so the Card that says "next" starts first
+  #   Scenario: Each waiting Card shows On deck and its place (conductor#575)
+  property "a Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay" do
+    check all(
+            state <- card_state(),
+            others <- uniq_list_of(map(integer(1..400), &"conductor##{&1}"), max_length: 6),
+            at <- integer(0..length(others)),
+            running <- integer(0..4),
+            limit <- integer(1..4),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      waiting = List.insert_at(others, at, @card)
+      state = %{state | stage: :build, closed?: false, hook: :none, waiting: waiting}
+
+      view = StopView.of(@card, known(state, %{}))
+      text = if at == 0, do: "next", else: "#{at} ahead in the build queue"
+      changes = Stops.changes(open_stop(open), view, @now)
+      seen = inspect({state, at, open, changes})
+
+      if open == "engineer-waiting" do
+        assert changes == [{:text, text}], seen
+      else
+        assert [{:start, %{cause: "engineer-waiting", text: ^text} = stop}] =
+                 for({:start, _fields} = start <- changes, do: start),
+               seen
+
+        assert Stops.time_left(stop, DateTime.add(@now, 30 * 24 * 3600)) == nil, seen
+        refute Stops.needs_action?(stop), seen
+      end
+
+      # The place comes from the same list that starts the Engineers: the free Engineers go to its top Cards, in order.
+      started =
+        for %{command: :start_engineer, card: card} <-
+              CommandPicker.admit(%{
+                waiting: waiting,
+                running: running,
+                limit: limit,
+                merging: []
+              }),
+            do: card
+
+      assert started == Enum.take(waiting, max(limit - running, 0)), seen
     end
   end
 

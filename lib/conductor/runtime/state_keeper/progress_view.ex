@@ -4,7 +4,9 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   (conductor#182): the lane of each active Engineer, and the roadmap graph. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of its tables (guides/architecture/boundary.md, rule 11).
 
-  - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact. A Card
+  - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact, then one
+    for each Card of the build queue with an open `engineer-waiting` Stop, in the order of the queue (conductor#575). A
+    Card
     with an open Stop is in the state of its Cause since the start of the Stop. A Card with no open Stop is working:
     since the end of its last Stop, or, with no Stop yet, since the last hook of its Engineer that changed its state
     (`Conductor.Core.EngineerState`). A working Card whose idle Engineer waits on its own background job has
@@ -52,34 +54,34 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   @doc """
   The lanes of `cards`, the StateKeeper's Cards, at `now`, the time of the last Clock Fact, with `engineers`, the
-  running Engineers with the state of their sessions, and `dependencies`, the newest `Dependencies` Fact or nil. The
-  Card of the lowest number comes first; before the first Clock Fact there is no lane. It gives `now` with the lanes,
+  running Engineers with the state of their sessions, `waiting`, the Cards of the build queue in its order, and
+  `dependencies`, the newest `Dependencies` Fact or nil. The running Card of the lowest number comes first; the Cards
+  of the build queue come after the running Cards (conductor#575); before the first Clock Fact there is no lane. It gives `now` with the lanes,
   so a reader counts the time of each to-do item from the same Clock.
   """
-  @spec lanes(map(), list(), map() | nil, DateTime.t() | nil) ::
+  @spec lanes(map(), {list(), [String.t()]}, map() | nil, DateTime.t() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
-  def lanes(_cards, _engineers, _dependencies, nil), do: {:ok, %{now: nil, lanes: []}}
+  def lanes(_cards, _sessions, _dependencies, nil), do: {:ok, %{now: nil, lanes: []}}
 
-  def lanes(cards, engineers, dependencies, now) do
+  def lanes(cards, {engineers, waiting}, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})
 
     with {:ok, stops} <- StopTable.all(),
          {:ok, acting} <- StopTable.acting() do
       by_card = by_card(stops)
 
-      lanes =
-        for {card, facts} <- active(cards, running),
-            do:
-              build(
-                card,
-                {by_card[card], running[card], acting[card]},
-                facts,
-                {dependencies, now}
-              )
-
-      {:ok, %{now: now, lanes: lanes}}
+      shown = shown(cards, running, waiting, by_card)
+      {:ok, %{now: now, lanes: build_all(shown, {by_card, running, acting}, {dependencies, now})}}
     end
   end
+
+  # The lane of each Card of `shown`, from its Stops, its Engineer and its Command in flight.
+  defp build_all(shown, {by_card, running, acting}, page),
+    do:
+      for(
+        {card, facts} <- shown,
+        do: build(card, {by_card[card], running[card], acting[card]}, facts, page)
+      )
 
   # The lane of `card` from its Stops, its Engineer and its Command in flight, with the parts of its Lane card.
   defp build(card, {stops, engineer, acting}, facts, {_dependencies, now} = page),
@@ -106,6 +108,19 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
       do: {card, facts}
     )
     |> Enum.sort_by(fn {card, _facts} -> key(card) end)
+  end
+
+  # The Cards of the lanes: those whose Engineer runs, then those of the build queue (conductor#575).
+  defp shown(cards, running, waiting, by_card),
+    do: active(cards, running) ++ on_deck(cards, waiting, by_card)
+
+  # The Cards of `waiting`, the build queue, each with its Facts, in the order of the queue: each with an open
+  # `engineer-waiting` Stop, from which its lane comes, as it needs no Engineer (conductor#575).
+  defp on_deck(cards, waiting, by_card) do
+    for card <- waiting,
+        match?(%{cause: "engineer-waiting", ended_at: nil}, List.last(by_card[card] || [])),
+        %{facts: facts} <- [cards[card]],
+        do: {card, facts}
   end
 
   # `stops`, the Stops of `card` (nil for none), the oldest start first, end with its open Stop, if it has one. A Card
