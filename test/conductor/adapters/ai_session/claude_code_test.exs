@@ -11,6 +11,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
   # Not async: the test changes the module's config, and puts the stand-in tmux first on the PATH of the whole VM.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Prompts
@@ -907,10 +908,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       on_exit(fn -> Application.put_env(:conductor, :ai_session_tools, tools) end)
 
-      assert Conductor.Adapters.AISession.renew_logins() == :ok
+      assert AISession.renew_logins() == :ok
 
       # The watch of the login reads the login file of each tool that keeps the logins (conductor#564).
-      assert Conductor.Adapters.AISession.login_files() == ClaudeCode.login_files()
+      assert AISession.login_files() == ClaudeCode.login_files()
 
       assert ClaudeCode.login_files() == [
                Application.fetch_env!(:conductor, ClaudeCode)[:claude_login]
