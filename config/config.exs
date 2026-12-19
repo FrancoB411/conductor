@@ -56,6 +56,10 @@ config :conductor, Conductor.Runtime.Poller,
   measures_every: 600_000,
   timeout: 60_000
 
+# The login watch (conductor#564) waits 500 ms after an event of the login file. So the events of one write give one
+# copy of the login.
+config :conductor, Conductor.Runtime.LoginWatch, settle: 500
+
 # The CILog Sensor (conductor#341) stops a read of the CI logs of a Card that runs past 60 seconds, as the Poller
 # stops a read: a test log is about 4 MB, and a red CI has a few failed jobs.
 config :conductor, Conductor.Inputs.Sensors.CILog, timeout: 60_000

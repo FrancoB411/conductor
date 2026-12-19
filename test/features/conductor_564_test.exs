@@ -70,8 +70,9 @@ defmodule Conductor.Features.Conductor564Test do
   end
 
   defwhen ~r/^Conductor's Claude login file changes\z/, _, %{login: login} do
-    watch = watch(login, &ClaudeCode.renew_logins/0)
+    # The write comes before the watch, so the real watcher sees none of it: only the events below reach the watch.
     File.write!(login, login("new access"))
+    watch = watch(login, &ClaudeCode.renew_logins/0)
 
     # Claude Code writes a temporary file and renames it over the login: inotify gives several events of one write.
     for events <- [[:moved_to], [:modified], [:modified, :closed]],
@@ -219,19 +220,18 @@ defmodule Conductor.Features.Conductor564Test do
     :ok
   end
 
-  # The login watch of `path` with a fake watcher: the test sends the events. `run` copies; the test hears of each copy.
+  # The login watch of `path`. The test sends the events in the form of `FileSystem`. `run` copies; the test hears of
+  # each copy.
   defp watch(path, run) do
     test = self()
 
     start_supervised!(
       {LoginWatch,
        path: path,
-       settle: 20,
        run: fn ->
          run.()
          send(test, :copied)
-       end,
-       watch: fn _dir -> {:ok, test} end}
+       end}
     )
   end
 

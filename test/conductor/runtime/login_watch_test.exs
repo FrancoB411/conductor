@@ -1,23 +1,18 @@
 defmodule Conductor.Runtime.LoginWatchTest do
   # conductor#564: Conductor copies the Claude login to each running Engineer when the login file changes, never on a
   # timer. The watch hands each change of the file to `run` once; a change of another file of the folder runs nothing.
-  use ExUnit.Case, async: true
+  # Not async: the Exceptions test empties the PATH, so no other test may start a program meanwhile.
+  use ExUnit.Case, async: false
 
   alias Conductor.Runtime.LoginWatch
 
   @moduletag :tmp_dir
 
-  # A watch of `login` whose `run` tells the test, with a fake watcher: the test sends the events that inotify sends.
+  # A watch of `login` whose `run` tells the test. The test sends the events that inotify sends, in the form of
+  # `FileSystem`; the real watcher of the empty folder sends none.
   defp watch(login) do
     test = self()
-
-    start_supervised!(
-      {LoginWatch,
-       path: login,
-       run: fn -> send(test, :copied) end,
-       settle: 20,
-       watch: fn _dir -> {:ok, test} end}
-    )
+    start_supervised!({LoginWatch, path: login, run: fn -> send(test, :copied) end})
   end
 
   defp event(watch, path, events), do: send(watch, {:file_event, self(), {path, events}})
@@ -60,20 +55,21 @@ defmodule Conductor.Runtime.LoginWatchTest do
     refute_receive :copied, 100
   end
 
-  test "Exceptions: a watcher that cannot start logs the error, and the watch copies nothing", %{
-    tmp_dir: tmp
-  } do
+  test "Exceptions: with no inotifywait on the PATH, the watch logs the error and copies nothing",
+       %{
+         tmp_dir: tmp
+       } do
+    path = System.get_env("PATH")
+    on_exit(fn -> System.put_env("PATH", path) end)
+    System.put_env("PATH", tmp)
+
     log =
       ExUnit.CaptureLog.capture_log(fn ->
-        start_supervised!(
-          {LoginWatch,
-           path: Path.join(tmp, ".credentials.json"),
-           run: fn -> send(self(), :copied) end,
-           watch: fn _dir -> :ignore end}
-        )
+        _watch = watch(Path.join(tmp, ".credentials.json"))
       end)
 
     assert log =~ "Conductor cannot watch the Claude login"
+    refute_receive :copied, 100
   end
 
   test "Boundaries: the end of the watcher copies nothing", %{tmp_dir: tmp} do
@@ -86,7 +82,7 @@ defmodule Conductor.Runtime.LoginWatchTest do
     login = Path.join(tmp, ".credentials.json")
     test = self()
 
-    start_supervised!({LoginWatch, path: login, run: fn -> send(test, :copied) end, settle: 20})
+    start_supervised!({LoginWatch, path: login, run: fn -> send(test, :copied) end})
 
     # inotifywait watches the folder only once it has started, and tells the watch nothing then: the test writes the
     # login again until a copy comes, for at most 5 seconds.

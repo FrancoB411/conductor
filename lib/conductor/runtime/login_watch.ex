@@ -6,7 +6,7 @@ defmodule Conductor.Runtime.LoginWatch do
   It watches the folder of the login file through inotify (the `file_system` library, as Phoenix live reload watches
   files), since Claude Code writes the login to a temporary file and renames it over the old one: a watch of the file
   itself would end at the first rename. Each event of the login file starts a wait of `settle` milliseconds, and the
-  events of one write within that wait give one copy (`run`). An event of any other file of the folder copies nothing.
+  events of one write within that wait give one copy (`run`). The wait comes from config (`settle`). An event of any other file of the folder copies nothing.
 
   The app starts it when config enables the Pollers, as it started the Poller of the logins before. A start of an
   Engineer still writes the login (`ClaudeCode.CardHome`), and a lost login stops the Card with `logged-out`, whose
@@ -20,8 +20,6 @@ defmodule Conductor.Runtime.LoginWatch do
   use GenServer
 
   require Logger
-
-  @default_settle 500
 
   @doc """
   The children of the app's supervisor: one watch of each file of `files` whose change runs `run`, when `pollers`, the
@@ -39,9 +37,7 @@ defmodule Conductor.Runtime.LoginWatch do
   end
 
   @doc """
-  Starts the watch with `opts`: `path`, the login file; `run`, the copy (zero arity); `settle`, the wait in
-  milliseconds that joins the events of one write; `watch`, which starts the watcher of a folder and subscribes the
-  caller (`FileSystem` when not given).
+  Starts the watch with `opts`: `path`, the login file, and `run`, the copy (zero arity).
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
@@ -49,9 +45,8 @@ defmodule Conductor.Runtime.LoginWatch do
   @impl true
   def init(opts) do
     path = Path.expand(Keyword.fetch!(opts, :path))
-    watch = Keyword.get(opts, :watch, &file_system/1)
 
-    case watch.(Path.dirname(path)) do
+    case file_system(Path.dirname(path)) do
       {:ok, _watcher} ->
         :ok
 
@@ -66,7 +61,7 @@ defmodule Conductor.Runtime.LoginWatch do
      %{
        path: path,
        run: Keyword.fetch!(opts, :run),
-       settle: Keyword.get(opts, :settle, @default_settle),
+       settle: Application.fetch_env!(:conductor, __MODULE__)[:settle],
        timer: nil
      }}
   end

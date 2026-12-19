@@ -3,7 +3,8 @@ defmodule Conductor.Runtime.Storage.SessionState do
   The state of one running AI session from its hooks: one row of the `session_states` table (conductor#121). The key is
   the Card of an Engineer, or `tech-lead`. It holds the fields of a `Conductor.Core.Facts.Engineer` but its tmux
   session, which the `Engineers` Fact gives. `refused` holds the refusal of the AI Coding Tool's guard that the session
-  is stuck on and how it is stuck (conductor#512), or nil. The column `prompted_at` of conductor#492 stays in the table
+  is stuck on and how it is stuck (conductor#512), or nil. `logged_out` is true from a lost login until the next
+  prompt (conductor#564). The column `prompted_at` of conductor#492 stays in the table
   for the old copy of a blue and green deploy, and this schema no longer reads it. Only the StateKeeper reads and writes
   the table (guides/architecture/boundary.md, rule 11), so the state of each session survives a restart of Conductor.
 
@@ -32,5 +33,6 @@ defmodule Conductor.Runtime.Storage.SessionState do
     field :seq, :integer
     field :jobs, :integer, default: 0
     field :refused, :map
+    field :logged_out, :boolean, default: false
   end
 end
