@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor208Test do
   # (conductor#138).
   use Conductor.PendingFeature, file: "conductor-208.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/208
+  # Card: https://git.dendral.net/dendral/conductor/issues/208
   # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 109), the Coolify Adapter;
   # guides/architecture/boundary.md#the-rules (line 32), rules 4 and 5: a Sensor reads through an Adapter.
   # Build: lib/conductor/adapters/coolify/ (Req on /api/v1/deployments and /api/v1/applications/{uuid}), a Sensor read
@@ -17,7 +17,7 @@ defmodule Conductor.Features.Conductor208Test do
   @tag card: 208
   pending "The Deploy after a merge succeeds"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/208
+  # Card: https://git.dendral.net/dendral/conductor/issues/208
   # Design: guides/ubiquitous-language.md#stops (line 116): a Stop has a Cause; the Card adds a Cause for a failed
   # Deploy.
   # Build: the Sensor Fact of a failed Deploy becomes a Stop of the Card with a Cause that names the Deploy, in the

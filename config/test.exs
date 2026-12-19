@@ -55,6 +55,7 @@ config :conductor, roadmap: nil
 # GITEA_PROJECT in the tests (conductor#115).
 config :conductor, Conductor.Adapters.GitHost.Gitea,
   url: "http://127.0.0.1:3000",
+  public_url: "https://git.dendral.net",
   org: "dendral",
   project: "Conductor",
   req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route],

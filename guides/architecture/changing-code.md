@@ -99,6 +99,7 @@ gate from another step of CI).
   Coolify runs in the old container, so it never makes the tables of the new code. An ENTRYPOINT script may migrate
   instead: `set -e`, then `/app/bin/migrate`, then `exec /app/bin/server`, or `exec "$@"` with a `CMD` that starts
   the server. `scripts/check-migrate-on-start.sh` fails PR QA when an app with migrations does neither.
+- **Each CI job runs in the image that the Dockerfile defines.** The stage `ci` of the `Dockerfile` stands on the builder image of the release, so CI and prod run the same Elixir and Debian. It holds each tool that a job needs. The image job of PR QA and Code Scan builds it once in the runner's Docker, and gives its tag to the other jobs. A job installs no package at its start: add a tool to the stage `ci` ([conductor#589](https://git.dendral.net/dendral/conductor/issues/589)) (checked by review: an `apt-get` or an image tag in a workflow diff shows at once).
 
 ---
 

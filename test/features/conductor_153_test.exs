@@ -4,7 +4,7 @@ defmodule Conductor.Features.Conductor153Test do
   # Cabbage test first, then builds until it passes (conductor#138).
   use Conductor.PendingFeature, file: "conductor-153.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
+  # Card: https://git.dendral.net/dendral/conductor/issues/153
   # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 143): the move into Build approves a
   # reversible Card and its merge; guides/architecture/card-lifecycle.md#reviewtodone (line 189): the Checks before
   # the merge.
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor153Test do
   @tag card: 153
   pending "A reversible platform Card merges with no harness step"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
+  # Card: https://git.dendral.net/dendral/conductor/issues/153
   # Design: guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 148), approval 2: the Conductor does
   # not merge a Card with the change/irreversible label; the platform's label and Conductor's become one.
   # Build: nothing new in Conductor when the label of Dendral-Platform is change/irreversible; the test proves the
@@ -29,7 +29,7 @@ defmodule Conductor.Features.Conductor153Test do
   @tag card: 153
   pending "An Irreversible platform Card waits for the Owner's merge"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
+  # Card: https://git.dendral.net/dendral/conductor/issues/153
   # Design: guides/architecture/tool-policy.md#1-the-rule (line 25): a refused command is a deny rule of the Authorizer
   # policy with a use line; the Owner alone applies Terraform (Dendral-Platform AGENTS.md, hard rule 6).
   # Build: a deny rule for terraform apply in the tool policy (lib/conductor/authorizer/tool_policy.ex) for the Engineer
@@ -40,7 +40,7 @@ defmodule Conductor.Features.Conductor153Test do
   @tag card: 153
   pending "terraform apply stays the Owner's"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/153
+  # Card: https://git.dendral.net/dendral/conductor/issues/153
   # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 284), "Board
   # sync": the Conductor acts only on the Cards of its Board, so the platform Cards move to it.
   # Build: the Owner's hand step moves each open Dendral-Platform Card to the Conductor Board, and the harness stops

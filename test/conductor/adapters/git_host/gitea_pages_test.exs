@@ -2,13 +2,17 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
   # dendral/conductor#17 and #20: the Gitea module reads a Gitea list page by page. The cassettes were recorded with a
   # page size of 2. Contract level: CI replays each cassette with no network
   # (Conductor.Adapters.GitHost.Gitea.Cassette). Not async: the test sets the page size in the app's config
-  # (Conductor.Adapters.GitHost.Gitea.Cassette.with_page_size/2).
+  # (Conductor.Adapters.GitHost.Gitea.Cassette.with_page_size/2). The last test (conductor#505) takes the public url
+  # out of that config, so it is here too.
   use ExUnit.Case, async: false
 
   import Conductor.Adapters.GitHost.Gitea.Cassette,
     only: [with_gitea_stub: 2, with_page_size: 2, with_archive_limit: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
+  alias Plug.Conn
+  alias Req.Test
 
   # dendral/conductor#160: the timeline of conductor#5 has 6 items, so with a page size of 2 the third page is full,
   # and Gitea answers the fourth, empty page with `null`.
@@ -46,5 +50,23 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
         assert bytes > 1_000
       end)
     end)
+  end
+
+  # dendral/conductor#505: a Conductor with no public url of Gitea reaches Gitea at one address. Its requests name no
+  # other host, and the links that it builds name the url of config.
+  test "with no public url, the requests and the links name the url of config" do
+    config = Application.fetch_env!(:conductor, Gitea)
+    Application.put_env(:conductor, Gitea, Keyword.delete(config, :public_url))
+    on_exit(fn -> Application.put_env(:conductor, Gitea, config) end)
+    test = self()
+
+    Test.stub(Gitea, fn conn ->
+      send(test, {:proto, Conn.get_req_header(conn, "x-forwarded-proto")})
+      Test.json(conn, %{"number" => 505, "state" => "open", "body" => ""})
+    end)
+
+    assert {:ok, _card} = Route.cassette(fn -> Gitea.card("conductor#505") end)
+    assert_received {:proto, []}
+    assert Gitea.card_link("conductor#505") == "#{config[:url]}/dendral/conductor/issues/505"
   end
 end
