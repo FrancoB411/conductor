@@ -57,6 +57,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   `tell_tech_lead` typed. The Owner's list holds each Wait that the TechLead did not see.
   """
 
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.StateKeeper.ScoreRecorder
@@ -289,14 +290,19 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Then records the
   Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). `queue` is the newest
   `BuildQueue` Event of the StateKeeper (nil before the first one): each Card it holds waits its turn for an Engineer
-  (conductor#359), and each Card whose start it names starts its Engineer (conductor#472). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
+  (conductor#359), each Card of its merge queue with Cards ahead waits its turn to merge (conductor#548), and each Card whose start it names starts its Engineer (conductor#472). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
   (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper to publish.
   """
   @spec update(
           t(),
           %{required(:now) => DateTime.t()},
           map(),
-          %{waiting: [binary()], starting: [binary()]} | nil
+          %{
+            required(:waiting) => [binary()],
+            required(:starting) => [binary()],
+            optional(:merging) => [BuildQueue.repo()]
+          }
+          | nil
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
@@ -310,6 +316,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     times = %{
       unreported: unreported,
       waiting: waiting(queue),
+      queued: queued(queue),
       starting: starting,
       done: done,
       acted: acted,
@@ -363,6 +370,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # The Cards that the newest Build queue holds: unknown before the first one (conductor#491).
   defp waiting(%{waiting: waiting}), do: waiting
   defp waiting(nil), do: :unknown
+
+  # The count of the Cards ahead of each Card in the merge queue of its repo (conductor#548); none before the first
+  # Build queue.
+  defp queued(%{merging: merging}), do: BuildQueue.ahead(merging)
+  defp queued(_queue), do: %{}
 
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})

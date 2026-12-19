@@ -183,7 +183,7 @@ defmodule Conductor.Core.Lifecycle do
     stop = %{
       stage: transition.from(),
       fix: fix,
-      fingerprint: fix_fingerprint(fix, facts, fingerprint, at),
+      fingerprint: fix_fingerprint(check, fix, facts, {fingerprint, at}),
       check: check
     }
 
@@ -193,11 +193,19 @@ defmodule Conductor.Core.Lifecycle do
   # A request at `at` to run CodeReviewPassed, the one Check whose fix is the code review, again keeps the newest commit
   # as the fingerprint of the review, even when a review of that commit exists (conductor#322): CheckRanAgain keys the
   # review with the time of the request, so ObanUniqueJob runs it once more, and drops the plain one.
-  defp fix_fingerprint(:review_code, %{pull_request: %{head: head}}, _fingerprint, at)
+  defp fix_fingerprint(_check, :review_code, %{pull_request: %{head: head}}, {_fingerprint, at})
        when is_binary(at),
        do: head
 
-  defp fix_fingerprint(fix, facts, fingerprint, _at), do: fingerprint(fix, facts, fingerprint)
+  # A stop at MasterCurrent with no request to run it again gives no fingerprint (`ReviewAgain.queued?/2`), so the
+  # Card's own Event updates no branch: the merge queue of the Build queue pass updates only the next green branch of
+  # each repo (conductor#548, `Conductor.Core.CommandPicker.admit/1`). NoConflicts keeps its fingerprint: its update
+  # only tells the Engineer of a conflict.
+  defp fix_fingerprint(check, fix, facts, {fingerprint, at}) do
+    if ReviewAgain.queued?(check, at),
+      do: nil,
+      else: fingerprint(fix, facts, fingerprint)
+  end
 
   # The time of the newest request to run `check` again that no review answered, or nil.
   defp again(check, facts), do: ReviewAgain.again(check, facts)

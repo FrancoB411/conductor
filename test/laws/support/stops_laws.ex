@@ -182,6 +182,7 @@ defmodule Conductor.Laws.Stops do
   defp cause_of(:ci_running), do: "ci-running"
   defp cause_of(:ci_failed), do: "ci-failed"
   defp cause_of(:merge_not_run), do: "merge-not-run"
+  defp cause_of(:merge_waiting), do: "merge-waiting"
   defp cause_of(:session_not_ended), do: "session-not-ended"
   defp cause_of(:conductor_error), do: "conductor-error"
   defp cause_of(:engineer_waiting), do: "engineer-waiting"

@@ -53,7 +53,52 @@ defmodule Conductor.Laws.StopsTest do
   # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
   @restart ~U[2026-12-16 17:05:52Z]
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
+
+  #   Rule: A green Card that waits its turn has a Stop that names its place, and no Delay (conductor#548)
+  #     Given any open Card in Build with green CI, an idle Engineer or none, and any count of Cards ahead of it in the
+  #     merge queue of its repo
+  #     When a Clock Fact comes, with any open Stop
+  #     Then its Stop is merge-waiting, never conductor-error or no-reason, its text names its place, and it has no time
+  #     budget, so it is no Delay; the Build queue ends it
+  #   Scenario: A waiting Card shows its place (conductor#548)
+  property "a green Card that waits its turn has a Stop that names its place, and no Delay" do
+    check all(
+            state <- card_state(),
+            hook <- member_of([:none, "Stop"]),
+            ahead <- integer(1..6),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      state = %{
+        state
+        | stage: :build,
+          closed?: false,
+          head: "head-2",
+          ci: "success",
+          checks: "head-2",
+          hook: hook,
+          waiting: []
+      }
+
+      view = StopView.of(@card, Map.put(known(state, %{}), :queued, %{@card => ahead}))
+      text = "#{ahead} ahead in the queue"
+      changes = Stops.changes(open_stop(open), view, @now)
+      seen = inspect({state, ahead, open, changes})
+
+      if open == "merge-waiting" do
+        assert changes == [{:text, text}], seen
+      else
+        assert [{:start, %{cause: "merge-waiting", text: ^text} = stop}] =
+                 for({:start, _fields} = start <- changes, do: start),
+               seen
+
+        assert Stops.time_left(stop, DateTime.add(@now, 30 * 24 * 3600)) == nil, seen
+        assert Known.ender(stop.cause, false) == "build-queue", seen
+        refute Stops.needs_action?(stop), seen
+      end
+    end
+  end
 
   #   Scenario: A merge that Conductor ran gives no merge-not-run Stop
   #   Scenario: An unread Build queue starts no Stop

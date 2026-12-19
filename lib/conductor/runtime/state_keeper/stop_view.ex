@@ -35,6 +35,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
           ended: %{binary() => DateTime.t()},
           waiting: [binary()] | :unknown,
+          queued: %{binary() => pos_integer()},
           starting: %{binary() => DateTime.t()},
           done: %{binary() => done()},
           acted: %{binary() => acted()},
@@ -169,7 +170,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
   time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
   merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
-  holds, `times.waiting` (conductor#359; `:unknown` before the first one, conductor#491), and the time since each
+  holds, `times.waiting` (conductor#359; `:unknown` before the first one, conductor#491), and the count of the Cards
+  ahead of each Card in the merge queue of its repo, `times.queued` (conductor#548), and the time since each
   Engineer starts with no hook yet, `times.starting` (conductor#472), and the results of Conductor's own Commands by
   Card, `times.done` (conductor#491), and the newest Command that moves each Card, `times.acted`, and the time of the
   StateKeeper's first Clock Fact, `times.known_from` (conductor#496). It reads the Command in flight of each Card and the end of its newest ended Stop
@@ -206,6 +208,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         unreported: times.unreported,
         merge_budget: times.merge_budget,
         waiting: times.waiting,
+        queued: Map.get(times, :queued, %{}),
         starting: times.starting,
         done: times.done,
         acted: times.acted,
@@ -267,6 +270,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     %{
       unreported: unreported(entry[:walk][:stage], entry[:facts], known.unreported[card]),
       waiting?: waiting?(card, known.waiting),
+      queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
       ending?: Map.get(done, :ending) == true,
       acted: Map.get(known, :acted, %{})[card],

@@ -210,8 +210,10 @@ defmodule Conductor.Features.Conductor49Test do
     {:ok, %{card: card}}
   end
 
+  # The first tick's walk stops at MasterCurrent. Since conductor#548 the Card's own Event updates no branch: the merge
+  # queue of the Build queue pass at the next tick's board reconcile updates it, as the next green branch of its repo.
   defwhen ~r/^the Walk runs BuildToReview\z/, _, %{card: card} do
-    tick(card)
+    ticks(card, 2)
     :ok
   end
 
