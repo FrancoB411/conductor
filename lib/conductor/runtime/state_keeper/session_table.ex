@@ -76,7 +76,10 @@ defmodule Conductor.Runtime.StateKeeper.SessionTable do
       seq: row.seq,
       jobs: row.jobs,
       refused: refusal(row.session, row.refused),
-      stuck: stuck(row.refused)
+      stuck: stuck(row.refused),
+      # Only a StopFailure of a lost login sets the hook `StopFailure`, and only a turn moves the hook on from it, which
+      # starts with the prompt that clears it (conductor#564).
+      logged_out: row.hook == "StopFailure"
     }
 
   # The refusal that the session is stuck on, and how, as the JSON of the column `refused` (conductor#512); nil for

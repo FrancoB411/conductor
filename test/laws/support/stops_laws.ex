@@ -95,11 +95,13 @@ defmodule Conductor.Laws.Stops do
   )
 
   # True when the Stop of `cause` names who can end it, when `over` tells whether its wait passed: none for no Stop, CI
-  # only while its wait runs, else the Build queue or the TechLead (conductor#516).
+  # only while its wait runs, Conductor only before its one restart of a logged-out Engineer (conductor#564), else the
+  # Build queue or the TechLead (conductor#516).
   defp ends?(cause, over), do: ends_right?(cause, Known.ender(cause, over), over)
 
   defp ends_right?(nil, ender, _over), do: ender == nil
   defp ends_right?(_cause, "ci", over), do: not over
+  defp ends_right?(_cause, "conductor", over), do: not over
   defp ends_right?(_cause, ender, _over), do: ender == "build-queue" or ender == "tech-lead"
 
   # True when `began` is no earlier than Conductor's start `from`, or `from` is unknown (conductor#516).
@@ -163,6 +165,7 @@ defmodule Conductor.Laws.Stops do
   defp cause_of(:conductor_error), do: "conductor-error"
   defp cause_of(:engineer_waiting), do: "engineer-waiting"
   defp cause_of(:engineer_not_started), do: "engineer-not-started"
+  defp cause_of(:logged_out), do: "logged-out"
   defp cause_of(:no_reason), do: "no-reason"
   defp cause_of(_kind), do: nil
 

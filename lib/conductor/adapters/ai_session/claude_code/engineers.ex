@@ -33,8 +33,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Engineers do
 
   @doc """
   Writes the Claude login of Conductor's user again into the home of each running Engineer's Linux user
-  (`ClaudeCode.Claude.write_login/1`), so each Engineer keeps a login that holds. A write that fails is logged, and the
-  next call writes it again.
+  (`ClaudeCode.Claude.write_login/1`), so each Engineer keeps a login that holds. A write that fails is logged; the next
+  change of the login writes it again, and so does the restart of an Engineer that lost its login (conductor#564).
   """
   @spec renew_logins(Path.t()) :: :ok
   def renew_logins(homes) do

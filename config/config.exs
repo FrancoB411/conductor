@@ -54,10 +54,7 @@ config :conductor, Conductor.Runtime.Poller,
   clock_every: 1_000,
   # The Measures Sensor reads every 10 minutes: a day's measures are due once, after the day ends (conductor#94).
   measures_every: 600_000,
-  timeout: 60_000,
-  # The Claude login of each Engineer's Linux user is a copy with no refresh token, so a Poller writes it again every 5
-  # minutes: a Claude Code that a call refused reads the file again (conductor#107).
-  login_every: 300_000
+  timeout: 60_000
 
 # The CILog Sensor (conductor#341) stops a read of the CI logs of a Card that runs past 60 seconds, as the Poller
 # stops a read: a test log is about 4 MB, and a red CI has a few failed jobs.
@@ -133,7 +130,10 @@ config :conductor, Conductor.Core.Stops,
     "engineer-waiting" => nil,
     "engineer-not-started" => 600,
     "blocked" => 1800,
-    "spec-invalid" => 1800
+    "spec-invalid" => 1800,
+    # A lost login (conductor#564): Conductor restarts the Engineer once, so a Stop that lasts 30 minutes waits on the
+    # TechLead.
+    "logged-out" => 1800
   },
   # The seconds from the start of an Engineer to its first hook (conductor#472). Within it the Card has no Stop; past
   # it the Card gets `engineer-not-started`. Most Engineers send their first hook within a minute: the clone and the AI

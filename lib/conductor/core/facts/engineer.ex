@@ -16,6 +16,9 @@ defmodule Conductor.Core.Facts.Engineer do
   `refused` is the refusal of the AI Coding Tool's guard that the Engineer is stuck on, and `stuck` says how
   (`Conductor.Core.Stops.Known.stuck/2`, conductor#512): the refusal is its newest hook, or it ended its turn right
   after the refusal. Both are nil once a later hook moves past the refusal.
+
+  `logged_out` is true when the session lost its login: a `StopFailure` with a login error ended its turn, and no
+  prompt came since (conductor#564). Its Card then has the Stop `logged-out`.
   """
 
   alias Conductor.Core.Facts.Refusal
@@ -32,9 +35,23 @@ defmodule Conductor.Core.Facts.Engineer do
           jobs: non_neg_integer(),
           refused: Refusal.t() | nil,
           stuck: Known.stuck(),
+          logged_out: boolean(),
           seq: non_neg_integer()
         }
 
   @enforce_keys [:card, :session]
-  defstruct [:card, :session, :hook, :at, :text, :from, :list, :refused, :stuck, jobs: 0, seq: 0]
+  defstruct [
+    :card,
+    :session,
+    :hook,
+    :at,
+    :text,
+    :from,
+    :list,
+    :refused,
+    :stuck,
+    jobs: 0,
+    logged_out: false,
+    seq: 0
+  ]
 end

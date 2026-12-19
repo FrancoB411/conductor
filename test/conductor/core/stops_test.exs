@@ -640,6 +640,67 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#564: an Engineer whose session lost its Claude login stops its Card with `logged-out`. Conductor writes
+  # the login and restarts the Engineer once; a login that fails again after that restart waits on the TechLead.
+  describe "a lost login (conductor#564)" do
+    @failed ~U[2026-12-01 13:30:00Z]
+
+    defp logged_out,
+      do: engineer("StopFailure", logged_out: true, at: @failed, text: "Failed to authenticate.")
+
+    defp restarted(at),
+      do: %{command: "restart_engineer", at: at, done?: true}
+
+    test "a logged-out Engineer stops its Card in Build or Review from its StopFailure, with the pill Logged out" do
+      for stage <- [:build, :review] do
+        assert [{:start, %{cause: "logged-out", began_at: @failed, text: text}}] =
+                 Stops.changes(nil, view(stage: stage, engineer: logged_out()), @now)
+
+        assert text =~ "Conductor writes the login again and restarts the Engineer once"
+        assert text =~ "Failed to authenticate."
+      end
+
+      assert Stops.words("logged-out") == "logged out"
+      assert Stops.pill("logged-out") == {"Logged out", :broke}
+    end
+
+    test "Conductor ends the first Stop: it needs no action of the TechLead" do
+      [{:start, stop}] = Stops.changes(nil, view(engineer: logged_out()), @now)
+      assert Known.ender("logged-out", false) == "conductor"
+      refute Stops.needs_action?(stop)
+    end
+
+    test "a login that fails again after Conductor's restart waits on the TechLead" do
+      view = view(engineer: logged_out(), acted: restarted(~U[2026-12-01 13:20:00Z]))
+      [{:start, stop}] = Stops.changes(nil, view, @now)
+
+      assert stop.text =~ "failed again after Conductor restarted the Engineer"
+      assert Known.ender("logged-out", true) == "tech-lead"
+      assert Stops.needs_action?(stop)
+    end
+
+    test "a restart that Conductor queues or runs keeps the Stop open" do
+      open = %{cause: "logged-out", began_at: @failed}
+      acting = %{command: "restart_engineer", since: ~U[2026-12-01 13:32:00Z]}
+      assert Stops.changes(open, view(engineer: logged_out(), acting: acting), @now) == []
+    end
+
+    test "the next prompt ends the Stop, ended by its sender" do
+      open = %{cause: "logged-out", began_at: @failed}
+      working = engineer("UserPromptSubmit", from: "conductor", at: ~U[2026-12-01 13:40:00Z])
+
+      assert [{:end, ~U[2026-12-01 13:40:00Z], "conductor"}] =
+               Stops.changes(open, view(engineer: working), @now)
+    end
+
+    test "Boundaries: a Card in Draft or whose work is over gets no logged-out Stop" do
+      assert Stops.changes(nil, view(stage: :draft, engineer: logged_out()), @now) == []
+
+      assert [{:start, %{cause: "session-not-ended"}}] =
+               Stops.changes(nil, view(stage: :done, engineer: logged_out(), ending?: true), @now)
+    end
+  end
+
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
       refute Stops.needs_action?(%{cause: "ci-running", text: "Pushed."})
@@ -1155,13 +1216,14 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.pill("ci-failed") == {"CI red", :broke}
       assert Stops.pill(:working) == {"Working", :moving}
       assert Stops.pill("no-reason") == {"Stopped", :not_running}
-      assert Stops.pill(:logged_out) == {"Logged out", :broke}
+      assert Stops.pill("logged-out") == {"Logged out", :broke}
     end
 
     test "has a pill for each Cause that has words" do
       for cause <-
             ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run engineer-not-started
-                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged) do
+                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged
+                      logged-out) do
         assert {word, kind} = Stops.pill(cause)
         assert String.length(word) <= 10
         assert kind in [:moving, :machine, :person, :broke, :not_running]

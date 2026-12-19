@@ -22,5 +22,5 @@ defmodule Conductor.Runtime do
       Conductor.Scope,
       Conductor.Turns
     ],
-    exports: [StateKeeper, StateKeeper.Stops, EventBus, Poller]
+    exports: [StateKeeper, StateKeeper.Stops, EventBus, Poller, LoginWatch]
 end

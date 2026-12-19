@@ -32,7 +32,12 @@ defmodule Conductor.Core.Stops do
      `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
      (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
      text.
-  6a. Conductor acts (conductor#492): a Command that moves the Card is queued or runs (`acting`; the list is
+  6a. The Engineer's session lost its Claude login (`logged_out`, conductor#564): `logged-out`, from the end of the
+     turn that failed. Conductor ends it once: the Stop shows, and the CommandPicker restarts the Engineer, whose start
+     writes the login again (`ender/1`). The prompt of the new session ends the Stop. A login that fails again after
+     that restart (`acted` is a `restart_engineer` that is done) waits on the TechLead: Conductor's own login is out of
+     date, so no restart helps. It comes before Rule 6b, so the restart that Conductor queues keeps the Stop open.
+  6b. Conductor acts (conductor#492): a Command that moves the Card is queued or runs (`acting`; the list is
      `StateKeeper.StopTable`'s). It takes the place of the Cause that the Rules below give, so the Card has no Stop
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
@@ -112,7 +117,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.Refusals
   alias Conductor.Core.Stops.Known
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started logged-out no-reason)
 
   # The time budget of each Cause in seconds, or nil for none (`config :conductor, Conductor.Core.Stops, budgets:`).
   # merge-not-run starts once the merge budget after the green CI passed, so its own budget is 0: it is a Delay at once.
@@ -147,6 +152,7 @@ defmodule Conductor.Core.Stops do
     "pull-request-unlinked" => "pull request not linked",
     "engineer-waiting" => "waiting for an Engineer",
     "engineer-not-started" => "Engineer did not start",
+    "logged-out" => "logged out",
     "not-acknowledged" => "not seen by the TechLead",
     # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
     background: "waiting on its background job"
@@ -170,7 +176,7 @@ defmodule Conductor.Core.Stops do
     {"spec-invalid", "Spec", :broke},
     {:asking, "Asking", :person},
     {:idle, "Idle", :not_running},
-    {:logged_out, "Logged out", :broke},
+    {"logged-out", "Logged out", :broke},
     {"conductor-error", "Error", :broke},
     {"engineer-not-started", "No start", :broke},
     {"no-reason", "Stopped", :not_running},
@@ -192,6 +198,9 @@ defmodule Conductor.Core.Stops do
 
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
   @no_ci_started "No CI started on commit "
+
+  # The start of the text of a `logged-out` Stop after Conductor's restart (conductor#564): the TechLead must act.
+  @login_again "The Engineer's Claude login failed again after Conductor restarted the Engineer"
 
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
@@ -396,7 +405,6 @@ defmodule Conductor.Core.Stops do
           | :working
           | :asking
           | :idle
-          | :logged_out
           | :draft
           | :done
           | :deploying
@@ -417,12 +425,20 @@ defmodule Conductor.Core.Stops do
   TechLead's to-do list. A quiet item reaches the Owner as a Delay when its time budget runs out.
   """
   @spec needs_action?(%{required(:cause) => String.t(), optional(atom()) => term()}) :: boolean()
-  def needs_action?(%{cause: cause} = item),
-    do: Known.ender(cause, past_wait?(item)) == "tech-lead"
+  def needs_action?(item), do: ender(item) == "tech-lead"
+
+  @doc """
+  Who ends the Stop of `item` (`Known.ender/2`): CI, the Build queue, Conductor or the TechLead. Conductor ends a
+  `logged-out` Stop by the restart of the Engineer, once; past that restart its text says the login failed again, and
+  the TechLead ends it (conductor#564).
+  """
+  @spec ender(%{required(:cause) => String.t(), optional(atom()) => term()}) :: Known.ender()
+  def ender(%{cause: cause} = item), do: Known.ender(cause, past_wait?(item))
 
   # True when the wait of the Stop of `item` passed: its text names the checks that no CI started past
   # "No CI started after".
   defp past_wait?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
+  defp past_wait?(%{cause: "logged-out", text: @login_again <> _rest}), do: true
   defp past_wait?(_item), do: false
 
   @doc """
@@ -505,6 +521,9 @@ defmodule Conductor.Core.Stops do
     do: {"guard-refused", DateTime.from_unix!(at)}
 
   defp rules(%{conductor_error: text}, _now) when is_binary(text), do: {"conductor-error", nil}
+
+  # The Engineer's session lost its Claude login (conductor#564): from the end of the turn that failed.
+  defp rules(%{engineer: %Engineer{logged_out: true, at: at}}, _now), do: {"logged-out", at}
 
   # Conductor acts: a Command of the Card is queued or runs (conductor#492). It takes the place of the Cause that the
   # Rules below give, until the Command's result comes, and gives `conductor-error` past the acting budget. A Card that
@@ -708,6 +727,14 @@ defmodule Conductor.Core.Stops do
       "This Card waits on Conductor's next Command, and Conductor ran none for " <>
         "#{div(@acting_budget, 60)} minutes" <> last_command(view) <> " Conductor has a bug."
 
+  defp text("logged-out", view),
+    do:
+      String.slice(
+        logged_out(Map.get(view, :acted)) <> said(view.engineer),
+        0,
+        @text_length
+      )
+
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)
 
@@ -717,6 +744,19 @@ defmodule Conductor.Core.Stops do
 
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
+
+  # What a `logged-out` Stop waits on (conductor#564): Conductor's one restart, or the TechLead once that restart ran.
+  defp logged_out(%{command: "restart_engineer", done?: true}),
+    do:
+      @login_again <>
+        ": Conductor's own Claude login is out of date. The TechLead asks the Owner to log Conductor's user in again."
+
+  defp logged_out(_acted),
+    do:
+      "The Engineer's session lost its Claude login: Conductor writes the login again and restarts the Engineer once."
+
+  defp said(%Engineer{text: text}) when is_binary(text), do: " The session said: " <> text
+  defp said(_engineer), do: ""
 
   # The newest Command of the Card and its time, or the StateKeeper's first Clock Fact (conductor#496).
   defp last_command(%{acted: %{command: command, at: at}}),

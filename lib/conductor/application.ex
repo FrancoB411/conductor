@@ -18,11 +18,13 @@ defmodule Conductor.Application do
       Conductor.Adapters
     ]
 
+  alias Conductor.Adapters.AISession
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorReads
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.Deploy
+  alias Conductor.Runtime.LoginWatch
   alias Conductor.Runtime.Poller
   alias Conductor.Tokens
 
@@ -59,26 +61,27 @@ defmodule Conductor.Application do
 
   # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. Then the
   # first Clock Fact, so each read of the time finds one (conductor#126). After Oban, the start hands the Command that
-  # writes the settings of the TechLead's session (conductor#72). The Poller of the Engineers' logins comes last.
+  # writes the settings of the TechLead's session (conductor#72). The watch of the Claude login comes last.
   defp work do
     pollers = Application.get_env(:conductor, Poller, [])
 
     [Conductor.Runtime.StateKeeper, Clock, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
-      SettingsJob.children() ++ PollerPass.children(pollers) ++ login_keeper(pollers)
+      SettingsJob.children() ++ PollerPass.children(pollers) ++ login_watch(pollers)
   end
 
-  # Each Engineer runs as its Card's Linux user with a copy of the Claude login, so a Poller writes the login again
-  # while the Pollers of the Sensors run (conductor#107).
-  defp login_keeper(pollers) do
+  # Each Engineer runs as its Card's Linux user with a copy of the Claude login, so the watch of the login file copies
+  # it again at each change, while the Pollers of the Sensors run (conductor#107, conductor#564).
+  defp login_watch(pollers) do
     if Keyword.get(pollers, :enabled, false),
-      do: [
-        Poller.child_spec(
-          run: &Conductor.Adapters.AISession.renew_logins/0,
-          every: Keyword.fetch!(pollers, :login_every),
-          timeout: Keyword.fetch!(pollers, :timeout),
-          name: :conductor_engineer_logins
-        )
-      ],
+      do:
+        for(
+          path <- AISession.login_files(),
+          do:
+            Supervisor.child_spec(
+              {LoginWatch, path: path, run: &AISession.renew_logins/0},
+              id: {LoginWatch, path}
+            )
+        ),
       else: []
   end
 

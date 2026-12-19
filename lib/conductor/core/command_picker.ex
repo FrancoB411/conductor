@@ -90,6 +90,7 @@ defmodule Conductor.Core.CommandPicker do
   @close_epic CommandNames.name!(:close_epic)
   @start_tech_lead CommandNames.name!(:start_tech_lead)
   @tell_tech_lead CommandNames.name!(:tell_tech_lead)
+  @restart_engineer CommandNames.name!(:restart_engineer)
 
   # Each Stage, its Board column, and its place in the order of the Stages. The places are written out, so the module
   # needs no Enum to count them, and stays within the limit of its dependencies.
@@ -352,8 +353,11 @@ defmodule Conductor.Core.CommandPicker do
   - `:not_acknowledged`: `:report_delay` with the Event's comment, for a Wait that the TechLead did not see in time
     (conductor#275). Its fingerprint is `<card>:not-acknowledged:<stop id>`, so it alerts once, and the Stop's own
     Delay later alerts again.
-  - `:shown` and `:ended`: no Command. The Progress page shows the state of each Card (conductor#182), so Conductor
-    writes no label on the Board.
+  - `:shown` of a `logged-out` Stop that Conductor ends (conductor#564): `:restart_engineer`, whose start writes the
+    Claude login again. Its fingerprint is `<card>:logged-out:<stop id>`, so each Stop gives one restart at most, and
+    a login that fails again after it gives a Stop that the TechLead ends, with no restart.
+  - Each other `:shown`, and `:ended`: no Command. The Progress page shows the state of each Card (conductor#182), so
+    Conductor writes no label on the Board.
 
   ObanUniqueJob drops a repeat, such as the Event of an open Stop again after a restart. `pick/1` does not call it, so
   the laws of `pick/1` stay as they are.
@@ -373,6 +377,15 @@ defmodule Conductor.Core.CommandPicker do
         text: comment
       }
     ]
+
+  def show(%StopChanged{
+        card: card,
+        stop: stop,
+        change: :shown,
+        cause: "logged-out",
+        ender: "conductor"
+      }),
+      do: [%{command: @restart_engineer, card: card, fingerprint: "#{card}:logged-out:#{stop}"}]
 
   def show(%StopChanged{}), do: []
 

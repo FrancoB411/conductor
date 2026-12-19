@@ -395,6 +395,32 @@ defmodule Conductor.Core.CommandPickerTest do
     assert CommandPicker.show(event.(:ended)) == []
   end
 
+  # conductor#564: a lost login that Conductor ends restarts the Engineer once for each Stop; the restart writes the
+  # login again. A lost login that the TechLead ends, after that restart, restarts nothing.
+  test "show/1 restarts a logged-out Engineer once when its Stop shows and Conductor ends it" do
+    event = fn ender ->
+      %StopChanged{
+        card: "conductor#7",
+        stop: 42,
+        change: :shown,
+        cause: "logged-out",
+        ender: ender
+      }
+    end
+
+    assert CommandPicker.show(event.("conductor")) == [
+             %{
+               command: :restart_engineer,
+               card: "conductor#7",
+               fingerprint: "conductor#7:logged-out:42"
+             }
+           ]
+
+    assert CommandPicker.show(event.("tech-lead")) == []
+    assert CommandPicker.show(%{event.("conductor") | change: :ended}) == []
+    assert CommandPicker.show(%{event.("conductor") | cause: "ci-running"}) == []
+  end
+
   defp column(:draft), do: "Draft"
   defp column(:build), do: "Build"
   defp column(:review), do: "Review"
