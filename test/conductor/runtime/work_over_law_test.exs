@@ -84,7 +84,7 @@ defmodule Conductor.Runtime.WorkOverLawTest do
 
   property "an empty StateKeeper publishes no WorkEnded Event at any Engineers Fact" do
     check all(engineers <- list_of(engineer(), max_length: 6), max_runs: 300) do
-      {cards, events} = CardMarks.mark_engineers(%{}, %{engineers: engineers})
+      {cards, events} = CardMarks.mark_engineers(%{}, %{engineers: engineers}, %{})
       assert cards == %{}
       assert for(%WorkEnded{} = event <- events, do: event) == [], inspect(engineers)
     end

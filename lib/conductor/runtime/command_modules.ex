@@ -6,7 +6,7 @@ defmodule Conductor.Runtime.CommandModules do
   Command modules do not hold exactly the names of that list. ObanUniqueJob calls it for each job it runs.
   """
 
-  use Conductor.CommandFiles, [:modules, :run_off_board, :moves_card]
+  use Conductor.CommandFiles, [:modules, :run_off_board, :moves_card, :inputs]
 
   alias Conductor.Core.CommandNames
   alias Conductor.Scope
@@ -33,6 +33,20 @@ defmodule Conductor.Runtime.CommandModules do
     def run(unquote(name), scope, args),
       do: unquote(module).run(scope, unquote(module).__params__(args))
   end
+
+  @doc """
+  The name of each Command, as `Conductor.Core.CommandNames` lists it: ObanUniqueJob calls it when it compiles, and
+  makes one `perform/1` clause for each.
+  """
+  @spec names() :: [atom()]
+  def names, do: CommandNames.all()
+
+  @doc """
+  The params that are the input of the Command `name`, as it declares them with `input` (conductor#574): ObanUniqueJob
+  keys a fix Command by the hash of its name and these params. None for a Command that declares none.
+  """
+  @spec inputs(atom()) :: [atom()]
+  def inputs(name), do: Keyword.get(@command_inputs, name, [])
 
   @doc """
   The name of each Command that declares `run_off_board: true`, as its job names it: a removal of its Card from the

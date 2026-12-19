@@ -63,25 +63,29 @@ defmodule Conductor.Runtime.RedCITest do
         Map.merge(Map.delete(walk, :check), %{
           card: card,
           column: "Build",
+          head: "c0ffee1",
           failed_commits: ["c0ffee1"]
         })
       )
 
     for _walk <- 1..100, do: :ok = EventBus.publish(event)
 
-    assert Repo.all(
-             from(job in Oban.Job,
-               where: fragment("json_extract(?, '$.command')", job.args) == "tell_engineer",
-               select: job.args
-             )
-           ) == [
+    # ObanUniqueJob keys the tell by the red commit it names (conductor#574).
+    assert [
              %{
-               "card" => card,
+               "card" => ^card,
                "command" => "tell_engineer",
-               "fingerprint" => "c0ffee1",
+               "commit" => "c0ffee1",
+               "fingerprint" => "v1:" <> _,
                "reason" => "Told the Engineer: CI failed on commit c0ffee1."
              }
-           ]
+           ] =
+             Repo.all(
+               from(job in Oban.Job,
+                 where: fragment("json_extract(?, '$.command')", job.args) == "tell_engineer",
+                 select: job.args
+               )
+             )
   end
 
   # End-to-end on the walking skeleton: the Poller's loop, the test GitHost and the test Engineer.

@@ -1,6 +1,8 @@
 defmodule Conductor.Features.Conductor202Test do
   # dendral/conductor#202: the Owner sees the Building label only on a Card whose Engineer runs, because Conductor
   # removes it whenever the Engineer stops.
+  # dendral/conductor#538: the end of an Engineer is a level that each Poller pass reads, not a change that Conductor
+  # saw. So the label also leaves a Card whose Engineer ended while Conductor was down, and stays while a start runs.
   # The scenarios run on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
   # (test/support/fake_ai_session.ex): the Owner drags the Card into Build, and each step runs one Poller pass, then each
   # Command it picked. The test counts the Commands that ran through ObanUniqueJob's jobs.
@@ -15,7 +17,9 @@ defmodule Conductor.Features.Conductor202Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
 
   # Sat 2026-12-05, 10:00 AM EST: the Engineer writes its last state line.
@@ -86,6 +90,91 @@ defmodule Conductor.Features.Conductor202Test do
     :ok
   end
 
+  # Scenario: An Engineer ends while Conductor is down (conductor#538)
+
+  defgiven ~r/^a Card in Build with the Building label, and its Engineer ended while Conductor was down\z/,
+           _,
+           %{card: card} do
+    started_with_label(card)
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    :ok = FakeAISession.stop(card)
+    :ok
+  end
+
+  defwhen ~r/^Conductor restarts and the Engineers Sensor reads the sessions\z/, _, %{card: card} do
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    refute FakeAISession.running?(card)
+    :ok = EventBus.subscribe()
+    pass(later(20))
+    :ok
+  end
+
+  # The EngineerEnded Event goes to the CommandPicker only: the StateKeeper publishes it again at each pass, so no page
+  # gets it (guides/architecture/modules.md, the EventBus).
+  defthen ~r/^Conductor removes the Building label of the Card\z/, _, %{card: card} do
+    assert Fake.labels(card) == []
+    assert unlabels(card) == 1
+    refute_received {:event, %{ended: _ended}}
+    :ok
+  end
+
+  # Scenario: A restart of the Engineer keeps its label (conductor#538)
+
+  # The RestartEngineer Command waits in Oban: it ended the session and has not started the new one yet.
+  defgiven ~r/^a Card in Build whose RestartEngineer Command runs\z/, _, %{card: card} do
+    started_with_label(card)
+
+    :ok =
+      ObanUniqueJob.enqueue(
+        %{command: :restart_engineer, card: card, fingerprint: "restart"},
+        "A test enqueues it."
+      )
+
+    :ok
+  end
+
+  # The pass runs no Command, so the RestartEngineer Command stays in flight.
+  defwhen ~r/^the Engineers Sensor finds no session of the Card\z/, _, %{card: card} do
+    :ok = FakeAISession.stop(card)
+    StopsPass.run(later(20))
+    :ok
+  end
+
+  defthen ~r/^Conductor leaves the Building label on the Card\z/, _, %{card: card} do
+    assert removals(card) == 0
+    Oban.drain_queue(queue: :default)
+    assert Fake.labels(card) == ["Building"]
+    :ok
+  end
+
+  # Scenario: A running Engineer keeps its label (conductor#538)
+
+  defgiven ~r/^a Card in Build whose Engineer runs\z/, _, %{card: card} do
+    started_with_label(card)
+    assert FakeAISession.running?(card)
+    :ok
+  end
+
+  defwhen ~r/^the Engineers Sensor reads the sessions\z/, _, _state do
+    pass(later(20))
+    :ok
+  end
+
+  defthen ~r/^Conductor picks no removal of the Building label\z/, _, %{card: card} do
+    assert removals(card) == 0
+    assert Fake.labels(card) == ["Building"]
+    :ok
+  end
+
+  # The Owner drags `card` into Build, its Engineer starts and adds the label, and one pass sees it run.
+  defp started_with_label(card) do
+    drag_into_build(card)
+    HookPass.send(card, "Stop", @t0, %{})
+    pass(later(10))
+    assert Fake.labels(card) == ["Building"]
+    :ok
+  end
+
   # One Poller pass at `now`: the Engineers Sensor and the Clock, then each Command it picked.
   defp pass(now) do
     StopsPass.run(now)
@@ -104,5 +193,16 @@ defmodule Conductor.Features.Conductor202Test do
               state: "completed"
             } <- Repo.all(Oban.Job),
             do: :ran
+      )
+
+  # The Stop Commands of `card` that Conductor picked to remove only its label, in any state of their jobs.
+  defp removals(card),
+    do:
+      length(
+        for %Oban.Job{
+              args: %{"command" => "stop_engineer", "card" => ^card, "label_only" => true}
+            } <-
+              Repo.all(Oban.Job),
+            do: :picked
       )
 end

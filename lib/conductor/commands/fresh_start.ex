@@ -32,7 +32,8 @@ defmodule Conductor.Commands.FreshStart do
     name: :fresh_start,
     moves_card: true,
     params: [card: "card", fingerprint: "fingerprint"],
-    optional: [review: "review"]
+    optional: [review: "review"],
+    input: [:review]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.GitHost
