@@ -807,7 +807,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def pull_request(card) do
     case find_pull(card) do
       {:ok, nil} -> unlinked(card)
-      {:ok, pull} -> with_ci(card, pull)
+      {:ok, pull} -> with_push(card, pull)
       error -> error
     end
   end
@@ -838,6 +838,35 @@ defmodule Conductor.Adapters.GitHost.Gitea do
        }}
     end
   end
+
+  # The pull request with its CI result (`with_ci/2`) and `pushed_at`, the time Gitea saw its newest push
+  # (conductor#533).
+  defp with_push(card, pull) do
+    {repo, _number} = parse(card)
+
+    with {:ok, read} <- with_ci(card, pull),
+         {:ok, pushed_at} <- pushed_at(repo, pull),
+         do: {:ok, Map.put(read, :pushed_at, pushed_at)}
+  end
+
+  # The time Gitea saw the newest push to an open pull request, in Unix seconds (conductor#533): the newest `pull_push`
+  # item of its timeline. Gitea writes that item at each push after the open, and none for the commits that open it, so
+  # with no item it is the open of the pull request. A merged or closed pull request waits on no CI: nil, with no call.
+  defp pushed_at(repo, %{"state" => "open", "merged" => merged} = pull) when merged != true do
+    with {:ok, items} <-
+           all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{pull["number"]}/timeline") do
+      pushes = for %{"type" => "pull_push", "created_at" => at} <- items, do: at
+      {:ok, unix(Enum.at(pushes, -1) || pull["created_at"])}
+    end
+  end
+
+  defp pushed_at(_repo, _pull), do: {:ok, nil}
+
+  # The Unix seconds of a time that Gitea writes as RFC 3339, such as `2026-12-02T00:06:36Z`; nil for none.
+  defp unix(at) when is_binary(at),
+    do: :calendar.rfc3339_to_system_time(String.to_charlist(at), unit: :second)
+
+  defp unix(_at), do: nil
 
   # The commit that the merge made on master (conductor#514); nil before the merge. Gitea answers it as
   # `merge_commit_sha`.

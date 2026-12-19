@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor472Test do
   # dendral/conductor#472: while an Engineer starts on a Card, the Card has no Stop, so a `no-reason` Stop means a Card
   # that waits on nothing known. An Engineer that sends no hook within the start budget gives the Stop
-  # `engineer-not-started`.
+  # `engineer-not-started`. The start budget runs from the insert time of the start job in Oban's jobs table
+  # (conductor#533).
   # The scenarios run as the tests of conductor#359 do: the Owner drags each Card into Build on the test GitHost
   # (test/support/adapters/git_host/fake.ex), and each Poller pass runs the Engineers Sensor and the Clock at a fixed
   # time. A pass that runs no Command keeps the start of an Engineer in ObanUniqueJob, as a start that still runs does.
@@ -18,6 +19,7 @@ defmodule Conductor.Features.Conductor472Test do
   alias Conductor.Core.Stops, as: Rules
   alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StartJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
@@ -77,6 +79,8 @@ defmodule Conductor.Features.Conductor472Test do
 
   defgiven ~r/^a Card whose Engineer started 10 minutes ago\z/, _, %{card: card} do
     drag_into_build(card)
+    # The start budget runs from the time that Oban queued the start (conductor#533).
+    :ok = StartJobs.queued_at(card, at(0))
     StopsPass.run(at(0))
     assert FakeAISession.running?(card)
     :ok
@@ -90,8 +94,9 @@ defmodule Conductor.Features.Conductor472Test do
   end
 
   defthen ~r/^the Card has a Stop that says the Engineer did not start\z/, _, %{card: card} do
+    # The Stop starts at the end of the start budget, 5 minutes after Oban queued the start (conductor#533).
     assert [%Stop{cause: "engineer-not-started", ended_at: nil, began_at: began_at}] = stops(card)
-    assert DateTime.compare(began_at, at(0)) == :gt
+    assert began_at == at(5 * 60)
     assert Rules.words("engineer-not-started") == "Engineer did not start"
     :ok
   end

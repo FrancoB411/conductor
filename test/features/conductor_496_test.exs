@@ -19,6 +19,7 @@ defmodule Conductor.Features.Conductor496Test do
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.StartJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
@@ -42,6 +43,8 @@ defmodule Conductor.Features.Conductor496Test do
     drag_into_build(card)
     assert card in FakeAISession.starts()
     assert %{command: "start_engineer", result: "done"} = last_action(card)
+    # The start budget runs from the time that Oban queued the start (conductor#533).
+    :ok = StartJobs.queued_at(card, @t0)
     :ok
   end
 
@@ -65,7 +68,8 @@ defmodule Conductor.Features.Conductor496Test do
     # Within the start budget the Engineer starts: no Stop. Past it, the Engineer's own Stop.
     assert causes(card) == []
     clock(later(@t0, 6 * 60))
-    assert %Stop{cause: "engineer-not-started"} = open_stop(card)
+    over = later(@t0, 5 * 60)
+    assert %Stop{cause: "engineer-not-started", began_at: ^over} = open_stop(card)
     assert causes(card) == ["engineer-not-started"]
     :ok
   end

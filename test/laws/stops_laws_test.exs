@@ -15,6 +15,9 @@ defmodule Conductor.Laws.StopsTest do
     since the Engineer's newest hook names starts no `owner-decision` Stop; an Engineer on a dialog still does.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
+  - A restart keeps the end of each wait (conductor#533): the same Facts and Oban jobs, with a later start of
+    Conductor, give the same end of "No CI started after" and the same `engineer-not-started` and "No CI started"
+    Stops.
   - Each stopped state is true now and names someone who can end it (conductor#516): each Stop starts no earlier than
     Conductor's start, a `ci-running` Stop past "No CI started after" needs the TechLead, a restart right after a merge
     starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor. A
@@ -52,6 +55,7 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
@@ -252,6 +256,8 @@ defmodule Conductor.Laws.StopsTest do
   #   Scenario: An Engineer has just started (conductor#496)
   #   Scenario: A branch update has just finished (conductor#496)
   #   Scenario: A Card has just moved into Build (conductor#496)
+  #   Scenario: Conductor restarts while a job has no status (conductor#533)
+  #   Scenario: Conductor restarts while an Engineer starts (conductor#533)
   property "no Card state falls to no-reason" do
     check all(
             state <- one_of([card_state(), no_ci_state()]),
@@ -264,22 +270,37 @@ defmodule Conductor.Laws.StopsTest do
             no_ci_for <- member_of([nil, 60, 3600]),
             max_runs: 2_000
           ) do
-      view =
+      # The time of the newest push comes from the Git host, and the time of the newest start from Oban's jobs table
+      # (conductor#533): a done start of the Engineer is a completed start job.
+      state = Map.put(state, :pushed_age, no_ci_for)
+
+      view_from = fn known_from ->
         @card
         |> StopView.of(%{
           known(state, %{})
           | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
             known_from: known_from,
-            unreported: no_ci(state, no_ci_for)
+            started: started_job(acted)
         })
         |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
         |> Map.put(:acting, acting(acting))
+      end
 
+      view = view_from.(known_from)
       starts = for {:start, fields} <- Stops.changes(open_stop(open), view, @now), do: fields
       started = for %{cause: cause} <- starts, do: cause
 
       seen = inspect({state, jobs, acting, hook_age, acted, open, known_from, no_ci_for})
       refute "no-reason" in started, seen
+
+      # A restart keeps the end of each wait (conductor#533): the same Facts and Oban jobs, with Conductor's start long
+      # ago or a minute ago, give the same end of "No CI started after" and the same waits past their end.
+      [long_ago, restarted] = for from <- [@green, @restart], do: view_from.(from)
+      assert long_ago.unreported == restarted.unreported, seen
+
+      assert ended_waits(Stops.changes(open_stop(open), long_ago, @now)) ==
+               ended_waits(Stops.changes(open_stop(open), restarted, @now)),
+             seen
 
       # A Stop's Cause matches the Check that stops the walk (conductor#531): only a walk that stops at
       # RequiredChecksReported, CIEnded or CIGreen gives a Stop of CI.
@@ -311,9 +332,11 @@ defmodule Conductor.Laws.StopsTest do
       if stage(state) == :review and not state.closed? and acting == :fresh,
         do: refute(Enum.any?(started, &(&1 in ~w(merge-not-run conductor-error no-reason))), seen)
 
-      # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs.
-      if jobs > 0 and state.hook == "Stop" and acting == nil,
-        do: refute("owner-decision" in started, inspect({state, hook_age}))
+      # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs. A code review
+      # that spent its fix tries still waits on the Owner (Rule 7, conductor#165), whatever the Engineer runs.
+      if jobs > 0 and state.hook == "Stop" and acting == nil and
+           entry(state).walk[:check] != CodeReviewPassed,
+         do: refute("owner-decision" in started, inspect({state, hook_age}))
 
       # The moments after a Command name their waiter (conductor#496): within the acting budget from the Card's newest
       # Command, no Rule falls back to conductor-error.
@@ -593,17 +616,31 @@ defmodule Conductor.Laws.StopsTest do
     end)
   end
 
-  # The time since the required checks of the Card's commit have no status, `age` seconds before @now: within
-  # "No CI started after" (10 minutes), or past it. It times the commit that `Stops.unreported_head/1` gives for the
-  # Card's walk, as `StateKeeper.StopRecorder` does (conductor#531).
-  defp no_ci(state, age) when is_integer(age) do
+  # The head of the Card whose walk stops at RequiredChecksReported, as `StateKeeper.StopWrites` gives it to the view
+  # (`Stops.unreported_head/1`, conductor#531, conductor#533).
+  defp unreported_heads(state) do
     case Stops.unreported_head(entry(state)) do
       nil -> %{}
-      commit -> %{@card => {commit, DateTime.add(@now, -age)}}
+      head -> %{@card => head}
     end
   end
 
-  defp no_ci(_state, _age), do: %{}
+  # The completed start job of the Engineer that Oban keeps (conductor#533): the done start of `acted`, at its time.
+  defp started_job({command, age}) when command in ~w(start_engineer restart_engineer),
+    do: %{@card => DateTime.add(@now, -age)}
+
+  defp started_job(_acted), do: %{}
+
+  # The Stops of `changes` that a wait past its end starts: `engineer-not-started`, and a `ci-running` Stop whose text
+  # says that no CI started (conductor#533).
+  defp ended_waits(changes),
+    do:
+      for(
+        {:start, %{cause: cause, text: text}} <- changes,
+        cause == "engineer-not-started" or
+          (cause == "ci-running" and String.starts_with?(text || "", "No CI started")),
+        do: {cause, text}
+      )
 
   # True when the wait of a ci-running Stop passed "No CI started after": it starts at or after the time the view
   # gives. The law reads the time, not the words of the Stop, so a change of the words that makes the item quiet fails
@@ -651,11 +688,12 @@ defmodule Conductor.Laws.StopsTest do
   defp fresh?({_command, age}), do: age < 600
   defp fresh?(nil), do: false
 
-  # A Card in Build whose Engineer Conductor started within the start budget, and that sent no hook yet.
+  # A Card in Build whose Engineer Conductor started within the start budget, that sent no hook yet, and that the
+  # Build queue does not hold (conductor#533).
   defp just_started?(state, {"start_engineer", age}),
     do:
       age < 300 and open_build?(state) and state.hook in [:none, nil] and
-        state.waiting != :unknown
+        state.waiting == []
 
   defp just_started?(_state, _acted), do: false
 
@@ -818,13 +856,13 @@ defmodule Conductor.Laws.StopsTest do
       cards: %{@card => entry(state)},
       engineers: engineers(state),
       green: if(state.green?, do: %{@card => @green}, else: %{}),
-      unreported: %{},
+      unreported: unreported_heads(state),
       merge_budget: 600,
       errors: %{},
       acting: %{},
       ended: %{},
       waiting: state.waiting,
-      starting: %{},
+      started: %{},
       done: done,
       acted: %{},
       known_from: @green
@@ -891,8 +929,13 @@ defmodule Conductor.Laws.StopsTest do
       ci: state.ci,
       ci_commit: state.head,
       behind: if(state.behind?, do: "master-2"),
-      merged: false
+      merged: false,
+      pushed_at: pushed_at(Map.get(state, :pushed_age))
     }
+
+  # The Git host's time of the newest push, `age` seconds before @now (conductor#533); none for no age.
+  defp pushed_at(age) when is_integer(age), do: DateTime.to_unix(DateTime.add(@now, -age))
+  defp pushed_at(_age), do: nil
 
   # The third code review of the head: it passed, or it still blocks after its last fix try.
   defp review(state),

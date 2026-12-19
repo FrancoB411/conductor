@@ -11,10 +11,6 @@ defmodule Conductor.Core.Events.BuildQueue do
   start of its Engineer, so the first prompt holds the text that the Checks passed, and StartEngineer reads no Card and
   no milestone from the GitHost.
 
-  `starting` holds each Card in Build whose Engineer Conductor starts, but that no `Engineers` Fact names yet: its start
-  waits or runs in ObanUniqueJob, or ran after the newest `Engineers` Fact (conductor#472). Such a Card has no Stop
-  while its Engineer starts (`Conductor.Core.Stops`).
-
   `merging` is the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): one entry for each repo
   with a green Card behind master. Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
   of its pull request and the newest commit of master that its branch lacks, in the Board order of the Build column, the top Card first. `held` is true while another Card of
@@ -48,13 +44,12 @@ defmodule Conductor.Core.Events.BuildQueue do
           waiting: [String.t()],
           running: non_neg_integer(),
           limit: pos_integer(),
-          starting: [String.t()],
           merging: [repo()],
           card_texts: %{String.t() => Facts.card_text_and_epic()}
         }
 
   @enforce_keys [:waiting, :running, :limit]
-  defstruct [:waiting, :running, :limit, starting: [], merging: [], card_texts: %{}]
+  defstruct [:waiting, :running, :limit, merging: [], card_texts: %{}]
 
   @doc """
   The Card text and the Epic of each Card of `waiting`, from its Facts in `cards`, the StateKeeper's Cards
