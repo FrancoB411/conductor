@@ -61,11 +61,12 @@ defmodule Conductor.Features.Conductor487Test do
   end
 
   defthen ~r/^the page shows no Burn-down tray and no row of a day\z/, _, %{view: view} do
-    # The page holds the five panels of the Scenario and no other panel, so it holds no tray of a daily count.
+    # The page holds the five panels of the Scenario, and the Shipped panel of conductor#499, and no other panel, so it
+    # holds no tray of a daily count.
     panels = view |> render() |> LazyHTML.from_fragment() |> LazyHTML.query("section[id]")
 
     assert LazyHTML.attribute(panels, "id") ==
-             ~w(owner-to-do tech-lead-to-do lanes milestones performance)
+             ~w(owner-to-do tech-lead-to-do lanes milestones shipped performance)
 
     refute has_element?(view, "[data-col=day]")
     :ok

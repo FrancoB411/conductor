@@ -8,7 +8,10 @@ defmodule Conductor.Commands.ReviewCode do
   saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
   conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
   as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
-  with its own Event. Otherwise it takes the Card spec from the job, the Card text of the Facts
+  with its own Event. When the newest review passed and its fingerprint equals that of the commit (the Card spec, the
+  RULE rows and the reviewable diff, `CodeReview.inputs/1`), it writes that pass again for the commit and calls no
+  Reviewer (`Comment.carried/3`, conductor#590): an update of the branch from master that changed no file of the pull
+  request keeps its pass. A request to run the Check again always calls the Reviewer. Otherwise it takes the Card spec from the job, the Card text of the Facts
   (`CommandPicker.with_card_text/2`, conductor#526), so it reviews against the text that the Checks passed, and reads
   the diff and the guides of dendral/guides and of the Card's repo
   at master (each section with a `(checked by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
@@ -66,26 +69,41 @@ defmodule Conductor.Commands.ReviewCode do
   defp reviewed?(_history, %{again: _at}), do: false
   defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
-  defp review(%{card: card, head: head} = params, number, history) do
-    with {:ok, %{items: items, inputs: inputs} = prepared} <- prepare(params, number),
-         {:ok, answer} <- Reviewer.review(card, inputs),
-         {:ok, rule_guides} <- rule_guides(card, head, items),
+  defp review(params, number, history) do
+    with {:ok, prepared} <- prepare(params, number),
+         do: carry_or_review(carried(params, prepared, history), params, prepared, history)
+  end
+
+  # Writes the pass `pass` again for the commit, or calls the Reviewer when no pass carries (conductor#590).
+  defp carry_or_review(%{} = pass, %{card: card, head: head}, prepared, _history),
+    do: GitHost.add_comment(card, Comment.carried(pass, head, prepared.fingerprint))
+
+  defp carry_or_review(nil, %{card: card, head: head} = params, prepared, history) do
+    with {:ok, answer} <- Reviewer.review(card, prepared.inputs),
+         {:ok, rule_guides} <- rule_guides(card, head, prepared.items),
          do: write(params, prepared, answer, history, rule_guides)
+  end
+
+  # The newest review when it passed with the fingerprint of this commit and no request asks for another review, or
+  # nil (conductor#590).
+  defp carried(%{again: _at}, _prepared, _history), do: nil
+
+  defp carried(_params, %{fingerprint: fingerprint}, history) do
+    case Enum.at(history, -1) do
+      %{verdict: "pass", inputs: ^fingerprint} = pass -> pass
+      _other -> nil
+    end
   end
 
   # Judges the Reviewer's answer, and writes the review on the Card with its marker.
   defp write(%{card: card, head: head} = params, prepared, answer, history, rule_guides) do
-    %{items: items, inputs: inputs, rules: rules} = prepared
+    %{items: items, inputs: inputs, fingerprint: fingerprint} = prepared
     result = CodeReview.judge(answer.text, items, inputs.diff, history, rule_guides)
-
-    GitHost.add_comment(
-      card,
-      Comment.text(result, head, fingerprint(inputs, rules, answer), params[:again])
-    )
+    GitHost.add_comment(card, Comment.text(result, head, fingerprint, params[:again]))
   end
 
-  # The RULE rows, the checklist of the Card text of the job and of those rows, and the inputs of the Reviewer: the
-  # commit, the Card spec, the checklist and the reviewable diff.
+  # The checklist of the Card text of the job and of the RULE rows, the fingerprint of the review, and the inputs of
+  # the Reviewer: the commit, the Card spec, the checklist and the reviewable diff.
   defp prepare(%{card: card, head: head, card_text: spec}, number) do
     with {:ok, diff} <- GitHost.diff(card, number),
          {:ok, rules} <- rules(card) do
@@ -95,21 +113,16 @@ defmodule Conductor.Commands.ReviewCode do
       {:ok,
        %{
          items: items,
-         rules: rules,
+         fingerprint:
+           CodeReview.inputs(
+             spec: spec,
+             guides: for(rule <- rules, do: [rule.key, rule.text]),
+             diff: diff
+           ),
          inputs: %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff}
        }}
     end
   end
-
-  defp fingerprint(inputs, rules, answer),
-    do:
-      CodeReview.inputs(
-        commit: inputs.commit,
-        spec: inputs.spec,
-        guides: for(rule <- rules, do: [rule.key, rule.text]),
-        prompt: answer.prompt,
-        model: answer.model
-      )
 
   # The Guides of the Card's repo at `head`, each `{path, text}`, for the code check of the Rules that the `ENFORCED`
   # rows quote (conductor#287): the Guides as the pull request leaves them, so master and the diff in one read. A

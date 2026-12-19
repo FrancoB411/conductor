@@ -33,8 +33,9 @@ for (const { state, file } of pages) {
   })
 }
 
-// Each drawer of the Milestones panel opens to the width of the page (conductor#485): with every drawer open, the page
-// does not scroll sideways, and no element of a drawer scrolls inside it.
+// Each drawer of the Milestones panel (conductor#485) and of the Shipped panel (conductor#499) opens to the width of the
+// page: with every drawer open, the page does not scroll sideways, and no element of a drawer scrolls inside it. An
+// open drawer of the Shipped panel shows its graph.
 for (const { state, file } of pages) {
   test(`progress ${state} drawers`, async ({ page }) => {
     await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
@@ -42,15 +43,18 @@ for (const { state, file } of pages) {
     await page.evaluate(() => document.fonts.ready)
     const { width } = test.info().project.use.viewport
     const found = await page.evaluate(() => {
-      const drawers = [...document.querySelectorAll("#milestones details")]
+      const drawers = [...document.querySelectorAll("#milestones details, #shipped details")]
       for (const drawer of drawers) drawer.open = true
+      const shipped = [...document.querySelectorAll("#shipped details")].map((drawer) =>
+        drawer.querySelector("[data-drawer]").getBoundingClientRect().height)
       const scrolls = (v) => v === "auto" || v === "scroll"
       const scrollers = drawers.flatMap((drawer) => [...drawer.querySelectorAll("*")].filter((el) => {
         const { overflowX, overflowY } = getComputedStyle(el)
         return (scrolls(overflowX) && el.scrollWidth > el.clientWidth) || (scrolls(overflowY) && el.scrollHeight > el.clientHeight)
       }).map((el) => el.outerHTML.slice(0, 120)))
-      return { scrollWidth: document.documentElement.scrollWidth, scrollers }
+      return { scrollWidth: document.documentElement.scrollWidth, scrollers, shipped }
     })
+    for (const height of found.shipped) expect(height, "an open shipped drawer shows its graph").toBeGreaterThan(100)
     expect(found.scrollWidth, "the page scrolls sideways with its drawers open").toBeLessThanOrEqual(width)
     expect(found.scrollers, "an element of a drawer scrolls inside it").toEqual([])
   })

@@ -402,43 +402,50 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Each open milestone of each repo of the org that keeps issues (conductor#485): one list of the org's repos, then one
-  list of the open milestones of each repo, page by page.
+  Each milestone, open and closed, of each repo of the org that keeps issues (conductor#485, conductor#499): one list
+  of the org's repos, then one list of the milestones of each repo in every state, page by page.
   """
-  @spec open_milestones() ::
-          {:ok, [Conductor.Adapters.GitHost.open_milestone()]} | {:error, term()}
-  def open_milestones do
+  @spec milestones() ::
+          {:ok, [Conductor.Adapters.GitHost.repo_milestone()]} | {:error, term()}
+  def milestones do
     org = setting(:org)
 
     with {:ok, repos} <- all("/api/v1/orgs/#{org}/repos") do
       repos
       |> Enum.filter(&(&1["has_issues"] != false))
-      |> Enum.reduce_while({:ok, []}, &with_open_milestones(org, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &with_milestones(org, &1, &2))
     end
   end
 
-  # The open milestones read so far, with those of `repo`; the first failed read stops the reads.
-  defp with_open_milestones(org, %{"name" => repo}, {:ok, found}) do
-    case open_milestones_of(org, repo) do
+  # The milestones read so far, with those of `repo`; the first failed read stops the reads.
+  defp with_milestones(org, %{"name" => repo}, {:ok, found}) do
+    case milestones_of(org, repo) do
       {:ok, milestones} -> {:cont, {:ok, found ++ milestones}}
       error -> {:halt, error}
     end
   end
 
-  defp open_milestones_of(org, repo) do
-    with {:ok, milestones} <- all("/api/v1/repos/#{org}/#{repo}/milestones", state: "open"),
-         do: {:ok, Enum.map(milestones, &open_milestone(org, repo, &1))}
+  defp milestones_of(org, repo) do
+    with {:ok, milestones} <- all("/api/v1/repos/#{org}/#{repo}/milestones", state: "all"),
+         do: {:ok, Enum.map(milestones, &repo_milestone(org, repo, &1))}
   end
 
-  defp open_milestone(org, repo, m),
+  defp repo_milestone(org, repo, m),
     do: %{
       repo: repo,
       id: m["id"],
       title: m["title"],
       url: page("/#{org}/#{repo}/milestone/#{m["id"]}"),
       open: m["open_issues"],
-      closed: m["closed_issues"]
+      closed: m["closed_issues"],
+      state: m["state"],
+      closed_at: closed_at(m)
     }
+
+  # The time of the close of a milestone that Gitea gives: nil while it is open (conductor#499).
+  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at), do: at
+
+  defp closed_at(_open), do: nil
 
   @impl true
   @doc "Closes the milestone of `repo` with the id `id`: Gitea's edit of a milestone (conductor#425)."

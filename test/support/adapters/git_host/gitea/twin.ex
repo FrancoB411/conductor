@@ -330,10 +330,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec add_milestone(String.t(), String.t()) :: :ok
   def add_milestone(repo, title), do: update(&{:ok, Answers.add_milestone(&1, repo, title)})
 
-  @doc "The Owner or the TechLead closes the milestone titled `title` of `repo` (conductor#485)."
-  @spec close_milestone(String.t(), String.t()) :: :ok
-  def close_milestone(repo, title),
-    do: update(&{:ok, put_in(&1, [:repos, repo, :milestones, title, :state], "closed")})
+  @doc """
+  The Owner or the TechLead closes the milestone titled `title` of `repo` at `at` (conductor#485, conductor#499).
+  """
+  @spec close_milestone(String.t(), String.t(), DateTime.t()) :: :ok
+  def close_milestone(repo, title, at \\ ~U[2026-12-01 00:00:00Z]),
+    do: update(&{:ok, Answers.set_milestone_state(&1, repo, title, "closed", at)})
 
   @doc "The Owner or the TechLead writes `description` as the description of the milestone titled `title` of `repo`."
   @spec describe_milestone(String.t(), String.t(), String.t()) :: :ok
