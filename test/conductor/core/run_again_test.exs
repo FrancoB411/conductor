@@ -23,6 +23,9 @@ defmodule Conductor.Core.RunAgainTest do
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure", ci_commit: "abc"}
 
   describe "the Fact finds its Check by name" do
@@ -62,7 +65,7 @@ defmodule Conductor.Core.RunAgainTest do
 
   describe "the walk drops the saved result" do
     test "a saved result stays until a request names its Check, and then the Check runs again" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       plain = Fingerprinter.fingerprint(CIGreen, facts)
       # A wrong saved Pass: CI ended red. The walk reuses it while no request names CIGreen.
       saved = %{CIGreen => %{fingerprint: plain, result: :pass}}
@@ -83,7 +86,7 @@ defmodule Conductor.Core.RunAgainTest do
     end
 
     test "a request for a Check that does not stop the walk leaves the walk as it is" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       {walk, _results} = ValidSpec.walk("c#1", facts, %{})
 
       assert {^walk, _results} =
@@ -94,7 +97,7 @@ defmodule Conductor.Core.RunAgainTest do
   describe "the Events of a request" do
     test "a walk that names a request gives CardChanged, then CheckRanAgain; another walk gives no CheckRanAgain" do
       card = %Card{card: "c#1", labels: [], updated_at: "2026-12-05T19:00:00Z"}
-      facts = %{card: card, column: "Build", pull_request: @red, spec: []}
+      facts = %{card: card, column: "Build", approved: @approved, pull_request: @red, spec: []}
       {before, _results} = ValidSpec.walk("c#1", facts, %{})
       again = Facts.put(facts, %RunAgain{card: "c#1", check: CIGreen, at: "100"})
       {walk, _results} = ValidSpec.walk("c#1", again, %{})
@@ -131,7 +134,14 @@ defmodule Conductor.Core.RunAgainTest do
         ci_commit: @head
       }
 
-      %{card: card, column: "Review", pull_request: pull_request, spec: [], code_review: @failed}
+      %{
+        card: card,
+        column: "Review",
+        approved: @approved,
+        pull_request: pull_request,
+        spec: [],
+        code_review: @failed
+      }
     end
 
     test "the CommandPicker picks review_code of the same commit, keyed with the time of the request" do
@@ -246,7 +256,7 @@ defmodule Conductor.Core.RunAgainTest do
   # conductor#473: a request that runs nothing names why.
   describe "the answer of a request" do
     test "a request for a Check after the stop of the walk names the stop" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       request = %RunAgain{card: "c#1", check: CodeReviewPassed, at: "100"}
       {walk, results} = ValidSpec.walk("c#1", Facts.put(facts, request), %{})
 
@@ -267,7 +277,7 @@ defmodule Conductor.Core.RunAgainTest do
     end
 
     test "a request for a Check that runs again and passes ran" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       request = %RunAgain{card: "c#1", check: CIEnded, at: "100"}
       {walk, results} = ValidSpec.walk("c#1", Facts.put(facts, request), %{})
 

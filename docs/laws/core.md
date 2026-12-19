@@ -238,12 +238,14 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 - Check: unit test over the whole input. Why: three cases; the test also asserts the label string of `Reversible`
   equals `Card.irreversible?(["change/irreversible"])`, which `card_test.exs:20` does in part.
 
-**Law 1.4.5. `MovedIntoBuild` and `Approval.approve/1` agree on the moved columns.** For any column value `c`:
-`MovedIntoBuild.check(%{column: c}) == :pass` if and only if `Approval.approve(%{card: card, column: c})` holds
-`:approved`.
-- Where: `moved_into_build.ex:11`, `approval.ex:25,49`.
-- Check: unit test over the whole input. Why: two modules hold the same list `["Build", "Review", "Done"]` by hand;
-  the test lists the four columns, nil and one other string.
+**Law 1.4.5. `Approval.approve/1` alone decides that the Owner moved a Card out of Draft, and `MovedIntoBuild`
+passes on that approval.** For any Facts: `Approval.approve(facts)` holds `:approved` only when the column is
+neither nil nor `Draft`, and records it from the `:card` Fact. `MovedIntoBuild.check(facts) == :pass` if and only if
+`facts` holds `:approved`. The restore of the saved rows applies the same rule.
+- Where: `approval.ex:53-59`, `moved_into_build.ex:15-16`, `state_keeper/card_table.ex:37`.
+- Check: unit test over the whole input (`approval_test.exs`, `lifecycle/moved_into_build_test.exs`). Why: no module
+  holds a list of the columns after Draft (conductor#560), so no two parts answer the question twice; the tests list
+  the four columns and nil.
 
 **Law 1.4.6. `NoBlockers` fails only on an open blocker.** For any Facts: `NoBlockers` gives `:fail` if and only if
 the `:blockers` Fact holds at least one Card; no `:blockers` Fact gives `:pass`, so a row saved before conductor#122

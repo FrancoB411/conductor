@@ -14,6 +14,9 @@ defmodule Conductor.Core.Lifecycle.ReversibleTest do
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @irreversible "change/irreversible"
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "success", ci_commit: "abc"}
 
@@ -60,6 +63,7 @@ defmodule Conductor.Core.Lifecycle.ReversibleTest do
   test "an Irreversible Card whose every other Check passes stops at Reversible, with no merge" do
     facts = %{
       column: "Review",
+      approved: @approved,
       card: %Card{card: "c#1", labels: [@irreversible]},
       pull_request: @open,
       required_checks: %RequiredChecks{

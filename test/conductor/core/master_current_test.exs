@@ -8,13 +8,18 @@ defmodule Conductor.Core.MasterCurrentTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   # A Card in Build whose pull request at abc passed CI, and lacks the master commit m2.
   @behind %{
     column: "Build",
+    approved: @approved,
     pull_request: %PullRequest{
       card: "c#1",
       number: 1,

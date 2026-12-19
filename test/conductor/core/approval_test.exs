@@ -14,6 +14,8 @@ defmodule Conductor.Core.ApprovalTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.ValidSpec
 
   # A Card whose text breaks no rule of SpecValid (conductor#199), so its walk goes past DraftToBuild.
@@ -101,6 +103,48 @@ defmodule Conductor.Core.ApprovalTest do
     test "the order of the Facts does not count: the column after the text approves too" do
       facts = %{} |> Facts.put(@card) |> Facts.put(%Column{card: "c#1", column: "Build"})
       assert facts.approved == @card
+    end
+  end
+
+  # conductor#560: one rule in Approval decides that the Owner moved the Card out of Draft: the Card is on the Board and
+  # not in Draft. MovedIntoBuild passes on that approval, so no second list of columns answers the question again
+  # (guides/architecture/loop-and-state.md, section 1, "so no two parts disagree").
+  describe "one rule decides the Owner's approval, and MovedIntoBuild reads it (conductor#560)" do
+    test "the Owner moves a Card into Build: Approval records the approval, and MovedIntoBuild passes" do
+      draft = Facts.put(%{column: "Draft"}, @card)
+      assert MovedIntoBuild.check(draft) == :fail
+
+      build = Facts.put(draft, %Column{card: "c#1", column: "Build"})
+      assert build.approved == @card
+      assert MovedIntoBuild.check(build) == :pass
+    end
+
+    test "the Owner moves a Card back to Draft: Approval drops the approval, and MovedIntoBuild fails" do
+      facts = Facts.put(moved(), %Column{card: "c#1", column: "Draft"})
+      refute Map.has_key?(facts, :approved)
+      assert MovedIntoBuild.check(facts) == :fail
+    end
+
+    test "a Card on no column of the Board: the StateKeeper's walk stops at MovedIntoBuild" do
+      facts = Facts.put(moved(), %Column{card: "c#1", column: nil})
+      refute Map.has_key?(facts, :approved)
+      assert MovedIntoBuild.check(facts) == :fail
+
+      assert {%{stage: :draft, check: MovedIntoBuild}, _results} =
+               Lifecycle.walk("c#1", facts, %{})
+    end
+
+    test "each column of the Board after Draft approves, with no list of those columns" do
+      for column <- ["Build", "Review", "Done"] do
+        assert Facts.put(%{column: column}, @card).approved == @card
+      end
+    end
+
+    test "Facts with no column, or with no text of the Card, have no approval" do
+      # A saved row whose column the migration of conductor#79 removed restores with no approval, so the next Column
+      # Fact changes the walk of the Card, and the CommandPicker picks its move again.
+      refute Map.has_key?(Approval.approve(Map.delete(moved(), :column)), :approved)
+      refute Map.has_key?(Approval.approve(%{column: "Build"}), :approved)
     end
   end
 

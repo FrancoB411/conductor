@@ -18,6 +18,9 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @open %PullRequest{card: "c#1", number: 1, head: "abc", ci: "pending", ci_commit: "abc"}
   # A reversible Card: no Irreversible label, so the Owner's move into Build approved its merge (conductor#84).
   @reversible %Card{card: "c#1", labels: ["Building"]}
@@ -34,13 +37,14 @@ defmodule Conductor.Core.LifecycleTest do
 
     # With no pull request, the walk stops at PullRequestOpen, which has no fix: the CommandPicker starts the Engineer
     # of every Card in Build (conductor#103).
-    assert walk(%{column: "Build"}) ==
+    assert walk(%{column: "Build", approved: @approved}) ==
              %{stage: :build, fix: nil, fingerprint: nil, check: PullRequestOpen}
 
-    assert walk(%{column: "Build", pull_request: %PullRequest{card: "c#1"}}).stage == :build
+    assert walk(%{column: "Build", approved: @approved, pull_request: %PullRequest{card: "c#1"}}).stage ==
+             :build
 
     # An open pull request whose CI runs keeps the Card in Build, with no fix: the walk stops at CIEnded (conductor#66).
-    assert walk(%{column: "Build", pull_request: @open}) == %{
+    assert walk(%{column: "Build", approved: @approved, pull_request: @open}) == %{
              stage: :build,
              fix: nil,
              fingerprint: nil,
@@ -50,17 +54,23 @@ defmodule Conductor.Core.LifecycleTest do
     # A red CI stops the walk at CIGreen, whose fix tells the Engineer about the newest commit (conductor#66). Its
     # fingerprint stays the commit, so the Engineer hears once for each red commit (docs/decisions/0021-fingerprinter.md).
     for red <- ["failure", "error"] do
-      assert walk(%{column: "Build", pull_request: %{@open | ci: red}}) ==
+      assert walk(%{column: "Build", approved: @approved, pull_request: %{@open | ci: red}}) ==
                %{stage: :build, fix: :tell_engineer, fingerprint: "abc", check: CIGreen}
     end
 
     green = %{@open | ci: "success"}
 
     # With no code review of the newest commit, the walk stops at CodeReviewPassed, whose fix reviews that commit.
-    assert walk(%{column: "Build", card: @reversible, pull_request: green}) ==
+    assert walk(%{column: "Build", approved: @approved, card: @reversible, pull_request: green}) ==
              %{stage: :review, fix: :review_code, fingerprint: "abc", check: CodeReviewPassed}
 
-    facts = %{column: "Build", card: @reversible, pull_request: green, code_review: @passed}
+    facts = %{
+      column: "Build",
+      approved: @approved,
+      card: @reversible,
+      pull_request: green,
+      code_review: @passed
+    }
 
     assert walk(facts) == %{
              stage: :review,
@@ -69,7 +79,8 @@ defmodule Conductor.Core.LifecycleTest do
              check: PullRequestMerged
            }
 
-    assert walk(%{column: "Build", pull_request: %{green | merged: true}}).stage == :done
+    assert walk(%{column: "Build", approved: @approved, pull_request: %{green | merged: true}}).stage ==
+             :done
   end
 
   # conductor#84: the Check Reversible stops an Irreversible Card before the merge, with no fix: Conductor waits
@@ -80,13 +91,19 @@ defmodule Conductor.Core.LifecycleTest do
 
     assert walk(%{
              column: "Review",
+             approved: @approved,
              card: irreversible,
              pull_request: green,
              code_review: @passed
            }) ==
              %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
 
-    assert walk(%{column: "Review", card: irreversible, pull_request: %{green | merged: true}}).stage ==
+    assert walk(%{
+             column: "Review",
+             approved: @approved,
+             card: irreversible,
+             pull_request: %{green | merged: true}
+           }).stage ==
              :done
 
     # Conductor reads the label by its full scoped name only (conductor#216): the old unscoped names do not hold the
@@ -94,17 +111,28 @@ defmodule Conductor.Core.LifecycleTest do
     unscoped = %{@reversible | labels: ["Irreversible", "irreversible"]}
 
     assert %{fix: :merge_pull_request} =
-             walk(%{column: "Review", card: unscoped, pull_request: green, code_review: @passed})
+             walk(%{
+               column: "Review",
+               approved: @approved,
+               card: unscoped,
+               pull_request: green,
+               code_review: @passed
+             })
 
     # Conductor never merges a Card whose label it has not read.
-    assert walk(%{column: "Review", pull_request: green, code_review: @passed}) ==
+    assert walk(%{
+             column: "Review",
+             approved: @approved,
+             pull_request: green,
+             code_review: @passed
+           }) ==
              %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
   end
 
   # conductor#165: the code review of the newest commit decides the walk after CI.
   test "a failed code review sends the Card back to Build, and a spent budget holds it in Review with no fix" do
     green = %{@open | ci: "success"}
-    facts = %{column: "Review", card: @reversible, pull_request: green}
+    facts = %{column: "Review", approved: @approved, card: @reversible, pull_request: green}
 
     # A failed review with fix tries left: the Card is in Build, and its fix is the Fresh Start that names the commit.
     failed = %{@passed | verdict: "fail", blocking: ["DOD 2"]}
@@ -137,7 +165,7 @@ defmodule Conductor.Core.LifecycleTest do
   # conductor#193: ReviewToDone holds no copy of a BuildToReview Check, so a new head in Review stops the walk at
   # BuildToReview (test/features/conductor-193.feature, scenario 2).
   test "a new head in Review gives Build while its CI runs or after it fails" do
-    reviewed = %{column: "Review", card: @reversible, code_review: @passed}
+    reviewed = %{column: "Review", approved: @approved, card: @reversible, code_review: @passed}
 
     assert walk(Map.put(reviewed, :pull_request, %{@open | head: "def", ci_commit: "def"})) ==
              %{stage: :build, fix: nil, fingerprint: nil, check: CIEnded}
@@ -164,6 +192,7 @@ defmodule Conductor.Core.LifecycleTest do
       facts =
         for {kind, fact} <- [
               column: column,
+              approved: @approved,
               card: card,
               pull_request: %{@open | ci: ci, merged: true}
             ],
@@ -182,11 +211,12 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     # Zero: a pull request that is not merged walks the Checks as before.
-    assert walk(%{column: "Build", pull_request: %{@open | ci: nil}}).stage == :build
+    assert walk(%{column: "Build", approved: @approved, pull_request: %{@open | ci: nil}}).stage ==
+             :build
   end
 
   test "the same Facts always give the same Stage" do
-    facts = %{column: "Build", pull_request: %{@open | ci: "success"}}
+    facts = %{column: "Build", approved: @approved, pull_request: %{@open | ci: "success"}}
     assert ValidSpec.walk("c#1", facts, %{}) == ValidSpec.walk("c#1", facts, %{})
   end
 
@@ -195,7 +225,7 @@ defmodule Conductor.Core.LifecycleTest do
     @red %PullRequest{card: "c#1", number: 1, head: "abc", ci: "failure", ci_commit: "abc"}
 
     test "Zero: with no saved result, the walk runs each Check it reaches and saves its result" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       {_walk, results} = ValidSpec.walk("c#1", facts, %{})
 
       assert results[CIGreen] == %{
@@ -208,7 +238,7 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     test "One: the walk reuses a saved result while its fingerprint stays the same" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
 
       saved = %{
         CIGreen => %{fingerprint: Fingerprinter.fingerprint(CIGreen, facts), result: :pass}
@@ -219,7 +249,7 @@ defmodule Conductor.Core.LifecycleTest do
     end
 
     test "Many: a change of a Fact the Check reads runs it again; a change of another Fact does not" do
-      facts = %{column: "Build", pull_request: @red}
+      facts = %{column: "Build", approved: @approved, pull_request: @red}
       {_walk, saved} = ValidSpec.walk("c#1", facts, %{})
 
       {walk, results} = ValidSpec.walk("c#1", %{facts | column: "Review"}, saved)
@@ -235,6 +265,7 @@ defmodule Conductor.Core.LifecycleTest do
     test "Boundaries: the merge fingerprint changes with any Fact of the pull request, also when its newest commit does not" do
       green = %{
         column: "Review",
+        approved: @approved,
         card: @reversible,
         pull_request: %{@open | ci: "success"},
         code_review: @passed
