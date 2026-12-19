@@ -1,7 +1,8 @@
 defmodule Storybook.Screen.GraphCard do
-  # A Graph card of a milestone graph (conductor#485), in each state: a Card an Engineer works on, one waiting on CI, a
-  # Draft, a done Card, the picked Card, a Card that five Cards wait on, a Card of another milestone, and a Card of no
-  # milestone. Each at the width of a Card of the graph.
+  # A Graph card of a milestone graph (conductor#485), in each state: a Card an Engineer works on (Live), one waiting
+  # on CI, a Draft, a Pending Card in Build that no Engineer works on (conductor#569), a done Card, the picked Card, a
+  # Card that five Cards wait on, a Card of another milestone, and a Card of no milestone. Each at the width of a Card
+  # of the graph.
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
@@ -16,6 +17,7 @@ defmodule Storybook.Screen.GraphCard do
       %Variation{id: :working, attributes: card("Franco runs", "Dendral-Platform#814")},
       %Variation{id: :ci, attributes: card("Franco sees", "dendral-dashboard#239")},
       %Variation{id: :draft, attributes: card("Franco runs", "Dendral-Platform#815")},
+      %Variation{id: :pending, attributes: pending("Franco runs", "Dendral-Platform#815")},
       %Variation{id: :done, attributes: card("Franco runs", "Dendral-Platform#812")},
       %Variation{
         id: :picked,
@@ -31,6 +33,12 @@ defmodule Storybook.Screen.GraphCard do
         attributes: card("Franco has every key", "Dendral-Platform#900")
       }
     ]
+  end
+
+  # The node of the Draft `card`, as the graph draws it once the Card is in Build and waits for an Engineer.
+  defp pending(start, card) do
+    attributes = card(start, card)
+    %{attributes | card: %{attributes.card | state: :pending, pill: {"Pending", :open}}}
   end
 
   # The node of `card` in the graph of the milestone whose title starts with `start`.

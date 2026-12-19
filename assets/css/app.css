@@ -150,6 +150,14 @@
   --container-graph-2: 27rem;
   --container-graph-3: 40.75rem;
   --container-graph-4: 54.5rem;
+  /* The states of a Graph card (conductor#569, test/visual/designs/progress-motion.html): the outline of a Live and a
+     Pending Card, the muted fill of a Done Card and the green fill of a Live one, and the dashes of a Draft: 3 px dashes
+     and 5 px gaps on a stroke of 3, of which the SVG shows the inner half, 1.5 px. */
+  --border-graph: 1.5px;
+  --color-graph-done: color-mix(in srgb, var(--color-base-100) 55%, var(--color-base-200));
+  --color-graph-live: color-mix(in srgb, var(--color-success) 9%, var(--color-base-100));
+  --stroke-width-dash: 3;
+  --dash-draft: 3 5;
 }
 
 /* Add variants based on LiveView classes */
@@ -168,6 +176,9 @@
 
 /* The transition of the status pill while Conductor acts (conductor#492). */
 @import "./status_pill.css";
+
+/* The motion of the Progress page (conductor#569): its timings and curves, and the glow layers. */
+@import "./progress_motion.css";
 
 /* Reduced motion: nothing pulses, drifts or slides. */
 @media (prefers-reduced-motion: reduce) {

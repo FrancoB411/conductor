@@ -30,17 +30,18 @@ defmodule Conductor.MenuBrowser do
 
   @doc """
   Runs the test named `test` of `spec`, such as "side_menu.spec.mjs", in each of `projects`, against the start page at
-  `url`. The list reporter prints "✓ <n> [<project>] › <spec>:<line>:<col> › <test> (<time>)" for each pass, and the
-  run fails unless the test passes in each project.
+  `url`. `env` gives more variables to the spec, such as `STEP_URL` (`Conductor.StepServer`). The list reporter prints
+  "✓ <n> [<project>] › <spec>:<line>:<col> › <test> (<time>)" for each pass, and the run fails unless the test passes
+  in each project.
   """
-  @spec run(String.t(), String.t(), String.t(), [String.t()]) :: :ok
-  def run(spec, url, test, projects) do
+  @spec run(String.t(), String.t(), String.t(), [String.t()], [{String.t(), String.t()}]) :: :ok
+  def run(spec, url, test, projects, env \\ []) do
     {output, status} =
       System.cmd(
         "npx",
         ["playwright", "test", "--grep", test | Enum.map(projects, &"--project=#{&1}")],
         cd: @visual,
-        env: [{"START_URL", url}],
+        env: [{"START_URL", url} | env],
         stderr_to_stdout: true
       )
 

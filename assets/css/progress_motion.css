@@ -1,0 +1,77 @@
+/* The motion of the Progress page (conductor#569), as the Owner approved it in the mockup of 2026-12-18
+   (test/visual/designs/progress-motion.html). One place holds each timing and curve of the mockup; the script
+   assets/js/progress_motion.js and assets/js/lane_stack.js read them, and each motion moves only `transform` and
+   `opacity`. The glow of a new Delay and the outline of a picked Graph card are an `::after` layer that only fades:
+   the script plays its keyframes (0, 1 at 18 %, then 0) with the Web Animations API, so a render of the page during
+   the glow never cuts it. The reduced-motion rule of app.css stops each CSS transition, and each script returns at once
+   when the browser asks for reduced motion. */
+:root {
+  /* A Lane card that starts or merges: the cards in front of it slide, on the same curve both ways. */
+  --t-lane-in: 520ms;
+  --ease-lane: cubic-bezier(.42, 0, .58, 1);
+  /* A pressed Lane card glides to the top. */
+  --t-glide: 380ms;
+  /* A new Delay glows once. */
+  --t-glow: 1600ms;
+  /* A changed character of a time rolls up. */
+  --t-roll: 320ms;
+  /* A milestone drawer rolls open, and rolls up on the mirrored curve. */
+  --t-expand: 360ms;
+  /* The outline of the picked Graph card lasts three times this. */
+  --t-pop: 420ms;
+  /* The curve of the glide, the roll and the drawer, and its mirror. Not `--ease-out`: Tailwind's `ease-out` class
+     reads that name, and the side menu uses it. */
+  --ease-settle: cubic-bezier(.16, 1, .3, 1);
+  --ease-settle-mirror: cubic-bezier(.7, 0, .84, 0);
+}
+
+/* A row of the Owner's to-do list holds its glow layer. Its template keeps the classes of the approved screen
+   (conductor#248), so this rule names the list. */
+#owner-to-do li {
+  position: relative;
+}
+
+/* The layers that fade: red around a new Delay, the accent around the picked Graph card. */
+.progress-glow::after,
+#owner-to-do li::after,
+.progress-ring::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--spacing) * -0.25);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.progress-glow::after,
+#owner-to-do li::after {
+  box-shadow:
+    0 0 0 calc(var(--spacing) * 0.5) var(--color-error),
+    0 0 calc(var(--spacing) * 5.5) calc(var(--spacing) * 0.5) color-mix(in srgb, var(--color-error) 55%, transparent);
+}
+
+.progress-ring::after {
+  box-shadow:
+    0 0 0 calc(var(--spacing) * 0.5) var(--color-accent),
+    0 0 calc(var(--spacing) * 4.5) 0 color-mix(in srgb, var(--color-accent) 50%, transparent);
+}
+
+/* A character of a time that rolls: the old one moves up and out, the new one comes up from below. */
+.progress-roll {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.progress-roll > span {
+  grid-area: 1 / 1;
+  white-space: pre;
+}
+
+/* A merged Lane card stays at its old place, out of the flow and under the other cards, until their slides end. */
+[data-leaving] {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  z-index: -1;
+}
