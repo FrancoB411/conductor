@@ -24,10 +24,10 @@ defmodule Conductor.OnePolicy do
   @types [:spec, :type, :typep, :opaque, :callback, :macrocallback]
 
   @doc """
-  `:ok`, or `{:error, message}` when a name of `commands` or a literal action of an `Authorizer.authorize` call in
-  `sources`, a list of `{path, text}`, is no action of `actions`, the actions of the policy
-  (`Policy.list_rules/0`; the test passes them, as a module of lib/ may not read the Authorizer's policy). The message names each Command, or the file and the
-  line of each call, and the policy file.
+  `:ok`, or `{:error, message}` when a name of `commands` is no action of `actions`. The same is true for a literal
+  action of an `Authorizer.authorize` call in `sources`, a list of `{path, text}`. `actions` are the actions of the
+  policy, from `Policy.list_rules/0`. The test gives them, because a module of lib/ may not read the policy. The
+  message names each Command, or the file and the line of each call, and the policy file.
   """
   @spec actions_check([atom()], [{Path.t(), String.t()}], [atom()]) :: :ok | {:error, String.t()}
   def actions_check(commands, sources, actions) do

@@ -75,7 +75,8 @@ defmodule Conductor.Features.Conductor532Test do
     assert Enum.count(kept, &(&1 == "test/conductor/authorizer/policy_test.exs")) >= 2,
            inspect(kept)
 
-    assert section =~ "boundary.md"
+    [policy_guard] = Regex.run(~r/^- \*\*One policy:\*\*.*$/m, section)
+    assert policy_guard =~ "(kept by the boundary compiler, which `mix.exs` runs)"
     for path <- kept, String.starts_with?(path, "test/"), do: assert(File.exists?(path), path)
   end
 end
