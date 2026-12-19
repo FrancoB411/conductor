@@ -173,8 +173,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The Engineer opens a pull request of the Card, with `head` as its newest commit, that changes the files `files`. Its
-  body closes the Card, `Closes #<n>`, unless the option `body` gives another; the option `branch` names its branch
-  (default `feature/<n>-work`). The twin links it to the Card by Gitea's rule (conductor#160).
+  body closes the Card, `Closes #<n>`, unless the option `body` gives another. The option `branch` names its branch
+  (default `feature/<n>-work`). The option `at` gives the time Gitea saw it open (conductor#533). The twin links it to
+  the Card by Gitea's rule (conductor#160).
   """
   @spec open_pull_request(String.t(), String.t(), [String.t()], keyword()) :: :ok
   def open_pull_request(card, head, files \\ [], options \\ []),
@@ -329,10 +330,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec add_milestone(String.t(), String.t()) :: :ok
   def add_milestone(repo, title), do: update(&{:ok, Answers.add_milestone(&1, repo, title)})
 
-  @doc "The Owner or the TechLead closes the milestone titled `title` of `repo` (conductor#485)."
-  @spec close_milestone(String.t(), String.t()) :: :ok
-  def close_milestone(repo, title),
-    do: update(&{:ok, put_in(&1, [:repos, repo, :milestones, title, :state], "closed")})
+  @doc """
+  The Owner or the TechLead closes the milestone titled `title` of `repo` at `at` (conductor#485, conductor#499).
+  """
+  @spec close_milestone(String.t(), String.t(), DateTime.t()) :: :ok
+  def close_milestone(repo, title, at \\ ~U[2026-12-01 00:00:00Z]),
+    do: update(&{:ok, Answers.set_milestone_state(&1, repo, title, "closed", at)})
 
   @doc "The Owner or the TechLead writes `description` as the description of the milestone titled `title` of `repo`."
   @spec describe_milestone(String.t(), String.t(), String.t()) :: :ok
@@ -395,9 +398,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec diff(String.t(), String.t()) :: :ok
   def diff(card, diff), do: update(&{:ok, Answers.put_diff(&1, card, diff)})
 
-  @doc "The Engineer pushes `head` to the Card's newest pull request; its diff is now `diff`. CI has not reported on it."
-  @spec push(String.t(), String.t(), String.t()) :: :ok
-  def push(card, head, diff), do: update(&{:ok, Answers.push(&1, card, head, diff)})
+  @doc """
+  The Engineer pushes `head` to the Card's newest pull request at `at` (default now); its diff is now `diff`. CI has not
+  reported on it. Gitea writes a `pull_push` item of the push (conductor#533).
+  """
+  @spec push(String.t(), String.t(), String.t(), DateTime.t() | nil) :: :ok
+  def push(card, head, diff, at \\ nil),
+    do: update(&{:ok, Answers.push(&1, card, head, diff, at || DateTime.utc_now())})
 
   @doc "The newest pull request of the Card: its number, head, state and whether it is merged."
   @spec pull_request(String.t()) :: map() | nil

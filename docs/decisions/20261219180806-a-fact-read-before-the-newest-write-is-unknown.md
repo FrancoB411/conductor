@@ -39,3 +39,5 @@ Sensor reads the Card at each hook of its Engineer. It adds a second read path b
 - A Card stays unread while its Engineer sends hooks faster than the Poller reads. A working Engineer gets no Stop in
   any case.
 - A test that sends a hook and expects a Stop of the Card's Facts reads the Card after the hook.
+- A restart of Conductor keeps no read. Each Card with a hook or a done Command is unread until the Poller reads it
+  again, so the open Stops wait one Poller pass after a deploy. While Conductor was down, the Engineer could push.

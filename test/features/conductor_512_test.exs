@@ -150,7 +150,8 @@ defmodule Conductor.Features.Conductor512Test do
       "tool_input" => %{"command" => "git push"}
     })
 
-    Twin.open_pull_request(card, @commit)
+    # Gitea saw the push at once: "No CI started after" runs from it (conductor#533).
+    Twin.open_pull_request(card, @commit, [], at: later(20))
     [%{merge_base: base}] = Twin.pulls("conductor")
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
 

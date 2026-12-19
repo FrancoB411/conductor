@@ -75,7 +75,7 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       acting: %{},
       ended: %{},
       waiting: [],
-      starting: %{},
+      started: %{},
       done: if(Map.get(state, :ending?, false), do: %{@card => %{ending: true}}, else: %{})
     }
 

@@ -71,7 +71,8 @@ defmodule Conductor.MilestoneWorld do
       state: "open",
       url: "https://git.example.org/dendral/conductor/milestone/#{id}",
       open: map_size(cards) - closed,
-      closed: closed
+      closed: closed,
+      closed_at: nil
     }
   end
 

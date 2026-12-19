@@ -7,8 +7,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   For each Card it reads the view through `StateKeeper.StopView`, asks `Conductor.Core.Stops` for the changes and the
   notices, and writes them through `StateKeeper.StopTable`: the end and the start of a Stop, and `delayed_at` once, when
   the open Stop passes its time budget. It gives one `StopChanged` Event for each notice, with the Cause of the Stop and
-  who ends it (conductor#564), and the StateKeeper publishes them. It also times each Card whose walk waits on a
-  required check with no status (`unreported_since/3`), for "No CI started after". A failed read or write gives no Event, and the next Clock Fact tries again.
+  who ends it (conductor#564), and the StateKeeper publishes them. A failed read or write gives no Event, and the next
+  Clock Fact tries again.
   """
 
   alias Conductor.Core.Events.StopChanged
@@ -22,26 +22,6 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   @typedoc "The Card and the id of each open Stop that showed."
   @type shown :: MapSet.t({String.t(), integer()})
-
-  @doc """
-  The time since each Card of `cards`, the StateKeeper's Cards, whose walk stops at a required check with no status on
-  its newest commit (`Conductor.Core.Stops.unreported_head/1`, conductor#122, conductor#531): kept from `unreported`, the
-  times of the last Clock Fact, for the same commit, else `now`. The key is the Card; the value its commit and time. It
-  lives in memory: a restart starts "No CI started after" again.
-  """
-  @spec unreported_since(map(), %{binary() => {binary(), DateTime.t()}}, DateTime.t()) ::
-          %{binary() => {binary(), DateTime.t()}}
-  def unreported_since(cards, unreported, now) do
-    for {card, entry} <- cards,
-        commit = Stops.unreported_head(entry),
-        commit != nil,
-        into: %{} do
-      case unreported[card] do
-        {^commit, since} -> {card, {commit, since}}
-        _new -> {card, {commit, now}}
-      end
-    end
-  end
 
   @doc "No Stop shown yet."
   @spec none_shown() :: shown()
@@ -74,9 +54,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
-  `engineers` (by Card) runs on, or that has an open Stop, with `times`: `unreported`, the time since each Card in Build
-  waits on a required check with no status (conductor#122), and `waiting`, the Cards that the newest Build queue holds
-  (conductor#359). First it writes the merge history of the Cards
+  `engineers` (by Card) runs on, or that has an open Stop. It reads `times`, such as `waiting`, the Cards that the
+  newest Build queue holds (conductor#359). First it writes the merge history of the Cards
   (`StateKeeper.PerformanceRecorder.merge_times/2`, conductor#94), which gives the time since each Card in Review has
   its pull request green, and the merge budget. Gives the `StopChanged` Event of each notice.
   """
@@ -94,11 +73,29 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
     end
   end
 
-  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94).
+  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94). It
+  # adds the newest commit of each Card whose walk stops at a required check with no status (conductor#533).
   defp known(cards, engineers, times, now) do
     with {:ok, merge} <- PerformanceRecorder.merge_times(cards, now),
-         do: StopView.known(cards, engineers, Map.merge(times, merge))
+         do:
+           StopView.known(
+             cards,
+             engineers,
+             times |> Map.merge(merge) |> Map.put(:unreported, unreported_heads(cards))
+           )
   end
+
+  # The head of each Card of `cards` whose walk stops at RequiredChecksReported (`Stops.unreported_head/1`,
+  # conductor#122, conductor#531). The StopView times "No CI started after" for it from the push time (conductor#533).
+  defp unreported_heads(cards),
+    do:
+      for(
+        {card, entry} <- cards,
+        head = Stops.unreported_head(entry),
+        head != nil,
+        into: %{},
+        do: {card, head}
+      )
 
   # Writes the changes of one Card, and the Delay of its open Stop, and gives the Events of its notices. A failed write
   # gives no Event: the next Clock Fact tries again. `entry` is the StateKeeper's entry of the Card, or nil: its Facts

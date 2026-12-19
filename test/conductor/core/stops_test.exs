@@ -696,22 +696,23 @@ defmodule Conductor.Core.StopsTest do
 
   # conductor#472: between the move out of the Build queue and the first hook of the session, the Card has no Engineer
   # state. It fell to `no-reason`, so a starting Engineer gave a false item on the TechLead's to-do list.
+  # conductor#533: `started` is the insert time of the start job that Oban completed, so a restart keeps the budget.
   describe "a starting Engineer (conductor#472)" do
     test "Scenario: the queue releases a Card, and no hook has come yet: the Card has no Stop" do
       started = DateTime.add(@now, -5)
 
-      assert cause(view(starting: started), @now) == nil
-      assert cause(view(starting: started, engineer: engineer(nil, at: nil)), @now) == nil
-      assert cause(view(starting: started, ci: "success", pull: 12), @now) == nil
+      assert cause(view(started: started), @now) == nil
+      assert cause(view(started: started, engineer: engineer(nil, at: nil)), @now) == nil
+      assert cause(view(started: started, ci: "success", pull: 12), @now) == nil
     end
 
     test "Scenario: the Engineer never sends a hook: the Card has the Stop engineer-not-started" do
       started = DateTime.add(@now, -600)
       over = DateTime.add(started, 300)
 
-      assert cause(view(starting: started), @now) == {"engineer-not-started", over}
+      assert cause(view(started: started), @now) == {"engineer-not-started", over}
 
-      assert cause(view(starting: started, engineer: engineer(nil, at: nil)), @now) ==
+      assert cause(view(started: started, engineer: engineer(nil, at: nil)), @now) ==
                {"engineer-not-started", over}
 
       assert Stops.words("engineer-not-started") == "Engineer did not start"
@@ -723,21 +724,21 @@ defmodule Conductor.Core.StopsTest do
     test "Boundaries: the first hook, another Stage, or no start keeps the other Rules" do
       started = DateTime.add(@now, -600)
 
-      assert cause(view(starting: started, engineer: engineer("UserPromptSubmit")), @now) == nil
+      assert cause(view(started: started, engineer: engineer("UserPromptSubmit")), @now) == nil
 
-      assert cause(view(starting: started, engineer: engineer("Stop"), pull: nil), @now) ==
+      assert cause(view(started: started, engineer: engineer("Stop"), pull: nil), @now) ==
                {"owner-decision", @before}
 
-      assert cause(view(starting: started, conductor_error: "The Command failed."), @now) ==
+      assert cause(view(started: started, conductor_error: "The Command failed."), @now) ==
                {"conductor-error", @now}
 
-      assert cause(view(stage: :review, starting: started), @now) == {"conductor-error", @past}
-      assert cause(view(starting: nil), @now) == {"conductor-error", @past}
+      assert cause(view(stage: :review, started: started), @now) == {"conductor-error", @past}
+      assert cause(view(started: nil), @now) == {"conductor-error", @past}
 
       # The start budget ends at its last second: the Stop starts there.
-      assert cause(view(starting: DateTime.add(@now, -299)), @now) == nil
+      assert cause(view(started: DateTime.add(@now, -299)), @now) == nil
 
-      assert cause(view(starting: DateTime.add(@now, -300)), @now) ==
+      assert cause(view(started: DateTime.add(@now, -300)), @now) ==
                {"engineer-not-started", @now}
     end
 
@@ -746,7 +747,7 @@ defmodule Conductor.Core.StopsTest do
       open = open("engineer-not-started", DateTime.add(started, 300))
       working = engineer("UserPromptSubmit", at: @now, from: "tech-lead")
 
-      assert Stops.changes(open, view(starting: started, engineer: working), @now) ==
+      assert Stops.changes(open, view(started: started, engineer: working), @now) ==
                [{:end, @now, "tech-lead"}]
     end
 
@@ -760,7 +761,7 @@ defmodule Conductor.Core.StopsTest do
             ) do
         view =
           view(
-            [stage: :build, engineer: engineer, starting: DateTime.add(@now, -ago)] ++
+            [stage: :build, engineer: engineer, started: DateTime.add(@now, -ago)] ++
               Map.to_list(state)
           )
 
@@ -1050,15 +1051,26 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "a start of the Engineer that is done waits on the Engineer, within the start budget" do
-      started = [waiting?: false, acted: acted("start_engineer", 240)]
+      # Oban completed the start: its job's insert time is `started` (conductor#533).
+      started = [waiting?: false, acted: acted("start_engineer", 240), started: ago(240)]
       assert cause(view(started), @now) == nil
       assert cause(view(started ++ [engineer: engineer(nil)]), @now) == nil
-      assert cause(view(started ++ [acted: acted("restart_engineer", 60)]), @now) == nil
+
+      assert cause(
+               view(started ++ [acted: acted("restart_engineer", 60), started: ago(60)]),
+               @now
+             ) == nil
 
       # Past the start budget the Engineer did not start, from the end of the budget.
       late = acted("start_engineer", 400)
       over = DateTime.add(late.at, 300)
-      assert cause(view(waiting?: false, acted: late), @now) == {"engineer-not-started", over}
+
+      assert cause(view(waiting?: false, acted: late, started: late.at), @now) ==
+               {"engineer-not-started", over}
+
+      # A Card that the Build queue holds waits its turn, whatever start ran before (conductor#533).
+      assert {"engineer-waiting", _since} =
+               cause(view(waiting?: true, acted: late, started: late.at), @now)
 
       # Boundaries: a start that is not done, or a Command that starts no session, keeps the fallback.
       assert cause(view(waiting?: false, acted: acted("start_engineer", 240, false)), @now) == nil
@@ -1067,7 +1079,7 @@ defmodule Conductor.Core.StopsTest do
                {"conductor-error", DateTime.add(@now, -100)}
 
       # In Review the start names no Engineer's wait: the fallback runs from that Command, 400 seconds ago.
-      assert cause(view(stage: :review, acted: acted("start_engineer", 400)), @now) == nil
+      assert cause(view(stage: :review, acted: late, started: late.at), @now) == nil
     end
 
     test "a pull request whose newest commit has no CI status waits on CI" do
@@ -1383,4 +1395,7 @@ defmodule Conductor.Core.StopsTest do
       assert_raise KeyError, fn -> Stops.pill("no-such-cause") end
     end
   end
+
+  # The time `seconds` before @now.
+  defp ago(seconds), do: DateTime.add(@now, -seconds)
 end

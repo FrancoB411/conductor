@@ -52,8 +52,10 @@ defmodule Conductor.Core.CodeReview do
         }
 
   @doc """
-  The fingerprint of the inputs of one review: the commit, the Card spec, the commit of each guide that the checklist
-  read, the prompt and the model. The marker records it.
+  The fingerprint of the inputs of one review: the Card spec, the RULE rows of the checklist (the key and the text of
+  each) and the reviewable diff, with no commit (conductor#590). The marker records it, and ReviewCode carries a pass to
+  a newer commit with the same fingerprint. It leaves out the prompt and the model: a change of them never samples a
+  saved result again (docs/decisions/20261204205500-code-review-never-loops.md).
   """
   @spec inputs(keyword()) :: String.t()
   def inputs(parts), do: Fingerprinter.hash(["code-review", Map.new(parts)])

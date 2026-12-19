@@ -122,7 +122,8 @@ defmodule Conductor.Features.Conductor516Test do
   defgiven ~r/^a Card in Build with no CI on its newest commit\z/, _, %{card: card} do
     tech_lead_line("Stop", later(@green_at, -60))
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
+    # "No CI started after" runs from the time the Git host saw the push (conductor#533).
+    Fake.open_pull_request(card, "commit-1", @green_at)
     Fake.set_ci(card, nil)
 
     # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).

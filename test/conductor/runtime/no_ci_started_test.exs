@@ -71,8 +71,9 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     tick(card)
     assert StateKeeperReads.walk(card).stage == :build
 
-    # The repo's CI file at the base of the pull request requires one check, and Gitea has no status for it.
-    Twin.open_pull_request(card, "c0ffee1")
+    # The repo's CI file at the base of the pull request requires one check, and Gitea has no status for it. Gitea saw
+    # the push at @t0: "No CI started after" runs from it (conductor#533).
+    Twin.open_pull_request(card, "c0ffee1", [], at: @t0)
     [%{merge_base: base}] = Twin.pulls("conductor")
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
 
@@ -80,11 +81,11 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
     tick(card)
 
-    # The first Clock Fact starts the time of the commit; the Stop waits on CI with the Engineer's words.
+    # Within the wait, the Stop waits on CI with the Engineer's words.
     StopsPass.run(DateTime.add(@t0, 10))
     assert [%Stop{cause: "ci-running", text: "Pushed."}] = stops(card)
 
-    # The next Clock Fact keeps that time, so the Stop stays.
+    # The next Clock Fact is still within the wait, so the Stop stays.
     StopsPass.run(DateTime.add(@t0, 60))
     assert [%Stop{cause: "ci-running", text: "Pushed."}] = stops(card)
 

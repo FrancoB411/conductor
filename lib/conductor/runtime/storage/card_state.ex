@@ -153,14 +153,21 @@ defmodule Conductor.Runtime.Storage.CardState do
        # A row saved before conductor#122 holds none of these three: each Check that reads them passes nil.
        title: saved["title"],
        mergeable: saved["mergeable"],
-       ci_commit: saved["ci_commit"],
-       # A row saved before conductor#514 holds none of these three: Shipped then waits, or passes a Card with no
-       # smoke test.
-       merge_commit: saved["merge_commit"],
-       merge_ci: saved["merge_ci"],
-       merge_failed: saved["merge_failed"] || []
-     }}
+       ci_commit: saved["ci_commit"]
+     }
+     |> struct!(later_fields(saved))}
   end
+
+  # The fields of a saved pull request that came after conductor#122. A row saved before conductor#514 holds none of
+  # the three merge fields: Shipped then waits, or passes a Card with no smoke test. A row saved before conductor#533
+  # holds no push time: the Card gets no "No CI started" until the next read.
+  defp later_fields(saved),
+    do: [
+      merge_commit: saved["merge_commit"],
+      merge_ci: saved["merge_ci"],
+      merge_failed: saved["merge_failed"] || [],
+      pushed_at: saved["pushed_at"]
+    ]
 
   defp card_fact(card, saved),
     do: %Card{

@@ -402,43 +402,50 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Each open milestone of each repo of the org that keeps issues (conductor#485): one list of the org's repos, then one
-  list of the open milestones of each repo, page by page.
+  Each milestone, open and closed, of each repo of the org that keeps issues (conductor#485, conductor#499): one list
+  of the org's repos, then one list of the milestones of each repo in every state, page by page.
   """
-  @spec open_milestones() ::
-          {:ok, [Conductor.Adapters.GitHost.open_milestone()]} | {:error, term()}
-  def open_milestones do
+  @spec milestones() ::
+          {:ok, [Conductor.Adapters.GitHost.repo_milestone()]} | {:error, term()}
+  def milestones do
     org = setting(:org)
 
     with {:ok, repos} <- all("/api/v1/orgs/#{org}/repos") do
       repos
       |> Enum.filter(&(&1["has_issues"] != false))
-      |> Enum.reduce_while({:ok, []}, &with_open_milestones(org, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &with_milestones(org, &1, &2))
     end
   end
 
-  # The open milestones read so far, with those of `repo`; the first failed read stops the reads.
-  defp with_open_milestones(org, %{"name" => repo}, {:ok, found}) do
-    case open_milestones_of(org, repo) do
+  # The milestones read so far, with those of `repo`; the first failed read stops the reads.
+  defp with_milestones(org, %{"name" => repo}, {:ok, found}) do
+    case milestones_of(org, repo) do
       {:ok, milestones} -> {:cont, {:ok, found ++ milestones}}
       error -> {:halt, error}
     end
   end
 
-  defp open_milestones_of(org, repo) do
-    with {:ok, milestones} <- all("/api/v1/repos/#{org}/#{repo}/milestones", state: "open"),
-         do: {:ok, Enum.map(milestones, &open_milestone(org, repo, &1))}
+  defp milestones_of(org, repo) do
+    with {:ok, milestones} <- all("/api/v1/repos/#{org}/#{repo}/milestones", state: "all"),
+         do: {:ok, Enum.map(milestones, &repo_milestone(org, repo, &1))}
   end
 
-  defp open_milestone(org, repo, m),
+  defp repo_milestone(org, repo, m),
     do: %{
       repo: repo,
       id: m["id"],
       title: m["title"],
       url: page("/#{org}/#{repo}/milestone/#{m["id"]}"),
       open: m["open_issues"],
-      closed: m["closed_issues"]
+      closed: m["closed_issues"],
+      state: m["state"],
+      closed_at: closed_at(m)
     }
+
+  # The time of the close of a milestone that Gitea gives: nil while it is open (conductor#499).
+  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at), do: at
+
+  defp closed_at(_open), do: nil
 
   @impl true
   @doc "Closes the milestone of `repo` with the id `id`: Gitea's edit of a milestone (conductor#425)."
@@ -807,7 +814,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def pull_request(card) do
     case find_pull(card) do
       {:ok, nil} -> unlinked(card)
-      {:ok, pull} -> with_ci(card, pull)
+      {:ok, pull} -> with_push(card, pull)
       error -> error
     end
   end
@@ -838,6 +845,41 @@ defmodule Conductor.Adapters.GitHost.Gitea do
        }}
     end
   end
+
+  # The pull request with its CI result (`with_ci/2`) and `pushed_at`, the time Gitea saw its newest push
+  # (conductor#533).
+  defp with_push(card, pull) do
+    {repo, _number} = parse(card)
+
+    with {:ok, read} <- with_ci(card, pull),
+         {:ok, pushed_at} <- pushed_at(repo, pull),
+         do: {:ok, Map.put(read, :pushed_at, pushed_at)}
+  end
+
+  # The time Gitea saw the newest push to an open pull request, in Unix seconds (conductor#533): the newest `pull_push`
+  # item of its timeline. Gitea writes that item at each push after the open. It writes none for the commits that open
+  # the pull request, so with no item the time is the open of the pull request. A merged or closed pull request waits
+  # on no CI: nil, with no call.
+  defp pushed_at(repo, %{"state" => "open", "merged" => merged} = pull) when merged != true do
+    with {:ok, items} <-
+           all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{pull["number"]}/timeline") do
+      pushes = for %{"type" => "pull_push", "created_at" => at} <- items, do: at
+      {:ok, unix(Enum.at(pushes, -1) || pull["created_at"])}
+    end
+  end
+
+  defp pushed_at(_repo, _pull), do: {:ok, nil}
+
+  # The Unix seconds of a time that Gitea writes as RFC 3339, such as `2026-12-02T00:06:36Z`. nil for none, and nil for
+  # a malformed time: the Card then gets no "No CI started" text, and the read of the pull request does not fail.
+  defp unix(at) when is_binary(at) do
+    :calendar.rfc3339_to_system_time(String.to_charlist(at), unit: :second)
+  catch
+    # Erlang's parser raises a match or function clause error on a malformed time.
+    :error, _malformed -> nil
+  end
+
+  defp unix(_at), do: nil
 
   # The commit that the merge made on master (conductor#514); nil before the merge. Gitea answers it as
   # `merge_commit_sha`.

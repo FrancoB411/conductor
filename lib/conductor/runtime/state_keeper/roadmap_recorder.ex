@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
     the dependency tray (conductor#427, conductor#465).
   """
 
+  alias Conductor.Core.OwnerTime
   alias Conductor.Core.Roadmap
   alias Conductor.Core.Stops
 
@@ -23,7 +24,9 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
 
   For the milestone graphs of the Milestones panel (conductor#476, conductor#485) it gives `graphs`, every Card of each
   open milestone and of each milestone that holds an open Card of the Board, by the milestone's key, and `other_blockers`, each open Card outside such a milestone that one of
-  its Cards waits on (the `Dependencies` Fact's `members` and `other_blockers`), with the pill of a closed Card.
+  its Cards waits on (the `Dependencies` Fact's `members` and `other_blockers`), with the pill of a closed Card. Each
+  closed milestone of `milestones` keeps `closed_on`, the date of its close in the Owner's day, for the Shipped panel
+  (conductor#499).
   """
   @spec roadmap(map() | nil) :: map()
   def roadmap(nil),
@@ -47,7 +50,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
     |> Map.merge(%{
       titles: titles(dependencies.cards),
       cards: links(dependencies.board),
-      milestones: dependencies.milestones,
+      milestones: Map.new(dependencies.milestones, &with_closed_on/1),
       names: Map.merge(dependencies.off_board, titles(dependencies.board)),
       graphs: dependencies.members,
       other_blockers: dependencies.other_blockers,
@@ -55,6 +58,11 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
       done: Stops.pill(:done)
     })
   end
+
+  defp with_closed_on({title, %{closed_at: %DateTime{} = at} = milestone}),
+    do: {title, Map.put(milestone, :closed_on, OwnerTime.today(at))}
+
+  defp with_closed_on(open), do: open
 
   defp titles(cards), do: Map.new(cards, fn {card, %{title: title}} -> {card, title} end)
 

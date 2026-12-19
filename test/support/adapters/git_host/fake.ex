@@ -125,15 +125,25 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec labels(String.t()) :: [String.t()]
   def labels(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].labels))
 
-  @doc "The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet."
-  @spec open_pull_request(String.t(), String.t()) :: :ok
-  def open_pull_request(card, head),
+  @doc """
+  The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet. `pushed_at`
+  is the time the Git host saw the push. "No CI started after" runs from it (conductor#533). nil gives none.
+  """
+  @spec open_pull_request(String.t(), String.t(), DateTime.t() | nil) :: :ok
+  def open_pull_request(card, head, pushed_at \\ nil),
     do:
       change(
         card,
         &%{
           &1
-          | pull_request: %{number: 1, head: head, ci: "pending", merged: false, unlinked: nil}
+          | pull_request: %{
+              number: 1,
+              head: head,
+              ci: "pending",
+              merged: false,
+              unlinked: nil,
+              pushed_at: pushed_at && DateTime.to_unix(pushed_at)
+            }
         }
       )
 
@@ -271,9 +281,13 @@ defmodule Conductor.Adapters.GitHost.Fake do
        for(%{on: :pull_request} = post <- posts, number != nil, do: post)}
   end
 
-  # The pull requests of the test GitHost change no file.
+  # The diff of the Card's pull request: empty unless a test set one (`set_diff/2`).
   @impl true
-  def diff(_card, _number), do: {:ok, ""}
+  def diff(card, _number), do: {:ok, Agent.get(__MODULE__, &(&1[card][:diff] || ""))}
+
+  @doc "The diff of the Card's pull request becomes `diff`, such as after a push that changes a file (conductor#590)."
+  @spec set_diff(String.t(), String.t()) :: :ok
+  def set_diff(card, diff), do: change(card, &Map.put(&1, :diff, diff))
 
   # A Card in no column, or one the test GitHost does not hold, is not on the Board, as the Gitea module answers.
   @impl true
@@ -523,7 +537,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
       state: "open",
       url: milestone_url(repo, 0),
       open: 0,
-      closed: 0
+      closed: 0,
+      closed_at: nil
     }
 
   # The page of a milestone in Gitea, a link to another site as the real adapter gives it: the pages of Conductor
@@ -567,18 +582,22 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def fail_milestones(reason),
     do: Agent.update(__MODULE__, &Map.put(&1, :milestone_error, reason))
 
-  # Each open milestone that a test made (`add_milestone/4`), by its repo and its id, with its count (conductor#485);
-  # a read fails when a test made the reads of milestones fail (`fail_milestones/1`).
+  # Each milestone that a test made (`add_milestone/4`), open and closed, by its repo and its id, with its count and
+  # its close (conductor#485, conductor#499); a read fails when a test made the reads of milestones fail
+  # (`fail_milestones/1`).
   @impl true
-  def open_milestones do
+  def milestones do
     Agent.get(__MODULE__, fn state ->
       case Map.get(state, :milestone_error) do
         nil ->
           {:ok,
            for(
-             {{repo, _id}, %{state: "open"} = m} <- Enum.sort(Map.get(state, :milestones, %{})),
+             {{repo, _id}, m} <- Enum.sort(Map.get(state, :milestones, %{})),
              counted = counted(m, state, repo),
-             do: Map.merge(Map.take(counted, [:id, :title, :url, :open, :closed]), %{repo: repo})
+             do:
+               counted
+               |> Map.take([:id, :title, :url, :open, :closed, :state, :closed_at])
+               |> Map.put(:repo, repo)
            )}
 
         reason ->
@@ -587,16 +606,40 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
-  # The close of a milestone that the test GitHost does not hold answers an error, as Gitea answers 404.
+  # The close of a milestone that the test GitHost does not hold answers an error, as Gitea answers 404. The test
+  # GitHost reads no clock: each close stamps the next second after 2026-12-01 (conductor#499).
   @impl true
   def close_milestone(repo, id) do
     Agent.get_and_update(__MODULE__, fn state ->
       case get_in(state, [Access.key(:milestones, %{}), {repo, id}]) do
-        nil -> {{:error, :not_found}, state}
-        _held -> {:ok, put_in(state, [:milestones, {repo, id}, :state], "closed")}
+        nil ->
+          {{:error, :not_found}, state}
+
+        _held ->
+          closes = Map.get(state, :closes, 0) + 1
+          at = DateTime.add(~U[2026-12-01 00:00:00Z], closes)
+          {:ok, state |> Map.put(:closes, closes) |> closed(repo, id, at)}
       end
     end)
   end
+
+  @doc """
+  The Owner closes the milestone `id` of `repo` at `at`, as Gitea stamps the time of a close (conductor#499). An `at` of
+  nil or a text gives a closed milestone with that close, as Gitea gives it, so a test can give a close that is no time.
+  """
+  @spec close_milestone_at(String.t(), pos_integer(), DateTime.t() | String.t() | nil) :: :ok
+  def close_milestone_at(repo, id, at), do: Agent.update(__MODULE__, &closed(&1, repo, id, at))
+
+  defp closed(state, repo, id, at),
+    do:
+      update_in(
+        state,
+        [:milestones, {repo, id}],
+        &Map.merge(&1, %{state: "closed", closed_at: close_text(at)})
+      )
+
+  defp close_text(%DateTime{} = at), do: DateTime.to_iso8601(at)
+  defp close_text(text), do: text
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.

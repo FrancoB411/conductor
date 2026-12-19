@@ -64,8 +64,8 @@ read a record for the why.
 | The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
-| The Stop of a starting Engineer | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |  |
-| A Command result is a Fact | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
+| The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
+| A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
 | An unread Fact | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md) | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
@@ -86,7 +86,7 @@ read a record for the why.
 | The trust of an Engineer's clone | [0014](0014-engineer-clone-trust.md) | [0010](0010-engineer-folder-trust.md) |
 | The offer to teach auto mode | [0025](0025-decline-auto-mode-setup.md) |  |
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
-| The code review | [Code review never loops](20261204205500-code-review-never-loops.md) |  |
+| The code review | [A passed review carries to the same diff](20261219175435-a-passed-review-carries-to-the-same-diff.md) | [Code review never loops](20261204205500-code-review-never-loops.md) |
 | Run a Check again | [A review answers the request](20261215232004-a-review-answers-a-request-to-run-it-again.md) | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md), [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [A Card's user goes with its Card](20261216002508-a-card-user-goes-with-its-card.md) | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |
 | The restart of one Engineer, and the swap of its model or its tool | [Restart one Engineer](20261205211830-restart-one-engineer.md) |  |
