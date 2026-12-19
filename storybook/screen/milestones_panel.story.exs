@@ -1,7 +1,8 @@
 defmodule Storybook.Screen.MilestonesPanel do
   # The Milestones panel of the Progress page (conductor#485): no open milestone, the open milestones of the
   # organization on 2026-12-16 in priority order, each drawer closed, and the same with the drawer of the picked Card's
-  # milestone open and that Card outlined.
+  # milestone open and that Card outlined. The Shipped panel is the same panel with its own words (conductor#499): no
+  # shipped milestone, and one.
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
@@ -30,7 +31,30 @@ defmodule Storybook.Screen.MilestonesPanel do
           picked: LaneSamples.picked(),
           open: "picked-" <> picked.id
         }
+      },
+      %Variation{id: :shipped_empty, attributes: shipped("shipped-empty", [])},
+      %Variation{
+        id: :shipped,
+        attributes:
+          shipped("shipped-few", [
+            %{
+              LaneSamples.milestone_row(&Stops.pill/1, "Every Card")
+              | id: "shipped-1",
+                place: nil,
+                closed_on: "Dec 16, 2026"
+            }
+          ])
       }
     ]
   end
+
+  # The Shipped panel of the Progress page, as `ConductorWeb.ProgressLive` draws it.
+  defp shipped(id, rows),
+    do: %{
+      id: id,
+      rows: rows,
+      title: "Shipped",
+      count: "newest first",
+      empty: "No shipped milestone."
+    }
 end

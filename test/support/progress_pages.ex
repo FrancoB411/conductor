@@ -252,10 +252,10 @@ defmodule ConductorWeb.ProgressPages do
           cards,
           &{&1, %{waits_on: waits_on[&1], waited_by: waited_by(&1, waits_on), milestone: own}}
         ),
-      milestones: %{own => milestone},
+      milestones: Map.merge(%{own => milestone}, shipped_milestones(cards)),
       # The Cards of the milestone for its drawer in the Milestones panel (conductor#485): its open Cards and the two
-      # closed ones.
-      graphs: %{own => members(cards, waits_on)},
+      # closed ones. And the Cards of each shipped milestone for the Shipped panel (conductor#499).
+      graphs: Map.merge(%{own => members(cards, waits_on)}, shipped_graphs(cards)),
       other_blockers: %{},
       names: Map.new(cards, &{&1, title(key(&1))}),
       draft: {"Draft", :not_running},
@@ -266,6 +266,47 @@ defmodule ConductorWeb.ProgressPages do
       more: more
     }
   end
+
+  # The closed milestones of the Shipped panel (conductor#499), with the titles of the Card's scenarios: the first holds
+  # 19 Cards in four layers, and the second 5 Cards in a chain. The empty state has none.
+  @shipped [
+    {"See all commands in dendral CLI", 9, ~U[2026-12-16 18:00:00Z], ~D[2026-12-16],
+     [{1, []}] ++
+       for(n <- 2..6, do: {n, [1]}) ++
+       for(n <- 7..14, do: {n, [rem(n, 5) + 2]}) ++ for(n <- 15..19, do: {n, [n - 8, n - 7]})},
+    {"Franco reaches everything from anywhere", 5, ~U[2026-12-12 03:00:00Z], ~D[2026-12-11],
+     [{1, []}] ++ for(n <- 2..5, do: {n, [n - 1]})}
+  ]
+
+  defp shipped_milestones([]), do: %{}
+
+  defp shipped_milestones(_cards),
+    do:
+      Map.new(@shipped, fn {title, id, at, on, cards} ->
+        {title,
+         %{
+           milestone(0)
+           | id: id,
+             title: title,
+             state: "closed",
+             url: "https://git.example.org/dendral/dendral-cli/milestone/#{id}",
+             closed: length(cards)
+         }
+         |> Map.merge(%{closed_at: at, closed_on: on})}
+      end)
+
+  defp shipped_graphs([]), do: %{}
+
+  defp shipped_graphs(_cards),
+    do:
+      Map.new(@shipped, fn {title, id, _at, _on, cards} ->
+        card = &"dendral-cli##{id * 100 + &1}"
+
+        {title,
+         Map.new(cards, fn {n, on} ->
+           {card.(n), %{title: title(id * 100 + n), open: false, blockers: Enum.map(on, card)}}
+         end)}
+      end)
 
   defp members(cards, waits_on) do
     open = Map.new(cards, &{&1, %{title: title(key(&1)), open: true, blockers: waits_on[&1]}})

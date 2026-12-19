@@ -558,7 +558,8 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   A milestone drawer of the Milestones panel (conductor#485): one row, closed by default, with an arrow, the
-  milestone's place in the priority order, its full name, which wraps, its small bar and its done/total count. Open, it
+  milestone's place in the priority order, its full name, which wraps, its small bar and its done/total count. A drawer
+  of the Shipped panel (conductor#499) has no place, and shows its close date beside its count. Open, it
   shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. The drawer keeps the state that the
   browser gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
   drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
@@ -566,7 +567,7 @@ defmodule ConductorWeb.LaneComponents do
   attr :row, :map,
     required: true,
     doc:
-      "`:id`, `:place`, `:name`, `:href`, `:closed`, `:total`, `:running` and `:graph` (`milestone_graph/1`), and maybe `:layouts`"
+      "`:id`, `:place` (nil for none), `:name`, `:href`, `:closed`, `:total`, `:running` and `:graph` (`milestone_graph/1`), and maybe `:layouts` and `:closed_on`"
 
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :boolean, default: false
@@ -589,8 +590,11 @@ defmodule ConductorWeb.LaneComponents do
         >
           <path d="M0,0 L10,5 L0,10 Z" />
         </svg>
-        <span data-place class="text-muted tabular-nums">{@row.place}.</span>
+        <span :if={@row.place} data-place class="text-muted tabular-nums">{@row.place}.</span>
         <span data-name class="min-w-0 flex-1 font-semibold text-pretty">{@row.name}</span>
+        <span :if={@row[:closed_on]} data-closed-on class="text-sm whitespace-nowrap text-muted">
+          {@row.closed_on}
+        </span>
         <.milestone_bar milestone={@row} />
         <span data-count class="text-sm tabular-nums text-muted">{@row.closed}/{@row.total}</span>
       </summary>
@@ -605,10 +609,18 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   The Milestones panel of the Progress page (conductor#485): one closed drawer for each open milestone, in priority
-  order (`milestone_drawer/1`). With no open milestone it says so.
+  order (`milestone_drawer/1`). With no open milestone it says so. The Shipped panel (conductor#499) is the same panel
+  with its own title, count and empty words, and a drawer for each closed milestone, newest close first.
   """
   attr :id, :string, required: true
-  attr :rows, :list, required: true, doc: "the rows of `milestone_drawer/1`, in priority order"
+  attr :rows, :list, required: true, doc: "the rows of `milestone_drawer/1`, in their order"
+  attr :title, :string, default: nil, doc: "the title of the panel; nil for \"Milestones\""
+
+  attr :count, :string,
+    default: nil,
+    doc: "the words beside the title; nil for \"in priority order\""
+
+  attr :empty, :string, default: nil, doc: "the words with no row; nil for \"No open milestone.\""
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :string, default: nil, doc: "the id of a drawer that is open when the page loads"
 
@@ -617,9 +629,9 @@ defmodule ConductorWeb.LaneComponents do
     ~H"""
     <.panel
       id={@id}
-      title={gettext("Milestones")}
-      count={gettext("in priority order")}
-      empty={gettext("No open milestone.")}
+      title={@title || gettext("Milestones")}
+      count={@count || gettext("in priority order")}
+      empty={@empty || gettext("No open milestone.")}
       show_empty={@rows == []}
     >
       <div :if={@rows != []} class="divide-y divide-line">

@@ -4,7 +4,8 @@ defmodule Conductor.Core.CodeReview.Comment do
   with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
   `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
   A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
-  request, so the review answers the request (conductor#473). Conductor writes each comment once and never edits it
+  request, so the review answers the request (conductor#473). A carried pass (`carried/3`, conductor#590) has the
+  marker and no rows. Conductor writes each comment once and never edits it
   (guides/architecture/card-lifecycle.md, section 5).
   """
 
@@ -42,6 +43,20 @@ defmodule Conductor.Core.CodeReview.Comment do
     """
   end
 
+  @doc """
+  The comment of a pass that `review` gave and that carries to `commit` (conductor#590): `commit` has the same
+  `inputs` as `review`, the fingerprint of the Card spec, the RULE rows and the diff, so the Reviewer reads nothing new.
+  It has no rows and no Score row, so the Score list counts each review once. Its marker keeps the round of `review`.
+  """
+  @spec carried(Review.t(), String.t(), String.t()) :: String.t()
+  def carried(%Review{commit: from, round: round, verdict: "pass"}, commit, inputs) do
+    """
+    Conductor's code review of commit #{commit}: Pass, carried from commit #{from}. The diff, the Card spec and the RULE rows are those of that review, so the Reviewer got no call.
+
+    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{round} blocking= verdict=pass -->
+    """
+  end
+
   defp again(nil), do: ""
   defp again(at), do: " again=" <> at
 
@@ -73,11 +88,12 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec reviews(String.t(), [String.t()]) :: [Review.t()]
   def reviews(card, comments) do
     for comment <- comments,
-        [_marker, commit, _inputs, round, blocking, verdict | again] <-
+        [_marker, commit, inputs, round, blocking, verdict | again] <-
           Regex.scan(@marker, comment),
         do: %Review{
           card: card,
           commit: commit,
+          inputs: inputs,
           round: String.to_integer(round),
           blocking: String.split(blocking, ",", trim: true),
           verdict: verdict,

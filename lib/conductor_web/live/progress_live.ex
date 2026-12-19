@@ -24,6 +24,9 @@ defmodule ConductorWeb.ProgressLive do
   brand outline in its graph. The page keeps the drawings of each graph from one read to the next while the graph
   stays the same (`ConductorWeb.ProgressRows.with_layouts/2`).
 
+  Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
+  with its close date and the graph that it had while it was open.
+
   Each change of the page moves into place, once, from its event (conductor#569): the hook `ProgressMotion` of
   `assets/js/progress_motion.js`, on the block of the panels, slides the Lane cards in front of a new or a merged card,
   rolls each changed time and ETA, and glows each new Delay once. The motion of the approved mockup
@@ -147,6 +150,14 @@ defmodule ConductorWeb.ProgressLive do
         stale={@error}
       />
       <.milestones_panel id="milestones" rows={@data.milestones} picked={@top} />
+      <.milestones_panel
+        id="shipped"
+        title={gettext("Shipped")}
+        count={gettext("newest first")}
+        empty={gettext("No shipped milestone.")}
+        rows={@data.shipped}
+        picked={@top}
+      />
       <.panel id="performance" title={gettext("Performance")} count={gettext("today")}>
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           <.measure :for={measure <- @data.measures} {measure} />

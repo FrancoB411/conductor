@@ -8,12 +8,14 @@ defmodule Conductor.Core.Facts.Dependencies do
 
   For the dependency tray of the Progress page (conductor#465) it also holds `board`: each open Card on the Board and
   each open Card of the roadmap milestone, in any repo of the organization, with its title, the key of its milestone
-  (its title, nil for none) and the open Cards it waits on; `milestones`, each open milestone and each milestone that one
-  of them is in, by its key, with its id, its page and its count over every repo; and `off_board`, the title of each open Card that one of them waits on and that
+  (its title, nil for none) and the open Cards it waits on; `milestones`, each milestone of the organization, open or
+  closed, with its close (conductor#499), and each milestone that one of them is in, by its key, with its id, its page
+  and its count over every repo; and `off_board`, the title of each open Card that one of them waits on and that
   `board` does not hold.
 
   For the milestone graphs (conductor#476, the Milestones panel of conductor#485) it holds `members`: every Card, open
-  and closed, of each open milestone and of each milestone that holds an open Card of the Board, by the milestone's
+  and closed, of each milestone of the organization, open or closed, and of each milestone that holds an open Card of
+  the Board, by the milestone's
   key, each with its title, whether it is open, and the Cards
   it waits on (each Card of the same milestone, open or closed, and each open Card outside it); and `other_blockers`,
   each of those open Cards outside the milestone, with its title and the title of its own milestone (nil for none).
@@ -47,6 +49,21 @@ defmodule Conductor.Core.Facts.Dependencies do
           optional(:column) => String.t() | nil
         }
 
+  @typedoc """
+  A milestone of the Fact: a milestone of the GitHost, joined over the repos of its title, and the time of its close,
+  nil while it is open (conductor#499). A milestone that the reader reads by its name alone has no close.
+  """
+  @type milestone :: %{
+          required(:id) => pos_integer(),
+          required(:title) => String.t(),
+          required(:description) => String.t(),
+          required(:state) => String.t(),
+          required(:url) => String.t(),
+          required(:open) => non_neg_integer(),
+          required(:closed) => non_neg_integer(),
+          optional(:closed_at) => DateTime.t() | nil
+        }
+
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
           outside: %{String.t() => String.t()},
@@ -54,7 +71,7 @@ defmodule Conductor.Core.Facts.Dependencies do
           drawn: String.t(),
           commit: String.t() | nil,
           board: %{String.t() => board_card()},
-          milestones: %{milestone_key() => GitHost.milestone()},
+          milestones: %{milestone_key() => milestone()},
           off_board: %{String.t() => String.t()},
           members: %{milestone_key() => %{String.t() => member()}},
           other_blockers: %{String.t() => %{title: String.t(), milestone: String.t() | nil}}

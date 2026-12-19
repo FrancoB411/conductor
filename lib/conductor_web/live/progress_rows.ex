@@ -3,7 +3,8 @@ defmodule ConductorWeb.ProgressRows do
   What the Progress page read (`ConductorWeb.Progress`) in the words and numbers of its parts
   (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427): each Lane card of
   the stack, the dependency tray of the Card on top (`tray/2`), each open milestone of the Milestones panel in priority
-  order with its graph (conductor#485), each row of the two to-do lists, and the measures
+  order with its graph (conductor#485), each closed milestone of the Shipped panel, newest close first, with its close
+  date and its graph (conductor#499), each row of the two to-do lists, and the measures
   (`ConductorWeb.ProgressMeasures`). Each time counts from the time of the last Clock Fact, which the lanes
   give.
 
@@ -22,10 +23,12 @@ defmodule ConductorWeb.ProgressRows do
   def of(read) do
     titles = read.roadmap.titles
     home = home(read)
+    {milestones, context} = milestones(read.roadmap, read.lanes, home)
 
     %{
       lanes: for(lane <- read.lanes, do: lane(lane, home)),
-      milestones: milestones(read.roadmap, read.lanes, home),
+      milestones: milestones,
+      shipped: shipped(read.roadmap, read.lanes, context),
       home: home,
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
@@ -86,9 +89,44 @@ defmodule ConductorWeb.ProgressRows do
     ordered = roadmap |> open_milestones() |> priority(graphs, roadmap[:other_blockers] || %{})
     context = graph_context(roadmap, lanes, home, ordered)
 
-    for {{title, m}, place} <- Enum.with_index(ordered, 1),
-        do: milestone_row({title, m, place}, Map.get(graphs, title, %{}), lanes, context)
+    rows =
+      for {{title, m}, place} <- Enum.with_index(ordered, 1),
+          do: milestone_row({title, m, place}, Map.get(graphs, title, %{}), lanes, context)
+
+    {rows, context}
   end
+
+  # The rows of the Shipped panel (conductor#499): each closed milestone, newest close first, with the date of its close
+  # in the Owner's day, and its graph as the Milestones panel draws it, but with no place. `context` is the one of the
+  # open milestones, so a Card of an open milestone that a shipped Card waits on names its place.
+  defp shipped(roadmap, lanes, context) do
+    graphs = roadmap[:graphs] || %{}
+
+    closed =
+      for {title, %{state: "closed"} = m} <- roadmap[:milestones] || %{},
+          do: {title, m}
+
+    closed
+    |> Enum.sort_by(fn {title, m} -> {-since_epoch(m[:closed_at]), title} end)
+    |> Enum.with_index(1)
+    |> Enum.map(&shipped_row(&1, graphs, lanes, context))
+  end
+
+  # One row of the Shipped panel: the row of the Milestones panel with no place, and with its close date.
+  defp shipped_row({{title, m}, n}, graphs, lanes, context),
+    do:
+      {title, m, nil}
+      |> milestone_row(Map.get(graphs, title, %{}), lanes, context)
+      |> Map.merge(%{id: "shipped-#{n}", closed_on: closed_on(m[:closed_on])})
+
+  # The seconds of a close, so the newer close sorts first; a close that the Sensor did not give sorts last.
+  defp since_epoch(nil), do: 0
+  defp since_epoch(at), do: DateTime.to_unix(at)
+
+  # The close date of a milestone in the Owner's day (`StateKeeper.RoadmapRecorder`), as "Dec 16, 2026"; nil when the
+  # Sensor gave none.
+  defp closed_on(nil), do: nil
+  defp closed_on(date), do: Calendar.strftime(date, "%b %-d, %Y")
 
   # What each milestone graph needs besides its Cards (`ConductorWeb.MilestoneGraph.context/0`), but its milestone. A
   # Draft shows its pill in the text color, as a Pending Card does (conductor#569).
@@ -117,6 +155,7 @@ defmodule ConductorWeb.ProgressRows do
 
     Map.merge(milestone, %{
       id: "milestone-#{place}",
+      closed_on: nil,
       place: place,
       running: Enum.count(lanes, &Map.has_key?(held, &1.card)),
       graph: MilestoneGraph.of(held, Map.put(context, :milestone, milestone))
@@ -124,25 +163,26 @@ defmodule ConductorWeb.ProgressRows do
   end
 
   @doc """
-  `data` (`of/1`) with the four drawings of each milestone graph (`ConductorWeb.LaneComponents.graph_layouts/1`). A
-  graph that `before`, the data of the last read, drew already keeps its drawings, so a new read lays out only the
-  graphs that changed.
+  `data` (`of/1`) with the four drawings of each milestone graph (`ConductorWeb.LaneComponents.graph_layouts/1`), in
+  the Milestones panel and in the Shipped panel (conductor#499). A graph that `before`, the data of the last read, drew
+  already keeps its drawings, so a new read lays out only the graphs that changed.
   """
   @spec with_layouts(map(), map()) :: map()
   def with_layouts(data, before) do
     saved =
-      for row <- Map.get(before, :milestones, []),
+      for row <- Map.get(before, :milestones, []) ++ Map.get(before, :shipped, []),
           row[:layouts],
           into: %{},
           do: {layout_key(row.graph), row.layouts}
 
-    rows =
-      for row <- data.milestones do
+    lay_out = fn rows ->
+      for row <- rows do
         key = layout_key(row.graph)
         Map.put(row, :layouts, saved[key] || LaneComponents.graph_layouts(row.graph))
       end
+    end
 
-    %{data | milestones: rows}
+    %{data | milestones: lay_out.(data.milestones), shipped: lay_out.(data.shipped)}
   end
 
   defp layout_key(graph),

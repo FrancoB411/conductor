@@ -37,9 +37,8 @@ defmodule Conductor.Adapters.Reviewer do
   @callback review(card(), prompt :: String.t(), ask :: String.t()) ::
               {:ok, answer()} | {:error, term()}
 
-  @doc "Reviews the pull request of `card` with `inputs`: the answer, with the filled prompt that the Reviewer read."
-  @spec review(card(), inputs()) ::
-          {:ok, %{text: String.t(), model: String.t(), prompt: String.t()}} | {:error, term()}
+  @doc "Reviews the pull request of `card` with `inputs`: the Reviewer's answer."
+  @spec review(card(), inputs()) :: {:ok, answer()} | {:error, term()}
   def review(card, inputs) do
     prompt =
       Prompts.fill("reviewer/code_review",
@@ -52,8 +51,7 @@ defmodule Conductor.Adapters.Reviewer do
 
     ask = Prompts.fill("reviewer/ask", card: card, commit: inputs.commit)
 
-    with {:ok, answer} <- reviewer().review(card, prompt, ask),
-         do: {:ok, Map.put(answer, :prompt, prompt)}
+    reviewer().review(card, prompt, ask)
   end
 
   defp reviewer, do: Application.fetch_env!(:conductor, :reviewer)

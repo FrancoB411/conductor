@@ -18,7 +18,7 @@ defmodule ConductorWeb.ProgressRowsTest do
   @now ~U[2026-12-07 21:12:00Z]
 
   # The panels of the approved design, in their order on the page.
-  @panels ~w(owner-to-do tech-lead-to-do lanes milestones performance)
+  @panels ~w(owner-to-do tech-lead-to-do lanes milestones shipped performance)
 
   test "each data state of the design draws its lanes, its measures and its error notice, and only the panels of the design" do
     for %{state: state, read: read, error: error} <- ProgressPages.states() do
@@ -144,6 +144,44 @@ defmodule ConductorWeb.ProgressRowsTest do
            ]
   end
 
+  # Rule: the Shipped panel lists closed milestones newest close first, and the Milestones panel lists open ones only
+  # (conductor#499).
+  test "the Shipped panel lists the closed milestones newest close first, each with its close date, and the Milestones panel holds none of them" do
+    roadmap =
+      roadmap([
+        {1, "Open", %{"conductor#1" => []}},
+        {2, "Shipped first", %{"conductor#2" => []}},
+        {3, "Shipped last", %{"conductor#3" => [], "conductor#4" => ["conductor#3"]}}
+      ])
+      |> close("Shipped first", ~U[2026-12-10 15:00:00Z], ~D[2026-12-10])
+      # 00:25 UTC on 2026-12-17 is still 2026-12-16 on the Owner's wall.
+      |> close("Shipped last", ~U[2026-12-17 00:25:00Z], ~D[2026-12-16])
+
+    data = ProgressRows.of(%{read() | roadmap: roadmap})
+
+    assert Enum.map(data.milestones, & &1.name) == ["Open"]
+
+    assert Enum.map(data.shipped, &{&1.id, &1.name, &1.place, &1.closed_on}) == [
+             {"shipped-1", "Shipped last", nil, "Dec 16, 2026"},
+             {"shipped-2", "Shipped first", nil, "Dec 10, 2026"}
+           ]
+
+    # Each shipped drawer holds the graph of its milestone, and gets its drawings as an open one does.
+    [last, _first] = ProgressRows.with_layouts(data, %{}).shipped
+    assert Enum.sort(last.graph.order) == ["conductor#3", "conductor#4"]
+    assert length(last.layouts) == 4
+
+    # The page draws the Shipped panel below the Milestones panel, one drawer for each closed milestone.
+    page = draw(data, false)
+    assert count(page, "#shipped details") == 2
+    assert count(page, "#milestones details") == 1
+
+    assert page |> LazyHTML.query("#shipped-1 [data-closed-on]") |> LazyHTML.text() =~
+             "Dec 16, 2026"
+
+    assert count(page, "#shipped [data-place]") == 0
+  end
+
   property "for any milestones whose Cards wait on Cards of other milestones with no cycle, each stands after the milestones it waits on" do
     check all(
             count <- integer(1..7),
@@ -194,6 +232,17 @@ defmodule ConductorWeb.ProgressRowsTest do
         end)
     })
   end
+
+  # The roadmap with the milestone `title` closed at `at`, on the Owner's date `on`, each of its Cards closed
+  # (conductor#499).
+  defp close(roadmap, title, at, on),
+    do:
+      roadmap
+      |> update_in([:milestones, title], &%{&1 | state: "closed", closed: &1.open, open: 0})
+      |> update_in([:milestones, title], &Map.merge(&1, %{closed_at: at, closed_on: on}))
+      |> update_in([:graphs, title], fn held ->
+        Map.new(held, fn {card, entry} -> {card, %{entry | open: false}} end)
+      end)
 
   test "a to-do item of no Card names its failed Deploy or its unreachable Sensor" do
     deploy = %{
