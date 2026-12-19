@@ -1,7 +1,7 @@
 # The Tool Policy Reads a Written Grammar of Shell Shapes, and Refuses a Command That Hides Its Words
 
 **Status:** accepted. The TechLead chose the design in its review of
-[card 409: The ToolPolicy refuses each forbidden command in a written set of shell shapes, refuses a command it cannot read, and property tests prove both](http://127.0.0.1:3000/dendral/conductor/issues/409)
+[card 409: The ToolPolicy refuses each forbidden command in a written set of shell shapes, refuses a command it cannot read, and property tests prove both](https://git.dendral.net/dendral/conductor/issues/409)
 (Wed 2026-12-09). The Engineer of card 409 chose items 3 and 4. The Owner checks them at the pull request review. This
 record replaces the consequence of [0034](0034-tool-policy-build.md) that says "the rules catch the common forms".
 

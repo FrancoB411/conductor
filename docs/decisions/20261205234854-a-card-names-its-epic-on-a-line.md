@@ -1,7 +1,7 @@
 # A Card Names Its Epic on an `Epic:` Line, and Conductor Reads the Epic Test on the Newest Commit
 
 **Status:** accepted. The Engineer of
-[card 201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes](http://127.0.0.1:3000/dendral/conductor/issues/201)
+[card 201: The Owner states a goal as an Epic Feature, and Conductor closes the Epic when the Epic test of its Scenarios passes](https://git.dendral.net/dendral/conductor/issues/201)
 chose items 1 to 4 when it built the design of
 [Card Lifecycle, "Epic done"](../../guides/architecture/card-lifecycle.md#epic-done), which did not say how a Card
 names its Epic or where the Epic test lives.

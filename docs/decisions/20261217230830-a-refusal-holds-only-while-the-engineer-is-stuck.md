@@ -1,7 +1,7 @@
 # A Guard Refusal Stops a Card Only While the Engineer Is Stuck on It
 
 **Status:** accepted. The Owner chose the design in the TechLead chat, and the TechLead filed
-[card 512: Conductor reads a guard refusal from the Engineer's newest hooks, so a Card is never stopped by a refusal that the Engineer moved past](http://127.0.0.1:3000/dendral/conductor/issues/512).
+[card 512: Conductor reads a guard refusal from the Engineer's newest hooks, so a Card is never stopped by a refusal that the Engineer moved past](https://git.dendral.net/dendral/conductor/issues/512).
 This record replaces item 5 of [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md). Items 1 to 3
 of that record stay. Item 4 goes: Conductor keeps no record of a refusal, so it needs no commit to find a repeat.
 

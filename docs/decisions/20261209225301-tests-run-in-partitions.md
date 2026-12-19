@@ -1,7 +1,7 @@
 # The Test Suite Runs in Partitions, One SQLite File Each
 
 **Status:** accepted. The TechLead chose test partitions in the design review of
-[card 407: CI and mix precommit run the test suite in parallel partitions, each with its own SQLite database, so every Card waits less for its tests](http://127.0.0.1:3000/dendral/conductor/issues/407).
+[card 407: CI and mix precommit run the test suite in parallel partitions, each with its own SQLite database, so every Card waits less for its tests](https://git.dendral.net/dendral/conductor/issues/407).
 
 ## Context
 

@@ -88,6 +88,8 @@ defmodule Conductor.MixProject do
         {:_, :child_spec, 1},
         # The supervisor of the app calls it, through child_spec/1.
         {Conductor.Runtime.StateKeeper, :start_link, 1},
+        # The supervisor of the work calls it, through child_spec/1 (conductor#564).
+        {Conductor.Runtime.LoginWatch, :start_link, 1},
         # The supervisor of the work calls it, through child_spec/1.
         {Conductor.Runtime.Deploy.Check, :start_link, 1},
         # The supervisor of the lock calls it, through child_spec/1.
@@ -234,6 +236,9 @@ defmodule Conductor.MixProject do
       {:tz, "~> 0.28"},
       # Keeps background work as jobs in the app's SQLite database (config/runtime.exs, the oban_jobs migration).
       {:oban, "~> 2.24"},
+      # Watches the Claude login file of Conductor's user, so each change is copied to the running Engineers
+      # (Conductor.Runtime.LoginWatch, conductor#564). It needs inotifywait, from inotify-tools of the Nix devShell.
+      {:file_system, "~> 1.1"},
       # Periodic runs each poll loop at an interval, and skips a tick while the last run still goes (Conductor.Runtime.Poller).
       {:parent, "~> 0.13"},
       # Reads the Story of a Card for SpecValid (Conductor.Core.CardSpec, conductor#199), the parser that Cabbage reads

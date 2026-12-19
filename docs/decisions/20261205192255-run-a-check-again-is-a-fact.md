@@ -1,7 +1,7 @@
 # A Request to Run a Check Again Is a Fact of the Card, Not an ObanUniqueJob Command
 
 **Status:** accepted. The Engineer of
-[card 204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command](http://127.0.0.1:3000/dendral/conductor/issues/204)
+[card 204: The Owner or the TechLead runs any CheckStep of a Card again with one Command, and each TechLead session knows the Command](https://git.dendral.net/dendral/conductor/issues/204)
 chose items 1 to 4, against the alternatives below. The Owner checks them at the pull request review.
 
 ## Context
@@ -57,5 +57,5 @@ result. Two findings changed that plan:
 - TellEngineer reads its commit from its fingerprint. When the job names the time of a request (`again`), it takes the
   suffix `:again-<time>` off. A job of the older form has no `again`, and runs as before.
 - The TechLead has no way to send the Command yet: the tool policy refuses each command that reads a token file, until
-  [card 107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token](http://127.0.0.1:3000/dendral/conductor/issues/107)
+  [card 107: Each Card's Engineer runs as its own Linux user, so no Engineer can read or forge another Card's token](https://git.dendral.net/dendral/conductor/issues/107)
   gives each Card its own Linux user. The Owner sends it from the Owner's terminal.
