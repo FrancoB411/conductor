@@ -151,9 +151,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc """
   The state with a new open pull request of the Card, at `head`, that changes `files`. It has the next number. The
-  options: `body` (default `Closes #<n>` and one more line), `branch` (default `feature/<n>-work`) and `at`, the time
-  Gitea saw it open (default the time of the call, as Gitea stamps it). The twin links it to the Card by Gitea's rule
-  (`link/3`).
+  options:
+
+  - `body`: default `Closes #<n>` and one more line.
+  - `branch`: default `feature/<n>-work`.
+  - `at`: the time Gitea saw it open (conductor#533). Default the time of the call, as Gitea stamps it.
+
+  The twin links it to the Card by Gitea's rule (`link/3`).
   """
   @spec open_pull(map(), String.t(), String.t(), [String.t()], keyword()) :: map()
   def open_pull(state, card, head, files \\ [], options \\ []) do

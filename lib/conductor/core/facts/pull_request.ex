@@ -17,9 +17,9 @@ defmodule Conductor.Core.Facts.PullRequest do
   `merge_failed` names each red status, such as a smoke test. The GitHost Sensor reads them only for a merged Card whose
   text names a smoke test (`Conductor.Core.CardSpec.smoke?/1`): the Check `Shipped` passes any other Card at once.
 
-  `pushed_at` is the time the Git host saw the newest push to the open pull request, in Unix seconds (conductor#533):
-  "No CI started after" runs from it, so a restart of Conductor keeps the end of that wait. nil for a merged pull
-  request, and in a Fact of a Git host that does not give it.
+  `pushed_at` is the time the Git host saw the newest push to the open pull request, in Unix seconds (conductor#533).
+  "No CI started after" runs from it, so a restart of Conductor keeps the end of that wait. It is nil for a merged
+  pull request, and in a Fact of a Git host that does not give it.
   """
 
   @type t :: %__MODULE__{

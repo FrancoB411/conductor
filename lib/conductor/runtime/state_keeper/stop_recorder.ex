@@ -25,8 +25,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   has the helper `StateKeeper.PerformanceRecorder` write the merge history of each Card (conductor#94): the move into
   Build, the green CI and the merge. The time since a green pull request waits in Review comes from that history, so a
   restart keeps it, and the merge budget comes from the newest merges. The wait of a Card in Build on a required check
-  with no status runs from the Git host's push time, and the start of an Engineer from the insert time of its start job
-  (conductor#533): neither lives in memory, so a restart keeps the end of each wait. A `DeployFailed` Fact
+  with no status runs from the Git host's push time (conductor#533). The start of an Engineer runs from the insert
+  time of its start job. Neither time lives in memory, so a restart keeps the end of each wait. A `DeployFailed` Fact
   of a new commit marks the newest merge as one whose Deploy failed. Through the same helper it serves the Punch list of
   the Stops and the Performance measures, and saves the measures of each due period.
 

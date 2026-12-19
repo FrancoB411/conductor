@@ -173,8 +173,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The Engineer opens a pull request of the Card, with `head` as its newest commit, that changes the files `files`. Its
-  body closes the Card, `Closes #<n>`, unless the option `body` gives another; the option `branch` names its branch
-  (default `feature/<n>-work`), and the option `at` the time Gitea saw it open (conductor#533). The twin links it to
+  body closes the Card, `Closes #<n>`, unless the option `body` gives another. The option `branch` names its branch
+  (default `feature/<n>-work`). The option `at` gives the time Gitea saw it open (conductor#533). The twin links it to
   the Card by Gitea's rule (conductor#160).
   """
   @spec open_pull_request(String.t(), String.t(), [String.t()], keyword()) :: :ok

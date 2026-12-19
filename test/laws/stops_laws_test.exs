@@ -15,9 +15,9 @@ defmodule Conductor.Laws.StopsTest do
     since the Engineer's newest hook names starts no `owner-decision` Stop; an Engineer on a dialog still does.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
-  - A restart keeps the end of each wait (conductor#533): the same Facts and Oban jobs, with a later start of
-    Conductor, give the same end of "No CI started after" and the same `engineer-not-started` and "No CI started"
-    Stops.
+  - A restart keeps the end of each wait (conductor#533). Take the same Facts and Oban jobs with a later start of
+    Conductor. They give the same end of "No CI started after". They give the same `engineer-not-started` and
+    "No CI started" Stops.
   - Each stopped state is true now and names someone who can end it (conductor#516): each Stop starts no earlier than
     Conductor's start, a `ci-running` Stop past "No CI started after" needs the TechLead, a restart right after a merge
     starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor. A
@@ -270,8 +270,8 @@ defmodule Conductor.Laws.StopsTest do
             no_ci_for <- member_of([nil, 60, 3600]),
             max_runs: 2_000
           ) do
-      # The time of the newest push comes from the Git host, and the time of the newest start from Oban's jobs table
-      # (conductor#533): a done start of the Engineer is a completed start job.
+      # The time of the newest push comes from the Git host (conductor#533). The time of the newest start comes from
+      # Oban's jobs table: a done start of the Engineer is a completed start job.
       state = Map.put(state, :pushed_age, no_ci_for)
 
       view_from = fn known_from ->
@@ -293,8 +293,8 @@ defmodule Conductor.Laws.StopsTest do
       seen = inspect({state, jobs, acting, hook_age, acted, open, known_from, no_ci_for})
       refute "no-reason" in started, seen
 
-      # A restart keeps the end of each wait (conductor#533): the same Facts and Oban jobs, with Conductor's start long
-      # ago or a minute ago, give the same end of "No CI started after" and the same waits past their end.
+      # A restart keeps the end of each wait (conductor#533). Conductor's start is long ago or a minute ago. The same
+      # Facts and Oban jobs give the same end of "No CI started after", and the same waits past their end.
       [long_ago, restarted] = for from <- [@green, @restart], do: view_from.(from)
       assert long_ago.unreported == restarted.unreported, seen
 
@@ -688,8 +688,8 @@ defmodule Conductor.Laws.StopsTest do
   defp fresh?({_command, age}), do: age < 600
   defp fresh?(nil), do: false
 
-  # A Card in Build whose Engineer Conductor started within the start budget, that sent no hook yet, and that the
-  # Build queue does not hold (conductor#533).
+  # A Card in Build whose Engineer Conductor started within the start budget (conductor#533). Its Engineer sent no
+  # hook yet, and the Build queue does not hold it.
   defp just_started?(state, {"start_engineer", age}),
     do:
       age < 300 and open_build?(state) and state.hook in [:none, nil] and

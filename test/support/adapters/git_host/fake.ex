@@ -127,7 +127,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @doc """
   The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet. `pushed_at`
-  is the time the Git host saw the push, from which "No CI started after" runs (conductor#533); nil gives none.
+  is the time the Git host saw the push. "No CI started after" runs from it (conductor#533). nil gives none.
   """
   @spec open_pull_request(String.t(), String.t(), DateTime.t() | nil) :: :ok
   def open_pull_request(card, head, pushed_at \\ nil),

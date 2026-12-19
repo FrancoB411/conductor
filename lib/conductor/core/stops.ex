@@ -53,12 +53,13 @@ defmodule Conductor.Core.Stops do
      requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the later of the
      green CI and the StateKeeper's first Clock Fact (`known_from`, conductor#516): a restart forgets the merges that
      Conductor ran, so the GitHost Sensor gets a whole budget to read them.
-  10. The Card is in Build, the Build queue does not hold it, and its newest completed Command that moves it starts
-     its Engineer (`start_engineer` or `restart_engineer`), while no `Engineers` Fact names the session yet or the
-     session sent no hook yet (`started`, conductor#472, conductor#533). Within the start budget (`start_budget`, 5
-     minutes) from the insert time of that start job it is not stopped: the Engineer starts. Past it, the Card waits on the
-     TechLead, who restarts the Engineer: `engineer-not-started`, from the end of the start budget. Oban's jobs table
-     keeps that time, so a restart of Conductor keeps the end of the budget. A start that Oban still holds is Rule 6b.
+  10. The Engineer of a Card in Build starts (`started`, conductor#472, conductor#533). The Build queue does not hold
+     the Card. Its newest completed Command that moves it is a `start_engineer` or a `restart_engineer`. No `Engineers`
+     Fact names the session yet, or the session sent no hook yet. The start budget (`start_budget`, 5 minutes) runs
+     from the insert time of that start job. Within the budget the Card is not stopped: the Engineer starts. Past it,
+     the Card waits on the TechLead, who restarts the Engineer: `engineer-not-started`, from the end of the budget.
+     Oban's jobs table keeps the insert time, so a restart of Conductor keeps the end of the budget. A start that Oban
+     still holds is Rule 6b.
   11. The Engineer works: not stopped.
   12. The Engineer has a dialog open: `owner-decision`. Its words do not count: an idle Engineer that asks in plain
      text gets the Cause of the Rules below (conductor#94).
@@ -77,9 +78,10 @@ defmodule Conductor.Core.Stops do
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
   15. The Engineer is idle, and its walk stops at `RequiredChecksReported`: a check that master requires has no
-     status on the newest commit (`unreported`, conductor#122): `ci-running`. Once the time "No CI started after" passes
-     from the Git host's time of the newest push (conductor#533), a new `ci-running` Stop starts at that time, and its text names each check with no status. Past that time no CI ends
-     the Stop, so it needs the TechLead (`needs_action?/1`, conductor#516).
+     status on the newest commit (`unreported`, conductor#122): `ci-running`. The time "No CI started after" runs from
+     the Git host's time of the newest push (conductor#533). When it passes, a new `ci-running` Stop starts. Its text
+     names each check with no status. Past that time no CI ends the Stop, so it needs the TechLead (`needs_action?/1`,
+     conductor#516).
   16. The Engineer is idle, and its walk stops at `CIEnded`, as CI runs: `ci-running`; at `CIGreen`, as CI is red:
      `ci-failed`. A pull request whose newest commit has no CI status yet, such as the new commit of an
      `update_branch`, waits on CI too: `ci-running` (conductor#496).
@@ -225,28 +227,41 @@ defmodule Conductor.Core.Stops do
   @asking ~w(Notification PreToolUse)
 
   @typedoc """
-  What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
-  of), why its work is over (`over`, `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop
-  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none, `:unknown` while the GitHost Sensor did not read the Card since the Engineer's newest hook, conductor#542), the open pull request on its branch that the Git host does not link
-  to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
-  the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
-  or stopped (nil for none), the Check that stops its walk and its result (`stopped_at`, nil for none, conductor#531),
-  the syntactic rules that the text of a Card in Build or
-  Review breaks (`spec`, [] for none), the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with
-  the Card's line that names it (`refused`, nil for none, conductor#512), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
-  with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
-  for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
-  merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
-  whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`, `:unknown` before
-  the first Build queue), the count of the Cards ahead of it in that queue (`place`, nil for none, conductor#575), the
-  count of the Cards ahead of it in the merge queue of its repo (`queued`, nil for none,
-  conductor#548), and the time that Conductor queued the start of the Card's Engineer, when that start is the Card's
-  newest completed Command that moves it (`started`, nil for none, conductor#533). Two Facts come from Conductor's own Commands (conductor#491): whether
-  Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
-  (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
-  Two more come from conductor#492: the Command of the Card in flight (`acting`, nil for none), and the end of the
-  Card's newest ended Stop (`ended_at`, nil for none). Two more come from conductor#496: the Card's newest Command that
-  moves it (`acted`, nil for none), and the time of the StateKeeper's first Clock Fact (`known_from`, nil for none).
+  What the StateKeeper knows of one Card at a Clock Fact. nil means none, unless a line says otherwise.
+
+  - `stage`: its Stage. nil for a Card that the StateKeeper has no Facts of.
+  - `over`: why its work is over (`Conductor.Core.Work.over/2`, conductor#464). The same rule makes the Poller pass
+    stop the Card's Engineer. nil while the work goes on.
+  - `ci`: its CI result.
+  - `pull`: the number of its pull request. `:unknown` while the GitHost Sensor did not read the Card since the
+    Engineer's newest hook (conductor#542).
+  - `unlinked`: the open pull request on its branch that the Git host does not link to it, with the Card.
+  - `engineer`: the Engineer of its running session.
+  - `green_since`: the time since its pull request is green in Review.
+  - `conductor_error`: the text of the failed Command of the Card that Oban runs again or stopped.
+  - `stopped_at`: the Check that stops its walk, and its result (conductor#531).
+  - `spec`: the syntactic rules that the text of a Card in Build or Review breaks. [] for none.
+  - `refused`: the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with the Card's line that
+    names it (conductor#512).
+  - `blockers`: the open blockers of a Card in Build or Review. [] for none.
+  - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
+    and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
+    than the pull request's head.
+  - `irreversible?`: whether the Card has the label `change/irreversible`.
+  - `merge_budget`: the merge budget in seconds from the merge history (`merge_budget/1`). 10 minutes when it is
+    missing.
+  - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
+    before the first Build queue.
+  - `place`: the count of the Cards ahead of it in the build queue (conductor#575).
+  - `queued`: the count of the Cards ahead of it in the merge queue of its repo (conductor#548).
+  - `started`: the time that Conductor queued the start of the Card's Engineer (conductor#533). It is set only when
+    that start is the Card's newest completed Command that moves it.
+  - `merged?`: whether Conductor merged the pull request. It comes from Conductor's own Commands (conductor#491).
+  - `ending?`: whether the `stop_engineer` Command asked the session to end (conductor#491).
+  - `acting`: the Command of the Card in flight (conductor#492).
+  - `ended_at`: the end of the Card's newest ended Stop (conductor#492).
+  - `acted`: the Card's newest Command that moves it (conductor#496).
+  - `known_from`: the time of the StateKeeper's first Clock Fact (conductor#496).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -412,8 +427,7 @@ defmodule Conductor.Core.Stops do
   The head of the pull request of `entry`, a Card of the StateKeeper, while its walk stops at `RequiredChecksReported`
   (`Known.unreported?/1`, conductor#122, conductor#531): a check that master requires has no status on the head.
   Else nil. `StateKeeper.StopView` times "No CI started after" for this commit from the push time (conductor#533). A
-  branch behind master
-  passes that Check, so it is never timed.
+  branch behind master passes that Check, so it is never timed.
 
   It also gives nil while a job of the commit runs (conductor#527). A job that needs other jobs has no status until
   they end.
@@ -598,10 +612,10 @@ defmodule Conductor.Core.Stops do
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
 
-  # The Engineer of a Card in Build starts (conductor#472, conductor#533): its newest completed Command that moves it
-  # is the start that Conductor queued at `started`, and no Engineers Fact names its session yet, or the session sent
-  # no hook. A Card that the Build queue holds waits
-  # its turn instead. The budget runs from the start job's insert time, so a restart keeps its end.
+  # The Engineer of a Card in Build starts (Rule 10, conductor#472, conductor#533). Its newest completed Command that
+  # moves it is the start that Conductor queued at `started`. No Engineers Fact names its session yet, or the session
+  # sent no hook. A Card that the Build queue holds waits its turn instead. The budget runs from the start job's
+  # insert time, so a restart keeps its end.
   defp rules(%{stage: :build, engineer: engineer, started: %DateTime{} = at} = view, now)
        when (engineer == nil or engineer.hook == nil) and
               (not is_map_key(view, :waiting?) or view.waiting? != true),

@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor533Test do
   # dendral/conductor#533: a restart of Conductor keeps the end of each wait. "No CI started after" runs from Gitea's
-  # push time, and the start budget of an Engineer from the insert time of its start job in Oban's jobs table, so a
+  # push time. The start budget of an Engineer runs from the insert time of its start job in Oban's jobs table. So a
   # deploy no longer gives a stuck Card a fresh 10 or 5 minutes.
   # The scenarios of a push drive the real Gitea Adapter through the Gitea twin, as
   # test/conductor/runtime/no_ci_started_test.exs does. The scenario of a start drives the test GitHost

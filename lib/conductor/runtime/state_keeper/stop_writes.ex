@@ -54,8 +54,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
-  `engineers` (by Card) runs on, or that has an open Stop, with `times`: among them `waiting`, the Cards that the newest
-  Build queue holds (conductor#359). First it writes the merge history of the Cards
+  `engineers` (by Card) runs on, or that has an open Stop. It reads `times`, such as `waiting`, the Cards that the
+  newest Build queue holds (conductor#359). First it writes the merge history of the Cards
   (`StateKeeper.PerformanceRecorder.merge_times/2`, conductor#94), which gives the time since each Card in Review has
   its pull request green, and the merge budget. Gives the `StopChanged` Event of each notice.
   """
@@ -73,8 +73,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
     end
   end
 
-  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94), with
-  # the newest commit of each Card whose walk stops at a required check with no status (conductor#533).
+  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94). It
+  # adds the newest commit of each Card whose walk stops at a required check with no status (conductor#533).
   defp known(cards, engineers, times, now) do
     with {:ok, merge} <- PerformanceRecorder.merge_times(cards, now),
          do:

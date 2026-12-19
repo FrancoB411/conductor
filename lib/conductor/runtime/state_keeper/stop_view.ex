@@ -174,17 +174,24 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defdelegate put_read(reads, read), to: ToDo
 
   @doc """
-  The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
-  `engineers`, the time since each Card in Review has its pull request green, `times.green`, the newest commit of
-  each Card whose walk stops at a required check with no status, `times.unreported` (conductor#122), the merge budget from the
-  merge history, `times.merge_budget` (conductor#94), the Cards that the newest Build queue holds, `times.waiting`
-  (conductor#359; `:unknown` before the first one, conductor#491), the count of the Cards ahead of each Card in the
-  merge queue of its repo, `times.queued` (conductor#548), and in the build queue, `times.places` (conductor#575), the
-  results of Conductor's own Commands by Card, `times.done` (conductor#491), the newest Command that moves each Card,
-  `times.acted`, and the time of the StateKeeper's first Clock Fact, `times.known_from` (conductor#496). It reads the
-  Command in flight of each Card, the end of its newest ended Stop (`StateKeeper.StopTable`, conductor#492), and the
-  time that Conductor queued the start of its Engineer, when that start is the Card's newest completed Command that
-  moves it (`StopTable.newest_done/0`, conductor#533).
+  The open Stops by Card, and what the StateKeeper knows at a Clock Fact. It takes its Cards `cards`, the Engineers by
+  Card `engineers`, and these `times`:
+
+  - `green`: the time since each Card in Review has its pull request green.
+  - `unreported`: the newest commit of each Card whose walk stops at a required check with no status (conductor#122).
+  - `merge_budget`: the merge budget from the merge history (conductor#94).
+  - `waiting`: the Cards that the newest Build queue holds (conductor#359). `:unknown` before the first one
+    (conductor#491).
+  - `queued` and `places`: the count of the Cards ahead of each Card in the merge queue of its repo (conductor#548),
+    and in the build queue (conductor#575).
+  - `done`: the results of Conductor's own Commands by Card (conductor#491).
+  - `acted`: the newest Command that moves each Card (conductor#496).
+  - `known_from`: the time of the StateKeeper's first Clock Fact (conductor#496).
+
+  It reads the Command in flight of each Card and the end of its newest ended Stop (`StateKeeper.StopTable`,
+  conductor#492). It also reads the time that Conductor queued the start of each Card's Engineer
+  (`StopTable.newest_done/0`, conductor#533). It keeps that time only when the start is the Card's newest completed
+  Command that moves it.
   """
   @spec known(map(), map(), %{
           green: map(),
@@ -207,9 +214,9 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     end
   end
 
-  # The time that Conductor queued the start of the Engineer of each Card whose newest completed Command that moves it
-  # starts the Engineer (conductor#533). A later Command, such as the move into Build after the Card went back to Draft,
-  # means the Card waits on that Command, as `keep_acted/3` keeps only the newest one.
+  # The time that Conductor queued the start of each Card's Engineer (conductor#533). It holds a Card only when its
+  # newest completed Command that moves it starts the Engineer. Take a later Command, such as the move into Build after
+  # the Card went back to Draft. The Card then waits on that Command, as `keep_acted/3` keeps only the newest one.
   defp started(newest),
     do: for({card, {command, at}} <- newest, command in @starts, into: %{}, do: {card, at})
 
@@ -320,12 +327,12 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp blockers(_facts), do: []
 
-  # The required checks with no status on `commit`, the newest commit of a Card whose walk stops at
-  # RequiredChecksReported (`Conductor.Core.Stops.unreported_head/1`), and the time that "No CI started after" passes
-  # for it: the Git host's time of the newest push, `pushed_at`, plus that wait (conductor#122, conductor#533). So a
-  # restart keeps the end of the wait. nil when each one reported, or with no push time. The required checks of a Card
-  # in Build that name an older commit than its pull request's head are unknown: the StateKeeper did not read the
-  # checks of the head yet (conductor#491).
+  # The required checks with no status on `commit`, and the time that "No CI started after" passes for it
+  # (conductor#122). `commit` is the newest commit of a Card whose walk stops at RequiredChecksReported
+  # (`Conductor.Core.Stops.unreported_head/1`). The time is the Git host's time of the newest push, `pushed_at`, plus
+  # that wait (conductor#533). So a restart keeps the end of the wait. nil when each one reported, or with no push
+  # time. The required checks of a Card in Build can name an older commit than its pull request's head. They are then
+  # unknown: the StateKeeper did not read the checks of the head yet (conductor#491).
   defp unreported(
          %{
            walk: %{stage: :build},
