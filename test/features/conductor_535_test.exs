@@ -65,6 +65,7 @@ defmodule Conductor.Features.Conductor535Test do
     {:ok, _settings} = StateKeeper.save_settings(%{"max_running_cards" => 4})
     running = %Engineer{card: "conductor##{System.unique_integer([:positive])}", session: "s-535"}
     :ok = StateKeeper.update(%Engineers{engineers: [running]})
+    _html = loaded(view)
 
     after_queue = %{
       running: text(view, "#engineers-running"),
@@ -74,6 +75,7 @@ defmodule Conductor.Features.Conductor535Test do
     # A move of the limit to 5.
     {:ok, _settings} = StateKeeper.save_settings(%{"max_running_cards" => 5})
     :ok = EventBus.publish(%LimitChanged{from: 4, to: 5, period: "2026-W51", text: "Raised."})
+    _html = loaded(view)
 
     {:ok, %{after_queue: after_queue}}
   end
