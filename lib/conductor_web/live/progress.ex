@@ -9,8 +9,8 @@ defmodule ConductorWeb.Progress do
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
   - The roadmap graph, with the neighbours of each open Card for the dependency tray: `Queries.Roadmap`.
-  - The nine Performance measures and their trend over the last 4 weeks: `Queries.Performance.weeks/2`, in the words
-    of `ConductorWeb.ProgressMeasures`.
+  - Today's six Performance measures by the hour: `Queries.Performance.today/1`, in the words of
+    `ConductorWeb.ProgressMeasures` (conductor#581).
   """
 
   alias Conductor.Inputs.API.Queries.Lanes
@@ -19,9 +19,6 @@ defmodule ConductorWeb.Progress do
   alias Conductor.Inputs.API.Queries.ToDo
   alias Conductor.Scope
   alias ConductorWeb.ProgressRows
-
-  # The weeks of the trend of each measure.
-  @weeks 4
 
   @doc "What the page shows before its first read: nothing."
   @spec empty() :: map()
@@ -40,7 +37,7 @@ defmodule ConductorWeb.Progress do
           cards: %{},
           draft: {"Draft", :not_running}
         },
-        weeks: []
+        today: %{period: nil, hours: []}
       })
 
   @doc """
@@ -52,14 +49,14 @@ defmodule ConductorWeb.Progress do
     with {:ok, lanes} <- lanes(scope),
          {:ok, roadmap} <- roadmap(scope),
          {:ok, to_do} <- to_do(scope),
-         {:ok, weeks} <- Performance.weeks(scope, @weeks),
+         {:ok, today} <- Performance.today(scope),
          do:
            {:ok,
             ProgressRows.of(
               lanes
               |> Map.merge(roadmap)
               |> Map.merge(to_do)
-              |> Map.put(:weeks, weeks)
+              |> Map.put(:today, today)
             )}
   end
 

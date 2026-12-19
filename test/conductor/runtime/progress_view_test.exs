@@ -1,9 +1,9 @@
 defmodule Conductor.Runtime.ProgressViewTest do
   @moduledoc """
   What the StateKeeper reads for the Progress page (conductor#182; `StateKeeper.ProgressView`,
-  `Queries.Performance.weeks/2`): the lanes before the first Clock Fact, the time in state of a Card whose Stop ended,
-  and a failed read of the measures. A renamed table stands in for a table that the
-  StateKeeper cannot read or write.
+  `Queries.Performance.today/1`): the lanes before the first Clock Fact, the time in state of a Card whose Stop ended,
+  and a failed read of today's measures (conductor#581). A renamed table stands in for a table that the StateKeeper
+  cannot read or write.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -14,12 +14,12 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
-  alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Scope
@@ -78,36 +78,33 @@ defmodule Conductor.Runtime.ProgressViewTest do
     assert seconds == DateTime.diff(later(@t0, 180), ended)
   end
 
-  test "a failed read of the newest measures fails the weeks of the page" do
-    Repo.query!("ALTER TABLE measures RENAME TO measures_away")
+  test "a failed read of the Stops of today's merged Cards fails today's measures, and the Query calls no GitHost" do
+    StopsPass.run(@t0)
 
-    log = capture_log(fn -> assert {:error, _reason} = Performance.weeks(owner(), 4) end)
+    :ok =
+      StateKeeper.update(%MeasureInputs{
+        period: "2026-12-07",
+        from: ~U[2026-12-07 05:00:00Z],
+        to: @t0,
+        merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
+        owner_messages: :not_measured
+      })
 
-    assert log =~ "The StateKeeper could not read the measures"
+    # The Query reads the StateKeeper only: no read of the Git host in any process (conductor#581).
+    Mimic.set_mimic_global()
+    Mimic.reject(&Fake.merged_since/1)
+    Mimic.reject(&Fake.merge_statuses/2)
+    assert {:ok, %{period: "2026-12-07", hours: [_ | _]}} = Performance.today(owner())
+
+    Repo.query!("ALTER TABLE stops RENAME TO stops_away")
+    log = capture_log(fn -> assert {:error, _reason} = Performance.today(owner()) end)
+    Repo.query!("ALTER TABLE stops_away RENAME TO stops")
+
+    assert log =~ "The StateKeeper could not read the Stops of the merged Cards"
   end
 
-  test "an older week whose measures cannot be read fails the weeks, not only that week" do
-    rows =
-      for {period, from} <- [
-            {"2026-W48", ~U[2026-11-23 00:00:00Z]},
-            {"2026-W49", ~U[2026-11-30 00:00:00Z]}
-          ],
-          do: %{
-            period: period,
-            from: from,
-            name: "owner_moves",
-            value: %{"v" => 1},
-            goal: "Reliability",
-            target: 0,
-            saved_at: DateTime.add(from, 7, :day)
-          }
-
-    {2, _rows} = Repo.insert_all(Measure, rows)
-    Repo.query!("UPDATE measures SET value = 'not a map' WHERE period = '2026-W48'")
-
-    log = capture_log(fn -> assert {:error, _reason} = Performance.weeks(owner(), 4) end)
-
-    assert log =~ "The StateKeeper could not read the measures"
+  test "an Engineer may not read today's measures" do
+    assert {:error, _refused} = Performance.today(Scope.for_engineer("conductor#1"))
   end
 
   defp restart do

@@ -3,8 +3,9 @@ defmodule Conductor.Features.Conductor417Test do
   # (`owner_time_zone` in config/config.exs), not at midnight UTC. Times stay UTC; only the day boundary moves
   # (`Conductor.Core.OwnerTime.today/1` and `start_of_day/1`).
   #
-  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder. The scenario of
-  # the old daily count of the milestone went with conductor#487.
+  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder, and today's
+  # hours that `Conductor.Core.Measures.hourly/2` gives the Progress page (conductor#581). The scenario of the old daily
+  # count of the milestone went with conductor#487.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: `Conductor.Core.Measures.due/1` reads the Owner's zone from the app's config.
   use Cabbage.Feature, async: false, file: "conductor-417.feature"
@@ -51,6 +52,28 @@ defmodule Conductor.Features.Conductor417Test do
   defthen ~r/^the day starts at 04:00 UTC, not 05:00\z/, _, %{daily: daily} do
     assert daily.from == ~U[2026-07-15 04:00:00Z]
     assert daily.to == ~U[2026-07-16 04:00:00Z]
+    :ok
+  end
+
+  # Scenario: Today's hours start at the Owner's midnight
+
+  defwhen ~r/^Conductor slices today into hours\z/, _, %{now: now} do
+    today = Measures.today(now)
+
+    inputs =
+      Map.merge(today, %{merges: [], starts: %{}, stops: [], delays: [], owner_messages: []})
+
+    {:ok, %{hours: Enum.map(Measures.hourly(inputs, now), & &1.at)}}
+  end
+
+  defthen ~r/^the first hour starts at (?<first>\S+ \S+) in America\/New_York, and the last at (?<last>\S+)\z/,
+          %{first: first, last: last},
+          %{hours: hours} do
+    assert hd(hours) == owner(first)
+    [date, _time] = String.split(first, " ")
+    assert List.last(hours) == owner("#{date} #{last}")
+    # One hour each, from midnight EST, 05:00 UTC.
+    assert length(hours) == 11
     :ok
   end
 

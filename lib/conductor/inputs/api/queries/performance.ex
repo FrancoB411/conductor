@@ -10,12 +10,13 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   - `punch_list/1` (conductor#94): the Punch list of the Stops (`Conductor.Core.PunchList`): each Cause of a Stop once, with the total
     time of its Stops, its count of Stops and its 3 longest Cards, the most total time first. An open Stop counts to
     the time of the last Clock Fact. The TechLead names the hotspots to fix from it.
-  - `measures/2` (conductor#94): the Performance measures of one day or one week (`Conductor.Core.Measures`), each with its value,
-    its goal (Speed or Reliability) and its target. The period is a UTC day, such as `2026-12-06`, or an ISO week, such
-    as `2026-W49`; with no period, the newest saved week. A measure with no data has the value `"not measured"`. The
-    Measures Sensor and the StateKeeper compute every value; no Command writes one.
-  - `weeks/2` (conductor#182): the measures of the newest saved week and of the weeks before it, the oldest first, for
-    the trend of each measure on the Progress page. It reads each week with `measures/2`, so it computes no measure.
+  - `measures/2` (conductor#94): the saved Performance measures of one day or one week (`Conductor.Core.Measures`), each
+    with its value, its goal (Speed or Reliability) and its target. The period is a day of the Owner's time zone, such
+    as `2026-12-06`, or an ISO week, such as `2026-W49`; with no period, the newest saved week. A measure with no data
+    has the value `"not measured"`. The Measures Sensor and the StateKeeper compute every value; no Command writes one.
+  - `today/1` (conductor#581): today's six measures by the hour, which the StateKeeper computes at each read, for the
+    Progress page: the Owner's day, and each hour from the Owner's midnight with its measures. A measure with no data
+    has the value `:not_measured`.
 
   The StateKeeper reads the list, the Stops and the measures in its own process.
   """
@@ -57,30 +58,12 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   end
 
   @doc """
-  The measures of the newest saved week and of the `count - 1` weeks before it, the oldest first, each as `measures/2`
-  gives it: a week with no saved measures gives none. Before the first saved week, no week. `{:error, reason}` when
-  the Authorizer refuses `scope` or the StateKeeper cannot read the measures.
+  Today's six measures by the hour (`StateKeeper.today/0`), when the Authorizer allows `scope` to read the measures;
+  `{:error, reason}` when the StateKeeper cannot read them. Before the Measures Sensor read today, no hour.
   """
-  @spec weeks(Scope.t(), pos_integer()) :: {:ok, [map()]} | {:error, term()}
-  def weeks(%Scope{} = scope, count) do
-    case measures(scope, nil) do
-      {:ok, %{period: nil}} ->
-        {:ok, []}
-
-      {:ok, %{period: newest}} ->
-        with {:ok, weeks} <- StateKeeper.weeks(newest, count), do: each_week(scope, weeks)
-
-      error ->
-        error
-    end
-  end
-
-  defp each_week(scope, weeks) do
-    Enum.reduce_while(Enum.reverse(weeks), {:ok, []}, fn week, {:ok, read} ->
-      case measures(scope, week) do
-        {:ok, measures} -> {:cont, {:ok, [measures | read]}}
-        error -> {:halt, error}
-      end
-    end)
+  @spec today(Scope.t()) :: {:ok, map()} | {:error, term()}
+  def today(%Scope{} = scope) do
+    with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
+         do: StateKeeper.today()
   end
 end

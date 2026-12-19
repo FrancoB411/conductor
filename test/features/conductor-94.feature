@@ -1,15 +1,15 @@
 Feature: Conductor measures its own performance
   Scenario: Conductor computes the six measures for a week
-    Given a week with 3 merged Cards, one revert, and one Stop that the Owner ended after 40 minutes
+    Given a week with 3 merged Cards, one with a red master, and one Delay
     When the week's measures run
-    Then Conductor saves the lead time, deploy frequency, change failure rate, time to restore and Owner touches per card for that week
+    Then Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate and Owner messages per Card for that week
     And each measure names its goal, Speed or Reliability
     And no person typed a value
 
-  Scenario: Tokens per card is not measured before card 117 is built
-    Given no token counts recorded for any Card
+  Scenario: A measure with no data is not measured
+    Given no Card merged on a day
     When the day's measures run
-    Then tokens per card shows "not measured", not zero
+    Then lead time shows "not measured", not zero
 
   Scenario: The TechLead reads the Punch list of Stops
     Given 3 closed Stops of the Cause ci-failed of 10, 20 and 30 minutes, and one open Stop of the Cause owner-decision that began 50 minutes ago
@@ -32,9 +32,8 @@ Feature: Conductor measures its own performance
     When nobody merges it
     Then the Cause of its Stop is owner-decision, not merge-not-run
 
-  Scenario: Conductor counts Owner messages per merged Card and Owner moves of reversible Cards
-    Given a week with 4 merged reversible Cards, 8 Owner messages about them, 1 Owner move into Build and 0 Owner merges
+  Scenario: Conductor counts Owner messages per merged Card
+    Given a week with 4 merged Cards and 8 Owner messages about them
     When the week's measures run
-    Then Owner messages per merged card is 2, with the goal about 2
-    And Owner moves of reversible Cards is 1, and Owner merges of reversible Cards is 0, each with the goal 0
+    Then Owner messages per Card is 2, with the goal under 1
     And the API Query of the week returns these numbers, and no person typed a value

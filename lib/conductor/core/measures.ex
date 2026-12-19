@@ -1,71 +1,79 @@
 defmodule Conductor.Core.Measures do
   @moduledoc """
-  The Performance measures of Conductor, as pure functions (conductor#94): how fast and how reliably Conductor moves
-  Cards, each day and each week. The Owner approved the list on 2026-12-04: the four DORA metrics (https://dora.dev),
-  Owner touches per card and tokens per card; and on 2026-12-05, Owner messages per merged card and the Owner's moves
-  and merges of reversible Cards. Each measure names its goal of dendral/guides `goals.md`, Speed or Reliability, and
-  its target when the Owner set one. Conductor computes each value from data it records; no person types one.
+  The six Performance measures of Conductor, as pure functions (conductor#94, conductor#581): how fast and how reliably
+  Conductor moves Cards. The Owner decided them on 2026-12-18, with their goals, in `test/visual/designs/progress-motion.html`.
+  Each measure names its goal of dendral/guides `goals.md`, Speed or Reliability, and the Owner's target. Conductor
+  computes each value from data it reads; no person types one.
 
   | Measure | What it counts | Goal | Target |
   |---|---|---|---|
-  | `lead_time` | From the move into Build to the merge of each merged Card: the median and the slowest Card. | Speed | |
-  | `deploy_frequency` | The merges whose Deploy did not fail, per day. | Speed | |
-  | `change_failure_rate` | The share of merges that a revert, a fix or a failed Deploy follows. | Reliability | |
-  | `time_to_restore` | How long each Stop that ended lasted: the median and the longest. | Reliability | |
-  | `owner_touches_per_card` | The Stops the Owner ended, the Owner's moves and merges, per merged Card. | Reliability | |
-  | `tokens_per_card` | The tokens of the Engineer sessions of each merged Card, per Card. | Speed | |
-  | `owner_messages_per_card` | The lines the Owner typed in the TechLead chat, per merged Card. | Reliability | about 2 |
-  | `owner_moves` | The Owner's moves of the merged reversible Cards. | Reliability | 0 |
-  | `owner_merges` | The Owner's merges of reversible Cards. | Reliability | 0 |
+  | `cards_merged` | The Cards that Gitea merged, per hour of the period. | Speed | 2 or more |
+  | `lead_time` | The median of the seconds from the start of each merged Card to its merge. | Speed | under 3.5 h |
+  | `ci_wait` | The 90th percentile of the seconds of the `ci-running` Stops of each merged Card. | Speed | under 20 min |
+  | `delays` | The Stops that became a Delay in the period. | Reliability | 0 |
+  | `change_failure_rate` | The share of the merges whose merge commit on master has a red status. | Reliability | under 15% |
+  | `owner_messages_per_card` | The lines that the Owner typed in the TechLead chat, per merged Card. | Reliability | under 1 |
 
-  A measure with no data is `:not_measured`, never zero: a period with no merge has no lead time, and a merged Card
-  with no recorded session has no token count (the Card's rule; card 117 records them). A count stays a count: a
-  period with no merge has 0 Owner moves.
+  The start of a Card is its first move into Build in the Action log, or, for a Card that the Owner dragged into Build,
+  the first start of its Engineer. Each merge deploys, so a red master after a merge is a failed change; a merge commit
+  whose CI still runs counts as not red.
 
-  A revert or a fix follows a merge when a later merge has a title that starts with `Revert` or `Fix` and names the
-  merged Card, such as `Revert "Feature A (conductor#12)"`. A period is a day or an ISO week of the Owner's time zone
-  (conductor#417): it starts at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and
-  `to` stay UTC times. A day at a summer-time switch lasts 23 or 25 hours.
+  A measure with no data is `:not_measured`, never zero: a period with no merge has no lead time, and a chat log that
+  Conductor could not read has no Owner messages. A count stays a count: a period with no merge has 0 Cards merged.
+
+  `hourly/2` slices today into hours from the Owner's midnight (conductor#417). The two counts, `cards_merged` and
+  `delays`, cover only their hour. The four others cover the Cards merged from the Owner's midnight to the end of that
+  hour, so an hour with no merge breaks no line. A period is a day or an ISO week of the Owner's time zone: it starts
+  at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at
+  a summer-time switch lasts 23 or 25 hours.
   """
 
   alias Conductor.Core.OwnerTime
 
-  @typedoc "One merge of the period: its Card, its title, its times, whether it is reversible, and whether its Deploy failed."
-  @type merge :: %{
-          required(:card) => String.t(),
-          required(:title) => String.t() | nil,
-          required(:build_at) => DateTime.t(),
-          required(:merged_at) => DateTime.t(),
-          required(:reversible) => boolean(),
-          required(:deploy_failed) => boolean(),
+  @typedoc "One merge of the period: its Card, the time that Gitea merged it, and the combined state of master's statuses on its merge commit."
+  @type merge :: %{card: String.t(), merged_at: DateTime.t(), ci: String.t() | nil}
+
+  @typedoc "One Stop of a merged Card: its Card, its Cause and its times (an open Stop has no end)."
+  @type stop :: Conductor.Core.PunchList.stop()
+
+  @typedoc """
+  The data of one period: its times; the merges that Gitea made in it; the start of each merged Card; the Stops of the
+  merged Cards; the time of each Stop that became a Delay; and the time of each line that the Owner typed in the
+  TechLead chat (`:not_measured` when the chat log was not read). The functions keep only what falls in the period.
+  """
+  @type inputs :: %{
+          required(:from) => DateTime.t(),
+          required(:to) => DateTime.t(),
+          required(:merges) => [merge()],
+          required(:starts) => %{String.t() => DateTime.t()},
+          required(:stops) => [stop()],
+          required(:delays) => [DateTime.t()],
+          required(:owner_messages) => [DateTime.t()] | :not_measured,
           optional(atom()) => term()
         }
 
-  @typedoc "What the Git host tells of a merged Card: the Owner's moves of it, and whether the Owner merged it."
-  @type history :: %{owner_moves: non_neg_integer(), owner_merged?: boolean()}
+  @typedoc "One measure: its name, its value (`:not_measured` for no data), its goal and its target."
+  @type measure :: %{name: String.t(), value: term(), goal: String.t(), target: number()}
 
-  @typedoc """
-  The data of one period: its name and times; its merges; each later merge, for the reverts and fixes; the Stops that
-  ended in it; the tokens of each merged Card that has a recorded session; the history of each merged Card; and the
-  count of the lines that the Owner typed in the TechLead chat (`:not_measured` when the chat log was not read).
-  """
-  @type inputs :: %{
-          period: String.t(),
-          from: DateTime.t(),
-          to: DateTime.t(),
-          merges: [merge()],
-          later: [%{title: String.t() | nil, merged_at: DateTime.t()}],
-          stops: [%{required(:ended_by) => String.t() | nil, optional(atom()) => term()}],
-          tokens: %{String.t() => non_neg_integer()},
-          histories: %{String.t() => history()},
-          owner_messages: non_neg_integer() | :not_measured
-        }
-
-  @typedoc "One measure: its name, its value (`:not_measured` for no data), its goal and its target (nil for none)."
-  @type measure :: %{name: String.t(), value: term(), goal: String.t(), target: integer() | nil}
+  @typedoc "The measures of one hour of today, at the start of that hour."
+  @type point :: %{at: DateTime.t(), measures: [measure()]}
 
   @typedoc "One period: its name, such as `2026-12-06` or `2026-W49`, its start and its end."
   @type period :: %{period: String.t(), from: DateTime.t(), to: DateTime.t()}
+
+  # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, a share and a
+  # count per Card.
+  @targets [
+    {"cards_merged", "Speed", 2},
+    {"lead_time", "Speed", 12_600},
+    {"ci_wait", "Speed", 1200},
+    {"delays", "Reliability", 0},
+    {"change_failure_rate", "Reliability", 0.15},
+    {"owner_messages_per_card", "Reliability", 1}
+  ]
+
+  # The measures that count only what falls in their own hour.
+  @counts ~w(cards_merged delays)
 
   @doc """
   The periods whose measures the first Clock Fact after their end saves: the Owner's day before the Owner's day of
@@ -103,137 +111,102 @@ defmodule Conductor.Core.Measures do
     ]
   end
 
+  @doc """
+  Today until `now`: the Owner's day of `now`, from the Owner's midnight (conductor#581).
+
+      iex> Conductor.Core.Measures.today(~U[2026-12-17 15:30:00Z])
+      %{period: "2026-12-17", from: ~U[2026-12-17 05:00:00Z], to: ~U[2026-12-17 15:30:00Z]}
+  """
+  @spec today(DateTime.t()) :: period()
+  def today(now) do
+    day = OwnerTime.today(now)
+    %{period: Date.to_iso8601(day), from: start(day), to: now}
+  end
+
   defp start(date), do: OwnerTime.start_of_day(date)
 
-  @doc """
-  The ISO week `week`, such as `2026-W49`, and the `count - 1` weeks before it, the oldest first: the weeks of the
-  trend on the Progress page (conductor#182). A year with 53 weeks counts its week 53.
-
-      iex> Conductor.Core.Measures.weeks("2026-W49", 4)
-      ["2026-W46", "2026-W47", "2026-W48", "2026-W49"]
-      iex> Conductor.Core.Measures.weeks("2027-W01", 2)
-      ["2026-W53", "2027-W01"]
-  """
-  @spec weeks(String.t(), pos_integer()) :: [String.t()]
-  def weeks(week, count) do
-    [year, number] = String.split(week, "-W")
-    # 4 January is always in week 1, so the Monday of week 1 is the Monday of its week.
-    first = Date.beginning_of_week(Date.new!(String.to_integer(year), 1, 4))
-    monday = Date.add(first, 7 * (String.to_integer(number) - 1))
-
-    for back <- (count - 1)..0//-1 do
-      {year, number} = :calendar.iso_week_number(Date.to_erl(Date.add(monday, -7 * back)))
-      "#{year}-W#{String.pad_leading("#{number}", 2, "0")}"
-    end
-  end
-
-  @doc "The measures of the period of `inputs`, in the order of the table above."
+  @doc "The six measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
-  def compute(inputs), do: dora(inputs) ++ owner(inputs)
+  def compute(inputs) do
+    merges = for merge <- inputs.merges, within?(merge.merged_at, inputs), do: merge
+    cards = merges |> Enum.map(& &1.card) |> Enum.uniq()
 
-  # The four DORA metrics and the tokens per card.
-  defp dora(%{merges: merges} = inputs),
-    do: [
-      measure("lead_time", lead_time(merges), "Speed"),
-      measure("deploy_frequency", deploy_frequency(merges, inputs), "Speed"),
-      measure("change_failure_rate", failure_rate(merges, inputs.later), "Reliability"),
-      measure("time_to_restore", time_to_restore(inputs.stops), "Reliability"),
-      measure("owner_touches_per_card", owner_touches(inputs), "Reliability"),
-      measure("tokens_per_card", tokens(merges, inputs.tokens), "Speed")
-    ]
-
-  # The Owner's messages, moves and merges of the reversible Cards, each with its target.
-  defp owner(%{merges: merges} = inputs) do
-    reversible = for merge <- merges, merge.reversible, do: merge
-
-    [
-      measure(
-        "owner_messages_per_card",
-        per_card(inputs.owner_messages, reversible),
-        "Reliability",
-        2
-      ),
-      measure("owner_moves", owner_moves(reversible, inputs.histories), "Reliability", 0),
-      measure("owner_merges", owner_merges(reversible, inputs.histories), "Reliability", 0)
-    ]
+    for {name, goal, target} <- @targets,
+        do: %{name: name, value: value(name, merges, cards, inputs), goal: goal, target: target}
   end
 
-  # The Stops that the Owner ended, and the Owner's moves and merges, per merged Card.
-  defp owner_touches(%{merges: merges, histories: histories, stops: stops}) do
-    owner_stops = Enum.count(stops, &(&1.ended_by == "owner"))
+  defp value("cards_merged", _merges, cards, inputs), do: ratio(length(cards), hours(inputs))
+  defp value("lead_time", merges, _cards, inputs), do: lead_time(merges, inputs.starts)
+  defp value("ci_wait", _merges, cards, inputs), do: ci_wait(cards, inputs)
 
-    per_card(
-      owner_stops + owner_moves(merges, histories) + owner_merges(merges, histories),
-      merges
-    )
-  end
+  defp value("delays", _merges, _cards, inputs),
+    do: Enum.count(inputs.delays, &within?(&1, inputs))
 
-  defp owner_moves(merges, histories),
-    do: merges |> Enum.map(&history(histories, &1.card).owner_moves) |> Enum.sum()
+  defp value("change_failure_rate", merges, _cards, _inputs), do: failure_rate(merges)
 
-  defp owner_merges(merges, histories),
-    do: Enum.count(merges, &history(histories, &1.card).owner_merged?)
+  defp value("owner_messages_per_card", _merges, cards, inputs),
+    do: per_card(inputs.owner_messages, cards, inputs)
 
-  defp history(histories, card),
-    do: Map.get(histories, card, %{owner_moves: 0, owner_merged?: false})
-
-  defp measure(name, value, goal, target \\ nil),
-    do: %{name: name, value: value, goal: goal, target: target}
-
-  defp lead_time([]), do: :not_measured
-
-  defp lead_time(merges) do
-    times = for merge <- merges, do: {DateTime.diff(merge.merged_at, merge.build_at), merge.card}
-    {slowest, card} = Enum.max(times)
-
-    %{
-      median: median(for {seconds, _card} <- times, do: seconds),
-      slowest: %{card: card, seconds: slowest}
-    }
-  end
-
-  defp deploy_frequency(merges, %{from: from, to: to}) do
-    # A day at a summer-time switch lasts 23 or 25 hours: it counts as one day.
-    days = max(round(DateTime.diff(to, from) / 86_400), 1)
-    ratio(Enum.count(merges, &(not &1.deploy_failed)), days)
-  end
-
-  defp failure_rate([], _later), do: :not_measured
-
-  defp failure_rate(merges, later),
-    do: ratio(Enum.count(merges, &failed?(&1, later)), length(merges))
-
-  # A merge failed when its Deploy failed, or when a later merge reverts or fixes its Card.
-  defp failed?(%{deploy_failed: true}, _later), do: true
-
-  defp failed?(merge, later) do
-    names = ~r/#{Regex.escape(merge.card)}(?!\d)/
-
-    Enum.any?(later, fn other ->
-      DateTime.compare(other.merged_at, merge.merged_at) == :gt and is_binary(other.title) and
-        Regex.match?(~r/\A\s*(revert|fix)/i, other.title) and Regex.match?(names, other.title)
-    end)
-  end
-
-  defp time_to_restore([]), do: :not_measured
-
-  defp time_to_restore(stops) do
-    times = for stop <- stops, do: DateTime.diff(stop.ended_at, stop.began_at)
-    %{median: median(times), longest: Enum.max(times)}
-  end
-
-  defp tokens(merges, tokens) do
-    counted = for merge <- merges, Map.has_key?(tokens, merge.card), uniq: true, do: merge.card
-
-    case counted do
-      [] -> :not_measured
-      cards -> ratio(Enum.sum(for card <- cards, do: tokens[card]), length(cards))
+  @doc """
+  The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. The two counts
+  cover only their hour; the four others are `compute/1` of the inputs from the start of the period to the end of
+  that hour.
+  """
+  @spec hourly(inputs(), DateTime.t()) :: [point()]
+  def hourly(%{from: from} = inputs, now) do
+    for hour <- 0..max(div(DateTime.diff(now, from) - 1, 3600), 0)//1 do
+      at = DateTime.add(from, hour * 3600)
+      ends = DateTime.add(at, 3600)
+      own = compute(%{inputs | from: at, to: ends})
+      since = compute(%{inputs | to: ends})
+      %{at: at, measures: Enum.zip_with(own, since, &of_hour/2)}
     end
   end
 
-  defp per_card(:not_measured, _merges), do: :not_measured
-  defp per_card(_count, []), do: :not_measured
-  defp per_card(count, merges), do: ratio(count, length(merges))
+  # The measure of an hour: a count of that hour only, or the measure since the start of the period.
+  defp of_hour(%{name: name} = own, _since) when name in @counts, do: own
+  defp of_hour(_own, since), do: since
+
+  defp within?(at, %{from: from, to: to}),
+    do: DateTime.compare(at, from) != :lt and DateTime.compare(at, to) == :lt
+
+  # The hours of the period, at least one: a day at a summer-time switch has 23 or 25.
+  defp hours(%{from: from, to: to}), do: max(round(DateTime.diff(to, from) / 3600), 1)
+
+  # The median of the seconds from the start of each merged Card to its merge; a Card with no start does not count.
+  defp lead_time(merges, starts) do
+    times =
+      for merge <- merges, start = starts[merge.card], do: DateTime.diff(merge.merged_at, start)
+
+    if times == [], do: :not_measured, else: median(times)
+  end
+
+  # The 90th percentile of the CI wait of each merged Card: the sum of its `ci-running` Stops.
+  defp ci_wait([], _inputs), do: :not_measured
+
+  defp ci_wait(cards, %{stops: stops, to: to}) do
+    waits =
+      for card <- cards do
+        for(
+          %{card: ^card, cause: "ci-running"} = stop <- stops,
+          do: DateTime.diff(stop.ended_at || to, stop.began_at)
+        )
+        |> Enum.sum()
+      end
+
+    p90(waits)
+  end
+
+  defp failure_rate([]), do: :not_measured
+
+  defp failure_rate(merges),
+    do: ratio(Enum.count(merges, &(&1.ci in ["failure", "error"])), length(merges))
+
+  defp per_card(:not_measured, _cards, _inputs), do: :not_measured
+  defp per_card(_messages, [], _inputs), do: :not_measured
+
+  defp per_card(messages, cards, inputs),
+    do: ratio(Enum.count(messages, &within?(&1, inputs)), length(cards))
 
   defp ratio(count, of), do: Float.round(count / of, 2)
 
@@ -245,5 +218,12 @@ defmodule Conductor.Core.Measures do
     if rem(length(sorted), 2) == 1,
       do: Enum.at(sorted, middle),
       else: div(Enum.at(sorted, middle - 1) + Enum.at(sorted, middle), 2)
+  end
+
+  # The 90th percentile of `values` by the nearest rank: the smallest value that 90% of the values do not pass.
+  defp p90(values) do
+    sorted = Enum.sort(values)
+    # The rank is 90% of the count, rounded up, in whole numbers.
+    Enum.at(sorted, div(length(sorted) * 9 + 9, 10) - 1)
   end
 end

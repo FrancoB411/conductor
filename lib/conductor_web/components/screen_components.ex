@@ -527,6 +527,7 @@ defmodule ConductorWeb.ScreenComponents do
   A measure: its label and group, the main number, its line on the normal band, and the goal. With no value it shows a
   dash; `measured={false}` says the measure is not counted yet. With a `dom_id`, the measure, its goal and its value
   have the element ids `<dom_id>`, `<dom_id>-goal` and `<dom_id>-value` (not `id`: Phoenix Storybook fills an `id`).
+  The measure carries its state in `data-state`, so a reader finds a measure that misses its goal (conductor#581).
   """
   attr :dom_id, :string, default: nil
   attr :label, :string, required: true
@@ -541,7 +542,7 @@ defmodule ConductorWeb.ScreenComponents do
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
     ~H"""
-    <div id={@dom_id} class="min-w-0">
+    <div id={@dom_id} class="min-w-0" data-state={@state}>
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-medium uppercase tracking-wide text-muted">{@label}</p>
         <span id={@dom_id && @dom_id <> "-goal"} class="badge badge-ghost badge-sm">{@group}</span>

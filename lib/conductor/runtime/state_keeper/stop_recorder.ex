@@ -26,9 +26,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   Build, the green CI and the merge. The time since a green pull request waits in Review comes from that history, so a
   restart keeps it, and the merge budget comes from the newest merges. The wait of a Card in Build on a required check
   with no status runs from the Git host's push time (conductor#533). The start of an Engineer runs from the insert
-  time of its start job. Neither time lives in memory, so a restart keeps the end of each wait. A `DeployFailed` Fact
-  of a new commit marks the newest merge as one whose Deploy failed. Through the same helper it serves the Punch list of
-  the Stops and the Performance measures, and saves the measures of each due period.
+  time of its start job. Neither time lives in memory, so a restart keeps the end of each wait. Through the same helper
+  it serves the Punch list of the Stops and the Performance measures, and saves the measures of each due period. It
+  keeps the newest today `MeasureInputs` Fact in memory only, and computes today's measures from it at each read
+  (conductor#581).
 
   It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
@@ -102,6 +103,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           shown: StopWrites.shown(),
           now: DateTime.t() | nil,
           deploy_failed: map() | nil,
+          today: struct() | nil,
           scores: ScoreRecorder.t(),
           sensors: StopView.sensor_reads(),
           to_do: ToDoRecorder.t(),
@@ -123,6 +125,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       shown: StopWrites.none_shown(),
       now: nil,
       deploy_failed: nil,
+      today: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
       to_do: ToDoRecorder.new(),
@@ -154,9 +157,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The roadmap graph of `dependencies` (`StateKeeper.ProgressView.roadmap/1`)."
   defdelegate roadmap(dependencies), to: PerformanceRecorder
 
-  @doc "The ISO week `week` and the `count - 1` weeks before it (`Conductor.Core.Measures.weeks/2`)."
-  defdelegate weeks(week, count), to: PerformanceRecorder
-
   @doc "The open Stops by Card, read through `StateKeeper.StopTable`; `:error` when the read fails (conductor#542)."
   defdelegate open(), to: StopTable
 
@@ -171,9 +171,19 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec measures_due(t()) :: {:ok, [map()]} | :error
   def measures_due(stops), do: PerformanceRecorder.measures_due(stops.now)
 
-  @doc "Saves the measures of a `MeasureInputs` Fact at the time of the last Clock Fact; `:error` before the first."
-  @spec save_measures(t(), struct()) :: :ok | :error
-  def save_measures(stops, fact), do: PerformanceRecorder.save_measures(stops.now, fact)
+  @doc """
+  Records a `MeasureInputs` Fact at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder.record_measures/3`):
+  it saves the measures of a due period, or keeps the Fact of today. `:error` before the first Clock Fact.
+  """
+  @spec record_measures(t(), struct()) :: {:ok | :error, t()}
+  def record_measures(stops, fact) do
+    {result, today} = PerformanceRecorder.record_measures(stops.today, stops.now, fact)
+    {result, %{stops | today: today}}
+  end
+
+  @doc "Today's measures by the hour at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder.today/2`)."
+  @spec today(t()) :: {:ok, map()} | :error
+  def today(stops), do: PerformanceRecorder.today(stops.today, stops.now)
 
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.PerformanceRecorder`)."
   defdelegate measures(period), to: PerformanceRecorder
@@ -183,14 +193,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def now(%{now: now}), do: DateTime.to_unix(now)
 
   @doc """
-  Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213). A failed Deploy
-  of a new commit marks the newest merge of the merge history (conductor#94), for the change failure rate.
+  Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213). The change
+  failure rate reads master's statuses from Gitea instead (conductor#581).
   """
   @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
-  def keep_deploy_failed(stops, fact) do
-    _marked = PerformanceRecorder.deploy_failed(stops.deploy_failed, fact)
-    %{stops | deploy_failed: fact}
-  end
+  def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}
 
   @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()

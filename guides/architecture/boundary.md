@@ -43,7 +43,7 @@ When more than one module writes to storage, operators cannot trace which module
 8. Only the Clock Sensor reads the system clock, and every other module of Conductor gets the time from the Clock.
 9. The core (`Conductor.Core`) calls no adapter, no Sensor, and no shell command.
 10. External code reaches Conductor only through the API. The Owner, the TechLead, and external tools use no remote shell, no RPC, and no direct reads of Conductor files or database.
-11. Only the StateKeeper and Oban call `Repo`, and Oban accesses only its own jobs table. Every other module reads stored data by sending a query to the StateKeeper.
+11. Only the StateKeeper and Oban call `Repo`, and Oban accesses only its own jobs table. Every other module reads stored data by sending a query to the StateKeeper (kept by `test/architecture/only_state_keeper_stores_test.exs`).
 12. Each Actor exposes one public function for each action, and that function has one implementation. Other modules call only that public function.
 13. Only the StateKeeper calls a Check, and a Check answers only to the StateKeeper. A Check calls no module.
 
