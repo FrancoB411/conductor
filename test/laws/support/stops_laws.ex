@@ -1,6 +1,6 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
@@ -53,6 +53,18 @@ defmodule Conductor.Laws.Stops do
       Known.cause(cause_of(kind), view(stage, merged, ending, waiting, unreported)) != "no-reason",
     proof: ~LEAN"""
     exact UnknownFactNeverSaysNothingToWaitOn.proof kind stage merged ending waiting unreported requires
+    """
+  )
+
+  # An unread Card keeps its open Stop (conductor#542): the law above, for a Card with no Facts. Whatever the Cause of
+  # the Rules and the rest of the view, a Card that the StateKeeper holds no Facts of (`over: :not_open`), such as after
+  # a start, gives `:unknown`, so `Conductor.Core.Stops.changes/3` keeps the open Stop with its id and starts none.
+  law(an_unread_card_keeps_its_open_stop(kind, stage, merged, ending, waiting, unreported),
+    requires: inputs?(kind, view(stage, merged, ending, waiting, unreported)),
+    expects:
+      Known.cause(cause_of(kind), unread(stage, merged, ending, waiting, unreported)) == :unknown,
+    proof: ~LEAN"""
+    exact AnUnreadCardKeepsItsOpenStop.proof kind stage merged ending waiting unreported requires
     """
   )
 
@@ -122,6 +134,17 @@ defmodule Conductor.Laws.Stops do
       ending?: ending,
       waiting?: waiting,
       unreported: unreported
+    }
+
+  # The view of a Card that the StateKeeper holds no Facts of (conductor#542).
+  defp unread(stage, merged, ending, waiting, unreported),
+    do: %{
+      stage: stage,
+      merged?: merged,
+      ending?: ending,
+      waiting?: waiting,
+      unreported: unreported,
+      over: :not_open
     }
 
   defp inputs?(kind, %{

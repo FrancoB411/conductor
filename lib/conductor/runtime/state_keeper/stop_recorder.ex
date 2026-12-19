@@ -160,6 +160,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The ISO week `week` and the `count - 1` weeks before it (`Conductor.Core.Measures.weeks/2`)."
   defdelegate weeks(week, count), to: PerformanceRecorder
 
+  @doc "The open Stops by Card, read through `StateKeeper.StopTable`; `:error` when the read fails (conductor#542)."
+  defdelegate open(), to: StopTable
+
   @doc "The Stops of `card`, the oldest start first, read through `StateKeeper.StopTable`; `:error` when the read fails."
   defdelegate of_card(card), to: StopTable
 

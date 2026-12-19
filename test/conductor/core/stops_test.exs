@@ -51,12 +51,12 @@ defmodule Conductor.Core.StopsTest do
 
   defp open(cause, began_at), do: %{cause: cause, began_at: began_at}
 
-  # A Card whose work is over (Done, off the Board, unknown to the StateKeeper, or its issue closed in any column) with
-  # no session, and any state that a later Rule reads.
+  # A Card whose work is over (Done, off the Board, or its issue closed in any column) with no session, and any state
+  # that a later Rule reads. A Card unknown to the StateKeeper is unknown, not over (conductor#542).
   defp closed_view do
     gen all(
           stage <- member_of([nil, :draft, :build, :review, :done]),
-          over <- member_of([:done, :off_board, :closed, :not_open]),
+          over <- member_of([:done, :off_board, :closed]),
           state <- later_state()
         ) do
       view([stage: stage, over: over] ++ Map.to_list(state))
@@ -197,9 +197,19 @@ defmodule Conductor.Core.StopsTest do
     test "One: a closed Card whose session runs is session-not-ended" do
       assert cause(view(stage: :done, engineer: engineer("Stop"), ending?: true), @now) ==
                {"session-not-ended", @now}
+    end
 
-      assert cause(view(stage: nil, engineer: engineer("Stop"), ending?: true), @now) ==
-               {"session-not-ended", @now}
+    # conductor#542: a Card that the StateKeeper holds no Facts of, such as after a start of Conductor, is unknown. Its
+    # open Stop keeps its id, whatever the Stop and the Engineer, and no Stop starts, until the Board Sensor reads it.
+    test "A Card with no Facts keeps its open Stop and starts none" do
+      for engineer <- [nil, engineer("Stop"), engineer("UserPromptSubmit")],
+          ending? <- [false, true],
+          open <- [nil | ~w(ci-failed owner-decision session-not-ended conductor-error)] do
+        view = view(stage: nil, engineer: engineer, ending?: ending?)
+
+        assert Stops.changes(open && open(open, @before), view, @now) == [],
+               inspect({engineer, open})
+      end
     end
 
     # conductor#171: a closed Card in Build or Review counts as closed too, and an Engineer with no hooks gets the
@@ -439,6 +449,19 @@ defmodule Conductor.Core.StopsTest do
         assert [{:start, %{cause: "owner-decision", began_at: @before, text: ^text}}] =
                  Stops.changes(nil, view(engineer: idle, pull: nil), @now)
       end
+    end
+
+    # conductor#542: the Engineer may have opened a pull request since the GitHost Sensor's newest read of the Card. The
+    # Card waits on no Owner's decision until the next read, and an open Stop stays.
+    test "An idle Engineer whose pull request no read names yet is not owner-decision" do
+      view = view(engineer: engineer("Stop"), pull: :unknown)
+      assert Stops.changes(nil, view, @now) == []
+      assert Stops.changes(open("owner-decision", @before), view, @now) == []
+      assert Stops.changes(open("ci-running", @before), view, @now) == []
+
+      # An Engineer on a dialog waits on the Owner whatever its pull request.
+      asking = view(engineer: engineer("Notification"), pull: :unknown)
+      assert cause(asking, @now) == {"owner-decision", @before}
     end
 
     test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do

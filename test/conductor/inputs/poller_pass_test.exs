@@ -34,17 +34,19 @@ defmodule Conductor.Inputs.PollerPassTest do
     Fake.move(card, "Build")
     FakeAISession.start(card, "The first prompt.")
 
-    tick = fn sensor ->
-      assert Periodic.Test.sync_tick(SensorLoops.start(sensor, 5_000)) == {:ok, :normal}
-    end
-
-    tick.(:board)
+    # One tick of a loop. The Board loop ticks twice, and a loop starts once in a test.
+    tick = fn loop -> assert Periodic.Test.sync_tick(loop) == {:ok, :normal} end
+    board = SensorLoops.start(:board, 5_000)
+    tick.(board)
 
     # The Commands that the move picked run, so the Card is no longer in the state "Conductor acts" (conductor#492).
     Oban.drain_queue(queue: :default)
     # The Engineer ends its turn: its Stop hook reaches the API (conductor#121).
     HookPass.send(card, "Stop", @at, %{"last_assistant_message" => "Done."})
-    for sensor <- [:engineers, :clock], do: tick.(sensor)
+
+    # The next Board read names no pull request since the hook, so the idle Engineer waits on a person (conductor#542).
+    tick.(board)
+    for sensor <- [:engineers, :clock], do: tick.(SensorLoops.start(sensor, 5_000))
 
     _state = :sys.get_state(Conductor.Runtime.StateKeeper)
 

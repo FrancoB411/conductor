@@ -374,10 +374,11 @@ defmodule Conductor.Runtime.StateKeeper do
   def cards, do: GenServer.call(__MODULE__, :cards)
 
   @doc """
-  The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact that the
-  StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns (conductor#98), and the
-  Card of each running Engineer that a start with no Facts of it does not know (conductor#541): only that read of Gitea
-  may end the Engineer.
+  The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact or of an open
+  Stop that the StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns
+  (conductor#98), the Card of each running Engineer that a start with no Facts of it does not know (conductor#541):
+  only that read of Gitea may end the Engineer, and the Card of each open Stop that such a start does not know
+  (conductor#542): only that read may end or change the Stop.
   """
   @spec cards_in([binary()]) :: [binary()]
   def cards_in(columns), do: GenServer.call(__MODULE__, {:cards_in, columns})
@@ -396,7 +397,8 @@ defmodule Conductor.Runtime.StateKeeper do
            engineer?: false,
            line_at: nil,
            behind?: Events.behind?(facts, walk),
-           jobs?: false
+           jobs?: false,
+           read_at: nil
          }}
       end
 
@@ -469,7 +471,7 @@ defmodule Conductor.Runtime.StateKeeper do
     do:
       {:reply,
        for({card, %{facts: %{column: column}}} <- state.cards, column in columns, do: card) ++
-         unheld_engineers(state), state}
+         unheld_engineers(state) ++ unheld_stops(state), state}
 
   # The end of an Engineer session: a Fact of its Card, in a table of its own, so it changes no walk (conductor#117).
   # It names the Fact by its field `exit_code`, which no other Fact has.
@@ -624,7 +626,8 @@ defmodule Conductor.Runtime.StateKeeper do
           engineer?: false,
           line_at: nil,
           behind?: false,
-          jobs?: false
+          jobs?: false,
+          read_at: nil
         }
 
     facts = Facts.put(entry.facts, fact)
@@ -659,12 +662,18 @@ defmodule Conductor.Runtime.StateKeeper do
   # A Card new to the Build column waits for the next board reconcile (conductor#525).
   defp card_fact(state, %{card: card} = fact) do
     was = get_in(state.cards, [card, :walk])
-    state = %{state | cards: put_fact(state.cards, fact)}
+    state = %{state | cards: state.cards |> put_fact(fact) |> read_at(fact, state.stops.now)}
 
     if match?(%{stage: :build}, state.cards[card].walk) and not match?(%{stage: :build}, was),
       do: turns(state, state.turns.seen),
       else: state
   end
+
+  # A `Card` Fact is a read of the Card by the GitHost Sensor: the Card's entry keeps the time of the last Clock Fact as
+  # `read_at` (conductor#542). A pull request that no read since the Engineer's newest hook names is unknown. It names
+  # the Fact by its field `label_ids`, which no other Fact has.
+  defp read_at(cards, %{card: card, label_ids: _ids}, now), do: put_in(cards[card].read_at, now)
+  defp read_at(cards, _fact, _now), do: cards
 
   # Gives the Engineers their turns (StateKeeper.EngineerQueue, through CardMarks) with what the newest Engineers Fact
   # saw, `seen`, and publishes the Events.
@@ -687,6 +696,24 @@ defmodule Conductor.Runtime.StateKeeper do
         uniq: true,
         do: card
       )
+
+  # The Card of each open Stop that the StateKeeper does not hold and that no running Engineer names (conductor#542):
+  # its Stop stays open until the Board Sensor reads the Card. A failed read of the table names none, and the next
+  # pass reads it again.
+  defp unheld_stops(%{cards: cards} = state) do
+    case StopRecorder.open() do
+      {:ok, open} ->
+        engineers = unheld_engineers(state)
+
+        for {card, _stop} <- open,
+            not is_map_key(cards, card),
+            card not in engineers,
+            do: card
+
+      :error ->
+        []
+    end
+  end
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first.
   defp clock(%{now: nil}), do: nil

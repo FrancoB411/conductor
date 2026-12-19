@@ -11,6 +11,9 @@ defmodule Conductor.Core.Stops.Known do
     queue before the first one after a start (`waiting?`), or the required checks of an older commit than the pull
     request's head (`unreported`). A Card with an unknown Fact never gets `no-reason`, which says that the Card waits on
     nothing known: the Cause is `:unknown`, and `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none.
+    A Card that the StateKeeper holds no Facts of (`over: :not_open`), such as after a start of Conductor, is unknown
+    as a whole: its open Stop keeps its id until the Board Sensor reads the Card from Gitea (conductor#542). So a
+    restart sends no Delay again.
 
   - **An Engineer's own background job is no person's decision** (`job/2`, conductor#492). An idle Engineer whose
     background job still runs waits on that job: its Card gets no `owner-decision` and no `no-reason` Stop.
@@ -32,11 +35,12 @@ defmodule Conductor.Core.Stops.Known do
 
   @typedoc """
   The fields of a Stop view (`t:Conductor.Core.Stops.view/0`) that this step reads: the Stage, whether Conductor merged
-  the pull request, whether the `stop_engineer` Command is done, whether the Build queue holds the Card, and the
-  required checks with no status.
+  the pull request, whether the `stop_engineer` Command is done, whether the Build queue holds the Card, the
+  required checks with no status, and why the Card's work is over (`:not_open` for a Card with no Facts).
   """
   @type view :: %{
           optional(:stage) => atom() | nil,
+          optional(:over) => atom() | nil,
           optional(:merged?) => boolean(),
           optional(:ending?) => boolean(),
           optional(:waiting?) => boolean() | :unknown,
@@ -48,7 +52,8 @@ defmodule Conductor.Core.Stops.Known do
   The Cause that a Stop of the Card of `view` starts with, from `cause`, the Cause of the Rules: nil for no Stop, and
   `:unknown` when an unread Fact hides what the Card waits on.
   """
-  @spec cause(String.t() | nil, view()) :: String.t() | nil | :unknown
+  @spec cause(String.t() | nil | :unknown, view()) :: String.t() | nil | :unknown
+  def cause(_cause, %{over: :not_open}), do: :unknown
   def cause("session-not-ended", %{ending?: true}), do: "session-not-ended"
   def cause("session-not-ended", _view), do: nil
 
