@@ -336,7 +336,8 @@ defmodule Conductor.Laws.StopsTest do
   #     out or gone
   #     When no Command of the Card is queued, or one runs past the acting budget, and each budget passed
   #     Then the Card has an open Stop
-  #   An Engineer that works, or that sent no hook yet, moves the Card, so the property leaves it out.
+  #   "Any Facts" has one limit: the property leaves out an Engineer that works and an Engineer that sent no hook yet.
+  #   That Engineer moves the Card itself, so its Card needs no Stop.
   property "a Card in Build or Review whose walk stops at a Check has an open Stop" do
     check all(
             state <- card_state(),
