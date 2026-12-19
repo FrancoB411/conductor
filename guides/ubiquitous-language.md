@@ -162,6 +162,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Display** (Thing): A screen that shows the Owner what Conductor does. It subscribes to the EventBus first, then loads its snapshot through the queries, and sends no Command ([UI and Operations](architecture/ui-and-operations.md#2-displays-and-the-progress-page)).
 - **Progress page** (Thing): The Display at `/progress`: the Owner's to-do list, the TechLead's to-do list, one Lane card for each active Engineer, the Milestones panel, and the Performance measures of the last 4 weeks.
 - **Lane card** (Thing): One active Engineer on the Progress page: its Card, its state, its time in that state and the newest line of its Action log.
+- **Pending** (Thing): An open Card in Build or Review that no Engineer works on, such as a Card that waits for a free Engineer. Its Graph card on the Progress page has a solid outline in the text color, so it looks different from a Card in Draft ([conductor#569](https://git.dendral.net/dendral/conductor/issues/569)).
 
 ### Performance measures
 

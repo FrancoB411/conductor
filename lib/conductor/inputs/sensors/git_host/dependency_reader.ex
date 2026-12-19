@@ -14,7 +14,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     (conductor#49).
   - **The milestone graph of the tray (conductor#476):** every Card, open and closed, of each milestone that holds an
     open Card of the Board, with the Cards it waits on: each Card of the same milestone, open or closed, and each open
-    Card outside it, with its title and the title of its milestone.
+    Card outside it, with its title and the title of its milestone. Each Card keeps its column on the Board: Draft,
+    Build, Review, or nil (conductor#569).
   - **The Milestones panel (conductor#485):** every open milestone of the organization, with its id, its page and its
     count, and the graph of each, as for a milestone of the Board. One title in two repos is one milestone, with the
     id and the page of its oldest repo milestone.
@@ -125,9 +126,14 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     |> Enum.reject(&is_nil/1)
     |> Map.new(fn title ->
       {:ok, cards} = GitHost.milestone_cards(title)
-      {title, Map.new(cards, &{&1.card, %{title: &1.title, open: &1.open}})}
+      {title, Map.new(cards, &{&1.card, member(&1, board)})}
     end)
   end
+
+  # A Card of a milestone: its title, whether it is open, and its column on the Board, nil for a Card in no column that
+  # the reader reads (conductor#569). The Sensor maps the column; `ConductorWeb.MilestoneGraph` decides what it shows.
+  defp member(card, board),
+    do: %{title: card.title, open: card.open, column: get_in(board, [card.card, :column])}
 
   # Each Card of a milestone keeps the Cards it waits on: each Card of the same milestone, open or closed, and each
   # open Card outside it.
@@ -159,11 +165,15 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
         do: {blocker.card, %{title: blocker.title, milestone: blocker[:milestone]}}
       )
 
-  # The open Cards in the columns of the Board that it reads, each with the key of its milestone.
+  # The open Cards in the columns of the Board that it reads, each with the key of its milestone and its column.
   defp board_cards do
     Enum.reduce(@board_columns, %{}, fn column, read ->
       {:ok, cards} = GitHost.open_cards_in(column)
-      Map.merge(read, Map.new(cards, &{&1.card, %{title: &1.title, milestone: key(&1)}}))
+
+      Map.merge(
+        read,
+        Map.new(cards, &{&1.card, %{title: &1.title, milestone: key(&1), column: column}})
+      )
     end)
   end
 

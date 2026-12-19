@@ -23,6 +23,11 @@ defmodule ConductorWeb.ProgressLive do
   brand outline in its graph. The page keeps the drawings of each graph from one read to the next while the graph
   stays the same (`ConductorWeb.ProgressRows.with_layouts/2`).
 
+  Each change of the page moves into place, once, from its event (conductor#569): the hook `ProgressMotion` of
+  `assets/js/progress_motion.js`, on the block of the panels, slides the Lane cards in front of a new or a merged card,
+  rolls each changed time and ETA, and glows each new Delay once. The motion of the approved mockup
+  `test/visual/designs/progress-motion.html` sets each timing and curve, in `assets/css/progress_motion.css`.
+
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
   state with no reload. It reads with the Owner's Scope of the pages (`Authenticator.page_scope/0`): the page is local
@@ -111,7 +116,7 @@ defmodule ConductorWeb.ProgressLive do
         )}
       </.notice>
     </div>
-    <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+    <div id="progress-motion" phx-hook="ProgressMotion" class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
       <div class="grid gap-4 lg:grid-cols-2">
         <.to_do_list
           id="owner-to-do"

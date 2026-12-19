@@ -21,8 +21,15 @@ defmodule Conductor.MilestoneWorld do
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Runtime.StateKeeper
 
-  @typedoc "A milestone: its id, its title, and each of its Cards with `{open, blockers}`."
-  @type milestone :: {pos_integer(), String.t(), %{String.t() => {boolean(), [String.t()]}}}
+  @typedoc """
+  A milestone: its id, its title, and each of its Cards with `{open, blockers}`, or `{open, blockers, column}` for a
+  Card that the Fact names in a Board column (conductor#569); the column of any other Card is nil.
+  """
+  @type milestone ::
+          {pos_integer(), String.t(),
+           %{
+             String.t() => {boolean(), [String.t()]} | {boolean(), [String.t()], String.t() | nil}
+           }}
 
   @doc """
   Records the Dependencies Fact of `milestones`. Each open Card is on the Board in Draft, with the key of its milestone,
@@ -46,12 +53,16 @@ defmodule Conductor.MilestoneWorld do
 
   defp members(cards),
     do:
-      Map.new(cards, fn {card, {open, blockers}} ->
-        {card, %{title: "Card #{card}", open: open, blockers: blockers}}
+      Map.new(cards, fn {card, held} ->
+        {open, blockers, column} = with_column(held)
+        {card, %{title: "Card #{card}", open: open, blockers: blockers, column: column}}
       end)
 
+  defp with_column({open, blockers}), do: {open, blockers, nil}
+  defp with_column({_open, _blockers, _column} = held), do: held
+
   defp count(id, title, cards) do
-    closed = Enum.count(cards, fn {_card, {open, _}} -> not open end)
+    closed = Enum.count(cards, fn {_card, held} -> not elem(held, 0) end)
 
     %{
       id: id,
