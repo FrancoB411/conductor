@@ -2,7 +2,7 @@
 
 **Status:** accepted. The Owner decided that the TechLead keeps one session, and restarts only for a change of model
 or tool, a stuck session, or the Owner's word, in
-[card 362: The TechLead keeps one session through compaction and never restarts itself only because its context fills, so the Owner's chat is never archived](http://127.0.0.1:3000/dendral/conductor/issues/362).
+[card 362: The TechLead keeps one session through compaction and never restarts itself only because its context fills, so the Owner's chat is never archived](https://git.dendral.net/dendral/conductor/issues/362).
 
 ## Context
 

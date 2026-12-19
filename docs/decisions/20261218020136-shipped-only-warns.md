@@ -9,7 +9,7 @@ Done already names its smoke lines (`Test: smoke`), but nothing ran them as a ga
 
 The Owner chose Option A of the TechLead's inventory, conductor#514: one new Check, and no new Stage, column,
 Transition, Cause, table or Sensor. It is the Expand step of
-[Expand and Contract for a New Check](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
+[Expand and Contract for a New Check](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
 The Owner also decided three points in the TechLead chat: `dendral infra apply` posts its smoke result as a commit
 status on the master commit; no daily run, only the run at the merge and `run_check_again`; and no "Merged" state, the
 Card shows "Deploying" until the smoke status arrives.

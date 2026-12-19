@@ -5,7 +5,7 @@
 | Level | Link |
 |---|---|
 | Universal | We build software. |
-| Stack | An Elixir and Phoenix app, made from [dendral/app-template](http://127.0.0.1:3000/dendral/app-template). |
+| Stack | An Elixir and Phoenix app, made from [dendral/app-template](https://git.dendral.net/dendral/app-template). |
 | Repo | Conductor: [README.md](README.md) and [ROADMAP.md](ROADMAP.md). |
 | Task | An Engineer: its Card, which its first prompt names. The TechLead: its first prompt. |
 
@@ -17,7 +17,7 @@ Conductor starts by itself at each boot: `make start` installs a systemd user un
 
 | Level | Link |
 |---|---|
-| Universal | [The four goals](http://127.0.0.1:3000/dendral/guides/src/branch/master/goals.md). |
+| Universal | [The four goals](https://git.dendral.net/dendral/guides/src/branch/master/goals.md). |
 | Repo | [Why Conductor exists](README.md#why-conductor-exists), then the "Purpose and Goals" of each guide in [guides/architecture/](guides/architecture/). |
 | Task | The Card's Story. |
 
@@ -25,13 +25,13 @@ Conductor starts by itself at each boot: `make start` installs a systemd user un
 
 | Level | Link |
 |---|---|
-| Universal | [dendral/guides](http://127.0.0.1:3000/dendral/guides/src/branch/master/README.md): [communication](http://127.0.0.1:3000/dendral/guides/src/branch/master/communication-style-guide.md), [Cards](http://127.0.0.1:3000/dendral/guides/src/branch/master/card-writing-guide.md), [how we work](http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md), [changing code](http://127.0.0.1:3000/dendral/guides/src/branch/master/changing-code.md), [testing](http://127.0.0.1:3000/dendral/guides/src/branch/master/testing.md), [the decision log](http://127.0.0.1:3000/dendral/guides/src/branch/master/decision-log.md), [the ubiquitous language](http://127.0.0.1:3000/dendral/guides/src/branch/master/ubiquitous-language.md). |
-| Stack | The guides of [dendral/app-template](http://127.0.0.1:3000/dendral/app-template): [engineering-guidelines.md](http://127.0.0.1:3000/dendral/app-template/src/branch/master/engineering-guidelines.md) and [PHOENIX.md](PHOENIX.md). |
+| Universal | [dendral/guides](https://git.dendral.net/dendral/guides/src/branch/master/README.md): [communication](https://git.dendral.net/dendral/guides/src/branch/master/communication-style-guide.md), [Cards](https://git.dendral.net/dendral/guides/src/branch/master/card-writing-guide.md), [how we work](https://git.dendral.net/dendral/guides/src/branch/master/how-we-work.md), [changing code](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md), [testing](https://git.dendral.net/dendral/guides/src/branch/master/testing.md), [the decision log](https://git.dendral.net/dendral/guides/src/branch/master/decision-log.md), [the ubiquitous language](https://git.dendral.net/dendral/guides/src/branch/master/ubiquitous-language.md). |
+| Stack | The guides of [dendral/app-template](https://git.dendral.net/dendral/app-template): [engineering-guidelines.md](https://git.dendral.net/dendral/app-template/src/branch/master/engineering-guidelines.md) and [PHOENIX.md](PHOENIX.md). |
 | Repo | [guides/start.md](guides/start.md), [guides/architecture/](guides/architecture/), [guides/architecture/changing-code.md](guides/architecture/changing-code.md), [guides/ubiquitous-language.md](guides/ubiquitous-language.md), [docs/decisions/README.md](docs/decisions/README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [README.md](README.md), and the docs of each module. |
 | Task | The Card's Implementation Plan. |
 
 ## Where a new piece of information goes
 
-[dendral/guides, "Where a new piece of information goes"](http://127.0.0.1:3000/dendral/guides/src/branch/master/README.md#where-a-new-piece-of-information-goes).
+[dendral/guides, "Where a new piece of information goes"](https://git.dendral.net/dendral/guides/src/branch/master/README.md#where-a-new-piece-of-information-goes).
 
 @PHOENIX.md

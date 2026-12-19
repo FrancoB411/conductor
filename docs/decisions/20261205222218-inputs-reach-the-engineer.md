@@ -2,7 +2,7 @@
 
 **Status:** accepted. The Owner approved the design in chat with the TechLead on Sat 2026-12-05: "yes if this is the
 best possible design, and is model agnostic, then yes." The design is in
-[card 57: The Engineer always works from the latest Card state, without a reminder or a prompt](http://127.0.0.1:3000/dendral/conductor/issues/57).
+[card 57: The Engineer always works from the latest Card state, without a reminder or a prompt](https://git.dendral.net/dendral/conductor/issues/57).
 The Engineer of card 57 chose items 4 to 6 when it built the design.
 
 ## Context

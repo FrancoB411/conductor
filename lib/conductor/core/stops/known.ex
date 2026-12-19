@@ -26,8 +26,8 @@ defmodule Conductor.Core.Stops.Known do
 
   - **Each stopped state is true now and names someone who can end it** (`began/2` and `ender/2`, conductor#516). A
     Stop never starts before Conductor's start, as Conductor saw nothing before it. Each Cause names who ends it: CI
-    while CI may still start, the Build queue for a Card that waits its turn, and else the TechLead, whose to-do list
-    holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
+    while CI may still start, the Build queue for a Card that waits its turn, Conductor for a lost login until its one
+    restart of the Engineer (conductor#564), and else the TechLead, whose to-do list holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
 
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
@@ -95,7 +95,8 @@ defmodule Conductor.Core.Stops.Known do
 
   @typedoc """
   Who can end a Stop (conductor#516): CI, which reports on the newest commit; the Build queue, which releases the Card
-  when an Engineer ends; or the TechLead, whose to-do list holds the Stop, and who ends it or asks the Owner.
+  when an Engineer ends; Conductor, which restarts an Engineer that lost its login once (conductor#564); or the
+  TechLead, whose to-do list holds the Stop, and who ends it or asks the Owner.
   """
   @type ender :: String.t()
 
@@ -103,12 +104,14 @@ defmodule Conductor.Core.Stops.Known do
   Who can end a Stop of `cause`, when `past?` tells whether its wait passed (conductor#516): nil for no Stop. CI ends a
   `ci-running` Stop only while CI may still start: past "No CI started after", the TechLead must act. The Build queue
   ends `engineer-waiting`, as the Engineer limit bounds that wait, and `merge-waiting`, as each merge or failed turn of
-  the repo moves the merge queue on (conductor#548). The TechLead ends each other Stop.
+  the repo moves the merge queue on (conductor#548). Conductor ends `logged-out` by one restart of the Engineer; past
+  that restart (`past?`) the TechLead must act (conductor#564). The TechLead ends each other Stop.
   """
   @spec ender(String.t() | nil, boolean()) :: ender() | nil
   def ender(nil, _past?), do: nil
   def ender("ci-running", false), do: "ci"
   def ender("engineer-waiting", _past?), do: "build-queue"
+  def ender("logged-out", false), do: "conductor"
   def ender("merge-waiting", _past?), do: "build-queue"
   def ender(_cause, _past?), do: "tech-lead"
 

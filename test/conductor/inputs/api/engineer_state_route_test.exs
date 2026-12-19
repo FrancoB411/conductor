@@ -67,6 +67,19 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
     assert %{hook: "PreToolUse", text: "Which option?"} = StateKeeperReads.session(card)
   end
 
+  # conductor#564: a turn that ends on a lost login reaches the state of the session, which is then logged out.
+  test "an Engineer's StopFailure of a lost login is recorded, and the session is logged out", %{
+    card: card,
+    engineer: engineer
+  } do
+    input = File.read!("test/fixtures/hooks/stop_failure_login.json") |> Jason.decode!()
+
+    assert %{"recorded" => %{"session" => ^card, "hook" => "StopFailure"}} =
+             json_response(hook(engineer, "stop_failure", input["input"]), 200)
+
+    assert %{hook: "StopFailure", logged_out: true} = StateKeeperReads.session(card)
+  end
+
   test "the TechLead's hooks are recorded for its own session", %{tech_lead: tech_lead} do
     notice = %{"hook_event_name" => "Notification", "notification_type" => "permission_prompt"}
 

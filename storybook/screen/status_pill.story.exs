@@ -36,7 +36,7 @@ defmodule Storybook.Screen.StatusPill do
       %Variation{id: :spec_invalid, attributes: pill("spec-invalid")},
       %Variation{id: :asking, attributes: pill(:asking)},
       %Variation{id: :idle, attributes: pill(:idle)},
-      %Variation{id: :logged_out, attributes: pill(:logged_out)},
+      %Variation{id: :logged_out, attributes: pill("logged-out")},
       %Variation{id: :conductor_error, attributes: pill("conductor-error")},
       %Variation{id: :no_reason, attributes: pill("no-reason")},
       %Variation{id: :session_not_ended, attributes: pill("session-not-ended")},

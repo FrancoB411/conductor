@@ -11,6 +11,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
   # Not async: the test changes the module's config, and puts the stand-in tmux first on the PATH of the whole VM.
   use ExUnit.Case, async: false
 
+  alias Conductor.Adapters.AISession
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Prompts
@@ -477,6 +478,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       # Each refusal of Claude Code's auto mode classifier goes to the API too (conductor#222).
       assert [%{"matcher" => "*", "hooks" => [denied]}] = settings["hooks"]["PermissionDenied"]
       assert denied["command"] =~ "api_hook.sh' 'permission_denied'"
+
+      # A turn that ends on an error, such as a lost login, goes to the API too (conductor#564).
+      assert [%{"matcher" => "*", "hooks" => [failed]}] = settings["hooks"]["StopFailure"]
+      assert failed["command"] =~ "api_hook.sh' 'stop_failure'"
       assert File.read!(Path.join(clone, ".git/info/exclude")) =~ ".claude/settings.local.json"
 
       # Each session start has the API write the settings with the live grants and the Card's locked files
@@ -892,7 +897,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert ClaudeCode.engineers() == []
     end
 
-    test "the AI Session Adapter renews the logins of each tool that keeps them, and the Poller runs it every 5 minutes" do
+    test "the AI Session Adapter renews the logins of each tool that keeps them, and no timer runs it (conductor#564)" do
       tools = Application.fetch_env!(:conductor, :ai_session_tools)
 
       Application.put_env(
@@ -903,12 +908,19 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       on_exit(fn -> Application.put_env(:conductor, :ai_session_tools, tools) end)
 
-      assert Conductor.Adapters.AISession.renew_logins() == :ok
+      assert AISession.renew_logins() == :ok
+
+      # The watch of the login reads the login file of each tool that keeps the logins (conductor#564).
+      assert AISession.login_files() == ClaudeCode.login_files()
+
+      assert ClaudeCode.login_files() == [
+               Application.fetch_env!(:conductor, ClaudeCode)[:claude_login]
+             ]
 
       config =
         Reader.read!("config/config.exs", env: :prod)[:conductor][Conductor.Runtime.Poller]
 
-      assert config[:login_every] == 300_000
+      refute Keyword.has_key?(config, :login_every)
     end
   end
 

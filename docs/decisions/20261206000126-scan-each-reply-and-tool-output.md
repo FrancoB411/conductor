@@ -1,7 +1,7 @@
 # A Hook Scans Each Reply and Each Tool Output Before the Owner Sees It
 
 **Status:** accepted. The Owner approved the design in
-[card 226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent](http://127.0.0.1:3000/dendral/conductor/issues/226)
+[card 226: A reply to the Owner never holds a session path or a secret pattern, because a hook refuses it before it is sent](https://git.dendral.net/dendral/conductor/issues/226)
 ("approve 226", Sat 2026-12-05), and the reply rules of Part 2 ("yes", Sat 2026-12-05). The Engineer of card 226
 chose items 3 to 7, against the alternatives below. The Owner checks them at the pull request review.
 
@@ -25,7 +25,7 @@ rules with a Stop hook script (`reply-gate.sh`), which goes away with the harnes
    open: when the API does not answer, the reply passes.
 4. **A session path is the home folder of the Linux user that runs Conductor and its sessions**, which
    `config/runtime.exs` reads from `HOME`. The alternative, the literal `/home/dendral-session` in code, is an
-   identity in code ([configuration.md](http://127.0.0.1:3000/dendral/guides/src/branch/master/configuration.md#when-you-add-a-setting)).
+   identity in code ([configuration.md](https://git.dendral.net/dendral/guides/src/branch/master/configuration.md#when-you-add-a-setting)).
 5. **The PostToolUse hook answers with `decision: block` and a reason.** The tool call ran already; the reason tells
    the session what it must not show. The alternative, extra context only, reads as a hint, not a rule.
 6. **The scan of a tool output reads its string values, not its JSON.** A JSON key of the output's own form, such as

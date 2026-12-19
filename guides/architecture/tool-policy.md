@@ -16,7 +16,7 @@ The design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
-conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](http://127.0.0.1:3000/dendral/conductor/issues/121) built section 5.
+conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](https://git.dendral.net/dendral/conductor/issues/121) built section 5.
 
 ---
 

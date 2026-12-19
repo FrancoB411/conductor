@@ -3,15 +3,15 @@
 ## Context
 
 Each Engineer's hooks wrote a state line into a file, and the Poller read that file
-([conductor#53](http://127.0.0.1:3000/dendral/conductor/issues/53)). The file lost a line when two hooks ran at once,
+([conductor#53](https://git.dendral.net/dendral/conductor/issues/53)). The file lost a line when two hooks ran at once,
 and the end of any tool, also a subagent's, ended an asking Stop while the Owner's dialog was still open. An Engineer
 that wrote "I'm blocked, a person must change AGENTS.md" got the Cause `no-reason`, so the Owner's list did not show
-it ([conductor#173](http://127.0.0.1:3000/dendral/conductor/issues/173)). The hooks of each session already reached the
+it ([conductor#173](https://git.dendral.net/dendral/conductor/issues/173)). The hooks of each session already reached the
 API for the tool policy and the reply scan.
 
 ## Decision
 
-The TechLead decided five points in [conductor#121](http://127.0.0.1:3000/dendral/conductor/issues/121), and the
+The TechLead decided five points in [conductor#121](https://git.dendral.net/dendral/conductor/issues/121), and the
 Engineer added a sixth while it built them:
 
 1. **One push Sensor, as SessionEnd.** The hook route hands each hook of an Engineer or of the TechLead that it answers
@@ -25,7 +25,7 @@ Engineer added a sixth while it built them:
    (`test/fixtures/hooks/subagent_session.jsonl`).
 3. **An Engineer that waits for a person is asking, whatever its words.** In Build, an idle Engineer whose Card has no
    pull request and no CI gets `owner-decision`, not `no-reason`. The text rule of `Conductor.Core.Stops` stays for the
-   other cases ([conductor#94](http://127.0.0.1:3000/dendral/conductor/issues/94)).
+   other cases ([conductor#94](https://git.dendral.net/dendral/conductor/issues/94)).
 4. **The Wake Command stays out.** [ADR 0026](0026-record-stops-before-checks.md) holds: a Stop starts no Command. The
    terms `Waiting` and `Delayed` come back with the meaning that this Card builds.
 5. **The TechLead's state line goes too.** One change removes the hooks file and the state line of both Roles. The

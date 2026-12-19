@@ -15,7 +15,8 @@ defmodule Conductor.Laws.StopsTest do
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
   - Each stopped state is true now and names someone who can end it (conductor#516): each Stop starts no earlier than
     Conductor's start, a `ci-running` Stop past "No CI started after" needs the TechLead, a restart right after a merge
-    starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor.
+    starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor. A
+    `logged-out` Stop names Conductor until its one restart of the Engineer, and the TechLead after it (conductor#564).
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
@@ -53,7 +54,7 @@ defmodule Conductor.Laws.StopsTest do
   # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
   @restart ~U[2026-12-16 17:05:52Z]
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started logged-out no-reason)
 
   #   Rule: A green Card that waits its turn has a Stop that names its place, and no Delay (conductor#548)
   #     Given any open Card in Build with green CI, an idle Engineer or none, and any count of Cards ahead of it in the
@@ -213,6 +214,16 @@ defmodule Conductor.Laws.StopsTest do
       for stop <- starts do
         if known_from, do: assert(DateTime.compare(stop.began_at, known_from) != :lt, seen)
         assert Known.ender(stop.cause, past_wait?(stop, view)) != nil, seen
+
+        # A lost login names Conductor, which restarts the Engineer once, and the TechLead after that restart
+        # (conductor#564).
+        if stop.cause == "logged-out",
+          do:
+            assert(
+              Known.ender(stop.cause, past_wait?(stop, view)) == "conductor" ==
+                not Stops.needs_action?(%{cause: stop.cause, text: stop.text}),
+              seen
+            )
 
         if past_wait?(stop, view),
           do: assert(Stops.needs_action?(%{cause: stop.cause, text: stop.text}), seen)
@@ -460,6 +471,11 @@ defmodule Conductor.Laws.StopsTest do
   defp past_wait?(%{cause: "ci-running", began_at: at}, %{unreported: %{over: over}}),
     do: DateTime.compare(at, over) != :lt
 
+  # A `logged-out` Stop after a restart of the Engineer that is done: Conductor restarted it once, so the TechLead must
+  # act (conductor#564).
+  defp past_wait?(%{cause: "logged-out"}, %{acted: %{command: "restart_engineer", done?: true}}),
+    do: true
+
   defp past_wait?(_stop, _view), do: false
 
   # The Engineer of the view with `jobs` background jobs and its last hook `age` seconds before `now`.
@@ -475,7 +491,9 @@ defmodule Conductor.Laws.StopsTest do
     one_of([
       constant(nil),
       tuple({
-        member_of(~w(move_into_build start_engineer update_branch fresh_start move_card)),
+        member_of(
+          ~w(move_into_build start_engineer restart_engineer update_branch fresh_start move_card)
+        ),
         member_of([5, 240, 3600])
       })
     ])
@@ -600,7 +618,7 @@ defmodule Conductor.Laws.StopsTest do
       head: member_of([nil, "head-2"]),
       ci: member_of([nil, "pending", "success", "failure"]),
       checks: member_of([nil, "head-1", "head-2"]),
-      hook: member_of([:none, nil, "Stop", "UserPromptSubmit", "Notification"]),
+      hook: member_of([:none, nil, "Stop", "UserPromptSubmit", "Notification", "StopFailure"]),
       waiting: member_of([:unknown, [], [@card]]),
       closed?: boolean(),
       green?: boolean(),
@@ -684,8 +702,17 @@ defmodule Conductor.Laws.StopsTest do
 
   defp engineers(%{hook: :none}), do: %{}
 
+  # A `StopFailure` is a lost login (conductor#564): the Engineer is logged out until its next prompt.
   defp engineers(%{hook: hook}),
-    do: %{@card => %Engineer{card: @card, session: "card-conductor-491", hook: hook, at: @green}}
+    do: %{
+      @card => %Engineer{
+        card: @card,
+        session: "card-conductor-491",
+        hook: hook,
+        at: @green,
+        logged_out: hook == "StopFailure"
+      }
+    }
 
   defp open_stop(nil), do: nil
   defp open_stop(cause), do: %{cause: cause, began_at: @green}

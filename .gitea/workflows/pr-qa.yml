@@ -483,10 +483,11 @@ jobs:
     steps:
       # Node runs the JS actions below; git and a compiler build the deps; python3-pip installs diff-cover; curl installs
       # Nix and runs the hook of the tool policy (priv/adapters/claude_code/api_hook.sh), which the scenarios of
-      # conductor#72 run.
+      # conductor#72 run. inotify-tools gives inotifywait, through which the watch of the Claude login reads each change
+      # of the file (Conductor.Runtime.LoginWatch, conductor#564).
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip
+          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip inotify-tools
 
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
