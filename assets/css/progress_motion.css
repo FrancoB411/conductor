@@ -23,6 +23,15 @@
      reads that name, and the side menu uses it. */
   --ease-settle: cubic-bezier(.16, 1, .3, 1);
   --ease-settle-mirror: cubic-bezier(.7, 0, .84, 0);
+  /* The draw-in of the Performance charts (conductor#582): the clip edge of a chart crosses it in --t-draw, linear,
+     --t-draw-lag after its tile starts; the band, the shades and the labels fade in over --t-fade; the end dot pops in
+     over --t-dot as the edge reaches it. Each next tile starts --t-tile later. */
+  --t-draw: 900ms;
+  --t-draw-lag: 120ms;
+  --t-fade: 380ms;
+  --t-dot: 260ms;
+  --t-tile: 90ms;
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* A row of the Owner's to-do list holds its glow layer. Its template keeps the classes of the approved screen
@@ -74,4 +83,63 @@
   inset-inline: 0;
   margin: 0;
   z-index: -1;
+}
+
+/* The draw-in of the Performance charts (conductor#582). It is CSS, so it plays at the page's first paint; LiveView
+   keeps each node at a later render, so it plays once for each load. The reduced-motion rule of app.css stops it, and
+   each chart shows whole at once. A tile starts `data-tile` times --t-tile late. */
+[data-measure] {
+  --tile-delay: 0ms;
+}
+
+[data-measure][data-tile="1"] { --tile-delay: var(--t-tile); }
+[data-measure][data-tile="2"] { --tile-delay: calc(var(--t-tile) * 2); }
+[data-measure][data-tile="3"] { --tile-delay: calc(var(--t-tile) * 3); }
+[data-measure][data-tile="4"] { --tile-delay: calc(var(--t-tile) * 4); }
+[data-measure][data-tile="5"] { --tile-delay: calc(var(--t-tile) * 5); }
+
+/* One clip edge crosses the chart from the left: the window `data-reveal` slides in from the left while its content
+   slides back the same distance, so the line and its ticks show from left to right, and no part of the right side
+   shows before the edge. Both move only `transform` of HTML layers, so the browser lays out nothing while they play. */
+/* Each moving layer keeps its own layer for the life of the page. Else Chromium adds the layer when the animation starts
+   and drops it when it ends, and lays out the page each time: a press on the side menu while the charts draw in would
+   lay out during its slide (guides/architecture/ui-and-operations.md, "The side menu slides smoothly"). */
+.progress-draw,
+.progress-draw-hold {
+  will-change: transform;
+}
+
+.progress-fade,
+.progress-pop {
+  will-change: opacity;
+}
+
+.progress-draw,
+.progress-draw-hold {
+  animation: progress-draw var(--t-draw) linear calc(var(--tile-delay) + var(--t-draw-lag)) backwards;
+}
+
+.progress-draw-hold {
+  animation-name: progress-draw-hold;
+}
+
+.progress-fade {
+  animation: progress-fade var(--t-fade) ease-out var(--tile-delay) backwards;
+}
+
+/* The end dot fades in as the edge reaches it, a little before the edge ends. */
+.progress-pop {
+  animation: progress-fade var(--t-dot) var(--ease-pop) calc(var(--tile-delay) + var(--t-draw-lag) + var(--t-draw) - 80ms) backwards;
+}
+
+@keyframes progress-draw {
+  from { transform: translateX(-100%); }
+}
+
+@keyframes progress-draw-hold {
+  from { transform: translateX(100%); }
+}
+
+@keyframes progress-fade {
+  from { opacity: 0; }
 }

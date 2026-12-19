@@ -155,14 +155,15 @@ defmodule Conductor.Features.Conductor182Test do
           %{view: view} do
     for {name, goal} <- measures() do
       assert has_element?(view, "#measure-#{name}"), "the page shows #{name}"
-      assert has_element?(view, "#measure-#{name}-goal", goal)
+      # Each measure stands in the section of its goal (conductor#582).
+      assert has_element?(view, "#performance-#{String.downcase(goal)} #measure-#{name}")
     end
 
     # Each hour from midnight to 10 AM is one point of the Cards merged: 11 points.
-    [points] = view |> element("#measure-cards_merged polyline") |> render() |> points()
+    [points | _runs] = view |> element("#measure-cards_merged") |> render() |> points()
     assert length(points) == 11
     # The lead time has a point from 8 AM on, when A merged: 3 points, all 1 h.
-    [points] = view |> element("#measure-lead_time polyline") |> render() |> points()
+    [points | _runs] = view |> element("#measure-lead_time") |> render() |> points()
     assert length(points) == 3
     assert has_element?(view, "#measure-lead_time-value", "1 h")
     assert has_element?(view, "#performance", "today")
@@ -171,7 +172,7 @@ defmodule Conductor.Features.Conductor182Test do
 
   defthen ~r/^a measure with no data shows "not measured"\z/, _, %{view: view} do
     assert has_element?(view, "#measure-owner_messages_per_card-value", "not measured")
-    refute has_element?(view, "#measure-owner_messages_per_card polyline")
+    refute has_element?(view, "#measure-owner_messages_per_card [data-chart]")
     # A count of no Delay is a count, not "no data".
     assert has_element?(view, "#measure-delays-value", "0")
     :ok
@@ -300,9 +301,11 @@ defmodule Conductor.Features.Conductor182Test do
     ]
 
   # The points of the polyline of `html`, as {x, y}.
+  # The points of each line of the chart in `html`: each run of one state draws the whole line, `M x,y L x,y ...`
+  # (conductor#582).
   defp points(html) do
-    for [list] <- Regex.scan(~r/points="([^"]+)"/, html, capture: :all_but_first) do
-      for pair <- String.split(list, " ", trim: true) do
+    for [list] <- Regex.scan(~r/ d="M([^"]+)"/, html, capture: :all_but_first) do
+      for pair <- String.split(list, " L", trim: true) do
         [x, y] = String.split(pair, ",")
         {String.to_float(x), String.to_float(y)}
       end

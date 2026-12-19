@@ -1,32 +1,66 @@
 defmodule Storybook.Screen.TrendLine do
-  # A line on its grey normal band: no value, one value (nothing to draw), a few values, 30 values, a line with
-  # no band (grey), and a line that leaves its band (red).
+  # The chart of a measure over today's hours (conductor#582): no hour, one hour (nothing to draw), each hour on goal,
+  # a run off goal, an hour far off goal, a first stretch with no value, and a chart with no band.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.trend_line/1
-  def container, do: ConductorWeb.Storybook.StoryBox.container("max-w-xl")
+  def container, do: ConductorWeb.Storybook.StoryBox.container("max-w-sm")
+
+  # The CI wait of each hour from midnight to 4 PM, in seconds, as the mockup draws it.
+  @ci [6, 5, 5, 4, 5, 6, 7, 9, 14, 18, 22, 17, 15, 19, 31, 21, 16]
 
   def variations do
     [
-      %Variation{id: :empty, attributes: %{values: []}},
-      %Variation{id: :one, attributes: %{values: [81]}},
+      %Variation{id: :empty, attributes: %{id: "trend-empty", values: []}},
+      %Variation{id: :one, attributes: %{id: "trend-one", values: [2.5], states: [:success]}},
       %Variation{
-        id: :short,
-        attributes: %{values: [95, 95, 91, 91, 87, 81], band: {85, 92}, state: :success}
-      },
-      %Variation{
-        id: :long,
+        id: :on_goal,
         attributes: %{
-          values: Enum.map(0..29, &(140 - &1 * 2 + rem(&1 * 7, 5))),
-          band: {90, 110},
-          state: :warning
+          id: "trend-on-goal",
+          values: [0.5, 0.4, 0.6, 0.8, 0.5, 0.4, 0.9],
+          states: List.duplicate(:success, 7),
+          band: {0, 1}
         }
       },
-      %Variation{id: :no_band, attributes: %{values: [33, 33, 32, 31, 31], state: :idle}},
       %Variation{
-        id: :off_band,
-        attributes: %{values: [12, 14, 19, 26, 41], band: {10, 20}, state: :error}
+        id: :off_goal,
+        attributes: %{
+          id: "trend-off-goal",
+          values: Enum.map(@ci, &(&1 * 60)),
+          states: Enum.map(@ci, &ci_state/1),
+          band: {300, 1080}
+        }
+      },
+      %Variation{
+        id: :far_off_goal,
+        attributes: %{
+          id: "trend-far-off",
+          values: [0, 0, 1, 0, 0, 3, 1, 0],
+          states: [:success, :success, :warning, :success, :success, :error, :warning, :success],
+          band: {0, 1}
+        }
+      },
+      %Variation{
+        id: :no_value_first,
+        attributes: %{
+          id: "trend-no-value-first",
+          values: [nil, nil, nil, 9000, 9600, 10_200, 13_000, 11_000],
+          states: [:idle, :idle, :idle, :success, :success, :success, :warning, :success],
+          band: {5400, 11_520}
+        }
+      },
+      %Variation{
+        id: :no_band,
+        attributes: %{
+          id: "trend-no-band",
+          values: [33, 33, 32, 31, 31],
+          states: List.duplicate(:success, 5)
+        }
       }
     ]
   end
+
+  defp ci_state(minutes) when minutes > 30, do: :error
+  defp ci_state(minutes) when minutes >= 20, do: :warning
+  defp ci_state(_minutes), do: :success
 end

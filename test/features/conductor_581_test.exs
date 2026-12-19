@@ -132,8 +132,11 @@ defmodule Conductor.Features.Conductor581Test do
           _,
           %{view: view} = context do
     assert point(context, 9, "change_failure_rate") == 0.5
-    assert has_element?(view, "#measure-change_failure_rate-value", "50%")
-    assert has_element?(view, "#measure-change_failure_rate[data-state=warning]")
+    # The tile shows the value and its unit apart (conductor#582).
+    assert has_element?(view, "#measure-change_failure_rate-value", "50")
+    assert has_element?(view, "#measure-change_failure_rate-value small", "%")
+    # 50% is over 25%: far off goal, red (conductor#582).
+    assert has_element?(view, "#measure-change_failure_rate[data-state=error]")
     assert has_element?(view, "#measure-change_failure_rate", "under 15%")
     :ok
   end
@@ -193,7 +196,8 @@ defmodule Conductor.Features.Conductor581Test do
     # The sums are 5, 10, ... 50 minutes: the 9th of the ten, 45 minutes, is the 90th percentile.
     assert point(context, 10, "ci_wait") == 45 * 60
     assert has_element?(view, "#measure-ci_wait-value", "45 min")
-    assert has_element?(view, "#measure-ci_wait[data-state=warning]")
+    # 45 minutes is over 30: far off goal, red (conductor#582).
+    assert has_element?(view, "#measure-ci_wait[data-state=error]")
     :ok
   end
 
@@ -236,21 +240,16 @@ defmodule Conductor.Features.Conductor581Test do
   defthen ~r/^the tray shows three measures of the group Speed and three of the group Reliability\z/,
           _,
           %{view: view} do
-    groups =
-      view
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#performance [id^='measure-'][id$='-goal']")
-      |> Enum.map(&LazyHTML.text/1)
-      |> Enum.frequencies()
+    # The tray holds the sections Speed and Reliability (conductor#582).
+    for {section, names} <- [
+          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
+        ] do
+      doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
 
-    assert groups == %{"Speed" => 3, "Reliability" => 3}
-
-    for name <- ~w(cards_merged lead_time ci_wait),
-        do: assert(has_element?(view, "#measure-#{name}-goal", "Speed"))
-
-    for name <- ~w(delays change_failure_rate owner_messages_per_card),
-        do: assert(has_element?(view, "#measure-#{name}-goal", "Reliability"))
+      assert doc |> LazyHTML.query("[data-measure]") |> LazyHTML.attribute("id") ==
+               Enum.map(names, &"measure-#{&1}")
+    end
 
     :ok
   end

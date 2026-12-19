@@ -524,98 +524,237 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  A measure: its label and group, the main number, its line on the normal band, and the goal. With no value it shows a
-  dash; `measured={false}` says the measure is not counted yet. With a `dom_id`, the measure, its goal and its value
-  have the element ids `<dom_id>`, `<dom_id>-goal` and `<dom_id>-value` (not `id`: Phoenix Storybook fills an `id`).
-  The measure carries its state in `data-state`, so a reader finds a measure that misses its goal (conductor#581).
+  A measure as a tile of the Dendral Dashboard (conductor#582, `test/visual/designs/progress-motion.html`, item 8): its
+  label, its value with the dot of its state and its unit, its chart over today's hours (`trend_line/1`), and its note
+  in the mono font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. With a
+  `dom_id`, the tile, its value, its chart and its note have the element ids `<dom_id>`, `<dom_id>-value`,
+  `<dom_id>-chart` and `<dom_id>-note` (not `id`: Phoenix Storybook fills an `id`). The tile carries its state in
+  `data-state`, so a reader finds a measure that misses its goal (conductor#581), and its place on the page in
+  `data-tile`: each next tile draws in 90 ms later (`assets/css/progress_motion.css`).
   """
   attr :dom_id, :string, default: nil
+  attr :tile, :integer, default: 0, doc: "the place of the tile on the page, from 0"
   attr :label, :string, required: true
-  attr :group, :string, required: true, doc: "the goal of the measure: Speed or Reliability"
   attr :value, :string, default: nil
+  attr :unit, :string, default: nil, doc: "the unit after the value, such as h or %"
   attr :measured, :boolean, default: true
-  attr :detail, :string, required: true, doc: "the goal and the period, or why there is no value"
-  attr :values, :list, default: [], doc: "the points of the line"
+
+  attr :detail, :string,
+    required: true,
+    doc: "the value of now and the goal, or why there is no value"
+
+  attr :values, :list,
+    default: [],
+    doc: "the value of each hour of today, nil for an hour with no value"
+
+  attr :states, :list, default: [], doc: "the state of each hour"
   attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
   attr :state, :atom, values: @states, default: :idle
 
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
+    assigns = assign(assigns, :chart, (assigns.dom_id || "measure") <> "-chart")
+
     ~H"""
-    <div id={@dom_id} class="min-w-0" data-state={@state}>
-      <div class="flex items-center justify-between gap-2">
-        <p class="text-xs font-medium uppercase tracking-wide text-muted">{@label}</p>
-        <span id={@dom_id && @dom_id <> "-goal"} class="badge badge-ghost badge-sm">{@group}</span>
-      </div>
+    <article
+      id={@dom_id}
+      class="grid min-w-0 gap-1.5 rounded-box border border-line bg-base-100 px-4 pb-3 pt-3.5"
+      data-measure
+      data-state={@state}
+      data-tile={@tile}
+    >
+      <p
+        class="progress-fade text-tag font-semibold uppercase tracking-wide text-muted"
+        data-fade="label"
+      >
+        {@label}
+      </p>
       <p
         :if={!@measured}
         id={@dom_id && @dom_id <> "-value"}
-        class="mt-1 text-2xl font-semibold text-idle"
+        class="progress-fade text-2xl font-bold text-idle"
+        data-fade="value"
       >
         {gettext("not measured")}
       </p>
       <p
         :if={@measured}
         id={@dom_id && @dom_id <> "-value"}
-        class="mt-1 text-2xl font-semibold tabular-nums"
+        class="progress-fade flex items-center gap-2 text-2xl font-bold tabular-nums"
+        data-fade="value"
       >
-        {@value || "–"}
+        <span class={["size-2.5 rounded-full", dot_class(@state)]} aria-hidden="true"></span>
+        <span>{@value || "–"}</span>
+        <small :if={@unit not in [nil, ""]} class="text-note font-medium text-muted">{@unit}</small>
       </p>
-      <div :if={@measured and length(@values) > 1} class="mt-2">
-        <.trend_line values={@values} band={@band} state={@state} />
-      </div>
-      <p class="text-xs text-muted">{@detail}</p>
-    </div>
+      <.trend_line
+        :if={@measured}
+        id={@chart}
+        label={@label}
+        values={@values}
+        states={@states}
+        band={@band}
+        state={@state}
+      />
+      <p
+        id={@dom_id && @dom_id <> "-note"}
+        class="progress-fade font-mono text-xs text-muted"
+        data-fade="note"
+      >
+        {@detail}
+      </p>
+    </article>
     """
   end
 
   @doc """
-  A line on its grey normal band (the Dashboard's server load): the band is faint, the line is grey, and only the dot
-  at the end of the line says a state. The first value is on the left. With fewer than two values it draws nothing.
-  """
-  attr :values, :list, required: true
-  attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
-  attr :state, :atom, values: @states, default: :idle
+  The chart of a measure over today's hours, as the Dendral Dashboard draws it (conductor#582): a grey normal band, a
+  faint shade behind each run of hours off goal, a line in the color of the state of each hour, a tick at each hour
+  (long at each sixth hour), a dot at the end in the state of now, and the axis 12 AM, 6 AM, 12 PM and "now". The first
+  hour is at the left, from midnight, and now is at the right. The line from an hour to the next one has the state of
+  the first: an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value it draws
+  nothing.
 
-  attr :class, :any,
-    default: "h-10",
-    doc: "the height: the Performance measures draw each line 40 px high"
+  Two stretched SVGs draw the band and the shades, then the line and the ticks, with one `clipPath` of the line for
+  each run of one state. A window over the line, `data-reveal`, slides in from the left while its content slides back
+  the same distance, so the line and its ticks show from left to right (`assets/css/progress_motion.css`). The draw-in
+  moves only HTML layers with `transform` and `opacity`, so the browser lays out nothing while it plays. A third SVG
+  with no `viewBox` places the end dot, and the axis SVG its labels, with attributes in percent, so they keep their
+  shape at each width; the chart is 56 px high, as its `viewBox`, so a `y` of the first is a pixel of the third. The
+  content security policy forbids a `style` attribute, so no element has one. `id` names the `clipPath`s; it must be
+  unique on the page.
+  """
+  attr :id, :string, required: true
+  attr :label, :string, default: nil, doc: "the name of the measure, for a screen reader"
+
+  attr :values, :list,
+    required: true,
+    doc: "the value of each hour, nil for an hour with no value"
+
+  attr :states, :list, default: [], doc: "the state of each hour; idle when it is missing"
+  attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
+
+  attr :state, :atom,
+    default: nil,
+    doc: "the state of now, one of success, warning, error and idle; the last hour's by default"
 
   @spec trend_line(map()) :: Phoenix.LiveView.Rendered.t()
   def trend_line(assigns) do
-    assigns = assign(assigns, :plot, plot(assigns.values, assigns.band))
+    assigns = assign(assigns, :chart, chart(assigns.values, assigns.states, assigns.band))
 
     ~H"""
-    <svg
-      :if={@plot}
-      class={["w-full", @class]}
-      viewBox="0 0 300 100"
-      preserveAspectRatio="none"
-      aria-hidden="true"
+    <div
+      :if={@chart}
+      id={@id}
+      class="relative"
+      data-chart
+      role="img"
+      aria-label={@label && gettext("%{label}, each hour today", label: @label)}
     >
-      <rect
-        :if={@plot.band}
-        class="fill-base-content/10"
-        x="0"
-        y={elem(@plot.band, 0)}
-        width="300"
-        height={elem(@plot.band, 1)}
-      />
-      <polyline
-        class="fill-none stroke-muted"
-        stroke-width="1.5"
-        stroke-linejoin="round"
-        vector-effect="non-scaling-stroke"
-        points={@plot.points}
-      />
-      <circle
-        class={fill_class(@state)}
-        cx={elem(@plot.last, 0)}
-        cy={elem(@plot.last, 1)}
-        r="4"
-        vector-effect="non-scaling-stroke"
-      />
-    </svg>
+      <div class="relative h-14">
+        <svg
+          class="progress-fade absolute inset-0 size-full overflow-visible"
+          viewBox={"0 0 #{@chart.width} #{@chart.height}"}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          data-fade="band"
+        >
+          <rect
+            :if={@chart.band}
+            class="fill-band"
+            data-band
+            x="0"
+            y={elem(@chart.band, 0)}
+            width={@chart.width}
+            height={elem(@chart.band, 1)}
+          />
+          <g data-shades>
+            <rect
+              :for={run <- @chart.runs}
+              :if={run.state in [:warning, :error]}
+              class={[fill_class(run.state), "opacity-(--mark-opacity)"]}
+              data-shade
+              data-state={run.state}
+              data-from={run.from}
+              data-to={run.to}
+              x={run.x}
+              y="2"
+              width={run.width}
+              height={@chart.height - 4}
+            />
+          </g>
+        </svg>
+        <div class="progress-draw absolute -inset-x-1 -top-1 -bottom-2 overflow-hidden" data-reveal>
+          <div class="progress-draw-hold size-full px-1 pb-2 pt-1" data-drawn>
+            <svg
+              class="block h-14 w-full overflow-visible"
+              viewBox={"0 0 #{@chart.width} #{@chart.height}"}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <clipPath :for={{run, k} <- Enum.with_index(@chart.runs)} id={"#{@id}-run-#{k}"}>
+                  <rect x={run.x} y="-10" width={run.width} height={@chart.height + 20} />
+                </clipPath>
+              </defs>
+              <path
+                :for={{run, k} <- Enum.with_index(@chart.runs)}
+                class={["fill-none stroke-chart", stroke_class(run.state)]}
+                data-run
+                data-state={run.state}
+                data-from={run.from}
+                data-to={run.to}
+                d={@chart.path}
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+                clip-path={"url(##{@id}-run-#{k})"}
+              />
+              <line
+                :for={tick <- @chart.ticks}
+                class="stroke-line"
+                data-tick
+                x1={tick.x}
+                x2={tick.x}
+                y1={@chart.height}
+                y2={tick.y}
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+          </div>
+        </div>
+      </div>
+      <svg
+        class="progress-fade block h-3.75 w-full overflow-visible"
+        aria-hidden="true"
+        data-axis
+        data-fade="axis"
+      >
+        <text
+          :for={label <- @chart.axis}
+          class={["text-tag tabular-nums", axis_class(label.text)]}
+          x={percent(label.x)}
+          y="100%"
+          text-anchor={label.anchor}
+        >
+          {label.text}
+        </text>
+      </svg>
+      <svg
+        class="progress-pop absolute inset-0 size-full overflow-visible"
+        aria-hidden="true"
+        data-end-layer
+      >
+        <circle
+          class={fill_class(@state || @chart.state)}
+          data-end
+          data-state={@state || @chart.state}
+          cx={percent(@chart.end.x)}
+          cy={@chart.end.y}
+          r="3.5"
+        />
+      </svg>
+    </div>
     """
   end
 
@@ -672,32 +811,109 @@ defmodule ConductorWeb.ScreenComponents do
     """
   end
 
-  # The points of a line on a 300 by 100 box, 4 from each side and 20 from the top and the foot: the highest value at
-  # the top. The band is {y, height} on the same scale.
-  defp plot(values, _band) when length(values) < 2, do: nil
+  # The chart of `values` (one for each hour, nil for none) on a box 300 wide and 56 high: 0 at 5 above the foot, and
+  # the highest of the values and the band at 5 under the top, with room. Hour `i` of `n` is at `300 * i / (n - 1)`.
+  # Each run is a stretch of hours of one state, from its first hour to the hour after its last one.
+  @chart_width 300
+  @chart_height 56
+  @chart_pad 5
 
-  defp plot(values, band) do
-    y = scale(values ++ band_values(band))
-    step = 292 / (length(values) - 1)
+  defp chart(values, states, band) do
+    measured = for {value, i} <- Enum.with_index(values), value != nil, do: {i, value}
+    if length(measured) < 2, do: nil, else: chart(values, states, band, measured)
+  end
 
-    points =
-      values
-      |> Enum.with_index()
-      |> Enum.map(fn {value, i} -> {round1(4 + i * step), y.(value)} end)
+  defp chart(values, states, band, measured) do
+    n = length(values)
+    x = fn i -> round1(@chart_width * i / (n - 1)) end
+    y = height_scale(Enum.map(measured, &elem(&1, 1)) ++ band_values(band))
+    states = Enum.map(0..(n - 1), &(Enum.at(states, &1) || :idle))
+    {last, _value} = List.last(measured)
 
     %{
-      points: Enum.map_join(points, " ", fn {x, y} -> "#{x},#{y}" end),
-      last: List.last(points),
-      band: band_box(band, y)
+      width: @chart_width,
+      height: @chart_height,
+      path: path(measured, x, y),
+      runs: runs(states, x),
+      ticks: ticks(n, x),
+      band: band_box(band, y),
+      axis: axis(n),
+      end: end_dot(measured, n, y),
+      state: Enum.at(states, last)
     }
   end
 
-  # The y of a value: the lowest of `values` at 80, the highest at 20.
-  defp scale(values) do
-    {low, high} = Enum.min_max(values)
-    span = if high == low, do: 1, else: high - low
-    fn value -> round1(80 - (value - low) / span * 60) end
+  defp path(measured, x, y),
+    do: "M" <> Enum.map_join(measured, " L", fn {i, value} -> "#{x.(i)},#{y.(value)}" end)
+
+  # The end dot: at the last hour with a value, as a share of the width, and at its height.
+  defp end_dot(measured, n, y) do
+    {last, value} = List.last(measured)
+    %{x: round1(100 * last / (n - 1)), y: y.(value)}
   end
+
+  # A tick at each hour, under the chart: long at each sixth hour.
+  defp ticks(n, x),
+    do:
+      for(
+        i <- 0..(n - 1),
+        do: %{x: x.(i), y: @chart_height + if(rem(i, 6) == 0, do: 5, else: 2.5)}
+      )
+
+  # The y of a value: 0 at the foot, and the highest value with a sixth of room above it.
+  defp height_scale(values) do
+    high = Enum.max(values) * 1.18
+    high = if high <= 0, do: 1, else: high
+
+    fn value ->
+      round1(@chart_height - @chart_pad - value / high * (@chart_height - 2 * @chart_pad))
+    end
+  end
+
+  # The runs of one state over the steps from each hour to the next: a step takes the state of its first hour. An idle
+  # step, with no value, draws nothing.
+  defp runs(states, x) do
+    states
+    |> Enum.drop(-1)
+    |> Enum.with_index()
+    |> Enum.chunk_by(&elem(&1, 0))
+    |> Enum.flat_map(fn [{state, from} | _] = steps ->
+      {_state, last} = List.last(steps)
+
+      if state == :idle,
+        do: [],
+        else: [
+          %{
+            state: state,
+            from: from,
+            to: last + 1,
+            x: x.(from),
+            width: round1(x.(last + 1) - x.(from) + 0.01)
+          }
+        ]
+    end)
+  end
+
+  # The axis: 12 AM, 6 AM and 12 PM at their hours, while each stays clear of "now" at the right.
+  defp axis(n) do
+    hours =
+      for {hour, text} <- [{0, "12 AM"}, {6, "6 AM"}, {12, "12 PM"}, {18, "6 PM"}],
+          hour <= n - 4,
+          do: %{
+            x: round1(100 * hour / (n - 1)),
+            text: text,
+            anchor: if(hour == 0, do: "start", else: "middle")
+          }
+
+    hours ++ [%{x: 100, text: gettext("now"), anchor: "end"}]
+  end
+
+  # A share of the width as an SVG length: `100%`, `37.5%`.
+  defp percent(share) when share == trunc(share), do: "#{trunc(share)}%"
+  defp percent(share), do: "#{share}%"
+
+  defp axis_class("now"), do: "fill-base-content"
+  defp axis_class(_text), do: "fill-muted"
 
   defp band_box(nil, _y), do: nil
   defp band_box({low, high}, y), do: {y.(high), round1(y.(low) - y.(high))}
@@ -706,6 +922,10 @@ defmodule ConductorWeb.ScreenComponents do
   defp band_values({low, high}), do: [low, high]
 
   defp round1(number), do: Float.round(number * 1.0, 1)
+
+  defp stroke_class(:success), do: "stroke-success"
+  defp stroke_class(:warning), do: "stroke-warning"
+  defp stroke_class(:error), do: "stroke-error"
 
   defp dot_class(:success), do: "bg-success"
   defp dot_class(:warning), do: "bg-warning"

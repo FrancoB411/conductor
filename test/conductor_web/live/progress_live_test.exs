@@ -4,7 +4,7 @@ defmodule ConductorWeb.ProgressLiveTest do
   Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
   on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
   for a StateKeeper that cannot read today's Performance measures. The page shows today's six measures, which the
-  StateKeeper computes at each read (conductor#581).
+  StateKeeper computes at each read (conductor#581), in the sections Speed and Reliability (conductor#582).
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -97,8 +97,8 @@ defmodule ConductorWeb.ProgressLiveTest do
     refute has_element?(view, "#progress-error")
   end
 
-  # The Rule "The Progress page shows today's six measures" (conductor#581).
-  test "the page shows today's six measures, each with its goal, its value at the hour of the read and today's line" do
+  # The Rule "The Progress page shows today's six measures in two sections" (conductor#581, conductor#582).
+  test "the page shows today's six measures in the sections Speed and Reliability, each with its value at the hour of the read and today's chart" do
     # 10:05 AM: the hour of 10 AM has begun.
     StopsPass.run(DateTime.add(@t0, 5 * 60))
 
@@ -114,28 +114,23 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     assert has_element?(view, "#performance", "today")
 
-    for {name, goal} <- [
-          {"cards_merged", "Speed"},
-          {"lead_time", "Speed"},
-          {"ci_wait", "Speed"},
-          {"delays", "Reliability"},
-          {"change_failure_rate", "Reliability"},
-          {"owner_messages_per_card", "Reliability"}
+    for {section, names} <- [
+          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ],
-        do: assert(has_element?(view, "#measure-#{name}-goal", goal))
+        name <- names,
+        do: assert(has_element?(view, "#performance-#{section} #measure-#{name}[data-measure]"))
 
     # At 10 AM no Card merged yet in its hour; since midnight, 1 of the 3 merges left master red.
     assert has_element?(view, "#measure-cards_merged-value", "0")
-    assert has_element?(view, "#measure-change_failure_rate-value", "33%")
+    assert has_element?(view, "#measure-change_failure_rate-value", "33")
     # No Card has a start in the Action log: its lead time is not measured.
     assert has_element?(view, "#measure-lead_time-value", "not measured")
-    # Each hour from midnight is one point of the line: 11 hours, from 0 AM to 10 AM.
-    [points] =
-      Regex.run(~r/points="([^"]+)"/, render(element(view, "#measure-cards_merged")),
-        capture: :all_but_first
-      )
 
-    assert length(String.split(points, " ", trim: true)) == 11
+    # Each hour from midnight is one tick of the chart: 11 hours, from 0 AM to 10 AM. The page head counts the 3 merges.
+    doc = LazyHTML.from_fragment(render(element(view, "#measure-cards_merged-chart")))
+    assert doc |> LazyHTML.query("[data-tick]") |> Enum.count() == 11
+    assert has_element?(view, "#merged-today", "3")
   end
 
   # The today Fact that the Measures Sensor sends at @t0: the Owner's day from midnight, with `merges`.

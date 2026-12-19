@@ -29,7 +29,9 @@ defmodule ConductorWeb.ProgressRowsTest do
       assert count(page, "[data-tray]") == if(read.lanes == [], do: 0, else: 1), state
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
       assert page |> LazyHTML.query("section[id]") |> LazyHTML.attribute("id") == @panels, state
-      assert count(page, ~s([id^="measure-"][id$="-goal"])) == 6, state
+      # Three measures in the section Speed, and three in Reliability (conductor#582).
+      assert count(page, "#performance-speed [data-measure]") == 3, state
+      assert count(page, "#performance-reliability [data-measure]") == 3, state
     end
   end
 
@@ -335,7 +337,7 @@ defmodule ConductorWeb.ProgressRowsTest do
   end
 
   # conductor#581: today's six measures, from the hours of the one Query of today.
-  test "a measure with no value at the newest hour is not measured, and its line holds only the hours with a value" do
+  test "a measure with no value at the newest hour is not measured, and its chart has no value at that hour" do
     today = %{
       period: "2026-12-07",
       hours: [
@@ -353,30 +355,64 @@ defmodule ConductorWeb.ProgressRowsTest do
       ]
     }
 
-    measures = Map.new(ProgressRows.of(%{read() | today: today}).measures, &{&1.dom_id, &1})
+    measures = measures_of(today)
 
-    assert %{value: nil, measured: false, values: [7200], state: :idle} =
+    assert %{
+             value: nil,
+             measured: false,
+             values: [7200, nil],
+             states: [:success, :idle],
+             state: :idle
+           } =
              measures["measure-lead_time"]
 
-    # "2 or more" meets 2; "under 20 min" misses 25 min; "under 15%" meets 10%; "0" meets 0.
-    assert %{value: "2", state: :success, detail: "goal 2 or more · today"} =
+    # "2 or more" meets 2; "under 20 min" misses 25 min; "under 15%" meets 10%; "0" meets 0 (conductor#582: the value,
+    # its unit and a note of now and the goal).
+    assert %{value: "2", unit: "/h", state: :success, detail: "2 this hour · 2 today · goal 2+/h"} =
              measures["measure-cards_merged"]
 
-    assert %{value: "25 min", state: :warning, detail: "goal under 20 min · today"} =
+    assert %{
+             value: "25",
+             unit: "min",
+             state: :warning,
+             detail: "25 min p90 now · goal under 20 min"
+           } =
              measures["measure-ci_wait"]
 
-    assert %{value: "10%", state: :success, detail: "goal under 15% · today"} =
+    assert %{
+             value: "10",
+             unit: "%",
+             state: :success,
+             detail: "10% of merges today · goal under 15%"
+           } =
              measures["measure-change_failure_rate"]
 
-    assert %{value: "0", state: :success, detail: "goal 0 · today"} = measures["measure-delays"]
+    assert %{value: "0", state: :success, detail: "0 this hour · 0 today · goal 0"} =
+             measures["measure-delays"]
 
     # A measure that the hour does not hold: no value, and its group from its name.
-    assert %{measured: false, detail: "today", group: "Reliability"} =
+    assert %{measured: false, detail: "no value yet today", group: "Reliability"} =
              measures["measure-owner_messages_per_card"]
 
     # Before the Measures Sensor read today: no hour.
     assert %{detail: "not counted yet today", measured: false} =
              Map.new(ProgressRows.of(read()).measures, &{&1.dom_id, &1})["measure-lead_time"]
+  end
+
+  # conductor#582: a time of a day or more shows in days, and a lead time far over its goal is red.
+  test "a lead time of two days shows 2 d, far off goal" do
+    today = %{
+      period: "2026-12-07",
+      hours: [
+        %{at: ~U[2026-12-07 14:00:00Z], measures: [measure("lead_time", 7200, 12_600)]},
+        %{at: ~U[2026-12-07 15:00:00Z], measures: [measure("lead_time", 2 * 86_400, 12_600)]}
+      ]
+    }
+
+    measures = measures_of(today)
+
+    assert %{value: "2", unit: "d", states: [:success, :error], state: :error} =
+             measures["measure-lead_time"]
   end
 
   # What the Queries read with nothing in it, at the time of the last Clock Fact.
@@ -413,6 +449,10 @@ defmodule ConductorWeb.ProgressRowsTest do
       summary: nil,
       pr: if(cause, do: n)
     }
+
+  # The measures of the page for `today`, by their element ids.
+  defp measures_of(today),
+    do: Map.new(ProgressRows.of(%{read() | today: today}).measures, &{&1.dom_id, &1})
 
   defp measure(name, value, target),
     do: %{name: name, goal: "Speed", target: target, value: value}
