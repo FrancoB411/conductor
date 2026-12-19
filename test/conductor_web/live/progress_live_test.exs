@@ -147,11 +147,22 @@ defmodule ConductorWeb.ProgressLiveTest do
     end
   end
 
+  # The StateKeeper holds the first read for 2.1 seconds: a timer of the test, as a slow read takes real time.
   test "a load of more than 2 seconds logs one warning line with the time of each read" do
-    assert Progress.slow_line(lanes: 400, roadmap: 1_600) == nil
+    on_exit(fn -> resume(StateKeeper) end)
+    :ok = :sys.suspend(StateKeeper)
 
-    assert Progress.slow_line(lanes: 1_800, roadmap: 3, to_do: 250) ==
-             "The Progress page took 2053 ms to load: lanes 1800 ms, roadmap 3 ms, to_do 250 ms."
+    log =
+      capture_log(fn ->
+        {:ok, view, _html} = live(build_conn(), "/progress")
+        Process.send_after(self(), :slow, 2_100)
+        assert_receive :slow, 3_000
+        :ok = :sys.resume(StateKeeper)
+        _html = loaded(view)
+      end)
+
+    assert [line] = Regex.scan(~r/The Progress page took \d+ ms to load: .*\./, log)
+    assert hd(line) =~ ~r/lanes \d{4} ms, roadmap \d+ ms, to_do \d+ ms, measures \d+ ms/
   end
 
   defp resume(name) do

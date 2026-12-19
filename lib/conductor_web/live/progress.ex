@@ -87,23 +87,16 @@ defmodule ConductorWeb.Progress do
     end
   end
 
+  # One warning line, with the time of each read, for a load of more than 2 seconds.
   defp log(times) do
-    if line = slow_line(times), do: Logger.warning(line)
-    :ok
-  end
-
-  @doc """
-  The warning line of a load whose reads took `times`, `[{read, ms}]` in order, or nil when the load took 2 seconds or
-  less.
-  """
-  @spec slow_line([{atom(), non_neg_integer()}]) :: String.t() | nil
-  def slow_line(times) do
     total = times |> Enum.map(&elem(&1, 1)) |> Enum.sum()
 
     if total > @slow do
       each = Enum.map_join(times, ", ", fn {name, ms} -> "#{name} #{ms} ms" end)
-      "The Progress page took #{total} ms to load: #{each}."
+      Logger.warning("The Progress page took #{total} ms to load: #{each}.")
     end
+
+    :ok
   end
 
   # The nine measures of each of the last weeks.
