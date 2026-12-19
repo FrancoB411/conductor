@@ -100,9 +100,9 @@ jobs:
           entrypoint: elixir
           args: -e ExUnit.start -r test/architecture/deps_from_cache_test.exs
 
-  # The image of each job that runs Elixir (conductor#589): the stage ci of the Dockerfile, built in the runner's Docker
-  # only when its tag is new. docker:cli reaches that Docker, and each other job starts in the local image (force_pull
-  # false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
+  # The image of each job that runs Elixir (conductor#589). It is the stage ci of the Dockerfile. This job builds it in
+  # the runner's Docker only when its tag is new. The image docker:cli reaches that Docker. Each other job starts in the
+  # local image (force_pull false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
   image:
     runs-on: ubuntu-latest
     container:
@@ -112,8 +112,8 @@ jobs:
     steps:
       - run: apk add --no-cache nodejs
       - uses: actions/checkout@v4
-      # The tag is the start of the sha256 of the Dockerfile: a changed Dockerfile gives a new tag, so a new build. The
-      # build context is an empty folder: the stage ci copies no file, so a COPY in it fails the build. Each build
+      # The tag is the start of the sha256 of the Dockerfile. So a changed Dockerfile gives a new tag and a new build.
+      # The build context is an empty folder. The stage ci copies no file, so a COPY in it fails the build. Each build
       # removes the unused CI images older than 7 days. A failed build is red, never a skip.
       - id: build
         run: |
@@ -131,10 +131,10 @@ jobs:
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
     # suite and laws run at the same time, and the gate job test passes only when all of them pass (conductor#416).
-    # Each runs in the stage ci of the Dockerfile, which stands on the builder image of the release, so CI and prod use
-    # identical Elixir/OTP (conductor#589). (erlef/setup-beam does not work on this runner: it reports ImageOS=ubuntu20
-    # for the ubuntu-latest label and installs an OTP build that needs libcrypto.so.1.1.)
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # Each runs in the stage ci of the Dockerfile (conductor#589). That stage stands on the builder image of the release,
+    # so CI and prod use identical Elixir/OTP. (erlef/setup-beam does not work on this runner. It reports
+    # ImageOS=ubuntu20 for the ubuntu-latest label, and installs an OTP build that needs libcrypto.so.1.1.)
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}
@@ -238,7 +238,7 @@ jobs:
   # container and network, so the parts share no folder, port or database file. Part 1 runs the slowest e2e test
   # files, part 2 every other test file, so each e2e test runs in exactly one part (test/support/e2e_parts.ex).
   e2e-1:
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}
@@ -361,7 +361,7 @@ jobs:
           path: test/visual/out/pictures/
 
   e2e-2:
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}
@@ -506,7 +506,7 @@ jobs:
 
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}
@@ -676,10 +676,10 @@ jobs:
   # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
   # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
   # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
-  # The image of the jobs checks, e2e and suite, with Nix installed in it: the runner starts a container with
-  # /bin/sleep, which the nixos/nix image lacks.
+  # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
+  # /bin/sleep, and the nixos/nix image lacks it.
   laws:
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}

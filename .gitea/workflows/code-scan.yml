@@ -23,9 +23,9 @@ env:
   ERL_FLAGS: "+S 3:3 +SDcpu 3:3 +sbwt none +sbwtdcpu none +sbwtdio none"
 
 jobs:
-  # The image of each job that runs Elixir (conductor#589): the stage ci of the Dockerfile, built in the runner's Docker
-  # only when its tag is new. docker:cli reaches that Docker, and each other job starts in the local image (force_pull
-  # false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
+  # The image of each job that runs Elixir (conductor#589). It is the stage ci of the Dockerfile. This job builds it in
+  # the runner's Docker only when its tag is new. The image docker:cli reaches that Docker. Each other job starts in the
+  # local image (force_pull false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
   image:
     runs-on: ubuntu-latest
     container:
@@ -35,8 +35,8 @@ jobs:
     steps:
       - run: apk add --no-cache nodejs
       - uses: actions/checkout@v4
-      # The tag is the start of the sha256 of the Dockerfile: a changed Dockerfile gives a new tag, so a new build. The
-      # build context is an empty folder: the stage ci copies no file, so a COPY in it fails the build. Each build
+      # The tag is the start of the sha256 of the Dockerfile. So a changed Dockerfile gives a new tag and a new build.
+      # The build context is an empty folder. The stage ci copies no file, so a COPY in it fails the build. Each build
       # removes the unused CI images older than 7 days. A failed build is red, never a skip.
       - id: build
         run: |
@@ -52,7 +52,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   code-scan:
-    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
     needs: image
     if: ${{ !cancelled() }}
